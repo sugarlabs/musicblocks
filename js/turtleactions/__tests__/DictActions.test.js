@@ -146,7 +146,7 @@ describe("setupDictActions", () => {
         it("should get the pitch number correctly with lastNotePlayed", () => {
             const pitchNumber = Turtle.DictActions._GetDict(0, turtle, "pitch number");
             expect(pitchNumber).toBe(60);
-            expect(pitchToNumber).toHaveBeenCalledWith("C", 4, "C");
+            expect(pitchToNumber).toHaveBeenCalledWith("C", 4, "C", "equal");
         });
 
         it("should get the pitch number from the note being built when lastNotePlayed is null", () => {
@@ -169,7 +169,7 @@ describe("setupDictActions", () => {
                 activity.errorMsg,
                 "equal"
             );
-            expect(pitchToNumber).toHaveBeenCalledWith("E", 4, "C");
+            expect(pitchToNumber).toHaveBeenCalledWith("E", 4, "C", "equal");
             expect(activity.errorMsg).not.toHaveBeenCalled();
         });
 
@@ -190,7 +190,7 @@ describe("setupDictActions", () => {
             expect(pitchNumber).toBe(60);
             expect(getNote).not.toHaveBeenCalled();
             expect(activity.errorMsg).toHaveBeenCalledWith(INVALIDPITCH, 1);
-            expect(pitchToNumber).toHaveBeenCalledWith("G", 4, "C");
+            expect(pitchToNumber).toHaveBeenCalledWith("G", 4, "C", "equal");
         });
 
         it("should handle error when the note being built has no pitch yet", () => {
@@ -203,7 +203,7 @@ describe("setupDictActions", () => {
 
             expect(getNote).not.toHaveBeenCalled();
             expect(activity.errorMsg).toHaveBeenCalledWith(INVALIDPITCH, 1);
-            expect(pitchToNumber).toHaveBeenCalledWith("G", 4, "C");
+            expect(pitchToNumber).toHaveBeenCalledWith("G", 4, "C", "equal");
         });
 
         it("should subtract pitchNumberOffset from the computed pitch number", () => {
@@ -233,17 +233,17 @@ describe("setupDictActions", () => {
             expect(() => {
                 Turtle.DictActions._GetDict(0, turtle, "pitch number");
             }).not.toThrow();
-            expect(frequencyToPitch).toHaveBeenCalledWith(440);
+            expect(frequencyToPitch).toHaveBeenCalledWith(440, "equal");
         });
 
         it("should parse multi-digit and negative octaves correctly from lastNotePlayed", () => {
             targetTurtle.singer.lastNotePlayed = ["C10", 0.25];
             Turtle.DictActions._GetDict(0, turtle, "pitch number");
-            expect(pitchToNumber).toHaveBeenCalledWith("C", 10, "C");
+            expect(pitchToNumber).toHaveBeenCalledWith("C", 10, "C", "equal");
 
             targetTurtle.singer.lastNotePlayed = ["A-1", 0.25];
             Turtle.DictActions._GetDict(0, turtle, "pitch number");
-            expect(pitchToNumber).toHaveBeenCalledWith("A", -1, "C");
+            expect(pitchToNumber).toHaveBeenCalledWith("A", -1, "C", "equal");
         });
     });
 
@@ -368,6 +368,36 @@ describe("setupDictActions", () => {
                 "custom": "value"
             });
             expect(serialized).toBe(expected);
+        });
+
+        it("should keep coordinate keys canonical when in another language", () => {
+            const originalI18n = global._;
+            const translations = {
+                "color": "couleur",
+                "shade": "nuance",
+                "grey": "gris",
+                "pen size": "taille du stylo",
+                "font": "police",
+                "heading": "cap",
+                "x": "axe x",
+                "y": "axe y"
+            };
+            global._ = jest.fn(key => translations[key] || key);
+            try {
+                const serialized = JSON.parse(Turtle.DictActions.SerializeDict(0, turtle));
+                expect(serialized).toEqual({
+                    "couleur": "red",
+                    "nuance": 10,
+                    "gris": 0.5,
+                    "taille du stylo": 2,
+                    "police": "Arial",
+                    "cap": 90,
+                    "y": 200,
+                    "x": 100
+                });
+            } finally {
+                global._ = originalI18n;
+            }
         });
     });
 
@@ -533,6 +563,32 @@ describe("setupDictActions", () => {
                 123
             );
             global._ = originalI18n;
+        });
+
+        it("should preserve regex tokens in dictionary names without corruption", () => {
+            activity.logo.turtleDicts[turtle] = {
+                "$&_dict": {},
+                "$$price": {},
+                "$1_group": {}
+            };
+
+            Turtle.DictActions.getValue("$&_dict", "missingKey", turtle, 101);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Key with this name does not exist in $&_dict",
+                101
+            );
+
+            Turtle.DictActions.getValue("$$price", "missingKey", turtle, 102);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Key with this name does not exist in $$price",
+                102
+            );
+
+            Turtle.DictActions.getValue("$1_group", "missingKey", turtle, 103);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Key with this name does not exist in $1_group",
+                103
+            );
         });
 
         it("should initialize turtleDicts if it does not exist for the turtle", () => {

@@ -192,7 +192,6 @@ class RhythmRulerPlayback {
     __loop(noteTime, rulerNo, colIndex) {
         const ruler = this._rulers[rulerNo];
         if (ruler === null) {
-            // console.warn("Cannot find ruler " + rulerNo + ". Widget closed?");
             return;
         }
 

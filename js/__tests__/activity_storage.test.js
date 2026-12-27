@@ -44,12 +44,12 @@ const loadActivityStorageMethods = () => {
         "this.saveSessionAsync = async () => {",
         "this.saveSessionAsync = async function() {"
     );
-
     const recoverable = jest.fn();
+    const capture = jest.fn();
     const sandbox = {
         ErrorHandler: {
             recoverable,
-            capture: jest.fn(),
+            capture,
             warn: jest.fn(),
             userFacing: jest.fn()
         },
@@ -78,7 +78,8 @@ const loadActivityStorageMethods = () => {
         loadStart,
         _handleBeforeUnload: sandbox._handleBeforeUnload,
         saveSessionAsync: sandbox.saveSessionAsync,
-        recoverable
+        recoverable,
+        capture
     };
 };
 
@@ -87,11 +88,12 @@ describe("Activity Storage (loadStart / saveSessionAsync / _handleBeforeUnload)"
     let _handleBeforeUnload;
     let saveSessionAsync;
     let recoverable;
+    let capture;
 
     beforeAll(() => {
         global.pubsub = { on: jest.fn(), off: jest.fn() };
-        global.ErrorHandler = { recoverable: jest.fn() };
-        ({ loadStart, _handleBeforeUnload, saveSessionAsync, recoverable } =
+        global.ErrorHandler = { recoverable: jest.fn(), capture: jest.fn() };
+        ({ loadStart, _handleBeforeUnload, saveSessionAsync, recoverable, capture } =
             loadActivityStorageMethods());
     });
 
@@ -152,7 +154,6 @@ describe("Activity Storage (loadStart / saveSessionAsync / _handleBeforeUnload)"
         });
 
         it("should propagate rejection when IndexedDB saveSession fails", async () => {
-            const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
             const saveError = new Error("Quota exceeded in IndexedDB");
             const mockSessionStorageManager = {
                 saveSession: jest.fn().mockRejectedValue(saveError)
@@ -172,15 +173,10 @@ describe("Activity Storage (loadStart / saveSessionAsync / _handleBeforeUnload)"
             await expect(boundSave()).rejects.toThrow("Quota exceeded in IndexedDB");
             expect(activity.__saveLocally).toHaveBeenCalled();
             expect(mockSessionStorageManager.saveSession).toHaveBeenCalled();
-            expect(consoleSpy).toHaveBeenCalledWith(
-                "Failed to save session to IndexedDB:",
-                saveError
-            );
-            consoleSpy.mockRestore();
+            expect(capture).toHaveBeenCalledWith(saveError, { operation: "saveSession" });
         });
 
         it("should warn and not reject when writing fallback timestamp to localStorage throws", async () => {
-            const consoleWarnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
             const mockSessionStorageManager = {
                 saveSession: jest.fn().mockResolvedValue()
             };
@@ -205,11 +201,9 @@ describe("Activity Storage (loadStart / saveSessionAsync / _handleBeforeUnload)"
 
             await expect(boundSave()).resolves.toBeUndefined();
             expect(mockSessionStorageManager.saveSession).toHaveBeenCalled();
-            expect(consoleWarnSpy).toHaveBeenCalledWith(
-                "Failed to write session timestamp to localStorage:",
-                expect.any(Error)
-            );
-            consoleWarnSpy.mockRestore();
+            expect(recoverable).toHaveBeenCalledWith(expect.any(Error), {
+                operation: "saveSessionTimestamp"
+            });
         });
 
         it("should fallback to Date.now and update fallback key when localStorage timestamp is malformed", async () => {

@@ -117,6 +117,8 @@ class SelectionController {
 
         this.setupMouseEvents();
 
+        let pendingSelectionUpdate = null;
+
         activity.addEventListener(document, "mousemove", event => {
             this.hasMouseMoved = true;
             if (this.isDragging && this.isSelecting) {
@@ -129,14 +131,20 @@ class SelectionController {
                     !activity.turtles.running()
                 ) {
                     this._dragSelectRafPending = true;
-                    requestAnimationFrame(() => {
+                    const updateSelection = () => {
+                        if (pendingSelectionUpdate !== updateSelection) return;
+                        pendingSelectionUpdate = null;
                         this._dragSelectRafPending = false;
+                        if (!this.isDragging || !this.isSelecting) return;
                         this.setSelectionMode(true);
                         this.drawSelectionArea();
                         this.selectedBlocks = this.selectBlocksInDragArea();
+
                         this.unhighlightSelectedBlocks(true, true);
                         activity.blocks.setSelectedBlocks(this.selectedBlocks);
-                    });
+                    };
+                    pendingSelectionUpdate = updateSelection;
+                    requestAnimationFrame(() => updateSelection());
                 }
             }
         });
@@ -144,6 +152,23 @@ class SelectionController {
         activity.addEventListener(document, "mouseup", () => {
             // event.preventDefault();
             if (!this.isSelecting) return;
+
+            // Apply the last pending selection before clearing the drag coordinates.
+            if (this.isDragging) {
+                if (pendingSelectionUpdate) {
+                    pendingSelectionUpdate();
+                }
+
+                if (this.selectedBlocks.length > 0 && !this.selectionModeOn) {
+                    const selectedBlocks = this.selectedBlocks;
+                    this.setSelectionMode(true);
+                    this.selectedBlocks = selectedBlocks;
+                }
+            }
+
+            pendingSelectionUpdate = null;
+            this._dragSelectRafPending = false;
+
             this.isDragging = false;
             this.selectionArea.style.display = "none";
             this.startX = 0;
@@ -288,28 +313,41 @@ class SelectionController {
         this.setSelectionMode(false);
     }
 
+    /**
+     * Finds the blocks to act on so that each stack is handled once. Deleting or
+     * copying a block already includes everything attached below it.
+     * @param {Object[]} blocks - The selected blocks.
+     * @returns {Object[]} The blocks with no ancestor in the list, without trashed blocks.
+     */
+    _selectionRoots(blocks) {
+        const blockList = this.activity.blocks.blockList;
+        const candidates = blocks.filter(block => !block.trash);
+        const indices = new Set(candidates.map(block => block.blockIndex));
+        return candidates.filter(block => {
+            const visited = new Set([block.blockIndex]);
+            let parent = block.connections[0];
+            while (parent !== null && parent !== undefined && !visited.has(parent)) {
+                if (indices.has(parent)) return false;
+                visited.add(parent);
+                parent = blockList[parent]?.connections[0];
+            }
+            return true;
+        });
+    }
+
+    /**
+     * Moves the selected stacks to the trash.
+     * @returns {void}
+     */
     deleteMultipleBlocks() {
         const activity = this.activity;
         if (activity.blocks.selectionModeOn) {
-            const blocksArray = activity.blocks.selectedBlocks;
-            // figure out which of the blocks in selectedBlocks are clamp blocks and nonClamp blocks.
-            const clampBlocks = [];
-            const nonClampBlocks = [];
-
-            for (let i = 0; i < blocksArray.length; i++) {
-                if (activity.blocks.selectedBlocks[i].isClampBlock()) {
-                    clampBlocks.push(activity.blocks.selectedBlocks[i]);
-                } else if (activity.blocks.selectedBlocks[i].isDisconnected()) {
-                    nonClampBlocks.push(activity.blocks.selectedBlocks[i]);
-                }
-            }
-
-            for (let i = 0; i < clampBlocks.length; i++) {
-                activity.blocks.sendStackToTrash(clampBlocks[i]);
-            }
-
-            for (let i = 0; i < nonClampBlocks.length; i++) {
-                activity.blocks.sendStackToTrash(nonClampBlocks[i]);
+            // Only clamps and blocks that are not inside a stack can be deleted.
+            const deletable = activity.blocks.selectedBlocks.filter(
+                block => block.isClampBlock() || block.isDisconnected()
+            );
+            for (const block of this._selectionRoots(deletable)) {
+                activity.blocks.sendStackToTrash(block);
             }
             // set selection mode to false
             activity.blocks.setSelectionToActivity(false);
@@ -318,27 +356,16 @@ class SelectionController {
         }
     }
 
+    /**
+     * Duplicates the selected stacks.
+     * @returns {void}
+     */
     copyMultipleBlocks() {
         const activity = this.activity;
         if (activity.blocks.selectionModeOn && activity.blocks.selectedBlocks.length) {
-            const blocksArray = activity.blocks.selectedBlocks;
             let pasteDx = 0,
                 pasteDy = 0;
-            const selectedIndices = new Set(
-                blocksArray.filter(block => !block.trash).map(block => block.blockIndex)
-            );
-            // A selected ancestor already copies this block as part of its drag group.
-            const roots = blocksArray.filter(block => {
-                if (block.trash) return false;
-                const visited = new Set([block.blockIndex]);
-                let parent = block.connections[0];
-                while (parent !== null && parent !== undefined && !visited.has(parent)) {
-                    if (selectedIndices.has(parent)) return false;
-                    visited.add(parent);
-                    parent = activity.blocks.blockList[parent]?.connections[0];
-                }
-                return true;
-            });
+            const roots = this._selectionRoots(activity.blocks.selectedBlocks);
             for (const block of roots) {
                 const idx = block.blockIndex;
                 activity.blocks.activeBlock = idx;

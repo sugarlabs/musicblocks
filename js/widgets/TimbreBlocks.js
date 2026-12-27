@@ -21,7 +21,7 @@
 
    DEFAULTOSCILLATORTYPE, DEFAULTFILTERTYPE, instrumentsEffects:writeable,
    instrumentsFilters:writeable, docById, docByName, delayExecution, _,
-   oneHundredToFraction, rationalToFraction
+   rationalToFraction
  */
 
 /* exported TimbreBlocks */
@@ -33,6 +33,43 @@
  * The methods are installed onto TimbreWidget.prototype (see TimbreWidget.installModules),
  * so `this` inside them refers to the TimbreWidget instance.
  */
+
+/**
+ * Syncs a slider's value, accessible aria-valuetext, and numeric readout span.
+ * @param {string} rangeId - DOM ID of the range input element
+ * @param {string} spanId - DOM ID of the readout span element
+ * @param {string|number} sliderValue - Value to assign to the range input
+ * @param {string|number} [displayValue=sliderValue] - Readout and aria-valuetext value
+ * @returns {void}
+ */
+function syncSliderControl(rangeId, spanId, sliderValue, displayValue = sliderValue) {
+    const range = docById(rangeId);
+    if (range) {
+        range.value = sliderValue;
+        range.setAttribute("aria-valuetext", String(displayValue));
+    }
+    const span = docById(spanId);
+    if (span) {
+        span.textContent = displayValue;
+    }
+}
+
+/**
+ * Syncs Vibrato rate slider and readout using the reciprocal stored rate.
+ * @param {string|number} rawRate - Stored vibrato rate denominator (e.g. 16 for 1/16)
+ * @param {boolean} [updateDom=true] - Whether to update DOM slider and readout
+ * @returns {Array<number>} Reduced [numerator, denominator] fraction
+ */
+function syncVibratoRateControl(rawRate, updateDom = true) {
+    const rateVal = parseFloat(rawRate);
+    const obj = rationalToFraction(rateVal > 0 ? 1 / rateVal : 1 / 16);
+    if (updateDom) {
+        const scaledRate = rateVal > 0 ? 100 / rateVal : 100 / 16;
+        syncSliderControl("myRangeFx1", "myspanFx1", scaledRate, obj[0] + "/" + obj[1]);
+    }
+    return obj;
+}
+
 class TimbreBlocks {
     /**
      * @private
@@ -302,10 +339,9 @@ class TimbreBlocks {
                 if (!isPanelActive) {
                     return;
                 }
-                const range = docById(rangeId);
-                if (range) range.value = parseFloat(val);
-                const span = docById(spanId);
-                if (span) span.textContent = round ? Math.round(parseFloat(val) * 100) / 100 : val;
+                const numericVal = parseFloat(val);
+                const displayVal = round ? Math.round(numericVal * 100) / 100 : val;
+                syncSliderControl(rangeId, spanId, numericVal, displayVal);
             };
 
             if (effect === "amsynth") {
@@ -381,13 +417,7 @@ class TimbreBlocks {
                 this._update(blockValue, vals[0], 0);
 
                 const rateVal = parseFloat(vals[1]);
-                const obj = rationalToFraction(rateVal > 0 ? 1 / rateVal : 1 / 16);
-                if (isPanelActive) {
-                    const span = docById("myspanFx1");
-                    const range1 = docById("myRangeFx1");
-                    if (range1) range1.value = rateVal > 0 ? 100 / rateVal : 100 / 16;
-                    if (span) span.textContent = obj[0] + "/" + obj[1];
-                }
+                const obj = syncVibratoRateControl(vals[1], isPanelActive);
                 this.vibratoParams[1] = rateVal || 16;
                 this._update(blockValue, obj[1], 1);
                 this._update(blockValue, obj[0], 2);
@@ -502,8 +532,12 @@ class TimbreBlocks {
             docById("envelopeButtonCell").style.backgroundColor = platformColor.selectorBackground;
             for (let i = 0; i < 4; i++) {
                 this.synthVals["envelope"][this.adsrMap[i]] = parseFloat(this.ENVs[i]) / 100;
-                docById("myRange" + i).value = parseFloat(this.ENVs[i]);
-                docById("myspan" + i).textContent = this.ENVs[i];
+                syncSliderControl(
+                    "myRange" + i,
+                    "myspan" + i,
+                    parseFloat(this.ENVs[i]),
+                    this.ENVs[i]
+                );
                 this._update(blockValue, parseFloat(this.ENVs[i]), i);
             }
 
@@ -519,8 +553,12 @@ class TimbreBlocks {
                 blockValue = this.AMSynthesizer.length - 1;
             }
 
-            docById("myRangeS0").value = parseFloat(this.AMSynthParams[0]);
-            docById("myspanS0").textContent = this.AMSynthParams[0];
+            syncSliderControl(
+                "myRangeS0",
+                "myspanS0",
+                parseFloat(this.AMSynthParams[0]),
+                this.AMSynthParams[0]
+            );
             this.amSynthParamvals["harmonicity"] = parseFloat(this.AMSynthParams[0]);
             this._update(blockValue, this.AMSynthParams[0], 0);
             this.activity.logo.synth.createSynth(
@@ -535,8 +573,12 @@ class TimbreBlocks {
                 blockValue = this.FMSynthesizer.length - 1;
             }
 
-            docById("myRangeS0").value = parseFloat(this.FMSynthParams[0]);
-            docById("myspanS0").textContent = this.FMSynthParams[0];
+            syncSliderControl(
+                "myRangeS0",
+                "myspanS0",
+                parseFloat(this.FMSynthParams[0]),
+                this.FMSynthParams[0]
+            );
             this.fmSynthParamvals["modulationIndex"] = parseFloat(this.FMSynthParams[0]);
             this._update(blockValue, this.FMSynthParams[0], 0);
             this.activity.logo.synth.createSynth(
@@ -551,8 +593,7 @@ class TimbreBlocks {
                 blockValue = this.NoiseSynthesizer.length - 1;
             }
 
-            docById("myRangeS0").value = this.NoiseSynthParams[0];
-            docById("myspanS0").textContent = this.NoiseSynthParams[0];
+            syncSliderControl("myRangeS0", "myspanS0", this.NoiseSynthParams[0]);
             this.noiseSynthParamvals["noise.type"] = this.NoiseSynthParams[0];
             this._update(blockValue, this.NoiseSynthParams[0], 0);
             this.activity.logo.synth.createSynth(
@@ -567,11 +608,19 @@ class TimbreBlocks {
                 blockValue = this.duoSynthesizer.length - 1;
             }
 
-            docById("myRangeS0").value = parseFloat(this.duoSynthParams[0]);
-            docById("myspanS0").textContent = this.duoSynthParams[0];
+            syncSliderControl(
+                "myRangeS0",
+                "myspanS0",
+                parseFloat(this.duoSynthParams[0]),
+                this.duoSynthParams[0]
+            );
             this._update(blockValue, this.duoSynthParams[0], 0);
-            docById("myRangeS1").value = parseFloat(this.duoSynthParams[1]);
-            docById("myspanS1").textContent = this.duoSynthParams[1];
+            syncSliderControl(
+                "myRangeS1",
+                "myspanS1",
+                parseFloat(this.duoSynthParams[1]),
+                this.duoSynthParams[1]
+            );
             this._setDuoSynthParamVals(this.duoSynthParams[0], this.duoSynthParams[1]);
             this._update(blockValue, this.duoSynthParams[1], 1);
             this.activity.logo.synth.createSynth(
@@ -591,8 +640,7 @@ class TimbreBlocks {
             this.oscParams[0] = DEFAULTOSCILLATORTYPE;
             this.oscParams[1] = 6;
             this._update(blockValue, DEFAULTOSCILLATORTYPE, 0);
-            docById("myRangeO0").value = parseFloat(6);
-            docById("myspanO0").textContent = "6";
+            syncSliderControl("myRangeO0", "myspanO0", parseFloat(6), "6");
             this._update(blockValue, "6", 1);
             this.synthVals["oscillator"]["type"] = "sine6";
             this.synthVals["oscillator"]["source"] = DEFAULTOSCILLATORTYPE;
@@ -618,8 +666,12 @@ class TimbreBlocks {
                     this.filterParams[1 + i * 3]
                 );
 
-                docById("myRangeF" + i).value = parseFloat(this.filterParams[2 + i * 3]);
-                docById("myspanF" + i).textContent = this.filterParams[2 + i * 3];
+                syncSliderControl(
+                    "myRangeF" + i,
+                    "myspanF" + i,
+                    parseFloat(this.filterParams[2 + i * 3]),
+                    this.filterParams[2 + i * 3]
+                );
                 this._update(i, this.filterParams[2 + i * 3], 2);
                 instrumentsFilters[0][this.instrumentName][i]["filterFrequency"] = parseFloat(
                     this.filterParams[2 + i * 3]
@@ -632,9 +684,12 @@ class TimbreBlocks {
             }
 
             for (let i = 0; i < 2; i++) {
-                docById("myRangeFx" + i).value = parseFloat(this.tremoloParams[i]);
-                docById("myspanFx" + i).textContent =
-                    Math.round(parseFloat(this.tremoloParams[i]) * 100) / 100;
+                syncSliderControl(
+                    "myRangeFx" + i,
+                    "myspanFx" + i,
+                    parseFloat(this.tremoloParams[i]),
+                    Math.round(parseFloat(this.tremoloParams[i]) * 100) / 100
+                );
                 this._update(blockValue, this.tremoloParams[i], i);
             }
         } else if (this.isActive["vibrato"] === true) {
@@ -643,17 +698,17 @@ class TimbreBlocks {
                 blockValue = this.vibratoEffect.length - 1;
             }
 
-            for (let i = 0; i < 2; i++) {
-                docById("myRangeFx" + i).value = parseFloat(this.vibratoParams[i]);
-                if (i === 1) {
-                    const obj = oneHundredToFraction(this.vibratoParams[i]);
-                    docById("myspanFx" + i).textContent = obj[0] + "/" + obj[1];
-                } else {
-                    docById("myspanFx" + i).textContent =
-                        Math.round(parseFloat(this.vibratoParams[i]) * 100) / 100;
-                }
-                this._update(blockValue, this.vibratoParams[i], i);
-            }
+            syncSliderControl(
+                "myRangeFx0",
+                "myspanFx0",
+                parseFloat(this.vibratoParams[0]),
+                Math.round(parseFloat(this.vibratoParams[0]) * 100) / 100
+            );
+            this._update(blockValue, this.vibratoParams[0], 0);
+
+            const obj = syncVibratoRateControl(this.vibratoParams[1]);
+            this._update(blockValue, obj[1], 1);
+            this._update(blockValue, obj[0], 2);
         } else if (this.isActive["phaser"] === true) {
             docById("effectsButtonCell").style.backgroundColor = platformColor.selectorBackground;
             if (this.phaserEffect.length !== 1) {
@@ -661,9 +716,12 @@ class TimbreBlocks {
             }
 
             for (let i = 0; i < 3; i++) {
-                docById("myRangeFx" + i).value = parseFloat(this.phaserParams[i]);
-                docById("myspanFx" + i).textContent =
-                    Math.round(parseFloat(this.phaserParams[i]) * 100) / 100;
+                syncSliderControl(
+                    "myRangeFx" + i,
+                    "myspanFx" + i,
+                    parseFloat(this.phaserParams[i]),
+                    Math.round(parseFloat(this.phaserParams[i]) * 100) / 100
+                );
                 this._update(blockValue, this.phaserParams[i], i);
             }
         } else if (this.isActive["chorus"] === true) {
@@ -673,9 +731,12 @@ class TimbreBlocks {
             }
 
             for (let i = 0; i < 3; i++) {
-                docById("myRangeFx" + i).value = parseFloat(this.chorusParams[i]);
-                docById("myspanFx" + i).textContent =
-                    Math.round(parseFloat(this.chorusParams[i]) * 100) / 100;
+                syncSliderControl(
+                    "myRangeFx" + i,
+                    "myspanFx" + i,
+                    parseFloat(this.chorusParams[i]),
+                    Math.round(parseFloat(this.chorusParams[i]) * 100) / 100
+                );
                 this._update(blockValue, this.chorusParams[i], i);
             }
         } else if (this.isActive["distortion"] === true) {
@@ -684,9 +745,12 @@ class TimbreBlocks {
                 blockValue = this.distortionEffect.length - 1;
             }
 
-            docById("myRangeFx0").value = parseFloat(this.distortionParams[0]);
-            docById("myspanFx0").textContent =
-                Math.round(parseFloat(this.distortionParams[0]) * 100) / 100;
+            syncSliderControl(
+                "myRangeFx0",
+                "myspanFx0",
+                parseFloat(this.distortionParams[0]),
+                Math.round(parseFloat(this.distortionParams[0]) * 100) / 100
+            );
             this._update(blockValue, this.distortionParams[0], 0);
         }
 

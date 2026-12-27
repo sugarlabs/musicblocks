@@ -183,6 +183,165 @@ describe("RhythmRulerEditing", () => {
         });
     });
 
+    describe("dragging between rulers", () => {
+        const QUARTERS = [4, 4, 4, 4];
+        const elementFromPoint = document.elementFromPoint;
+        let widget;
+        let rows;
+
+        beforeEach(() => {
+            jest.useFakeTimers();
+            global.platformColor = { selectorBackground: "#8cc6ff", selectorSelected: "#1a8cff" };
+            global.last = list => list[list.length - 1];
+            global.rationalToFraction = require("../../utils/utils-logic.js").rationalToFraction;
+            global.calcNoteValueToDisplay =
+                require("../../utils/musicutils-rhythm.js").calcNoteValueToDisplay;
+        });
+
+        afterEach(() => {
+            jest.clearAllTimers();
+            jest.useRealTimers();
+            document.elementFromPoint = elementFromPoint;
+            document.body.replaceChildren();
+        });
+
+        // One real table row per ruler, with its labels and stripes drawn by the widget.
+        const build = (...rulers) => {
+            rows = rulers.map((_, i) => {
+                const table = document.createElement("table");
+                document.body.append(table);
+                const row = table.insertRow();
+                row.setAttribute("data-row", String(i));
+                return row;
+            });
+            widget = Object.assign(Object.create(RhythmRuler.prototype), {
+                activity: { logo: { synth: { stop: jest.fn() } } },
+                _rulers: rows,
+                Rulers: rulers.map(noteValues => [noteValues.slice(), []]),
+                _undoList: [],
+                _playAllCell: document.createElement("button"),
+                _noteWidth: value => 200 / Math.abs(value),
+                _refreshCircularView: jest.fn(),
+                saveDissectHistory: jest.fn(),
+                _setWidgetTimeout: (callback, delay) => setTimeout(callback, delay),
+                _clearWidgetTimeout: id => clearTimeout(id)
+            });
+            rulers.forEach((noteValues, i) => {
+                for (const value of noteValues) {
+                    const cell = rows[i].insertCell();
+                    cell.style.width = widget._noteWidth(value) + "px";
+                    widget.__addCellEventHandlers(cell, widget._noteWidth(value), value);
+                }
+                widget._rulerSelected = i;
+                widget._calculateZebraStripes(i);
+            });
+        };
+
+        // A mouse releases on the cell under it. A touch stays captured by the pressed cell.
+        const drag = (from, to, { touch = false, heldFor = 100 } = {}) => {
+            document.elementFromPoint = jest.fn(() => to);
+            from.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+            jest.advanceTimersByTime(heldFor);
+            (touch ? from : to).dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+        };
+
+        const snapshot = () => ({
+            stored: widget.Rulers.map(ruler => ruler[0].slice()),
+            history: widget.Rulers.map(ruler => ruler[1].slice()),
+            undo: widget._undoList.slice(),
+            drawn: rows.map(row =>
+                [...row.cells].map(cell => [
+                    cell.textContent,
+                    cell.style.width,
+                    cell.style.backgroundColor
+                ])
+            )
+        });
+
+        const labels = row => [...row.cells].map(cell => cell.textContent.match(/\d+\u2014\d+/)[0]);
+        const widths = row => [...row.cells].map(cell => cell.style.width);
+
+        describe.each([
+            ["mouse", false],
+            ["touch", true]
+        ])("%s", (_, touch) => {
+            test.each([
+                ["down to another cell", [QUARTERS, QUARTERS], [0, 0], [1, 2]],
+                ["up to another cell", [QUARTERS, QUARTERS], [1, 0], [0, 2]],
+                ["back to an earlier cell", [QUARTERS, QUARTERS], [0, 2], [1, 0]],
+                ["straight down to the same cell index", [QUARTERS, QUARTERS], [0, 1], [1, 1]],
+                ["to a ruler with fewer cells", [QUARTERS, [1]], [0, 3], [1, 0]],
+                ["to a ruler with more cells", [[1], QUARTERS], [0, 0], [1, 3]],
+                ["from the first ruler to the last", [QUARTERS, QUARTERS, [2, 2]], [0, 0], [2, 1]]
+            ])("does not tie when dragged %s", (_name, rulers, from, to) => {
+                const errors = [];
+                const onError = event => errors.push(event.message);
+                window.addEventListener("error", onError);
+                build(...rulers);
+                const before = snapshot();
+
+                drag(rows[from[0]].cells[from[1]], rows[to[0]].cells[to[1]], { touch });
+                window.removeEventListener("error", onError);
+
+                expect(errors).toEqual([]);
+                expect(snapshot()).toEqual(before);
+                expect(widget.saveDissectHistory).not.toHaveBeenCalled();
+                // The long press timer must not fire after the release.
+                expect(jest.getTimerCount()).toBe(0);
+            });
+
+            test("clears the long press highlight when the drag does not tie", () => {
+                build(QUARTERS, QUARTERS);
+                const before = snapshot();
+
+                drag(rows[0].cells[1], rows[1].cells[2], { touch, heldFor: 1600 });
+
+                expect(snapshot()).toEqual(before);
+            });
+
+            test.each([
+                ["forward", 0, 2],
+                ["backward", 2, 0]
+            ])("still ties cells of one ruler when dragged %s", (_name, from, to) => {
+                build(QUARTERS, QUARTERS);
+
+                drag(rows[1].cells[from], rows[1].cells[to], { touch });
+
+                expect(widget.Rulers.map(ruler => ruler[0])).toEqual([QUARTERS, [4 / 3, 4]]);
+                expect(labels(rows[0])).toEqual(["1\u20144", "1\u20144", "1\u20144", "1\u20144"]);
+                expect(labels(rows[1])).toEqual(["3\u20144", "1\u20144"]);
+                expect(widths(rows[1])).toEqual(["150px", "50px"]);
+            });
+
+            test("undoes an earlier tie after a drag from another ruler", () => {
+                build(QUARTERS, QUARTERS);
+                const before = snapshot();
+
+                drag(rows[1].cells[0], rows[1].cells[1], { touch });
+                drag(rows[0].cells[0], rows[1].cells[2], { touch });
+                widget._undo();
+
+                expect(snapshot()).toEqual(before);
+            });
+
+            test("ties and undoes normally right after a drag to another ruler", () => {
+                build(QUARTERS, QUARTERS);
+                const before = snapshot();
+
+                drag(rows[0].cells[0], rows[1].cells[2], { touch });
+                drag(rows[0].cells[0], rows[0].cells[1], { touch });
+
+                expect(widget.Rulers.map(ruler => ruler[0])).toEqual([[2, 4, 4], QUARTERS]);
+                expect(widths(rows[0])).toEqual(["100px", "50px", "50px"]);
+                expect(widget._undoList).toEqual([["tie", "0"]]);
+
+                widget._undo();
+
+                expect(snapshot()).toEqual(before);
+            });
+        });
+    });
+
     describe("_undo", () => {
         beforeEach(() => {
             global.platformColor = { selectorBackground: "#aaa" };
@@ -474,6 +633,64 @@ describe("RhythmRulerEditing", () => {
             expect(widget.Rulers[0][0]).toEqual([8, 8]);
             expect(widget._undoList).toEqual([["dissect", 0]]);
             expect(widget.Rulers[0][1]).toEqual([[0, 2]]);
+        });
+
+        test("rejects dissecting a rest cell past the 256 subdivision limit", () => {
+            const { widget, cell, row } = makeDissectWidget();
+            widget.Rulers[0][0] = [-4];
+
+            RhythmRulerEditing.prototype.__dissectByNumber.call(widget, cell, 128, true);
+
+            expect(widget.activity.errorMsg).toHaveBeenCalledWith(
+                "Maximum value of 256 has been exceeded."
+            );
+            expect(row.cells).toHaveLength(1);
+            expect(widget.Rulers[0][0]).toEqual([-4]);
+            expect(widget._undoList).toHaveLength(0);
+            expect(widget.Rulers[0][1]).toHaveLength(0);
+        });
+
+        test.each([
+            [2, -8],
+            [64, -256]
+        ])("splits a rest cell by %i into rests of value %i", (subdivision, noteValue) => {
+            const { widget, cell, row } = makeDissectWidget();
+            widget.Rulers[0][0] = [-4];
+
+            RhythmRulerEditing.prototype.__dissectByNumber.call(widget, cell, subdivision, true);
+
+            expect(widget.activity.errorMsg).not.toHaveBeenCalled();
+            expect(row.cells).toHaveLength(subdivision);
+            expect(widget.Rulers[0][0]).toEqual(Array(subdivision).fill(noteValue));
+            expect(widget._undoList).toEqual([["dissect", 0]]);
+            expect(widget.Rulers[0][1]).toEqual([[0, subdivision]]);
+        });
+
+        test("preserves legacy rest splits over 256 during history replay", () => {
+            const { widget, cell, row } = makeDissectWidget();
+            widget.Rulers[0][0] = [-4];
+
+            RhythmRulerEditing.prototype.__dissectByNumber.call(widget, cell, 128, false);
+
+            expect(widget.activity.errorMsg).not.toHaveBeenCalled();
+            expect(row.cells).toHaveLength(128);
+            expect(widget.Rulers[0][0]).toHaveLength(128);
+            expect(widget.Rulers[0][0][0]).toBe(-512);
+            expect(widget.Rulers[0][1]).toEqual([[0, 128]]);
+        });
+
+        test("still rejects positive cell splits over 256 during history replay", () => {
+            const { widget, cell, row } = makeDissectWidget();
+            widget.Rulers[0][0] = [4];
+
+            RhythmRulerEditing.prototype.__dissectByNumber.call(widget, cell, 100, false);
+
+            expect(widget.activity.errorMsg).toHaveBeenCalledWith(
+                "Maximum value of 256 has been exceeded."
+            );
+            expect(row.cells).toHaveLength(1);
+            expect(widget.Rulers[0][0]).toEqual([4]);
+            expect(widget.Rulers[0][1]).toHaveLength(0);
         });
     });
 });

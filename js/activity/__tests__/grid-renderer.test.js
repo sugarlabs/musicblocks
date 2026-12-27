@@ -162,7 +162,13 @@ describe("Cartesian grid", () => {
         renderer.showCartesian();
 
         expect(activity.cartesianBitmap.visible).toBe(true);
-        expect(activity.cartesianBitmap.cache).toHaveBeenCalledWith(0, 0, 1200, 900);
+        expect(activity.cartesianBitmap.cache).toHaveBeenCalledWith(
+            0,
+            0,
+            1200,
+            900,
+            activity.turtleBlocksScale
+        );
         expect(activity.update).toBe(true);
     });
 
@@ -191,7 +197,13 @@ describe("Polar grid", () => {
         renderer.showPolar();
 
         expect(activity.polarBitmap.visible).toBe(true);
-        expect(activity.polarBitmap.cache).toHaveBeenCalledWith(0, 0, 1200, 900);
+        expect(activity.polarBitmap.cache).toHaveBeenCalledWith(
+            0,
+            0,
+            1200,
+            900,
+            activity.turtleBlocksScale
+        );
         expect(activity.update).toBe(true);
     });
 
@@ -223,7 +235,7 @@ describe("_applyThemeFilter", () => {
 
         expect(createjs.ColorFilter).toHaveBeenCalledWith(-1, -1, -1, 1, 255, 255, 255);
         expect(bitmap.filters).toHaveLength(1);
-        expect(bitmap.cache).toHaveBeenCalledWith(0, 0, 1200, 900);
+        expect(bitmap.cache).toHaveBeenCalledWith(0, 0, 1200, 900, activity.turtleBlocksScale);
     });
 
     test("applies invert filter in high-contrast mode", () => {
@@ -247,7 +259,19 @@ describe("_applyThemeFilter", () => {
         renderer._applyThemeFilter(bitmap);
 
         expect(bitmap.filters).toEqual([]);
-        expect(bitmap.cache).toHaveBeenCalledWith(0, 0, 1200, 900);
+        expect(bitmap.cache).toHaveBeenCalledWith(0, 0, 1200, 900, activity.turtleBlocksScale);
+    });
+
+    test.each([2, 1.5])("caches the full grid at device pixel ratio %p", scale => {
+        const activity = makeActivity();
+        activity.turtleBlocksScale = scale;
+        const renderer = new GridRenderer(activity);
+
+        renderer.showCartesian();
+        renderer.showPolar();
+
+        expect(activity.cartesianBitmap.cache).toHaveBeenCalledWith(0, 0, 1200, 900, scale);
+        expect(activity.polarBitmap.cache).toHaveBeenCalledWith(0, 0, 1200, 900, scale);
     });
 });
 

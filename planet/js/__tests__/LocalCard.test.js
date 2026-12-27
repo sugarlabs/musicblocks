@@ -192,6 +192,41 @@ describe("LocalCard", () => {
             expect(img.src).toBe("data:image/png;base64,abc");
         });
 
+        it("should use placeholder when ProjectImage is undefined, empty string, or whitespace-only", () => {
+            const cardUndefined = prepareCard("p-undef", { ProjectImage: undefined });
+            cardUndefined.render();
+            const imgUndef = document.getElementById("local-project-image-p-undef");
+            expect(imgUndef.src).toContain("mbgraphic.png");
+
+            const cardEmpty = prepareCard("p-empty", { ProjectImage: "" });
+            cardEmpty.render();
+            const imgEmpty = document.getElementById("local-project-image-p-empty");
+            expect(imgEmpty.src).toContain("mbgraphic.png");
+
+            const cardWhitespace = prepareCard("p-space", { ProjectImage: "   " });
+            cardWhitespace.render();
+            const imgSpace = document.getElementById("local-project-image-p-space");
+            expect(imgSpace.src).toContain("mbgraphic.png");
+        });
+
+        it("should fall back to placeholder when malformed nonempty image triggers onerror and guard against infinite loops", () => {
+            const cardMalformed = prepareCard("p-malformed", {
+                ProjectImage: "malformed-invalid-data-uri"
+            });
+            cardMalformed.render();
+            const img = document.getElementById("local-project-image-p-malformed");
+            expect(img.src).toContain("malformed-invalid-data-uri");
+
+            // Simulate browser failing to decode/load the malformed image
+            expect(typeof img.onerror).toBe("function");
+            img.onerror();
+
+            // Fallback rendered
+            expect(img.src).toContain("mbgraphic.png");
+            // Invariant: onerror is nullified to prevent infinite error loops if placeholder fails
+            expect(img.onerror).toBeNull();
+        });
+
         it("should set input value to the project name", () => {
             const card = prepareCard("p5", { ProjectName: "Cool Song" });
             card.render();
@@ -404,6 +439,29 @@ describe("LocalCard", () => {
 
             expect(planet.GlobalPlanet.ProjectViewer.open).toHaveBeenCalledWith("p13");
         });
+
+        it("sanitizes malicious project IDs to prevent DOM XSS", () => {
+            const xssId = 'evil"><img src="x" onerror="alert(1)"><div data-x="';
+            const card = prepareCard(xssId, { ProjectName: "Evil Local" });
+            card.render();
+
+            const container = document.getElementById("local-projects");
+            expect(container.querySelectorAll('img[src="x"]')).toHaveLength(0);
+            expect(container.querySelectorAll("[onerror]")).toHaveLength(0);
+            expect(document.getElementById(`local-project-input-${xssId}`).value).toBe(
+                "Evil Local"
+            );
+        });
+
+        it("preserves regex replacement tokens like $& literally in project IDs", () => {
+            const dollarId = "proj$&1";
+            const card = prepareCard(dollarId, { ProjectName: "Dollar Local" });
+            card.render();
+
+            expect(document.getElementById(`local-project-input-${dollarId}`).value).toBe(
+                "Dollar Local"
+            );
+        });
     });
 
     // ─── download() ─────────────────────────────────────────────────────────────
@@ -434,6 +492,22 @@ describe("LocalCard", () => {
 
             const card = new LocalCard(planet);
             card.init("dl2");
+            card.download();
+
+            expect(planet.SaveInterface.saveHTML).toHaveBeenCalledWith(
+                "My Project",
+                "<xml/>",
+                "images/default.png",
+                null
+            );
+        });
+
+        it("should fall back to ImageDataURL when ProjectImage is empty string or whitespace", () => {
+            const data = makeProjectData({ ProjectImage: "   ", PublishedData: null });
+            planet.LocalPlanet.ProjectTable["dl3"] = data;
+
+            const card = new LocalCard(planet);
+            card.init("dl3");
             card.download();
 
             expect(planet.SaveInterface.saveHTML).toHaveBeenCalledWith(

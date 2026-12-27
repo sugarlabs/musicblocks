@@ -223,6 +223,11 @@ class ToneAudioBuffer {
     static async loaded() {
         return this;
     }
+
+    static async fromUrl(url) {
+        const decoded = { decodedFrom: url };
+        return { get: () => decoded };
+    }
 }
 
 class UserMedia {
@@ -313,7 +318,7 @@ const Tone = {
         toDestination: jest.fn()
     })),
     doNeighbor: jest.fn().mockReturnThis(),
-    Destination: { volume: { rampTo: jest.fn() } },
+    Destination: { volume: { rampTo: jest.fn() }, connect: jest.fn(), disconnect: jest.fn() },
     console: { debug: jest.fn() },
     Vibrato: jest.fn().mockImplementation(() => ({
         toDestination: jest.fn().mockReturnThis(),

@@ -584,17 +584,58 @@ a {
 
 
 #backToTopBtn {
-	position: fixed;
-	bottom: 20px;
-	right: 20px;
-	background-color: #007BFF;
-	color: #fff;
-	border: none;
-	padding: 10px 15px;
-	border-radius: 5px;
-	cursor: pointer;
-	font-size: 16px;
-	outline: none;
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 10;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #007BFF;
+    color: #fff;
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 16px;
+    outline: none;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(8px);
+    transition: none;
+}
+
+#backToTopBtn.is-visible {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0);
+}
+
+#backToTopBtn .material-icons {
+    font-size: 22px;
+}
+
+@media only screen and (max-width: 600px) {
+    #backToTopBtn {
+        right: 12px;
+        bottom: 12px;
+        width: 40px;
+        height: 40px;
+    }
+
+    #backToTopBtn .material-icons {
+        font-size: 20px;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    #backToTopBtn.is-visible {
+        transition: opacity 150ms ease, transform 150ms ease;
+    }
 }
 
 /* ── Fork button ───────────────────────────────────────────────────────── */
@@ -680,6 +721,37 @@ a {
     grid-column: 2;
     margin: 0;
     text-align: center;
+}
+
+.local-backup-actions {
+    grid-column: 1;
+    justify-self: start;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.local-backup-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 8px;
+    height: 32px;
+    line-height: 32px;
+    min-width: 0;
+    border-radius: 6px;
+    border: 1px solid rgba(156, 204, 101, 0.55);
+    color: inherit;
+    text-transform: none;
+    font-size: 0.85rem;
+    white-space: nowrap;
+}
+
+.local-backup-btn i.left {
+    margin-right: 2px;
+    font-size: 18px;
+    line-height: 32px;
+    width: auto;
 }
 
 .project-search-preview {
@@ -842,6 +914,12 @@ a {
         --project-search-expanded-width: min(190px, 45vw);
 
         grid-column: 2;
+    }
+
+    .projects-title-row .local-backup-actions {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        justify-self: start;
     }
 }
 

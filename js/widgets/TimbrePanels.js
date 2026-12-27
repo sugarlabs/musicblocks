@@ -34,6 +34,50 @@
  * The methods are installed onto TimbreWidget.prototype (see TimbreWidget.installModules),
  * so `this` inside them refers to the TimbreWidget instance.
  */
+const createLabelFor = (htmlFor, text, className) => {
+    const label = document.createElement("label");
+    label.htmlFor = htmlFor;
+    label.setAttribute("for", htmlFor);
+    if (className) {
+        label.className = className;
+    }
+    label.textContent = text;
+    return label;
+};
+
+const appendLabeledRadio = (container, config) => {
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.id = config.id;
+    radio.name = config.name;
+    radio.value = config.value;
+    radio.className = "radioBtn";
+    if (config.checked) {
+        radio.checked = true;
+    }
+    container.appendChild(radio);
+    container.appendChild(createLabelFor(config.id, config.label, "radioBtn"));
+    if (config.lineBreak) {
+        container.appendChild(document.createElement("br"));
+    }
+    return radio;
+};
+
+const bindLiveSliderReadout = (slider, span, formatValue = value => value) => {
+    slider.addEventListener("input", event => {
+        const displayValue = String(formatValue(event.target.value));
+        span.textContent = displayValue;
+        event.target.setAttribute("aria-valuetext", displayValue);
+    });
+};
+
+const roundEffectValue = value => Math.round(parseFloat(value) * 100) / 100;
+
+const formatVibratoRate = value => {
+    const obj = oneHundredToFraction(roundEffectValue(value));
+    return obj[0] + "/" + obj[1];
+};
+
 class TimbrePanels {
     /**
      * @private
@@ -47,7 +91,8 @@ class TimbrePanels {
         this.timbreTableDiv.style.visibility = "visible";
         this.timbreTableDiv.style.border = "0px";
         this.timbreTableDiv.style.overflow = "auto";
-        this.timbreTableDiv.style.backgroundColor = "white";
+        this.timbreTableDiv.style.backgroundColor = "var(--color-bg-primary)";
+        this.timbreTableDiv.style.color = "var(--color-text-primary)";
         this.timbreTableDiv.style.height = "300px";
         this.timbreTableDiv.textContent = "";
         const timbreTable = document.createElement("div");
@@ -70,12 +115,11 @@ class TimbrePanels {
         const createLabeledSlider = (idSuffix, labelText, inputValue, spanValue) => {
             const wrapper = document.createElement("div");
             wrapper.id = "wrapperS" + idSuffix;
+            const rangeId = "myRangeS" + idSuffix;
 
             const labelDiv = document.createElement("div");
             labelDiv.id = "sS" + idSuffix;
-            const spanLabel = document.createElement("span");
-            spanLabel.textContent = labelText;
-            labelDiv.appendChild(spanLabel);
+            labelDiv.appendChild(createLabelFor(rangeId, labelText));
             wrapper.appendChild(labelDiv);
 
             const insideDiv = document.createElement("div");
@@ -83,15 +127,18 @@ class TimbrePanels {
 
             const input = document.createElement("input");
             input.type = "range";
-            input.id = "myRangeS" + idSuffix;
+            input.id = rangeId;
             input.className = "sliders";
             input.style.marginTop = "20px";
             input.value = inputValue;
+            input.setAttribute("aria-label", labelText);
+            input.setAttribute("aria-valuetext", String(spanValue));
 
             const spanVal = document.createElement("span");
             spanVal.id = "myspanS" + idSuffix;
             spanVal.className = "rangeslidervalue";
             spanVal.textContent = spanValue;
+            bindLiveSliderReadout(input, spanVal);
 
             insideDiv.appendChild(input);
             insideDiv.appendChild(spanVal);
@@ -117,33 +164,23 @@ class TimbrePanels {
         const mainDiv = docById("synth0");
         mainDiv.textContent = "";
         const pNode = document.createElement("p");
+        pNode.setAttribute("role", "radiogroup");
+        pNode.setAttribute("aria-label", _("Synthesizer"));
 
-        const amRadio = document.createElement("input");
-        amRadio.type = "radio";
-        amRadio.name = "synthsName";
-        amRadio.value = "AMSynth";
-        if (this.lastSelectedSynth === "AMSynth") amRadio.checked = true;
-        pNode.appendChild(amRadio);
-        pNode.appendChild(document.createTextNode(_("AM synth")));
-        pNode.appendChild(document.createElement("br"));
-
-        const fmRadio = document.createElement("input");
-        fmRadio.type = "radio";
-        fmRadio.name = "synthsName";
-        fmRadio.value = "FMSynth";
-        if (this.lastSelectedSynth === "FMSynth") fmRadio.checked = true;
-        pNode.appendChild(fmRadio);
-        pNode.appendChild(document.createTextNode(_("FM synth")));
-        pNode.appendChild(document.createElement("br"));
-
-        const duoRadio = document.createElement("input");
-        duoRadio.type = "radio";
-        duoRadio.name = "synthsName";
-        duoRadio.value = "DuoSynth";
-        if (this.lastSelectedSynth === "DuoSynth") duoRadio.checked = true;
-        pNode.appendChild(duoRadio);
-        pNode.appendChild(document.createTextNode(_("duo synth")));
-        pNode.appendChild(document.createElement("br"));
+        [
+            { id: "synthRadioAM", value: "AMSynth", label: _("AM synth") },
+            { id: "synthRadioFM", value: "FMSynth", label: _("FM synth") },
+            { id: "synthRadioDuo", value: "DuoSynth", label: _("duo synth") }
+        ].forEach(opt => {
+            appendLabeledRadio(pNode, {
+                id: opt.id,
+                name: "synthsName",
+                value: opt.value,
+                label: opt.label,
+                checked: this.lastSelectedSynth === opt.value,
+                lineBreak: true
+            });
+        });
 
         mainDiv.appendChild(pNode);
 
@@ -216,6 +253,7 @@ class TimbrePanels {
                         this.amSynthParamvals["harmonicity"] = parseFloat(elem.value);
                         this.AMSynthParams[0] = elem.value;
                         docById("myspanS0").textContent = elem.value;
+                        elem.setAttribute("aria-valuetext", String(elem.value));
                         this._update(blockValue, elem.value, 0);
                         this.activity.logo.synth.createSynth(
                             0,
@@ -280,6 +318,7 @@ class TimbrePanels {
                         this._recordUndo("fmsynth", this.FMSynthParams, blockValue);
                         docById("myRangeS0").value = parseFloat(elem.value);
                         docById("myspanS0").textContent = elem.value;
+                        elem.setAttribute("aria-valuetext", String(elem.value));
                         this.fmSynthParamvals["modulationIndex"] = parseFloat(elem.value);
                         this.FMSynthParams[0] = elem.value;
                         this._update(blockValue, elem.value, 0);
@@ -348,6 +387,7 @@ class TimbrePanels {
                         this._recordUndo("noisesynth", this.NoiseSynthParams, blockValue);
                         docById("myRangeS0").value = parseFloat(elem.value);
                         docById("myspanS0").textContent = elem.value;
+                        elem.setAttribute("aria-valuetext", String(elem.value));
                         this.noiseSynthParamvals["noise.type"] = parseFloat(elem.value);
                         this._update(blockValue, elem.value, 0);
                         this.activity.logo.synth.createSynth(
@@ -413,6 +453,7 @@ class TimbrePanels {
 
                                 this.duoSynthParams[m] = elem.value;
                                 docById("myspanS" + m).textContent = elem.value;
+                                elem.setAttribute("aria-valuetext", String(elem.value));
                                 this._update(blockValue, elem.value, m);
                                 this.activity.logo.synth.createSynth(
                                     0,
@@ -450,9 +491,7 @@ class TimbrePanels {
         wrapperOsc0.id = "wrapperOsc0";
         const labelDivOsc0 = document.createElement("div");
         labelDivOsc0.id = "sOsc0";
-        const spanLabelOsc0 = document.createElement("span");
-        spanLabelOsc0.textContent = _("type");
-        labelDivOsc0.appendChild(spanLabelOsc0);
+        labelDivOsc0.appendChild(createLabelFor("selOsc1", _("type")));
         wrapperOsc0.appendChild(labelDivOsc0);
 
         const selOsc = document.createElement("div");
@@ -464,9 +503,7 @@ class TimbrePanels {
         wrapperOsc1.id = "wrapperOsc1";
         const labelDivOsc1 = document.createElement("div");
         labelDivOsc1.id = "sOsc1";
-        const spanLabelOsc1 = document.createElement("span");
-        spanLabelOsc1.textContent = _("partials");
-        labelDivOsc1.appendChild(spanLabelOsc1);
+        labelDivOsc1.appendChild(createLabelFor("myRangeO0", _("partials")));
         wrapperOsc1.appendChild(labelDivOsc1);
 
         const insideDivOsc = document.createElement("div");
@@ -479,10 +516,13 @@ class TimbrePanels {
         inputOsc1.min = "0";
         inputOsc1.max = "20";
         inputOsc1.value = parseFloat(this.oscParams[1]);
+        inputOsc1.setAttribute("aria-label", _("partials"));
+        inputOsc1.setAttribute("aria-valuetext", String(this.oscParams[1]));
         const spanValOsc1 = document.createElement("span");
         spanValOsc1.id = "myspanO0";
         spanValOsc1.className = "rangeslidervalue";
         spanValOsc1.textContent = this.oscParams[1];
+        bindLiveSliderReadout(inputOsc1, spanValOsc1);
         insideDivOsc.appendChild(inputOsc1);
         insideDivOsc.appendChild(spanValOsc1);
         wrapperOsc1.appendChild(insideDivOsc);
@@ -498,6 +538,7 @@ class TimbrePanels {
         const myDiv = docById("selOsc");
         const selectOsc1 = document.createElement("select");
         selectOsc1.id = "selOsc1";
+        selectOsc1.setAttribute("aria-label", _("type"));
 
         for (let i = 0; i < OSCTYPES.length; i++) {
             const opt = document.createElement("option");
@@ -542,6 +583,7 @@ class TimbrePanels {
             this.synthVals["oscillator"]["type"] = this.oscParams[0] + val.toString();
             docById("myRangeO0").value = val;
             docById("myspanO0").textContent = elem.value;
+            elem.setAttribute("aria-valuetext", String(elem.value));
             this._update(blockValue, elem.value, 1);
             this.activity.logo.synth.createSynth(
                 0,
@@ -583,6 +625,8 @@ class TimbrePanels {
 
         const env = this._resetTimbreTable();
 
+        const envNames = [_("Attack"), _("Decay"), _("Sustain"), _("Release")];
+
         for (let i = 0; i < 4; i++) {
             const wrapperEnv = document.createElement("div");
             wrapperEnv.id = "wrapperEnv" + i;
@@ -590,6 +634,7 @@ class TimbrePanels {
             const circleDiv = document.createElement("div");
             circleDiv.className = "circle";
             circleDiv.textContent = "ADSR".charAt(i);
+            circleDiv.setAttribute("aria-hidden", "true");
             wrapperEnv.appendChild(circleDiv);
 
             const insideDivEnv = document.createElement("div");
@@ -601,11 +646,14 @@ class TimbrePanels {
             rangeEnv.className = "sliders";
             rangeEnv.style.marginTop = "20px";
             rangeEnv.value = parseFloat(this.ENVs[i]);
+            rangeEnv.setAttribute("aria-label", envNames[i]);
+            rangeEnv.setAttribute("aria-valuetext", String(this.ENVs[i]));
 
             const spanEnv = document.createElement("span");
             spanEnv.id = "myspan" + i;
             spanEnv.className = "rangeslidervalue";
             spanEnv.textContent = this.ENVs[i];
+            bindLiveSliderReadout(rangeEnv, spanEnv);
 
             insideDivEnv.appendChild(rangeEnv);
             insideDivEnv.appendChild(spanEnv);
@@ -617,6 +665,7 @@ class TimbrePanels {
                 this._recordUndo("envelope", this.ENVs, blockValue);
                 docById("myRange" + i).value = val;
                 docById("myspan" + i).textContent = elem.value;
+                elem.setAttribute("aria-valuetext", String(elem.value));
                 this.synthVals["envelope"][this.adsrMap[i]] = val / 100;
                 this.ENVs[i] = elem.value;
                 this._update(blockValue, val, i);
@@ -696,6 +745,9 @@ class TimbrePanels {
             containerDiv.appendChild(spacer);
         }
 
+        const selectorID = "selector" + f;
+        const selID = "sel" + f;
+
         const typeWrapper = document.createElement("div");
         typeWrapper.className = "wrapper";
         typeWrapper.id = "wrapper" + wrapperIDs[0];
@@ -703,13 +755,7 @@ class TimbrePanels {
         const typeLabel = document.createElement("div");
         typeLabel.className = "s";
         typeLabel.id = "s" + wrapperIDs[0];
-
-        const typeSpan = document.createElement("span");
-        typeSpan.textContent = _("type");
-        typeLabel.appendChild(typeSpan);
-
-        const selectorID = "selector" + f;
-        const selID = "sel" + f;
+        typeLabel.appendChild(createLabelFor(selID, _("type")));
 
         const filterSelector = document.createElement("div");
         filterSelector.className = "filterselector";
@@ -736,15 +782,11 @@ class TimbrePanels {
         insideDivRolloff.className = "insideDivFilter";
 
         const rolloffP = document.createElement("p");
+        rolloffP.setAttribute("role", "radiogroup");
+        rolloffP.setAttribute("aria-label", _("rolloff"));
 
         const radioValues = ["-12", "-24", "-48", "-96"];
         for (let i = 0; i < 4; i++) {
-            const radio = document.createElement("input");
-            radio.type = "radio";
-            radio.id = "radio" + radioIDs[i];
-            radio.name = "rolloff" + f;
-            radio.value = radioValues[i];
-
             let currentRolloff = "-12";
             if (
                 instrumentsFilters[0][this.instrumentName] &&
@@ -754,12 +796,13 @@ class TimbrePanels {
                     instrumentsFilters[0][this.instrumentName][f].filterRolloff
                 );
             }
-            if (radioValues[i] === currentRolloff) {
-                radio.checked = true;
-            }
-
-            rolloffP.appendChild(radio);
-            rolloffP.appendChild(document.createTextNode(radioValues[i]));
+            appendLabeledRadio(rolloffP, {
+                id: "radio" + radioIDs[i],
+                name: "rolloff" + f,
+                value: radioValues[i],
+                label: radioValues[i],
+                checked: radioValues[i] === currentRolloff
+            });
         }
 
         insideDivRolloff.appendChild(rolloffP);
@@ -771,25 +814,25 @@ class TimbrePanels {
         const freqWrapper = document.createElement("div");
         freqWrapper.className = "wrapper";
         freqWrapper.id = "wrapper" + wrapperIDs[2];
+        const freqRangeId = "myRangeF" + f;
 
         const freqLabel = document.createElement("div");
         freqLabel.className = "s";
         freqLabel.id = "s" + wrapperIDs[2];
-
-        const freqSpan = document.createElement("span");
-        freqSpan.textContent = _("frequency");
-        freqLabel.appendChild(freqSpan);
+        freqLabel.appendChild(createLabelFor(freqRangeId, _("frequency")));
 
         const insideDivFreq = document.createElement("div");
         insideDivFreq.className = "insideDivFilter";
 
         const slider = document.createElement("input");
         slider.type = "range";
-        slider.id = "myRangeF" + f;
+        slider.id = freqRangeId;
         slider.className = "sliders";
         slider.style.marginTop = "20px";
         slider.max = "7050";
         slider.value = parseFloat(this.filterParams[f * 3 + 2]);
+        slider.setAttribute("aria-label", _("frequency"));
+        slider.setAttribute("aria-valuetext", String(this.filterParams[f * 3 + 2]));
 
         const sliderValue = document.createElement("span");
         sliderValue.id = "myspanF" + f;
@@ -809,6 +852,7 @@ class TimbrePanels {
         const select = document.createElement("select");
         select.className = "sel";
         select.id = selID;
+        select.setAttribute("aria-label", _("type"));
 
         let selectedFilter = null;
 
@@ -914,6 +958,7 @@ class TimbrePanels {
                 if (spanElement) {
                     spanElement.textContent = target.value;
                 }
+                target.setAttribute("aria-valuetext", String(target.value));
 
                 instrumentsFilters[0][this.instrumentName][m]["filterFrequency"] = parseFloat(
                     target.value
@@ -996,7 +1041,9 @@ class TimbrePanels {
             this._setRolloffRadioChecked(radioIDs, rolloff);
 
             const frequency = instrumentsFilters[0][this.instrumentName][f]["filterFrequency"];
-            docById("myRangeF" + f).value = frequency;
+            const freqRange = docById("myRangeF" + f);
+            freqRange.value = frequency;
+            freqRange.setAttribute("aria-valuetext", String(frequency));
             docById("myspanF" + f).textContent = frequency;
         }
     }
@@ -1113,20 +1160,20 @@ class TimbrePanels {
         const effects = ["Tremolo", "Vibrato", "Chorus", "Phaser", "Distortion"];
         mainDiv.textContent = "";
         const pNode = document.createElement("p");
+        pNode.setAttribute("role", "radiogroup");
+        pNode.setAttribute("aria-label", _("Effects"));
         effects.forEach(effect => {
-            const radioNode = document.createElement("input");
-            radioNode.type = "radio";
-            radioNode.name = "effectsName";
-            radioNode.value = effect;
-            if (
-                this.lastSelectedEffect &&
-                this.lastSelectedEffect.toLowerCase() === effect.toLowerCase()
-            ) {
-                radioNode.checked = true;
-            }
-            pNode.appendChild(radioNode);
-            pNode.appendChild(document.createTextNode(_(effect.toLowerCase())));
-            pNode.appendChild(document.createElement("br"));
+            appendLabeledRadio(pNode, {
+                id: "effectRadio" + effect,
+                name: "effectsName",
+                value: effect,
+                label: _(effect.toLowerCase()),
+                checked: Boolean(
+                    this.lastSelectedEffect &&
+                    this.lastSelectedEffect.toLowerCase() === effect.toLowerCase()
+                ),
+                lineBreak: true
+            });
         });
         mainDiv.appendChild(pNode);
 
@@ -1153,33 +1200,40 @@ class TimbrePanels {
                 chosenNode.textContent = effectChosen;
                 subDiv.appendChild(chosenNode);
 
-                const buildSliders = (numSliders, maxVal) => {
-                    for (let j = 0; j < numSliders; j++) {
+                const buildSliders = (sliderDefs, maxVal) => {
+                    sliderDefs.forEach((def, j) => {
                         const wrapperFx = document.createElement("div");
                         wrapperFx.id = "wrapperFx" + j;
+                        const rangeId = "myRangeFx" + j;
                         const labelFx = document.createElement("div");
                         labelFx.id = "sFx" + j;
-                        const spanFx = document.createElement("span");
-                        labelFx.appendChild(spanFx);
+                        labelFx.appendChild(createLabelFor(rangeId, def.label));
                         wrapperFx.appendChild(labelFx);
                         const insideDivFx = document.createElement("div");
                         insideDivFx.className = "insideDivEffects";
                         const inputFx = document.createElement("input");
                         inputFx.type = "range";
-                        inputFx.id = "myRangeFx" + j;
+                        inputFx.id = rangeId;
                         inputFx.className = "sliders";
                         inputFx.style.marginTop = "20px";
                         if (maxVal) inputFx.max = maxVal;
                         inputFx.value = "2";
+                        inputFx.setAttribute("aria-label", def.label);
+                        inputFx.setAttribute("aria-valuetext", "2");
                         const spanValFx = document.createElement("span");
                         spanValFx.id = "myspanFx" + j;
                         spanValFx.className = "rangeslidervalue";
                         spanValFx.textContent = "2";
+                        bindLiveSliderReadout(
+                            inputFx,
+                            spanValFx,
+                            def.formatValue || roundEffectValue
+                        );
                         insideDivFx.appendChild(inputFx);
                         insideDivFx.appendChild(spanValFx);
                         wrapperFx.appendChild(insideDivFx);
                         subDiv.appendChild(wrapperFx);
-                    }
+                    });
                 };
                 if (effectChosen === "Tremolo") {
                     this.isActive["tremolo"] = true;
@@ -1190,12 +1244,12 @@ class TimbrePanels {
 
                     instrumentsEffects[0][this.instrumentName]["tremoloActive"] = true;
 
-                    buildSliders(2);
-                    docById("sFx0").textContent = _("rate");
+                    buildSliders([{ label: _("rate") }, { label: _("depth") }]);
                     docById("myRangeFx0").value = 10;
+                    docById("myRangeFx0").setAttribute("aria-valuetext", "10");
                     docById("myspanFx0").textContent = "10";
-                    docById("sFx1").textContent = _("depth");
                     docById("myRangeFx1").value = 50;
+                    docById("myRangeFx1").setAttribute("aria-valuetext", "50");
                     docById("myspanFx1").textContent = "50";
 
                     if (this.tremoloEffect.length !== 0) {
@@ -1203,9 +1257,10 @@ class TimbrePanels {
                         const myRangeFxs = [docById("myRangeFx0"), docById("myRangeFx1")];
                         const myspanFxs = [docById("myspanFx0"), docById("myspanFx1")];
                         for (let j = 0; j < 2; j++) {
+                            const displayVal = String(roundEffectValue(this.tremoloParams[j]));
                             myRangeFxs[j].value = parseFloat(this.tremoloParams[j]);
-                            myspanFxs[j].textContent =
-                                Math.round(parseFloat(this.tremoloParams[j]) * 100) / 100;
+                            myRangeFxs[j].setAttribute("aria-valuetext", displayVal);
+                            myspanFxs[j].textContent = displayVal;
                             this._update(blockValue, this.tremoloParams[j], j);
                         }
                     }
@@ -1246,6 +1301,7 @@ class TimbrePanels {
                             this.tremoloEffect.length - 1
                         );
                         docById("myRangeFx0").value = val;
+                        docById("myRangeFx0").setAttribute("aria-valuetext", String(val));
                         docById("myspanFx0").textContent = val;
                         instrumentsEffects[0][this.instrumentName]["tremoloFrequency"] = val;
                         this.tremoloParams[0] = elem.value;
@@ -1266,6 +1322,7 @@ class TimbrePanels {
                             this.tremoloEffect.length - 1
                         );
                         docById("myRangeFx1").value = val;
+                        docById("myRangeFx1").setAttribute("aria-valuetext", String(val));
                         docById("myspanFx1").textContent = val;
                         instrumentsEffects[0][this.instrumentName]["tremoloDepth"] = val / 100;
                         this.tremoloParams[1] = elem.value;
@@ -1280,21 +1337,28 @@ class TimbrePanels {
                     this.isActive["phaser"] = false;
 
                     instrumentsEffects[0][this.instrumentName]["vibratoActive"] = true;
-                    buildSliders(2, 25);
-                    docById("sFx0").textContent = _("intensity");
-                    docById("sFx1").textContent = _("rate");
+                    buildSliders(
+                        [
+                            { label: _("intensity") },
+                            { label: _("rate"), formatValue: formatVibratoRate }
+                        ],
+                        25
+                    );
 
                     const myRangeFxs = [docById("myRangeFx0"), docById("myRangeFx1")];
                     const myspanFxs = [docById("myspanFx0"), docById("myspanFx1")];
 
                     if (this.vibratoEffect.length > 0) {
+                        const displayIntensity = String(roundEffectValue(this.vibratoParams[0]));
                         myRangeFxs[0].value = parseFloat(this.vibratoParams[0]);
-                        myspanFxs[0].textContent =
-                            Math.round(parseFloat(this.vibratoParams[0]) * 100) / 100;
+                        myRangeFxs[0].setAttribute("aria-valuetext", displayIntensity);
+                        myspanFxs[0].textContent = displayIntensity;
                         // Scale of rate is 0 to 1, so we need to multiply by 100
                         myRangeFxs[1].value = 100 / parseFloat(this.vibratoParams[1]);
                         const obj = rationalToFraction(1 / parseFloat(this.vibratoParams[1]));
-                        myspanFxs[1].textContent = obj[0] + "/" + obj[1]; // this.vibratoParams[1];
+                        const displayRate = obj[0] + "/" + obj[1];
+                        myRangeFxs[1].setAttribute("aria-valuetext", displayRate);
+                        myspanFxs[1].textContent = displayRate; // this.vibratoParams[1];
 
                         if (!instrumentsEffects[0][this.instrumentName]) {
                             instrumentsEffects[0][this.instrumentName] = {};
@@ -1340,11 +1404,13 @@ class TimbrePanels {
                         );
 
                         myRangeFxs[0].value = 5;
+                        myRangeFxs[0].setAttribute("aria-valuetext", "5");
                         myspanFxs[0].textContent = "5";
                         instrumentsEffects[0][this.instrumentName]["vibratoActive"] = true;
                         instrumentsEffects[0][this.instrumentName]["vibratoIntensity"] = 0.05;
 
                         myRangeFxs[1].value = 100 / 16;
+                        myRangeFxs[1].setAttribute("aria-valuetext", "1/16");
                         myspanFxs[1].textContent = "1/16";
                         instrumentsEffects[0][this.instrumentName]["vibratoFrequency"] = 1 / 16;
                         instrumentsEffects[0][this.instrumentName]["vibratoRate"] = 16;
@@ -1364,6 +1430,7 @@ class TimbrePanels {
                             this.vibratoEffect.length - 1
                         );
                         myRangeFxs[0].value = val;
+                        myRangeFxs[0].setAttribute("aria-valuetext", String(val));
                         myspanFxs[0].textContent = val;
                         instrumentsEffects[0][this.instrumentName]["vibratoActive"] = true;
                         instrumentsEffects[0][this.instrumentName]["vibratoIntensity"] = val / 100;
@@ -1386,7 +1453,9 @@ class TimbrePanels {
                         );
                         myRangeFxs[1].value = val;
                         const obj = oneHundredToFraction(val);
-                        myspanFxs[1].textContent = obj[0] + "/" + obj[1];
+                        const rateDisplay = obj[0] + "/" + obj[1];
+                        myRangeFxs[1].setAttribute("aria-valuetext", rateDisplay);
+                        myspanFxs[1].textContent = rateDisplay;
                         const temp = parseFloat(obj[0]) / parseFloat(obj[1]);
 
                         const rate = temp > 0 ? 1 / temp : 16;
@@ -1413,17 +1482,21 @@ class TimbrePanels {
 
                     instrumentsEffects[0][this.instrumentName]["chorusActive"] = true;
 
-                    buildSliders(3);
-                    docById("sFx0").textContent = _("rate");
+                    buildSliders([
+                        { label: _("rate") },
+                        { label: _("delay (MS)") },
+                        { label: _("depth") }
+                    ]);
                     docById("myRangeFx0").value = 2;
+                    docById("myRangeFx0").setAttribute("aria-valuetext", "2");
                     docById("myspanFx0").textContent = "2";
 
-                    docById("sFx1").textContent = _("delay (MS)");
                     docById("myRangeFx1").value = 4;
+                    docById("myRangeFx1").setAttribute("aria-valuetext", "4");
                     docById("myspanFx1").textContent = "4";
 
-                    docById("sFx2").textContent = _("depth");
                     docById("myRangeFx2").value = 70;
+                    docById("myRangeFx2").setAttribute("aria-valuetext", "70");
                     docById("myspanFx2").textContent = "70";
 
                     if (this.chorusEffect.length !== 0) {
@@ -1439,9 +1512,10 @@ class TimbrePanels {
                             docById("myspanFx2")
                         ];
                         for (let i = 0; i < 3; i++) {
+                            const displayVal = String(roundEffectValue(this.chorusParams[i]));
                             myRangeFxs[i].value = parseFloat(this.chorusParams[i]);
-                            myspanFxs[i].textContent =
-                                Math.round(parseFloat(this.chorusParams[i]) * 100) / 100;
+                            myRangeFxs[i].setAttribute("aria-valuetext", displayVal);
+                            myspanFxs[i].textContent = displayVal;
                             this._update(blockValue, this.chorusParams[i], i);
                         }
                     }
@@ -1499,6 +1573,7 @@ class TimbrePanels {
                                 instrumentsEffects[0][this.instrumentName] = {};
                             }
                             myRangeFxs[m].value = val;
+                            myRangeFxs[m].setAttribute("aria-valuetext", String(val));
                             myspanFxs[m].textContent = val;
 
                             this._recordUndo("chorus", this.chorusParams, blockValue);
@@ -1530,20 +1605,27 @@ class TimbrePanels {
 
                     instrumentsEffects[0][this.instrumentName]["phaserActive"] = true;
 
-                    buildSliders(3, 1000);
+                    buildSliders(
+                        [
+                            { label: _("rate") },
+                            { label: _("octaves") },
+                            { label: _("base frequency") }
+                        ],
+                        1000
+                    );
                     docById("myRangeFx0").min = 0;
                     docById("myRangeFx0").max = 100;
                     docById("myRangeFx1").min = 0;
                     docById("myRangeFx1").max = 10;
                     docById("myRangeFx2").min = 0;
-                    docById("sFx0").textContent = _("rate");
                     docById("myRangeFx0").value = 5;
+                    docById("myRangeFx0").setAttribute("aria-valuetext", "5");
                     docById("myspanFx0").textContent = "5";
-                    docById("sFx1").textContent = _("octaves");
                     docById("myRangeFx1").value = 3;
+                    docById("myRangeFx1").setAttribute("aria-valuetext", "3");
                     docById("myspanFx1").textContent = "3";
-                    docById("sFx2").textContent = _("base frequency");
                     docById("myRangeFx2").value = 100;
+                    docById("myRangeFx2").setAttribute("aria-valuetext", "100");
                     docById("myspanFx2").textContent = "100";
 
                     if (this.phaserEffect.length !== 0) {
@@ -1559,9 +1641,10 @@ class TimbrePanels {
                             docById("myspanFx2")
                         ];
                         for (let i = 0; i < 3; i++) {
+                            const displayVal = String(roundEffectValue(this.phaserParams[i]));
                             myRangeFxs[i].value = parseFloat(this.phaserParams[i]);
-                            myspanFxs[i].textContent =
-                                Math.round(parseFloat(this.phaserParams[i]) * 100) / 100;
+                            myRangeFxs[i].setAttribute("aria-valuetext", displayVal);
+                            myspanFxs[i].textContent = displayVal;
                             this._update(blockValue, this.phaserParams[i], i);
                         }
                     }
@@ -1618,6 +1701,7 @@ class TimbrePanels {
                                 instrumentsEffects[0][this.instrumentName] = {};
                             }
                             myRangeFxs[m].value = val;
+                            myRangeFxs[m].setAttribute("aria-valuetext", String(val));
                             myspanFxs[m].textContent = val;
 
                             this._recordUndo("phaser", this.phaserParams, blockValue);
@@ -1648,17 +1732,18 @@ class TimbrePanels {
 
                     instrumentsEffects[0][this.instrumentName]["distortionActive"] = true;
 
-                    buildSliders(1);
+                    buildSliders([{ label: _("distortion amount") }]);
 
-                    docById("sFx0").textContent = _("distortion amount");
                     docById("myRangeFx0").value = 40;
+                    docById("myRangeFx0").setAttribute("aria-valuetext", "40");
                     docById("myspanFx0").textContent = "40";
 
                     if (this.distortionEffect.length !== 0) {
                         blockValue = this.distortionEffect.length - 1;
+                        const displayVal = String(roundEffectValue(this.distortionParams[0]));
                         docById("myRangeFx0").value = parseFloat(this.distortionParams[0]);
-                        docById("myspanFx0").textContent =
-                            Math.round(parseFloat(this.distortionParams[0]) * 100) / 100;
+                        docById("myRangeFx0").setAttribute("aria-valuetext", displayVal);
+                        docById("myspanFx0").textContent = displayVal;
                         this._update(blockValue, this.distortionParams[0], 0);
                     }
 
@@ -1690,6 +1775,7 @@ class TimbrePanels {
                         }
                         this._recordUndo("distortion", this.distortionParams, blockValue);
                         docById("myRangeFx0").value = val;
+                        docById("myRangeFx0").setAttribute("aria-valuetext", String(val));
                         docById("myspanFx0").textContent = val;
                         instrumentsEffects[0][this.instrumentName]["distortionAmount"] = val / 100;
                         this.distortionParams[0] = val;

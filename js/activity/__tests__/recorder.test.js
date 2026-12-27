@@ -8,6 +8,7 @@ describe("recorder", () => {
         global.debugLog = jest.fn();
         global.ErrorHandler = { recoverable: jest.fn(), capture: jest.fn() };
         global._ = jest.fn(s => s);
+        global.Synth = require("../../utils/synthutils").Synth;
         global.console.warn = jest.fn();
 
         mockStart = {
@@ -72,6 +73,7 @@ describe("recorder", () => {
         delete global.debugLog;
         delete global.ErrorHandler;
         delete global._;
+        delete global.Synth;
         delete global.window;
         delete global.URL;
         delete global.Event;
@@ -285,7 +287,63 @@ describe("recorder", () => {
             stopHandler();
 
             expect(mockStart.classList.remove).toHaveBeenCalledWith("recording");
-            expect(mockTrack.stop).toHaveBeenCalled();
+            expect(mockTrack.stop).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ["video/mp4;codecs=avc1", "video/webm", "mp4"],
+            ["video/webm;codecs=vp9", "", "webm"],
+            ["video/ogg;codecs=theora", "video/webm", "ogv"],
+            ["video/x-matroska;codecs=avc1", "video/webm", "mkv"],
+            ["Video/MP4;codecs=avc1", "video/webm", "mp4"],
+            ["", "Video/MP4;codecs=avc1", "mp4"],
+            ["", "video/mp4", "mp4"],
+            ["video/unknown", "video/webm", ""],
+            ["", "", "webm"]
+        ])(
+            "downloads %s chunks with the matching file extension",
+            async (chunkType, recorderType, extension) => {
+                const { doRecordButton, setupActivityRecorder } = require("../recorder");
+                const instance = { textMsg: jest.fn(), logo: { synth: { tone: null } } };
+                const link = { click: jest.fn() };
+                document.createElement.mockReturnValue(link);
+                window.prompt = jest.fn(() => "rehearsal");
+
+                setupActivityRecorder(instance);
+                doRecordButton(instance);
+                await mockStart._recordHandler();
+                lastRecorderInstance.mimeType = recorderType;
+                lastRecorderInstance.ondataavailable({ data: new Blob(["header"]) });
+                lastRecorderInstance.ondataavailable({
+                    data: new Blob(["clip"], { type: chunkType })
+                });
+                lastRecorderInstance.stop();
+
+                expect(URL.createObjectURL).toHaveBeenCalledWith(
+                    expect.objectContaining({ type: chunkType || recorderType || "video/webm" })
+                );
+                expect(link.download).toBe(extension ? `rehearsal.${extension}` : "rehearsal");
+                expect(link.click).toHaveBeenCalledTimes(1);
+            }
+        );
+
+        it.each(["empty", "canceled"])("can record again after an %s save", async reason => {
+            const { doRecordButton, setupActivityRecorder } = require("../recorder");
+            const instance = { textMsg: jest.fn(), logo: { synth: { tone: null } } };
+            window.MBDialog = { alert: jest.fn() };
+            window.prompt = jest.fn(() => null);
+            setupActivityRecorder(instance);
+            doRecordButton(instance);
+            await mockStart._recordHandler();
+            const first = lastRecorderInstance;
+            if (reason === "canceled") {
+                first.ondataavailable({ data: new Blob(["clip"], { type: "video/mp4" }) });
+            }
+            first.stop();
+            expect(URL.createObjectURL).not.toHaveBeenCalled();
+            await mockStart._recordHandler();
+            expect(lastRecorderInstance).not.toBe(first);
+            expect(lastRecorderInstance.state).toBe("recording");
         });
 
         it("cleans up the stream and state when recorder startup throws", async () => {
@@ -434,16 +492,6 @@ describe("recorder", () => {
             const clickCalls = mockStart.addEventListener.mock.calls.filter(c => c[0] === "click");
             expect(clickCalls.length).toBeGreaterThan(0);
         });
-
-        it("creates download link with correct .webm filename", () => {
-            // We test the finalizeSave path by verifying the download element creation
-            const mockLink = { href: "", download: "", click: jest.fn() };
-            global.document.createElement = jest.fn(() => mockLink);
-
-            // This verifies that the download flow infrastructure is set up
-            expect(global.document.createElement).toBeDefined();
-            expect(global.URL.createObjectURL).toBeDefined();
-        });
     });
 
     describe("cleanupStreams", () => {
@@ -480,15 +528,132 @@ describe("recorder", () => {
     });
 
     describe("recordScreenWithTools", () => {
-        it("stops the getDisplayMedia tracks after recording is stopped", async () => {
-            const mockTrack = { stop: jest.fn(), addEventListener: jest.fn() };
-            const mockDisplayStream = { getTracks: () => [mockTrack] };
+        const makeTrack = () => {
+            const listeners = {};
+            return {
+                readyState: "live",
+                stop: jest.fn(),
+                addEventListener: jest.fn((event, cb) => {
+                    listeners[event] = cb;
+                }),
+                emit: event => {
+                    if (listeners[event]) listeners[event]();
+                }
+            };
+        };
+
+        it("reuses the getDisplayMedia stream across clips until sharing ends", async () => {
+            const mockTrack = makeTrack();
+            const mockDisplayStream = {
+                active: true,
+                oninactive: null,
+                getTracks: () => [mockTrack]
+            };
+            const mockVideoTrack2 = makeTrack();
+            const mockAudioTrack2 = makeTrack();
+            const mockDisplayStream2 = {
+                active: true,
+                oninactive: null,
+                getTracks: () => [mockVideoTrack2, mockAudioTrack2]
+            };
+
+            const getDisplayMedia = jest
+                .fn()
+                .mockResolvedValueOnce(mockDisplayStream)
+                .mockResolvedValueOnce(mockDisplayStream2);
+            Object.defineProperty(global.navigator, "mediaDevices", {
+                value: { getDisplayMedia },
+                configurable: true
+            });
+            global.localStorage = { getItem: jest.fn(() => null) };
+            jest.spyOn(window, "prompt").mockReturnValue("my-recording");
+
+            const recorderStreams = [];
+            global.MediaRecorder = class {
+                constructor(stream) {
+                    recorderStreams.push(stream);
+                    this.state = "inactive";
+                    this.onstop = null;
+                    this.ondataavailable = null;
+                }
+                start() {
+                    this.state = "recording";
+                }
+                stop() {
+                    this.state = "inactive";
+                    if (this.onstop) this.onstop();
+                }
+            };
+
+            const { doRecordButton, setupActivityRecorder } = require("../recorder");
+            const instance = {
+                textMsg: jest.fn(),
+                canvas: { height: 600 },
+                _onResize: jest.fn(),
+                logo: { synth: { tone: null } }
+            };
+            setupActivityRecorder(instance);
+
+            // First clip: prompts getDisplayMedia once
+            doRecordButton(instance);
+            await mockStart._recordHandler();
+            expect(global.navigator.mediaDevices.getDisplayMedia).toHaveBeenCalledTimes(1);
+            expect(typeof mockDisplayStream.oninactive).toBe("function");
+
+            const stopHandler1 = mockStart.addEventListener.mock.calls
+                .filter(c => c[0] === "click")
+                .pop()[1];
+            stopHandler1();
+            expect(mockTrack.stop).not.toHaveBeenCalled();
+            expect(mockDisplayStream.oninactive).toBeNull();
+
+            // Second clip: reuses active display stream without re-prompting
+            doRecordButton(instance);
+            await mockStart._recordHandler();
+            expect(global.navigator.mediaDevices.getDisplayMedia).toHaveBeenCalledTimes(1);
+
+            const stopHandler2 = mockStart.addEventListener.mock.calls
+                .filter(c => c[0] === "click")
+                .pop()[1];
+            stopHandler2();
+
+            // User clicks browser "Stop sharing" between clips -> track ends
+            mockTrack.readyState = "ended";
+            mockDisplayStream.active = false;
+            mockTrack.emit("ended");
+
+            // Third clip: re-prompts getDisplayMedia and records the new live stream
+            doRecordButton(instance);
+            await mockStart._recordHandler();
+            expect(global.navigator.mediaDevices.getDisplayMedia).toHaveBeenCalledTimes(2);
+            expect(recorderStreams[recorderStreams.length - 1]).toBe(mockDisplayStream2);
+
+            const stopHandler3 = mockStart.addEventListener.mock.calls
+                .filter(c => c[0] === "click")
+                .pop()[1];
+            stopHandler3();
+
+            // Only the audio track ends on its own; the video track never fires
+            // its own "ended" event, but the whole stream still has to be torn
+            // down instead of leaving that track capturing in the background.
+            mockAudioTrack2.emit("ended");
+            expect(mockVideoTrack2.stop).toHaveBeenCalled();
+        });
+
+        it("stops recording and clears shared stream when track ends mid-recording", async () => {
+            const mockTrack = makeTrack();
+            const mockDisplayStream = {
+                active: true,
+                oninactive: null,
+                getTracks: () => [mockTrack]
+            };
 
             Object.defineProperty(global.navigator, "mediaDevices", {
                 value: { getDisplayMedia: jest.fn().mockResolvedValue(mockDisplayStream) },
                 configurable: true
             });
             global.localStorage = { getItem: jest.fn(() => null) };
+            jest.spyOn(window, "prompt").mockReturnValue("my-recording");
 
             const { doRecordButton, setupActivityRecorder } = require("../recorder");
             const instance = {
@@ -499,20 +664,181 @@ describe("recorder", () => {
             };
             setupActivityRecorder(instance);
             doRecordButton(instance);
+            await mockStart._recordHandler();
 
-            // Fire the click handler recording() registered - this drives
-            // recordScreen() -> recordScreenWithTools() -> createRecorder()
-            const startHandler = mockStart._recordHandler;
-            await startHandler();
-
-            // Fire the stop handler that gets armed once recording begins
-            const stopHandler = mockStart.addEventListener.mock.calls
-                .filter(c => c[0] === "click")
-                .pop()[1];
-            stopHandler();
-            jest.runOnlyPendingTimers();
+            mockTrack.readyState = "ended";
+            mockDisplayStream.active = false;
+            mockTrack.emit("ended");
 
             expect(mockTrack.stop).toHaveBeenCalled();
+
+            // Next clip must re-prompt because stream ended
+            doRecordButton(instance);
+            await mockStart._recordHandler();
+            expect(global.navigator.mediaDevices.getDisplayMedia).toHaveBeenCalledTimes(2);
+        });
+
+        it("stops recording and clears shared stream when stream.oninactive fires", async () => {
+            const mockTrack = makeTrack();
+            const mockDisplayStream = {
+                active: true,
+                oninactive: null,
+                getTracks: () => [mockTrack]
+            };
+            let activeRecorder;
+            global.MediaRecorder = class {
+                constructor() {
+                    this.state = "inactive";
+                    this.onstop = null;
+                    this.ondataavailable = null;
+                    activeRecorder = this;
+                }
+                start = jest.fn(() => {
+                    this.state = "recording";
+                });
+                stop = jest.fn(() => {
+                    this.state = "inactive";
+                    if (this.onstop) this.onstop();
+                });
+            };
+
+            Object.defineProperty(global.navigator, "mediaDevices", {
+                value: { getDisplayMedia: jest.fn().mockResolvedValue(mockDisplayStream) },
+                configurable: true
+            });
+            global.localStorage = { getItem: jest.fn(() => null) };
+            jest.spyOn(window, "prompt").mockReturnValue("my-recording");
+
+            const { doRecordButton, setupActivityRecorder } = require("../recorder");
+            const instance = {
+                textMsg: jest.fn(),
+                canvas: { height: 600 },
+                _onResize: jest.fn(),
+                logo: { synth: { tone: null } }
+            };
+            setupActivityRecorder(instance);
+            doRecordButton(instance);
+            await mockStart._recordHandler();
+
+            activeRecorder.ondataavailable({ data: { size: 16 } });
+            mockTrack.readyState = "ended";
+            mockDisplayStream.active = false;
+            mockDisplayStream.oninactive();
+
+            expect(activeRecorder.stop).toHaveBeenCalledTimes(1);
+            expect(mockTrack.stop).toHaveBeenCalled();
+            expect(instance.textMsg).toHaveBeenCalledWith("Recording stopped. File saved.");
+
+            doRecordButton(instance);
+            await mockStart._recordHandler();
+            expect(global.navigator.mediaDevices.getDisplayMedia).toHaveBeenCalledTimes(2);
+        });
+
+        it("calls _onResize before mediaRecorder.start in screen mode", async () => {
+            const callOrder = [];
+            const mockTrack = makeTrack();
+            const mockDisplayStream = {
+                active: true,
+                oninactive: null,
+                getTracks: () => [mockTrack]
+            };
+
+            Object.defineProperty(global.navigator, "mediaDevices", {
+                value: { getDisplayMedia: jest.fn().mockResolvedValue(mockDisplayStream) },
+                configurable: true
+            });
+            global.localStorage = { getItem: jest.fn(() => null) };
+            jest.spyOn(window, "prompt").mockReturnValue("my-recording");
+            global.MediaRecorder = class {
+                constructor() {
+                    this.state = "inactive";
+                    this.onstop = null;
+                    this.ondataavailable = null;
+                }
+                start() {
+                    callOrder.push("mediaRecorder.start");
+                    this.state = "recording";
+                }
+                stop() {
+                    this.state = "inactive";
+                    if (this.onstop) this.onstop();
+                }
+            };
+
+            const { doRecordButton, setupActivityRecorder } = require("../recorder");
+            const instance = {
+                textMsg: jest.fn(),
+                canvas: { height: 600 },
+                _onResize: jest.fn(() => callOrder.push("_onResize")),
+                logo: { synth: { tone: null } }
+            };
+            setupActivityRecorder(instance);
+            doRecordButton(instance);
+            await mockStart._recordHandler();
+
+            expect(callOrder).toEqual(["_onResize", "mediaRecorder.start"]);
+            jest.runOnlyPendingTimers();
+            expect(instance._onResize).toHaveBeenCalledTimes(1);
+        });
+
+        it("releases cached display stream when switching to canvas mode", async () => {
+            const mockTrack = makeTrack();
+            const mockDisplayStream = {
+                active: true,
+                oninactive: null,
+                getTracks: () => [mockTrack]
+            };
+            const canvasTrack = { stop: jest.fn(), addEventListener: jest.fn() };
+            const canvasStream = { addTrack: jest.fn(), getTracks: () => [canvasTrack] };
+
+            Object.defineProperty(global.navigator, "mediaDevices", {
+                value: { getDisplayMedia: jest.fn().mockResolvedValue(mockDisplayStream) },
+                configurable: true
+            });
+            let mode = null;
+            global.localStorage = { getItem: jest.fn(() => mode) };
+            document.getElementById.mockImplementation(id => {
+                if (id === "record") return mockStart;
+                if (id === "myCanvas") return { width: 800, height: 600 };
+                return null;
+            });
+            document.createElement.mockImplementation(() => ({
+                getContext: () => ({ fillRect: jest.fn(), drawImage: jest.fn() }),
+                captureStream: () => canvasStream
+            }));
+            global.requestAnimationFrame = jest.fn(() => 1);
+            global.cancelAnimationFrame = jest.fn();
+
+            try {
+                const { doRecordButton, setupActivityRecorder } = require("../recorder");
+                const instance = {
+                    textMsg: jest.fn(),
+                    canvas: { height: 600 },
+                    _onResize: jest.fn(),
+                    logo: { synth: { tone: null } }
+                };
+                setupActivityRecorder(instance);
+
+                // Clip 1 in screen mode
+                doRecordButton(instance);
+                await mockStart._recordHandler();
+                const stopHandler = mockStart.addEventListener.mock.calls
+                    .filter(c => c[0] === "click")
+                    .pop()[1];
+                stopHandler();
+                expect(mockTrack.stop).not.toHaveBeenCalled();
+                expect(mockDisplayStream.oninactive).toBeNull();
+
+                // Switch to canvas mode -> releases previous display stream and skips _onResize
+                mode = "canvas";
+                doRecordButton(instance);
+                await mockStart._recordHandler();
+                expect(mockTrack.stop).toHaveBeenCalled();
+                expect(instance._onResize).toHaveBeenCalledTimes(1);
+            } finally {
+                delete global.requestAnimationFrame;
+                delete global.cancelAnimationFrame;
+            }
         });
     });
     describe("canvas-only recording audio", () => {
@@ -592,6 +918,51 @@ describe("recorder", () => {
             expect(audioTrack.stop).toHaveBeenCalled();
         });
 
+        it("re-reads the crop each frame when the canvas is resized", async () => {
+            // An 800 CSS px wide canvas at ratio 2 under a 50 CSS px toolbar.
+            const canvas = { width: 1600, height: 1200, clientWidth: 800 };
+            const drawImage = jest.fn();
+            document.getElementById.mockImplementation(id => {
+                if (id === "record") return mockStart;
+                if (id === "myCanvas") return canvas;
+                if (id === "toolbars") return { offsetHeight: 50 };
+                return null;
+            });
+            document.createElement.mockImplementation(() => ({
+                getContext: () => ({ fillRect: jest.fn(), drawImage }),
+                captureStream: () => canvasStream
+            }));
+
+            await startCanvasRecording();
+            expect(drawImage).toHaveBeenLastCalledWith(
+                canvas,
+                0,
+                100,
+                1600,
+                1100,
+                0,
+                0,
+                1600,
+                1100
+            );
+
+            // The window moves to a ratio 3 screen; the next frame crops the new size.
+            canvas.width = 2400;
+            canvas.height = 1800;
+            global.requestAnimationFrame.mock.calls.pop()[0]();
+            expect(drawImage).toHaveBeenLastCalledWith(
+                canvas,
+                0,
+                150,
+                2400,
+                1650,
+                0,
+                0,
+                1600,
+                1100
+            );
+        });
+
         it("still stops the audio track if the node was already disconnected", async () => {
             Tone.Destination.disconnect.mockImplementation(() => {
                 throw new Error("not connected");
@@ -600,6 +971,239 @@ describe("recorder", () => {
 
             expect(() => stopHandler()).not.toThrow();
             expect(audioTrack.stop).toHaveBeenCalled();
+        });
+
+        it.each([
+            ["rejects", promptErr => () => Promise.reject(promptErr)],
+            [
+                "throws synchronously",
+                promptErr => () => {
+                    throw promptErr;
+                }
+            ]
+        ])(
+            "resets recorder state and re-arms recording if MBDialog.prompt %s",
+            async (_label, makePromptImpl) => {
+                const promptErr = new Error("prompt closed");
+                global.window.MBDialog = {
+                    prompt: jest.fn(makePromptImpl(promptErr)),
+                    alert: jest.fn()
+                };
+
+                let recorderInstance;
+                const OrigMediaRecorder = global.MediaRecorder;
+                global.MediaRecorder = class extends OrigMediaRecorder {
+                    constructor(stream) {
+                        super(stream);
+                        recorderInstance = this;
+                    }
+                    stop() {
+                        if (this.ondataavailable) {
+                            this.ondataavailable({ data: { size: 42 } });
+                        }
+                        super.stop();
+                    }
+                };
+
+                const { doRecordButton, setupActivityRecorder } = require("../recorder");
+                const instance = {
+                    textMsg: jest.fn(),
+                    canvas: { height: 600 },
+                    _onResize: jest.fn(),
+                    logo: { synth: { tone: Tone } }
+                };
+                setupActivityRecorder(instance);
+                mockStart.dispatchEvent.mockImplementation(() => {
+                    const lastCall = mockStart.addEventListener.mock.calls
+                        .filter(c => c[0] === "click")
+                        .pop();
+                    return lastCall[1]();
+                });
+
+                await doRecordButton(instance);
+                await Promise.resolve();
+                await Promise.resolve();
+
+                const startHandler = mockStart._recordHandler;
+                const stopHandler = mockStart.addEventListener.mock.calls
+                    .filter(c => c[0] === "click")
+                    .pop()[1];
+                expect(recorderInstance.state).toBe("recording");
+                stopHandler();
+
+                // Flush the rejected MBDialog.prompt microtasks
+                await Promise.resolve();
+                await Promise.resolve();
+                await Promise.resolve();
+
+                expect(global.ErrorHandler.recoverable).toHaveBeenCalledWith(promptErr, {
+                    operation: "saveRecordingPrompt"
+                });
+                expect(global.window.MBDialog.alert).toHaveBeenCalled();
+                expect(mockStart._recordHandler).not.toBe(startHandler);
+
+                // Subsequent recording attempt must not be blocked by stale isExecuting
+                const prevRecorder = recorderInstance;
+                const prevDispatchCount = mockStart.dispatchEvent.mock.calls.length;
+                await doRecordButton(instance);
+                await Promise.resolve();
+                await Promise.resolve();
+                expect(mockStart.dispatchEvent.mock.calls.length).toBe(prevDispatchCount + 1);
+                expect(recorderInstance).not.toBe(prevRecorder);
+                expect(recorderInstance.state).toBe("recording");
+            }
+        );
+
+        it.each([
+            [
+                "throws synchronously",
+                alertErr => () => {
+                    throw alertErr;
+                }
+            ],
+            ["returns a rejected promise", alertErr => () => Promise.reject(alertErr)]
+        ])(
+            "resets recorder state and re-arms recording even if cancellation alert %s",
+            async (_label, makeAlertImpl) => {
+                const promptErr = new Error("prompt closed");
+                const alertErr = new Error("alert failed");
+                global.window.MBDialog = {
+                    prompt: jest.fn().mockRejectedValue(promptErr),
+                    alert: jest.fn(makeAlertImpl(alertErr))
+                };
+
+                let recorderInstance;
+                const OrigMediaRecorder = global.MediaRecorder;
+                global.MediaRecorder = class extends OrigMediaRecorder {
+                    constructor(stream) {
+                        super(stream);
+                        recorderInstance = this;
+                    }
+                    stop() {
+                        if (this.ondataavailable) {
+                            this.ondataavailable({ data: { size: 42 } });
+                        }
+                        super.stop();
+                    }
+                };
+
+                const { doRecordButton, setupActivityRecorder } = require("../recorder");
+                const instance = {
+                    textMsg: jest.fn(),
+                    canvas: { height: 600 },
+                    _onResize: jest.fn(),
+                    logo: { synth: { tone: Tone } }
+                };
+                setupActivityRecorder(instance);
+                mockStart.dispatchEvent.mockImplementation(() => {
+                    const lastCall = mockStart.addEventListener.mock.calls
+                        .filter(c => c[0] === "click")
+                        .pop();
+                    return lastCall[1]();
+                });
+
+                await doRecordButton(instance);
+                await Promise.resolve();
+                await Promise.resolve();
+
+                const startHandler = mockStart._recordHandler;
+                const stopHandler = mockStart.addEventListener.mock.calls
+                    .filter(c => c[0] === "click")
+                    .pop()[1];
+                expect(recorderInstance.state).toBe("recording");
+                stopHandler();
+
+                await Promise.resolve();
+                await Promise.resolve();
+                await Promise.resolve();
+                await Promise.resolve();
+
+                expect(global.ErrorHandler.recoverable).toHaveBeenCalledWith(alertErr, {
+                    operation: "saveRecordingAlert"
+                });
+                expect(mockStart._recordHandler).not.toBe(startHandler);
+
+                const prevRecorder = recorderInstance;
+                await doRecordButton(instance);
+                await Promise.resolve();
+                await Promise.resolve();
+                expect(recorderInstance).not.toBe(prevRecorder);
+                expect(recorderInstance.state).toBe("recording");
+            }
+        );
+
+        it("reports download failure separately without entering cancellation path", async () => {
+            const downloadErr = new Error("createObjectURL failed");
+            global.URL.createObjectURL = jest.fn(() => {
+                throw downloadErr;
+            });
+            global.window.MBDialog = {
+                prompt: jest.fn().mockResolvedValue("my-track"),
+                alert: jest.fn()
+            };
+
+            let recorderInstance;
+            const OrigMediaRecorder = global.MediaRecorder;
+            global.MediaRecorder = class extends OrigMediaRecorder {
+                constructor(stream) {
+                    super(stream);
+                    recorderInstance = this;
+                }
+                stop() {
+                    if (this.ondataavailable) {
+                        this.ondataavailable({ data: { size: 42 } });
+                    }
+                    super.stop();
+                }
+            };
+
+            const { doRecordButton, setupActivityRecorder } = require("../recorder");
+            const instance = {
+                textMsg: jest.fn(),
+                canvas: { height: 600 },
+                _onResize: jest.fn(),
+                logo: { synth: { tone: Tone } }
+            };
+            setupActivityRecorder(instance);
+            mockStart.dispatchEvent.mockImplementation(() => {
+                const lastCall = mockStart.addEventListener.mock.calls
+                    .filter(c => c[0] === "click")
+                    .pop();
+                return lastCall[1]();
+            });
+
+            await doRecordButton(instance);
+            await Promise.resolve();
+            await Promise.resolve();
+
+            const startHandler = mockStart._recordHandler;
+            const stopHandler = mockStart.addEventListener.mock.calls
+                .filter(c => c[0] === "click")
+                .pop()[1];
+            stopHandler();
+
+            await Promise.resolve();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(global.ErrorHandler.recoverable).toHaveBeenCalledWith(downloadErr, {
+                operation: "saveRecordingFile"
+            });
+            expect(global.ErrorHandler.recoverable).not.toHaveBeenCalledWith(expect.anything(), {
+                operation: "saveRecordingPrompt"
+            });
+            expect(global.window.MBDialog.alert).toHaveBeenCalledWith(
+                "Could not save recording.",
+                "Save recording"
+            );
+            expect(mockStart._recordHandler).not.toBe(startHandler);
+
+            const prevRecorder = recorderInstance;
+            await doRecordButton(instance);
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(recorderInstance).not.toBe(prevRecorder);
+            expect(recorderInstance.state).toBe("recording");
         });
     });
 });

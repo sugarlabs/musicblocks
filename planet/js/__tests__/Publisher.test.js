@@ -121,6 +121,12 @@ describe("Publisher", () => {
 
     afterEach(() => {
         document.body.innerHTML = "";
+
+        global.jQuery.mockImplementation(() => ({
+            modal: jest.fn(),
+            material_chip: jest.fn().mockReturnValue([]),
+            on: jest.fn()
+        }));
     });
 
     describe("constructor", () => {
@@ -312,6 +318,57 @@ describe("Publisher", () => {
             mockPlanet.TagsManifest = null;
             expect(() => publisher.addTags()).not.toThrow();
             expect(publisher.ChipTags).toEqual({});
+        });
+    });
+
+    describe("offline recovery", () => {
+        it("removes the banner and restores tag suggestions without rebinding events", () => {
+            const manifest = mockPlanet.TagsManifest;
+
+            mockPlanet.ConnectedToServer = false;
+            mockPlanet.TagsManifest = null;
+
+            const on = jest.fn();
+            const selected = [{ tag: "Music", id: "1" }];
+            const material_chip = jest.fn().mockReturnValue(selected);
+
+            global.jQuery.mockReturnValue({ on, material_chip });
+
+            document.body.insertAdjacentHTML("beforeend", '<div id="tagsadd"><input /></div>');
+
+            publisher.init();
+
+            expect(document.getElementById("publisher-offline-banner")).not.toBeNull();
+
+            expect(publisher.ChipTags).toEqual({});
+            expect(on).toHaveBeenCalledTimes(2);
+
+            mockPlanet.ConnectedToServer = true;
+            mockPlanet.TagsManifest = manifest;
+
+            publisher.recoverFromOffline();
+            publisher.recoverFromOffline();
+
+            expect(document.getElementById("publisher-offline-banner")).toBeNull();
+
+            expect(publisher.ChipTags).toEqual({
+                Music: null,
+                Art: null
+            });
+
+            expect(on).toHaveBeenCalledTimes(2);
+
+            expect(material_chip).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    data: selected,
+                    autocompleteOptions: expect.objectContaining({
+                        data: {
+                            Music: null,
+                            Art: null
+                        }
+                    })
+                })
+            );
         });
     });
 
@@ -561,6 +618,29 @@ describe("Publisher", () => {
             expect(descLabel.getAttribute("data-error")).toBe("Description too long");
         });
 
+        it.each([
+            ["title", "   ", "Valid description", "publish-title-label"],
+            ["description", "Valid Title", " \n\t ", "publish-description-label"]
+        ])("should not publish when the %s is only spaces", (field, title, description, label) => {
+            mockPlanet.LocalPlanet.ProjectTable["proj-spaces"] = {
+                ProjectName: "Spaces",
+                ProjectImage: "",
+                ProjectData: [],
+                PublishedData: null,
+                GitRepoData: null
+            };
+            document.getElementById("publish-id").value = "proj-spaces";
+            document.getElementById("publish-title").value = title;
+            document.getElementById("publish-description").value = description;
+
+            publisher.publishProject();
+
+            expect(document.getElementById(label).getAttribute("data-error")).toBe(
+                "This field is required"
+            );
+            expect(mockPlanet.ServerInterface.addProject).not.toHaveBeenCalled();
+        });
+
         it("should hide progress bar on validation errors", () => {
             document.getElementById("publish-title").value = "";
             document.getElementById("publish-description").value = "";
@@ -796,6 +876,66 @@ describe("Publisher", () => {
 
             expect(spy).toHaveBeenCalledWith("click", expect.any(Function));
             spy.mockRestore();
+        });
+    });
+
+    describe("init offline banner", () => {
+        beforeEach(() => {
+            jest.spyOn(publisher, "addTags").mockImplementation(() => {});
+            jest.spyOn(publisher, "initSubmit").mockImplementation(() => {});
+        });
+
+        it("shows the offline banner as the first child when not connected", () => {
+            publisher.Planet.ConnectedToServer = false;
+
+            publisher.init();
+
+            const content = document.getElementById("publisher-content");
+            const banner = document.getElementById("publisher-offline-banner");
+            expect(banner).not.toBeNull();
+            expect(content.firstChild).toBe(banner);
+            expect(banner.querySelector("svg")).not.toBeNull();
+            expect(banner.querySelector("span").textContent).toContain("currently offline");
+        });
+
+        it("builds the warning icon as an SVG element before the message", () => {
+            const svgNS = "http://www.w3.org/2000/svg";
+            publisher.Planet.ConnectedToServer = false;
+
+            publisher.init();
+
+            const banner = document.getElementById("publisher-offline-banner");
+            const icon = banner.firstElementChild;
+            expect(icon.namespaceURI).toBe(svgNS);
+            expect(icon.localName).toBe("svg");
+            expect(icon.getAttribute("viewBox")).toBe("0 0 24 24");
+            expect(icon.getAttribute("width")).toBe("16");
+            expect(icon.getAttribute("height")).toBe("16");
+            const path = icon.firstElementChild;
+            expect(path.namespaceURI).toBe(svgNS);
+            expect(path.localName).toBe("path");
+            expect(path.getAttribute("d")).toMatch(/^M12 2C6\.48 2/);
+            expect(icon.nextElementSibling.tagName).toBe("SPAN");
+            expect(banner.children).toHaveLength(2);
+        });
+
+        it("treats the translated text as plain text, not markup", () => {
+            global._.mockImplementationOnce(() => "<b>offline</b>");
+            publisher.Planet.ConnectedToServer = false;
+
+            publisher.init();
+
+            const span = document.querySelector("#publisher-offline-banner span");
+            expect(span.textContent).toBe("<b>offline</b>");
+            expect(span.querySelector("b")).toBeNull();
+        });
+
+        it("does not show the banner when connected", () => {
+            publisher.Planet.ConnectedToServer = true;
+
+            publisher.init();
+
+            expect(document.getElementById("publisher-offline-banner")).toBeNull();
         });
     });
 });

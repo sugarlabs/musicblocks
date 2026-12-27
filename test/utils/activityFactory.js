@@ -23,6 +23,7 @@
 function createMockActivity(overrides = {}) {
     return {
         cellSize: 50,
+        getStageScale: jest.fn(() => 1),
         blocks: {
             protoBlockDict: {},
             makeBlock: jest.fn(() => ({}))

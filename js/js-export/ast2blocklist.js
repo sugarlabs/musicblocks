@@ -537,7 +537,7 @@ class AST2BlockList {
             for (let body of AST.body) {
                 _createNodeAndAddToTree(body, root);
             }
-            return root["children"];
+            return root["children"] ?? [];
 
             //
             // Helper functions
@@ -636,9 +636,16 @@ class AST2BlockList {
                                 bodyAST,
                                 "expression.argument.callee.property.name"
                             );
-                            if (calleePropertyName && entry.name_map[calleePropertyName]) {
-                                entry.name = entry.name_map[calleePropertyName];
+                            if (
+                                calleePropertyName &&
+                                Object.prototype.hasOwnProperty.call(
+                                    entry.name_map,
+                                    calleePropertyName
+                                )
+                            ) {
+                                return { ...entry, name: entry.name_map[calleePropertyName] };
                             }
+                            continue;
                         }
                         return entry;
                     }

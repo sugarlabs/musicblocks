@@ -116,7 +116,7 @@ function setupSensorsBlocks(activity) {
                     if (isNaN(value)) {
                         logo.inputValues[turtle] = value;
                     } else {
-                        logo.inputValues[turtle] = parseFloat(value);
+                        logo.inputValues[turtle] = Number(value);
                     }
                     inputElem.blur();
                     inputElem.style.display = "none";
@@ -195,6 +195,14 @@ function setupSensorsBlocks(activity) {
             super("pitchness", _("pitch"));
             this.setPalette("sensors", activity);
             this.parameter = true;
+
+            this.setHelpString([
+                _(
+                    "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
+                ),
+                "documentation",
+                ""
+            ]);
         }
 
         /**

@@ -31,6 +31,7 @@ class GIFAnimator {
         this.frameRequestId = null;
         this.isRunning = false;
         this.gifCounter = 0; // Generates unique animation IDs
+        this.generation = 0; // Incremented on stopAll() to cancel in-flight loads
     }
 
     /**
@@ -48,6 +49,15 @@ class GIFAnimator {
     }
 
     /**
+     * Removes a DOM element if it is currently attached.
+     */
+    _removeElement(el) {
+        if (el && el.parentNode) {
+            el.parentNode.removeChild(el);
+        }
+    }
+
+    /**
      * Creates and initializes a new GIF animation instance.
      *
      * Loads the GIF through SuperGif, extracts frame metadata, and registers
@@ -56,38 +66,41 @@ class GIFAnimator {
      * @returns {Promise<string|null>} A unique GIF ID or null if not animated.
      */
     async createAnimation(dataURL, canvas, x, y, width, height, rotation) {
+        const generation = this.generation;
+        let container = null;
         try {
             if (!window.SuperGif) {
                 throw new Error("libgif.js (SuperGif) is not loaded");
             }
 
-            // Hidden <img> element required by SuperGif
+            // Owned hidden container so SuperGif's replacement subtree can be removed cleanly
+            container = document.createElement("div");
+            container.style.display = "none";
             const img = document.createElement("img");
             img.src = dataURL;
-            img.style.display = "none";
-            document.body.appendChild(img);
+            container.appendChild(img);
+            document.body.appendChild(container);
 
             const gifPlayer = new window.SuperGif({ gif: img });
             await new Promise(resolve => gifPlayer.load(resolve));
+
+            if (generation !== this.generation) {
+                gifPlayer.pause();
+                this._removeElement(container);
+                return null;
+            }
 
             const totalFrames = gifPlayer.get_length();
 
             // Ignore static (single-frame) GIFs
             if (totalFrames <= 1) {
-                document.body.removeChild(img);
+                this._removeElement(container);
                 return null;
             }
-
-            const internalCanvas = gifPlayer.get_canvas();
-            const frameCanvas = document.createElement("canvas");
-            frameCanvas.width = internalCanvas.width;
-            frameCanvas.height = internalCanvas.height;
 
             const animation = {
                 gifPlayer,
                 frames: totalFrames,
-                frameCanvas,
-                frameCtx: frameCanvas.getContext("2d"),
                 currentFrame: 0,
                 lastFrameTime: 0,
                 canvas,
@@ -97,7 +110,7 @@ class GIFAnimator {
                 height,
                 rotation,
                 disposed: false,
-                imgElement: img
+                containerElement: container
             };
 
             const gifId = this.generateGifId();
@@ -109,6 +122,7 @@ class GIFAnimator {
 
             return gifId;
         } catch (error) {
+            this._removeElement(container);
             console.error("Failed to create GIF animation:", error);
             return null;
         }
@@ -160,8 +174,10 @@ class GIFAnimator {
 
         this.animations.forEach((animation, gifId) => {
             if (animation.disposed) {
-                animation.gifPlayer.pause();
-                document.body.removeChild(animation.imgElement);
+                if (animation.gifPlayer) {
+                    animation.gifPlayer.pause();
+                }
+                this._removeElement(animation.containerElement);
                 this.animations.delete(gifId);
                 return;
             }
@@ -216,16 +232,12 @@ class GIFAnimator {
         const animation = this.animations.get(gifId);
         if (animation) {
             animation.disposed = true;
-            // Pause the GIF player and remove the hidden <img> from the DOM
+            // Pause the GIF player and remove the hidden container from the DOM
             if (animation.gifPlayer) {
                 animation.gifPlayer.pause();
             }
-            if (animation.imgElement && animation.imgElement.parentNode) {
-                animation.imgElement.parentNode.removeChild(animation.imgElement);
-            }
-            // Release canvas references
-            animation.frameCanvas = null;
-            animation.frameCtx = null;
+            this._removeElement(animation.containerElement);
+            // Release player reference
             animation.gifPlayer = null;
             this.animations.delete(gifId);
         }
@@ -235,17 +247,14 @@ class GIFAnimator {
      * Stops all animations and resets internal state, freeing all resources.
      */
     stopAll() {
+        this.generation += 1;
         this.animations.forEach(anim => {
             anim.disposed = true;
             if (anim.gifPlayer) {
                 anim.gifPlayer.pause();
             }
-            if (anim.imgElement && anim.imgElement.parentNode) {
-                anim.imgElement.parentNode.removeChild(anim.imgElement);
-            }
-            // Release canvas references
-            anim.frameCanvas = null;
-            anim.frameCtx = null;
+            this._removeElement(anim.containerElement);
+            // Release player reference
             anim.gifPlayer = null;
         });
         this.animations.clear();

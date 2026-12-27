@@ -395,6 +395,39 @@ describe("MusicBlocks Class", () => {
             ]);
         });
 
+        test.each([NaN, Infinity, -Infinity])(
+            "should reject non-finite setHeapEntry index %s without modifying the heap",
+            nonFinite => {
+                JSEditor.logConsole.mockClear();
+                globalActivity.logo.turtleHeaps[musicBlocks.turIndex] = [1, 2, 3];
+                musicBlocks.setHeapEntry(nonFinite, 99);
+                expect(JSEditor.logConsole).toHaveBeenCalledWith(
+                    "Heap index must be a number.",
+                    "maroon"
+                );
+                expect(globalActivity.logo.turtleHeaps[musicBlocks.turIndex]).toEqual([1, 2, 3]);
+                expect(Object.keys(globalActivity.logo.turtleHeaps[musicBlocks.turIndex])).toEqual([
+                    "0",
+                    "1",
+                    "2"
+                ]);
+            }
+        );
+
+        test.each([NaN, Infinity, -Infinity])(
+            "should keep an absent heap absent when setHeapEntry index is %s",
+            nonFinite => {
+                JSEditor.logConsole.mockClear();
+                delete globalActivity.logo.turtleHeaps[musicBlocks.turIndex];
+                musicBlocks.setHeapEntry(nonFinite, 99);
+                expect(JSEditor.logConsole).toHaveBeenCalledWith(
+                    "Heap index must be a number.",
+                    "maroon"
+                );
+                expect(musicBlocks.turIndex in globalActivity.logo.turtleHeaps).toBe(false);
+            }
+        );
+
         test("should push to heap", () => {
             globalActivity.logo.turtleHeaps[musicBlocks.turIndex] = [1];
             musicBlocks.push(2);
@@ -970,6 +1003,15 @@ describe("MusicBlocks Class", () => {
 
             expect(mockClearTimers).toHaveBeenCalledTimes(1);
             expect(mockMouse.run).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe("ENDMOUSE cleanup", () => {
+        test("does not remove another mouse from Mouse.MouseList when this.mouse is absent", async () => {
+            const otherMouse = { id: "activeMouse" };
+            Mouse.MouseList = [otherMouse];
+            await mouse.MB.ENDMOUSE;
+            expect(Mouse.MouseList).toEqual([otherMouse]);
         });
     });
 });

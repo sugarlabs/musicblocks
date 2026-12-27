@@ -60,7 +60,7 @@ global.delayExecution = jest.fn().mockResolvedValue(undefined);
 global.announceToScreenReader = jest.fn();
 global.last = arr => (arr && arr.length > 0 ? arr[arr.length - 1] : undefined);
 global.nearestBeat = jest.fn(val => val);
-global.rationalToFraction = jest.fn(val => [1, Math.round(1 / val)]);
+global.rationalToFraction = require("../../utils/utils-logic.js").rationalToFraction;
 global.calcNoteValueToDisplay = jest.fn((denominator, numerator) => `${numerator}/${denominator}`);
 global.beginnerMode = false;
 global.platformColor = {
@@ -453,6 +453,7 @@ describe("RhythmRuler Widget", () => {
             const rows = [];
             const createTable = () => ({
                 style: {},
+                classList: { add: jest.fn(), remove: jest.fn(), contains: jest.fn() },
                 insertRow: () => {
                     const row = {
                         cells: [],
@@ -473,7 +474,12 @@ describe("RhythmRuler Widget", () => {
                 }
             });
             jest.spyOn(document, "createElement").mockImplementation(tag =>
-                tag === "table" ? createTable() : { style: {} }
+                tag === "table"
+                    ? createTable()
+                    : {
+                          style: {},
+                          classList: { add: jest.fn(), remove: jest.fn(), contains: jest.fn() }
+                      }
             );
             rhythmRuler._buildRulerTable({ getWidgetBody: () => ({ append: jest.fn() }) });
             expect(rhythmRuler._setButtonIcon).toHaveBeenCalledTimes(showPlay ? 1 : 0);
@@ -2696,7 +2702,8 @@ describe("RhythmRuler _getDrumName safety and _saveMachine coverage", () => {
             rhythmRuler._left = 100;
             rhythmRuler._top = 200;
             rhythmRuler.activity = {
-                canvas: { width: 1000, height: 800 }
+                canvas: { width: 1000, height: 800 },
+                turtleBlocksScale: 1
             };
 
             rhythmRuler._positionWheel();
@@ -2711,6 +2718,25 @@ describe("RhythmRuler _getDrumName safety and _saveMachine coverage", () => {
             rhythmRuler._top = 400;
             rhythmRuler._positionWheel();
             expect(wheelMock.style.top).toBe("100px");
+        });
+
+        test("_positionWheel clamps to the CSS canvas width at device pixel ratio 2", () => {
+            const wheelMock = {
+                style: { display: "block" }
+            };
+            global.docById = jest.fn(() => wheelMock);
+            rhythmRuler._left = 900;
+            rhythmRuler._top = 200;
+            // A 1000 CSS-pixel-wide canvas with a 2000-pixel backing store.
+            rhythmRuler.activity = {
+                canvas: { width: 2000, height: 1600 },
+                turtleBlocksScale: 2
+            };
+
+            rhythmRuler._positionWheel();
+
+            // min(900 + 100 - 75, 1000 - 300)
+            expect(wheelMock.style.left).toBe("700px");
         });
 
         test("_positionWheel skips positioning when wheelDiv display is none", () => {

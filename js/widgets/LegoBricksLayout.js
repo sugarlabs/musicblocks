@@ -51,26 +51,7 @@ function LegoBricksLayout() {
         announceToScreenReader(_("LEGO Bricks opened"));
 
         widgetWindow.onclose = () => {
-            this._stopPlayback();
-            this._clearWidgetTimers();
-            this._stopWebcam();
-            this._deactivateEyeDropper(); // Clean up eye dropper mode
-            this._cleanupDragListeners(); // Clean up drag event listeners
-            if (this._animationFrameId !== null) {
-                cancelAnimationFrame(this._animationFrameId);
-                this._animationFrameId = null;
-            }
-            if (this._fileInput !== null) {
-                if (this._fileInput.parentNode) {
-                    this._fileInput.parentNode.removeChild(this._fileInput);
-                }
-                this._fileInput = null;
-            }
-            this.imageWrapper = null;
-            this.webcamVideo = null;
-            this._offscreenCanvas = null;
-            this._offscreenCtx = null;
-            this._offscreenMediaElement = null;
+            this._cleanupResources();
             this.running = false;
             announceToScreenReader(_("LEGO Bricks closed"));
             widgetWindow.destroy();
@@ -176,7 +157,7 @@ function LegoBricksLayout() {
         // Create matrix table (just for row headers)
         this.rowHeaderTable = document.createElement("table");
         this.rowHeaderTable.style.borderCollapse = "collapse";
-        this.rowHeaderTable.style.width = "100%";
+        this.rowHeaderTable.classList.add("mb-w-full");
 
         rowHeaderContainer.appendChild(this.rowHeaderTable);
 
@@ -204,9 +185,9 @@ function LegoBricksLayout() {
         this.imagePlaceholder = document.createElement("div");
         this.imagePlaceholder.style.color = "#888";
         this.imagePlaceholder.style.fontSize = "16px";
-        this.imagePlaceholder.style.textAlign = "center";
+        this.imagePlaceholder.classList.add("mb-text-center");
         this.imagePlaceholder.style.fontStyle = "italic";
-        this.imagePlaceholder.textContent = "Click upload button to add an image";
+        this.imagePlaceholder.textContent = _("Click upload button to add an image");
 
         this.imageDisplayArea.appendChild(this.imagePlaceholder);
 
@@ -252,7 +233,7 @@ function LegoBricksLayout() {
      */
     this._createInstrumentControls = function () {
         const instrumentLabel = document.createElement("span");
-        instrumentLabel.textContent = "Instrument:";
+        instrumentLabel.textContent = _("Instrument:");
         instrumentLabel.style.fontSize = "12px";
         instrumentLabel.style.fontWeight = "bold";
 
@@ -278,7 +259,7 @@ function LegoBricksLayout() {
      */
     this._createZoomSliderControls = function () {
         const zoomLabel = document.createElement("span");
-        zoomLabel.textContent = "Zoom:";
+        zoomLabel.textContent = _("Zoom:");
         zoomLabel.style.fontSize = "12px";
 
         const zoomOut = document.createElement("button");
@@ -313,7 +294,7 @@ function LegoBricksLayout() {
      */
     this._createSpacingControls = function () {
         const spacingLabel = document.createElement("span");
-        spacingLabel.textContent = "Column Spacing:";
+        spacingLabel.textContent = _("Column Spacing:");
         spacingLabel.style.fontSize = "12px";
 
         const spacingOut = document.createElement("button");
@@ -348,7 +329,7 @@ function LegoBricksLayout() {
      */
     this._createEyeDropperControls = function () {
         const eyeDropperLabel = document.createElement("span");
-        eyeDropperLabel.textContent = "Eye Dropper:";
+        eyeDropperLabel.textContent = _("Eye Dropper:");
         eyeDropperLabel.style.fontSize = "12px";
         eyeDropperLabel.style.fontWeight = "bold";
 
@@ -360,7 +341,7 @@ function LegoBricksLayout() {
         this.eyeDropperButton.style.borderRadius = "4px";
         this.eyeDropperButton.style.backgroundColor = "#f8f8f8";
         this.eyeDropperButton.style.cursor = "pointer";
-        this.eyeDropperButton.title = "Click to activate eye dropper mode";
+        this.eyeDropperButton.title = _("Click to activate eye dropper mode");
         this.eyeDropperButton.onclick = () => this._toggleEyeDropper();
 
         return [eyeDropperLabel, this.eyeDropperButton];
@@ -373,7 +354,7 @@ function LegoBricksLayout() {
      */
     this._createBackgroundColorControls = function () {
         const backgroundLabel = document.createElement("span");
-        backgroundLabel.textContent = "Background:";
+        backgroundLabel.textContent = _("Background:");
         backgroundLabel.style.fontSize = "12px";
         backgroundLabel.style.fontWeight = "bold";
 
@@ -390,7 +371,7 @@ function LegoBricksLayout() {
             this.selectedBackgroundColor.name
         );
         this.backgroundColorDisplay.style.minWidth = "60px";
-        this.backgroundColorDisplay.style.textAlign = "center";
+        this.backgroundColorDisplay.classList.add("mb-text-center");
 
         return [backgroundLabel, this.backgroundColorDisplay];
     };

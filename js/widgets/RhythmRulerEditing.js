@@ -596,7 +596,8 @@ class RhythmRulerEditing {
             const noteValues = this.Rulers[this._rulerSelected][0];
 
             const noteValue = noteValues[newCellIndex];
-            if (inputNum * noteValue > 256) {
+            const effectiveNoteValue = addToUndoList ? Math.abs(noteValue) : noteValue;
+            if (inputNum * effectiveNoteValue > 256) {
                 this.activity.errorMsg(_("Maximum value of 256 has been exceeded."));
                 return;
             } else {
@@ -691,6 +692,15 @@ class RhythmRulerEditing {
             let upCellIndex = this._mouseUpCell.cellIndex;
 
             if (downCellIndex === -1 || upCellIndex === -1) {
+                return;
+            }
+
+            // A tie only joins cells of the same ruler.
+            const pressedRuler = this._mouseDownCell.parentNode;
+            if (pressedRuler !== this._mouseUpCell.parentNode) {
+                // Redraw the pressed ruler to clear any long press highlight.
+                this._rulerSelected = pressedRuler.getAttribute("data-row");
+                this._calculateZebraStripes(this._rulerSelected);
                 return;
             }
 
@@ -890,6 +900,8 @@ class RhythmRulerEditing {
         }
 
         divisionHistory.pop();
+        // The stripe colors depend on the selected ruler.
+        this._rulerSelected = lastRuler;
         this._calculateZebraStripes(lastRuler);
         this._refreshCircularView();
         this.saveDissectHistory();

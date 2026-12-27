@@ -30,7 +30,9 @@ global.GlobalTag = jest.fn().mockImplementation(() => ({
     id: null
 }));
 global.GlobalCard = jest.fn().mockImplementation(() => ({
-    init: jest.fn(),
+    init: jest.fn(function (id) {
+        this.id = id;
+    }),
     render: jest.fn(),
     cleanup: jest.fn()
 }));
@@ -115,12 +117,68 @@ describe("GlobalPlanet", () => {
             expect(gp.searching).toBe(false);
             expect(gp.searchString).toBe("");
             expect(gp.oldSearchString).toBe("");
+            expect(gp._offline).toBe(false);
         });
 
         it("should set remixPrefix from translation", () => {
             expect(gp.remixPrefix).toBe("Remix of");
         });
     });
+
+    describe("init startup recovery", () => {
+        it("preserves Global Planet controls when startup is offline and restores them later", () => {
+            const globalContents = document.getElementById("globalcontents");
+            globalContents.innerHTML = '<div id="preserved-control"></div>';
+
+            mockPlanet.ConnectedToServer = false;
+
+            gp.init();
+
+            expect(globalContents.style.display).toBe("none");
+            expect(document.getElementById("preserved-control")).not.toBeNull();
+            expect(document.getElementById("global-startup-offline")).not.toBeNull();
+            expect(document.getElementById("globaltitle").textContent).toBe(
+                "Cannot connect to server"
+            );
+
+            mockPlanet.ConnectedToServer = true;
+
+            jest.spyOn(gp, "initTagList").mockImplementation(() => {});
+
+            gp.init();
+
+            expect(globalContents.style.display).toBe("");
+            expect(document.getElementById("global-startup-offline")).toBeNull();
+            expect(document.getElementById("preserved-control")).not.toBeNull();
+            expect(document.getElementById("globaltitle").textContent).toBe("Explore Projects");
+        });
+    });
+
+    describe("recoverFromOffline", () => {
+        it("refreshes projects when recovering from the offline state", () => {
+            const refreshSpy = jest.spyOn(gp, "refreshProjects").mockImplementation(() => {});
+
+            gp.throwOfflineError();
+
+            expect(gp._offline).toBe(true);
+
+            const recovered = gp.recoverFromOffline();
+
+            expect(recovered).toBe(true);
+            expect(gp._offline).toBe(false);
+            expect(refreshSpy).toHaveBeenCalledTimes(1);
+        });
+
+        it("does not refresh projects when not in the offline state", () => {
+            const refreshSpy = jest.spyOn(gp, "refreshProjects").mockImplementation(() => {});
+
+            const recovered = gp.recoverFromOffline();
+
+            expect(recovered).toBe(false);
+            expect(refreshSpy).not.toHaveBeenCalled();
+        });
+    });
+
     describe("initTagList", () => {
         it("should read the selected sort option", () => {
             const sortSelect = document.getElementById("sort-select");
@@ -165,6 +223,70 @@ describe("GlobalPlanet", () => {
     });
 
     describe("refreshProjects", () => {
+        it.each([true, false])("restores pagination after overlapping refreshes (%s)", more => {
+            gp.cards = [{ id: "saved", cleanup: jest.fn() }];
+            gp.index = 48;
+            gp.loadButtonShown = more;
+            gp.refreshProjects({ preserveCards: true });
+            gp.refreshProjects({ preserveCards: true });
+            const calls = mockPlanet.ServerInterface.downloadProjectList.mock.calls;
+            calls[1][4]({ success: false });
+            calls[0][4]({ success: true, data: [] });
+            expect(gp.loadButtonShown).toBe(more);
+            expect(gp.cards[0].id).toBe("saved");
+            expect(gp.index).toBe(48);
+        });
+
+        it("allows retrying a page interrupted by a failed background refresh", () => {
+            gp.cards = [{ id: "saved", cleanup: jest.fn() }];
+            gp.index = 24;
+            gp.loadMoreProjects();
+            gp.refreshProjects({ preserveCards: true });
+            const calls = mockPlanet.ServerInterface.downloadProjectList.mock.calls;
+            calls[1][4]({ success: false });
+            expect(gp.loadButtonShown).toBe(true);
+            gp.loadMoreProjects();
+            expect(calls[2].slice(2, 4)).toEqual([24, 49]);
+        });
+
+        it.each(["", "drums"])("keeps loaded pages if an edit refresh fails (%s)", query => {
+            gp.oldSearchString = query;
+            gp.index = 48;
+            gp.loadButtonShown = true;
+            const card = { id: "saved", cleanup: jest.fn() };
+            gp.cards = [card];
+            const grid = document.getElementById("global-projects");
+            grid.textContent = "Saved song";
+            gp.refreshProjects({ preserveCards: true });
+            const api = mockPlanet.ServerInterface;
+            const request = query ? api.searchProjects : api.downloadProjectList;
+            expect(request.mock.calls[0].slice(2, 4)).toEqual([0, 25]);
+            expect(grid.textContent).toBe("Saved song");
+            request.mock.calls[0][4]({ success: false });
+            expect(gp.cards).toEqual([card]);
+            expect(card.cleanup).not.toHaveBeenCalled();
+            expect(grid.textContent).toBe("Saved song");
+            expect(gp.index).toBe(48);
+            expect(gp.loadButtonShown).toBe(true);
+            expect(document.getElementById("global-load").style.display).toBe("none");
+        });
+
+        it("replaces the previous pages only when the new first page arrives", () => {
+            gp.index = 48;
+            const card = { id: "saved", cleanup: jest.fn() };
+            gp.cards = [card];
+            gp.refreshProjects({ preserveCards: true });
+            expect(card.cleanup).not.toHaveBeenCalled();
+            gp.cache.updated = { ProjectLastUpdated: 3 };
+            mockPlanet.ServerInterface.downloadProjectList.mock.calls[0][4]({
+                success: true,
+                data: [["updated", 3]]
+            });
+            expect(card.cleanup).toHaveBeenCalledTimes(1);
+            expect(gp.cards.map(item => item.id)).toEqual(["updated"]);
+            expect(gp.index).toBe(gp.page);
+        });
+
         it("should reset index and clean up existing cards", () => {
             gp.index = 50;
             gp.cards = [{ cleanup: jest.fn() }];
@@ -204,6 +326,60 @@ describe("GlobalPlanet", () => {
                 expect.any(Function)
             );
         });
+
+        it("ignores a delayed search failure after a reconnect refresh", () => {
+            const callbacks = [];
+
+            mockPlanet.ServerInterface.searchProjects.mockImplementation(
+                (_query, _sort, _start, _end, callback) => {
+                    callbacks.push(callback);
+                }
+            );
+
+            gp.oldSearchString = "hello";
+            gp.searchString = "hello";
+            gp.sortBy = "RECENT";
+
+            // Original request starts before reconnect.
+            gp.refreshProjects();
+            const firstRequestId = gp._requestId;
+
+            // Reconnect triggers a fresh request.
+            gp.refreshProjects();
+
+            expect(gp._requestId).toBe(firstRequestId + 1);
+            expect(callbacks).toHaveLength(2);
+
+            // Original request reports failure after reconnect.
+            callbacks[0]({ success: false });
+
+            expect(gp._offline).toBe(false);
+            expect(document.getElementById("global-projects").textContent).not.toContain(
+                "Feature unavailable"
+            );
+
+            // The new request completes successfully.
+            callbacks[1]({ success: true, data: [] });
+
+            expect(gp._offline).toBe(false);
+            expect(document.getElementById("global-projects").textContent).toContain(
+                "No results found."
+            );
+        });
+
+        it("requests another recovery attempt when the project list fails", () => {
+            const scheduleRetry = jest.fn();
+            mockPlanet._scheduleReconnectRetry = scheduleRetry;
+
+            gp.refreshProjects();
+
+            const callback = mockPlanet.ServerInterface.downloadProjectList.mock.calls[0][4];
+
+            callback({ success: false });
+
+            expect(gp._offline).toBe(true);
+            expect(scheduleRetry).toHaveBeenCalledTimes(1);
+        });
     });
 
     describe("_cleanupCards", () => {
@@ -232,6 +408,101 @@ describe("GlobalPlanet", () => {
     });
 
     describe("render", () => {
+        it("refetches stale display metadata for an owned project without a timestamp", () => {
+            gp.searchMode = "USER_PROJECTS";
+            gp.cache.repo = { visible: 1, ProjectLastUpdated: null, metadataStale: true };
+            gp.addProjects([["repo", null]]);
+            expect(mockPlanet.ServerInterface.getProjectDetails).toHaveBeenCalledWith(
+                "repo",
+                expect.any(Function)
+            );
+        });
+
+        it("replaces an overlapping card in place only for a newer version", () => {
+            gp.cache = { repo: { ProjectLastUpdated: 2 }, other: {} };
+            gp.render([
+                ["repo", 2],
+                ["other", 1]
+            ]);
+            const [original, other] = gp.cards;
+            original.ProjectData = gp.cache.repo;
+            original.element = document.createElement("div");
+            gp.render([["repo", 2]]);
+            expect(original.cleanup).not.toHaveBeenCalled();
+            gp.cache.repo = { ProjectLastUpdated: 3 };
+            gp.render([["repo", 3]]);
+            expect(original.cleanup).toHaveBeenCalledTimes(1);
+            expect(gp.cards).toHaveLength(2);
+            expect(gp.cards[1]).toBe(other);
+            const replacement = gp.cards[0];
+            expect(replacement.init).toHaveBeenCalledWith("repo");
+            expect(replacement.render).toHaveBeenCalledWith(original.element);
+            replacement.ProjectData = gp.cache.repo;
+            gp.cache.repo = { ProjectLastUpdated: 1 };
+            gp.render([["repo", 1]]);
+            expect(gp.cards[0]).toBe(replacement);
+        });
+
+        it("keeps backend order and removes duplicates within and across pages", () => {
+            gp.cache = { older: {}, newer: {}, third: {} };
+            gp.render([
+                ["older", 3],
+                ["older", 3],
+                ["newer", 2]
+            ]);
+            gp.render([
+                ["newer", 2],
+                ["third", 1]
+            ]);
+            expect(gp.cards.map(card => card.id)).toEqual(["older", "newer", "third"]);
+            expect(global.GlobalCard).toHaveBeenCalledTimes(3);
+        });
+
+        it("advances past a duplicate-only page without clearing existing cards", () => {
+            gp.cache = { repo: {} };
+            gp.render([["repo", 1]]);
+            const loadMore = jest.spyOn(gp, "loadMoreProjects").mockImplementation(() => {});
+            gp.render([["repo", 1]], true);
+            expect(gp.cards.map(card => card.id)).toEqual(["repo"]);
+            expect(gp.index).toBe(gp.page * 2);
+            expect(loadMore).toHaveBeenCalledTimes(1);
+        });
+
+        it("resets loaded pages and ignores an old page when an edited project moves first", () => {
+            gp.sortBy = "RECENT";
+            gp.searchMode = '["music"]';
+            gp.cache = { older: { ProjectLastUpdated: 1 }, newer: { ProjectLastUpdated: 2 } };
+            gp.render([
+                ["newer", 2],
+                ["older", 1]
+            ]);
+            const oldCards = [...gp.cards];
+            gp.loadMoreProjects();
+            const staleResponse = mockPlanet.ServerInterface.downloadProjectList.mock.calls[0][4];
+            gp.refreshProjects();
+            expect(gp.index).toBe(0);
+            expect(gp.cards).toEqual([]);
+            oldCards.forEach(card => expect(card.cleanup).toHaveBeenCalledTimes(1));
+            expect(mockPlanet.ServerInterface.downloadProjectList).toHaveBeenLastCalledWith(
+                '["music"]',
+                "RECENT",
+                0,
+                gp.page + 1,
+                expect.any(Function)
+            );
+            gp.cache.older.ProjectLastUpdated = 3;
+            const freshResponse = mockPlanet.ServerInterface.downloadProjectList.mock.calls[1][4];
+            freshResponse({
+                success: true,
+                data: [
+                    ["older", 3],
+                    ["newer", 2]
+                ]
+            });
+            staleResponse({ success: true, data: [["older", 1]] });
+            expect(gp.cards.map(card => card.id)).toEqual(["older", "newer"]);
+        });
+
         it("should not initialize document-wide tooltips", () => {
             gp.cache.project1 = { ProjectName: "Project 1" };
             jest.spyOn(gp, "afterAddProjects").mockImplementation(() => {});
@@ -644,6 +915,88 @@ describe("GlobalPlanet", () => {
             gp.throwNoProjectsError();
             const el = document.getElementById("global-projects");
             expect(el.innerHTML).toContain("No results found.");
+        });
+    });
+
+    describe("status messages", () => {
+        it("renders the offline message as a single container element", () => {
+            const el = document.getElementById("global-projects");
+            el.appendChild(document.createElement("span"));
+
+            gp.throwOfflineError();
+
+            expect(el.children).toHaveLength(1);
+            const message = el.firstElementChild;
+            expect(message.tagName).toBe("DIV");
+            expect(message.classList.contains("container")).toBe(true);
+            expect(message.classList.contains("center-align")).toBe(true);
+            expect(message.textContent).toBe(
+                "Feature unavailable - cannot connect to server. Reload Music Blocks to try again."
+            );
+        });
+
+        it("renders the no-projects message as a single container element", () => {
+            const el = document.getElementById("global-projects");
+            el.appendChild(document.createElement("span"));
+
+            gp.throwNoProjectsError();
+
+            expect(el.children).toHaveLength(1);
+            expect(el.firstElementChild.className).toBe("container center-align");
+            expect(el.firstElementChild.textContent).toBe("No results found.");
+        });
+
+        it("names Turtle Blocks in the offline message when not in Music Blocks", () => {
+            mockPlanet.IsMusicBlocks = false;
+            gp = new GlobalPlanet(mockPlanet);
+
+            gp.throwOfflineError();
+
+            expect(document.getElementById("global-projects").textContent).toContain(
+                "Reload Turtle Blocks"
+            );
+        });
+
+        it("inserts translated text as text, not markup", () => {
+            global._.mockImplementation(str =>
+                str === "No results found." ? "<b>No results</b>" : str
+            );
+            gp = new GlobalPlanet(mockPlanet);
+
+            gp.throwNoProjectsError();
+
+            const message = document.getElementById("global-projects").firstElementChild;
+            expect(message.querySelector("b")).toBeNull();
+            expect(message.textContent).toBe("<b>No results</b>");
+            global._.mockImplementation(str => str);
+        });
+
+        it("is removed by cleanContainer before cards render", () => {
+            gp.throwNoProjectsError();
+
+            gp.cleanContainer();
+
+            expect(document.getElementById("global-projects").children).toHaveLength(0);
+        });
+
+        it("shows the offline message without destroying globalcontents when init runs offline", () => {
+            mockPlanet.ConnectedToServer = false;
+            const contents = document.getElementById("globalcontents");
+            contents.appendChild(document.createElement("span"));
+
+            gp.init();
+
+            expect(document.getElementById("globaltitle").textContent).toBe(
+                "Cannot connect to server"
+            );
+
+            expect(contents.children).toHaveLength(1);
+            expect(contents.firstElementChild.tagName).toBe("SPAN");
+            expect(contents.style.display).toBe("none");
+
+            const offline = document.getElementById("global-startup-offline");
+            expect(offline.firstElementChild.className).toBe("container center-align");
+            expect(offline.textContent).toContain("Feature unavailable");
         });
     });
 
