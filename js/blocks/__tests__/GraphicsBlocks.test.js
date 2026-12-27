@@ -62,10 +62,13 @@ global.FlowClampBlock = class extends global.FlowBlock {
 const { setupGraphicsBlocks } = require("../GraphicsBlocks");
 
 describe("GraphicsBlocks", () => {
-    let activity, logo, turtle, turtleObj;
+    let activity, logo, turtle, turtleObj, hadWrap, savedWrap;
 
     beforeEach(() => {
         turtle = 0;
+        hadWrap = "WRAP" in global;
+        savedWrap = global.WRAP;
+        global.WRAP = true;
 
         turtleObj = {
             singer: {
@@ -124,6 +127,79 @@ describe("GraphicsBlocks", () => {
         };
 
         setupGraphicsBlocks(activity);
+    });
+
+    afterEach(() => {
+        if (hadWrap) {
+            global.WRAP = savedWrap;
+        } else {
+            delete global.WRAP;
+        }
+    });
+
+    describe("range check follows the toolbar Wrap setting", () => {
+        const OFF = "Value must be within -5000 to 5000 when Wrap Mode is off.";
+        const ON = "Value must be within -20000 to 20000 when Wrap Mode is on.";
+        const cases = [
+            ["forward", [6000], [21000], "doForward", [6000]],
+            ["back", [6000], [21000], "doForward", [-6000]],
+            ["arc", [90, 6000], [90, 21000], "doArc", [90, 6000]],
+            ["setxy", [6000, 0], [21000, 0], "doSetXY", [6000, 0]]
+        ];
+
+        const run = (name, args, clamp, toolbar) => {
+            turtleObj.painter.wrap = clamp;
+            global.WRAP = toolbar;
+            const Block = activity.blocks[name];
+            new Block().flow(args, logo, turtle, 1);
+        };
+
+        const expectMoved = (method, painterArgs) => {
+            expect(turtleObj.painter[method]).toHaveBeenCalledWith(...painterArgs);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        };
+
+        const expectRefused = (method, message) => {
+            expect(activity.errorMsg).toHaveBeenCalledWith(message, 1);
+            expect(turtleObj.painter[method]).not.toHaveBeenCalled();
+        };
+
+        test.each(cases)(
+            "%s: no clamp and toolbar on accepts 6000",
+            (name, args, tooFar, method, painterArgs) => {
+                run(name, args, null, true);
+                expectMoved(method, painterArgs);
+            }
+        );
+
+        test.each(cases)(
+            "%s: no clamp and toolbar off refuses 6000",
+            (name, args, tooFar, method) => {
+                run(name, args, null, false);
+                expectRefused(method, OFF);
+            }
+        );
+
+        test.each(cases)("%s: Wrap off clamp beats toolbar on", (name, args, tooFar, method) => {
+            run(name, args, false, true);
+            expectRefused(method, OFF);
+        });
+
+        test.each(cases)(
+            "%s: Wrap on clamp beats toolbar off",
+            (name, args, tooFar, method, painterArgs) => {
+                run(name, args, true, false);
+                expectMoved(method, painterArgs);
+            }
+        );
+
+        test.each(cases)(
+            "%s: no clamp and toolbar on refuses 21000",
+            (name, args, tooFar, method) => {
+                run(name, tooFar, null, true);
+                expectRefused(method, ON);
+            }
+        );
     });
 
     test("setupGraphicsBlocks initializes without crashing", () => {
@@ -1269,6 +1345,9 @@ describe("GraphicsBlocks", () => {
                 const unrelatedClampListener = jest.fn();
                 realLogo.setTurtleListener(0, "click_listen", persistentListener, true);
                 realLogo.setTurtleListener(0, "_volume_0_99", unrelatedClampListener, false);
+
+                // Toolbar Wrap off, so the restored null baseline means off
+                global.WRAP = false;
 
                 // Run 1: enter Wrap "on", then press Stop before the clamp finishes
                 wrapBlock.flow(["on", 20], realLogo, 0, 10);
