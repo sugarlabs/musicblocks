@@ -1738,5 +1738,157 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             expect(body).toContain("**[Security audit]** `job failure`");
             expect(body).not.toContain("CI passed");
         });
+
+        test("matches PR repo/branch when commit SHA overlaps across open PRs and neutralizes @mentions in job labels", async () => {
+            const prSha = "prhead1111111111111111111111111111111111";
+            const baseSha = "base000000000000000000000000000000000000";
+            const github = createMockGithub({
+                openPrs: [
+                    {
+                        number: 101,
+                        base: { sha: baseSha },
+                        head: {
+                            sha: prSha,
+                            ref: "fix-synth",
+                            repo: { full_name: "other-user/musicblocks" }
+                        }
+                    },
+                    {
+                        number: 420,
+                        base: { sha: baseSha },
+                        head: {
+                            sha: prSha,
+                            ref: "fix-synth",
+                            repo: { full_name: "contributor/musicblocks" }
+                        }
+                    }
+                ],
+                masterRuns: [{ id: 901, conclusion: "success", head_sha: baseSha }],
+                artifactsByRun: {
+                    1000: [{ id: 10, name: MANIFEST_ARTIFACT_NAME, expired: false }],
+                    901: [{ id: 11, name: MANIFEST_ARTIFACT_NAME, expired: false }]
+                },
+                zipByArtifact: {
+                    10: manifestZip({
+                        failures: [
+                            {
+                                id: "custom :: a.js :: fails",
+                                job: "@maintainers",
+                                file: "a.js",
+                                title: "fails",
+                                kind: "assertion"
+                            }
+                        ],
+                        skipped: [],
+                        executedFiles: ["a.js"],
+                        passedHashes: []
+                    }),
+                    11: manifestZip({
+                        failures: [],
+                        skipped: [],
+                        executedFiles: ["a.js"],
+                        passedHashes: []
+                    })
+                }
+            });
+
+            const res = await handlePrCiComparison({
+                github,
+                context: createMockContext({ pull_requests: [] }),
+                core: createMockCore()
+            });
+
+            expect(res.prNumber).toBe(420);
+            const body = github.rest.issues.createComment.mock.calls[0][0].body;
+            expect(body).toContain("**[&#64;maintainers]**");
+            expect(body).not.toContain("**[@maintainers]**");
+        });
+
+        test("searches beyond the latest 30 master runs and keeps verdicts inconclusive when job lookups fail", async () => {
+            const baseSha = "older_master_base_sha_1111111111111111111";
+            const prSha = "prhead1111111111111111111111111111111111";
+            const page1Runs = Array.from({ length: 100 }, (_, i) => ({
+                id: 2000 + i,
+                conclusion: "success",
+                head_sha: `recent_${i}`
+            }));
+            const github = createMockGithub({
+                openPrs: [{ number: 420, base: { sha: baseSha }, head: { sha: prSha } }],
+                artifactsByRun: {
+                    1000: [{ id: 10, name: MANIFEST_ARTIFACT_NAME, expired: false }],
+                    1999: [{ id: 11, name: MANIFEST_ARTIFACT_NAME, expired: false }],
+                    2000: [{ id: 12, name: MANIFEST_ARTIFACT_NAME, expired: false }]
+                },
+                zipByArtifact: {
+                    10: manifestZip({
+                        failures: [],
+                        skipped: [],
+                        executedFiles: [],
+                        passedHashes: []
+                    }),
+                    11: manifestZip({
+                        failures: [],
+                        skipped: [],
+                        executedFiles: [],
+                        passedHashes: []
+                    }),
+                    12: manifestZip({
+                        failures: [],
+                        skipped: [],
+                        executedFiles: [],
+                        passedHashes: []
+                    })
+                }
+            });
+            github.rest.actions.listWorkflowRuns.mockImplementation(async ({ page = 1 }) => ({
+                data: {
+                    workflow_runs:
+                        page === 1
+                            ? page1Runs
+                            : [{ id: 1999, conclusion: "success", head_sha: baseSha }]
+                }
+            }));
+            github.rest.actions.listJobsForWorkflowRun.mockImplementation(async ({ run_id }) => {
+                if (run_id === 1000) {
+                    throw new Error("GitHub API 503");
+                }
+                return { data: { jobs: [] } };
+            });
+
+            const prJobsFailedRes = await handlePrCiComparison({
+                github,
+                context: createMockContext({ pull_requests: [] }),
+                core: createMockCore()
+            });
+            expect(prJobsFailedRes.baselineMatchType).toBe("pr-base");
+            const prErrBody = github.rest.issues.createComment.mock.calls[0][0].body;
+            expect(prErrBody).toContain("Verdict (Inconclusive)");
+            expect(prErrBody).toContain("Could not be fetched from GitHub Actions API.");
+            expect(prErrBody).not.toContain("No CI failures detected");
+
+            github.rest.actions.listJobsForWorkflowRun.mockImplementation(async ({ run_id }) => {
+                if (run_id === 1999) {
+                    throw new Error("master jobs API timeout");
+                }
+                return {
+                    data: {
+                        jobs: [{ name: "Cypress E2E", conclusion: "failure", html_url: "" }]
+                    }
+                };
+            });
+            const masterJobsFailedRes = await handlePrCiComparison({
+                github,
+                context: createMockContext({ pull_requests: [] }),
+                core: createMockCore()
+            });
+            expect(masterJobsFailedRes.diffCounts).toEqual({
+                existing: 0,
+                newFailures: 0,
+                fixed: 0,
+                inconclusive: 1
+            });
+            const masterErrBody = github.rest.issues.createComment.mock.calls[1][0].body;
+            expect(masterErrBody).toContain("master job statuses unavailable");
+        });
     });
 });
