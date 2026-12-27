@@ -525,8 +525,6 @@ a {
 .material-tooltip {
 	border-radius: 23px;
 	max-width: calc(100% - 2px);
-	z-index: 2000;
-    pointer-events: none;
 }
 
 .inactiveLink {
