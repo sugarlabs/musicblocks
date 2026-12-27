@@ -383,20 +383,20 @@ const MusicKeyboardEditing = {
             const dur = cell.getAttribute("dur");
 
             this._notesPlayed = this._notesPlayed.reduce(function (prevValue, curValue) {
-                let oldcurValue, newcurValue;
                 if (parseInt(curValue.startTime, 10) === start) {
                     prevValue = prevValue.concat([curValue]);
-                    oldcurValue = Object.assign({}, curValue);
-                    for (let i = 0; i < divideNoteBy; i++) {
-                        newcurValue = Object.assign({}, oldcurValue);
-                        newcurValue.startTime = oldcurValue.startTime + oldcurValue.duration * 1000;
+                    // Duration edits use integer milliseconds. Round each offset from the
+                    // original note so repeated 62.5 ms steps don't accumulate rounding error.
+                    for (let i = 1; i <= divideNoteBy; i++) {
+                        const newcurValue = Object.assign({}, curValue);
+                        newcurValue.startTime =
+                            curValue.startTime + Math.round(curValue.duration * 1000 * i);
                         prevValue = prevValue.concat([newcurValue]);
-                        oldcurValue = newcurValue;
                     }
 
                     return prevValue;
                 } else if (parseInt(curValue.startTime, 10) > start) {
-                    curValue.startTime = curValue.startTime + dur * 1000 * divideNoteBy;
+                    curValue.startTime += Math.round(dur * 1000 * divideNoteBy);
                     return prevValue.concat([curValue]);
                 }
 

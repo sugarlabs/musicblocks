@@ -1984,5 +1984,196 @@ describe("JSEditor", () => {
                 expect(JSEditor.logConsole).not.toHaveBeenCalled();
             });
         });
+
+        describe("refreshHighlight", () => {
+            let editor;
+
+            beforeEach(() => {
+                editor = Object.create(JSEditor.prototype);
+                editor._editorClosed = false;
+                editor.isOpen = true;
+            });
+
+            afterEach(() => {
+                delete window.hljs;
+            });
+
+            test("no-ops when closed or when hljs is not loaded", () => {
+                const highlight = jest.fn();
+                editor._highlight = highlight;
+                editor._codebox = document.createElement("div");
+
+                window.hljs = undefined;
+                editor._editorClosed = false;
+                editor.refreshHighlight();
+                expect(highlight).not.toHaveBeenCalled();
+
+                window.hljs = { highlightElement: jest.fn() };
+                editor._editorClosed = true;
+                editor.refreshHighlight();
+                expect(highlight).not.toHaveBeenCalled();
+            });
+
+            test("still refreshes when console is collapsed (isOpen === false)", () => {
+                const highlight = jest.fn();
+                const codebox = document.createElement("div");
+                codebox.textContent = "const x = 1;";
+
+                window.hljs = { highlightElement: jest.fn() };
+                editor._editorClosed = false;
+                editor.isOpen = false;
+                editor._codebox = codebox;
+                editor._highlight = highlight;
+
+                editor.refreshHighlight();
+
+                expect(highlight).toHaveBeenCalledWith(codebox);
+            });
+
+            test("re-highlights live codebox and preserves caret selection offsets", () => {
+                const codebox = document.createElement("div");
+                codebox.textContent = "const x = 1;";
+                document.body.appendChild(codebox);
+
+                const initialRange = document.createRange();
+                initialRange.setStart(codebox.firstChild, 6);
+                initialRange.setEnd(codebox.firstChild, 7);
+                const selection = window.getSelection();
+                selection.removeAllRanges();
+                selection.addRange(initialRange);
+
+                const highlight = jest.fn(el => {
+                    el.innerHTML = "<span>const </span><span>x</span><span> = 1;</span>";
+                });
+
+                window.hljs = { highlightElement: jest.fn() };
+                editor._editorClosed = false;
+                editor._codebox = codebox;
+                editor._highlight = highlight;
+
+                editor.refreshHighlight();
+
+                expect(highlight).toHaveBeenCalledWith(codebox);
+                expect(selection.rangeCount).toBe(1);
+                expect(selection.toString()).toBe("x");
+
+                selection.removeAllRanges();
+                codebox.remove();
+            });
+
+            test("preserves backward selection direction (anchor after focus)", () => {
+                const codebox = document.createElement("div");
+                codebox.textContent = "const x = 1;";
+                document.body.appendChild(codebox);
+
+                const selection = window.getSelection();
+                selection.setBaseAndExtent(codebox.firstChild, 7, codebox.firstChild, 6);
+
+                const highlight = jest.fn(el => {
+                    el.innerHTML = "<span>const </span><span>x</span><span> = 1;</span>";
+                });
+
+                window.hljs = { highlightElement: jest.fn() };
+                editor._editorClosed = false;
+                editor._codebox = codebox;
+                editor._highlight = highlight;
+
+                editor.refreshHighlight();
+
+                expect(highlight).toHaveBeenCalledWith(codebox);
+                expect(selection.toString()).toBe("x");
+                // Anchor should remain at the end of "x" and focus at the start.
+                const preAnchor = document.createRange();
+                preAnchor.selectNodeContents(codebox);
+                preAnchor.setEnd(selection.anchorNode, selection.anchorOffset);
+                const preFocus = document.createRange();
+                preFocus.selectNodeContents(codebox);
+                preFocus.setEnd(selection.focusNode, selection.focusOffset);
+                expect(preAnchor.toString().length).toBe(7);
+                expect(preFocus.toString().length).toBe(6);
+
+                selection.removeAllRanges();
+                codebox.remove();
+            });
+
+            test("preserves selection crossing outside to inside the codebox", () => {
+                const wrapper = document.createElement("div");
+                const outside = document.createElement("span");
+                outside.textContent = "label ";
+                const codebox = document.createElement("div");
+                codebox.textContent = "const x = 1;";
+                wrapper.appendChild(outside);
+                wrapper.appendChild(codebox);
+                document.body.appendChild(wrapper);
+
+                const selection = window.getSelection();
+                selection.setBaseAndExtent(outside.firstChild, 2, codebox.firstChild, 5);
+
+                const highlight = jest.fn(el => {
+                    el.innerHTML = "<span>const</span><span> x = 1;</span>";
+                });
+
+                window.hljs = { highlightElement: jest.fn() };
+                editor._editorClosed = false;
+                editor._codebox = codebox;
+                editor._highlight = highlight;
+
+                editor.refreshHighlight();
+
+                expect(highlight).toHaveBeenCalledWith(codebox);
+                expect(selection.anchorNode).toBe(outside.firstChild);
+                expect(selection.anchorOffset).toBe(2);
+                const preFocus = document.createRange();
+                preFocus.selectNodeContents(codebox);
+                preFocus.setEnd(selection.focusNode, selection.focusOffset);
+                expect(preFocus.toString().length).toBe(5);
+
+                selection.removeAllRanges();
+                wrapper.remove();
+            });
+
+            test("handles empty codebox and collapsed caret at start and end", () => {
+                const codebox = document.createElement("div");
+                document.body.appendChild(codebox);
+                const selection = window.getSelection();
+                const highlight = jest.fn(el => {
+                    el.innerHTML = el.textContent ? `<span>${el.textContent}</span>` : "";
+                });
+
+                window.hljs = { highlightElement: jest.fn() };
+                editor._editorClosed = false;
+                editor._codebox = codebox;
+                editor._highlight = highlight;
+
+                // Empty codebox
+                selection.removeAllRanges();
+                editor.refreshHighlight();
+                expect(highlight).toHaveBeenCalledTimes(1);
+                expect(codebox.textContent).toBe("");
+
+                // Collapsed caret at start
+                codebox.textContent = "let a = 1;";
+                selection.setBaseAndExtent(codebox.firstChild, 0, codebox.firstChild, 0);
+                editor.refreshHighlight();
+                expect(codebox.textContent).toBe("let a = 1;");
+                const preStart = document.createRange();
+                preStart.selectNodeContents(codebox);
+                preStart.setEnd(selection.anchorNode, selection.anchorOffset);
+                expect(preStart.toString().length).toBe(0);
+
+                // Collapsed caret at end
+                codebox.textContent = "let a = 1;";
+                selection.setBaseAndExtent(codebox.firstChild, 10, codebox.firstChild, 10);
+                editor.refreshHighlight();
+                expect(codebox.textContent).toBe("let a = 1;");
+                const preEnd = document.createRange();
+                preEnd.selectNodeContents(codebox);
+                preEnd.setEnd(selection.anchorNode, selection.anchorOffset);
+                expect(preEnd.toString().length).toBe(10);
+
+                selection.removeAllRanges();
+                codebox.remove();
+            });
+        });
     });
 });

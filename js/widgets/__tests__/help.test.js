@@ -108,6 +108,8 @@ beforeEach(() => {
         windowFor: jest.fn(() => mockWidgetWindow)
     };
 
+    window.localStorage = { languagePreference: "en" };
+
     jest.clearAllMocks();
     jest.useFakeTimers();
 });
@@ -125,6 +127,8 @@ function createMockActivity(options = {}) {
     return {
         __keyPressed: jest.fn(),
         textMsg: jest.fn(),
+        storage: options.storage,
+        firstTimeUser: options.firstTimeUser || false,
         blocks: {
             activeBlock: options.activeBlock || null,
             blockList: options.blockList || {},
@@ -1016,6 +1020,67 @@ describe("HelpWidget", () => {
             mockWidgetWindow.onclose();
 
             expect(activity.textMsg).not.toHaveBeenCalled();
+        });
+
+        test("closing the welcome tour saves welcomeTourSeen so it does not reopen", () => {
+            const storage = { setItem: jest.fn() };
+            const activity = createMockActivity({ storage, firstTimeUser: true });
+            new HelpWidget(activity, false);
+
+            mockWidgetWindow.onclose();
+
+            expect(storage.setItem).toHaveBeenCalledWith("welcomeTourSeen", "true");
+            expect(activity.firstTimeUser).toBe(false);
+        });
+
+        test("closing the welcome tour falls back to localStorage without activity storage", () => {
+            const activity = createMockActivity({ firstTimeUser: true });
+            new HelpWidget(activity, false);
+
+            mockWidgetWindow.onclose();
+
+            expect(window.localStorage.welcomeTourSeen).toBe("true");
+            expect(activity.firstTimeUser).toBe(false);
+        });
+
+        test("closing a custom card does not save welcomeTourSeen", () => {
+            const storage = { setItem: jest.fn() };
+            const activity = createMockActivity({ storage, firstTimeUser: true });
+            HelpWidget.showCard(activity, {
+                title: "Change octave",
+                description: "Change one pitch octave."
+            });
+            jest.runAllTimers();
+
+            mockWidgetWindow.onclose();
+
+            expect(storage.setItem).not.toHaveBeenCalledWith("welcomeTourSeen", "true");
+            expect(activity.firstTimeUser).toBe(true);
+        });
+
+        test("closing contextual block help does not save welcomeTourSeen", () => {
+            const storage = { setItem: jest.fn() };
+            const activity = createMockActivity({ storage, firstTimeUser: true });
+            new HelpWidget(activity, true);
+
+            mockWidgetWindow.onclose();
+
+            expect(storage.setItem).not.toHaveBeenCalledWith("welcomeTourSeen", "true");
+            expect(activity.firstTimeUser).toBe(true);
+        });
+
+        test("closing the tour still works when storage throws", () => {
+            const storage = {
+                setItem: jest.fn(() => {
+                    throw new Error("storage unavailable");
+                })
+            };
+            const activity = createMockActivity({ storage, firstTimeUser: true });
+            const hw = new HelpWidget(activity, false);
+
+            expect(() => mockWidgetWindow.onclose()).not.toThrow();
+            expect(hw.isOpen).toBe(false);
+            expect(mockWidgetWindow.destroy).toHaveBeenCalled();
         });
 
         test("a card closed before its first frame is never drawn", () => {
@@ -2041,6 +2106,137 @@ describe("Take a tour element highlighting", () => {
 
         mockWidgetWindow.onclose();
         expect(document.querySelector(".help-tour-highlighted")).toBeNull();
+        expect(auxToolbar.style.display).toBe("none");
+    });
+
+    test("skips stylesheet-hidden candidates and returns null when all are hidden", () => {
+        const { saveBeg, saveAdv } = setupTourDOM();
+        saveBeg.style.display = "";
+        saveAdv.style.display = "";
+
+        const computedSpy = jest.spyOn(window, "getComputedStyle").mockImplementation(el => {
+            if (el === saveBeg) return { display: "none", visibility: "visible" };
+            if (el === saveAdv) return { display: "block", visibility: "hidden" };
+            return { display: "block", visibility: "visible" };
+        });
+
+        try {
+            const activity = createMockActivity();
+            const help = new HelpWidget(activity, false);
+            jest.runAllTimers();
+
+            help._showPage(2); // Save project -> both hidden by computed style
+            expect(saveBeg.classList.contains("help-tour-highlighted")).toBe(false);
+            expect(saveAdv.classList.contains("help-tour-highlighted")).toBe(false);
+            expect(help._pickVisibleElement(saveBeg, saveAdv)).toBeNull();
+        } finally {
+            computedSpy.mockRestore();
+        }
+    });
+
+    test("announces slide count, title, and highlight state to screen readers", () => {
+        setupTourDOM();
+        const activity = createMockActivity();
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+        global.announceToScreenReader.mockClear();
+
+        help._showPage(1); // Play (2/8)
+        expect(global.announceToScreenReader).toHaveBeenCalledWith("2/8: Play, highlighted", {
+            interrupt: true
+        });
+
+        global.announceToScreenReader.mockClear();
+        help._showPage(7); // About (8/8, no target)
+        expect(global.announceToScreenReader).toHaveBeenCalledWith("8/8: About", {
+            interrupt: true
+        });
+    });
+
+    test("renders a slide quick-jump selector that navigates and updates highlight", () => {
+        const { play, auxToolbar, runSlowly } = setupTourDOM();
+        const activity = createMockActivity();
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+
+        help._showPage(1); // Play
+        const select = document.getElementById("helpTourJump");
+        expect(select).not.toBeNull();
+        expect(select.getAttribute("aria-label")).toBe("Jump to tour slide");
+        expect(select.options).toHaveLength(global.HELPCONTENT.length);
+        expect(select.value).toBe("1");
+        expect(play.classList.contains("help-tour-highlighted")).toBe(true);
+
+        // Jump straight to "Run slowly" (index 3) while keeping keyboard focus on the selector
+        select.focus();
+        select.value = "3";
+        select.dispatchEvent(new Event("change"));
+
+        const updatedSelect = document.getElementById("helpTourJump");
+        expect(play.classList.contains("help-tour-highlighted")).toBe(false);
+        expect(auxToolbar.style.display).toBe("block");
+        expect(runSlowly.classList.contains("help-tour-highlighted")).toBe(true);
+        expect(updatedSelect.value).toBe("3");
+        expect(document.activeElement).toBe(updatedSelect);
+        expect(mockWidgetWindow.updateTitle).toHaveBeenLastCalledWith("Run slowly");
+    });
+
+    test("rebinds Previous arrow when jumping to terminal Congratulations slide", () => {
+        setupTourDOM();
+        global.HELPCONTENT = [
+            ["Welcome to Music Blocks", "Welcome", "images/welcome.svg"],
+            ["Play", "Play project", "images/play.svg"],
+            ["About", "About MB", "images/about.svg"],
+            ["Congratulations.", "Done!", "images/congrats.svg"]
+        ];
+        const activity = createMockActivity();
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+
+        help._showPage(0); // Welcome
+        const select = document.getElementById("helpTourJump");
+        select.value = "3"; // Jump to Congratulations.
+        select.dispatchEvent(new Event("change"));
+
+        document.getElementById("left-arrow").click();
+        expect(document.getElementById("helpTourJump").value).toBe("2");
+        expect(mockWidgetWindow.updateTitle).toHaveBeenLastCalledWith("About");
+    });
+
+    test("rejects a candidate inside a hidden ancestor container", () => {
+        const wrapper = document.createElement("div");
+        wrapper.style.display = "none";
+        const hiddenSave = document.createElement("a");
+        hiddenSave.id = "saveButton";
+        wrapper.appendChild(hiddenSave);
+        document.body.appendChild(wrapper);
+
+        const activity = createMockActivity();
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+
+        expect(help._isElementVisible(hiddenSave)).toBe(false);
+        expect(help._pickVisibleElement(hiddenSave)).toBeNull();
+    });
+
+    test("skips hidden direct-ID targets without highlighting or expanding aux-toolbar", () => {
+        const { play, auxToolbar, runSlowly } = setupTourDOM();
+        play.style.display = "none";
+        runSlowly.style.display = "none";
+
+        const activity = createMockActivity();
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+        global.announceToScreenReader.mockClear();
+
+        help._showPage(1); // Play (hidden)
+        expect(play.classList.contains("help-tour-highlighted")).toBe(false);
+        expect(global.announceToScreenReader).toHaveBeenCalledWith("2/8: Play", {
+            interrupt: true
+        });
+
+        help._showPage(3); // Run slowly (hidden inside collapsed aux-toolbar)
+        expect(runSlowly.classList.contains("help-tour-highlighted")).toBe(false);
         expect(auxToolbar.style.display).toBe("none");
     });
 });

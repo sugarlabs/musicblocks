@@ -12,7 +12,7 @@
 /*
    global
 
-   INTERVALVALUES, CHORDNAMES, CHORDVALUES, pitchToNumber,
+   INTERVALVALUES, CHORDNAMES, CHORDVALUES, pitchToNumber, numberToPitch,
    keySignatureToMode, normalizeNoteAccidentals, frequencyToPitch,
    MAQAMTABLE, _
  */
@@ -23,7 +23,7 @@
      - js/utils/musicutils-modecore.js
          CHORDVALUES
      - js/utils/musicutils-pitchscale.js
-         pitchToNumber, keySignatureToMode
+         pitchToNumber, numberToPitch, keySignatureToMode
      - js/utils/musicutils-pitch.js
          normalizeNoteAccidentals, frequencyToPitch
      - js/loader.js / js/utils/utils.js
@@ -444,13 +444,42 @@ const HarmonyUtils = {
     },
 
     /**
-     * Pitch class (0-11) for a given note name or frequency.
-     * @param {string|number} note - Note label (e.g. "C4", "F#", "Bb3") or frequency.
+     * Converts an A-based Music Blocks pitch number (0 = A0, 3 = C1, 39 = C4)
+     * to a pitch name string without octave, delegating to numberToPitch when available.
+     * @param {number} pitchNumber
+     * @returns {string|null} Pitch name (e.g. "A", "C", "B♭"), or null if invalid.
+     */
+    _numberToPitchName(pitchNumber) {
+        if (typeof pitchNumber !== "number" || !isFinite(pitchNumber)) {
+            return null;
+        }
+        const rounded = Math.round(pitchNumber) || 0;
+        if (typeof numberToPitch === "function") {
+            const res = numberToPitch(rounded);
+            if (Array.isArray(res) && res[0]) {
+                return String(res[0]).trim();
+            }
+        }
+        // A-based pitch numbering matching Music Blocks' numberToPitch / PITCHES
+        // (pitch 0 = A0, pitch 1 = B♭0, pitch 2 = B0, pitch 3 = C1, pitch 39 = C4)
+        const aBasedPitches = ["A", "B♭", "B", "C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭"];
+        const idx = ((rounded % 12) + 12) % 12;
+        return aBasedPitches[idx];
+    },
+
+    /**
+     * Pitch class (0-11) for a given note name, A-based pitch number, or frequency.
+     * @param {string|number} note - Note label (e.g. "C4", "F#", "Bb3"),
+     *   A-based pitch number (0 = A0, 39 = C4), or frequency.
      * @returns {number|null} Pitch class from 0 to 11, or null if invalid.
      */
     noteToPitchClass(note) {
         if (!note && note !== 0) {
             return null;
+        }
+        if (typeof note === "number") {
+            const pitchName = HarmonyUtils._numberToPitchName(note);
+            return pitchName === null ? null : HarmonyUtils.noteToPitchClass(pitchName);
         }
         let clean = String(note).trim();
         if (clean.endsWith("Hz")) {
@@ -626,17 +655,8 @@ const HarmonyUtils = {
 
         // 2. Numeric inputs (e.g. 0, pitch numbers)
         if (typeof keySignature === "number" && !isNaN(keySignature) && isFinite(keySignature)) {
-            if (typeof numberToPitch === "function") {
-                const res = numberToPitch(keySignature);
-                if (Array.isArray(res) && res[0]) {
-                    return [res[0], "major"];
-                }
-            }
-            // A-based pitch numbering matching Music Blocks' numberToPitch
-            // (pitch 0 = A0, pitch 1 = A♯0, pitch 2 = B0, pitch 3 = C1, pitch 39 = C4)
-            const aBasedPitches = ["A", "A♯", "B", "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯"];
-            const idx = ((Math.round(keySignature) % 12) + 12) % 12;
-            return [aBasedPitches[idx], "major"];
+            const tonic = HarmonyUtils._numberToPitchName(keySignature);
+            return tonic ? [tonic, "major"] : null;
         }
 
         // 3. Validate string input
@@ -708,7 +728,7 @@ const HarmonyUtils = {
      */
     romanNumeral(rootNote, chordName, keySignature, bassNote) {
         if (
-            !rootNote ||
+            (!rootNote && rootNote !== 0) ||
             !chordName ||
             keySignature === null ||
             keySignature === undefined ||
@@ -765,7 +785,7 @@ const HarmonyUtils = {
         let figuredBass = "";
         let slashBass = null;
 
-        if (bassNote) {
+        if (bassNote || bassNote === 0) {
             const bassPc = HarmonyUtils.noteToPitchClass(bassNote);
             if (bassPc !== null && bassPc !== rootPc) {
                 const bassDelta = (((bassPc - rootPc) % 12) + 12) % 12;
@@ -784,7 +804,10 @@ const HarmonyUtils = {
                     figuredBass = "⁴₂";
                 } else {
                     inversion = -1;
-                    slashBass = String(bassNote).replace(/-?\d+$/, "");
+                    slashBass =
+                        typeof bassNote === "number"
+                            ? HarmonyUtils._numberToPitchName(bassNote)
+                            : String(bassNote).replace(/-?\d+$/, "");
                 }
             }
         }

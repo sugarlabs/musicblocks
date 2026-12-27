@@ -348,6 +348,12 @@ requirejs.config({
         "libgif": {
             exports: "SuperGif"
         },
+        "utils/jsEditorLoader": {
+            exports: "ensureJSEditorLibs"
+        },
+        "codejar": {
+            exports: "CodeJar"
+        },
         "highlight": {
             exports: "hljs"
         },
@@ -455,7 +461,13 @@ requirejs.config({
         "materialize": "lib/materialize.min",
         "libgif": "https://cdn.jsdelivr.net/gh/buzzfeed/libgif-js/libgif",
         "Tone": "lib/Tone",
-        "highlight": "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/highlight.min",
+        "acorn": "lib/acorn.min",
+        "astring": "lib/astring.min",
+        "codejar": "lib/codejar/codejar.min",
+        "highlight": [
+            "lib/codejar/highlight.pack",
+            "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/highlight.min"
+        ],
         "i18next": [
             "lib/i18next.min",
             "https://cdn.jsdelivr.net/npm/i18next@23.11.5/dist/umd/i18next.min"
@@ -482,6 +494,40 @@ function clearBootRetries() {
         // Storage is blocked, so nothing was counted.
     }
 }
+// _() may not have loaded, and t_ was set before it could.
+function translateBootText(text) {
+    if (typeof _ === "function") return _(text);
+    const translated = window.i18next?.isInitialized ? window.i18next.t(text) : text;
+    return typeof translated === "string" ? translated : text;
+}
+
+/**
+ * Replaces the splash picture with a message and a Refresh button.
+ * @param {string} id - The id of the notice.
+ * @param {string} role - The ARIA role of the notice.
+ * @param {string} text - The translated message.
+ * @param {Function} onRefresh - Runs when Refresh is clicked.
+ * @returns {void}
+ */
+function showBootNotice(id, role, text, onRefresh) {
+    // The splash picture can fill a short window and push the message out of view.
+    const loadingMedia = document.getElementById("loading-media");
+    if (loadingMedia) loadingMedia.style.display = "none";
+
+    const notice = document.createElement("div");
+    notice.id = id;
+    notice.setAttribute("role", role);
+    notice.style.cssText =
+        "margin-top: 2rem; text-align: center; font-size: 1.2rem; color: var(--color-text-primary)";
+    const message = document.createElement("p");
+    message.textContent = text;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = translateBootText("Refresh");
+    button.addEventListener("click", onRefresh);
+    notice.append(message, button);
+    document.getElementById("loading-image-container").appendChild(notice);
+}
 
 /**
  * Recovers when a script needed to start Music Blocks fails to load. Reloads the
@@ -492,6 +538,7 @@ function clearBootRetries() {
  * @returns {void}
  */
 function handleBootFailure(reload = () => window.location.reload()) {
+    stopSlowBootTimer();
     // Without storage the reloads cannot be counted and would never stop.
     let retries = MAX_BOOT_RETRIES;
     try {
@@ -507,40 +554,55 @@ function handleBootFailure(reload = () => window.location.reload()) {
         return;
     }
 
-    // _() may not have loaded, and t_ was set before it could.
-    const translate = text => {
-        if (typeof _ === "function") return _(text);
-        const translated = window.i18next?.isInitialized ? window.i18next.t(text) : text;
-        return typeof translated === "string" ? translated : text;
-    };
-
     const container = document.getElementById("loading-image-container");
     if (!container || document.getElementById("bootFailure")) return;
 
     // The splash screen keeps writing to the loading text, so hide it.
     const loadingText = document.getElementById("loadingText");
     if (loadingText) loadingText.style.display = "none";
-    // The splash picture can fill a short window and push the message out of view.
-    const loadingMedia = document.getElementById("loading-media");
-    if (loadingMedia) loadingMedia.style.display = "none";
-
-    const failure = document.createElement("div");
-    failure.id = "bootFailure";
-    failure.setAttribute("role", "alert");
-    failure.style.cssText =
-        "margin-top: 2rem; text-align: center; font-size: 1.2rem; color: var(--color-text-primary)";
-    const message = document.createElement("p");
-    message.textContent = translate("Failed to load Music Blocks. Please refresh the page.");
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = translate("Refresh");
-    button.addEventListener("click", () => {
-        clearBootRetries();
-        reload();
-    });
-    failure.append(message, button);
-    container.appendChild(failure);
+    showBootNotice(
+        "bootFailure",
+        "alert",
+        translateBootText("Failed to load Music Blocks. Please refresh the page."),
+        () => {
+            clearBootRetries();
+            reload();
+        }
+    );
 }
+
+const SLOW_BOOT_DELAY = 60000;
+let slowBootTimer = null;
+
+function showSlowBootNotice(reload = () => window.location.reload()) {
+    const container = document.getElementById("loading-image-container");
+    if (!container || document.getElementById("slowBootNotice")) return;
+    // Music Blocks has opened, so there is nothing to wait for.
+    if (container.style.display === "none") return;
+
+    showBootNotice(
+        "slowBootNotice",
+        "status",
+        translateBootText(
+            "Still loading. This can take a few minutes on a slow connection. If nothing changes, try refreshing."
+        ),
+        () => reload()
+    );
+}
+
+function startSlowBootTimer() {
+    clearTimeout(slowBootTimer);
+    slowBootTimer = setTimeout(showSlowBootNotice, SLOW_BOOT_DELAY);
+}
+
+function stopSlowBootTimer() {
+    clearTimeout(slowBootTimer);
+    slowBootTimer = null;
+    const notice = document.getElementById("slowBootNotice");
+    if (notice) notice.remove();
+}
+
+window.stopSlowBootTimer = stopSlowBootTimer;
 
 const startMusicBlocks = function (i18next, i18nextHttpBackend) {
     const perfTracker = (() => {
@@ -651,19 +713,8 @@ const startMusicBlocks = function (i18next, i18nextHttpBackend) {
         window.Materialize = M;
     }
 
-    // Load highlight optionally
-    requirejs(
-        ["highlight"],
-        function (hljs) {
-            if (hljs) {
-                window.hljs = hljs;
-                hljs.highlightAll();
-            }
-        },
-        function (err) {
-            console.warn("Highlight.js failed to load, moving on...", err);
-        }
-    );
+    // highlight.js is loaded on demand by js/utils/jsEditorLoader.js when the
+    // JavaScript Editor widget opens, rather than eagerly during startup.
 
     function updateContent() {
         if (!i18next.isInitialized) return;
@@ -907,10 +958,16 @@ const startMusicBlocks = function (i18next, i18nextHttpBackend) {
     main().catch(err => console.error("Main execution failed:", err));
 };
 
+startSlowBootTimer();
 requirejs(["i18next", "i18nextHttpBackend"], startMusicBlocks, function () {
     handleBootFailure();
 });
 
 if (typeof module !== "undefined" && module.exports) {
-    module.exports = { handleBootFailure };
+    module.exports = {
+        handleBootFailure,
+        showSlowBootNotice,
+        startSlowBootTimer,
+        stopSlowBootTimer
+    };
 }

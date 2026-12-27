@@ -20,7 +20,7 @@
    global
 
    _, Singer, VOICENAMES, MusicBlocks, Mouse, last, instrumentsEffects,
-   NOINPUTERRORMSG, CUSTOMSAMPLES, DEFAULTVOICE, safeNumber
+   NOINPUTERRORMSG, CUSTOMSAMPLES, DEFAULTVOICE, DEFAULTVOLUME, safeNumber
 */
 
 /*
@@ -96,6 +96,25 @@ function setupToneActions(activity) {
                 }
             }
 
+            // A name typed into the block, such as "Violin" or " violin ", is matched on its
+            // own too. Left as typed, no synth is created for it and its notes stay silent.
+            if (!accounted && typeof instrument === "string") {
+                const typed = instrument.trim().toLowerCase();
+                if (typed !== "") {
+                    for (const voice in VOICENAMES) {
+                        const [displayName, synthName] = VOICENAMES[voice];
+                        if (
+                            String(displayName).toLowerCase() === typed ||
+                            String(synthName).toLowerCase() === typed
+                        ) {
+                            synth = synthName;
+                            accounted = true;
+                            break;
+                        }
+                    }
+                }
+            }
+
             if (!accounted && typeof instrument === "object" && instrument !== null) {
                 if (instrument[0] !== "") {
                     synth = "customsample_" + instrument[0];
@@ -132,13 +151,21 @@ function setupToneActions(activity) {
                 activity.logo.synth.loadSynth(turtle, synth);
 
                 if (tur.singer.synthVolume[synth] === undefined) {
-                    // The electronic synthvolume will track any
-                    // changes to the master volume, e.g., the
-                    // articulation block.
-                    tur.singer.synthVolume[synth] = [last(tur.singer.synthVolume[DEFAULTVOICE])];
-                    tur.singer.crescendoInitialVolume[synth] = [
-                        last(tur.singer.synthVolume[DEFAULTVOICE])
-                    ];
+                    // Join the open volume clamps at the default voice's levels, so
+                    // each clamp's end restores this synth too.
+                    const defaultVolumes = tur.singer.synthVolume[DEFAULTVOICE];
+                    if (Array.isArray(defaultVolumes) && defaultVolumes.length > 0) {
+                        tur.singer.synthVolume[synth] = [...defaultVolumes];
+                        tur.singer.crescendoInitialVolume[synth] = [
+                            ...(tur.singer.crescendoInitialVolume[DEFAULTVOICE] ?? [])
+                        ];
+                        for (const clamp of tur.singer.volumeClamps ?? []) {
+                            clamp.synths.push(synth);
+                        }
+                    } else {
+                        tur.singer.synthVolume[synth] = [DEFAULTVOLUME];
+                        tur.singer.crescendoInitialVolume[synth] = [DEFAULTVOLUME];
+                    }
                 }
             }
 

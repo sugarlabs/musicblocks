@@ -204,7 +204,7 @@ function createTurtle() {
             noteHertz: {},
             noteDrums: {},
             embeddedGraphics: {},
-            delayedNotes: [],
+            nestedNoteTime: [],
             inDuplicate: false,
             backward: [],
             suppressOutput: true,

@@ -612,7 +612,7 @@ describe("Block Foundation", () => {
         });
 
         describe("collapsed block labels", () => {
-            it("should translate the chord progression widget label", () => {
+            const generateCollapsedLabel = (name, translations = {}) => {
                 const globalNames = [
                     "Image",
                     "COLLAPSEBUTTON",
@@ -626,7 +626,7 @@ describe("Block Foundation", () => {
                     "safeSVG"
                 ];
                 const savedGlobals = Object.fromEntries(
-                    globalNames.map(name => [name, global[name]])
+                    globalNames.map(globalName => [globalName, global[globalName]])
                 );
                 const originalText = global.createjs.Text;
                 const originalTranslate = global._;
@@ -635,7 +635,7 @@ describe("Block Foundation", () => {
                 const block = new Block(
                     {
                         ...mockProtoBlock,
-                        name: "chordbuilder",
+                        name,
                         scale: 1,
                         palette: { name: "test" }
                     },
@@ -657,7 +657,7 @@ describe("Block Foundation", () => {
                 global.COLLAPSETEXTY = 0;
                 global.safeSVG = text => text;
                 global.platformColor.blockText = "#000000";
-                global._ = jest.fn(key => (key === "chords" ? "translated chords" : key));
+                global._ = jest.fn(key => translations[key] || key);
                 global.window.base64Encode = text => text;
                 global.createjs.Text = jest.fn(text => ({ text, visible: true }));
                 block.blockIndex = 0;
@@ -672,8 +672,7 @@ describe("Block Foundation", () => {
                     block._generateCollapseArtwork(null);
                     jest.runAllTimers();
 
-                    expect(block.collapseText.text).toBe("translated chords");
-                    expect(global._).toHaveBeenCalledWith("chords");
+                    return { block, translate: global._ };
                 } finally {
                     jest.useRealTimers();
                     Object.assign(global, savedGlobals);
@@ -682,6 +681,25 @@ describe("Block Foundation", () => {
                     global.window.base64Encode = originalBase64Encode;
                     global.platformColor.blockText = originalBlockTextColor;
                 }
+            };
+
+            it("should translate the chord progression widget label", () => {
+                const { block, translate } = generateCollapsedLabel("chordbuilder", {
+                    chords: "translated chords"
+                });
+
+                expect(block.collapseText.text).toBe("translated chords");
+                expect(translate).toHaveBeenCalledWith("chords");
+            });
+
+            it("should label the collapsed phrase maker block as phrase maker", () => {
+                const { block, translate } = generateCollapsedLabel("matrix", {
+                    "phrase maker": "translated phrase maker"
+                });
+
+                expect(block.collapseText.text).toBe("translated phrase maker");
+                expect(translate).toHaveBeenCalledWith("phrase maker");
+                expect(translate).not.toHaveBeenCalledWith("matrix");
             });
         });
 
@@ -2871,6 +2889,9 @@ describe("Block Foundation", () => {
         it("does not move block during pressmove while wheelDiv pie menu is visible", () => {
             const origHasMouse = window.hasMouse;
             window.hasMouse = true;
+            // The press is never released, so keep its long-press timer from
+            // firing during a later test.
+            jest.useFakeTimers();
             try {
                 const { block, handlers } = makeClickBlock(false);
                 block.blocks.moveBlockRelativeBatched = jest.fn();
@@ -2898,6 +2919,7 @@ describe("Block Foundation", () => {
                 expect(block.blocks.moveBlockRelativeBatched).not.toHaveBeenCalled();
             } finally {
                 window.hasMouse = origHasMouse;
+                jest.useRealTimers();
             }
         });
 

@@ -551,6 +551,69 @@ describe("deleteMultipleBlocks", () => {
 
         expect(activity.blocks.sendStackToTrash).not.toHaveBeenCalled();
     });
+
+    // start(0) > repeat(1) > forward(2) > note(3), plus a separate action(4)
+    const makeStacks = () => {
+        const link = (blockIndex, connections, isClamp) =>
+            Object.assign(makeBlock({ isClamp, disconnected: false }), {
+                blockIndex,
+                connections
+            });
+        return [
+            link(0, [null, 1, null], true),
+            link(1, [0, null, 2, null], true),
+            link(2, [1, null, 3], false),
+            link(3, [2, null, null, null], true),
+            link(4, [null, null, null, null], true)
+        ];
+    };
+
+    test.each([
+        ["outer block first", [0, 1, 2, 3, 4], [0, 4]],
+        ["inner block first", [3, 2, 1, 0], [0]],
+        ["only inner blocks", [1, 2, 3], [1]],
+        ["a parent that cannot be deleted", [2, 3], [3]]
+    ])("trashes each selected stack once with %s", (_label, selection, expected) => {
+        const activity = makeActivity();
+        setupSelectionController(activity);
+        const blockList = makeStacks();
+        activity.blocks.blockList = blockList;
+        activity.blocks.selectionModeOn = true;
+        activity.blocks.selectedBlocks = selection.map(index => blockList[index]);
+
+        activity.deleteMultipleBlocks();
+
+        const trashed = activity.blocks.sendStackToTrash.mock.calls.map(
+            ([block]) => block.blockIndex
+        );
+        expect(trashed).toEqual(expected);
+    });
+
+    test("ends selection without trashing anything when nothing is selected", () => {
+        const activity = makeActivity();
+        setupSelectionController(activity);
+        activity.blocks.selectionModeOn = true;
+        activity.blocks.selectedBlocks = [];
+
+        activity.deleteMultipleBlocks();
+
+        expect(activity.blocks.sendStackToTrash).not.toHaveBeenCalled();
+        expect(activity.blocks.setSelectionToActivity).toHaveBeenCalledWith(false);
+    });
+
+    test("leaves blocks that are already in the trash alone", () => {
+        const activity = makeActivity();
+        setupSelectionController(activity);
+        const blockList = makeStacks();
+        blockList.slice(0, 4).forEach(block => (block.trash = true));
+        activity.blocks.blockList = blockList;
+        activity.blocks.selectionModeOn = true;
+        activity.blocks.selectedBlocks = [...blockList];
+
+        activity.deleteMultipleBlocks();
+
+        expect(activity.blocks.sendStackToTrash.mock.calls).toEqual([[blockList[4]]]);
+    });
 });
 
 // ---------------------------------------------------------------------------

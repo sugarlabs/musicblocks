@@ -20,13 +20,61 @@
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const zlib = require("zlib");
 
+const COMPARISON_MARKER = "<!-- pr-ci-comparison:v1 -->";
+const TRUSTED_BOT_AUTHOR = "github-actions[bot]";
 const MANIFEST_ARTIFACT_NAME = "jest-failure-manifest";
 const MANIFEST_FILE_NAME = "jest-failure-manifest.json";
+const AGGREGATOR_JOB_NAMES = new Set(["CI passed"]);
+const STRUCTURED_JOB_MAP = {
+    "Jest tests & coverage": "Jest",
+    "Lint & format-check changed JS files": "Lint"
+};
+const MAX_DISPLAY_ITEMS = 15;
+const MAX_ERROR_PREVIEW_LENGTH = 160;
+// Bump whenever normalizeErrorMessage changes, so old and new hashes are never compared.
+const FINGERPRINT_VERSION = 2;
+const MAX_COMMENT_LENGTH = 60000;
+const MAX_MANIFEST_BYTES = 5 * 1024 * 1024;
 const KNOWN_ROOT_DIRS = ["js/", "planet/", ".github/", "scripts/", "test/", "cypress/"];
 const SKIPPED_STATUSES = new Set(["pending", "todo", "disabled"]);
 const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, "g");
 const SUITE_EXEC_ERROR_RE = /^\s*●\s+Test suite failed to run\b/m;
+// Babel reports syntax errors as `SyntaxError: <path>.js: <message> (12:3)`. Only a full path may
+// contain spaces, so a message that merely mentions a file keeps its values.
+const SYNTAX_ERROR_POSITION_RE =
+    /^(\s*SyntaxError: (?:(?:<workspace>|[A-Za-z]:)?\/[^:]+|[^:\s]+)\.(?:[cm]?[jt]sx?|json): .*)\(\d+:\d+\)\s*$/;
+const SOURCE_LOCATION_RE = /(\.(?:[cm]?[jt]sx?|json|html)):\d+(?::\d+)?\b/g;
+// Tests that start a local server get a random port on 127.0.0.1, which shows up in connection
+// errors. Ports anywhere else can be the value under test, so they are kept.
+const CONNECTION_ERROR_RE = /\b(?:connect|listen) E[A-Z]+\b/;
+const LOCAL_PORT_RE = /\b(127\.0\.0\.1):\d+\b/g;
+const CODE_FRAME_MARKER_RE = /^\s*>\s*(\d+)\s*\|/;
+const CODE_FRAME_NUMBERED_RE = /^\s*(\d+)\s*\|/;
+const CODE_FRAME_CARET_RE = /^\s*\|[\s^]*$/;
+
+/**
+ * Escapes `<` and normalizes whitespace/backticks in untrusted strings so PR-controlled
+ * test or job names cannot forge HTML markers or break Markdown formatting.
+ *
+ * @param {string} value - Raw untrusted string.
+ * @returns {string} Sanitized single-line Markdown text.
+ */
+function sanitizeText(value) {
+    if (typeof value !== "string") {
+        return "";
+    }
+    return value
+        .replace(/[\r\n]+/g, " ")
+        .replace(/</g, "&lt;")
+        .replace(/`/g, "'")
+        .trim();
+}
+
+function escapeMarkdownLabel(value) {
+    return sanitizeText(value).replace(/([\\[\]])/g, "\\$1");
+}
 
 function extractSuiteErrorText(message) {
     if (typeof message !== "string" || !message.trim()) {
@@ -89,22 +137,57 @@ function normalizeTestFilePath(filePath, workspaceRoot) {
 }
 
 /**
- * Extracts and normalizes core failure text for stable error fingerprinting
- * (strips ANSI codes, workspace paths, stack frames, and volatile line numbers).
+ * Removes the source lines Jest prints around an error, keeping the failing line marked with
+ * `>`. Only carets and lines numbered in sequence from the marker belong to a code frame, so
+ * other text containing `|` is kept.
+ *
+ * @param {Array<string>} lines - Non-empty lines of a failure message.
+ * @returns {Array<string>} Lines without code-frame context or marker line numbers.
+ */
+function stripCodeFrameContext(lines) {
+    const context = new Set();
+    const markers = new Set();
+    lines.forEach((line, index) => {
+        const marker = CODE_FRAME_MARKER_RE.exec(line);
+        if (!marker) {
+            return;
+        }
+        for (const step of [-1, 1]) {
+            let expected = Number(marker[1]) + step;
+            for (let i = index + step; i >= 0 && i < lines.length; i += step) {
+                const numbered = CODE_FRAME_NUMBERED_RE.exec(lines[i]);
+                if (numbered && Number(numbered[1]) === expected) {
+                    expected += step;
+                } else if (!CODE_FRAME_CARET_RE.test(lines[i])) {
+                    break;
+                }
+                context.add(i);
+                markers.add(index);
+            }
+        }
+    });
+    return lines
+        .map((line, index) =>
+            markers.has(index) ? line.replace(CODE_FRAME_MARKER_RE, "> |") : line
+        )
+        .filter((_line, index) => !context.has(index));
+}
+
+/**
+ * Splits a Jest failure message into lines without the parts that move between runs:
+ * ANSI codes, workspace paths, stack frames, and source locations. Numbers that belong to
+ * the error itself (expected/received values, ratios, timeouts) are kept.
  *
  * @param {string|Array<string>} failureMessages - Raw Jest failure message(s).
  * @param {string} [workspaceRoot] - Workspace root directory path.
- * @returns {string} Normalized error text.
+ * @returns {Array<string>} Cleaned, non-empty lines.
  */
-function normalizeErrorMessage(failureMessages, workspaceRoot) {
+function getStableErrorLines(failureMessages, workspaceRoot) {
     const raw = Array.isArray(failureMessages)
         ? failureMessages.filter(Boolean).join("\n")
         : typeof failureMessages === "string"
           ? failureMessages
           : "";
-    if (!raw.trim()) {
-        return "";
-    }
 
     let text = raw.replace(ANSI_ESCAPE_RE, "").replace(/\\/g, "/");
     if (typeof workspaceRoot === "string" && workspaceRoot.trim().length > 0) {
@@ -114,17 +197,77 @@ function normalizeErrorMessage(failureMessages, workspaceRoot) {
         }
     }
 
-    // Drop `at ...` stack lines, line:col numbers, and timings so shifting lines don't look like a new error.
-    const coreLines = text
-        .split(/\r?\n/)
-        .filter(line => !/^\s*at\s+/.test(line))
-        .join("\n")
-        .replace(/:\d+(?::\d+)?\b/g, "")
-        .replace(/\b\d+\s*ms\b/g, "<ms>")
+    const lines = stripCodeFrameContext(text.split(/\r?\n/).filter(line => line.trim()));
+    const withoutStack = lines.filter(line => !/^\s*at\s+/.test(line));
+
+    return (withoutStack.length > 0 ? withoutStack : lines).map(line => {
+        let stable = line.replace(SYNTAX_ERROR_POSITION_RE, "$1");
+        if (CONNECTION_ERROR_RE.test(line)) {
+            stable = stable.replace(LOCAL_PORT_RE, "$1");
+        }
+        return stable.replace(SOURCE_LOCATION_RE, "$1");
+    });
+}
+
+/**
+ * Normalizes failure text into a single line for stable error fingerprinting.
+ *
+ * @param {string|Array<string>} failureMessages - Raw Jest failure message(s).
+ * @param {string} [workspaceRoot] - Workspace root directory path.
+ * @returns {string} Normalized error text.
+ */
+function normalizeErrorMessage(failureMessages, workspaceRoot) {
+    return getStableErrorLines(failureMessages, workspaceRoot)
+        .join(" ")
         .replace(/\s+/g, " ")
         .trim();
+}
 
-    return coreLines || text.replace(/\s+/g, " ").trim();
+function clipText(text, maxLength) {
+    const chars = Array.from(text.replace(/\s+/g, " ").trim());
+    return chars.length > maxLength
+        ? `${chars
+              .slice(0, maxLength - 1)
+              .join("")
+              .trimEnd()}…`
+        : chars.join("");
+}
+
+/**
+ * Picks a short, readable summary of a Jest failure for the PR comment. Display only:
+ * use computeErrorFingerprint to decide whether two errors match.
+ *
+ * @param {string|Array<string>} failureMessages - Raw Jest failure message(s).
+ * @param {string} [workspaceRoot] - Workspace root directory path.
+ * @returns {string|null} Single-line preview, or null if no failure text was present.
+ */
+function buildErrorPreview(failureMessages, workspaceRoot) {
+    const lines = getStableErrorLines(failureMessages, workspaceRoot)
+        .map(line => line.replace(/<workspace>\/?/g, "").trim())
+        .filter(line => line && !SUITE_EXEC_ERROR_RE.test(line));
+    if (lines.length === 0) {
+        return null;
+    }
+
+    // Prefer the values over `expect(received).toBe(expected)`, which says little on its own.
+    const pickPair = (first, second) =>
+        [lines.find(line => first.test(line)), lines.find(line => second.test(line))].filter(
+            Boolean
+        );
+    let parts = pickPair(/^Expected[^:]*:\s*\S/, /^Received[^:]*:\s*\S/);
+    if (parts.length === 0) {
+        parts = pickPair(/^-\s+(?!Expected\b|Snapshot\b)\S/, /^\+\s+(?!Received\b)\S/);
+    }
+    if (parts.length === 0) {
+        parts = [lines[0]];
+    }
+
+    // Share the space, so a long expected value cannot push out the received one.
+    const separator = ", ";
+    const budget = Math.floor(
+        (MAX_ERROR_PREVIEW_LENGTH - separator.length * (parts.length - 1)) / parts.length
+    );
+    return parts.map(part => clipText(part.replace(/,$/, ""), budget)).join(separator);
 }
 
 /**
@@ -187,6 +330,7 @@ function buildJestFailureManifest(jestResults, { workspaceRoot, sha } = {}) {
     const passedHashSet = new Set();
     const executedFileSet = new Set();
     const suiteErrorFileSet = new Set();
+    const duplicates = {};
 
     for (const suite of rawSuites) {
         if (!suite || typeof suite !== "object") {
@@ -223,6 +367,10 @@ function buildJestFailureManifest(jestResults, { workspaceRoot, sha } = {}) {
                     const item = { id, key, job: "Jest", file, title, kind: "assertion" };
                     if (errorFingerprint) {
                         item.errorFingerprint = errorFingerprint;
+                        item.errorPreview = buildErrorPreview(
+                            assertion.failureMessages,
+                            workspaceRoot
+                        );
                     }
                     seen.set(key, item);
                 }
@@ -231,6 +379,12 @@ function buildJestFailureManifest(jestResults, { workspaceRoot, sha } = {}) {
                 passedHashSet.add(hashId(key));
             } else if (SKIPPED_STATUSES.has(assertion.status)) {
                 skippedSet.add(key);
+            }
+        }
+
+        for (const [baseKey, count] of titleCounts) {
+            if (count > 1) {
+                duplicates[hashId(baseKey)] = count;
             }
         }
 
@@ -256,6 +410,10 @@ function buildJestFailureManifest(jestResults, { workspaceRoot, sha } = {}) {
                 const item = { id, key, job: "Jest", file, title, kind: "suite_error" };
                 if (errorFingerprint) {
                     item.errorFingerprint = errorFingerprint;
+                    item.errorPreview = buildErrorPreview(
+                        suiteExecErrorText || suite.message,
+                        workspaceRoot
+                    );
                 }
                 seen.set(key, item);
             }
@@ -268,6 +426,7 @@ function buildJestFailureManifest(jestResults, { workspaceRoot, sha } = {}) {
 
     return {
         schemaVersion: 2,
+        fingerprintVersion: FINGERPRINT_VERSION,
         job: "Jest",
         sha: typeof sha === "string" && sha.length > 0 ? sha : null,
         numTotalTests: Number.isFinite(jestResults && jestResults.numTotalTests)
@@ -284,7 +443,8 @@ function buildJestFailureManifest(jestResults, { workspaceRoot, sha } = {}) {
         executedFiles: Array.from(executedFileSet)
             .filter(file => !suiteErrorFileSet.has(file))
             .sort(),
-        passedHashes: Array.from(passedHashSet).sort()
+        passedHashes: Array.from(passedHashSet).sort(),
+        duplicates
     };
 }
 
@@ -317,6 +477,10 @@ function parseManifest(rawJson) {
         if (typeof item.errorFingerprint === "string" && item.errorFingerprint.length > 0) {
             entry.errorFingerprint = item.errorFingerprint;
         }
+        // Manifests from PRs are untrusted, so enforce the length limit again here.
+        if (typeof item.errorPreview === "string" && item.errorPreview.trim()) {
+            entry.errorPreview = clipText(item.errorPreview, MAX_ERROR_PREVIEW_LENGTH);
+        }
         failures.push(entry);
     }
 
@@ -330,16 +494,303 @@ function parseManifest(rawJson) {
             : failures.length,
         failures
     };
-    for (const key of ["skipped", "executedFiles", "passedHashes"]) {
+    for (const key of ["skipped", "executedFiles", "passedHashes", "passedJobs"]) {
         if (Array.isArray(parsed[key])) {
             result[key] = parsed[key].filter(v => typeof v === "string");
         }
     }
+    if (Number.isInteger(parsed.fingerprintVersion)) {
+        result.fingerprintVersion = parsed.fingerprintVersion;
+    }
+    if (parsed.duplicates && typeof parsed.duplicates === "object") {
+        result.duplicates = Object.fromEntries(
+            Object.entries(parsed.duplicates).filter(
+                ([, count]) => Number.isSafeInteger(count) && count > 1
+            )
+        );
+    }
     return result;
+}
+
+/**
+ * Extracts a single named file from a ZIP archive buffer using the Central Directory.
+ * Handles streaming data-descriptor ZIPs from `actions/upload-artifact` v4 with zero dependencies.
+ *
+ * @param {Buffer|ArrayBuffer|Uint8Array} data - Raw ZIP archive bytes.
+ * @param {string} targetFileName - Exact or basename-matching entry name to extract.
+ * @returns {Buffer} Uncompressed file contents.
+ */
+function extractFileFromZipBuffer(data, targetFileName) {
+    const buf = Buffer.isBuffer(data)
+        ? data
+        : data instanceof ArrayBuffer
+          ? Buffer.from(data)
+          : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+
+    const minEocdOffset = Math.max(0, buf.length - 65557);
+    let eocdOffset = -1;
+    for (let i = buf.length - 22; i >= minEocdOffset; i--) {
+        if (buf.readUInt32LE(i) === 0x06054b50) {
+            eocdOffset = i;
+            break;
+        }
+    }
+    if (eocdOffset === -1) {
+        throw new Error("Invalid ZIP archive: End of Central Directory not found.");
+    }
+
+    const totalEntries = buf.readUInt16LE(eocdOffset + 10);
+    const cdOffset = buf.readUInt32LE(eocdOffset + 16);
+    let cursor = cdOffset;
+
+    for (let i = 0; i < totalEntries; i++) {
+        if (cursor + 46 > buf.length || buf.readUInt32LE(cursor) !== 0x02014b50) {
+            throw new Error("Invalid ZIP archive: corrupt Central Directory header.");
+        }
+
+        const compressionMethod = buf.readUInt16LE(cursor + 10);
+        const compressedSize = buf.readUInt32LE(cursor + 20);
+        const uncompressedSize = buf.readUInt32LE(cursor + 24);
+        const nameLen = buf.readUInt16LE(cursor + 28);
+        const extraLen = buf.readUInt16LE(cursor + 30);
+        const commentLen = buf.readUInt16LE(cursor + 32);
+        const localHeaderOffset = buf.readUInt32LE(cursor + 42);
+
+        const entryName = buf.toString("utf8", cursor + 46, cursor + 46 + nameLen);
+        cursor += 46 + nameLen + extraLen + commentLen;
+
+        if (entryName !== targetFileName && path.posix.basename(entryName) !== targetFileName) {
+            continue;
+        }
+
+        if (uncompressedSize > MAX_MANIFEST_BYTES) {
+            throw new Error(
+                `Manifest entry exceeds max allowed size (${uncompressedSize} > ${MAX_MANIFEST_BYTES}).`
+            );
+        }
+
+        if (
+            localHeaderOffset + 30 > buf.length ||
+            buf.readUInt32LE(localHeaderOffset) !== 0x04034b50
+        ) {
+            throw new Error("Invalid ZIP archive: corrupt Local File Header.");
+        }
+
+        const lfhNameLen = buf.readUInt16LE(localHeaderOffset + 26);
+        const lfhExtraLen = buf.readUInt16LE(localHeaderOffset + 28);
+        const dataStart = localHeaderOffset + 30 + lfhNameLen + lfhExtraLen;
+        const dataEnd = dataStart + compressedSize;
+
+        if (dataEnd > buf.length) {
+            throw new Error("Invalid ZIP archive: entry data extends past EOF.");
+        }
+
+        const compressedSlice = buf.subarray(dataStart, dataEnd);
+        if (compressionMethod === 0) {
+            if (compressedSize > MAX_MANIFEST_BYTES || compressedSize !== uncompressedSize) {
+                throw new Error(
+                    "Invalid ZIP archive: stored entry size mismatch or exceeds limit."
+                );
+            }
+            return Buffer.from(compressedSlice);
+        }
+        if (compressionMethod === 8) {
+            return zlib.inflateRawSync(compressedSlice, { maxOutputLength: MAX_MANIFEST_BYTES });
+        }
+        throw new Error(`Unsupported ZIP compression method: ${compressionMethod}`);
+    }
+
+    throw new Error(`File '${targetFileName}' not found in artifact ZIP.`);
+}
+
+/**
+ * Appends job-level failure items for failed CI jobs that do not have structured
+ * per-item manifests (e.g. Cypress E2E, Security audit, Build, Mutation testing).
+ *
+ * @param {Object} manifest - Manifest object with `failures` array.
+ * @param {Array<Object>} failedJobs - Failed jobs from GitHub Actions API.
+ * @param {Array<string>} [passedJobs] - Job names that completed with `success`.
+ * @returns {Object} Enriched manifest with job-level failures included.
+ */
+function appendJobLevelFailures(manifest, failedJobs, passedJobs) {
+    const existing = Array.isArray(manifest && manifest.failures) ? manifest.failures : [];
+    const presentJobs = new Set(existing.map(item => item.job));
+    const merged = new Map(existing.map(item => [getItemKey(item), item]));
+
+    for (const job of Array.isArray(failedJobs) ? failedJobs : []) {
+        if (!job || !job.name || AGGREGATOR_JOB_NAMES.has(job.name)) {
+            continue;
+        }
+        const structuredName = STRUCTURED_JOB_MAP[job.name];
+        if (structuredName && presentJobs.has(structuredName)) {
+            continue;
+        }
+        const id = `job :: ${job.name}`;
+        if (!merged.has(id)) {
+            merged.set(id, {
+                id,
+                job: job.name,
+                file: "",
+                title: "job failure",
+                kind: "job"
+            });
+        }
+    }
+
+    const enriched = {
+        ...(manifest || { schemaVersion: 2 }),
+        failures: Array.from(merged.values()).sort(
+            (a, b) => a.id.localeCompare(b.id) || (a.key || "").localeCompare(b.key || "")
+        )
+    };
+    const resolvedPassedJobs = Array.isArray(passedJobs)
+        ? passedJobs
+        : Array.isArray(manifest && manifest.passedJobs)
+          ? manifest.passedJobs
+          : [];
+    enriched.passedJobs = Array.from(
+        new Set(
+            resolvedPassedJobs.filter(
+                name => typeof name === "string" && !AGGREGATOR_JOB_NAMES.has(name)
+            )
+        )
+    ).sort();
+    return enriched;
 }
 
 function getItemKey(item) {
     return typeof item.key === "string" && item.key.length > 0 ? item.key : item.id;
+}
+
+// Manifests written before fingerprintVersion existed used the first normalization.
+function haveComparableFingerprints(masterManifest, prManifest) {
+    const versionOf = manifest => (manifest && manifest.fingerprintVersion) || 1;
+    return versionOf(masterManifest) === versionOf(prManifest);
+}
+
+// Returns the identity shared by every test with the same file, suites, and title, or null for
+// failures that are not single tests (jobs, suite errors).
+function getDuplicateBaseKey(key) {
+    if (!key.startsWith('["assertion",')) {
+        return null;
+    }
+    try {
+        return JSON.stringify(JSON.parse(key).slice(0, 4));
+    } catch {
+        return null;
+    }
+}
+
+// Stops at the first copy without a recorded pass, so a made-up count in a PR report costs nothing.
+function didEveryCopyPass(baseKey, count, passedHashes) {
+    const parts = JSON.parse(baseKey);
+    for (let copy = 1; copy <= count; copy++) {
+        const key = copy === 1 ? baseKey : JSON.stringify([...parts, copy]);
+        if (!passedHashes.has(hashId(key))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * Classifies failures of tests that share one name. Jest gives them no stable identity, and
+ * their "(#2)" position shifts when a test is added or removed, so they are matched by error
+ * instead of position. Whatever cannot be matched is `inconclusive`, never "fixed".
+ *
+ * Handled entries are removed from both maps; the rest is left to the normal comparison.
+ *
+ * @param {Map<string, Object>} masterMap - `master` failures by identity.
+ * @param {Map<string, Object>} prMap - PR failures by identity.
+ * @param {Object} masterManifest - Baseline manifest from `master`.
+ * @param {Object} prManifest - PR manifest.
+ * @returns {{existing: Array<Object>, newFailures: Array<Object>, inconclusive: Array<Object>}} Classified failures.
+ */
+function classifyDuplicateFailures(masterMap, prMap, masterManifest, prManifest) {
+    const result = { existing: [], newFailures: [], inconclusive: [] };
+    const countIn = (manifest, hash) =>
+        manifest && manifest.duplicates ? manifest.duplicates[hash] || 1 : null;
+    const groups = new Map();
+    for (const [side, map] of [
+        ["master", masterMap],
+        ["pr", prMap]
+    ]) {
+        for (const key of map.keys()) {
+            const baseKey = getDuplicateBaseKey(key);
+            if (!baseKey) {
+                continue;
+            }
+            const group = groups.get(baseKey) || { master: [], pr: [], hasSuffix: false };
+            group[side].push(key);
+            group.hasSuffix = group.hasSuffix || key !== baseKey;
+            groups.set(baseKey, group);
+        }
+    }
+
+    const comparable = haveComparableFingerprints(masterManifest, prManifest);
+    const prPassedHashes = new Set((prManifest && prManifest.passedHashes) || []);
+    const unclear = item => ({ ...item, reason: "duplicate_name" });
+
+    for (const [baseKey, group] of groups) {
+        const hash = hashId(baseKey);
+        const masterCount = countIn(masterManifest, hash);
+        const prCount = countIn(prManifest, hash);
+        const isDuplicate = group.hasSuffix || masterCount > 1 || prCount > 1;
+        // Without failures on master, every PR failure is new.
+        if (!isDuplicate || group.master.length === 0) {
+            continue;
+        }
+        if (group.pr.length === 0) {
+            // A pass only proves a fix if no test with this name was removed or skipped.
+            const allPassed =
+                prCount !== null &&
+                masterCount !== null &&
+                prCount >= masterCount &&
+                didEveryCopyPass(baseKey, prCount, prPassedHashes);
+            for (const key of group.master) {
+                if (!allPassed && prPassedHashes.has(hashId(key))) {
+                    result.inconclusive.push(unclear(masterMap.get(key)));
+                    masterMap.delete(key);
+                }
+            }
+            continue;
+        }
+
+        const masterLeft = group.master.map(key => masterMap.get(key));
+        const prLeft = [];
+        for (const key of group.pr) {
+            const prItem = prMap.get(key);
+            const match = comparable
+                ? masterLeft.findIndex(
+                      item =>
+                          item.errorFingerprint && item.errorFingerprint === prItem.errorFingerprint
+                  )
+                : -1;
+            if (match === -1) {
+                prLeft.push(prItem);
+            } else {
+                masterMap.delete(getItemKey(masterLeft[match]));
+                masterLeft.splice(match, 1);
+                prMap.delete(key);
+                result.existing.push(prItem);
+            }
+        }
+
+        // Every leftover master failure stays unverified. If more copies fail in the PR than on
+        // master, the extra ones must be new, even though their names cannot tell which.
+        masterLeft.forEach((masterItem, index) => {
+            const prItem = prLeft[index];
+            result.inconclusive.push(
+                unclear(
+                    prItem ? { ...prItem, masterErrorPreview: masterItem.errorPreview } : masterItem
+                )
+            );
+        });
+        result.newFailures.push(...prLeft.slice(masterLeft.length));
+        group.master.forEach(key => masterMap.delete(key));
+        group.pr.forEach(key => prMap.delete(key));
+    }
+    return result;
 }
 
 /**
@@ -368,21 +819,42 @@ function compareManifests(masterManifest, prManifest) {
     const prExecutedFiles = new Set(hasExecutedFiles ? prManifest.executedFiles : []);
     const hasPassedHashes = Array.isArray(prManifest && prManifest.passedHashes);
     const prPassedHashes = new Set(hasPassedHashes ? prManifest.passedHashes : []);
+    const hasPassedJobs = Array.isArray(prManifest && prManifest.passedJobs);
+    const prPassedJobs = new Set(hasPassedJobs ? prManifest.passedJobs : []);
 
-    const existing = [];
-    const newFailures = [];
+    const { existing, newFailures, inconclusive } = classifyDuplicateFailures(
+        masterMap,
+        prMap,
+        masterManifest,
+        prManifest
+    );
     const fixed = [];
-    const inconclusive = [];
+    const comparableFingerprints = haveComparableFingerprints(masterManifest, prManifest);
 
     for (const [key, prItem] of prMap.entries()) {
         if (masterMap.has(key)) {
             const masterItem = masterMap.get(key);
-            const errorChanged = Boolean(
-                masterItem.errorFingerprint &&
-                prItem.errorFingerprint &&
-                masterItem.errorFingerprint !== prItem.errorFingerprint
-            );
-            existing.push(errorChanged ? { ...prItem, errorChanged: true } : prItem);
+            // Job-level failures only share a job name and lack per-item/fingerprint details,
+            // so matching failures on both sides cannot prove the same root cause.
+            if (
+                prItem.kind === "job" &&
+                !(masterItem.errorFingerprint && prItem.errorFingerprint)
+            ) {
+                inconclusive.push({ ...prItem, reason: "job_not_comparable" });
+                continue;
+            }
+            const hasBothErrors = Boolean(masterItem.errorFingerprint && prItem.errorFingerprint);
+            if (hasBothErrors && !comparableFingerprints) {
+                existing.push({ ...prItem, errorNotCompared: true });
+            } else if (hasBothErrors && masterItem.errorFingerprint !== prItem.errorFingerprint) {
+                const changed = { ...prItem, errorChanged: true };
+                if (masterItem.errorPreview) {
+                    changed.masterErrorPreview = masterItem.errorPreview;
+                }
+                existing.push(changed);
+            } else {
+                existing.push(prItem);
+            }
         } else {
             newFailures.push(prItem);
         }
@@ -420,6 +892,12 @@ function compareManifests(masterManifest, prManifest) {
             } else {
                 fixed.push(masterItem);
             }
+        } else if (masterItem.kind === "job") {
+            if (hasPassedJobs && !prPassedJobs.has(masterItem.job)) {
+                inconclusive.push({ ...masterItem, reason: "job_not_succeeded" });
+            } else {
+                fixed.push(masterItem);
+            }
         } else {
             fixed.push(masterItem);
         }
@@ -433,6 +911,271 @@ function compareManifests(masterManifest, prManifest) {
     inconclusive.sort(byIdentity);
 
     return { existing, newFailures, fixed, inconclusive };
+}
+
+const REASON_LABELS = {
+    skipped: "skipped",
+    suite_error: "suite error",
+    file_not_run: "file not run",
+    test_not_found: "not found / deleted",
+    missing_execution_evidence: "missing execution evidence",
+    job_not_succeeded: "job did not succeed",
+    job_not_comparable: "not comparable (job-level only)",
+    duplicate_name: "several tests share this name"
+};
+
+// Inside backticks GitHub shows `&lt;` literally, so keep `<` readable and only break up `<!--`.
+function formatErrorPreview(value) {
+    return `\`${sanitizeText(value).replace(/&lt;(?!!--)/g, "<")}\``;
+}
+
+function formatErrorPreviewLines(item) {
+    if (item.masterErrorPreview && item.errorPreview) {
+        return [
+            `  - On \`master\`: ${formatErrorPreview(item.masterErrorPreview)}`,
+            `  - In this PR: ${formatErrorPreview(item.errorPreview)}`
+        ];
+    }
+    return item.errorPreview ? [`  - ${formatErrorPreview(item.errorPreview)}`] : [];
+}
+
+/**
+ * Shortens a comment between lines, so a cut never leaves an open code span or section.
+ *
+ * @param {string} body - Assembled Markdown comment.
+ * @returns {string} Comment that fits within MAX_COMMENT_LENGTH.
+ */
+function truncateComment(body) {
+    if (body.length <= MAX_COMMENT_LENGTH) {
+        return body;
+    }
+    const kept = body.slice(0, body.lastIndexOf("\n", MAX_COMMENT_LENGTH - 100));
+    const isSectionOpen = kept.lastIndexOf("\n<details") > kept.lastIndexOf("\n</details>");
+    const closing = isSectionOpen ? "\n\n</details>" : "";
+    return `${kept}${closing}\n\n_...output truncated due to length._`;
+}
+
+/**
+ * Formats a collapsible list section for one failure category.
+ *
+ * @param {string} summaryLabel - Collapsible section summary label.
+ * @param {Array<Object>} items - Failures in this category.
+ * @param {Object} [options] - Formatting options.
+ * @param {boolean} [options.open] - Whether `<details>` starts expanded.
+ * @param {number} [options.maxItems] - Maximum items to render before truncating.
+ * @returns {string} Markdown `<details>` block (or empty string if no items).
+ */
+function formatFailureSection(
+    summaryLabel,
+    items,
+    { open = false, maxItems = MAX_DISPLAY_ITEMS } = {}
+) {
+    if (!Array.isArray(items) || items.length === 0) {
+        return "";
+    }
+    const openAttr = open ? " open" : "";
+    const displayed = items.slice(0, maxItems);
+    const lines = displayed.flatMap(item => {
+        const job = escapeMarkdownLabel(item.job || "CI");
+        const tags = [];
+        if (item.errorChanged) {
+            tags.push("error changed");
+        }
+        if (item.errorNotCompared) {
+            tags.push("error not compared");
+        }
+        if (item.reason) {
+            tags.push(REASON_LABELS[item.reason] || sanitizeText(item.reason));
+        }
+        const suffix = tags.length > 0 ? ` _(${tags.join(", ")})_` : "";
+        if (item.kind === "job") {
+            return `- **[${job}]** \`${sanitizeText(item.title)}\`${suffix}`;
+        }
+        return [
+            `- **[${job}]** \`${sanitizeText(item.file)}\` — \`${sanitizeText(item.title)}\`${suffix}`,
+            ...formatErrorPreviewLines(item)
+        ];
+    });
+    if (items.length > maxItems) {
+        lines.push(`- _...and ${items.length - maxItems} more_`);
+    }
+    return [
+        `<details${openAttr}>`,
+        `<summary>${summaryLabel} (${items.length})</summary>`,
+        "",
+        ...lines,
+        "",
+        "</details>"
+    ].join("\n");
+}
+
+/**
+ * Formats failed CI jobs as a Markdown bullet list.
+ *
+ * @param {Array<Object>} failedJobs - Failed jobs from GitHub Actions API.
+ * @returns {Array<string>} Markdown lines.
+ */
+function formatFailedJobsList(failedJobs) {
+    if (!Array.isArray(failedJobs) || failedJobs.length === 0) {
+        return ["- _None reported (or run failed before jobs started)._"];
+    }
+    return failedJobs.map(job => {
+        const name = escapeMarkdownLabel(job.name || "Unnamed job") || "Unnamed job";
+        const ref = job.htmlUrl ? `[${name}](${job.htmlUrl})` : `**${name}**`;
+        const conclusion = job.conclusion ? ` (${sanitizeText(job.conclusion)})` : "";
+        return `- ${ref}${conclusion}`;
+    });
+}
+
+/**
+ * Builds the PR comment body when a CI run fails.
+ *
+ * @param {Object} params - Comparison payload.
+ * @returns {string} Markdown comment body.
+ */
+function formatFailureComment({ prRun, pr, masterBaseline, diff, prManifest, failedJobs }) {
+    const prSha = (prRun && prRun.head_sha ? prRun.head_sha : "").slice(0, 7) || "unknown";
+    const runRef =
+        prRun && prRun.html_url
+            ? `[Run #${prRun.run_number || prRun.id}](${prRun.html_url})`
+            : `Run #${(prRun && (prRun.run_number || prRun.id)) || "unknown"}`;
+
+    const lines = [
+        COMPARISON_MARKER,
+        `<!-- run:${String(prRun && prRun.id)} -->`,
+        "### CI Failure Comparison (`master` vs PR)",
+        ""
+    ];
+
+    const hasExactBaseline = Boolean(masterBaseline && masterBaseline.matchType === "pr-base");
+
+    if (prManifest && masterBaseline && masterBaseline.manifest && diff) {
+        const baselineSha = (masterBaseline.run.head_sha || "").slice(0, 7) || "unknown";
+        const baselineRef = masterBaseline.run.html_url
+            ? `[${baselineSha}](${masterBaseline.run.html_url})`
+            : `\`${baselineSha}\``;
+        const baseSha = (pr && pr.base && pr.base.sha ? pr.base.sha : "").slice(0, 7);
+        const baselineNote = hasExactBaseline
+            ? `${baselineRef} (PR base commit)`
+            : `${baselineRef} (latest \`master\` run; PR base \`${baseSha || "unknown"}\` had no manifest)`;
+
+        const errorChangedCount = diff.existing.filter(item => item.errorChanged).length;
+        const errorNotComparedCount = diff.existing.filter(item => item.errorNotCompared).length;
+        let verdict;
+        if (!hasExactBaseline) {
+            verdict = `> **Verdict (Inconclusive baseline):** Exact baseline for PR base \`${baseSha || "unknown"}\` is unavailable; comparing against latest \`master\` run ${baselineRef} for reference only — differences below may reflect \`master\` changes rather than this PR.`;
+        } else if (diff.newFailures.length > 0) {
+            verdict = `> **Verdict:** **${diff.newFailures.length} new failure(s)** introduced by this PR.`;
+        } else if (errorChangedCount > 0 && diff.inconclusive.length > 0) {
+            verdict = `> **Verdict (Needs review / Inconclusive):** No brand-new failing tests, but **${errorChangedCount}** existing failure(s) failed with a different error and **${diff.inconclusive.length}** baseline failure(s) could not be verified.`;
+        } else if (errorChangedCount > 0) {
+            verdict = `> **Verdict (Needs review):** No brand-new failing tests, but **${errorChangedCount}** existing failure(s) failed with a different error.`;
+        } else if (diff.inconclusive.length > 0 && diff.existing.length > 0) {
+            verdict = `> **Verdict (Inconclusive):** Existing \`master\` failures remain (no confirmed new failures), and **${diff.inconclusive.length}** baseline failure(s) could not be verified (skipped, deleted, not run, or sharing a test name).`;
+        } else if (diff.inconclusive.length > 0) {
+            verdict = `> **Verdict (Inconclusive):** No confirmed new failures, but **${diff.inconclusive.length}** baseline failure(s) could not be verified (skipped, deleted, not run, or sharing a test name).`;
+        } else if (errorNotComparedCount > 0) {
+            verdict = "> **Verdict (Inconclusive):** No brand-new failing tests.";
+        } else if (diff.existing.length > 0) {
+            verdict =
+                "> **Verdict:** No new regressions introduced — all failures below already exist on `master`.";
+        } else {
+            verdict = "> **Verdict:** No CI failures detected in compared checks.";
+        }
+        if (errorNotComparedCount > 0) {
+            verdict += ` The errors of **${errorNotComparedCount}** existing failure(s) could not be compared with \`master\`.`;
+        }
+
+        const existingCol = hasExactBaseline ? "Existing on `master`" : "In PR & latest `master`";
+        const newCol = hasExactBaseline ? "New in PR" : "Only in PR (approx.)";
+        const fixedCol = hasExactBaseline ? "Fixed by PR" : "Only on latest `master`";
+
+        lines.push(
+            verdict,
+            "",
+            `| ${existingCol} | ${newCol} | ${fixedCol} | Inconclusive |`,
+            "| :---: | :---: | :---: | :---: |",
+            `| **${diff.existing.length}** | **${diff.newFailures.length}** | **${diff.fixed.length}** | **${diff.inconclusive.length}** |`,
+            "",
+            `- **PR run:** ${runRef} at \`${prSha}\``,
+            `- **Baseline:** \`master\` @ ${baselineNote}`
+        );
+    } else if (prManifest) {
+        lines.push(
+            `> **Verdict (Inconclusive):** No \`master\` baseline manifest is available for comparison (${runRef} at \`${prSha}\`).`,
+            "",
+            `- **PR failures recorded:** **${prManifest.failures.length}**`,
+            `- **PR run:** ${runRef} at \`${prSha}\``
+        );
+    } else {
+        lines.push(
+            `> **Verdict (Inconclusive):** Failure manifest was not produced for ${runRef} (\`${prSha}\`); showing failed CI jobs only.`
+        );
+    }
+
+    lines.push("", "**Failing CI jobs:**", ...formatFailedJobsList(failedJobs));
+
+    if (prManifest && diff) {
+        const newLabel = hasExactBaseline
+            ? "New failures introduced by this PR"
+            : "Only in PR (vs. latest `master` — reference only)";
+        const existingLabel = hasExactBaseline
+            ? "Already failing on `master`"
+            : "Failing in both PR and latest `master`";
+        const fixedLabel = hasExactBaseline
+            ? "Failures fixed by this PR"
+            : "Only failing on latest `master`";
+
+        const sections = [
+            formatFailureSection(newLabel, diff.newFailures, {
+                open:
+                    hasExactBaseline &&
+                    diff.newFailures.length > 0 &&
+                    diff.newFailures.length <= MAX_DISPLAY_ITEMS
+            }),
+            formatFailureSection(existingLabel, diff.existing),
+            formatFailureSection(
+                "Inconclusive (skipped, deleted, not run, or sharing a test name)",
+                diff.inconclusive
+            ),
+            formatFailureSection(fixedLabel, diff.fixed)
+        ].filter(Boolean);
+
+        if (sections.length > 0) {
+            lines.push("", ...sections);
+        }
+    } else if (prManifest && prManifest.failures.length > 0) {
+        const section = formatFailureSection("PR failures", prManifest.failures, {
+            open: prManifest.failures.length <= MAX_DISPLAY_ITEMS
+        });
+        if (section) {
+            lines.push("", section);
+        }
+    }
+
+    return truncateComment(lines.join("\n"));
+}
+
+/**
+ * Builds the PR comment body when a previously failing PR turns green.
+ *
+ * @param {Object} prRun - Passing `workflow_run` payload.
+ * @returns {string} Markdown comment body.
+ */
+function formatSuccessComment(prRun) {
+    const prSha = (prRun && prRun.head_sha ? prRun.head_sha : "").slice(0, 7) || "unknown";
+    const runRef =
+        prRun && prRun.html_url
+            ? `[Run #${prRun.run_number || prRun.id}](${prRun.html_url})`
+            : `Run #${(prRun && (prRun.run_number || prRun.id)) || "unknown"}`;
+
+    return [
+        COMPARISON_MARKER,
+        `<!-- run:${String(prRun && prRun.id)} -->`,
+        "### CI Status Update",
+        "",
+        `CI is now passing on commit \`${prSha}\` (${runRef}). Previous failure comparison is resolved.`
+    ].join("\n");
 }
 
 /**
@@ -470,13 +1213,22 @@ if (require.main === module) {
 }
 
 module.exports = {
+    COMPARISON_MARKER,
+    TRUSTED_BOT_AUTHOR,
     MANIFEST_ARTIFACT_NAME,
     MANIFEST_FILE_NAME,
+    MAX_DISPLAY_ITEMS,
     hashId,
+    sanitizeText,
     normalizeTestFilePath,
     computeErrorFingerprint,
+    buildErrorPreview,
     buildJestFailureManifest,
     parseManifest,
+    extractFileFromZipBuffer,
+    appendJobLevelFailures,
     compareManifests,
+    formatFailureComment,
+    formatSuccessComment,
     runCli
 };

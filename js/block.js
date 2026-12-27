@@ -1897,7 +1897,7 @@ class Block {
                         break;
                     case "matrix":
                         that.collapseText = new createjs.Text(
-                            _("matrix"),
+                            _("phrase maker"),
                             fontSize + "px Sans",
                             platformColor.blockText
                         );

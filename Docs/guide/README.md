@@ -1425,21 +1425,21 @@ graphics commands inside of _Note value_ blocks. [RUN LIVE](https://musicblocks.
 
 ![graphics](./graphics5.svg "using beat to synchronize graphics")
 
-Another approach to graphics is to use modulate them based on the
+Another approach to graphics is to modulate them based on the
 [beat](#335-beat). In the example above, we call the same graphics
 action for each note, but the parameters associated with the action,
 such as pen width, are dependent upon which beat we are on. On Beat 1,
-the pen size is set to `50` and the volume to `75`. On Beat `3`, the
-pen size is set to `25` and the volume to `50`. On off beats, the pen
-size is set to `5` and the volume to `5`. The resultant graphic is
-shown below. [RUN LIVE](<>)
+the pen size is set to `25` and the volume to `75`. On Beat `3`, the
+pen size is set to `15` and the volume to `50`. On off beats, the pen
+size is set to `5` and the volume to `25`. The resultant graphic is
+shown below. <!-- [RUN LIVE]() -->
 
 ![graphics](./graphics6.svg "graphics modulated by beat")
 
 The _On-Every-Note-Do_ block lets you specify an action to take
 whenever a note is played. In the example above, the note value is
 used to determine the portion of an arc to draw, i.e., a 1/4 note
-draws a 1/4 circle, a 1/2 note draw 1/2 circle, and a whole note draws
+draws a 1/4 circle, a 1/2 note draws a 1/2 circle, and a whole note draws
 a full circle.
 
 ![on-every-note-do](../documentation/arc_block.svg)
@@ -2151,7 +2151,7 @@ In the above example, the _Major_ mode has been inverted, transforming
 it into _Phrygian_.
 
 Note: The built-in modes in Music Blocks can be found in
-[musicutils.js](https://github.com/sugarlabs/musicblocks/blob/master/js/utils/musicutils.js#L68).
+[musicutils-constants.js](https://github.com/sugarlabs/musicblocks/blob/master/js/utils/musicutils-constants.js) (`PITCH_COLLECTIONS`).
 
 ![widget](./mode6.svg "phrase maker block")
 
