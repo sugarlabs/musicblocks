@@ -441,6 +441,23 @@ describe("setupRhythmBlockPaletteBlocks", () => {
 
             jest.useRealTimers();
         });
+
+        it("applies the beat factor of Multiply note value and Dot to each note", () => {
+            jest.useFakeTimers();
+            const rhythm2Block = DummyFlowBlock.createdBlocks["rhythm2"];
+            activity.blocks.blockList["blkRhythm2"] = { name: "rhythm2", connections: [] };
+            const turtle = activity.turtles.ithTurtle(turtleIndex);
+            turtle.singer.beatFactor = 0.5;
+
+            rhythm2Block.flow([2, 0.25], logo, turtleIndex, "blkRhythm2");
+            jest.runAllTimers();
+
+            // A quarter note (4) doubled in length is a half note (2).
+            expect(Singer.processNote.mock.calls.map(call => call[1])).toEqual([2, 2]);
+            // At 100 bpm a half note lasts 0.6 s * 2, so the block waits one note.
+            expect(turtle.doWait).toHaveBeenCalledWith(0.6);
+            jest.useRealTimers();
+        });
     });
 
     describe("SixtyFourthNoteBlock", () => {

@@ -300,7 +300,10 @@ function setupRhythmBlockPaletteBlocks(activity) {
                 const bpmFactor =
                     TONEBPM / (tur.singer.bpm.length > 0 ? last(tur.singer.bpm) : Singer.masterBPM);
 
-                const beatValue = bpmFactor === null ? 1 : bpmFactor / noteBeatValue;
+                // Multiply note value and dot act through beatFactor, which processNote
+                // leaves to the caller for rhythm blocks.
+                const scaledNoteBeatValue = noteBeatValue * tur.singer.beatFactor;
+                const beatValue = bpmFactor === null ? 1 : bpmFactor / scaledNoteBeatValue;
 
                 let __callback;
 
@@ -314,7 +317,7 @@ function setupRhythmBlockPaletteBlocks(activity) {
                     scheduleNote(
                         logo,
                         activity,
-                        noteBeatValue,
+                        scaledNoteBeatValue,
                         blk,
                         turtle,
                         __callback,
