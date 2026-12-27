@@ -60,9 +60,9 @@ def collect_modules(js_dir):
         for file in sorted(files):
             if not file.endswith(".js"):
                 continue
-            full_path = Path(os.path.join(root, file)).resolve()
-            path = full_path.relative_to(root_dir).as_posix()
-            exports, globals_used = parse_header_comments(full_path)
+            discovered_path = Path(root) / file
+            path = discovered_path.relative_to(root_dir).as_posix()
+            exports, globals_used = parse_header_comments(discovered_path)
             unique_exports = sorted(set(exports))
             unique_globals = sorted(set(globals_used))
             module_data[path] = {
@@ -206,6 +206,71 @@ def build_baseline_snapshot(module_data, duplicate_symbols, dependencies):
     }
 
 
+REQUIRED_INT_METRICS = (
+    "modules_total",
+    "dependencies_total",
+    "file_edges_total",
+    "facade_duplicates_count",
+)
+
+
+def _is_non_negative_int(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def validate_baseline(baseline):
+    """Validate baseline JSON structure and nested types before comparison."""
+    if not isinstance(baseline, dict):
+        raise ValueError("baseline root must be a JSON object")
+
+    for key in REQUIRED_INT_METRICS:
+        if key not in baseline:
+            raise ValueError(f"missing required integer field '{key}'")
+        if not _is_non_negative_int(baseline[key]):
+            raise ValueError(f"field '{key}' must be a non-negative integer")
+
+    if "real_duplicate_symbols" not in baseline:
+        raise ValueError("missing required object field 'real_duplicate_symbols'")
+    real_dups = baseline["real_duplicate_symbols"]
+    if not isinstance(real_dups, dict):
+        raise ValueError("field 'real_duplicate_symbols' must be an object")
+    for symbol, owners in real_dups.items():
+        if not isinstance(symbol, str) or not symbol:
+            raise ValueError("field 'real_duplicate_symbols' keys must be non-empty strings")
+        if not isinstance(owners, list) or not all(
+            isinstance(owner, str) and owner for owner in owners
+        ):
+            raise ValueError(
+                f"field 'real_duplicate_symbols.{symbol}' must be a list of non-empty strings"
+            )
+
+    if "sccs" not in baseline:
+        raise ValueError("missing required array field 'sccs'")
+    sccs = baseline["sccs"]
+    if not isinstance(sccs, list):
+        raise ValueError("field 'sccs' must be a list of module-ID lists")
+    for idx, component in enumerate(sccs):
+        if not isinstance(component, list) or not all(
+            isinstance(member, str) and member for member in component
+        ):
+            raise ValueError(f"field 'sccs[{idx}]' must be a list of non-empty strings")
+
+    if "cyclic_edges" not in baseline:
+        raise ValueError("missing required array field 'cyclic_edges'")
+    cyclic_edges = baseline["cyclic_edges"]
+    if not isinstance(cyclic_edges, list):
+        raise ValueError("field 'cyclic_edges' must be a list of [source, target] string pairs")
+    for idx, edge in enumerate(cyclic_edges):
+        if (
+            not isinstance(edge, list)
+            or len(edge) != 2
+            or not all(isinstance(node, str) and node for node in edge)
+        ):
+            raise ValueError(
+                f"field 'cyclic_edges[{idx}]' must be a list of exactly two non-empty strings"
+            )
+
+
 def compare_baseline(current, baseline):
     """Compare current snapshot against baseline, reporting only regressions."""
     base_dups = baseline.get("real_duplicate_symbols", {})
@@ -247,22 +312,28 @@ def compare_baseline(current, baseline):
     }
 
 
-def format_check_summary(current, baseline, diff):
+def format_check_summary(current, baseline, diff, baseline_label=None):
     """Render a concise Markdown summary for CLI output and GitHub Actions."""
     status = "No regressions detected" if diff["ok"] else "Dependency regressions detected"
     lines = [
         f"### Dependency Baseline Check: {status}",
-        "",
-        "| Metric | Baseline | Current | Delta |",
-        "| :--- | ---: | ---: | ---: |",
-        f"| Modules | {baseline.get('modules_total', 0)} | {current['modules_total']} | {current['modules_total'] - baseline.get('modules_total', 0):+d} |",
-        f"| Implicit global edges | {baseline.get('dependencies_total', 0)} | {current['dependencies_total']} | {diff['dependencies_delta']:+d} |",
-        f"| File-level edges | {baseline.get('file_edges_total', 0)} | {current['file_edges_total']} | {diff['file_edges_delta']:+d} |",
-        f"| Real duplicate symbols | {len(baseline.get('real_duplicate_symbols', {}))} | {len(current['real_duplicate_symbols'])} | {len(current['real_duplicate_symbols']) - len(baseline.get('real_duplicate_symbols', {})):+d} |",
-        f"| Facade re-exports (ignored) | {baseline.get('facade_duplicates_count', 0)} | {current['facade_duplicates_count']} | {current['facade_duplicates_count'] - baseline.get('facade_duplicates_count', 0):+d} |",
-        f"| Cycle groups (SCCs) | {len(baseline.get('sccs', []))} | {len(current['sccs'])} | {len(current['sccs']) - len(baseline.get('sccs', [])):+d} |",
-        f"| Cyclic edges | {len(baseline.get('cyclic_edges', []))} | {len(current['cyclic_edges'])} | {len(current['cyclic_edges']) - len(baseline.get('cyclic_edges', [])):+d} |",
     ]
+    if baseline_label:
+        lines.extend(["", f"Baseline revision: `{baseline_label}`"])
+    lines.extend(
+        [
+            "",
+            "| Metric | Baseline | Current | Delta |",
+            "| :--- | ---: | ---: | ---: |",
+            f"| Modules | {baseline.get('modules_total', 0)} | {current['modules_total']} | {current['modules_total'] - baseline.get('modules_total', 0):+d} |",
+            f"| Implicit global edges | {baseline.get('dependencies_total', 0)} | {current['dependencies_total']} | {diff['dependencies_delta']:+d} |",
+            f"| File-level edges | {baseline.get('file_edges_total', 0)} | {current['file_edges_total']} | {diff['file_edges_delta']:+d} |",
+            f"| Real duplicate symbols | {len(baseline.get('real_duplicate_symbols', {}))} | {len(current['real_duplicate_symbols'])} | {len(current['real_duplicate_symbols']) - len(baseline.get('real_duplicate_symbols', {})):+d} |",
+            f"| Facade re-exports (ignored) | {baseline.get('facade_duplicates_count', 0)} | {current['facade_duplicates_count']} | {current['facade_duplicates_count'] - baseline.get('facade_duplicates_count', 0):+d} |",
+            f"| Cycle groups (SCCs) | {len(baseline.get('sccs', []))} | {len(current['sccs'])} | {len(current['sccs']) - len(baseline.get('sccs', [])):+d} |",
+            f"| Cyclic edges | {len(baseline.get('cyclic_edges', []))} | {len(current['cyclic_edges'])} | {len(current['cyclic_edges']) - len(baseline.get('cyclic_edges', [])):+d} |",
+        ]
+    )
     if diff["new_duplicate_symbols"]:
         lines.extend(["", "**New real duplicate symbols:**"])
         for symbol, owners in diff["new_duplicate_symbols"].items():
@@ -308,6 +379,11 @@ def main(argv=None):
         help="Write the current dependency snapshot to --baseline without writing DOT/SVG/report files.",
     )
     parser.add_argument(
+        "--baseline-label",
+        default=None,
+        help="Optional label (e.g., target commit SHA) identifying the baseline revision in the summary.",
+    )
+    parser.add_argument(
         "--summary-file",
         default=None,
         help="Optional path to append a Markdown summary (e.g., $GITHUB_STEP_SUMMARY) in --check mode.",
@@ -342,7 +418,8 @@ def main(argv=None):
         try:
             with open(baseline_path, "r", encoding="utf-8") as f:
                 baseline = json.load(f)
-        except (OSError, json.JSONDecodeError) as exc:
+            validate_baseline(baseline)
+        except (OSError, json.JSONDecodeError, ValueError) as exc:
             print(f"Missing or invalid baseline file {baseline_path}: {exc}", file=sys.stderr)
             print(
                 "Run: python3 scripts/analyze-dependencies.py --update-baseline",
@@ -352,7 +429,9 @@ def main(argv=None):
 
         snapshot = build_baseline_snapshot(module_data, duplicate_symbols, dependencies)
         diff = compare_baseline(snapshot, baseline)
-        summary_md = format_check_summary(snapshot, baseline, diff)
+        summary_md = format_check_summary(
+            snapshot, baseline, diff, baseline_label=args.baseline_label
+        )
         print(summary_md, end="")
 
         if args.summary_file:

@@ -153,7 +153,47 @@ jobs:
 
             - name: Check dependency baseline (warning-only)
               continue-on-error: true
-              run: python3 scripts/analyze-dependencies.py --check --summary-file "$GITHUB_STEP_SUMMARY"
+              env:
+                  EVENT_NAME: ${{ github.event_name }}
+                  EVENT_SHA: ${{ github.sha }}
+                  MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+                  EVENT_BEFORE: ${{ github.event.before }}
+              run: |
+                  set -euo pipefail
+                  if [ "$EVENT_NAME" = "pull_request" ]; then
+                    # Compare the checked-out merge commit against its first parent
+                    # (the immutable target branch commit), never the PR's own baseline.
+                    BASE="$(git rev-parse "${EVENT_SHA}^1")"
+                  elif [ "$EVENT_NAME" = "merge_group" ]; then
+                    BASE="$MERGE_GROUP_BASE_SHA"
+                  else
+                    BASE="$EVENT_BEFORE"
+                  fi
+
+                  # Guard against the all-zero SHA on first push of a new branch.
+                  if ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+                    BASE="$(git rev-parse "${EVENT_SHA}^" 2>/dev/null || echo "$EVENT_SHA")"
+                  fi
+
+                  if ! git cat-file -e "${BASE}:scripts/dependency-baseline.json" 2>/dev/null; then
+                    {
+                      echo "### Dependency Baseline Check: Bootstrap"
+                      echo ""
+                      echo "Target revision \`$BASE\` does not contain \`scripts/dependency-baseline.json\` yet."
+                      echo "Skipping regression comparison until an accepted baseline is merged into the target branch."
+                    } | tee -a "$GITHUB_STEP_SUMMARY"
+                    exit 0
+                  fi
+
+                  BASE_BASELINE="$(mktemp "${RUNNER_TEMP:-/tmp}/dependency-baseline.XXXXXX.json")"
+                  trap 'rm -f "$BASE_BASELINE"' EXIT
+                  git show "${BASE}:scripts/dependency-baseline.json" > "$BASE_BASELINE"
+
+                  python3 -B scripts/analyze-dependencies.py \
+                    --check \
+                    --baseline "$BASE_BASELINE" \
+                    --baseline-label "$BASE" \
+                    --summary-file "$GITHUB_STEP_SUMMARY"
 
     # ----------------------------------------------------------------------
     # Build / smoke test across Node versions
@@ -239,6 +279,9 @@ jobs:
                     npm ci
                   fi
               shell: bash
+
+            - name: Run Python analyzer unit tests
+              run: python3 -B -m unittest discover -s scripts/__tests__ -p "test_*.py" -v
 
             # There is no fixed coverage minimum here. coverage-delta.yml fails the
             # pull request if coverage drops by more than 0.1 percentage points.
