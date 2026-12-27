@@ -174,6 +174,8 @@
         widget.style.flexDirection = "column";
         widget.style.gap = "16px";
         widget.style.minWidth = "0";
+        widget.style.flexShrink = "0";
+        widget.style.overflow = "visible";
         widget.style.backgroundColor = "var(--color-panel-bg)";
         widget.style.color = "var(--color-text-primary)";
 

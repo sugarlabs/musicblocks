@@ -1,0 +1,61 @@
+// Copyright (c) 2026 macayu17
+//
+// This program is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public
+// License as published by the Free Software Foundation; either
+// version 3 of the License, or (at your option) any later version.
+//
+// You should have received a copy of the GNU Affero General Public
+// License along with this library; if not, write to the Free Software
+// Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
+
+/* global cy, describe, it, expect */
+
+describe("dialog overflow", () => {
+    const body = ".mb-system-dialog .wfWinBody";
+    const action = ".mb-system-dialog .confirm-button";
+
+    const assertScrollableActions = () => {
+        cy.get(body).should($body => {
+            expect($body[0].scrollHeight).to.be.greaterThan($body[0].clientHeight);
+        });
+        cy.get(body).scrollTo("bottom");
+        cy.get(action).should($button => {
+            const rect = $button[0].getBoundingClientRect();
+            const viewport = $button[0].ownerDocument.defaultView;
+            expect(rect.top).to.be.at.least(0);
+            expect(rect.bottom).to.be.at.most(viewport.innerHeight);
+            expect(rect.left).to.be.at.least(0);
+            expect(rect.right).to.be.at.most(viewport.innerWidth);
+        });
+    };
+
+    [320, 1024].forEach(width => {
+        it(`keeps long-dialog actions reachable at ${width}px and after resize`, () => {
+            cy.viewport(width, 240);
+            // Isolate the dialog while loading the actual application styles.
+            cy.intercept("GET", "/dialog-viewport-test", {
+                headers: { "content-type": "text/html" },
+                body: `<!doctype html><html><head>
+                    <link rel="stylesheet" href="/css/tokens.css">
+                    <link rel="stylesheet" href="/css/themes.css">
+                    <link rel="stylesheet" href="/css/activities.css">
+                    <link rel="stylesheet" href="/dist/css/style.css">
+                    <link rel="stylesheet" href="/dist/css/windows.css">
+                    <link rel="stylesheet" href="/css/darkmode.css">
+                    </head><body><div id="floatingWindows"></div>
+                    <script src="/js/utils/mb-dialog.js"></script></body></html>`
+            });
+            cy.visit("http://127.0.0.1:3000/dialog-viewport-test");
+            cy.window().then(win => {
+                win.MBDialog.alert("line\n".repeat(30), "Long dialog");
+            });
+            assertScrollableActions();
+            cy.screenshot(`dialog-${width}-initial`, { capture: "viewport" });
+            cy.viewport(width === 320 ? 1024 : 320, 240);
+            assertScrollableActions();
+            cy.get(action).click();
+            cy.get(".windowFrame.mb-system-dialog").should("not.exist");
+        });
+    });
+});
