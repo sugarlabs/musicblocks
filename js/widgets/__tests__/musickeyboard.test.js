@@ -3626,6 +3626,52 @@ describe("MusicKeyboard sequencer matrix, note tracking, and chord grouping", ()
             expect(stack[drum[4][1]][1]).toEqual(["drumname", { value: "snare drum" }]);
             expect(stack.some(block => block[1] === "pitch")).toBe(false);
         });
+
+        test.each([
+            ["drum first", ["drumnull", "G4"]],
+            ["pitch first", ["G4", "drumnull"]]
+        ])("saves both the drum and the pitch of a mixed column (%s)", (_label, notes) => {
+            global.DEFAULTVOICE = "electronic synth";
+            global.SOLFEGECONVERSIONTABLE =
+                require("../../utils/musicutils-i18n.js").SOLFEGECONVERSIONTABLE;
+            const loadNewBlocks = jest.fn();
+            const mixedKeyboard = new MusicKeyboard({
+                blocks: { blockList: [], loadNewBlocks },
+                textMsg: jest.fn()
+            });
+            mixedKeyboard._notesPlayed = notes.map((noteOctave, index) => ({
+                startTime: 400,
+                noteOctave,
+                objId: null,
+                duration: 0.25,
+                voice: noteOctave === "drumnull" ? "snare drum" : "piano",
+                blockNumber: index
+            }));
+
+            mixedKeyboard._save();
+
+            const stack = loadNewBlocks.mock.calls[0][0];
+            const valueOf = (block, slot) => stack[block[4][slot]][1];
+            const drums = stack.filter(block => block[1] === "playdrum");
+            const pitches = stack.filter(block => block[1] === "pitch");
+            expect(drums.map(block => valueOf(block, 1))).toEqual([
+                ["drumname", { value: "snare drum" }]
+            ]);
+            expect(pitches.map(block => [valueOf(block, 1), valueOf(block, 2)])).toEqual([
+                [
+                    ["solfege", { value: "sol" }],
+                    ["number", { value: "4" }]
+                ]
+            ]);
+            expect(
+                stack.find(block => Array.isArray(block[1]) && block[1][0] === "voicename")[1]
+            ).toEqual(["voicename", { value: "piano" }]);
+            for (const block of stack) {
+                for (const connection of block[4]) {
+                    if (connection !== null) expect(stack[connection][4]).toContain(block[0]);
+                }
+            }
+        });
     });
 
     describe("makeClickable DOM grid event registration", () => {
