@@ -239,6 +239,8 @@ describe("OrnamentActions", () => {
                 listenerFunctions["_staccato_0_1_1"],
                 listenerFunctions["_staccato_0_1_2"]
             ];
+            // Logo ends one run per visit by the block the listeners belong to.
+            expect([outerEnd.clampBlock, innerEnd.clampBlock]).toEqual([1, 1]);
             innerEnd();
             innerEnd();
             expect(turtle.singer.staccato).toEqual([1 / 4]);
