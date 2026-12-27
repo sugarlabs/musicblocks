@@ -13,7 +13,7 @@
    global
 
    deepClone, last, _, ErrorHandler, ValueBlock, FlowClampBlock, FlowBlock, NOINPUTERRORMSG,
-   LeftBlock, Singer, CHORDNAMES, CHORDVALUES, DEFAULTCHORD,
+   NANERRORMSG, LeftBlock, Singer, CHORDNAMES, CHORDVALUES, DEFAULTCHORD,
    Queue, INTERVALVALUES, MUSICALMODES, saveMeterState, restoreMeterState
  */
 
@@ -527,7 +527,7 @@ function setupIntervalsBlocks(activity) {
         const saveOrientation = tur.orientation;
         const savePenState = tur.painter.penState;
         const previousButNotThese = tur.butNotThese;
-        tur.butNotThese = deepClone(tur.butNotThese);
+        const previousClampSignals = tur.endOfClampSignals;
 
         const initialFirstPitchLength = tur.singer.firstPitch.length;
         const initialLastPitchLength = tur.singer.lastPitch.length;
@@ -553,10 +553,9 @@ function setupIntervalsBlocks(activity) {
         tur.singer.justCounting.push(true);
         tur.singer.justMeasuring.push(measureMode);
 
-        // Save the state of endOfClampSignals
-        for (const b in tur.endOfClampSignals) {
-            tur.butNotThese[b] = tur.endOfClampSignals[b].map((_, i) => i);
-        }
+        // Recursive execution can visit the same clamp exit as the enclosing flow.
+        tur.endOfClampSignals = {};
+        tur.butNotThese = {};
 
         const actionArgs = [];
         let distance = 0;
@@ -568,8 +567,7 @@ function setupIntervalsBlocks(activity) {
                 try {
                     logo.runFromBlockNow(logo, turtle, cblk, true, actionArgs, tur.queue.length);
                 } finally {
-                    // An aborted stack can leave clamps open. Keep the enclosing signals
-                    // excluded until the measured clamps have finished their teardown.
+                    // An aborted stack can leave measured clamps open.
                     logo.dispatchUnissuedSignals(tur, true);
                 }
             });
@@ -622,6 +620,7 @@ function setupIntervalsBlocks(activity) {
 
             tur.running = saveRunning;
             tur.singer.suppressOutput = saveSuppressStatus;
+            tur.endOfClampSignals = previousClampSignals;
             tur.butNotThese = previousButNotThese;
 
             tur.painter.doPenUp();
@@ -1160,12 +1159,17 @@ function setupIntervalsBlocks(activity) {
                 }
             }
 
-            if (isNaN(r) || r < 0) {
-                r = 1;
-
-                ErrorHandler.warn("ratio " + r + " must be a number > 0", {
-                    operation: "ratioInterval"
-                });
+            if (cblk !== null) {
+                if (r === null || r === undefined) {
+                    activity.errorMsg(NOINPUTERRORMSG, blk);
+                    r = 1;
+                } else if (typeof r !== "number" || !Number.isFinite(r)) {
+                    activity.errorMsg(NANERRORMSG, blk);
+                    r = 1;
+                } else if (r <= 0) {
+                    activity.errorMsg(_("Ratio must be a number greater than 0"), blk);
+                    r = 1;
+                }
             }
             Singer.IntervalsActions.setRatioInterval(r, turtle, blk);
             return [args[1], 1];

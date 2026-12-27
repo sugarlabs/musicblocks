@@ -56,8 +56,15 @@ if (typeof module !== "undefined" && module.exports) {
     var MusicUtilsTemperament =
         (typeof window !== "undefined" && window.MusicUtilsTemperament) ||
         (typeof require !== "undefined" ? require("./musicutils-temperament") : {});
-    var { getCurrentEDO, normalizeEDO, getTemperament, generateNoteNames, isTrueEDO, TEMPERAMENT } =
-        MusicUtilsTemperament;
+    var {
+        getCurrentEDO,
+        normalizeEDO,
+        getTemperament,
+        generateNoteNames,
+        isTrueEDO,
+        TEMPERAMENT,
+        getEffectiveOctaveRatio
+    } = MusicUtilsTemperament;
     var UtilsLogic =
         (typeof window !== "undefined" && window.UtilsLogic) ||
         (typeof require !== "undefined" ? require("./utils-logic") : {});
@@ -110,31 +117,69 @@ var frequencyToPitch = (hz, temperament) => {
     if (typeof hz !== "number" || !Number.isFinite(hz) || hz < A0) {
         return ["A", 0, 0];
     }
-    if (hz > C10) {
-        return ["C", 10, 0];
-    }
 
     const currentEDO = normalizeEDO(getCurrentEDO(temperament));
     const t = getTemperament(temperament);
-    if (t && !t.isEDO && t.noteLabels && t.ratios) {
+    const powerBase = getEffectiveOctaveRatio(t || temperament);
+    const logBase = Math.log(powerBase);
+    const names = currentEDO === 12 ? PITCHES : generateNoteNames(currentEDO);
+    let aIndex = names.indexOf("A");
+
+    if (aIndex === -1) {
+        aIndex = Math.round((9 / 12) * currentEDO);
+    }
+
+    const usesRatioTable = t && !t.isEDO && t.noteLabels && t.ratios;
+    let upperBound =
+        powerBase === 2 && (currentEDO === 12 || usesRatioTable)
+            ? C10
+            : A0 * Math.pow(powerBase, 10 - aIndex / currentEDO);
+    if (powerBase !== 2 && usesRatioTable) {
+        const aRatio = t.ratios[t.noteLabels.indexOf("A")];
+        const cRatio = t.ratios[t.noteLabels.indexOf("C")];
+        const tableBound = (A0 / aRatio) * cRatio * Math.pow(powerBase, 10);
+        if (Number.isFinite(tableBound) && tableBound > 0) {
+            // If a note in octave 9 exceeds C10, the octaves overlap. Allow the
+            // full table through octave 10 so C10 does not hide lower octaves.
+            let highestRatio = cRatio;
+            for (let i = 0; i < t.noteLabels.length; i++) {
+                const ratio = t.ratios[i];
+                if (Number.isFinite(ratio) && ratio > highestRatio) highestRatio = ratio;
+            }
+            upperBound =
+                highestRatio > cRatio * powerBase
+                    ? (A0 / aRatio) * highestRatio * Math.pow(powerBase, 10)
+                    : tableBound;
+        }
+    }
+    if (hz > upperBound) {
+        return ["C", 10, 0];
+    }
+    if (usesRatioTable) {
         const aIdx = t.noteLabels.indexOf("A");
         if (aIdx >= 0 && Number.isFinite(t.ratios[aIdx]) && t.ratios[aIdx] > 0) {
             const baseRefFreq = A0 / t.ratios[aIdx];
-            const approxOctave = Math.floor(Math.log(hz / baseRefFreq) / Math.log(2));
 
             let bestNote;
             let bestOctave;
             let bestCents = Infinity;
 
-            // Even a finite reference ratio can overflow the octave calculation.
-            if (Number.isFinite(baseRefFreq) && Number.isFinite(approxOctave)) {
-                for (let o = Math.max(0, approxOctave - 1); o <= approxOctave + 1; o++) {
-                    for (let i = 0; i < t.noteLabels.length; i++) {
-                        const ratio = t.ratios[i];
-                        if (!Number.isFinite(ratio) || ratio <= 0) continue;
-                        const freq = baseRefFreq * ratio * Math.pow(2, o);
+            if (Number.isFinite(baseRefFreq) && baseRefFreq > 0) {
+                for (let i = 0; i < t.noteLabels.length; i++) {
+                    const ratio = t.ratios[i];
+                    if (!Number.isFinite(ratio) || ratio <= 0) continue;
+                    const noteBase = baseRefFreq * ratio;
+                    if (!Number.isFinite(noteBase) || noteBase <= 0) continue;
+                    const estimate = Math.log(hz / noteBase) / logBase;
+                    if (!Number.isFinite(estimate)) continue;
+                    const nearest = Math.max(0, Math.round(estimate));
+                    // Iterate over fixed offsets, even when the octave exceeds safe integer precision.
+                    for (const offset of [-1, 0, 1]) {
+                        const o = nearest + offset;
+                        if (o < 0) continue;
+                        const freq = noteBase * Math.pow(powerBase, o);
                         if (!Number.isFinite(freq) || freq <= 0) continue;
-                        const centsDiff = 1200 * (Math.log(hz / freq) / Math.log(2));
+                        const centsDiff = 1200 * (Math.log(hz / freq) / logBase);
                         if (Math.abs(centsDiff) < Math.abs(bestCents)) {
                             bestCents = centsDiff;
                             bestNote = t.noteLabels[i];
@@ -165,7 +210,7 @@ var frequencyToPitch = (hz, temperament) => {
 
     // Calculate the pitch and octave based on frequency, rounding to
     // the nearest cent.
-    const steps = currentEDO * (Math.log(hz / A0) / Math.log(2));
+    const steps = currentEDO * (Math.log(hz / A0) / logBase);
     const roundedSteps = Math.round(steps);
     let cents = (steps - roundedSteps) * centsPerStep;
     if (cents > centsPerStep / 2) {
@@ -180,19 +225,12 @@ var frequencyToPitch = (hz, temperament) => {
     const stepIndex = ((roundedSteps % currentEDO) + currentEDO) % currentEDO;
 
     if (currentEDO !== 12) {
-        const names = generateNoteNames(currentEDO);
-        let aIndex = names.indexOf("A");
-        if (aIndex === -1) {
-            // Below 5-EDO the name table has no A; place it as pitchToNumber does.
-            aIndex = Math.round((9 / 12) * currentEDO);
-        }
         const tableIndex = (stepIndex + aIndex) % currentEDO;
         const pitchName = names[tableIndex];
         const octaveNumber = Math.floor((roundedSteps + aIndex) / currentEDO);
         return [pitchName, octaveNumber, cents];
     }
 
-    const aIndex = 9;
     const pitchName = PITCHES[(stepIndex + aIndex) % 12];
     const octaveNumber = Math.floor((roundedSteps + aIndex) / 12);
 
@@ -207,6 +245,21 @@ var frequencyToPitch = (hz, temperament) => {
  */
 var numberToPitchSharp = (i, temperament) => {
     const currentEDO = getCurrentEDO(temperament);
+    const temperamentData = getTemperament(temperament);
+    if (
+        temperamentData &&
+        !isTrueEDO(temperament) &&
+        temperamentData.noteLabels &&
+        temperamentData.ratios
+    ) {
+        const noteLabels = temperamentData.noteLabels;
+        const aIndex = noteLabels.indexOf("A");
+        const stepsFromC = Math.round(i + (aIndex !== -1 ? aIndex : 0));
+        const noteIndex =
+            ((stepsFromC % noteLabels.length) + noteLabels.length) % noteLabels.length;
+        return [noteLabels[noteIndex], Math.floor(stepsFromC / noteLabels.length)];
+    }
+
     if (currentEDO === 12) {
         const aIndex = 9;
         const octave = Math.floor((i + aIndex) / 12);
@@ -221,7 +274,8 @@ var numberToPitchSharp = (i, temperament) => {
     const octave = Math.floor((i + aIndex) / currentEDO);
     const nameIndex =
         Math.round((((i + aIndex) % currentEDO) + currentEDO) % currentEDO) % currentEDO;
-    return [edoNames[nameIndex], octave];
+    const noteName = edoNames[nameIndex];
+    return [noteName, octave + (noteName === "C" + FLAT ? 1 : 0)];
 };
 
 /**
@@ -451,7 +505,7 @@ function _calculate_pitch_number(noteName, octave, applyOffset = 0, temperament)
  * @returns {Array} An array containing [noteName, octave].
  */
 var parseNoteString = note => {
-    if (!note) return ["", NaN];
+    if (typeof note !== "string") return ["", NaN];
 
     // Regex to match note name and octave:
     // 1. Optional microtonal prefixes (^ or v)

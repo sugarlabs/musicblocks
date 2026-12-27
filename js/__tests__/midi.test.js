@@ -867,7 +867,7 @@ describe("transcribeMidi", () => {
             [0, 4],
             [4, 4]
         ])(
-            "ignores an invalid or redundant early meter %j when rounding chord boundaries",
+            "ignores an invalid or redundant early meter %j and keeps staggered attacks separate",
             async (numerator, denominator) => {
                 const blocks = await importFile(
                     [{ ticks: 2, timeSignature: [numerator, denominator] }],
@@ -876,24 +876,38 @@ describe("transcribeMidi", () => {
                         { midi: 64, ticks: 481, durationTicks: 479 }
                     ]
                 );
-                const notes = readPlayback(blocks).filter(note => note.pitches.length);
-                expect(notes).toHaveLength(1);
-                expect(notes[0].pitches).toHaveLength(2);
+                const attacks = attacksOf(readPlayback(blocks));
+                expect(attacks.map(([pitch]) => pitch)).toEqual(["C4", "E4"]);
+                expect(attacks[0][1]).toBe(0.5);
+                expect(attacks[1][1]).toBeCloseTo(481 / 960, 8);
+                expect(meterEvents(blocks)).toEqual([
+                    [0, 0, 4, 4],
+                    [1, 0, 4, 4]
+                ]);
             }
         );
 
-        it("collapses same-rounded-time tempo changes before enforcing the note limit", async () => {
-            const blocks = await importFile([], [{ ticks: 0, durationTicks: 3840 }], {
-                tempos: [
-                    { ticks: 0, bpm: 120 },
-                    { ticks: 480, bpm: 60 },
-                    { ticks: 481, bpm: 120 }
-                ],
-                limit: "1"
-            });
-            expect(readPlayback(blocks).filter(note => note.pitches.length)).toHaveLength(1);
-            expect(activity.textMsg).not.toHaveBeenCalled();
-        });
+        it.each([
+            [480, 1],
+            [481, 3]
+        ])(
+            "uses the exact tempo boundaries with a change back at tick %i and a limit of %i",
+            async (returnTick, limit) => {
+                const blocks = await importFile([], [{ ticks: 0, durationTicks: 3840 }], {
+                    tempos: [
+                        { ticks: 0, bpm: 120 },
+                        { ticks: 480, bpm: 60 },
+                        { ticks: returnTick, bpm: 120 }
+                    ],
+                    limit: String(limit)
+                });
+                expect(blocks.filter(block => blockName(block) === "newnote")).toHaveLength(limit);
+                const attacks = attacksOf(readPlayback(blocks));
+                expect(attacks).toHaveLength(1);
+                expect(attacks[0][2]).toBeCloseTo(4 + (returnTick - 480) / 960, 7);
+                expect(activity.textMsg).not.toHaveBeenCalled();
+            }
+        );
 
         it("keeps a preceding note and a tempo-split tie on the same clock", async () => {
             const blocks = await importFile(
@@ -1455,17 +1469,6 @@ describe("transcribeMidi", () => {
                     [1, []],
                     [1, ["E4"]]
                 ]
-            ],
-            [
-                "notes collapsed by centisecond rounding",
-                [
-                    [60, 0, 0.001],
-                    [64, 1, 2]
-                ],
-                [
-                    [1, []],
-                    [1, ["E4"]]
-                ]
             ]
         ])(
             "preserves %s through MIDI decoding and block generation",
@@ -1474,19 +1477,38 @@ describe("transcribeMidi", () => {
                 expect(events).toEqual(expected);
                 expect(attacksOf(playback)).toEqual(
                     parsed.tracks[0].notes
-                        .filter(
-                            note =>
-                                Math.round((note.time + note.duration) * 100) >
-                                Math.round(note.time * 100)
-                        )
+                        .filter(note => note.durationTicks > 0)
                         .map(note => [note.name, note.time, note.time + note.duration])
                         .sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]) || a[2] - b[2])
                 );
             }
         );
 
+        it("keeps a staggered attack separate from a chord within the same centisecond", async () => {
+            const file = new Midi();
+            file.header.setTempo(120);
+            const track = file.addTrack();
+            // C and G start together. E starts three ticks (3.125 ms) later.
+            for (const [midi, ticks] of [
+                [60, 96],
+                [67, 96],
+                [64, 99]
+            ]) {
+                track.addNote({ midi, ticks, durationTicks: 288 });
+            }
+
+            await transcribeMidi(new Midi(file.toArray()));
+            const blocks = loadNewBlocksSpy.mock.calls[0][0];
+            expect(blocks.filter(b => blockName(b) === "start")).toHaveLength(2);
+            expect(attacksOf(readPlayback(blocks))).toEqual([
+                ["C4", 0.1, 0.4],
+                ["G4", 0.1, 0.4],
+                ["E4", 0.103125, 0.403125]
+            ]);
+        });
+
         it("does not create an empty action or start stack for a track with no playable notes", async () => {
-            const { events, blocks } = await importNotes([[60, 0, 0.001]]);
+            const { events, blocks } = await importNotes([[60, 0, 0]]);
             expect(events).toEqual([]);
             expect(blocks).toEqual([]);
         });
@@ -1523,7 +1545,7 @@ describe("transcribeMidi", () => {
         it("skips an unplayable track without mixing subsequent tracks or their instruments", async () => {
             const file = new Midi();
             file.header.setTempo(120);
-            file.addTrack().addNote({ midi: 60, time: 0, duration: 0.001 });
+            file.addTrack().addNote({ midi: 60, time: 0, duration: 0 });
             const piano = file.addTrack();
             piano.instrument.number = 0;
             piano.addNote({ midi: 60, time: 0, duration: 2 });
@@ -1724,7 +1746,7 @@ describe("transcribeMidi", () => {
                 readPlayback(blocks)
                     .filter(note => note.pitches.length > 0)
                     .map(({ start, end }) => [start, end])
-            ).toEqual([[0.23, offset <= 0 ? 2 : 0.84]]);
+            ).toEqual([[0.23125, offset <= 0 ? 2 : 0.83854167]]);
         });
 
         it("keeps the seconds-based path for notes without tick positions", async () => {
@@ -2152,14 +2174,14 @@ describe("transcribeMidi", () => {
             track.addCC({ number: 64, ticks: 0, value: 1 });
             track.addCC({ number: 64, ticks: 414, value: 0 });
             const blocks = await importBlocks(new Midi(midi.toArray()));
-            expect(noteValues(blocks)).toEqual(["43/200", "1/4"]);
+            expect(noteValues(blocks)).toEqual(["69/320", "1/4"]);
             expect(
                 readPlayback(blocks)
                     .filter(note => note.pitches.length > 0)
                     .map(({ start, end, pitches }) => [start, end, pitches])
             ).toEqual([
-                [0, 0.43, ["C4"]],
-                [0.43, 0.93, ["E4"]]
+                [0, 0.43125, ["C4"]],
+                [0.43125, 0.93125, ["E4"]]
             ]);
             expect(findUnreciprocatedConnections(blocks)).toEqual([]);
         });
@@ -2451,6 +2473,168 @@ describe("transcribeMidi", () => {
             const setbpms = blocks.filter(block => blockName(block) === "setbpm3");
             return setbpms.slice(0, -1).map(setbpm => decodeTempo(byIndex, setbpm));
         };
+
+        it("imports a 128th note whose endpoints round to the same centisecond", async () => {
+            // PPQ 480 at 240 bpm: C4 spans ticks 184–199 (95.833–103.646 ms).
+            const file = new Midi();
+            file.header.setTempo(240);
+            const track = file.addTrack();
+            track.addNote({ midi: 60, ticks: 184, durationTicks: 15 });
+            track.addNote({ midi: 67, ticks: 480, durationTicks: 120 });
+
+            const blocks = await importBlocks(new Midi(file.toArray()));
+            const attacks = attacksOf(readPlayback(blocks));
+            expect(attacks.map(([pitch]) => pitch)).toEqual(["C4", "G4"]);
+            expect(attacks[0][2] - attacks[0][1]).toBeCloseTo(1 / 128, 8);
+        });
+
+        it.each([
+            [120, 480, 481, 1],
+            [120, 479, 480, 0],
+            [120, 479, 481, 1],
+            [240, 45, 60, 0],
+            [240, 45, 61, 1],
+            [240, 40, 55, 1]
+        ])(
+            "at %i bpm preserves the attack after C4 ends at tick %i and G4 starts at tick %i",
+            async (bpm, c4End, g4Start, restCount) => {
+                const file = new Midi();
+                file.header.setTempo(bpm);
+                const track = file.addTrack();
+                track.addNote({ midi: 60, ticks: 0, durationTicks: c4End });
+                track.addNote({ midi: 67, ticks: g4Start, durationTicks: PPQ });
+
+                const blocks = await importBlocks(new Midi(file.toArray()));
+                expect(blocks.filter(block => blockName(block) === "start")).toHaveLength(1);
+                const attacks = attacksOf(readPlayback(blocks));
+                expect(attacks.map(([pitch]) => pitch)).toEqual(["C4", "G4"]);
+                expect(attacks[1][1]).toBeCloseTo((g4Start * 60) / (bpm * PPQ), 8);
+                expect(blocks.filter(block => blockName(block) === "rest2")).toHaveLength(
+                    restCount
+                );
+            }
+        );
+
+        it("writes a quarter-note chord at 137 BPM while another voice overlaps it", async () => {
+            const file = new Midi();
+            file.header.setTempo(137);
+            const track = file.addTrack();
+            for (const midi of [60, 64, 67]) {
+                track.addNote({ midi, ticks: 0, durationTicks: PPQ });
+            }
+            track.addNote({ midi: 71, ticks: 120, durationTicks: 120 });
+
+            const blocks = await importBlocks(new Midi(file.toArray()));
+            expect(noteValues(blocks)).toEqual(["1/4", "1/16", "1/16"]);
+            const playback = readPlayback(blocks);
+            expect(playback).toHaveLength(3);
+            expect(playback[0].pitches).toEqual(["C4", "E4", "G4"]);
+            expect(playback[0].end).toBeCloseTo(60 / 137, 8);
+            expect(playback[2].pitches).toEqual(["B4"]);
+            expect(playback[2].start).toBeCloseTo(15 / 137, 8);
+        });
+
+        it("keeps a chord's elapsed duration when its release crosses a tempo change", async () => {
+            const file = new Midi();
+            file.header.tempos = [
+                { ticks: 0, bpm: 120 },
+                { ticks: 240, bpm: 60 }
+            ];
+            file.header.update();
+            const track = file.addTrack();
+            for (const midi of [60, 64, 67]) {
+                track.addNote({ midi, ticks: 0, durationTicks: PPQ });
+            }
+            track.addNote({ midi: 71, ticks: 360, durationTicks: 240 });
+
+            const blocks = await importBlocks(new Midi(file.toArray()));
+            expect(noteValues(blocks).slice(0, 2)).toEqual(["1/8", "1/8"]);
+            expect(blocks.filter(block => blockName(block) === "tie")).toHaveLength(1);
+            expect(attacksOf(readPlayback(blocks))).toEqual([
+                ["C4", 0, 0.75],
+                ["E4", 0, 0.75],
+                ["G4", 0, 0.75],
+                ["B4", 0.5, 1]
+            ]);
+        });
+
+        it("keeps a one-tick note and rest before the next single-voice attack", async () => {
+            const file = new Midi();
+            file.header.setTempo(120);
+            const track = file.addTrack();
+            track.addNote({ midi: 60, ticks: 0, durationTicks: 1 });
+            track.addNote({ midi: 67, ticks: 2, durationTicks: PPQ });
+
+            const blocks = await importBlocks(new Midi(file.toArray()));
+            const attacks = attacksOf(readPlayback(blocks));
+            expect(attacks.map(([pitch]) => pitch)).toEqual(["C4", "G4"]);
+            expect(attacks[1][1]).toBeCloseTo(2 / (2 * PPQ), 7);
+            expect(attacks[0][2]).toBeCloseTo(1 / (2 * PPQ), 8);
+            expect(blocks.filter(block => blockName(block) === "rest2")).toHaveLength(1);
+        });
+
+        it.each([
+            [470, 1],
+            [471, 1],
+            [470, 15],
+            [470, PPQ]
+        ])(
+            "keeps the attack after a note ending at tick %i when the next note lasts %i ticks",
+            async (c4End, g4Duration) => {
+                const file = new Midi();
+                file.header.setTempo(120);
+                const track = file.addTrack();
+                track.addNote({ midi: 60, ticks: 0, durationTicks: c4End });
+                track.addNote({ midi: 67, ticks: 471, durationTicks: g4Duration });
+
+                const blocks = await importBlocks(new Midi(file.toArray()));
+                const attacks = attacksOf(readPlayback(blocks));
+                expect(attacks.map(([pitch]) => pitch)).toEqual(["C4", "G4"]);
+                expect(attacks[1][1]).toBeCloseTo(471 / (2 * PPQ), 8);
+                expect(attacks[0][2]).toBeCloseTo(c4End / (2 * PPQ), 8);
+                expect(attacks[1][2] - attacks[1][1]).toBeCloseTo(g4Duration / (2 * PPQ), 8);
+            }
+        );
+
+        it.each([240, 245])(
+            "preserves the onset and duration of a 1/128 note after a rest at %i bpm",
+            async bpm => {
+                const file = new Midi();
+                file.header.setTempo(bpm);
+                const track = file.addTrack();
+                track.addNote({ midi: 60, ticks: 260, durationTicks: 15 });
+                track.addNote({ midi: 67, ticks: 480, durationTicks: 120 });
+
+                const blocks = await importBlocks(new Midi(file.toArray()));
+                const attacks = attacksOf(readPlayback(blocks));
+                const secondsPerTick = 60 / (PPQ * bpm);
+                expect(attacks.map(([pitch]) => pitch)).toEqual(["C4", "G4"]);
+                const [, start, end] = attacks[0];
+                expect(start).toBeCloseTo(260 * secondsPerTick, 7);
+                expect(end - start).toBeCloseTo(15 * secondsPerTick, 7);
+            }
+        );
+
+        it("keeps conventional note values before a long rest and a short attack", async () => {
+            const blocks = await importBlocks(
+                midiFile({ tempos: [[0, 120]], lengths: [96 / PPQ, 1, 1, -97.8, 1 / PPQ] })
+            );
+            expect(noteValues(blocks).slice(0, 3)).toEqual(["1/16", "1/4", "1/4"]);
+            const attacks = attacksOf(readPlayback(blocks));
+            expect(attacks[3][1]).toBeCloseTo(50, 8);
+            expect(attacks[3][2] - attacks[3][1]).toBeCloseTo(1 / (2 * PPQ), 8);
+        });
+
+        it("keeps earlier quantization from running past a one-tick attack", async () => {
+            const blocks = await importBlocks(
+                midiFile({ tempos: [[0, 120]], lengths: [430 / PPQ, 21 / PPQ, 1 / PPQ] })
+            );
+            const attacks = attacksOf(readPlayback(blocks));
+            expect(attacks).toHaveLength(3);
+            expect(attacks[1][1]).toBeCloseTo(430 / (2 * PPQ), 8);
+            expect(attacks[2][1]).toBeCloseTo(451 / (2 * PPQ), 8);
+            expect(attacks[2][2] - attacks[2][1]).toBeCloseTo(1 / (2 * PPQ), 8);
+        });
 
         it.each([40, 60, 72, 90, 120, 140, 180, 208])(
             "keeps quarter, eighth, half and whole notes at %i bpm",
@@ -2968,6 +3152,26 @@ describe("transcribeMidi", () => {
             const startMeter = blocks.filter(block => blockName(block) === "meter").pop();
             expect(byIndex.get(startMeter[4][1])[1][1].value).toBe(4);
             expect(byIndex.get(byIndex.get(startMeter[4][2])[4][2])[1][1].value).toBe(4);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        });
+
+        it("keeps tempo, meter and key changes on their tick within a centisecond", async () => {
+            const { Midi } = require("@tonejs/midi");
+            const file = new Midi();
+            file.header.tempos = [
+                { ticks: 0, bpm: 240 },
+                { ticks: 8, bpm: 120 }
+            ];
+            file.header.timeSignatures = [{ ticks: 8, timeSignature: [3, 4] }];
+            file.header.keySignatures = [{ ticks: 8, key: "F", scale: "major" }];
+            file.header.update();
+            const track = file.addTrack();
+            track.addNote({ midi: 70, ticks: 0, durationTicks: 8, velocity: 0.5 });
+            track.addNote({ midi: 70, ticks: 8, durationTicks: 1, velocity: 0.5 });
+
+            const { flow, blocks } = await importFlow(file);
+
+            expect(flow).toEqual(["A#", "tempo", "meter 3/4", "key F major", "B♭"]);
             expect(findUnreciprocatedConnections(blocks)).toEqual([]);
         });
 

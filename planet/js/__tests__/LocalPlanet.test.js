@@ -190,6 +190,21 @@ describe("LocalPlanet", () => {
             expect(jQueryMock.tooltip).toHaveBeenCalledWith({ delay: 50 });
         });
 
+        it("removes cards left from an earlier render before rendering again", () => {
+            const container = document.getElementById("local-projects");
+            const stale = document.createElement("div");
+            stale.className = "stale-card";
+            container.appendChild(stale);
+            localPlanet.ProjectTable = mockPlanet.ProjectStorage.data.Projects;
+            localPlanet.refreshProjectArray();
+            localPlanet.initCards();
+
+            localPlanet.renderAllProjects();
+
+            expect(container.querySelector(".stale-card")).toBeNull();
+            expect(container.children).toHaveLength(0);
+        });
+
         it.each([null, "", "   "])(
             "should not overwrite card image if currentProjectImage is %p",
             image => {

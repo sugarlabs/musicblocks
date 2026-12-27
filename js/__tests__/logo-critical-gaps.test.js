@@ -943,3 +943,352 @@ describe("doBreak", () => {
         expect(() => logo.doBreak(turtle)).not.toThrow();
     });
 });
+
+// ─── runCalculation + doBreak loop propagation ──────────────────────────────
+
+describe("runCalculation + doBreak loop propagation (real interpreter)", () => {
+    let savedGlobals, activity, logo, turtle, flowBlocks, actionBlocks;
+
+    beforeAll(() => {
+        savedGlobals = {
+            BaseBlock: global.BaseBlock,
+            FlowBlock: global.FlowBlock,
+            FlowClampBlock: global.FlowClampBlock,
+            StackClampBlock: global.StackClampBlock,
+            LeftBlock: global.LeftBlock,
+            ValueBlock: global.ValueBlock,
+            NOACTIONERRORMSG: global.NOACTIONERRORMSG,
+            NOINPUTERRORMSG: global.NOINPUTERRORMSG,
+            POSNUMBER: global.POSNUMBER,
+            ZERODIVIDEERRORMSG: global.ZERODIVIDEERRORMSG,
+            _THIS_IS_MUSIC_BLOCKS_: global._THIS_IS_MUSIC_BLOCKS_
+        };
+
+        class BaseBlock {
+            constructor(name) {
+                this.name = name;
+                this.capabilities = Object.create(null);
+                this.dockTypes = [null];
+                this.args = 0;
+                this.size = 1;
+                this.lang = "en";
+                this.hidden = false;
+            }
+            setPalette() {}
+            setHelpString() {}
+            beginnerBlock() {}
+            makeMacro() {}
+            changeName(name) {
+                this.name = name;
+            }
+            setCapability(name, value = true) {
+                this.capabilities[name] = !!value;
+            }
+            getCapability(name) {
+                return Object.prototype.hasOwnProperty.call(this.capabilities, name)
+                    ? this.capabilities[name]
+                    : undefined;
+            }
+            formBlock(defn) {
+                this.formDefn = defn;
+                if (defn && typeof defn.args === "number") {
+                    this.args = defn.args;
+                }
+            }
+            setup(act) {
+                act.registeredBlocks = act.registeredBlocks || {};
+                act.registeredBlocks[this.name] = this;
+                return this;
+            }
+        }
+        class FlowBlock extends BaseBlock {
+            setArgLabels() {}
+            flow() {}
+        }
+        class FlowClampBlock extends FlowBlock {
+            constructor(name) {
+                super(name);
+                this.dockTypes = [null, "numberin", "in"];
+                this.args = 2;
+            }
+            beginnerBlock() {}
+            makeMacro() {}
+            updateDockValue(idx, val) {
+                this.dockTypes[idx] = val;
+            }
+            formBlock(defn) {
+                super.formBlock(defn);
+                this.args = (defn && typeof defn.args === "number" ? defn.args : 0) + 1;
+            }
+        }
+        class StackClampBlock extends FlowClampBlock {}
+        class LeftBlock extends BaseBlock {
+            arg() {}
+        }
+        class ValueBlock extends LeftBlock {
+            constructor(name, label) {
+                super(name);
+                this.label = label;
+            }
+        }
+
+        global.BaseBlock = BaseBlock;
+        global.FlowBlock = FlowBlock;
+        global.FlowClampBlock = FlowClampBlock;
+        global.StackClampBlock = StackClampBlock;
+        global.LeftBlock = LeftBlock;
+        global.ValueBlock = ValueBlock;
+        global.NOACTIONERRORMSG = "NO_ACTION";
+        global.NOINPUTERRORMSG = "NO_INPUT";
+        global.POSNUMBER = "POS_NUMBER";
+        global.ZERODIVIDEERRORMSG = "ZERO_DIVIDE";
+        global._THIS_IS_MUSIC_BLOCKS_ = true;
+    });
+
+    afterAll(() => {
+        for (const [k, v] of Object.entries(savedGlobals)) {
+            if (v === undefined) delete global[k];
+            else global[k] = v;
+        }
+    });
+
+    beforeEach(() => {
+        resetGlobals();
+        activity = makeActivity();
+        activity.registeredBlocks = {};
+        const { setupFlowBlocks } = require("../blocks/FlowBlocks");
+        const { setupActionBlocks } = require("../blocks/ActionBlocks");
+        setupFlowBlocks(activity);
+        setupActionBlocks(activity);
+        flowBlocks = activity.registeredBlocks;
+        actionBlocks = activity.registeredBlocks;
+
+        logo = new Logo(activity);
+        turtle = {
+            queue: [],
+            parentFlowQueue: [],
+            unhighlightQueue: [],
+            parameterQueue: [],
+            endOfClampSignals: {},
+            actionBoundaries: [],
+            loopFrames: [],
+            butNotThese: {},
+            calculating: 0,
+            running: true,
+            runGeneration: 0,
+            waitTime: 0,
+            painter: { closeSVG: jest.fn() },
+            singer: {
+                backward: [],
+                justCounting: [],
+                suppressOutput: true,
+                inNoteBlock: [],
+                runningFromEvent: false
+            }
+        };
+        activity.turtles = {
+            ithTurtle: () => turtle,
+            running: () => false,
+            turtleList: [turtle],
+            getTurtleCount: () => 1,
+            getTurtle: () => turtle
+        };
+        logo.turtles = activity.turtles;
+        logo.returns = [[]];
+        logo.actions = {};
+        logo.evalFlowDict = {};
+        logo.blocks = {
+            visible: false,
+            blockList: [],
+            sameGeneration: () => true,
+            showBlocks: jest.fn()
+        };
+        activity.blocks = logo.blocks;
+        logo._cleanupAfterCompletion = jest.fn();
+    });
+
+    const makeBlock = (name, protoblock, connections, value = null, isVal = false) => ({
+        name,
+        protoblock,
+        connections,
+        value,
+        isArgBlock: () => false,
+        isValueBlock: () => isVal
+    });
+
+    const valueProto = { args: 0, dockTypes: [null], parameter: false };
+
+    test("Stop inside Calculate breaks an enclosing repeat(4) loop and clears loopFrames", () => {
+        const events = [];
+        const recordProto = {
+            args: 1,
+            dockTypes: [null, "anyin"],
+            flow: args => {
+                events.push(args[0]);
+            }
+        };
+        // 0: repeat(4) { 2: record(3: calc("act")) } -> next: 5: record("after")
+        // Action "act": 7: break
+        const blockList = [
+            makeBlock("repeat", flowBlocks.repeat, [null, 1, 2, 5]),
+            makeBlock("number", valueProto, [0], 4, true),
+            makeBlock("record", recordProto, [0, 3, null]),
+            makeBlock("calc", actionBlocks.calc, [2, 4]),
+            makeBlock("string", valueProto, [3], "act", true),
+            makeBlock("record", recordProto, [0, 6, null]),
+            makeBlock("string", valueProto, [5], "after", true),
+            makeBlock("break", flowBlocks.break, [null, null])
+        ];
+        logo.blockList = blockList;
+        activity.blocks.blockList = blockList;
+        logo.actions = { act: 7 };
+
+        logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
+
+        expect(events).toEqual([undefined, "after"]);
+        expect(turtle.loopFrames).toEqual([]);
+        expect(turtle.calculating).toBe(0);
+    });
+
+    test("Stop inside Calculate breaks repeat(1) cleanly and leaves no stale loopFrames", () => {
+        const events = [];
+        const recordProto = {
+            args: 1,
+            dockTypes: [null, "anyin"],
+            flow: args => {
+                events.push(args[0]);
+            }
+        };
+        const blockList = [
+            makeBlock("repeat", flowBlocks.repeat, [null, 1, 2, 5]),
+            makeBlock("number", valueProto, [0], 1, true),
+            makeBlock("record", recordProto, [0, 3, null]),
+            makeBlock("calc", actionBlocks.calc, [2, 4]),
+            makeBlock("string", valueProto, [3], "act", true),
+            makeBlock("record", recordProto, [0, 6, null]),
+            makeBlock("string", valueProto, [5], "after", true),
+            makeBlock("break", flowBlocks.break, [null, null])
+        ];
+        logo.blockList = blockList;
+        activity.blocks.blockList = blockList;
+        logo.actions = { act: 7 };
+
+        logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
+
+        expect(events).toEqual([undefined, "after"]);
+        expect(turtle.loopFrames).toEqual([]);
+        expect(turtle.calculating).toBe(0);
+    });
+
+    test("Stop inside an inner loop within Calculate breaks only the inner loop", () => {
+        const events = [];
+        const recordProto = {
+            args: 1,
+            dockTypes: [null, "anyin"],
+            flow: args => {
+                events.push(args[0]);
+            }
+        };
+        // Outer repeat(3) calls calc("act") which runs repeat(2) { break } then return(99).
+        const blockList = [
+            makeBlock("repeat", flowBlocks.repeat, [null, 1, 2, 5]),
+            makeBlock("number", valueProto, [0], 3, true),
+            makeBlock("record", recordProto, [0, 3, null]),
+            makeBlock("calc", actionBlocks.calc, [2, 4]),
+            makeBlock("string", valueProto, [3], "act", true),
+            makeBlock("record", recordProto, [0, 6, null]),
+            makeBlock("string", valueProto, [5], "after", true),
+            makeBlock("repeat", flowBlocks.repeat, [null, 8, 9, 10]),
+            makeBlock("number", valueProto, [7], 2, true),
+            makeBlock("break", flowBlocks.break, [7, null]),
+            makeBlock("return", actionBlocks.return, [7, 11, null]),
+            makeBlock("number", valueProto, [10], 99, true)
+        ];
+        logo.blockList = blockList;
+        activity.blocks.blockList = blockList;
+        logo.actions = { act: 7 };
+
+        logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
+
+        expect(events).toEqual([99, 99, 99, "after"]);
+        expect(turtle.loopFrames).toEqual([]);
+        expect(turtle.calculating).toBe(0);
+    });
+
+    test("early Return inside Calculate does not break enclosing repeat and trims inner loopFrames", () => {
+        const events = [];
+        const recordProto = {
+            args: 1,
+            dockTypes: [null, "anyin"],
+            flow: args => {
+                events.push(args[0]);
+            }
+        };
+        // Outer repeat(3) calls calc("act") which enters repeat(2) and returns 100 immediately.
+        const blockList = [
+            makeBlock("repeat", flowBlocks.repeat, [null, 1, 2, 5]),
+            makeBlock("number", valueProto, [0], 3, true),
+            makeBlock("record", recordProto, [0, 3, null]),
+            makeBlock("calc", actionBlocks.calc, [2, 4]),
+            makeBlock("string", valueProto, [3], "act", true),
+            makeBlock("record", recordProto, [0, 6, null]),
+            makeBlock("string", valueProto, [5], "after", true),
+            makeBlock("repeat", flowBlocks.repeat, [null, 8, 9, null]),
+            makeBlock("number", valueProto, [7], 2, true),
+            makeBlock("return", actionBlocks.return, [7, 10, null]),
+            makeBlock("number", valueProto, [9], 100, true)
+        ];
+        logo.blockList = blockList;
+        activity.blocks.blockList = blockList;
+        logo.actions = { act: 7 };
+
+        logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
+
+        expect(events).toEqual([100, 100, 100, "after"]);
+        expect(turtle.loopFrames).toEqual([]);
+        expect(turtle.calculating).toBe(0);
+    });
+
+    test("Stop inside Calculate trims caller actionBoundaries invalidated by queue unwind", () => {
+        const actionBoundaries = [0, 5];
+        turtle.actionBoundaries = actionBoundaries;
+        turtle.queue = [{ blk: 0, parentBlk: null }];
+        turtle.loopFrames = [
+            {
+                blk: 0,
+                floor: 0,
+                bodyEntry: turtle.queue[0],
+                selfEntry: null,
+                actionBoundaryDepth: 1
+            }
+        ];
+        logo.blockList = [
+            makeBlock("repeat", flowBlocks.repeat, [null, null, null, null]),
+            makeBlock("break", flowBlocks.break, [null, null])
+        ];
+        activity.blocks.blockList = logo.blockList;
+
+        logo.runCalculation(0, 1, []);
+
+        expect(turtle.actionBoundaries).toBe(actionBoundaries);
+        expect(turtle.actionBoundaries).toEqual([0]);
+        expect(turtle.loopFrames).toEqual([]);
+    });
+
+    test("exception inside Calculate still trims inner loopFrames pushed before throwing", () => {
+        const callerFrame = { blk: 99, floor: 0, bodyEntry: null, selfEntry: null };
+        turtle.loopFrames = [callerFrame];
+        const spy = jest.spyOn(logo, "runFromBlockNow").mockImplementation(() => {
+            turtle.loopFrames.push({ blk: 1, floor: 1, bodyEntry: null, selfEntry: null });
+            throw new Error("boom");
+        });
+
+        try {
+            expect(() => logo.runCalculation(0, 0, [])).toThrow("boom");
+        } finally {
+            spy.mockRestore();
+        }
+        expect(turtle.loopFrames).toEqual([callerFrame]);
+        expect(turtle.calculating).toBe(0);
+    });
+});

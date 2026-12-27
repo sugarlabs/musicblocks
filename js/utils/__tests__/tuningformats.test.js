@@ -63,6 +63,14 @@ describe("parseSclFile", () => {
         expect(result.pitches.map(p => p.cents)).toEqual([700, 1200]);
     });
 
+    it("parses a Scala file with CR-only line endings", () => {
+        const content = ["! fifth.scl", "Fifth", "2", "3/2", "2/1"].join("\r");
+        const result = parseSclFile(content);
+
+        expect(result.description).toBe("Fifth");
+        expect(result.pitches.map(p => p.ratio)).toEqual([1.5, 2]);
+    });
+
     it("preserves a numeric description with comments, blank data lines and CRLF", () => {
         const content = [
             "! numeric.scl",
@@ -113,6 +121,23 @@ describe("parseSclFile", () => {
 
     it("throws on empty content", () => {
         expect(() => parseSclFile("")).toThrow();
+    });
+
+    it.each([
+        "1228800.0",
+        "-1291200.0",
+        "9".repeat(309),
+        "9".repeat(309) + "/2",
+        "1/" + "9".repeat(309),
+        "9".repeat(309) + "/" + "9".repeat(309)
+    ])("rejects a pitch that converts to a non-finite or zero ratio (%#)", pitch => {
+        const content = ["Scale", "2", "3/2", pitch].join("\n");
+        expect(() => parseSclFile(content)).toThrow("invalid ratio");
+    });
+
+    it("keeps representable ratios below unison", () => {
+        const result = parseSclFile("Scale\n2\n-1200.0\n3/4");
+        expect(result.pitches.map(p => p.ratio)).toEqual([0.5, 0.75]);
     });
 
     it("parses .scl with integer ratios", () => {

@@ -89,6 +89,7 @@ describe("setupIntervalsBlocks", () => {
         }));
 
         global.NOINPUTERRORMSG = "No input";
+        global.NANERRORMSG = "Not a number";
         global.DEFAULTCHORD = "major";
         global.CHORDNAMES = ["major"];
         global.CHORDVALUES = [
@@ -577,10 +578,48 @@ describe("setupIntervalsBlocks", () => {
 
         it("normalizes invalid ratios", () => {
             activity.blocks.blockList.blkRatio = { connections: [null, "conn1"] };
-            activity.blocks.blockList.conn1 = { name: "number", value: -5 };
-            createdBlocks.ratiointerval.flow([-5, "childBlk"], logo, turtleIndex, "blkRatio");
+            activity.blocks.blockList.conn1 = { name: "number", value: 0 };
+            for (const [badInput, expectedMsg] of [
+                [0, "Ratio must be a number greater than 0"],
+                [-5, "Ratio must be a number greater than 0"],
+                [Infinity, NANERRORMSG],
+                [-Infinity, NANERRORMSG],
+                [NaN, NANERRORMSG],
+                ["abc", NANERRORMSG],
+                [null, NOINPUTERRORMSG],
+                [undefined, NOINPUTERRORMSG]
+            ]) {
+                activity.errorMsg.mockClear();
+                Singer.IntervalsActions.setRatioInterval.mockClear();
+                const res = createdBlocks.ratiointerval.flow(
+                    [badInput, "childBlk"],
+                    logo,
+                    turtleIndex,
+                    "blkRatio"
+                );
+                expect(res).toEqual(["childBlk", 1]);
+                expect(activity.errorMsg).toHaveBeenCalledWith(expectedMsg, "blkRatio");
+                expect(Singer.IntervalsActions.setRatioInterval).toHaveBeenCalledWith(
+                    1,
+                    turtleIndex,
+                    "blkRatio"
+                );
+            }
+        });
+
+        it("passes valid positive finite ratio without error", () => {
+            activity.blocks.blockList.blkRatio = { connections: [null, "conn1"] };
+            activity.blocks.blockList.conn1 = { name: "number", value: 1.5 };
+            const res = createdBlocks.ratiointerval.flow(
+                [1.5, "childBlk"],
+                logo,
+                turtleIndex,
+                "blkRatio"
+            );
+            expect(res).toEqual(["childBlk", 1]);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
             expect(Singer.IntervalsActions.setRatioInterval).toHaveBeenCalledWith(
-                1,
+                1.5,
                 turtleIndex,
                 "blkRatio"
             );
@@ -1244,19 +1283,24 @@ describe("setupIntervalsBlocks", () => {
         );
 
         it.each(["measureintervalsemitones", "measureintervalscalar"])(
-            "%s holds back the enclosing clamp signals by index",
+            "%s isolates enclosing clamp signals and their exclusions",
             blockName => {
                 logo.turtleHeaps = { [turtleIndex]: [] };
                 logo.turtleDicts = { [turtleIndex]: {} };
-                turtleState.endOfClampSignals = { 7: ["_transposition_0", "_multiplybeat_0"] };
-                let skipped;
+                const enclosingSignals = { 7: ["_transposition_0", "_multiplybeat_0"] };
+                const enclosingExclusions = { 7: [0] };
+                turtleState.endOfClampSignals = enclosingSignals;
+                turtleState.butNotThese = enclosingExclusions;
                 logo.runFromBlockNow = jest.fn(() => {
-                    skipped = JSON.parse(JSON.stringify(turtleState.butNotThese));
+                    expect(turtleState.endOfClampSignals).toEqual({});
+                    expect(turtleState.butNotThese).toEqual({});
+                    turtleState.endOfClampSignals[7] = ["_inner"];
                 });
 
                 createdBlocks[blockName].arg(logo, turtleIndex, "blkMeasure");
 
-                expect(skipped).toEqual({ 7: [0, 1] });
+                expect(turtleState.endOfClampSignals).toBe(enclosingSignals);
+                expect(turtleState.butNotThese).toBe(enclosingExclusions);
             }
         );
 
@@ -1995,6 +2039,74 @@ describe("MeasureInterval runtime integration (Logo + Singer + Painter + Actions
             // Enclosing settransposition(+3) closes cleanly at its own hidden block (11)
             expect(turtle.singer.transposition).toBe(0);
             expect(turtle.singer.transpositionValues).toEqual([]);
+        }
+    );
+
+    it.each([
+        ["measureintervalsemitones", "settransposition", "transposition"],
+        ["measureintervalscalar", "setscalartransposition", "scalarTransposition"]
+    ])(
+        "%s preserves the enclosing signal when %s re-enters its own exit",
+        (measure, clamp, total) => {
+            const { logo, turtle, protoBlocks, addBlock } = buildRuntime();
+            let measuring = false;
+
+            addBlock(clamp, [null, 1, 2, 3]); // 0
+            addBlock("number", [0], 1); // 1
+            addBlock("checkpoint", [0, null], null, () => {
+                if (measuring) {
+                    expect(turtle.singer[total]).toBe(2);
+                    return;
+                }
+                measuring = true;
+                const [outerSignal] = turtle.endOfClampSignals[3];
+                protoBlocks[measure].arg(logo, 0, 4);
+                expect(turtle.singer[total]).toBe(1);
+                expect(turtle.endOfClampSignals[3]).toEqual([outerSignal]);
+                expect(turtle.singer[`${total}Values`]).toEqual([1]);
+            }); // 2
+            addBlock("hidden", [0, null]); // 3
+            addBlock(measure, [null, 0]); // 4
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(turtle.singer[total]).toBe(0);
+            expect(turtle.singer[`${total}Values`]).toEqual([]);
+        }
+    );
+
+    it.each([
+        [6, 7],
+        [7, 6]
+    ])(
+        "unwinds nested arpeggios innermost first when the outer exit is %s and the inner exit is %s",
+        (outerExit, innerExit) => {
+            const { activity, logo, turtle, protoBlocks, addBlock } = buildRuntime();
+            activity.blocks.findBottomBlock = child => child;
+            logo.connectionStore[0] = {};
+            const originalArpeggio = turtle.singer.arpeggio;
+
+            addBlock("measureintervalsemitones", [null, 1]); // 0
+            addBlock("abort", [0, null], null, () => {
+                protoBlocks.arpeggio.flow(["major", 3], logo, 0, 2);
+                protoBlocks.arpeggio.flow(["major", 5], logo, 0, 4);
+                expect(turtle.singer.inDuplicate).toBe(true);
+                throw new Error("Aborted nested arpeggios");
+            }); // 1
+            addBlock("arpeggio", [null, null, 3, outerExit]); // 2
+            addBlock("noop", [2, null]); // 3
+            addBlock("arpeggio", [null, null, 5, innerExit]); // 4
+            addBlock("noop", [4, null]); // 5
+            addBlock("hidden", [outerExit === 6 ? 2 : 4, null]); // 6
+            addBlock("hidden", [outerExit === 7 ? 2 : 4, null]); // 7
+
+            expect(() => protoBlocks.measureintervalsemitones.arg(logo, 0, 0)).toThrow(
+                "Aborted nested arpeggios"
+            );
+            expect(turtle.singer.inDuplicate).toBe(false);
+            expect(turtle.singer.arpeggio).toBe(originalArpeggio);
+            expect(turtle.singer.duplicateFactor).toBe(1);
+            expect(logo.connectionStore[0]).toEqual({});
         }
     );
 

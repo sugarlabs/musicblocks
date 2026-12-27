@@ -153,6 +153,60 @@ describe("LegoBricksExport", () => {
             widget._collectNotesToPlay();
             expect(widget._notesToPlay[0].pitches).toEqual([{ solfege: "do", octave: 4 }]);
         });
+
+        test("keeps exact 1000ms non-background columns instead of turning them into rests", () => {
+            widget.colorData = [
+                row("C4", [
+                    ["red", 1000],
+                    ["blue", 1000]
+                ])
+            ];
+            widget._collectNotesToPlay();
+            expect(widget._notesToPlay).toHaveLength(2);
+            expect(widget._notesToPlay[0]).toMatchObject({
+                noteValue: 4,
+                duration: 1000,
+                isRest: false,
+                pitches: [{ solfege: "do", octave: 4 }]
+            });
+            expect(widget._notesToPlay[1]).toMatchObject({
+                noteValue: 4,
+                duration: 1000,
+                isRest: false,
+                pitches: [{ solfege: "do", octave: 4 }]
+            });
+        });
+
+        test("sums adjacent non-background segments inside a merged column", () => {
+            widget.colorData = [
+                row("C4", [
+                    ["red", 600],
+                    ["blue", 600]
+                ]),
+                row("E4", [["red", 1200]])
+            ];
+            widget._collectNotesToPlay();
+            expect(widget._notesToPlay).toHaveLength(1);
+            expect(widget._notesToPlay[0].isRest).toBe(false);
+            expect(widget._notesToPlay[0].pitches).toEqual([
+                { solfege: "do", octave: 4 },
+                { solfege: "mi", octave: 4 }
+            ]);
+        });
+
+        test("still ignores short non-background spillovers below 1000ms", () => {
+            widget.colorData = [
+                row("C4", [
+                    ["green", 600],
+                    ["red", 600]
+                ])
+            ];
+            widget._collectNotesToPlay();
+            expect(widget._notesToPlay).toHaveLength(1);
+            expect(widget._notesToPlay[0].duration).toBe(1200);
+            expect(widget._notesToPlay[0].isRest).toBe(true);
+            expect(widget._notesToPlay[0].pitches).toEqual([]);
+        });
     });
 
     describe("_filterSmallSegments", () => {
@@ -185,6 +239,37 @@ describe("LegoBricksExport", () => {
         ];
         // 1300 is within 500ms of 1000 and merges into it.
         expect(widget._analyzeColumnBoundaries()).toEqual([0, 1000, 2000, 2800]);
+    });
+
+    test.each([
+        ["a gap under 500ms", [2600, 3000], [0, 3000]],
+        ["a gap of exactly 500ms", [1500, 2000], [0, 2000]],
+        ["a gap over 500ms", [2400, 3000], [0, 2400, 3000]]
+    ])("_analyzeColumnBoundaries keeps the end of the scan after %s", (_name, ends, expected) => {
+        widget.colorData = [row("C4", [["red", ends[0]]]), row("D4", [["blue", ends[1]]])];
+        expect(widget._analyzeColumnBoundaries()).toEqual(expected);
+    });
+
+    test("saves the full length of rows that end within 500ms of each other", () => {
+        widget.colorData = [row("C4", [["red", 2600]]), row("D4", [["blue", 3000]])];
+        widget._collectNotesToPlay();
+        expect(widget._notesToPlay).toHaveLength(1);
+        expect(widget._notesToPlay[0]).toMatchObject({ duration: 3000, noteValue: 1 });
+    });
+
+    test("keeps a final column of exactly 1000ms audible", () => {
+        widget.colorData = [
+            row("C4", [["red", 1500]]),
+            row("D4", [["blue", 2400]]),
+            row("E4", [["red", 2500]])
+        ];
+        expect(widget._analyzeColumnBoundaries()).toEqual([0, 1500, 2500]);
+        widget._collectNotesToPlay();
+        expect(widget._notesToPlay).toHaveLength(2);
+        expect(widget._notesToPlay[1]).toMatchObject({
+            duration: 1000,
+            pitches: [{ solfege: "mi", octave: 4 }]
+        });
     });
 
     test("_exportPhrase reports the selected cells and rows", () => {

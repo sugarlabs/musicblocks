@@ -14,6 +14,7 @@
 // is done; deferred scripts have all run by DOMContentLoaded.
 document.addEventListener("DOMContentLoaded", () => {
     if (!("serviceWorker" in navigator)) return;
+    if (window.location.protocol === "file:") return;
 
     const readStorage = key => {
         try {

@@ -303,7 +303,7 @@ describe("AST2BlockList Class", () => {
                         [2],
                         [
                             ["storein2_i0", [5]],
-                            ["print", ["box_i0"]]
+                            ["print", [["box", "i0"]]]
                         ],
                         0
                     )
@@ -334,7 +334,7 @@ describe("AST2BlockList Class", () => {
             let loop;
             try {
                 loop = astring.generate(
-                    ASTUtils._getForLoopAST(["box_i0"], [["print", ["box_i0"]]], 0)
+                    ASTUtils._getForLoopAST([["box", "i0"]], [["print", [["box", "i0"]]]], 0)
                 );
             } finally {
                 delete global.JSInterface;
@@ -368,7 +368,18 @@ describe("AST2BlockList Class", () => {
                         [
                             ["storein2_i0", [5]],
                             ["storein2__i0", [6]],
-                            ["print", [["plus", ["box_i0", "box__i0"]]]]
+                            [
+                                "print",
+                                [
+                                    [
+                                        "plus",
+                                        [
+                                            ["box", "i0"],
+                                            ["box", "_i0"]
+                                        ]
+                                    ]
+                                ]
+                            ]
                         ],
                         0
                     )
@@ -2795,5 +2806,50 @@ describe("AST2BlockList Class", () => {
             "synthvolumefactor",
             ["text", { value: "piano" }]
         ]);
+    });
+
+    test("does not mutate the shared name_map config entry on repeated conversions", () => {
+        const catchAllEntry = config.body_blocks.find(entry => entry.name_map?.playNote);
+        expect(catchAllEntry).toBeDefined();
+        expect(catchAllEntry.name).toBeUndefined();
+
+        const mappedCode = `
+        new Mouse(async mouse => {
+            await mouse.playNote(1 / 4, async () => {
+                await mouse.playPitch("C", 4);
+                return mouse.ENDFLOW;
+            });
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+        const mappedAST = acorn.parse(mappedCode, { ecmaVersion: 2020 });
+        const blocks = AST2BlockList.toBlockList(mappedAST, config);
+        expect(blocks.some(block => block[1] === "newnote")).toBe(true);
+        expect(catchAllEntry.name).toBeUndefined();
+
+        const unknownCode = `
+        new Mouse(async mouse => {
+            await mouse.unknownFlow(1);
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+        const unknownAST = acorn.parse(unknownCode, { ecmaVersion: 2020 });
+        expect(() => AST2BlockList.toBlockList(unknownAST, config)).toThrow(
+            expect.objectContaining({ prefix: "Unsupported statement: " })
+        );
+        expect(catchAllEntry.name).toBeUndefined();
+    });
+
+    test("rejects prototype property names on the name_map catch-all entry", () => {
+        const protoCode = `
+        new Mouse(async mouse => {
+            await mouse.toString(1);
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+        const protoAST = acorn.parse(protoCode, { ecmaVersion: 2020 });
+        expect(() => AST2BlockList.toBlockList(protoAST, config)).toThrow(
+            expect.objectContaining({ prefix: "Unsupported statement: " })
+        );
     });
 });

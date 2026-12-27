@@ -456,6 +456,11 @@ function setupToneBlocks(activity) {
                 args: 1,
                 defaults: [40]
             });
+            this.makeMacro((x, y) => [
+                [0, "dis", x, y, [null, 1, null, 2]],
+                [1, ["number", { value: 40 }], 0, 0, [0]],
+                [2, "hidden", 0, 0, [0, null]]
+            ]);
         }
 
         /**
@@ -471,7 +476,7 @@ function setupToneBlocks(activity) {
 
             const tur = activity.turtles.ithTurtle(turtle);
 
-            if (logo.inTimbre) {
+            if (logo.inTimbre && !logo.stopTurtle) {
                 instrumentsEffects[turtle][logo.timbre.instrumentName]["distortionActive"] = true;
                 logo.timbre.distortionEffect.push(blk);
                 logo.timbre.distortionParams.push(last(tur.singer.distortionAmount) * 100);
@@ -598,6 +603,13 @@ function setupToneBlocks(activity) {
                 defaults: [0.5, 3, 392],
                 argLabels: [_("rate"), _("octaves"), _("base frequency")]
             });
+            this.makeMacro((x, y) => [
+                [0, "phaser", x, y, [null, 1, 2, 3, null, 4]],
+                [1, ["number", { value: 0.5 }], 0, 0, [0]],
+                [2, ["number", { value: 3 }], 0, 0, [0]],
+                [3, ["number", { value: 392 }], 0, 0, [0]],
+                [4, "hidden", 0, 0, [0, null]]
+            ]);
         }
 
         /**
@@ -669,6 +681,13 @@ function setupToneBlocks(activity) {
                 defaults: [1.5, 3.5, 70],
                 argLabels: [_("rate"), _("delay (MS)"), _("depth")]
             });
+            this.makeMacro((x, y) => [
+                [0, "chorus", x, y, [null, 1, 2, 3, null, 4]],
+                [1, ["number", { value: 1.5 }], 0, 0, [0]],
+                [2, ["number", { value: 3.5 }], 0, 0, [0]],
+                [3, ["number", { value: 70 }], 0, 0, [0]],
+                [4, "hidden", 0, 0, [0, null]]
+            ]);
         }
 
         /**
@@ -761,7 +780,7 @@ function setupToneBlocks(activity) {
             const tur = activity.turtles.ithTurtle(turtle);
             Singer.ToneActions.doVibrato(args[0], args[1], turtle, blk);
 
-            if (logo.inTimbre) {
+            if (logo.inTimbre && !logo.stopTurtle) {
                 instrumentsEffects[turtle][logo.timbre.instrumentName]["vibratoActive"] = true;
                 logo.timbre.vibratoEffect.push(blk);
                 logo.timbre.vibratoParams.push(last(tur.singer.vibratoIntensity) * 100);

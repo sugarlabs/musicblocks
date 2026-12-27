@@ -1000,24 +1000,6 @@ var __MB_methodArgConstraints = {
             }
         }
     ],
-    // setBezierControlPoint1: [
-    //     {
-    //         type: "number",
-    //         constraints: {
-    //             min: -100000,
-    //             max: 100000,
-    //             integer: false
-    //         }
-    //     },
-    //     {
-    //         type: "number",
-    //         constraints: {
-    //             min: -100000,
-    //             max: 100000,
-    //             integer: false
-    //         }
-    //     }
-    // ],
     scrollXY: [
         {
             type: "number",
@@ -1094,6 +1076,22 @@ var __MB_methodArgConstraints = {
                 min: 0,
                 max: 100,
                 integer: true
+            }
+        }
+    ],
+    fillShape: [
+        {
+            type: "function",
+            constraints: {
+                async: true
+            }
+        }
+    ],
+    hollowLine: [
+        {
+            type: "function",
+            constraints: {
+                async: true
             }
         }
     ],
