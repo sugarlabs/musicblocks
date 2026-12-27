@@ -56,7 +56,8 @@ const {
     toggleExpandable,
     hideOnClickOutside,
     updateCheckboxes,
-    setupBackToTopButton
+    setupBackToTopButton,
+    createCardFragment
 } = require("../helper");
 
 describe("search clear button visibility", () => {
@@ -370,6 +371,24 @@ describe("helper.js", () => {
             const urlInput = document.querySelector("#sharebox input[type=text]");
             expect(urlInput.value).toBe("https://example.com&a=True&b=True&c=True");
         });
+
+        it("should make the copy button copy the same link as the one shown", () => {
+            document.body.innerHTML = `
+                <div id="sharebox">
+                    <input type="text" data-originalurl="https://example.com?repo=123" />
+                    <a class="copyshareurl" data-clipboard-text="https://example.com?repo=123&run=True"></a>
+                    <input type="checkbox" name="run" />
+                    <input type="checkbox" name="show" checked />
+                </div>
+            `;
+
+            updateCheckboxes("sharebox");
+
+            const copyButton = document.querySelector("#sharebox .copyshareurl");
+            expect(copyButton.getAttribute("data-clipboard-text")).toBe(
+                "https://example.com?repo=123&show=True"
+            );
+        });
     });
     describe("responsive Planet search", () => {
         let originalRequestAnimationFrame;
@@ -647,5 +666,42 @@ describe("setupBackToTopButton", () => {
         expect(button.classList.contains("is-visible")).toBe(true);
 
         jest.useRealTimers();
+    });
+
+    describe("createCardFragment", () => {
+        it("escapes untrusted IDs to prevent attribute breakout and DOM XSS", () => {
+            const xssId = 'test-id" onfocus="alert(1)"><img src="x" onerror="alert(1)"><div x="';
+            const frag = createCardFragment(
+                '<div id="card-{ID}"><span id="label-{ID}">ok</span></div>',
+                xssId
+            );
+
+            expect(frag.querySelectorAll('img[src="x"]')).toHaveLength(0);
+            expect(frag.querySelectorAll("[onfocus], [onerror]")).toHaveLength(0);
+            expect(frag.getElementById(`label-${xssId}`).textContent).toBe("ok");
+        });
+
+        it("preserves $ replacement tokens literally in rendered IDs", () => {
+            const dollarId = "proj$&1";
+            const frag = createCardFragment('<div id="card-{ID}"></div>', dollarId);
+
+            expect(frag.getElementById(`card-${dollarId}`)).not.toBeNull();
+        });
+
+        it("uses global escapeHTML when defined", () => {
+            const prevEscape = global.escapeHTML;
+            global.escapeHTML = jest.fn(v => String(v).replace(/"/g, "&quot;"));
+            try {
+                const frag = createCardFragment('<div id="card-{ID}"></div>', 'a"b');
+                expect(global.escapeHTML).toHaveBeenCalledWith('a"b');
+                expect(frag.getElementById('card-a"b')).not.toBeNull();
+            } finally {
+                if (prevEscape === undefined) {
+                    delete global.escapeHTML;
+                } else {
+                    global.escapeHTML = prevEscape;
+                }
+            }
+        });
     });
 });

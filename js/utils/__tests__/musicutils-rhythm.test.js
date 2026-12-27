@@ -19,6 +19,7 @@ global._ = jest.fn(str => str);
 global.window = { btoa: str => Buffer.from(str, "binary").toString("base64") };
 
 const rhythm = require("../musicutils-rhythm");
+const constants = require("../musicutils-constants");
 const musicutils = require("../musicutils");
 
 const readSource = name => fs.readFileSync(path.join(__dirname, "..", name), "utf8");
@@ -30,6 +31,18 @@ describe("musicutils-rhythm", () => {
         // MusicBlocks-specific meaning, unlike reducedFraction's HTML/NSYMBOLS display.
         expect(rhythm.reducedFraction(4, 8)).toContain("2");
         expect(rhythm.reducedFraction(3, 9)).toContain("3");
+    });
+
+    it("handles decimal inputs without floating-point modulo drift", () => {
+        expect(rhythm.reducedFraction(0.1, 0.3)).toBe("1<br>&mdash;<br>3<br><br>");
+        expect(rhythm.reducedFraction(0.5, 1)).toBe(
+            "1<br>&mdash;<br>2<br>" + constants.NSYMBOLS[2]
+        );
+        expect(rhythm.reducedFraction(1.5, 2.5)).toBe("3<br>&mdash;<br>5<br><br>");
+        expect(rhythm.reducedFraction(0.3, 1)).toBe("3<br>&mdash;<br>10<br><br>");
+        expect(rhythm.reducedFraction(0, 0.5)).toBe("0<br>&mdash;<br>1<br><br>");
+        expect(rhythm.reducedFraction(0.5, 0)).toBe("1<br>&mdash;<br>0<br><br>");
+        expect(rhythm.reducedFraction(-0.5, 1)).toBe("1<br>&mdash;<br>-2<br><br>");
     });
 
     it("falls back instead of crashing on a non-finite or zero note-value pair", () => {
@@ -55,6 +68,12 @@ describe("musicutils-rhythm", () => {
         expect(rhythm.durationToNoteValue(6.0000000000001)).toEqual([1, 0, [3, 2], 4]);
         expect(rhythm.durationToNoteValue(1.5000000000001)).toEqual([1, 0, [3, 0.5], 1]);
         expect(rhythm.durationToNoteValue(4.0000000000001)).toEqual([4, 0, null]);
+    });
+
+    it("returns a safe quarter-note fallback for non-positive or non-finite durations", () => {
+        for (const invalid of [0, -6, NaN, Infinity, -Infinity, null, undefined, "4"]) {
+            expect(rhythm.durationToNoteValue(invalid)).toEqual([4, 0, null]);
+        }
     });
 
     describe("plainUnwritableTuplets", () => {
@@ -217,6 +236,22 @@ describe("musicutils-rhythm", () => {
                 timeLeftInMeasure: 1,
                 beats: 0
             });
+        });
+
+        it("starts the first measure right after a pickup that has no exact float", () => {
+            // A quarter note after a triplet eighth starts at 1/3 - 1/4, a hair under 1/12.
+            expect(1 / 3 - 1 / 4).toBeLessThan(1 / 12);
+            expect(rhythm.getMeasurePosition(singer({ pickup: 1 / 12 }), 1 / 3 - 1 / 4)).toEqual({
+                beat: 1,
+                measure: 1,
+                timeLeftInMeasure: 1,
+                beats: 0
+            });
+        });
+
+        it("takes a moment just short of the pickup's end as its end", () => {
+            const position = rhythm.getMeasurePosition(singer({ pickup: 1 / 12 }), 1 / 12 - 5e-10);
+            expect(position).toEqual({ beat: 1, measure: 1, timeLeftInMeasure: 1, beats: 0 });
         });
 
         it("counts from the latest meter change", () => {

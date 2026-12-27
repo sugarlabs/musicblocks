@@ -336,7 +336,9 @@ describe("ModeWidget", () => {
                 })
             },
             blocks: {
-                blockList: []
+                blockList: [],
+                isLoading: jest.fn(() => false),
+                runAfterLoad: jest.fn(callback => callback())
             },
             storage: {},
             textMsg: jest.fn(),
@@ -996,6 +998,35 @@ describe("ModeWidget", () => {
         );
     });
 
+    test("should refuse to save an empty pattern", () => {
+        // Not reachable from the wheel, but a guard written as `=== 1` would let it through.
+        const result = modeWidget._saveCustomMode("emptyPattern", []);
+
+        expect(result).toBe(false);
+        expect(MUSICALMODES["emptyPattern"]).toBeUndefined();
+        expect(getSavedCustomModes().some(m => m.name === "emptyPattern")).toBe(false);
+        expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+            expect.stringContaining("at least one note in addition to the tonic")
+        );
+    });
+
+    test("should save a mode with the tonic and one other note", () => {
+        // Two intervals is the smallest pattern the length guard accepts.
+        modeWidget._activeEDO = 12;
+        modeWidget._activeTemperamentKey = "equal";
+
+        try {
+            expect(modeWidget._saveCustomMode("tritoneMode", [6, 6])).toBe(true);
+            expect(MUSICALMODES["tritonemode"]).toEqual([6, 6]);
+            expect(getSavedCustomModes().some(m => m.name === "tritoneMode")).toBe(true);
+            expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+        } finally {
+            delete MUSICALMODES["tritoneMode"];
+            delete MUSICALMODES["tritonemode"];
+            localStorage.removeItem("customModes");
+        }
+    });
+
     test("should refuse to overwrite a built-in mode on save", () => {
         const originalIonian = MUSICALMODES.ionian;
 
@@ -1109,6 +1140,33 @@ describe("ModeWidget", () => {
             pitchNumber: 21
         });
         delete TEMPERAMENT.equal21;
+    });
+
+    test("_modeExportData refuses a tonic-only mode, since import would reject the file", () => {
+        // The state left behind by Clear: _calculateMode() returns [12].
+        modeWidget._activeEDO = 12;
+        modeWidget._selectedNotes = Array(12).fill(false);
+        modeWidget._selectedNotes[0] = true;
+        global.downloadTextFile = jest.fn();
+
+        expect(modeWidget._modeExportData()).toBeNull();
+        expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+            expect.stringContaining("at least one note in addition to the tonic")
+        );
+
+        modeWidget._exportJson();
+        modeWidget._exportScl();
+        expect(global.downloadTextFile).not.toHaveBeenCalled();
+    });
+
+    test("_modeExportData exports a mode with the tonic and one other note", () => {
+        modeWidget._activeEDO = 12;
+        modeWidget._selectedNotes = Array(12).fill(false);
+        modeWidget._selectedNotes[0] = true;
+        modeWidget._selectedNotes[6] = true;
+
+        expect(modeWidget._modeExportData()).toEqual({ pattern: [6, 6], edo: 12 });
+        expect(mockActivity.errorMsg).not.toHaveBeenCalled();
     });
 
     test("_exportJson produces valid JSON with name, edo, pattern", () => {
@@ -1729,13 +1787,96 @@ describe("ModeWidget", () => {
             expect(svg.style.pointerEvents).toBe("auto");
         });
 
-        test("closing the widget still cancels a pending export", () => {
+        test.each(["managed", "fallback"])(
+            "closing right after Save still adds the Define Mode block with %s timers",
+            timers => {
+                if (timers === "fallback") {
+                    modeWidget._timerManager = null;
+                }
+                modeWidget.blocks.loadNewBlocks = jest.fn();
+                modeWidget._save();
+                modeWidget.widgetWindow.onclose();
+                jest.advanceTimersByTime(2000);
+
+                expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(2);
+                const exported = modeWidget.blocks.loadNewBlocks.mock.calls[1][0];
+                expect(exported[0][1][0]).toBe("definemode");
+            }
+        );
+
+        test("Save does not add the Define Mode block to a project opened meanwhile", () => {
+            modeWidget.activity.workspaceClears = 0;
             modeWidget.blocks.loadNewBlocks = jest.fn();
             modeWidget._save();
             modeWidget.widgetWindow.onclose();
-            jest.runAllTimers();
+            // New Project, Load or a lesson clears the workspace.
+            modeWidget.activity.workspaceClears += 1;
+            jest.advanceTimersByTime(2000);
 
             expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+        });
+
+        test("Save waits for a load in progress and checks again before adding Define Mode", () => {
+            modeWidget.activity.workspaceClears = 0;
+            modeWidget.blocks.loadNewBlocks = jest.fn();
+            const waiting = [];
+            modeWidget.blocks.runAfterLoad = jest.fn(callback => waiting.push(callback));
+            modeWidget._save();
+            jest.advanceTimersByTime(2000);
+            expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+
+            // A lesson clears the workspace before the other load finishes.
+            modeWidget.activity.workspaceClears += 1;
+            waiting.forEach(callback => callback());
+
+            expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+        });
+
+        test("Save still adds Define Mode when a load in progress fails", () => {
+            modeWidget.blocks.loadNewBlocks = jest.fn();
+            const waiting = [];
+            modeWidget.blocks.runAfterLoad = jest.fn((callback, onFailure) =>
+                waiting.push({ callback, onFailure })
+            );
+            modeWidget._save();
+            jest.advanceTimersByTime(2000);
+
+            // The other load fails, which drops the waiting callback.
+            waiting.shift().onFailure(new Error("load failed"));
+            jest.advanceTimersByTime(0);
+            expect(waiting).toHaveLength(1);
+            waiting.shift().callback();
+
+            expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(2);
+            expect(modeWidget.blocks.loadNewBlocks.mock.calls[1][0][0][1][0]).toBe("definemode");
+        });
+
+        test("Save waits again if another callback starts a load first", () => {
+            modeWidget.activity.workspaceClears = 0;
+            modeWidget.blocks.loadNewBlocks = jest.fn();
+            const waiting = [];
+            modeWidget.blocks.runAfterLoad = jest.fn(callback => waiting.push(callback));
+            modeWidget._save();
+            jest.advanceTimersByTime(2000);
+
+            // An earlier callback started a load before this one ran.
+            modeWidget.blocks.isLoading = jest.fn(() => true);
+            waiting.shift()();
+            expect(waiting).toHaveLength(1);
+
+            // A lesson clears the workspace before that load finishes.
+            modeWidget.activity.workspaceClears += 1;
+            modeWidget.blocks.isLoading = jest.fn(() => false);
+            waiting.shift()();
+
+            expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+        });
+
+        test("closing the widget still cancels its own timers", () => {
+            modeWidget._rotateRight();
+            expect(modeWidget._timerManager.activeTimeoutCount).toBeGreaterThan(0);
+            modeWidget.widgetWindow.onclose();
+
             expect(modeWidget._timerManager.activeTimeoutCount).toBe(0);
         });
     });

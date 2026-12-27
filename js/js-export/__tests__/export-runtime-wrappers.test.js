@@ -228,11 +228,16 @@ describe("MusicBlocks runtime API wrappers", () => {
     });
 
     describe("position and camera getters", () => {
-        test("BOTTOMPOS is the negative half-height in turtle coordinates", () => {
-            globalActivity.turtles._canvas = { height: 600 };
-            globalActivity.turtles.scale = 1.5;
-            expect(musicBlocks.BOTTOMPOS).toBe(-200);
-        });
+        test.each([1, 2])(
+            "BOTTOMPOS is the negative half-height in turtle coordinates at ratio %p",
+            ratio => {
+                // A 600 CSS px tall canvas, ratio canvas pixels per CSS pixel.
+                globalActivity.turtleBlocksScale = ratio;
+                globalActivity.turtles._canvas = { height: 600 * ratio };
+                globalActivity.turtles.scale = 1.5;
+                expect(musicBlocks.BOTTOMPOS).toBe(-200);
+            }
+        );
 
         test("BOTTOMPOS falls back to 0 when any canvas or scale guard fails", () => {
             const cases = [

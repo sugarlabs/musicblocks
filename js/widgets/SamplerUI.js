@@ -38,6 +38,23 @@
  */
 
 const SamplerUI = {
+    _formatRecordedSampleName(url) {
+        if (
+            typeof SamplerBlocks !== "undefined" &&
+            typeof SamplerBlocks.formatRecordedSampleName === "function"
+        ) {
+            return SamplerBlocks.formatRecordedSampleName(url);
+        }
+        if (typeof url === "string" && url.startsWith("data:")) {
+            let hash = 2166136261;
+            for (let i = 0; i < url.length; i++) {
+                hash ^= url.charCodeAt(i);
+                hash = Math.imul(hash, 16777619);
+            }
+            return `Recorded Audio ${(hash >>> 0).toString(16).padStart(8, "0")}`;
+        }
+        return `Recorded Audio ${url}`;
+    },
     /**
      * Adds these methods to a SampleWidget instance.
      * @param {Object} deps - Values from the SampleWidget constructor's scope.
@@ -48,6 +65,7 @@ const SamplerUI = {
      */
     install(deps) {
         const { ICONSIZE, SAMPLEWIDTH, SAMPLEHEIGHT } = deps;
+        let displayedBlock;
 
         /**
          * Initializes the sampler widget.
@@ -55,9 +73,31 @@ const SamplerUI = {
          * @param {number} timbreBlock - The timbre block number.
          * @returns {void}
          */
-        this.init = function (activity, timbreBlock) {
-            this.activity = activity;
+        this.init = function (activity, timbreBlock = this.timbreBlock) {
+            // ToneBlocks sets this.timbreBlock before the sampler calls init(activity).
+            const blockChanged = displayedBlock !== timbreBlock;
+            displayedBlock = timbreBlock;
+            if (blockChanged) {
+                // Any file read still in flight belongs to the previous block.
+                this._latestSampleUpload = (this._latestSampleUpload || 0) + 1;
+            }
             this.timbreBlock = timbreBlock;
+
+            if (this._windowOpen && this.widgetWindow) {
+                if (blockChanged) {
+                    this._sampleSelectionRevision++;
+                }
+                if (blockChanged || this.sampleData !== this.recordingURL) {
+                    this._isRecordedSample = false;
+                }
+                this._parseSamplePitch();
+                this.getPitchName();
+                this.widgetWindow.show();
+                this.widgetWindow.unroll();
+                return;
+            }
+
+            this.activity = activity;
             this.running = true;
             this.originalSampleName = "";
             this.isMoving = false;
@@ -160,6 +200,7 @@ const SamplerUI = {
                 }
 
                 if (tunerOn) {
+                    tunerAttempt++;
                     this.tuner.stopTuner();
                     tunerOn = false;
                 }
@@ -215,11 +256,15 @@ const SamplerUI = {
                 }
                 this.pitchAnalysers = {};
 
-                // Remove any dangling file chooser listener
+                // Remove any dangling file chooser listeners
                 const fileChooser = docById("myOpenAll");
                 if (fileChooser && this._fileChangeHandler) {
                     fileChooser.removeEventListener("change", this._fileChangeHandler);
                     this._fileChangeHandler = null;
+                }
+                if (fileChooser && this._fileCancelHandler) {
+                    fileChooser.removeEventListener("cancel", this._fileCancelHandler);
+                    this._fileCancelHandler = null;
                 }
 
                 if (this._dropZone) {
@@ -229,12 +274,15 @@ const SamplerUI = {
                 }
 
                 announceToScreenReader(_("Sampler closed"));
+                this._windowOpen = false;
                 widgetWindow.destroy();
             };
 
             let tunerOn = false;
+            let tunerAttempt = 0;
 
             const stopTuner = () => {
+                tunerAttempt++;
                 if (tunerOn) {
                     activity.textMsg(_("Tuner stopped."), 3000);
                     this.tuner.stopTuner();
@@ -265,20 +313,34 @@ const SamplerUI = {
                     stopTuner();
                     const fileChooser = docById("myOpenAll");
 
-                    // Remove any previously attached listener to prevent duplicates
+                    // Remove any previously attached listeners to prevent duplicates
                     if (that._fileChangeHandler) {
                         fileChooser.removeEventListener("change", that._fileChangeHandler);
                     }
+                    if (that._fileCancelHandler) {
+                        fileChooser.removeEventListener("cancel", that._fileCancelHandler);
+                    }
+
+                    const detachFileListeners = () => {
+                        fileChooser.removeEventListener("change", that._fileChangeHandler);
+                        fileChooser.removeEventListener("cancel", that._fileCancelHandler);
+                        that._fileChangeHandler = null;
+                        that._fileCancelHandler = null;
+                    };
 
                     that._fileChangeHandler = function (event) {
                         window.scroll(0, 0);
                         const sampleFile = fileChooser.files[0];
                         that.handleFiles(sampleFile);
-                        fileChooser.removeEventListener("change", that._fileChangeHandler);
-                        that._fileChangeHandler = null;
+                        detachFileListeners();
                     };
 
+                    // Dismissing the OS dialog fires "cancel", not "change". Without this the
+                    // listener stays on the shared input and also runs for the next upload.
+                    that._fileCancelHandler = detachFileListeners;
+
                     fileChooser.addEventListener("change", that._fileChangeHandler, false);
+                    fileChooser.addEventListener("cancel", that._fileCancelHandler, false);
                     fileChooser.focus();
                     fileChooser.click();
                     window.scroll(0, 0);
@@ -609,6 +671,7 @@ const SamplerUI = {
                     }
                 } else if (this.is_recording) {
                     const selectionRevision = this._sampleSelectionRevision || 0;
+                    const dataAtStop = this.sampleData;
                     const stopToken = this._recordingStartToken || 0;
                     // A pending file read must not overwrite the recording being selected.
                     this._latestSampleUpload = (this._latestSampleUpload || 0) + 1;
@@ -625,15 +688,22 @@ const SamplerUI = {
                     }
                     try {
                         const url = await this.activity.logo.synth.stopRecording();
-                        if (url) {
-                            this.recordingURL = url;
+                        const recordedURL =
+                            (this.activity &&
+                                this.activity.logo &&
+                                this.activity.logo.synth &&
+                                this.activity.logo.synth.audioDataURL) ||
+                            url;
+                        if (recordedURL) {
+                            this.recordingURL = recordedURL;
                             if (
                                 this.running &&
                                 (this._recordingStartToken || 0) === stopToken &&
+                                this.sampleData === dataAtStop &&
                                 (this._sampleSelectionRevision || 0) === selectionRevision
                             ) {
-                                this.sampleData = url;
-                                this.sampleName = `Recorded Audio ${url}`;
+                                this.sampleData = recordedURL;
+                                this.sampleName = SamplerUI._formatRecordedSampleName(recordedURL);
                                 this._isRecordedSample = true;
                             }
                             if (this._playbackBtn && this._playbackBtn.classList) {
@@ -663,17 +733,14 @@ const SamplerUI = {
                 stopTuner();
                 const img = this._playbackBtn.getElementsByTagName("img")[0];
                 if (!this.playback) {
-                    if (
-                        this.activity &&
-                        this.activity.logo &&
-                        this.activity.logo.synth &&
-                        this.activity.logo.synth.audioURL
-                    ) {
-                        this.recordingURL = this.activity.logo.synth.audioURL;
+                    const synth = this.activity && this.activity.logo && this.activity.logo.synth;
+                    const recordedURL = synth && (synth.audioDataURL || synth.audioURL);
+                    if (recordedURL) {
+                        this.recordingURL = recordedURL;
                     }
                     if (this.recordingURL) {
                         this.sampleData = this.recordingURL;
-                        this.sampleName = `Recorded Audio ${this.recordingURL}`;
+                        this.sampleName = SamplerUI._formatRecordedSampleName(this.recordingURL);
                         this._isRecordedSample = true;
                         // Selecting a recording invalidates any file read still in flight.
                         this._latestSampleUpload = (this._latestSampleUpload || 0) + 1;
@@ -725,6 +792,7 @@ const SamplerUI = {
 
                 if (!tunerOn) {
                     tunerOn = true;
+                    const attempt = ++tunerAttempt;
 
                     const samplerCanvas = docByClass("samplerCanvas")[0];
                     if (samplerCanvas) {
@@ -797,10 +865,37 @@ const SamplerUI = {
 
                     this.widgetWindow.getWidgetBody().appendChild(tunerContainer);
 
-                    await this.tuner.startTuner(this.pitchName);
-                    activity.textMsg(_("Tuner started."), 3000);
+                    try {
+                        await this.tuner.startTuner(this.pitchName);
+                        if (attempt === tunerAttempt) {
+                            activity.textMsg(_("Tuner started."), 3000);
+                        }
+                    } catch (err) {
+                        // A new start attempt has begun, so don't change the current tuner state.
+                        if (attempt !== tunerAttempt) {
+                            return;
+                        }
+                        // If the microphone is not available, close the tuner so it can start fresh next time.
+                        if (err && err.name === "NotAllowedError") {
+                            activity.errorMsg(_("Microphone access denied."));
+                        } else {
+                            activity.errorMsg(
+                                _("Microphone access failed: %s").replace(
+                                    /%s/g,
+                                    (err && err.message) || ""
+                                )
+                            );
+                        }
+                        tunerOn = false;
+                        tunerContainer.remove();
+                        this.tunerSegments = [];
+                        if (samplerCanvas) {
+                            samplerCanvas.style.display = "block";
+                        }
+                    }
                 } else {
                     activity.textMsg(_("Tuner stopped."), 3000);
+                    tunerAttempt++;
                     this.tuner.stopTuner();
                     tunerOn = false;
                 }
@@ -834,6 +929,7 @@ const SamplerUI = {
                 const tunerContainer = docById("tunerContainer");
                 if (tunerContainer) {
                     tunerContainer.remove();
+                    tunerAttempt++;
                     this.tuner.stopTuner();
                     tunerOn = false;
                 }
@@ -1030,6 +1126,7 @@ const SamplerUI = {
 
             widgetWindow.sendToCenter();
             this.widgetWindow = widgetWindow;
+            this._windowOpen = true;
 
             this._scale();
 

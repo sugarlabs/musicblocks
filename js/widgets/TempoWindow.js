@@ -86,29 +86,11 @@ class TempoWindow {
         pauseBtn.onclick = () => {
             if (this.isMoving) {
                 this.pause();
-                // Use createElement to safely update button icon
-                const playImg = document.createElement("img");
-                playImg.src = "header-icons/play-button.svg";
-                playImg.title = _("Play");
-                playImg.alt = _("Play");
-                playImg.height = Tempo.ICONSIZE;
-                playImg.width = Tempo.ICONSIZE;
-                playImg.style.verticalAlign = "middle";
-                pauseBtn.textContent = "";
-                pauseBtn.appendChild(playImg);
+                this._updatePauseButton(false);
                 this.isMoving = false;
             } else {
                 this.resume();
-                // Use createElement to safely update button icon
-                const pauseImg = document.createElement("img");
-                pauseImg.src = "header-icons/pause-button.svg";
-                pauseImg.title = _("Pause");
-                pauseImg.alt = _("Pause");
-                pauseImg.height = Tempo.ICONSIZE;
-                pauseImg.width = Tempo.ICONSIZE;
-                pauseImg.style.verticalAlign = "middle";
-                pauseBtn.textContent = "";
-                pauseBtn.appendChild(pauseImg);
+                this._updatePauseButton(true);
                 this.isMoving = true;
             }
         };
@@ -140,6 +122,32 @@ class TempoWindow {
                     : 0;
             this.tapTempo(id);
         };
+    }
+
+    /**
+     * Updates the pause/play toolbar button icon and tooltip to match the playing state.
+     * @private
+     * @param {boolean} isMoving - Whether the metronome is currently playing.
+     * @returns {void}
+     */
+    _updatePauseButton(isMoving) {
+        if (!this.pauseBtn || typeof document === "undefined") {
+            return;
+        }
+        const label = isMoving ? _("Pause") : _("Play");
+        const icon = isMoving ? "pause-button.svg" : "play-button.svg";
+        const img = document.createElement("img");
+        img.src = `header-icons/${icon}`;
+        img.title = label;
+        img.alt = label;
+        img.height = Tempo.ICONSIZE;
+        img.width = Tempo.ICONSIZE;
+        img.style.verticalAlign = "middle";
+        this.pauseBtn.textContent = "";
+        this.pauseBtn.appendChild(img);
+        if (typeof this.pauseBtn.setAttribute === "function") {
+            this.pauseBtn.setAttribute("aria-label", label);
+        }
     }
 
     /**

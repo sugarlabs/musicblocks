@@ -382,6 +382,29 @@ describe("setupHeapBlocks", () => {
             expect(result).toEqual(0);
             expect(logo.turtleHeaps[0]).toEqual([10, 20, 30]);
         });
+
+        it.each([Infinity, -Infinity])(
+            "should call errorMsg and leave the heap alone if the index is %s",
+            nonFinite => {
+                logo.parseArg.mockReturnValue(nonFinite);
+                const result = indexHeapBlock.arg(logo, 0, blk, nonFinite);
+                expect(activity.errorMsg).toHaveBeenCalledWith("Not a number", blk);
+                expect(result).toEqual(0);
+                expect(logo.turtleHeaps[0]).toEqual([10, 20, 30]);
+            }
+        );
+
+        it.each([NaN, Infinity, -Infinity])(
+            "should call errorMsg and keep an absent heap absent if the index is %s",
+            nonFinite => {
+                delete logo.turtleHeaps[0];
+                logo.parseArg.mockReturnValue(nonFinite);
+                const result = indexHeapBlock.arg(logo, 0, blk, nonFinite);
+                expect(activity.errorMsg).toHaveBeenCalledWith("Not a number", blk);
+                expect(result).toEqual(0);
+                expect(0 in logo.turtleHeaps).toBe(false);
+            }
+        );
     });
 
     describe("SetHeapEntryBlock", () => {
@@ -408,6 +431,26 @@ describe("setupHeapBlocks", () => {
             expect(logo.turtleHeaps[0]).toEqual([1, 2, 3]);
             expect(Object.keys(logo.turtleHeaps[0])).toEqual(["0", "1", "2"]);
         });
+
+        it.each([Infinity, -Infinity])(
+            "should call errorMsg and leave the heap alone if index is %s",
+            nonFinite => {
+                setHeapEntryBlock.flow([nonFinite, 99], logo, 0, blk);
+                expect(activity.errorMsg).toHaveBeenCalledWith("Not a number", blk);
+                expect(logo.turtleHeaps[0]).toEqual([1, 2, 3]);
+                expect(Object.keys(logo.turtleHeaps[0])).toEqual(["0", "1", "2"]);
+            }
+        );
+
+        it.each([NaN, Infinity, -Infinity])(
+            "should call errorMsg and keep an absent heap absent if index is %s",
+            nonFinite => {
+                delete logo.turtleHeaps[0];
+                setHeapEntryBlock.flow([nonFinite, 99], logo, 0, blk);
+                expect(activity.errorMsg).toHaveBeenCalledWith("Not a number", blk);
+                expect(0 in logo.turtleHeaps).toBe(false);
+            }
+        );
 
         it("should allow string values", () => {
             setHeapEntryBlock.flow([2, "test"], logo, 0, blk);

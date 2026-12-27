@@ -75,7 +75,7 @@ describe("Activity State Management Functions", () => {
              */
             getStageY: function () {
                 return this.turtles.screenY2turtleY(
-                    (this.stageY - this.toolbarHeight) / this.turtleBlocksScale
+                    this.stageY / this.turtleBlocksScale - this.toolbarHeight
                 );
             },
 
@@ -195,8 +195,8 @@ describe("Activity State Management Functions", () => {
             activity.stageY = 240;
             activity.toolbarHeight = 40;
             activity.turtleBlocksScale = 2;
-            // (240 - 40) / 2 = 100, then screenY2turtleY(100) = 200
-            expect(activity.getStageY()).toBe(200);
+            // 240 / 2 - 40 = 80, then screenY2turtleY(80) = 160
+            expect(activity.getStageY()).toBe(160);
         });
 
         test("should handle stageY equal to toolbar height", () => {
@@ -223,8 +223,8 @@ describe("Activity State Management Functions", () => {
 
             activity.getStageY();
 
-            // (140 - 40) / 2 = 50
-            expect(activity.turtles.screenY2turtleY).toHaveBeenCalledWith(50);
+            // 140 / 2 - 40 = 30
+            expect(activity.turtles.screenY2turtleY).toHaveBeenCalledWith(30);
         });
     });
 
@@ -314,6 +314,40 @@ describe("Activity State Management Functions", () => {
             expect(activity.currentKey).toBe("");
             expect(activity.currentKeyCode).toBe(0);
         });
+    });
+});
+
+describe("getStageY from activity.js", () => {
+    // Run the real arrow function rather than a copy of its logic.
+    const loadGetStageY = target => {
+        const fs = require("fs");
+        const path = require("path");
+        const code = fs.readFileSync(path.resolve(__dirname, "../activity.js"), "utf8");
+        const start = code.indexOf("this.getStageY = () => {");
+        const end = code.indexOf("this.getStageMouseDown =", start);
+        if (start === -1 || end === -1) {
+            throw new Error("Could not locate getStageY in activity.js");
+        }
+        new Function(code.slice(start, end)).call(target);
+        return target.getStageY;
+    };
+
+    test.each([
+        [1, 450],
+        [2, 900]
+    ])("subtracts the CSS toolbar height after scaling at ratio %p", (ratio, stageY) => {
+        const screenY2turtleY = jest.fn(y => y);
+        const getStageY = loadGetStageY({
+            turtles: { screenY2turtleY },
+            turtleBlocksScale: ratio,
+            stageY,
+            toolbarHeight: 55
+        });
+
+        getStageY();
+
+        // stageY is in canvas pixels: 900 / 2 - 55 = 450 / 1 - 55 = 395 CSS pixels.
+        expect(screenY2turtleY).toHaveBeenCalledWith(395);
     });
 });
 

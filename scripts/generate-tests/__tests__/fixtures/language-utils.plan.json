@@ -28,9 +28,9 @@
       "hasRestParam": false,
       "isAsync": false,
       "isGenerator": false,
-      "returns": 5,
+      "returns": 6,
       "throws": 0,
-      "branches": 6
+      "branches": 8
     }
   ],
   "classes": [],
@@ -63,8 +63,8 @@
     }
   ],
   "totals": {
-    "branches": 9,
-    "returns": 5,
+    "branches": 11,
+    "returns": 6,
     "throws": 0
   }
 }

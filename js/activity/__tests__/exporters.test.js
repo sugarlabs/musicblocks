@@ -194,6 +194,8 @@ describe("printBlockSVG", () => {
             '<svg xmlns="http://www.w3.org/2000/svg"><rect class="collapsed" width="80" height="20"/></svg>';
 
         const block = makeBlock({ x: 0, y: 0, width: 80, height: 40, collapsed: true });
+        block.isInlineCollapsible = () => true;
+        block.collapseText = { text: "sol 4" };
         const activity = makeActivity([block], {
             blockArt: { 0: normalArt },
             blockCollapseArt: { 0: collapseArt }
@@ -205,6 +207,49 @@ describe("printBlockSVG", () => {
         const decoded = decodeURIComponent(result);
         expect(decoded).toContain("collapsed");
         expect(decoded).not.toContain('"normal"');
+    });
+
+    test("exports the current pitch and duration each time a collapsed Note is saved", () => {
+        const block = makeBlock({
+            name: "newnote",
+            collapsed: true,
+            isCollapsible: () => true,
+            isInlineCollapsible: () => true
+        });
+        const art =
+            '<svg xmlns="http://www.w3.org/2000/svg"><text><tspan>note value</tspan></text></svg>';
+        const activity = makeActivity([block], { blockCollapseArt: { 0: art } });
+        const exportArt = () => decodeURIComponent(printBlockSVG(activity));
+
+        expect(exportArt()).toContain("<tspan>note value</tspan>");
+        block.collapseText = { text: "sol 4 | 1/4♩" };
+        expect(exportArt()).toContain("<tspan>sol 4 | 1/4♩</tspan>");
+        block.collapseText.text = "mi 4 | 1/8♪";
+        expect(exportArt()).toContain("<tspan>mi 4 | 1/8♪</tspan>");
+    });
+
+    test("keeps chord accidentals and duration on separate SVG lines", () => {
+        const block = makeBlock({
+            name: "newnote",
+            collapsed: true,
+            isInlineCollapsible: () => true
+        });
+        block.collapseText = { text: "fa♯ 4\nti♭ 4 | 1/4♩" };
+        const art =
+            '<svg xmlns="http://www.w3.org/2000/svg"><text style="font-size:10px">' +
+            '<tspan x="76" y="14">note value</tspan></text></svg>';
+        const activity = makeActivity([block], { blockCollapseArt: { 0: art } });
+        const svg = new DOMParser().parseFromString(
+            decodeURIComponent(printBlockSVG(activity)),
+            "image/svg+xml"
+        );
+        const spans = svg.querySelectorAll("text tspan");
+        expect(Array.from(spans, span => span.textContent)).toEqual(["fa♯ 4", "ti♭ 4 | 1/4♩"]);
+        expect(spans[0].getAttribute("y")).toBe("14");
+        expect(spans[1].getAttribute("x")).toBe("76");
+        expect(spans[1].hasAttribute("y")).toBe(false);
+        expect(spans[1].getAttribute("dy")).toBe("1em");
+        expect(activity.blocks.blockCollapseArt[0]).toBe(art);
     });
 
     test("skips blocks that are in trash (ignore() returns true)", () => {
@@ -651,6 +696,97 @@ describe("printBlockSVG", () => {
         // xMax should be 200 + 100 = 300, yMax should be 300 + 80 = 380
         expect(result).toContain('width="300"');
         expect(result).toContain('height="380"');
+    });
+
+    test("includes negatively positioned blocks in export bounds", () => {
+        const blockSVG =
+            '<svg xmlns="http://www.w3.org/2000/svg"><rect width="50" height="30"/></svg>';
+
+        const block = makeBlock({ x: -40, y: -20, width: 100, height: 60 });
+
+        const activity = makeActivity([block], {
+            blockArt: { 0: blockSVG }
+        });
+
+        const result = printBlockSVG(activity);
+        const decoded = decodeURIComponent(result);
+
+        // Negative origin is shifted into view.
+        expect(result).toContain('width="100"');
+        expect(result).toContain('height="60"');
+        expect(decoded).toContain('transform="translate(0, 0)"');
+    });
+
+    test("uses independent offsets for negative x and y across visible blocks", () => {
+        const blockSVG =
+            '<svg xmlns="http://www.w3.org/2000/svg"><rect width="50" height="30"/></svg>';
+
+        const blocks = [
+            makeBlock({ x: 20, y: -30, width: 80, height: 40 }),
+            makeBlock({ x: -50, y: 40, width: 60, height: 20 })
+        ];
+
+        const activity = makeActivity(blocks, {
+            blockArt: { 0: blockSVG, 1: blockSVG }
+        });
+
+        const result = printBlockSVG(activity);
+        const decoded = decodeURIComponent(result);
+
+        expect(result).toContain('width="150"');
+        expect(result).toContain('height="90"');
+        expect(decoded).toContain('transform="translate(70, 0)"');
+        expect(decoded).toContain('transform="translate(0, 70)"');
+    });
+
+    test("ignored negatively positioned blocks do not affect export bounds", () => {
+        const blockSVG =
+            '<svg xmlns="http://www.w3.org/2000/svg"><rect width="50" height="30"/></svg>';
+
+        const ignored = makeBlock({
+            x: -200,
+            y: -200,
+            width: 50,
+            height: 50,
+            ignore: jest.fn(() => true)
+        });
+        const visible = makeBlock({ x: 10, y: 20, width: 100, height: 60 });
+
+        const activity = makeActivity([ignored, visible], {
+            blockArt: { 0: blockSVG, 1: blockSVG }
+        });
+
+        const result = printBlockSVG(activity);
+        const decoded = decodeURIComponent(result);
+
+        expect(result).toContain('width="110"');
+        expect(result).toContain('height="80"');
+        expect(decoded).toContain('transform="translate(10, 20)"');
+        expect(decoded).not.toContain('transform="translate(210, 220)"');
+    });
+
+    test("applies offsets to collapsible controls and start-block turtle art", () => {
+        const blockSVG =
+            '<svg xmlns="http://www.w3.org/2000/svg"><rect width="100" height="50"/></svg>';
+
+        const start = makeBlock({
+            name: "start",
+            x: -30,
+            y: -25,
+            width: 100,
+            height: 50,
+            isCollapsible: jest.fn(() => true)
+        });
+
+        const activity = makeActivity([start], {
+            blockArt: { 0: blockSVG }
+        });
+
+        const decoded = decodeURIComponent(printBlockSVG(activity));
+
+        expect(decoded).toContain('transform="translate(0, 0)"');
+        expect(decoded).toContain('transform="translate(0, 12) scale(0.5 0.5)"');
+        expect(decoded).toContain('transform="translate(110, 12) scale(0.4 0.4)"');
     });
 
     test("returns SVG with zero dimensions when all blocks are ignored", () => {

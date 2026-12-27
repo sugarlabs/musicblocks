@@ -53,6 +53,20 @@ var reducedFraction = (a, b) => {
     if (!Number.isFinite(a) || !Number.isFinite(b)) {
         return "0<br>&mdash;<br>1<br><br>";
     }
+    if (b === 0) {
+        if (a === 0) {
+            return "0<br>&mdash;<br>1<br><br>";
+        }
+        return "1<br>&mdash;<br>0<br><br>";
+    }
+    if (!Number.isInteger(a) || !Number.isInteger(b)) {
+        if (a === 0) {
+            return "0<br>&mdash;<br>1<br><br>";
+        }
+        // Euclid's algorithm requires integers; decimal inputs can hit floating-point
+        // modulo drift and produce huge or overflowing denominators.
+        [a, b] = toFraction(a / b);
+    }
     const greatestCommonMultiple = (a, b) => {
         return b === 0 ? a : greatestCommonMultiple(b, a % b);
     };
@@ -123,6 +137,9 @@ var calcNoteValueToDisplay = (a, b) => {
  */
 var durationToNoteValue = duration => {
     // returns [note value, no. of dots, tuplet factor]
+    if (typeof duration !== "number" || !Number.isFinite(duration) || duration <= 0) {
+        return [4, 0, null];
+    }
 
     // Floating-point noise should not turn a triplet into a fractional tuplet.
     const nearestHalf = Math.round(duration * 2) / 2;
@@ -273,7 +290,9 @@ var convertFactor = factor => {
  *   meter counting in its own beat value (0 during the pickup).
  */
 var getMeasurePosition = (singer, wholeNotes) => {
-    if (wholeNotes < singer.pickup) {
+    // The tolerance keeps the first note after a pickup such as 1/12, which has no exact float,
+    // from being read as starting a sliver before the pickup ends.
+    if (singer.pickup - wholeNotes > 1e-9) {
         return { beat: 0, measure: 0, timeLeftInMeasure: singer.pickup - wholeNotes, beats: 0 };
     }
 
@@ -281,7 +300,7 @@ var getMeasurePosition = (singer, wholeNotes) => {
         singer.meterAnchor && singer.meterAnchor.wholeNotes > singer.pickup
             ? singer.meterAnchor
             : { wholeNotes: singer.pickup, measures: 0, beats: 0 };
-    let beats = (wholeNotes - anchor.wholeNotes) * singer.noteValuePerBeat;
+    let beats = (Math.max(wholeNotes, singer.pickup) - anchor.wholeNotes) * singer.noteValuePerBeat;
     // Keep float error in note durations from being read as a sliver of a beat.
     if (Math.abs(beats - Math.round(beats)) < 1e-9) {
         beats = Math.round(beats);

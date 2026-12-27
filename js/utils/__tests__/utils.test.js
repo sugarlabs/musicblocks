@@ -1517,6 +1517,26 @@ describe("announceToScreenReader()", () => {
         jest.useRealTimers();
     });
 
+    it("drops queued messages when a newer one interrupts", () => {
+        jest.useFakeTimers();
+        freshAnnounceToScreenReader("Setup message");
+        jest.runAllTimers();
+
+        freshAnnounceToScreenReader("First choice");
+        freshAnnounceToScreenReader("Second choice");
+        freshAnnounceToScreenReader("Third choice");
+        freshAnnounceToScreenReader("Newest choice", { interrupt: true });
+
+        // "First choice" was already being read; the two still waiting are gone.
+        expect(mockElement.textContent).toBe("First choice");
+        jest.advanceTimersByTime(300);
+        expect(mockElement.textContent).toBe("Newest choice");
+        jest.advanceTimersByTime(300);
+        expect(mockElement.textContent).toBe("Newest choice");
+
+        jest.useRealTimers();
+    });
+
     it("reuses the existing live region instead of creating a new one", () => {
         jest.useFakeTimers();
         freshAnnounceToScreenReader("First message");
@@ -1654,9 +1674,8 @@ describe("Plugin and Macro Utilities", () => {
 
         it("handles unexpected errors gracefully", async () => {
             const spy = jest.spyOn(console, "debug").mockImplementation(() => {});
-            // Passing "true" makes JSON.parse succeed (returns boolean true), but triggers a
-            // TypeError in processPluginData ("PALETTEPLUGINS" in obj) which then hits the catch block.
-            const rawData = "true";
+            mockActivity.palettes = null;
+            const rawData = JSON.stringify({ PALETTEPLUGINS: { test: "icon" } });
             const res = await processRawPluginData(mockActivity, rawData, "localStorage:plugins");
             expect(res).toBeNull();
             expect(spy).toHaveBeenCalledWith(rawData);
@@ -1881,7 +1900,8 @@ describe("Plugin and Macro Utilities", () => {
             expect(pluginActivity.logo.evalArgDict.myArg()).toBe(42);
 
             expect(typeof pluginActivity.logo.evalSetterDict.mySetter).toBe("function");
-            pluginActivity.logo.evalSetterDict.mySetter(pluginActivity.logo, null, "hi", 0);
+            // Called as Logo.safePluginExecute calls it: (logo, turtle, blk, value).
+            pluginActivity.logo.evalSetterDict.mySetter(pluginActivity.logo, 0, null, "hi");
             expect(pluginActivity.logo.__setterValue).toBe("hi");
 
             expect(typeof pluginActivity.logo.evalParameterDict.myParam).toBe("function");

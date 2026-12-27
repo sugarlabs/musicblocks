@@ -121,7 +121,7 @@ get_eatme('get_name', _('get name'));
 //* block:calories *//
 show_value('calories', _('calories'));
 
-//* parameter:calories )*//
+//* parameter:calories *//
 value = globalActivity.logo.pluginVars['nutrition']['calories'];
 
 //* block:protein *//
@@ -134,7 +134,7 @@ value = globalActivity.logo.pluginVars['nutrition']['protein'];
 show_value('carbohydrates', _('carbs'));
 
 //* parameter:carbohydrates *//
-value = globalActivity.logo.pluginVars['nutrition']['carbohydrates'];
+value = globalActivity.logo.pluginVars['nutrition']['carbohydrate'];
 
 //* block:fiber *//
 show_value('fiber', _('fiber'));
