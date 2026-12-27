@@ -89,6 +89,7 @@ function makeBlock(overrides = {}) {
             prepareStackForCopy: jest.fn(),
             pasteStack: jest.fn(),
             extract: jest.fn(),
+            dockOf: jest.fn(() => ({ parent: 7, slot: 1 })),
             sendStackToTrash: jest.fn(),
             saveStack: jest.fn(),
             pasteDx: 0,
@@ -427,7 +428,16 @@ describe("piemenuBlockContext", () => {
 
         expect(block.blocks.activeBlock).toBe(block.blockIndex);
         expect(block.blocks.extract).toHaveBeenCalled();
-        expect(block.blocks.sendStackToTrash).toHaveBeenCalled();
+        // Undo needs the dock the block had before it was pulled out.
+        expect(block.blocks.dockOf.mock.invocationCallOrder[0]).toBeLessThan(
+            block.blocks.extract.mock.invocationCallOrder[0]
+        );
+        expect(block.blocks.sendStackToTrash).toHaveBeenCalledWith(
+            block.blocks.blockList[block.blockIndex],
+            true,
+            { parent: 7, slot: 1 },
+            true
+        );
         expect(getDomElement("contextWheelDiv").style.display).toBe("none");
         expect(block.activity.textMsg).toHaveBeenCalledWith(
             "You can restore deleted blocks from the trash with the Restore From Trash button.",

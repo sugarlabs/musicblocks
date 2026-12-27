@@ -228,9 +228,13 @@ const piemenuBlockContext = block => {
     };
 
     wheel.navItems[2].navigateFunction = () => {
+        const target = that.blocks.blockList[blockBlock];
+        // Note where the block sits before pulling it out of its stack, so
+        // Undo can put it back there.
+        const from = that.blocks.dockOf(target);
         that.blocks.activeBlock = blockBlock;
         that.blocks.extract();
-        that.blocks.sendStackToTrash(that.blocks.blockList[blockBlock]);
+        that.blocks.sendStackToTrash(target, true, from, true);
         docById("contextWheelDiv").style.display = "none";
         // prompting a notification on deleting any block
         that.activity.textMsg(

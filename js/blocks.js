@@ -9517,7 +9517,15 @@ class Blocks {
                 this.activity.refreshCanvas();
             } else if (action.type === "trash") {
                 const block = this.blockList[action.blockId];
-                if (block) this.sendStackToTrash(block);
+                if (block) {
+                    // A block deleted from its context menu went to the trash on
+                    // its own, without the blocks below it.
+                    if (action.extracted) {
+                        this.activeBlock = action.blockId;
+                        this.extract();
+                    }
+                    this.sendStackToTrash(block);
+                }
             } else if (action.type === "restore") {
                 const dock = this.trashPositions[action.blockId]?.dock;
                 this.activity._restoreTrashById(action.blockId);
@@ -9536,7 +9544,12 @@ class Blocks {
             this.isUndoingOrRedoing = false;
         };
 
-        this.sendStackToTrash = (myBlock, addToHistory = true, from = this.dockOf(myBlock)) => {
+        this.sendStackToTrash = (
+            myBlock,
+            addToHistory = true,
+            from = this.dockOf(myBlock),
+            extracted = false
+        ) => {
             /** First, hide the palettes as they may need updating. */
             for (const name of Object.keys(this.activity.palettes.dict)) {
                 this.activity.palettes.dict[name].hideMenu(true);
@@ -9572,7 +9585,8 @@ class Blocks {
                 this.actionHistory.push({
                     type: "trash",
                     blockId: thisBlock,
-                    from
+                    from,
+                    ...(extracted && { extracted: true })
                 });
                 this.redoActionHistory = [];
             }

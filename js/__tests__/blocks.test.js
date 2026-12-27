@@ -1552,6 +1552,31 @@ describe("Blocks Foundation", () => {
                     expect(root.connections).toEqual([0, 2]);
                 });
 
+                it("puts a block deleted from its context menu back in place, and redo takes only it", async () => {
+                    blocks.blockList.forEach(block => {
+                        block.hasValueDrivenLabel = () => false;
+                        block.isClampBlock = () => false;
+                    });
+                    blocks.scheduleCheckBounds = jest.fn();
+                    // What Move to trash in the block's context menu does.
+                    const from = blocks.dockOf(root);
+                    blocks.activeBlock = 1;
+                    blocks.extract();
+                    blocks.sendStackToTrash(root, true, from, true);
+                    expect(parent.connections[1]).toBe(2);
+
+                    await blocks.undoAction();
+                    expect(parent.connections[1]).toBe(1);
+                    expect(root.connections).toEqual([0, 2]);
+                    expect(child.connections[0]).toBe(1);
+
+                    await blocks.redoAction();
+                    expect(root.trash).toBe(true);
+                    expect(child.trash).toBe(false);
+                    expect(parent.connections[1]).toBe(2);
+                    expect(child.connections[0]).toBe(0);
+                });
+
                 it("keeps an occupied socket and offsets the recovered stack", async () => {
                     blocks.sendStackToTrash(root);
                     parent.connections[1] = 3;
