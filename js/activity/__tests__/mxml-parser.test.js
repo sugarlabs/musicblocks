@@ -1879,6 +1879,22 @@ describe("Test 12: Tempo", () => {
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
     });
 
+    it.each([
+        '<sound tempo="90"><offset>-8000000000000002</offset></sound>',
+        '<backup><duration>8000000000000002</duration></backup><sound tempo="90"/>'
+    ])("preserves distinct duration units when beat values round equal: %s", async movement => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                '<sound tempo="60"/>' +
+                    "<note><rest/><duration>8000000000000003</duration></note>" +
+                    movement,
+                "<divisions>3130015723831543</divisions>"
+            )
+        );
+        expect(tempos(blocks)).toEqual([60, 90]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
     it("keeps a tempo that cancels a large cursor at beat zero", async () => {
         const { blocks } = await parseAndCapture(
             scorePartwise(
