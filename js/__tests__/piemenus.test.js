@@ -546,6 +546,31 @@ describe("piemenus behavioral tests", () => {
             expect(mockBlock.value).toBe("F");
         });
 
+        test("gives a note name the key's accidental when the pitch wheel is turned to it", async () => {
+            mockBlock.activity.KeySignatureEnv = ["G", "major", false];
+            mockBlock.name = "notename";
+            mockBlock.value = "G";
+
+            // The order the note name block passes them in
+            const notes = ["B", "A", "G", "F", "E", "D", "C"];
+
+            piemenuPitches(mockBlock, notes, notes, accidentals, "G", "♮");
+            expect(mockBlock.value).toBe("G");
+
+            // Turn wheel to F, then to E
+            for (const [note, value] of [
+                ["F", "F♯"],
+                ["E", "E"]
+            ]) {
+                const i = notes.indexOf(note);
+                mockBlock._pitchWheel.selectedNavItemIndex = i;
+                await mockBlock._pitchWheel.navItems[i].navigateFunction();
+
+                expect(mockBlock.value).toBe(value);
+                expect(mockBlock.text.text).toBe(value);
+            }
+        });
+
         test("scaledegree2 preserves manual accidental when re-clicking same degree and resets on degree change", async () => {
             mockBlock.activity.KeySignatureEnv = ["C", "major", false];
             mockBlock.name = "scaledegree2";

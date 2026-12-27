@@ -1126,6 +1126,10 @@ const piemenuPitches = (block, noteLabels, noteValues, accidentals, note, accide
                 if (scaleIdx === -1) {
                     scaleIdx = NOTENAMES.indexOf(FIXEDSOLFEGE[that.value]);
                 }
+                if (scaleIdx === -1) {
+                    // A note name the key gives a sharp or flat, such as F in G major.
+                    scaleIdx = NOTENAMES.indexOf(that.value);
+                }
                 if (scaleIdx !== -1) {
                     if (
                         NOTENAMES.includes(selection["note"]) ||
