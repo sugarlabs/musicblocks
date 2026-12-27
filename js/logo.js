@@ -3145,18 +3145,6 @@ class Logo {
      * @returns {void}
      */
     runFromBlockNow(logo, turtle, blk, isflow, receivedArg, queueStart) {
-        logo._runDepth = (logo._runDepth || 0) + 1;
-        try {
-            return this._runFromBlockNowLoop(logo, turtle, blk, isflow, receivedArg, queueStart);
-        } finally {
-            logo._runDepth--;
-        }
-    }
-
-    /**
-     * Inner execution loop for {@link Logo#runFromBlockNow}.
-     */
-    _runFromBlockNowLoop(logo, turtle, blk, isflow, receivedArg, queueStart) {
         // Sometimes we don't want to unwind the entire queue.
         if (queueStart === undefined) queueStart = 0;
 
@@ -3166,9 +3154,10 @@ class Logo {
         }
 
         const isOutermost = !logo._runFromBlockDepth;
+        logo._runDepth = (logo._runDepth || 0) + 1;
         logo._runFromBlockDepth = (logo._runFromBlockDepth || 0) + 1;
         try {
-            this._runFromBlockNowLoop(logo, turtle, blk, isflow, receivedArg, queueStart);
+            return this._runFromBlockNowLoop(logo, turtle, blk, isflow, receivedArg, queueStart);
         } catch (err) {
             try {
                 logo._finishTurtle(logo, turtle, queueStart, true);
@@ -3186,6 +3175,7 @@ class Logo {
             throw err;
         } finally {
             logo._runFromBlockDepth -= 1;
+            logo._runDepth--;
         }
     }
 
