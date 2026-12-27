@@ -3253,12 +3253,53 @@ describe("ABC hairpins", () => {
         const blocks = await parseAndCapture(tune);
         expectLoadable(blocks);
 
-        expect(blocksOfType(blocks, "newslur")).toHaveLength(1);
-        expect(blocksOfType(blocks, "crescendo")).toHaveLength(1);
+        const slurs = blocksOfType(blocks, "newslur");
+        const crescendos = blocksOfType(blocks, "crescendo");
+        expect(slurs).toHaveLength(1);
+        expect(crescendos).toHaveLength(1);
+        expect(insideClamp(blocks, slurs[0]).map(b => b[0])).toContain(crescendos[0][0]);
         expect(
-            insideClamp(blocks, blocksOfType(blocks, "crescendo")[0]).filter(
-                b => blockName(b) === "newnote"
-            )
+            insideClamp(blocks, crescendos[0]).filter(b => blockName(b) === "newnote")
+        ).toHaveLength(2);
+    });
+
+    test("splits and continues hairpins crossing slur boundaries", async () => {
+        const outerCross = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n!<(! C (D !<)! E) F |\n")[0];
+        const outerBlocks = await parseAndCapture(outerCross);
+        expectLoadable(outerBlocks);
+        const outerCresc = blocksOfType(outerBlocks, "crescendo")[0];
+        const outerInside = insideClamp(outerBlocks, outerCresc);
+        expect(outerInside.filter(b => blockName(b) === "newnote")).toHaveLength(1);
+        const innerSlur = outerInside.find(b => blockName(b) === "newslur");
+        expect(innerSlur).toBeDefined();
+        expect(
+            insideClamp(outerBlocks, innerSlur).filter(b => blockName(b) === "newnote")
+        ).toHaveLength(1);
+        expect(blocksOfType(outerBlocks, "newnote")).toHaveLength(4);
+
+        const innerCross = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n(C !<(! D E) F !<)! G |\n")[0];
+        const innerBlocks = await parseAndCapture(innerCross);
+        expectLoadable(innerBlocks);
+        expect(blocksOfType(innerBlocks, "crescendo")).toHaveLength(2);
+
+        const barCross = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n!<(! C (D !<)! | E) F |\n")[0];
+        const barBlocks = await parseAndCapture(barCross);
+        expectLoadable(barBlocks);
+        expect(blocksOfType(barBlocks, "newnote")).toHaveLength(4);
+    });
+
+    test("continues a hairpin across staff lines", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n!<(! C D |\nE F !<)! G |\n")[0];
+        const blocks = await parseAndCapture(tune);
+        expectLoadable(blocks);
+
+        const crescendos = blocksOfType(blocks, "crescendo");
+        expect(crescendos).toHaveLength(2);
+        expect(
+            insideClamp(blocks, crescendos[0]).filter(b => blockName(b) === "newnote")
+        ).toHaveLength(2);
+        expect(
+            insideClamp(blocks, crescendos[1]).filter(b => blockName(b) === "newnote")
         ).toHaveLength(2);
     });
 

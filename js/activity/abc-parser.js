@@ -910,13 +910,25 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
     }
     let actionBlock = [];
     let slur = null;
+    let logicalHairpin = staffRecord.openHairpin ?? null;
     let activeHairpin = null;
-    let pendingHairpin = null;
     const closeHairpin = () => {
         if (!activeHairpin) return;
         _endHairpinBlock(activeHairpin, blockId, actionBlock);
         blockId += 1;
         activeHairpin = null;
+    };
+    const closeHairpinAcrossSlur = () => {
+        if (!activeHairpin) return;
+        if (slur && activeHairpin.slurRef === null) {
+            _endSlurBlock(slur, blockId, actionBlock);
+            blockId += 1;
+            closeHairpin();
+            slur = _createSlurBlocks(blockId, actionBlock);
+            blockId += 5;
+        } else {
+            closeHairpin();
+        }
     };
     // abcjs gives each line the key it starts in, and a [K:] inside the line
     // as a key element that holds from there on. A K: line inside one voice's
@@ -940,21 +952,16 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
             }
 
             for (const decoration of element.decoration || []) {
-                if (Object.prototype.hasOwnProperty.call(_ABC_HAIRPIN_END, decoration)) {
-                    if (
-                        activeHairpin &&
-                        activeHairpin.type === _ABC_HAIRPIN_END[decoration] &&
-                        activeHairpin.slurRef === slur
-                    ) {
-                        closeHairpin();
-                    }
-                    pendingHairpin = null;
+                if (
+                    Object.prototype.hasOwnProperty.call(_ABC_HAIRPIN_END, decoration) &&
+                    logicalHairpin === _ABC_HAIRPIN_END[decoration]
+                ) {
+                    logicalHairpin = null;
+                    closeHairpinAcrossSlur();
                 }
                 if (Object.prototype.hasOwnProperty.call(_ABC_HAIRPIN_START, decoration)) {
-                    if (activeHairpin) {
-                        closeHairpin();
-                    }
-                    pendingHairpin = _ABC_HAIRPIN_START[decoration];
+                    closeHairpinAcrossSlur();
+                    logicalHairpin = _ABC_HAIRPIN_START[decoration];
                 }
                 if (Object.prototype.hasOwnProperty.call(_ABC_DYNAMIC_VOLUMES, decoration)) {
                     blockId += _createAbcVolumeBlocks(
@@ -973,16 +980,15 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 blockId += 5;
             }
 
-            if (pendingHairpin && !activeHairpin) {
-                const clamp = _createHairpinBlocks(pendingHairpin, blockId, actionBlock);
+            if (logicalHairpin && !activeHairpin) {
+                const clamp = _createHairpinBlocks(logicalHairpin, blockId, actionBlock);
                 blockId += 2;
                 activeHairpin = {
-                    type: pendingHairpin,
+                    type: logicalHairpin,
                     clamp,
                     bodyStartIdx: actionBlock.length,
                     slurRef: slur
                 };
-                pendingHairpin = null;
             }
 
             // Every note of a chord ([CEG]) is played, each with its own
@@ -1081,17 +1087,18 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
             }
         } else if (element.el_type === "bar") {
             barAccidentals[voiceIdx] = {};
-            if (
-                (element.decoration || []).some(decoration =>
-                    Object.prototype.hasOwnProperty.call(_ABC_HAIRPIN_END, decoration)
-                )
-            ) {
-                closeHairpin();
-                pendingHairpin = null;
+            for (const decoration of element.decoration || []) {
+                if (
+                    Object.prototype.hasOwnProperty.call(_ABC_HAIRPIN_END, decoration) &&
+                    logicalHairpin === _ABC_HAIRPIN_END[decoration]
+                ) {
+                    logicalHairpin = null;
+                    closeHairpinAcrossSlur();
+                }
             }
             if (_ABC_REPEAT_BARS.includes(element.type)) {
                 closeHairpin();
-                pendingHairpin = null;
+                logicalHairpin = null;
                 blockId = _closeSegment(actionBlock, blockId, voiceNumber, staffRecord);
                 actionBlock = [];
                 _handleRepeatBar(element.type, staffRecord);
@@ -1114,6 +1121,7 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
     });
 
     closeHairpin();
+    staffRecord.openHairpin = logicalHairpin;
     return _closeSegment(actionBlock, blockId, voiceNumber, staffRecord);
 }
 
