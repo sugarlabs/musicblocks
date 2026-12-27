@@ -755,6 +755,44 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             errors.mockRestore();
         });
 
+        test.each([false, true])(
+            "handles queued online fallbacks with stored project identity; restored: %s",
+            async restored => {
+                jest.spyOn(gitDropdown, "_getProjectGitData").mockReturnValue(null);
+                jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+                const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+                localStorage.setItem("mbGitCurrentProjectId", "project-p");
+                localStorage.setItem("mbGitCurrentSha:project-p", "original-sha");
+                const rejects = [];
+                global.fetch.mockImplementation(
+                    () => new Promise((resolve, reject) => rejects.push(reject))
+                );
+                jest.spyOn(gitDropdown, "_waitForMessage")
+                    .mockResolvedValueOnce({ success: true, draftId: "first" })
+                    .mockResolvedValueOnce({ success: true, draftId: "second" });
+                const first = gitDropdown._doCommit("repo", "key", "First");
+                const second = gitDropdown._doCommit("repo", "key", "Second");
+                if (restored) {
+                    await gitDropdown._restoreCommit({
+                        sha: "restored-sha",
+                        message: "Restored",
+                        projectData: [[0, "start", 0, 0, [null, null]]]
+                    });
+                }
+                rejects.forEach(reject => reject(new TypeError("Failed to fetch")));
+                expect(await first).toBe(true);
+                expect(await second).toBe(true);
+                expect(localStorage.getItem("mbGitCurrentSha:project-p")).toBe(
+                    restored ? "restored-sha" : null
+                );
+                expect(localStorage.getItem("mbGitCurrentDraftId:project-p")).toBe(
+                    restored ? null : "second"
+                );
+                expect(localStorage.getItem("mbGitCurrentSha")).toBeNull();
+                warn.mockRestore();
+            }
+        );
+
         test("falls back to an offline draft when the network drops mid-commit", async () => {
             jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
             global.fetch.mockRejectedValueOnce(new TypeError("Failed to fetch"));

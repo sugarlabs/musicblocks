@@ -178,7 +178,7 @@ class GitDropdownUI {
         }
     }
 
-    onSaveLocally(projectId = this._getProjectGitData()?.projectId) {
+    onSaveLocally(projectId = this._getCurrentProjectId()) {
         if (!this._isOpenProject(projectId)) return;
         if (this.activity?.blocks?.isLoading?.()) {
             if (typeof this.activity.blocks.runAfterLoad === "function") {
@@ -242,12 +242,20 @@ class GitDropdownUI {
             : null;
     }
 
-    _projectKey(key, projectId = this._getProjectGitData()?.projectId) {
+    _getCurrentProjectId() {
+        return (
+            this._getProjectGitData()?.projectId ||
+            gitStorage.getItem("mbGitCurrentProjectId") ||
+            undefined
+        );
+    }
+
+    _projectKey(key, projectId = this._getCurrentProjectId()) {
         return projectId ? key + ":" + projectId : key;
     }
 
     _isOpenProject(projectId) {
-        return this._getProjectGitData()?.projectId === projectId;
+        return this._getCurrentProjectId() === projectId;
     }
 
     /**
@@ -771,13 +779,11 @@ class GitDropdownUI {
 
     async _doCommit(repoName, hashedKey, commitMessage) {
         const projectData = this._getProjectData();
-        const projectId = this._getProjectGitData()?.projectId;
+        const projectId = this._getCurrentProjectId();
         const thumbnail = this._getThumbnail();
         const positionKey = this._projectKey("mbGitCurrentSha", projectId);
         const position = {
-            restoreGeneration: this._restoreGenerations.get(positionKey),
-            currentSha: gitStorage.getItem(positionKey),
-            currentDraftId: gitStorage.getItem(this._projectKey("mbGitCurrentDraftId", projectId))
+            restoreGeneration: this._restoreGenerations.get(positionKey)
         };
 
         // ── Step 1: instant offline check ────────────────────────────────────
@@ -888,7 +894,7 @@ class GitDropdownUI {
      * @param {object} [position] - Position captured before an online save attempt
      */
     _saveOfflineDraft(repoName, hashedKey, projectData, commitMessage, projectId, position) {
-        projectId = projectId || gitStorage.getItem("mbGitCurrentProjectId") || null;
+        projectId = projectId || this._getCurrentProjectId();
         const positionKey = this._projectKey("mbGitCurrentSha", projectId);
         const restoreGeneration = position
             ? position.restoreGeneration
@@ -900,8 +906,7 @@ class GitDropdownUI {
                 projectData,
                 commitMessage,
                 projectId,
-                restoreGeneration,
-                position
+                restoreGeneration
             );
         const pending = this._pendingOfflineSave;
         const operation = pending ? pending.then(save, save) : save();
@@ -918,8 +923,7 @@ class GitDropdownUI {
         projectData,
         commitMessage,
         projectId,
-        restoreGeneration,
-        position
+        restoreGeneration
     ) {
         this._showToast(_("Saving offline draft…"), "info");
 
@@ -932,10 +936,10 @@ class GitDropdownUI {
         const targetProjectId = projectId || gitStorage.getItem("mbGitCurrentProjectId") || null;
         const currentShaKey = this._projectKey("mbGitCurrentSha", projectId);
         const currentDraftKey = this._projectKey("mbGitCurrentDraftId", projectId);
-        const currentSha = position ? position.currentSha : gitStorage.getItem(currentShaKey);
-        const currentDraftId = position
-            ? position.currentDraftId
-            : gitStorage.getItem(currentDraftKey);
+        // Earlier queued saves may advance these markers. Restores are tracked
+        // separately from the time the original save was requested.
+        const currentSha = gitStorage.getItem(currentShaKey);
+        const currentDraftId = gitStorage.getItem(currentDraftKey);
         const requestId = String(++offlineCommitRequestId);
 
         planetIframe.contentWindow.postMessage(
