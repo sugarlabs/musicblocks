@@ -1067,8 +1067,11 @@ function setupToneBlocks(activity) {
                 } else if (logo.inSample) {
                     const isSample = typeof args[0] === "object";
                     const hasPitch = isSample && args[0].length > 2;
-                    logo.sample.pending = {
+                    const { sampleName, sampleData, samplePitch, sampleOctave } = logo.sample;
+                    logo.sample.pending = logo.sample.pending || {};
+                    logo.sample.pending[turtle] = {
                         timbreBlock: blk,
+                        before: { sampleName, sampleData, samplePitch, sampleOctave },
                         sampleName: isSample ? args[0][0] : "",
                         sampleData: isSample ? args[0][1] : "",
                         samplePitch: hasPitch ? args[0][2] : "la",
