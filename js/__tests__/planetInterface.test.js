@@ -410,6 +410,20 @@ describe("PlanetInterface", () => {
         offSpy.mockRestore();
     });
 
+    test("loadProjectFromData reads function data only when the delayed load runs", () => {
+        planetInterface.closePlanet = jest.fn();
+        mockActivity.blocks.loadNewBlocks.mockClear();
+        mockActivity.blocks.runAfterLoad.mockClear();
+        mockActivity.blocks.isLoading.mockReturnValueOnce(true);
+        let data = JSON.stringify([["at press"]]);
+
+        planetInterface.loadProjectFromData(() => data);
+        data = JSON.stringify([["at load"]]);
+        mockActivity.blocks.runAfterLoad.mock.calls[0][0]();
+
+        expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith([["at load"]], false);
+    });
+
     test("loadProjectFromData defers project replacement while blocks are loading", () => {
         planetInterface.closePlanet = jest.fn();
 

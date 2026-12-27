@@ -186,7 +186,8 @@ class PlanetInterface {
 
         /**
          * Loads a project from data.
-         * @param {string} data - The project data to load.
+         * @param {string|function(): string} data - The project data to load, or a function
+         *     returning it, called only once no other load is running.
          * @param {boolean} [merge=false] - Whether to merge with existing project data.
          * @returns {boolean|Promise<boolean>} false if the data is missing or cannot be read.
          *     Otherwise a promise, resolved once the load ends with whether it succeeded.
@@ -207,6 +208,8 @@ class PlanetInterface {
                     );
                 });
             }
+
+            if (typeof data === "function") data = data();
 
             // Check for undefined project data before clearing the current workspace,
             // closing Planet first so the error message is visible on the canvas.

@@ -189,6 +189,17 @@ class LocalPlanet {
     }
 
     async mergeProject(id) {
+        // Planet stays open while a merge waits, so Merge can be pressed again.
+        if (this._merging) return;
+        this._merging = true;
+        try {
+            await this._mergeProject(id);
+        } finally {
+            this._merging = false;
+        }
+    }
+
+    async _mergeProject(id) {
         const Planet = this.Planet;
         const d = await Planet.ProjectStorage.getCurrentProjectData();
 
@@ -203,7 +214,11 @@ class LocalPlanet {
                 // The load may be delayed behind one already running, so wait for it:
                 // merging first would let it replace the merged blocks. Merging into
                 // the cleared workspace would save over that project.
-                if ((await Planet.loadProjectFromData(d)) === false) return;
+                // The data is read when the load runs: projects can be deleted meanwhile.
+                const storage = Planet.ProjectStorage;
+                const currentData = () =>
+                    storage.data.Projects[storage.getCurrentProjectID()]?.ProjectData;
+                if ((await Planet.loadProjectFromData(currentData)) === false) return;
                 if (Planet.ProjectStorage.getCurrentProjectID() !== currentID) return;
             }
             Planet.loadProjectFromData(this.ProjectTable[id].ProjectData, true);
