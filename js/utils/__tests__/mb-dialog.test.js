@@ -339,6 +339,15 @@ describe("MBDialog", () => {
             expect(windowsCss).toMatch(
                 /#floatingWindows > \.windowFrame\.mb-system-dialog\s*\{[^}]*max-height:\s*calc\(100vh - var\(--toolbar-total-height, 64px\) - 24px\)/
             );
+            // The height cap and body scrolling must also apply on wide, short
+            // landscape viewports, outside the narrow-width media query.
+            const baseCss = windowsCss.slice(0, windowsCss.indexOf("@media (max-width: 600px)"));
+            expect(baseCss).toMatch(
+                /#floatingWindows > \.windowFrame\.mb-system-dialog\s*\{[^}]*max-height:\s*calc\(100vh - var\(--toolbar-total-height, 64px\) - 24px\)/
+            );
+            expect(baseCss).toMatch(
+                /#floatingWindows > \.windowFrame\.mb-system-dialog > \.wfWinBody\s*\{[^}]*overflow-y:\s*auto/
+            );
             expect(playOnlyCss).toMatch(
                 /\.play-only #floatingWindows > \.windowFrame:not\(\.mb-system-dialog\)/
             );
