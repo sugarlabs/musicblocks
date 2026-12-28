@@ -17,6 +17,7 @@ const { setupActivityAbcParser } = require("../abc-parser.js");
 const ABCJS = require("../../../lib/abc.min.js");
 const { LETTER_SEMITONES } = require("../../utils/musicutils-constants.js");
 const { toFraction } = require("../../utils/utils-logic.js");
+const { GCD, toFraction } = require("../../utils/utils-logic.js");
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -100,6 +101,7 @@ function blocksOfType(blocks, type) {
 // ---------------------------------------------------------------------------
 beforeAll(() => {
     global.LETTER_SEMITONES = LETTER_SEMITONES;
+    global.GCD = GCD;
     global.toFraction = toFraction;
 });
 
@@ -2096,7 +2098,7 @@ describe("Test 12: Repeat bars wrap only their own bars", () => {
     });
 });
 
-describe("Meters abcjs reports by name rather than by number", () => {
+describe("ABC meter import", () => {
     // M:C and M:C| come back as a type with no value array, so reading a number
     // straight out of one throws and the whole import stops.
     const meterOf = blocks => {
@@ -2150,6 +2152,24 @@ describe("Meters abcjs reports by name rather than by number", () => {
         const blocks = await parseAndCapture(tune);
 
         expect(meterOf(blocks)).toEqual(expected);
+    });
+
+    it.each([
+        ["2/8 3/8", 5, { num: 5, den: 8 }],
+        ["2/4 3/8", 7, { num: 7, den: 8 }],
+        ["2+2/4 3/8", 11, { num: 11, den: 8 }],
+        ["(2.3)/8 1/4", 7, { num: 7, den: 8 }],
+        ["2/8 3/8 1", 13, { num: 13, den: 8 }],
+        ["9/8 9/8", 18, { num: 9, den: 4 }]
+    ])("imports composite meter %s", async (meter, eighths, expected) => {
+        const bar = "C".repeat(eighths);
+        const tune = ABCJS.parseOnly(`X:1\nM:${meter}\nL:1/8\nK:C\n${bar}|${bar}|`)[0];
+
+        expect(tune.warnings).toBeUndefined();
+        expect(tune.lines[0].staff[0].meter.value.length).toBeGreaterThan(1);
+        const blocks = await parseAndCapture(tune);
+        expect(meterOf(blocks)).toEqual(expected);
+        expect(blocksOfType(blocks, "pickup")).toHaveLength(0);
     });
 
     it("adds up an additive meter that changes inside the tune", async () => {
