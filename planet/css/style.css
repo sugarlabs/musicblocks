@@ -933,7 +933,7 @@ a {
     margin-top: 12px;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 700px) {
     .projects-title-row {
         margin-top: 45px;
     }
