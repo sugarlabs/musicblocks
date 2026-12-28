@@ -77,9 +77,11 @@ class ColtraneCircle {
 
     static _nextUid = 0;
 
+    // Pitch classes relative to the starting note, so Walk always begins on it.
+    // From B, Giant Steps gives B, D, G, B♭, E♭, F♯, B.
     static PRESETS = {
         trail: { label: "Recorded / Axis", pcs: [0, 4, 8, 0] },
-        giantSteps: { label: "Giant Steps", pcs: [11, 2, 7, 10, 3, 6, 11] },
+        giantSteps: { label: "Giant Steps", pcs: [0, 3, 8, 11, 4, 7, 0] },
         fifths: { label: "Circle of Fifths", pcs: [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5, 0] },
         axis: { label: "Coltrane Triad Axis", pcs: [0, 4, 8, 0] }
     };

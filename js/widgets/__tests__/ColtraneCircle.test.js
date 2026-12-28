@@ -812,6 +812,22 @@ describe("ColtraneCircle widget", () => {
         expect(widget._pulsesGroup.querySelectorAll(".coltrane-ripple")).toHaveLength(2);
     });
 
+    it("starts every preset on the chosen starting note", () => {
+        for (const key of Object.keys(ColtraneCircle.PRESETS)) {
+            if (key === "trail") continue;
+            for (let pc = 0; pc < 12; pc++) {
+                widget._selectedPreset = key;
+                widget.setStartPc(pc);
+                const seq = widget._getActiveSequence();
+                expect(seq[0]).toBe(pc);
+                expect(seq).toEqual(ColtraneCircle.PRESETS[key].pcs.map(p => (p + pc) % 12));
+            }
+        }
+        widget._selectedPreset = "giantSteps";
+        widget.setStartPc(11);
+        expect(widget._getActiveSequence()).toEqual([11, 2, 7, 10, 3, 6, 11]);
+    });
+
     it("exposes toolbar icon buttons with tooltips, selectable starting note, Play All fifths cycle, and stack/SVG export", () => {
         activity.blocks = { loadNewBlocks: jest.fn() };
         activity.textMsg = jest.fn();
