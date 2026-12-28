@@ -1,7 +1,7 @@
 {
     "modules_total": 281,
-    "dependencies_total": 1984,
-    "file_edges_total": 995,
+    "dependencies_total": 1986,
+    "file_edges_total": 996,
     "real_duplicate_symbols": {
         "base64Encode": ["base64Utils.js", "utils/musicutils-modecore.js"],
         "isInt": ["utils/musicutils.js", "utils/utils-logic.js"]
