@@ -78,7 +78,9 @@ function setupNumberBlocks(activity) {
     const getPitchNoteValue = cblk0 => {
         const noteBlock = activity.blocks.blockList[cblk0].connections[1];
         if (noteBlock !== null && activity.blocks.blockList[noteBlock]) {
-            return activity.blocks.blockList[noteBlock].value;
+            const value = activity.blocks.blockList[noteBlock].value;
+            // A Random block can hold { note, octaveShift }.
+            return value?.octaveShift ? value.note : value;
         }
         return "sol";
     };
@@ -86,7 +88,8 @@ function setupNumberBlocks(activity) {
     /**
      * Get octave value from parent pitch block. Only a Number block's value is known at
      * this point: the Pitch block reads its octave after its note, so a Box or a math
-     * block there still holds null or the value from the previous note.
+     * block there still holds null or the value from the previous note. Returns null for
+     * those, and undefined when there is no octave to read.
      */
     const getOctaveFromParent = cblk0 => {
         if (cblk0 === null) return undefined;
@@ -101,7 +104,7 @@ function setupNumberBlocks(activity) {
             par.connections[2] !== undefined
         ) {
             const octaveBlock = activity.blocks.blockList[par.connections[2]];
-            return octaveBlock.name === "number" ? octaveBlock.value : undefined;
+            return octaveBlock.name === "number" ? octaveBlock.value : null;
         }
         return undefined;
     };
@@ -939,9 +942,14 @@ function setupNumberBlocks(activity) {
             const octave = getOctaveFromParent(cblk0);
 
             try {
-                if (octave === undefined) {
-                    const randomResult = MathUtility.doRandom(a, b, octave);
-                    return typeof randomResult === "object" ? randomResult[0] : randomResult;
+                if (octave === undefined || octave === null) {
+                    const randomResult = MathUtility.doRandom(a, b, undefined);
+                    if (typeof randomResult !== "object") return randomResult;
+                    // Without an octave, doRandom starts in octave 4. A note past ti, as in
+                    // la to re, is one higher, so the Pitch block needs to know that too.
+                    const [note, noteOctave] = randomResult;
+                    const octaveShift = Number(noteOctave) - 4;
+                    return octave === null && octaveShift > 0 ? { note, octaveShift } : note;
                 } else {
                     return MathUtility.doRandom(a, b, octave);
                 }

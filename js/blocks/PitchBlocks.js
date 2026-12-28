@@ -2094,6 +2094,16 @@ function setupPitchBlocks(activity) {
             // Default value is G4 or (sol, 4)
             let arg0 = args[0] !== null ? args[0] : "sol";
             let arg1 = args[1] !== null ? args[1] : 4;
+            if (arg0.octaveShift) {
+                // A Random block's note from past ti, in a range such as la to re. It goes
+                // above this block's octave. Words such as "current" already pick the
+                // octave from the last note, so they are left alone.
+                const baseOctave = parseFloat(arg1);
+                if (!isNaN(baseOctave)) {
+                    arg1 = baseOctave + arg0.octaveShift;
+                }
+                arg0 = arg0.note;
+            }
             // is arg0 of the form C,4 or sol,5
             if (typeof arg0 === "object") {
                 arg1 = arg0[1];
