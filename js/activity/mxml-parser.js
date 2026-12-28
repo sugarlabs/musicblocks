@@ -2407,7 +2407,7 @@ function _processPart(
     let currentVolume = null;
     // The volume the later endings of the repeat just closed start at, since each is
     // played after the repeat's body, not after the ending before it
-    let laterEndingVolume = null;
+    let laterEndingVolume;
     let currentKey = _keySignature(partEl);
     let pendingKey = null;
     let deferredKey = null;
@@ -2635,7 +2635,7 @@ function _processPart(
                 const endingNumber = endingEl?.getAttribute("number")?.trim();
                 if (endingType === "start") {
                     openEndings.push({ number: endingNumber, repeat });
-                    if (endingNumber !== "1" && laterEndingVolume !== null) {
+                    if (endingNumber !== "1" && laterEndingVolume !== undefined) {
                         currentVolume = laterEndingVolume;
                     }
                 }
@@ -2673,7 +2673,7 @@ function _processPart(
                 }
                 if (direction === "backward") {
                     // Only a repeat with a first ending has later endings to start.
-                    laterEndingVolume = repeat.bodyEndVolume ?? null;
+                    laterEndingVolume = repeat.bodyEndVolume;
                     if (repeat.firstEndingStartIndex !== null && tieDuration !== null) {
                         flushTie();
                     }
@@ -2705,7 +2705,7 @@ function _processPart(
                 }
                 if (endingType === "stop" || endingType === "discontinue") {
                     // The last ending closes without a repeat; the endings are over.
-                    if (direction !== "backward") laterEndingVolume = null;
+                    if (direction !== "backward") laterEndingVolume = undefined;
                     const endingIndex = openEndings.findLastIndex(
                         ending => ending.number === endingNumber
                     );
