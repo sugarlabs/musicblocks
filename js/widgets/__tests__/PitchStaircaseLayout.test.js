@@ -348,7 +348,11 @@ describe("PitchStaircaseLayout", () => {
             expect(psc._pscTable.rows).toHaveLength(remaining);
             expect(psc[playingFlag]).toBe(false);
             expect(buttons[play].querySelector("img").alt).toBe(play);
-            expect(psc.activity.logo.synth.stopSound).toHaveBeenCalledWith(0, "electronic synth");
+            expect(psc.activity.logo.synth.stopSound).toHaveBeenCalledWith(
+                0,
+                "electronic synth",
+                [742.5, 495, 330, 220]
+            );
             expect(psc._pscTable.querySelectorAll(".active")).toHaveLength(0);
             const trigger = psc.activity.logo.synth.trigger;
             const callsBeforeWaiting = trigger.mock.calls.length;

@@ -85,8 +85,7 @@
 
 《音符长度拼块》可以使用任何数学运算。
 
-![alt tag](../charts/NotationRestChart.svg
-"一个音符长度图和他们的《音符长度拼块》。
+![alt tag](../charts/NotationRestChart.svg "一个音符长度图和他们的《音符长度拼块》。")
 
 请使用上面的图片作为表示值。
 
@@ -375,7 +374,7 @@ LIVE](https://musicblocks.sugarlabs.org/index.html?id=1522885752309944&run=True)
 
 如果我们增加或降低音乐的八度，这会使我们的歌曲更有趣。
 
-![alt tag](../guide/voices4.svg playing the various voices offset in time")
+![alt tag](../guide/voices4.svg "playing the various voices offset in time")
 
 如果我们再把不同的音色在不同的时间播放，我们也可以使歌曲变有趣。
 [RUN LIVE](https://musicblocks.sugarlabs.org/index.html?id=1523026536194324&run=True)
@@ -742,8 +741,8 @@ notes.
 在上面的例子中，*Major* 模式已经被反转，转换它成 *Phrygian*。
 
 
-注意：《音乐拼块》中的内建模式可以在 [musicutils.js] 中找到
-(https://github.com/sugarlabs/musicblocks/blob/master/js/utils/musicutils.js#L68).
+注意：《音乐拼块》中的内建模式可以在
+[musicutils-constants.js](https://github.com/sugarlabs/musicblocks/blob/master/js/utils/musicutils-constants.js) (`PITCH_COLLECTIONS`) 中找到。
 
 ![alt tag](../guide/mode6.svg "Pitch-time Matrix block")
 

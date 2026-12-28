@@ -652,10 +652,12 @@ describe("TemperamentUI module", () => {
                 document.getElementById("done_").click();
 
                 expect(mockTW.activity.errorMsg).not.toHaveBeenCalled();
-                expect(mockTW.pitchNumber).toBe(4);
                 if (edit === "ratioEdit") {
                     expect(mockTW.ratios).toEqual([1, 1.25, 1.5, 2]);
+                    expect(mockTW.pitchNumber).toBe(3);
+                    expect(mockTW.frequencies).toEqual(["440.00", "550.00", "660.00"]);
                 } else {
+                    expect(mockTW.pitchNumber).toBe(4);
                     expect(mockTW.ratios[2]).toBeCloseTo(Math.sqrt(2));
                 }
                 expect(mockTW.checkTemperament).toHaveBeenCalledTimes(1);
@@ -944,6 +946,16 @@ describe("TemperamentUI module", () => {
             mockTW.performEqualEdit({ target: { textContent: "done" } });
         };
 
+        test("one Equal division anchors the Arbitrary outer wheel at 270 degrees", () => {
+            runEqualEdit("0", "0", "1");
+            expect(mockTW.ratios).toEqual([1]);
+
+            TemperamentUI.arbitraryEdit(mockTW);
+
+            expect(mockTW.wheel.navItemCount).toBe(1);
+            expect(mockTW.wheel.navAngle).toBe(270);
+        });
+
         test("performEqualEdit gives the same ratios when the pitch range is reversed", () => {
             useTwelveEdo();
             runEqualEdit("0", "4", "2");
@@ -1022,7 +1034,9 @@ describe("TemperamentUI module", () => {
             mockTW.overDivisionCap = jest.fn((_activity, count) => count > 57);
             TemperamentUI.arbitraryEdit(mockTW);
             document.getElementById("divAppend").onclick();
-            expect(mockTW.pitchNumber).toBe(13);
+            expect(mockTW.pitchNumber).toBe(12);
+            expect(mockTW.ratios).toHaveLength(13);
+            expect(mockTW.frequencies).toHaveLength(12);
 
             runEqualEdit("0", "1", "46");
 
@@ -1130,7 +1144,7 @@ describe("TemperamentUI module", () => {
             expect(mockTW._visualizerView).not.toHaveBeenCalled();
         });
 
-        test("ratioEdit handles valid ratio and updates temperament via calculateRatios", () => {
+        test("ratioEdit inserts folded ratios in ascending order", () => {
             mockTW.ratios = [1, 2];
             mockTW.frequencies = [440, 880];
             mockTW.powerBase = 2;
@@ -1149,7 +1163,7 @@ describe("TemperamentUI module", () => {
             expect(mockTW._visualizerView).toHaveBeenCalled();
         });
 
-        test("ratioEdit calculates correctly with ratioDifference === 0", () => {
+        test("ratioEdit does not duplicate an existing ratio", () => {
             mockTW.ratios = [1, 1.5, 2];
             mockTW.frequencies = [440, 660, 880];
             mockTW.powerBase = 2;
@@ -1249,34 +1263,143 @@ describe("TemperamentUI module", () => {
             expect(mockTW._visualizerView).not.toHaveBeenCalled();
         });
 
-        test("ratioEdit handles preview and preview callbacks", () => {
-            const spyMainWheel = jest.spyOn(TemperamentUI, "createMainWheel");
-            const spyRatioEdit = jest.spyOn(TemperamentUI, "ratioEdit");
+        test.each(["done", "preview"])("ratio edit excludes the closing octave via %s", action => {
+            mockTW.typeOfEdit = "equal";
+            mockTW.ratios = [1, 2];
+            mockTW.frequencies = [440, 880];
             TemperamentUI.ratioEdit(mockTW);
             document.getElementById("ratioIn").value = "3";
             document.getElementById("ratioOut").value = "2";
             document.getElementById("recursion").value = "1";
+            document.getElementById("divAppend").onclick({ target: { textContent: action } });
+            if (action === "preview") {
+                expect(mockTW.ratios).toEqual([1, 2]);
+                expect(mockTW.NEqTempPitchNumber).toBe(2);
+                expect(mockTW.NEqTempHzs).toEqual(["440.00", "660.00"]);
+                document.getElementById("done_").onclick();
+                expect(mockTW.NEqTempPitchNumber).toBeNull();
+                expect(mockTW.NEqTempHzs).toEqual([]);
+            }
 
-            const divAppend = document.getElementById("divAppend");
-            divAppend.onclick({ target: { textContent: "preview" } });
-            expect(spyMainWheel).toHaveBeenCalled();
-            expect(mockTW.NEqTempPitchNumber).toBe(mockTW.tempRatios.length);
+            expect(mockTW.typeOfEdit).toBe("nonequal");
+            expect(mockTW.ratios).toEqual([1, 1.5, 2]);
+            expect(mockTW.ratios).not.toBe(mockTW.tempRatios);
+            expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, 2);
+            expect(mockTW.pitchNumber).toBe(2);
+            expect(mockTW.frequencies).toEqual(["440.00", "660.00"]);
+            expect(mockTW.cents).toHaveLength(2);
+            expect(mockTW.cents[1]).toBeCloseTo(701.955);
+            expect(mockTW.notes).toHaveLength(2);
+            expect(mockTW.intervals).toHaveLength(2);
+            expect(mockTW.ratiosNotesPair).toEqual([
+                [1, mockTW.notes[0]],
+                [1.5, mockTW.notes[1]]
+            ]);
+            expect(mockTW.checkTemperament).toHaveBeenLastCalledWith(["1.00", "1.50", "2.00"]);
+            expect(mockTW._visualizerView).toHaveBeenCalledTimes(1);
+        });
 
-            document.getElementById("done_").onclick();
+        test.each(["done", "preview"])(
+            "ratio %s retains the pitch just below the octave",
+            action => {
+                mockTW.ratios = [1, 1.9999995];
+                TemperamentUI.ratioEdit(mockTW);
+                document.getElementById("ratioIn").value = "3";
+                document.getElementById("ratioOut").value = "2";
+                document.getElementById(action === "done" ? "done_" : "preview").click();
+                if (action === "preview") document.getElementById("done_").click();
+                expect(mockTW.ratios).toEqual([1, 1.5, 1.9999995]);
+                expect(mockTW.pitchNumber).toBe(3);
+                expect(mockTW.frequencies).toHaveLength(3);
+                expect(mockTW.ratiosNotesPair[2][0]).toBe(1.9999995);
+            }
+        );
+
+        test.each(["done", "preview"])(
+            "ratio %s accepts 57 pitches plus a closing octave",
+            action => {
+                mockTW.ratios = Array.from({ length: 57 }, (_, i) => Math.pow(2, i / 56));
+                mockTW.pitchNumber = 56;
+                mockTW.overDivisionCap = jest.fn((_activity, count) => count > 57);
+                TemperamentUI.ratioEdit(mockTW);
+                document.getElementById("ratioIn").value = "3";
+                document.getElementById("ratioOut").value = "2";
+                if (action === "preview") {
+                    document.getElementById("preview").click();
+                    expect(mockTW.NEqTempPitchNumber).toBe(57);
+                }
+                document.getElementById("done_").click();
+                expect(mockTW.pitchNumber).toBe(57);
+                expect(mockTW.ratios).toHaveLength(58);
+                expect(mockTW.frequencies).toHaveLength(57);
+                expect(mockTW.cents).toHaveLength(57);
+                expect(mockTW.ratiosNotesPair).toHaveLength(57);
+            }
+        );
+
+        test("Back clears the ratio preview and reopens the form without committing", () => {
+            mockTW.ratios = [1, 2];
+            mockTW.frequencies = [440, 880];
+            mockTW.pitchNumber = 2;
+            mockTW.inTemperament = "equal";
+            mockTW.typeOfEdit = "equal";
+            mockTW.checkTemperament.mockImplementation(() => {
+                mockTW.inTemperament = "custom";
+            });
+            TemperamentUI.ratioEdit(mockTW);
+            document.getElementById("ratioIn").value = "3";
+            document.getElementById("ratioOut").value = "2";
+            document.getElementById("preview").click();
+
+            const back = document.getElementById("preview");
+            expect(back.textContent).toBe("back");
+            expect(mockTW.NEqTempPitchNumber).toBe(2);
+            expect(mockTW.NEqTempHzs).toEqual(["440.00", "660.00"]);
+            back.click();
+
+            expect(mockTW.inTemperament).toBe("equal");
+            expect(mockTW.typeOfEdit).toBe("equal");
+            expect(document.getElementById("ratioIn")).not.toBeNull();
+            expect(document.getElementById("preview").textContent).toBe("preview");
             expect(mockTW.NEqTempPitchNumber).toBeNull();
-            expect(mockTW._visualizerView).toHaveBeenCalled();
-
-            mockTW.NEqTempPitchNumber = 4;
-            document.getElementById("preview").onclick();
-            expect(spyRatioEdit).toHaveBeenCalled();
-            expect(mockTW.NEqTempPitchNumber).toBeNull();
-
-            spyMainWheel.mockRestore();
-            spyRatioEdit.mockRestore();
+            expect(mockTW.NEqTempHzs).toEqual([]);
+            expect(mockTW.ratios).toEqual([1, 2]);
+            expect(mockTW.frequencies).toEqual([440, 880]);
+            expect(mockTW.pitchNumber).toBe(2);
+            expect(mockTW._visualizerView).not.toHaveBeenCalled();
         });
     });
 
     describe("arbitraryEdit, slider, and refreshInnerWheel", () => {
+        test("Arbitrary Done rebuilds playable pitch metadata before rendering", () => {
+            TemperamentUI.arbitraryEdit(mockTW);
+            mockTW.tempRatios1 = [1, 1.5, 2];
+            mockTW.cents = [0, 400, 1200];
+            mockTW.notes = [
+                ["A", 4],
+                ["C#", 5],
+                ["A", 5]
+            ];
+            mockTW.intervals = ["P1", "M3", "P8"];
+            mockTW.ratiosNotesPair = [[1], [1.25], [2]];
+            global.frequencyToPitch.mockImplementation(hz => (hz === 440 ? ["A", 4] : ["E", 5]));
+            mockTW._visualizerView.mockImplementation(() => {
+                expect(mockTW.cents).toEqual([0, expect.closeTo(701.955, 3)]);
+                expect(mockTW.notes).toEqual([
+                    ["A", 4],
+                    ["E", 5]
+                ]);
+                expect(mockTW.intervals).toEqual(["", ""]);
+                expect(mockTW.ratiosNotesPair).toEqual([
+                    [1, ["A", 4]],
+                    [1.5, ["E", 5]]
+                ]);
+            });
+
+            document.getElementById("divAppend").onclick();
+            expect(mockTW._visualizerView).toHaveBeenCalledTimes(1);
+        });
+
         test("arbitraryEdit done button commits tempRatios1 and redraws visualizer", () => {
             TemperamentUI.arbitraryEdit(mockTW);
             mockTW.tempRatios1 = [1, 1.33, 1.66, 2];
@@ -1284,9 +1407,210 @@ describe("TemperamentUI module", () => {
             divAppend.onclick();
 
             expect(mockTW.ratios).toEqual([1, 1.33, 1.66, 2]);
+            expect(mockTW.ratios).not.toBe(mockTW.tempRatios1);
+            expect(mockTW.pitchNumber).toBe(3);
+            expect(mockTW.frequencies).toEqual(["440.00", "585.20", "730.40"]);
+            expect(mockTW.ratiosNotesPair[2]).toEqual([1.66, mockTW.notes[2]]);
             expect(mockTW.typeOfEdit).toBe("nonequal");
             expect(mockTW.checkTemperament).toHaveBeenCalled();
             expect(mockTW._visualizerView).toHaveBeenCalled();
+        });
+
+        test.each([
+            [1, 1, "440.00"],
+            [3, 2, "660.00"]
+        ])(
+            "Ratio %i:%i leaves the final Arbitrary interval editable",
+            (numerator, denominator, min) => {
+                mockTW.ratios = [1, 2];
+                mockTW.frequencies = [440, 880];
+                TemperamentUI.ratioEdit(mockTW);
+                document.getElementById("ratioIn").value = String(numerator);
+                document.getElementById("ratioOut").value = String(denominator);
+                document.getElementById("done_").click();
+                TemperamentUI.arbitraryEdit(mockTW);
+                const index = mockTW.pitchNumber - 1;
+                const event = {
+                    target: { parentNode: { id: "wheelnav-wheelDiv3-title-" + index } }
+                };
+                TemperamentUI.arbitraryEditSlider(
+                    mockTW,
+                    event,
+                    [],
+                    mockTW.ratios,
+                    mockTW.pitchNumber
+                );
+                const slider = document.getElementById("frequencySlider");
+                expect(slider.min).toBe(min);
+                expect(slider.max).toBe("880.00");
+                expect(Number.isFinite(mockTW.wheel.navAngle)).toBe(true);
+            }
+        );
+
+        const openSlider = index => {
+            const id = "wheelnav-wheelDiv3-title-" + index;
+            TemperamentUI.arbitraryEditSlider(
+                mockTW,
+                { target: { parentNode: { id } } },
+                [],
+                mockTW.ratios,
+                mockTW.pitchNumber
+            );
+            return document.getElementById("frequencySlider");
+        };
+
+        const commitFinalFrequency = (frequency, maximum = "880.00") => {
+            TemperamentUI.arbitraryEdit(mockTW);
+            const slider = openSlider(mockTW.pitchNumber - 1);
+            expect(slider.max).toBe(maximum);
+            slider.value = String(frequency);
+            expect(slider.validity.stepMismatch).toBe(false);
+            slider.dispatchEvent(new Event("input"));
+            document.getElementById("done").click();
+            document.getElementById("divAppend").click();
+        };
+
+        test.each([
+            [2, 770, "880.00", 1.75],
+            [3, 990, "1320.00", 2.25]
+        ])(
+            "Arbitrary uses the next pitch and the period %i as slider bounds",
+            (period, hz, max, ratio) => {
+                mockTW.powerBase = period;
+                mockTW.ratios = [1, 1.5];
+                mockTW.pitchNumber = 2;
+                mockTW.frequencies = ["440.00", "660.00"];
+                TemperamentUI.arbitraryEdit(mockTW);
+                expect(openSlider(0).max).toBe("660.00");
+                commitFinalFrequency(hz, max);
+                expect(mockTW.ratios).toEqual([1, 1.5, ratio]);
+                expect(mockTW.pitchNumber).toBe(3);
+            }
+        );
+
+        const selectFinalFrequency = (divisions, frequency) => {
+            mockTW.overDivisionCap.mockImplementation((_activity, count) => count > 57);
+            TemperamentUI.equalEdit(mockTW);
+            document.getElementById("divisions").value = String(divisions);
+            document.getElementById("done_").click();
+            const original = mockTW.ratios.slice();
+            expect(original).toHaveLength(divisions);
+            mockTW.overDivisionCap.mockClear();
+            commitFinalFrequency(frequency);
+            return original;
+        };
+
+        test.each([true, false])(
+            "Arbitrary preserves the near-octave pitch at 880 Hz (stored octave: %s)",
+            storedOctave => {
+                const playable = [1, 1.5, 1.9999995];
+                mockTW.ratios = storedOctave ? [...playable, 2] : playable.slice();
+                mockTW.pitchNumber = playable.length;
+
+                commitFinalFrequency(880);
+
+                expect(mockTW.ratios).toEqual([...playable, 2]);
+                expect(mockTW.pitchNumber).toBe(3);
+            }
+        );
+
+        test.each([
+            [1.999995, "880.00"],
+            [1.999987, "879.99"]
+        ])("Arbitrary retains the exact period %f at a rounded slider maximum", (period, max) => {
+            mockTW.powerBase = period;
+            mockTW.ratios = [1, 1.5];
+            mockTW.pitchNumber = 2;
+
+            commitFinalFrequency(max, max);
+
+            expect(mockTW.ratios).toEqual([1, 1.5, period]);
+            expect(mockTW.pitchNumber).toBe(2);
+            expect(mockTW.frequencies).toEqual(["440.00", "660.00"]);
+        });
+
+        test.each([
+            [1.5, 1.5000005, "max"],
+            [1.5000112, 1.5000116, "max"],
+            [1.5000112, 1.5000116, "min"]
+        ])("Arbitrary keeps pitches %f and %f at the %s endpoint", (lower, upper, end) => {
+            const ratios = [1, lower, upper, 2];
+            mockTW.ratios = ratios.slice();
+            mockTW.pitchNumber = 3;
+            TemperamentUI.arbitraryEdit(mockTW);
+            const slider = openSlider(1);
+            slider.value = slider[end];
+            slider.dispatchEvent(new Event("input"));
+            document.getElementById("done").click();
+            document.getElementById("divAppend").click();
+
+            expect(mockTW.ratios).toEqual(ratios);
+        });
+
+        test.each(["Equal", "Ratio preview"])(
+            "untouched Arbitrary popup keeps the committed ratios after %s",
+            previous => {
+                const original = [1, 1.5, 2];
+                mockTW.ratios = original.slice();
+                mockTW.pitchNumber = 2;
+                TemperamentUI.edit(mockTW);
+                const tabs = document.querySelectorAll("#menu td");
+                if (previous === "Ratio preview") {
+                    tabs[1].click();
+                    document.getElementById("ratioIn").value = "4";
+                    document.getElementById("ratioOut").value = "3";
+                    document.getElementById("preview").click();
+                    expect(mockTW.tempRatios).toContain(4 / 3);
+                }
+
+                tabs[2].click();
+                openSlider(0);
+                document.getElementById("done").click();
+                document.getElementById("divAppend").click();
+
+                expect(mockTW.ratios).toEqual(original);
+                expect(mockTW.pitchNumber).toBe(2);
+                expect(mockTW.frequencies).toEqual(["440.00", "660.00"]);
+            }
+        );
+
+        test("Arbitrary final interval retains 660 Hz through both Done actions", () => {
+            expect(selectFinalFrequency(1, 660)).toEqual([1]);
+            expect(mockTW.ratios).toEqual([1, 1.5]);
+            expect(mockTW.pitchNumber).toBe(2);
+            expect(mockTW.frequencies).toEqual(["440.00", "660.00"]);
+        });
+
+        test("Arbitrary final interval rejects a 58th playable pitch", () => {
+            const original = selectFinalFrequency(57, 875);
+            expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, 58);
+            expect(mockTW._logo.synth.trigger).not.toHaveBeenCalled();
+            expect(mockTW.ratios).toEqual(original);
+            expect(mockTW.pitchNumber).toBe(57);
+        });
+
+        test("a rejected 58th pitch restores the slider and label to the accepted pitch", () => {
+            mockTW.ratios = Array.from({ length: 57 }, (_, i) => 2 ** (i / 57));
+            mockTW.pitchNumber = 57;
+            mockTW.frequencies = mockTW.computeFrequencies(mockTW.ratios, 440, 57);
+            mockTW.overDivisionCap.mockImplementation((_activity, count) => count > 57);
+            TemperamentUI.arbitraryEdit(mockTW);
+            const slider = openSlider(56);
+            const label = document.getElementById("frequencydiv");
+            const initial = slider.value;
+            slider.value = "875";
+            slider.dispatchEvent(new Event("input"));
+
+            expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, 58);
+            expect(slider.value).toBe(initial);
+            expect(label.textContent).toBe(mockTW.frequencies[56]);
+        });
+
+        test("Arbitrary final interval allows the exact closing octave at the cap", () => {
+            const original = selectFinalFrequency(57, 880);
+            expect(mockTW.ratios).toEqual([...original, 2]);
+            expect(mockTW.pitchNumber).toBe(57);
+            expect(mockTW.frequencies).toHaveLength(57);
         });
 
         test("arbitraryEditSlider creates popup on title hover and wires controls", () => {
@@ -1375,24 +1699,31 @@ describe("TemperamentUI module", () => {
             spyInner.mockRestore();
         });
 
-        test("refreshInnerWheel stops if overDivisionCap is reached", () => {
+        test("refreshInnerWheel redraws accepted pitches after rejecting a slider preview", () => {
             const spyInner = jest
                 .spyOn(TemperamentUI, "createInnerWheel")
                 .mockImplementation(() => {});
             const slider = document.createElement("input");
             slider.id = "frequencySlider";
-            slider.value = "500";
+            slider.value = "660";
             document.body.appendChild(slider);
 
             const freqDiv = document.createElement("div");
             freqDiv.id = "frequencydiv";
             document.body.appendChild(freqDiv);
 
-            mockTW.overDivisionCap.mockReturnValueOnce(true);
-            mockTW.tempRatios1 = [1, 1.5, 2];
+            const accepted = [1, 1.5000005, 2];
+            mockTW.tempRatios1 = accepted.slice();
+            mockTW.overDivisionCap.mockImplementation((_activity, count) => count > 2);
+            TemperamentUI.refreshInnerWheel(mockTW);
+            expect(spyInner).toHaveBeenLastCalledWith(mockTW, [1, 1.5, 2], 2);
+
+            slider.value = "500";
             TemperamentUI.refreshInnerWheel(mockTW);
 
-            expect(spyInner).not.toHaveBeenCalled();
+            expect(mockTW.tempRatios).toEqual(accepted);
+            expect(spyInner).toHaveBeenLastCalledWith(mockTW, accepted, 2);
+            expect(mockTW._logo.synth.trigger).toHaveBeenCalledTimes(1);
             spyInner.mockRestore();
         });
 
@@ -1632,6 +1963,11 @@ describe("TemperamentUI module", () => {
                 capturedWheelnavInstances[capturedWheelnavInstances.length - 1],
                 7
             );
+            const firstInterval = 360 * Math.log2(ratios[1] / ratios[0]);
+            for (const ring of [mainSnap, innerSnap, outerSnap]) {
+                expect(ring.sliceAngles[0]).toBeCloseTo(firstInterval, 6);
+                expect(ring.navAngle - ring.sliceAngles[0] / 2).toBeCloseTo(270, 6);
+            }
             expect(outerSnap.navAngle).toBeCloseTo(300.58650025961623, 6);
             expect(outerSnap.initWheelArgs).toEqual(["|", "|", "|", "|", "|", "|", "|"]);
             expect(outerSnap.sliceAngles.slice(0, 6)).toEqual([

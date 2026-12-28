@@ -19,6 +19,7 @@ describe("GitTutorial - 4-Step Interactive Guide", () => {
     beforeAll(() => {
         window.HTMLMediaElement.prototype.play = jest.fn(() => Promise.resolve());
         window.HTMLMediaElement.prototype.pause = jest.fn();
+        window.HTMLMediaElement.prototype.load = jest.fn();
     });
 
     beforeEach(() => {
@@ -143,6 +144,57 @@ describe("GitTutorial - 4-Step Interactive Guide", () => {
         expect(styleEl.textContent).toContain("@media (max-height: 640px)");
         expect(styleEl.textContent).toContain("margin: 0 auto;");
     });
+
+    test("lazy-loads tutorial videos only when their step becomes active", () => {
+        const loadMock = jest.fn();
+        const originalLoad = window.HTMLMediaElement.prototype.load;
+        window.HTMLMediaElement.prototype.load = loadMock;
+
+        try {
+            GitTutorial.open(mockActivity);
+
+            const video0 = document.getElementById("gt-video-0");
+            const video1 = document.getElementById("gt-video-1");
+            const video2 = document.getElementById("gt-video-2");
+
+            // Only step 0 video should attach <source> and load on open()
+            expect(video0.querySelector("source").getAttribute("src")).toBe(
+                "videos/git-save-a-spot.mp4"
+            );
+            expect(video0.preload).toBe("auto");
+            expect(video1.querySelector("source")).toBeNull();
+            expect(video1.dataset.src).toBe("videos/git-mark-this-moment.mp4");
+            expect(video1.preload).toBe("none");
+            expect(video2.querySelector("source")).toBeNull();
+            expect(video2.dataset.src).toBe("videos/git-timeline.mp4");
+            expect(video2.preload).toBe("none");
+            expect(loadMock).toHaveBeenCalledTimes(1);
+
+            // Navigating to step 1 loads only step 1 video
+            document.getElementById("gt-next-btn").click();
+            expect(video1.querySelector("source").getAttribute("src")).toBe(
+                "videos/git-mark-this-moment.mp4"
+            );
+            expect(video1.preload).toBe("auto");
+            expect(video2.querySelector("source")).toBeNull();
+            expect(loadMock).toHaveBeenCalledTimes(2);
+
+            // Navigating to step 2 loads step 2 video
+            document.getElementById("gt-next-btn").click();
+            expect(video2.querySelector("source").getAttribute("src")).toBe(
+                "videos/git-timeline.mp4"
+            );
+            expect(video2.preload).toBe("auto");
+            expect(loadMock).toHaveBeenCalledTimes(3);
+
+            // Revisiting step 0 does not duplicate <source> or call load() again
+            document.querySelectorAll(".gt-dot")[0].click();
+            expect(video0.querySelectorAll("source").length).toBe(1);
+            expect(loadMock).toHaveBeenCalledTimes(3);
+        } finally {
+            window.HTMLMediaElement.prototype.load = originalLoad;
+        }
+    });
 });
 
 describe("GitTutorial translations", () => {
@@ -151,6 +203,7 @@ describe("GitTutorial translations", () => {
     beforeAll(() => {
         window.HTMLMediaElement.prototype.play = jest.fn(() => Promise.resolve());
         window.HTMLMediaElement.prototype.pause = jest.fn();
+        window.HTMLMediaElement.prototype.load = jest.fn();
     });
 
     beforeEach(() => {

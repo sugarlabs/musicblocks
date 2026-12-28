@@ -132,7 +132,9 @@ describe("MeterBlocks setup", () => {
                 setMasterBPM: jest.fn(tempoInUse),
                 setBPM: jest.fn(tempoInUse),
                 setPickup: jest.fn(),
-                setMeter: jest.fn()
+                setMeter: jest.fn(),
+                syncBeatInterval: jest.fn(),
+                syncAllBeatIntervals: jest.fn()
             },
             noteCounter: jest.fn(() => 11),
             numberOfNotes: jest.fn(() => 12),
@@ -1109,6 +1111,67 @@ describe("MeterBlocks setup", () => {
 
             // Verify outer stage listener was NOT detached when inner clamp registered
             expect(stageListeners["_bpm_0_1"]).toHaveLength(1);
+        });
+
+        it("BPMFactorBlock.setter synchronizes beat interval after updating singer.bpm", () => {
+            const block = getBlock("bpmfactor");
+            const turtle = { singer: { bpm: [120] } };
+            activity.turtles.ithTurtle.mockReturnValue(turtle);
+
+            block.setter(logo, 240, 0);
+
+            expect(turtle.singer.bpm).toEqual([240]);
+            expect(Singer.MeterActions.syncBeatInterval).toHaveBeenCalledWith(0);
+        });
+
+        it("SetMasterBPMBlock.flow synchronizes all beat intervals", () => {
+            const block = getBlock("setmasterbpm");
+            activity.blocks.blockList[1] = { connections: [null, 2] };
+
+            block.flow([240], logo, 0, 1);
+
+            expect(Singer.masterBPM).toBe(240);
+            expect(Singer.MeterActions.syncAllBeatIntervals).toHaveBeenCalledTimes(1);
+        });
+
+        it("SetBPM2Block.flow synchronizes beat interval on entry and exit", () => {
+            const block = getBlock("setbpm2");
+            const turtle = { singer: { bpm: [] } };
+            activity.turtles.ithTurtle.mockReturnValue(turtle);
+            let exitListener;
+            logo.setTurtleListener = jest.fn((t, name, fn) => {
+                exitListener = fn;
+            });
+
+            block.flow([240, 0.25, "child"], logo, 0, 1);
+            expect(turtle.singer.bpm).toEqual([240]);
+            expect(Singer.MeterActions.syncBeatInterval).toHaveBeenCalledTimes(1);
+            expect(Singer.MeterActions.syncBeatInterval).toHaveBeenLastCalledWith(0);
+
+            exitListener();
+            expect(turtle.singer.bpm).toEqual([]);
+            expect(Singer.MeterActions.syncBeatInterval).toHaveBeenCalledTimes(2);
+            expect(Singer.MeterActions.syncBeatInterval).toHaveBeenLastCalledWith(0);
+        });
+
+        it("SetBPMBlock.flow synchronizes beat interval on entry and exit", () => {
+            const block = getBlock("setbpm");
+            const turtle = { singer: { bpm: [] } };
+            activity.turtles.ithTurtle.mockReturnValue(turtle);
+            let exitListener;
+            logo.setTurtleListener = jest.fn((t, name, fn) => {
+                exitListener = fn;
+            });
+
+            block.flow([240, "child"], logo, 0, 1);
+            expect(turtle.singer.bpm).toEqual([240]);
+            expect(Singer.MeterActions.syncBeatInterval).toHaveBeenCalledTimes(1);
+            expect(Singer.MeterActions.syncBeatInterval).toHaveBeenLastCalledWith(0);
+
+            exitListener();
+            expect(turtle.singer.bpm).toEqual([]);
+            expect(Singer.MeterActions.syncBeatInterval).toHaveBeenCalledTimes(2);
+            expect(Singer.MeterActions.syncBeatInterval).toHaveBeenLastCalledWith(0);
         });
     });
 });

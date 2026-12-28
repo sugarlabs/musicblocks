@@ -256,6 +256,135 @@ describe("setupOrnamentBlocks", () => {
     });
 
     describe("GlideBlock", () => {
+        const { Logo } = require("../../logo");
+
+        beforeEach(() => {
+            logo.constructListenerName = Logo.constructListenerName;
+            logo.stage = new EventTarget();
+            activity.turtles.ithTurtle(0).listeners = {};
+        });
+
+        it.each([0, 3])("restores the outer Glide override of %i on nested exit", remaining => {
+            const tur = activity.turtles.ithTurtle(0);
+            logo.turtles = activity.turtles;
+            logo.setTurtleListener = Logo.prototype.setTurtleListener;
+            const glide = createdBlocks.glide;
+            glide.flow([0.1, 8], logo, 0, 7);
+            // The outer note may already have consumed some or all of its duration.
+            tur.singer.glideOverride = remaining;
+            glide.flow([0.2, 2], logo, 0, 9);
+            expect(tur.singer.glide).toEqual([0.1, 0.2]);
+            expect(tur.singer.glideOverride).toBe(2);
+
+            const signals = logo.setDispatchBlock.mock.calls.map(call => call[2]);
+            const [outer, inner] = signals;
+            const states = [];
+            Logo.dispatchClampSignals(
+                signals,
+                {
+                    dispatchEvent(name) {
+                        logo.stage.dispatchEvent(new Event(name));
+                        states.push([name, tur.singer.glide.slice(), tur.singer.glideOverride]);
+                    }
+                },
+                tur.listeners
+            );
+            expect(states).toEqual([
+                [inner, [0.1], remaining],
+                [outer, [], 0]
+            ]);
+            expect(tur.listeners).toEqual({});
+        });
+
+        it("clears the Glide override when stopping dispatches the outer exit first", () => {
+            const tur = activity.turtles.ithTurtle(0);
+            logo.turtles = activity.turtles;
+            logo.setTurtleListener = Logo.prototype.setTurtleListener;
+            createdBlocks.glide.flow([0.1, 8], logo, 0, 7);
+            createdBlocks.glide.flow([0.2, 2], logo, 0, 9);
+
+            const [outer, inner] = logo.setDispatchBlock.mock.calls.map(call => call[2]);
+            tur.endOfClampSignals = { 10: [outer], 20: [inner] };
+            tur.butNotThese = {};
+            const stage = { dispatchEvent: name => logo.stage.dispatchEvent(new Event(name)) };
+            Logo.prototype.dispatchUnissuedSignals.call({ stage }, tur);
+
+            expect(tur.singer.glide).toEqual([]);
+            expect(tur.singer.glideOverride).toBe(0);
+            expect(tur.listeners).toEqual({});
+            expect(logo.notation.notationEndSlur).toHaveBeenCalledTimes(2);
+        });
+
+        it("dispatches unmarked signals even when their names resemble Glide callbacks", () => {
+            const signals = ["_glide_7_0_1", "_glide_7_0_2"];
+            const stage = { dispatchEvent: jest.fn() };
+            Logo.dispatchClampSignals(signals, stage, {});
+            expect(stage.dispatchEvent.mock.calls).toEqual([["_glide_7_0_2"], ["_glide_7_0_1"]]);
+        });
+
+        it.each([7, 0])("keeps outer Glide %i active until the shared exit is revisited", blk => {
+            const tur = activity.turtles.ithTurtle(0);
+            tur.singer.backward = [];
+            tur.endOfClampSignals = {};
+            logo.turtles = activity.turtles;
+            logo.blockList = { [blk]: { connections: [null, 1, 8, 10] } };
+            if (blk === 0) {
+                logo.constructListenerName = jest
+                    .fn()
+                    .mockReturnValueOnce("outer")
+                    .mockReturnValueOnce("inner");
+            }
+            logo.deps = { utils: { last: array => array[array.length - 1] } };
+            logo.setDispatchBlock = Logo.prototype.setDispatchBlock;
+            logo.setTurtleListener = Logo.prototype.setTurtleListener;
+            const stage = { dispatchEvent: name => logo.stage.dispatchEvent(new Event(name)) };
+            createdBlocks.glide.flow([0.1, 8], logo, 0, blk);
+            createdBlocks.glide.flow([0.2, 2], logo, 0, blk);
+            const signals = tur.endOfClampSignals[10];
+            const [outer] = signals;
+            expect(signals).toHaveLength(2);
+            expect(tur.singer.glideOverride).toBe(2);
+
+            Logo.dispatchClampSignals(signals, stage, tur.listeners);
+            expect(tur.singer.glide).toEqual([0.1]);
+            expect(tur.singer.glideOverride).toBe(8);
+            expect(signals).toEqual([outer]);
+            expect(Object.keys(tur.listeners)).toEqual([outer]);
+            expect(logo.notation.notationEndSlur).toHaveBeenCalledTimes(1);
+
+            Logo.dispatchClampSignals(signals, stage, tur.listeners);
+            expect(tur.singer.glide).toEqual([]);
+            expect(tur.singer.glideOverride).toBe(0);
+            expect(signals).toEqual([]);
+            expect(tur.listeners).toEqual({});
+            expect(logo.notation.notationEndSlur).toHaveBeenCalledTimes(2);
+        });
+
+        it("keeps repeated Glide registrations independent and removes each on exit", () => {
+            const tur = activity.turtles.ithTurtle(0);
+            logo.turtles = activity.turtles;
+            logo.setTurtleListener = Logo.prototype.setTurtleListener;
+            const glide = createdBlocks.glide;
+            glide.flow([0.1, 8], logo, 0, 7);
+            glide.flow([0.2, 8], logo, 0, 7);
+
+            const [outer, inner] = logo.setDispatchBlock.mock.calls.map(call => call[2]);
+            expect(inner).not.toBe(outer);
+            expect(Object.keys(tur.listeners)).toEqual([outer, inner]);
+
+            logo.stage.dispatchEvent(new Event(inner));
+            expect(tur.singer.glide).toEqual([0.1]);
+            expect(Object.keys(tur.listeners)).toEqual([outer]);
+            logo.stage.dispatchEvent(new Event(inner));
+            expect(tur.singer.glide).toEqual([0.1]);
+
+            logo.stage.dispatchEvent(new Event(outer));
+            expect(tur.singer.glide).toEqual([]);
+            expect(tur.singer.glideOverride).toBe(0);
+            expect(tur.listeners).toEqual({});
+            expect(logo.notation.notationEndSlur).toHaveBeenCalledTimes(2);
+        });
+
         it("should return undefined if second argument is undefined", () => {
             const glideBlock = createdBlocks["glide"];
             const result = glideBlock.flow([1 / 16], logo, 0, "blkGlide");

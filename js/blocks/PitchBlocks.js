@@ -567,7 +567,8 @@ function setupPitchBlocks(activity) {
                     // less than 55 hertz (A1)
                     if (activity.blocks.blockList[cblk1].value < 55) {
                         const obj = numberToPitch(
-                            activity.blocks.blockList[cblk1].value + tur.singer.pitchNumberOffset,
+                            Math.round(activity.blocks.blockList[cblk1].value) +
+                                tur.singer.pitchNumberOffset,
                             logo.synth.inTemperament,
                             logo.synth.startingPitch,
                             tur.singer.pitchNumberOffset,
@@ -655,7 +656,7 @@ function setupPitchBlocks(activity) {
                             // less than 55 hertz (A1)
                             if (foundNumber < 55) {
                                 const obj = numberToPitch(
-                                    foundNumber + tur.singer.pitchNumberOffset,
+                                    Math.round(foundNumber) + tur.singer.pitchNumberOffset,
                                     logo.synth.inTemperament,
                                     logo.synth.startingPitch,
                                     tur.singer.pitchNumberOffset,
@@ -668,10 +669,9 @@ function setupPitchBlocks(activity) {
                         }
                     } else if (typeof arg1 === "number") {
                         // less than 55 hertz (A1)
-                        if (activity.blocks.blockList[cblk1].value < 55) {
+                        if (arg1 < 55) {
                             const obj = numberToPitch(
-                                activity.blocks.blockList[cblk1].value +
-                                    tur.singer.pitchNumberOffset,
+                                Math.round(arg1) + tur.singer.pitchNumberOffset,
                                 logo.synth.inTemperament,
                                 logo.synth.startingPitch,
                                 tur.singer.pitchNumberOffset,
@@ -1345,10 +1345,17 @@ function setupPitchBlocks(activity) {
                 }
             }
 
-            if (isNaN(r) || r < 0) {
-                r = 1;
-
-                console.debug("ratio " + r + " must be a number > 0");
+            if (cblk !== null) {
+                if (r === null) {
+                    activity.errorMsg(NOINPUTERRORMSG, blk);
+                    r = 1;
+                } else if (typeof r !== "number" || !Number.isFinite(r)) {
+                    activity.errorMsg(NANERRORMSG, blk);
+                    r = 1;
+                } else if (r <= 0) {
+                    activity.errorMsg(_("Ratio must be greater than 0"), blk);
+                    r = 1;
+                }
             }
             Singer.PitchActions.setRatioTranspose(r, turtle, blk);
             return [args[1], 1];

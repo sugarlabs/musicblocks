@@ -18,7 +18,7 @@ const _paletteIconCache = new Map();
    DEFAULTBLOCKSCALE, MINIMUMDOCKDISTANCE, SVG, DISABLEDFILLCOLOR, DISABLEDSTROKECOLOR,
    PALETTEFILLCOLORS, PALETTESTROKECOLORS, last, getTextWidth,
    STANDARDBLOCKHEIGHT, CLOSEICON, BUILTINPALETTES, base64Encode,
-   safeSVG, blockIsMacro, getMacroExpansion, StatusMatrix,
+   safeSVG, blockIsMacro, getMacroExpansion, StatusMatrix, Blocks,
    activity, cameraPALETTE, mediaPALETTE, videoPALETTE, makeKeyboardAccessible,
    announceToScreenReader, ErrorHandler, pubsub
 */
@@ -1185,10 +1185,35 @@ class Palettes {
 
     getPluginMacroExpansion(blkname, x, y) {
         const obj = this.pluginMacros[blkname];
-        if (obj !== null && obj !== undefined) {
-            obj[0][2] = x;
-            obj[0][3] = y;
+        // A macro is a non-empty block list in which every row is a block
+        // array with a connections array (index 4). Reject anything else
+        // (undefined, null rows, 0, [[]], [[0]], ...) before touching the
+        // coordinates, so the caller never loads invalid data.
+        if (!Array.isArray(obj)) {
+            return null;
         }
+
+        // The loader strips trailing deprecated playback-queue rows and legacy
+        // Turtle Blocks metadata rows (see Blocks.isPlaybackQueueEntry and
+        // Blocks.isLegacyMetadataEntry), so allow them here too.
+        let end = obj.length;
+        while (
+            end > 0 &&
+            (Blocks.isLegacyMetadataEntry(obj[end - 1]) ||
+                Blocks.isPlaybackQueueEntry(obj[end - 1]))
+        ) {
+            end--;
+        }
+
+        if (
+            end === 0 ||
+            !obj.slice(0, end).every(row => Array.isArray(row) && Array.isArray(row[4]))
+        ) {
+            return null;
+        }
+
+        obj[0][2] = x;
+        obj[0][3] = y;
 
         return obj;
     }
@@ -1272,7 +1297,13 @@ class Palettes {
         row.title = label.textContent;
         label.style.color = platformColor.paletteText;
         row.style.borderBottom = "1px solid #0CAFFF";
-        label.style.fontSize = localStorage.kanaPreference === "kana" ? "12px" : "16px";
+        let kanaPreference;
+        try {
+            kanaPreference = localStorage.kanaPreference;
+        } catch (e) {
+            kanaPreference = undefined;
+        }
+        label.style.fontSize = kanaPreference === "kana" ? "12px" : "16px";
         label.style.padding = "4px";
         label.style.overflow = "hidden";
         label.style.textOverflow = "ellipsis";
@@ -1319,7 +1350,13 @@ class Palettes {
         label.textContent = toTitleCase(_(name));
         row.title = label.textContent;
         label.style.color = platformColor.paletteText;
-        label.style.fontSize = localStorage.kanaPreference === "kana" ? "12px" : "16px";
+        let kanaPreference;
+        try {
+            kanaPreference = localStorage.kanaPreference;
+        } catch (e) {
+            kanaPreference = undefined;
+        }
+        label.style.fontSize = kanaPreference === "kana" ? "12px" : "16px";
         label.style.padding = "4px";
         label.style.overflow = "hidden";
         label.style.textOverflow = "ellipsis";
@@ -2453,7 +2490,10 @@ class Palette {
             ) &&
             blockIsMacro(this.activity, blkname)
         ) {
-            this._makeBlockFromProtoblock(protoblk, true, blkname, null, 100, 100);
+            if (this._makeBlockFromProtoblock(protoblk, true, blkname, null, 100, 100) === false) {
+                // The macro was rejected, so no block exists at lastBlock.
+                return null;
+            }
             callback(lastBlock);
         } else if (
             !["namedbox", "nameddo", "namedcalc", "nameddoArg", "namedcalcArg"].includes(
@@ -2461,10 +2501,16 @@ class Palette {
             ) &&
             blkname in this.palettes.pluginMacros
         ) {
-            this._makeBlockFromProtoblock(protoblk, true, blkname, null, 100, 100);
+            if (this._makeBlockFromProtoblock(protoblk, true, blkname, null, 100, 100) === false) {
+                // The plugin macro was rejected, so no block exists at lastBlock.
+                return null;
+            }
             callback(lastBlock);
             return lastBlock;
         } else {
+            if (this.activity.blocks.isLoading?.()) {
+                return null;
+            }
             const newBlock = paletteBlockButtonPush(this.activity.blocks, newBlk, arg);
             callback(newBlock);
             return newBlock;
@@ -2643,6 +2689,14 @@ class Palette {
                             saveX,
                             saveY
                         );
+                        if (macroExpansion === null && this.name !== "myblocks") {
+                            // The plugin macro data was rejected. Stop here: falling
+                            // through reaches _makeBlockFromPalette, which sees the
+                            // name in pluginMacros and calls back into this method,
+                            // forever. Report the rejection to the caller. On the
+                            // My Blocks palette, fall through to the saved macro.
+                            return false;
+                        }
                     }
                 }
             }
@@ -2770,6 +2824,9 @@ class Palette {
                     }
                 });
             } else {
+                if (this.activity.blocks.isLoading?.()) {
+                    return;
+                }
                 newBlock = this._makeBlockFromPalette(protoblk, blkname, __myCallback);
                 // Ensure that the newly created block is not under
                 // the palette.

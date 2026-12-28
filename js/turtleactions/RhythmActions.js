@@ -39,6 +39,43 @@
  * @returns {void}
  */
 function setupRhythmActions(activity) {
+    const rescaleForDots = (beatFactor, fromCount, toCount) => {
+        if (fromCount === toCount) return beatFactor;
+        const fromFactor = 2 - 1 / Math.pow(2, fromCount);
+        const toFactor = 2 - 1 / Math.pow(2, toCount);
+        return (beatFactor * fromFactor) / toFactor;
+    };
+
+    const enterTimingClamp = (singer, scaled, factor) => {
+        const frame = { previous: singer.beatFactor, scaled, dotCount: singer.dotCount, factor };
+        singer.beatFactorValues.push(frame);
+        singer.beatFactor = scaled;
+        return frame;
+    };
+
+    // Stop Mouse dispatches exits by block number. Unwind timing in nesting order
+    // so we never have to reconstruct a rounded beat factor through an active Dot.
+    const closeTimingClamp = (singer, frame) => {
+        const stack = singer.beatFactorValues;
+        frame.closed = true;
+        while (stack.length && stack[stack.length - 1].closed) {
+            const saved = stack.pop();
+            if (singer.beatFactor === saved.scaled) {
+                singer.beatFactor = saved.previous;
+            } else if (saved.factor !== undefined) {
+                // Preserve an explicit Beat Factor edit made inside the clamp.
+                singer.beatFactor *= saved.factor;
+            } else {
+                singer.beatFactor = rescaleForDots(
+                    singer.beatFactor,
+                    singer.dotCount,
+                    saved.dotCount
+                );
+            }
+            singer.dotCount = saved.dotCount;
+        }
+    };
+
     Singer.RhythmActions = class {
         /**
          * "note" block, "milliseconds" block.
@@ -69,7 +106,7 @@ function setupRhythmActions(activity) {
 
             // The multiplyNoteValue guard caps beatFactor at
             // Number.MAX_VALUE / 1024, but scaling a note value by a
-            // beatFactor under that cap can still overflow: a 2000 ms
+            // beatFactor under that cap can still overflow: a 1/2000
             // note at a beatFactor above ~8.99e304 makes the product
             // Infinity, so the stored note value would be
             // 1 / Infinity === 0 and the listener would hand processNote
@@ -83,17 +120,26 @@ function setupRhythmActions(activity) {
             // (1 / Infinity is 0). Validate before the beat actions
             // dispatch or any singer state changes, so a rejected note
             // leaves no trace.
-            const scaledNoteBeatValue = noteBeatValue * tur.singer.beatFactor;
+            // beatFactor scales a reciprocal (a 1/8 note is 8), but milliseconds are a length.
+            const scaledNoteBeatValue =
+                blkName === "osctime"
+                    ? noteBeatValue / tur.singer.beatFactor
+                    : noteBeatValue * tur.singer.beatFactor;
             const storedNoteValue = 1 / scaledNoteBeatValue;
             if (
                 !Number.isFinite(scaledNoteBeatValue) ||
                 !Number.isFinite(storedNoteValue) ||
                 !Number.isFinite(1 / storedNoteValue)
             ) {
+                // Multiply note value makes a Milliseconds note longer, so it only overflows long.
                 activity.errorMsg(
-                    _(
-                        "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
-                    ),
+                    blkName === "osctime"
+                        ? _(
+                              "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
+                          )
+                        : _(
+                              "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
+                          ),
                     blk
                 );
                 return false;
@@ -288,16 +334,18 @@ function setupRhythmActions(activity) {
                 return;
             }
 
-            const currentDotFactor = 2 - 1 / Math.pow(2, tur.singer.dotCount);
-            const newDotFactor = 2 - 1 / Math.pow(2, newDotCount);
-            const newBeatFactor = (tur.singer.beatFactor * currentDotFactor) / newDotFactor;
+            const newBeatFactor = rescaleForDots(
+                tur.singer.beatFactor,
+                tur.singer.dotCount,
+                newDotCount
+            );
 
             if (!Number.isFinite(newBeatFactor) || newBeatFactor <= 0) {
                 activity.errorMsg(_("Dot value must be a finite number."), blk);
                 return;
             }
 
-            tur.singer.beatFactor = newBeatFactor;
+            const frame = enterTimingClamp(tur.singer, newBeatFactor);
             tur.singer.dotCount = newDotCount;
 
             const baseListenerName = "_dot_" + turtle + "_" + blk;
@@ -315,13 +363,7 @@ function setupRhythmActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
-            const __listener = () => {
-                const currentDotFactor = 2 - 1 / Math.pow(2, tur.singer.dotCount);
-                tur.singer.beatFactor *= currentDotFactor;
-                tur.singer.dotCount -= dotIncrement;
-                const newDotFactor = 2 - 1 / Math.pow(2, tur.singer.dotCount);
-                tur.singer.beatFactor /= newDotFactor;
-            };
+            const __listener = () => closeTimingClamp(tur.singer, frame);
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
         }
@@ -459,13 +501,13 @@ function setupRhythmActions(activity) {
          * @param {Number} factor - multiply factor
          * @param {Object} turtle - Turtle object
          * @param {Object} blk - corresponding Block object index in blocks.blockList or custom block number
-         * @returns {void}
+         * @returns {boolean} Whether the multiplier registered an exit listener.
          */
         static multiplyNoteValue(factor, turtle, blk) {
             const tur = activity.turtles.ithTurtle(turtle);
 
             if (!Number.isFinite(factor) || factor === 0) {
-                return;
+                return false;
             }
 
             // A tiny finite factor makes beatFactor huge enough to overflow
@@ -479,6 +521,16 @@ function setupRhythmActions(activity) {
             // would be non-finite or leave no headroom for ordinary note
             // values (a 128th note is 128; 1024 leaves ample headroom).
             const newBeatFactor = tur.singer.beatFactor / factor;
+            // Once division rounds to zero, multiplying on exit cannot restore the outer beat.
+            if (newBeatFactor === 0) {
+                activity.errorMsg(
+                    _(
+                        "The number in the Multiply note value block is too large. Try a smaller number."
+                    ),
+                    blk
+                );
+                return false;
+            }
             if (!Number.isFinite(newBeatFactor) || newBeatFactor > Number.MAX_VALUE / 1024) {
                 activity.errorMsg(
                     _(
@@ -486,11 +538,10 @@ function setupRhythmActions(activity) {
                     ),
                     blk
                 );
-                return;
+                return false;
             }
 
-            tur.singer.beatFactor = newBeatFactor;
-            tur.singer.beatFactorValues.push(factor);
+            enterTimingClamp(tur.singer, newBeatFactor, factor);
 
             const listenerName = "_multiplybeat_" + turtle;
             if (blk !== undefined && blk in activity.blocks.blockList) {
@@ -500,10 +551,19 @@ function setupRhythmActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
-            // Nested clamps share one listener name, so each one pops its own factor.
-            const __listener = () => (tur.singer.beatFactor *= tur.singer.beatFactorValues.pop());
+            const __listener = () => {
+                // All Multiply clamps on a turtle share a listener name.
+                const stack = tur.singer.beatFactorValues;
+                for (let i = stack.length - 1; i >= 0; i--) {
+                    if (stack[i].factor !== undefined && !stack[i].closed) {
+                        closeTimingClamp(tur.singer, stack[i]);
+                        return;
+                    }
+                }
+            };
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            return true;
         }
 
         /**

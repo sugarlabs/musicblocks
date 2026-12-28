@@ -407,4 +407,61 @@ describe("loader.js coverage", () => {
             expect(window.sessionStorage.getItem("mbBootRetries")).toBeNull();
         });
     });
+
+    describe("when startup takes too long", () => {
+        const findNotice = () => document.getElementById("slowBootNotice");
+        let loader;
+
+        beforeEach(() => {
+            document.body.innerHTML = '<div id="loading-image-container"></div>';
+            jest.useFakeTimers();
+            loader = require("../loader.js");
+        });
+
+        afterEach(() => {
+            jest.useRealTimers();
+        });
+
+        test("shows no message before 60 seconds", () => {
+            jest.advanceTimersByTime(59999);
+            expect(findNotice()).toBeNull();
+        });
+
+        test("shows a message after 60 seconds", () => {
+            jest.advanceTimersByTime(60000);
+            expect(findNotice()).not.toBeNull();
+        });
+
+        test("shows no message when the timer is stopped", () => {
+            loader.stopSlowBootTimer();
+            jest.advanceTimersByTime(60000);
+            expect(findNotice()).toBeNull();
+        });
+        test("shows no message once Music Blocks has opened", () => {
+            document.getElementById("loading-image-container").style.display = "none";
+            jest.advanceTimersByTime(60000);
+            expect(findNotice()).toBeNull();
+        });
+        test("removes a message that is already on screen", () => {
+            jest.advanceTimersByTime(60000);
+            expect(findNotice()).not.toBeNull();
+            window.stopSlowBootTimer();
+            expect(findNotice()).toBeNull();
+        });
+
+        test("reloads the page when Refresh is clicked", () => {
+            const reload = jest.fn();
+            loader.showSlowBootNotice(reload);
+            const button = findNotice().querySelector("button");
+            expect(button.textContent).toBe("Refresh");
+            button.click();
+            expect(reload).toHaveBeenCalledTimes(1);
+        });
+        test("leaves no old timer running when started twice", () => {
+            loader.startSlowBootTimer();
+            loader.stopSlowBootTimer();
+            jest.advanceTimersByTime(60000);
+            expect(findNotice()).toBeNull();
+        });
+    });
 });

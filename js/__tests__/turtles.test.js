@@ -162,6 +162,52 @@ describe("Turtles Class", () => {
         expect(turtles.isShrunk).toHaveBeenCalled();
     });
 
+    test("should handle null infoDict in add without throwing", () => {
+        expect(() => turtles.add({}, null)).not.toThrow();
+        expect(turtles.pushTurtle).toHaveBeenCalled();
+        expect(turtles.addTurtleStageProps).toHaveBeenCalledWith(expect.anything(), false, null);
+        expect(turtles.addTurtleGraphicProps).toHaveBeenCalledWith(expect.anything(), false, null);
+    });
+
+    test("addTurtleStageProps and addTurtleGraphicProps handle null infoDict with false flag", () => {
+        const realTurtles = new Turtles(activityMock);
+        realTurtles.activity = activityMock;
+        mixinPrototypes(realTurtles);
+        realTurtles._stage = activityMock.turtleContainer;
+        realTurtles._canvas = { width: 1200, height: 900, style: {} };
+        realTurtles._scale = 1.0;
+
+        const stageTurtle = { x: 10, y: 20 };
+        expect(() => realTurtles.addTurtleStageProps(stageTurtle, false, null)).not.toThrow();
+        expect(stageTurtle.x).toBe(10);
+        expect(stageTurtle.y).toBe(20);
+        expect(stageTurtle.imageContainer).toBeDefined();
+        expect(stageTurtle.penstrokes).toBeDefined();
+        expect(stageTurtle.container).toBeDefined();
+        expect(stageTurtle.container.x).toBe(realTurtles.turtleX2screenX(10));
+        expect(stageTurtle.container.y).toBe(realTurtles.turtleY2screenY(20));
+        expect(realTurtles._stage.addChild).toHaveBeenCalledTimes(3);
+
+        const graphicTurtle = new global.Turtle();
+        const rafSpy = jest.spyOn(window, "requestAnimationFrame").mockImplementation(cb => {
+            cb();
+            return 1;
+        });
+        try {
+            expect(() =>
+                realTurtles.addTurtleGraphicProps(graphicTurtle, false, null)
+            ).not.toThrow();
+        } finally {
+            rafSpy.mockRestore();
+        }
+        expect(graphicTurtle.painter.doSetHeading).not.toHaveBeenCalled();
+        expect(graphicTurtle.painter.doSetPensize).not.toHaveBeenCalled();
+        expect(graphicTurtle.painter.doSetChroma).not.toHaveBeenCalled();
+        expect(graphicTurtle.painter.doSetValue).not.toHaveBeenCalled();
+        expect(graphicTurtle.painter.doSetColor).not.toHaveBeenCalled();
+        expect(graphicTurtle.rename).not.toHaveBeenCalled();
+    });
+
     test("should toggle running state correctly", () => {
         turtles.markAllAsStopped();
         expect(activityMock.refreshCanvas).toHaveBeenCalled();
@@ -1487,6 +1533,20 @@ describe("TurtlesModel.removeTurtle", () => {
         expect(model._turtleList).toEqual([b]);
     });
 
+    it("invalidates pending images and stops its active GIF before detaching", () => {
+        const turtle = makeTurtle({ _imageRequestId: 7, _stopActiveGif: jest.fn() });
+        turtle._stopActiveGif.mockImplementation(() => {
+            expect(turtle._imageRequestId).toBe(8);
+            expect(stage.removeChild).not.toHaveBeenCalled();
+        });
+        model._turtleList = [turtle];
+
+        model.removeTurtle(0);
+
+        expect(turtle._stopActiveGif).toHaveBeenCalledTimes(1);
+        expect(stage.removeChild).toHaveBeenCalledWith(turtle.imageContainer);
+    });
+
     it("keeps a companion reference valid when an earlier turtle is removed", () => {
         const a = makeTurtle();
         const b = makeTurtle();
@@ -1532,6 +1592,27 @@ describe("TurtlesModel.removeTurtle", () => {
         expect(clearSpy).toHaveBeenCalledWith(4242);
         expect(turtle.interval).toBeUndefined();
         clearSpy.mockRestore();
+    });
+
+    it("clears pending everyBeatTimeout and everyBeatPendingSyncTimeout on removeTurtle", () => {
+        const clearTimeoutSpy = jest.spyOn(global, "clearTimeout");
+        const turtle = makeTurtle({
+            everyBeatActive: true,
+            everyBeatSyncPending: true,
+            everyBeatTimeout: 1111,
+            everyBeatPendingSyncTimeout: 2222
+        });
+        model._turtleList = [turtle];
+
+        model.removeTurtle(0);
+
+        expect(clearTimeoutSpy).toHaveBeenCalledWith(1111);
+        expect(clearTimeoutSpy).toHaveBeenCalledWith(2222);
+        expect(turtle.everyBeatActive).toBe(false);
+        expect(turtle.everyBeatSyncPending).toBe(false);
+        expect(turtle.everyBeatTimeout).toBeUndefined();
+        expect(turtle.everyBeatPendingSyncTimeout).toBeUndefined();
+        clearTimeoutSpy.mockRestore();
     });
 
     it("skips children the turtle never had", () => {
@@ -2466,6 +2547,30 @@ describe("TurtlesModel stage and graphic properties", () => {
             expect(turtle.painter.doSetValue).toHaveBeenCalledWith(40);
             expect(turtle.painter.doSetColor).toHaveBeenCalledWith(25);
             expect(turtle.rename).toHaveBeenCalledWith("Mr. Mouse");
+        });
+
+        it("keeps the saved shade and grey, which setting the color replaces", () => {
+            const turtle = makeTurtle();
+            const painter = turtle.painter;
+            // Like Painter.doSetColor, which gives the pen the color's own shade and grey.
+            painter.doSetColor.mockImplementation(color => {
+                painter.color = color;
+                painter.value = 60;
+                painter.chroma = 92.86;
+            });
+            painter.doSetValue.mockImplementation(shade => {
+                painter.value = shade;
+            });
+            painter.doSetChroma.mockImplementation(grey => {
+                painter.chroma = grey;
+            });
+
+            model.addTurtleGraphicProps(turtle, true, { color: 10, shade: 50, grey: 100 });
+            rafCallbacks[0]();
+
+            expect(painter.color).toBe(10);
+            expect(painter.value).toBe(50);
+            expect(painter.chroma).toBe(100);
         });
 
         it("restores only the properties that were saved", () => {
