@@ -18,6 +18,11 @@
 /* exported setupDictBlocks */
 
 function setupDictBlocks(activity) {
+    // The name of the turtle a block runs in. The hidden turtle that runs an "on every beat"
+    // action stands for the turtle it belongs to.
+    const ownName = turtle =>
+        activity.turtles.ithTurtle(activity.turtles.companionTurtle(Number(turtle))).name;
+
     /**
      * Represents a block used to display the contents of a dictionary at the top of the screen.
      * @extends {FlowBlock}
@@ -373,7 +378,7 @@ function setupDictBlocks(activity) {
                 return 0;
             }
 
-            const a = activity.turtles.ithTurtle(turtle).name;
+            const a = ownName(turtle);
             const k = logo.parseArg(logo, turtle, cblk1, blk, receivedArg);
 
             return Turtle.DictActions.getValue(a, k, turtle, blk);
@@ -445,7 +450,7 @@ function setupDictBlocks(activity) {
                 return;
             }
 
-            Turtle.DictActions.setValue(activity.turtles.ithTurtle(turtle).name, ...args, turtle);
+            Turtle.DictActions.setValue(ownName(turtle), ...args, turtle);
         }
     }
 

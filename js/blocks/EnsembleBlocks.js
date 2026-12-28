@@ -37,8 +37,13 @@ function getTargetTurtle(turtles, targetTurtle, self = null) {
 
     // Every turtle is named "start" until it is renamed, so the caller's own name means itself.
     // The hidden turtle that runs an "on every beat" action stands for the turtle it belongs to.
-    if (self !== null && turtles.ithTurtle(self).name.toString() === targetTurtle) {
-        return turtles.companionTurtle(self).toString();
+    if (self !== null) {
+        // The caller's index is a string when the project runs step by step.
+        const own = turtles.companionTurtle(Number(self));
+        const turtle = turtles.ithTurtle(own);
+        if (turtle.name.toString() === targetTurtle) {
+            return turtle.inTrash ? null : own.toString();
+        }
     }
 
     for (const i of Object.keys(turtles.turtleList)) {
