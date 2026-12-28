@@ -1574,6 +1574,25 @@ describe("numberOfNotes — state restoration and tally logic", () => {
             defaultStrongBeats: true
         });
     });
+
+    test("should restore key, movable Do and pitch number offset after counting", () => {
+        turtleMock.singer.keySignature = "C major";
+        turtleMock.singer.movable = false;
+        turtleMock.singer._pitchNumberOffset = { pitch: null, value: 0 };
+        // The counted stack sets its own key and stays there without a restore.
+        logoMock.runFromBlockNow = jest.fn(() => {
+            turtleMock.singer.tallyNotes += 5;
+            turtleMock.singer.keySignature = "D minor";
+            turtleMock.singer.movable = true;
+            turtleMock.singer._pitchNumberOffset = { pitch: null, value: 12 };
+        });
+
+        Singer.numberOfNotes(logoMock, 0, 123);
+
+        expect(turtleMock.singer.keySignature).toBe("C major");
+        expect(turtleMock.singer.movable).toBe(false);
+        expect(turtleMock.singer._pitchNumberOffset).toEqual({ pitch: null, value: 0 });
+    });
 });
 
 describe("processPitch — note block execution path", () => {
@@ -2254,6 +2273,23 @@ describe("noteCounter regression behavior", () => {
         expect(activityMock.logo.runFromBlockNow).not.toHaveBeenCalled();
         expect(singer.lastNotePlayed).toEqual(["G4", 4]);
         expect(singer.previousNotePlayed).toBeNull();
+    });
+
+    test("should restore key, movable Do and pitch number offset after counting", () => {
+        singer.keySignature = "C major";
+        singer.movable = false;
+        singer._pitchNumberOffset = { pitch: null, value: 0 };
+        activityMock.logo.runFromBlockNow = jest.fn(() => {
+            singer.keySignature = "D minor";
+            singer.movable = true;
+            singer._pitchNumberOffset = { pitch: null, value: 12 };
+        });
+
+        Singer.noteCounter(logoMock, 0, 1);
+
+        expect(singer.keySignature).toBe("C major");
+        expect(singer.movable).toBe(false);
+        expect(singer._pitchNumberOffset).toEqual({ pitch: null, value: 0 });
     });
 
     test("should push and pop justCounting correctly", () => {
