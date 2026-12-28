@@ -316,11 +316,11 @@ class LocalPlanet {
                 }
                 const decoded = zipHelper.decodeUtf8(entry.data);
                 if (baseName.toLowerCase() === "metadata.json") {
-                    // Skip non-project metadata objects while preserving valid block arrays
-                    // stored in a file coincidentally named metadata.json.
+                    // Skip non-project metadata values (including objects and null) while
+                    // preserving valid block arrays stored in a file named metadata.json.
                     try {
                         const parsed = JSON.parse(decoded);
-                        if (parsed !== null && !Array.isArray(parsed)) {
+                        if (!Array.isArray(parsed)) {
                             continue;
                         }
                     } catch {
@@ -369,22 +369,31 @@ class LocalPlanet {
         }
 
         const metaByDir = new Map();
+        const metaEntriesByDir = new Map();
         for (const { entry, normalizedPath } of filteredEntries) {
             const { dir, baseName } = splitPath(normalizedPath);
             if (baseName.toLowerCase() !== "metadata.json") {
                 continue;
             }
+            if (!metaEntriesByDir.has(dir)) {
+                metaEntriesByDir.set(dir, []);
+            }
+            metaEntriesByDir.get(dir).push(entry);
+            if (metaByDir.has(dir)) {
+                continue;
+            }
             try {
                 const parsed = JSON.parse(zipHelper.decodeUtf8(entry.data));
                 if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-                    metaByDir.set(dir, { meta: parsed, entry });
+                    metaByDir.set(dir, parsed);
                 }
             } catch {
-                // Ignore malformed companion metadata JSON and fall back to folder/archive name.
-                metaByDir.set(dir, { meta: null, entry });
+                // Ignore malformed companion metadata JSON and try any subsequent sibling entry.
             }
         }
 
+        const fatalUtf8 =
+            typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8", { fatal: true }) : null;
         const fallbackFromArchive =
             typeof archiveName === "string" && archiveName.trim().length > 0
                 ? archiveName.replace(/\.zip$/i, "").trim()
@@ -393,11 +402,13 @@ class LocalPlanet {
         const projects = projectDataItems.map(({ entry, normalizedPath }) => {
             consumedEntries.add(entry);
             const { dir } = splitPath(normalizedPath);
-            const companion = metaByDir.get(dir) || null;
-            if (companion) {
-                consumedEntries.add(companion.entry);
+            const dirMetaEntries = metaEntriesByDir.get(dir);
+            if (dirMetaEntries) {
+                for (const metaEntry of dirMetaEntries) {
+                    consumedEntries.add(metaEntry);
+                }
             }
-            const meta = companion ? companion.meta : null;
+            const meta = metaByDir.get(dir) || null;
             const rawName = meta && (meta.projectName || meta.ProjectName || meta.name);
             const folderName = dir ? dir.split("/").pop().trim() : "";
             const projectName =
@@ -410,7 +421,9 @@ class LocalPlanet {
 
             const record = {
                 ProjectName: projectName,
-                ProjectData: zipHelper.decodeUtf8(entry.data),
+                ProjectData: fatalUtf8
+                    ? fatalUtf8.decode(entry.data)
+                    : zipHelper.decodeUtf8(entry.data),
                 ProjectImage: projectImage
             };
 

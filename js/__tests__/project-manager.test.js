@@ -5762,6 +5762,96 @@ describe("Global Planet .zip import", () => {
         });
     });
 
+    it("extractProjectFromZip falls through malformed manifest.json to valid projectData.json", async () => {
+        const archive = makeZip([
+            { name: "manifest.json", contents: "{broken-json" },
+            {
+                name: "repo/metaData.json",
+                contents: JSON.stringify({ projectName: "Recovered Song" })
+            },
+            {
+                name: "repo/projectData.json",
+                contents: JSON.stringify([[0, "start", 7, 8, [null, null]]])
+            }
+        ]);
+
+        await expect(extractProjectFromZip(archive)).resolves.toEqual({
+            obj: [[0, "start", 7, 8, [null, null]]],
+            projectName: "Recovered Song"
+        });
+    });
+
+    it.each(["repo1-first", "repo2-first"])(
+        "extractProjectFromZip rejects ZIPs with multiple projectData.json folders (%s)",
+        async order => {
+            const repo1 = [
+                {
+                    name: "repo1/metaData.json",
+                    contents: JSON.stringify({ projectName: "First Project" })
+                },
+                {
+                    name: "repo1/projectData.json",
+                    contents: JSON.stringify([[0, "start", 10, 10, [null, null]]])
+                }
+            ];
+            const repo2 = [
+                {
+                    name: "repo2/metaData.json",
+                    contents: JSON.stringify({ projectName: "Second Project" })
+                },
+                {
+                    name: "repo2/projectData.json",
+                    contents: JSON.stringify([[0, "start", 200, 200, [null, null]]])
+                }
+            ];
+            const entries = order === "repo1-first" ? [...repo1, ...repo2] : [...repo2, ...repo1];
+            await expect(extractProjectFromZip(makeZip(entries))).rejects.toThrow(
+                /multiple projects/i
+            );
+        }
+    );
+
+    it("extractProjectFromZip selects first valid metadata entry on duplicate case variants in dir", async () => {
+        const archive = makeZip([
+            { name: "repo/METADATA.json", contents: "{invalid" },
+            {
+                name: "repo/metaData.json",
+                contents: JSON.stringify({ projectName: "Primary Name" })
+            },
+            {
+                name: "repo/MetaData.json",
+                contents: JSON.stringify({ projectName: "Secondary Name" })
+            },
+            {
+                name: "repo/projectData.json",
+                contents: JSON.stringify([[0, "start", 3, 4, [null, null]]])
+            }
+        ]);
+
+        await expect(extractProjectFromZip(archive)).resolves.toEqual({
+            obj: [[0, "start", 3, 4, [null, null]]],
+            projectName: "Primary Name"
+        });
+    });
+
+    it("extractProjectFromZip stops fallback scan when cumulative decompressed budget is exhausted", async () => {
+        const chunkPayload = `[${" ".repeat(4 * 1024 * 1024 - 1)}`;
+        const archive = makeZip([
+            { name: "pad1.json", contents: chunkPayload },
+            { name: "pad2.json", contents: chunkPayload },
+            { name: "pad3.json", contents: chunkPayload },
+            { name: "pad4.json", contents: chunkPayload },
+            { name: "pad5.json", contents: chunkPayload },
+            {
+                name: "Song.tb",
+                contents: JSON.stringify([[0, "start", 1, 1, [null, null]]])
+            }
+        ]);
+
+        expect(archive.byteLength).toBeLessThan(MAX_MXL_ARCHIVE_SIZE);
+        await expect(extractProjectFromZip(archive)).rejects.toThrow(/Cannot find project data/i);
+    });
+
     it("extractProjectFromZip skips unrelated JSON/metadata candidates in fallback scan", async () => {
         const blocks = [[0, "start", 12, 34, [null, null]]];
         const archive = makeZip([
@@ -5932,6 +6022,16 @@ describe("Global Planet .zip import", () => {
             expect(activity.loading).toBe(true);
             expect(activity.stopLoadAnimation).not.toHaveBeenCalled();
 
+            // Foreign-token events must not settle the pending merge
+            global.pubsub.emit("finishedLoading", { token: 1234 });
+            global.pubsub.emit("loadFailed", {
+                token: 1234,
+                error: new Error("other load failed")
+            });
+            expect(activity.loading).toBe(true);
+            expect(activity.stopLoadAnimation).not.toHaveBeenCalled();
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+
             global.pubsub.emit("finishedLoading", { token: 99 });
             expect(activity.loading).toBe(false);
             expect(activity.refreshCanvas).toHaveBeenCalled();
@@ -5954,10 +6054,180 @@ describe("Global Planet .zip import", () => {
             );
             expect(activity.loading).toBe(false);
             expect(activity.stopLoadAnimation).toHaveBeenCalled();
+
+            // Overlapping ZIP merges keep loading active until every pending merge settles
+            activity.errorMsg.mockClear();
+            activity.stopLoadAnimation.mockClear();
+            activity.blocks.loadNewBlocks.mockReturnValueOnce(201).mockReturnValueOnce(202);
+            activity.merging = true;
+            activity.fileChooser.files = [{ name: "merge1.zip", size: archive.byteLength }];
+            fileHandlers.change();
+            const r1 = readers[readers.length - 1];
+            activity.merging = true;
+            activity.fileChooser.files = [{ name: "merge2.zip", size: archive.byteLength }];
+            fileHandlers.change();
+            const r2 = readers[readers.length - 1];
+            await Promise.all([r1.promise, r2.promise]);
+
+            global.pubsub.emit("finishedLoading", { token: 201 });
+            expect(activity.loading).toBe(true);
+            expect(activity.stopLoadAnimation).not.toHaveBeenCalled();
+            global.pubsub.emit("finishedLoading", { token: 202 });
+            expect(activity.loading).toBe(false);
+            expect(activity.stopLoadAnimation).toHaveBeenCalledTimes(1);
+
+            // Empty project whose completion fires synchronously inside loadNewBlocks
+            activity.stopLoadAnimation.mockClear();
+            activity.merging = true;
+            activity.blocks.loadNewBlocks.mockImplementationOnce(() => {
+                global.pubsub.emit("finishedLoading", { token: 301 });
+                return 301;
+            });
+            activity.fileChooser.files = [{ name: "empty.zip", size: archive.byteLength }];
+            fileHandlers.change();
+            await readers[readers.length - 1].promise;
+            expect(activity.loading).toBe(false);
+            expect(activity.stopLoadAnimation).toHaveBeenCalledTimes(1);
         } finally {
             document.getElementById = origGetEl;
         }
     });
+
+    it("change handler captures merge intent at file-selection time before async ZIP read", async () => {
+        origFileReader = global.FileReader;
+        const archive = makeZip([
+            {
+                name: "projectData.json",
+                contents: JSON.stringify([[0, "start", 1, 2, [null, null]]])
+            }
+        ]);
+        const archiveBuffer = archive.buffer.slice(
+            archive.byteOffset,
+            archive.byteOffset + archive.byteLength
+        );
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = archiveBuffer;
+                this.onload = null;
+                this.readAsArrayBuffer = jest.fn();
+                readers.push(this);
+            }
+            readAsText() {}
+        }
+        global.FileReader = MockFR;
+
+        const origGetEl = document.getElementById;
+        document.getElementById = jest.fn(id =>
+            id === "canvasHolder" ? { addEventListener: jest.fn() } : origGetEl.call(document, id)
+        );
+        try {
+            const fileHandlers = {};
+            const activity = makeActivity({ merging: true });
+            activity.blocks.loadNewBlocks.mockReturnValue(77);
+            activity.fileChooser.addEventListener = jest.fn((evt, fn) => {
+                fileHandlers[evt] = fn;
+            });
+            const pm = new ProjectManager(activity);
+            pm._setupFileHandlers();
+
+            activity.fileChooser.files = [{ name: "merge.zip", size: archive.byteLength }];
+            fileHandlers.change();
+            // Flip merging after selection before async FileReader finishes
+            activity.merging = false;
+            await readers[4].onload({ target: { result: archiveBuffer } });
+
+            expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith(
+                [[0, "start", 1, 2, [null, null]]],
+                true
+            );
+            global.pubsub.emit("finishedLoading", { token: 77 });
+            expect(activity.loading).toBe(false);
+        } finally {
+            document.getElementById = origGetEl;
+        }
+    });
+
+    it.each(["repo1-first", "repo2-first"])(
+        "rejects multi-project manifestless repo ZIPs cleanly without replacing workspace (%s)",
+        async order => {
+            origFileReader = global.FileReader;
+            const repo1 = [
+                {
+                    name: "repo1/metaData.json",
+                    contents: JSON.stringify({ projectName: "Repo One" })
+                },
+                {
+                    name: "repo1/projectData.json",
+                    contents: JSON.stringify([[0, "start", 15, 25, [null, null]]])
+                }
+            ];
+            const repo2 = [
+                {
+                    name: "repo2/metaData.json",
+                    contents: JSON.stringify({ projectName: "Repo Two" })
+                },
+                {
+                    name: "repo2/projectData.json",
+                    contents: JSON.stringify([[0, "start", 90, 95, [null, null]]])
+                }
+            ];
+            const archive = makeZip(
+                order === "repo1-first" ? [...repo1, ...repo2] : [...repo2, ...repo1]
+            );
+            const archiveBuffer = archive.buffer.slice(
+                archive.byteOffset,
+                archive.byteOffset + archive.byteLength
+            );
+            const readers = [];
+            class MockFR {
+                constructor() {
+                    this.result = archiveBuffer;
+                    this.onload = null;
+                    this.readAsArrayBuffer = jest.fn(() => {
+                        this.promise = this.onload({ target: { result: this.result } });
+                        return this.promise;
+                    });
+                    readers.push(this);
+                }
+                readAsText() {}
+            }
+            global.FileReader = MockFR;
+
+            const origGetEl = document.getElementById;
+            document.getElementById = jest.fn(id =>
+                id === "canvasHolder"
+                    ? { addEventListener: jest.fn() }
+                    : origGetEl.call(document, id)
+            );
+            try {
+                const fileHandlers = {};
+                const activity = makeActivity({
+                    storage: { currentProject: "Original Song", removeItem: jest.fn() }
+                });
+                activity.fileChooser.addEventListener = jest.fn((evt, fn) => {
+                    fileHandlers[evt] = fn;
+                });
+                const pm = new ProjectManager(activity);
+                pm._setupFileHandlers();
+
+                activity.fileChooser.files = [{ name: "two-repos.zip", size: archive.byteLength }];
+                fileHandlers.change();
+                await readers[4].promise;
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    "Cannot load project from the file. Please check the file type."
+                );
+                expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+                expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+                expect(activity.storage.currentProject).toBe("Original Song");
+                expect(activity.loading).toBe(false);
+            } finally {
+                document.getElementById = origGetEl;
+            }
+        }
+    );
 
     it("rejects multi-project Planet backup ZIPs cleanly without replacing the active workspace", async () => {
         origFileReader = global.FileReader;

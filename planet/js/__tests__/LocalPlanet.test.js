@@ -999,6 +999,116 @@ describe("LocalPlanet", () => {
             });
         });
 
+        it("skips standalone metadata.json containing null", async () => {
+            const ZipHelper = require("../ZipHelper");
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.importBackup = jest
+                .fn()
+                .mockResolvedValue({ imported: 1, skipped: 0 });
+            jest.spyOn(localPlanet, "updateProjects").mockImplementation();
+
+            const zipBytes = ZipHelper.createZip([
+                { name: "metadata.json", data: "null" },
+                { name: "Waltz.tb", data: '[[0,["start"],3,4,[]]]' }
+            ]);
+
+            await localPlanet.importBackupFile({
+                name: "plain.zip",
+                arrayBuffer: jest.fn().mockResolvedValue(zipBytes.buffer)
+            });
+
+            expect(mockPlanet.ProjectStorage.importBackup).toHaveBeenCalledWith({
+                format: "musicblocks-planet-backup",
+                version: 1,
+                projects: [
+                    {
+                        ProjectName: "Waltz",
+                        ProjectData: '[[0,["start"],3,4,[]]]',
+                        ProjectImage: null
+                    }
+                ]
+            });
+        });
+
+        it("rejects Global Planet projectData.json with invalid UTF-8 and notifies error", async () => {
+            const origTextDecoder = global.TextDecoder;
+            global.TextDecoder = require("node:util").TextDecoder;
+            try {
+                const ZipHelper = require("../ZipHelper");
+                mockPlanet.SaveInterface = { showToast: jest.fn() };
+                mockPlanet.ProjectStorage.importBackup = jest.fn();
+                const consoleErrSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+                const zipBytes = ZipHelper.createZip([
+                    { name: "repo/projectData.json", data: new Uint8Array([0xff, 0xfe, 0xfd]) }
+                ]);
+
+                const result = await localPlanet.importBackupFile({
+                    name: "invalid-utf8.zip",
+                    arrayBuffer: jest.fn().mockResolvedValue(zipBytes.buffer)
+                });
+
+                consoleErrSpy.mockRestore();
+                expect(result).toBeNull();
+                expect(mockPlanet.ProjectStorage.importBackup).not.toHaveBeenCalled();
+                expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                    expect.stringContaining("Failed to import backup file"),
+                    true
+                );
+            } finally {
+                global.TextDecoder = origTextDecoder;
+            }
+        });
+
+        it("imports two manifestless Global Planet folders with distinct names and duplicate metadata variants", async () => {
+            const ZipHelper = require("../ZipHelper");
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.importBackup = jest
+                .fn()
+                .mockResolvedValue({ imported: 2, skipped: 0 });
+            jest.spyOn(localPlanet, "updateProjects").mockImplementation();
+
+            const zipBytes = ZipHelper.createZip([
+                { name: "repo1/METADATA.json", data: "{invalid-json" },
+                {
+                    name: "repo1/metaData.json",
+                    data: JSON.stringify({ projectName: "Repo One" })
+                },
+                {
+                    name: "repo1/MetaData.json",
+                    data: JSON.stringify({ projectName: "Duplicate Ignored" })
+                },
+                { name: "repo1/projectData.json", data: '[[0,["start"],10,10,[]]]' },
+                {
+                    name: "repo2/metaData.json",
+                    data: JSON.stringify({ projectName: "Repo Two" })
+                },
+                { name: "repo2/projectData.json", data: '[[0,["start"],200,200,[]]]' }
+            ]);
+
+            await localPlanet.importBackupFile({
+                name: "two-repos.zip",
+                arrayBuffer: jest.fn().mockResolvedValue(zipBytes.buffer)
+            });
+
+            expect(mockPlanet.ProjectStorage.importBackup).toHaveBeenCalledWith({
+                format: "musicblocks-planet-backup",
+                version: 1,
+                projects: [
+                    {
+                        ProjectName: "Repo One",
+                        ProjectData: '[[0,["start"],10,10,[]]]',
+                        ProjectImage: null
+                    },
+                    {
+                        ProjectName: "Repo Two",
+                        ProjectData: '[[0,["start"],200,200,[]]]',
+                        ProjectImage: null
+                    }
+                ]
+            });
+        });
+
         it("round-trips a two-project Planet backup through exportBackup and importBackupFile keeping each name", async () => {
             const ProjectStorage = require("../ProjectStorage");
             const ZipHelper = require("../ZipHelper");
