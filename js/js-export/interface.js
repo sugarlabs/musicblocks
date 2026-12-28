@@ -379,8 +379,8 @@ class JSInterface {
      */
     static _splitNoteName(name) {
         return name
-            .replace(/[♯♭♮𝄪𝄫]/u, " $&")
             .trim()
+            .replace(/[♯♭♮𝄪𝄫]$/u, " $&")
             .split(/\s+/);
     }
 
