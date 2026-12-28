@@ -527,6 +527,13 @@ describe("Notation Class", () => {
             expect(notation._notationDrumStaging[turtle]).toEqual(["begin repeat"]);
         });
 
+        it("should begin a forever loop on both the note and drum staging", () => {
+            const turtle = "turtle1";
+            notation.notationBeginForever(turtle);
+            expect(notation._notationStaging[turtle]).toEqual(["begin forever"]);
+            expect(notation._notationDrumStaging[turtle]).toEqual(["begin forever"]);
+        });
+
         it("should insert tie", () => {
             const turtle = "turtle1";
             notation.notationInsertTie(turtle);
@@ -627,6 +634,78 @@ describe("Notation Class", () => {
             expect(notation.notationDrumStaging).not.toHaveProperty("turtle2");
             expect(notation.pickupPOW2).not.toHaveProperty("turtle2");
             expect(notation.pickupPoint).not.toHaveProperty("turtle2");
+        });
+    });
+
+    describe("collapseForeverLoops", () => {
+        const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+        const pass = [note("G4"), note("E4")];
+        const passes = (count, notes = pass) =>
+            Array.from({ length: count }, () => notes.map(entry => entry.slice())).flat();
+
+        it("collapses a loop whose passes are all the same into a repeat with one pass", () => {
+            const turtle = "turtle1";
+            notation._notationStaging[turtle] = [note("C4"), "begin forever", ...passes(20)];
+            notation._notationDrumStaging[turtle] = [note("C4"), "begin forever", ...passes(20)];
+
+            notation.collapseForeverLoops();
+
+            const expected = [note("C4"), "begin repeat", ...pass];
+            expect(notation._notationStaging[turtle]).toEqual(expected);
+            expect(notation._notationDrumStaging[turtle]).toEqual(expected);
+        });
+
+        it("keeps the passes written out and drops the marker when they change", () => {
+            const turtle = "turtle1";
+            const changing = Array.from({ length: 20 }, (_, i) => [note(`D${i}`)]);
+            notation._notationStaging[turtle] = [note("C4"), "begin forever", ...changing.flat()];
+            notation._notationDrumStaging[turtle] = [note("C4"), "begin forever", ...passes(20)];
+
+            notation.collapseForeverLoops();
+
+            expect(notation._notationStaging[turtle]).toEqual([note("C4"), ...changing.flat()]);
+            expect(notation._notationDrumStaging[turtle]).toEqual([note("C4"), ...passes(20)]);
+        });
+
+        it("keeps both staves written out when only the drum staff changes", () => {
+            const turtle = "turtle1";
+            const drums = Array.from({ length: 20 }, (_, i) => note(i % 2 ? "sn" : "bd"));
+            notation._notationStaging[turtle] = ["begin forever", ...passes(20)];
+            notation._notationDrumStaging[turtle] = ["begin forever", ...drums];
+
+            notation.collapseForeverLoops();
+
+            expect(notation._notationStaging[turtle]).toEqual(passes(20));
+            expect(notation._notationDrumStaging[turtle]).toEqual(drums);
+        });
+
+        it("ignores a marker that is only the text of a print block", () => {
+            const turtle = "turtle1";
+            const staged = ["markup", "begin forever", ...passes(20)];
+            notation._notationStaging[turtle] = staged.slice();
+
+            notation.collapseForeverLoops();
+
+            expect(notation._notationStaging[turtle]).toEqual(staged);
+        });
+
+        it("drops an outer forever marker and repeats the innermost loop", () => {
+            const turtle = "turtle1";
+            notation._notationStaging[turtle] = [
+                "begin forever",
+                note("C4"),
+                "begin forever",
+                ...passes(20, [note("D4")])
+            ];
+            notation._notationDrumStaging[turtle] = [];
+
+            notation.collapseForeverLoops();
+
+            expect(notation._notationStaging[turtle]).toEqual([
+                note("C4"),
+                "begin repeat",
+                note("D4")
+            ]);
         });
     });
 

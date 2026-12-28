@@ -1028,6 +1028,37 @@ describe("saveLilypondOutput", () => {
         };
     });
 
+    test("should collapse a forever loop whose written passes are all the same", () => {
+        const notation = new Notation(activity);
+        const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+        notation._notationStaging = {
+            0: ["begin forever", ...Array.from({ length: 20 }, () => note("G4"))]
+        };
+        notation._notationDrumStaging = {};
+        activity.logo.notation = notation;
+
+        const result = saveLilypondOutput(activity);
+
+        expect(result).toContain('\\bar ".|:" g\'4 \\bar ":|." ');
+        expect(result.split("g'4").length - 1).toBe(1);
+    });
+
+    test("should write out a forever loop whose passes change", () => {
+        const notation = new Notation(activity);
+        const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+        notation._notationStaging = {
+            0: ["begin forever", ...Array.from({ length: 20 }, (_, i) => note(i % 2 ? "G4" : "E4"))]
+        };
+        notation._notationDrumStaging = {};
+        activity.logo.notation = notation;
+
+        const result = saveLilypondOutput(activity);
+
+        expect(result).not.toContain('\\bar ".|:"');
+        expect(result.split("g'4").length - 1).toBe(10);
+        expect(result.split("e'4").length - 1).toBe(10);
+    });
+
     test("should generate LilyPond output correctly", () => {
         const result = saveLilypondOutput(activity);
         expect(result).toContain(

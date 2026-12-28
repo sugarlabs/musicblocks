@@ -2260,6 +2260,41 @@ describe("saveMxmlOutput - forever repeats", () => {
 
         expect(barlinesOf(measures[0])).toEqual(["plain:none"]);
     });
+
+    it("collapses twenty identical written passes into a repeat", () => {
+        const Notation = require("../notation");
+        const notation = new Notation({});
+        notation._notationStaging = {
+            0: ["begin forever", ...Array.from({ length: 20 }, () => note("G4"))]
+        };
+        notation._notationDrumStaging = {};
+        const doc = new DOMParser().parseFromString(
+            saveMxmlOutput({ notation }),
+            "application/xml"
+        );
+        const measures = measuresOf(doc);
+
+        expect(measures).toHaveLength(1);
+        expect(barlinesOf(measures[0])).toEqual(["left:forward", "right:backward"]);
+    });
+
+    it("writes out twenty passes when they change", () => {
+        const Notation = require("../notation");
+        const notation = new Notation({});
+        notation._notationStaging = {
+            0: ["begin forever", ...Array.from({ length: 20 }, (_, i) => note(i % 2 ? "G4" : "E4"))]
+        };
+        notation._notationDrumStaging = {};
+        const doc = new DOMParser().parseFromString(
+            saveMxmlOutput({ notation }),
+            "application/xml"
+        );
+        const measures = measuresOf(doc);
+
+        expect(measures).toHaveLength(5);
+        expect(doc.getElementsByTagName("repeat")).toHaveLength(0);
+        expect(doc.getElementsByTagName("step")).toHaveLength(20);
+    });
 });
 
 describe("saveMxmlOutput - written note types", () => {

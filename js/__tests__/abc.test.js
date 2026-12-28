@@ -1546,6 +1546,46 @@ describe("saveAbcOutput - forever repeats", () => {
     it("writes no repeat bars without a forever", () => {
         expect(notesOf([note("C4"), note("G4")])).toBe("C4 G4 ");
     });
+
+    it("collapses twenty identical written passes into a repeat", () => {
+        const Notation = require("../notation");
+        const notation = new Notation({});
+        notation._notationStaging = {
+            0: ["begin forever", ...Array.from({ length: 20 }, () => note("G4"))]
+        };
+        notation._notationDrumStaging = {};
+        const result = saveAbcOutput({
+            logo: {
+                notationOutput: "",
+                notationNotes: { 0: "" },
+                notation
+            },
+            turtles: { ithTurtle: () => ({ singer: { keySignature: "C major" } }) }
+        });
+
+        expect(result).toContain("|: G4 :|");
+    });
+
+    it("writes out twenty passes when they change", () => {
+        const Notation = require("../notation");
+        const notation = new Notation({});
+        notation._notationStaging = {
+            0: ["begin forever", ...Array.from({ length: 20 }, (_, i) => note(i % 2 ? "G4" : "E4"))]
+        };
+        notation._notationDrumStaging = {};
+        const result = saveAbcOutput({
+            logo: {
+                notationOutput: "",
+                notationNotes: { 0: "" },
+                notation
+            },
+            turtles: { ithTurtle: () => ({ singer: { keySignature: "C major" } }) }
+        });
+
+        expect(result).not.toContain("|:");
+        expect(result.split("G4").length - 1).toBe(10);
+        expect(result.split("E4").length - 1).toBe(10);
+    });
 });
 
 describe("processABCNotes - bar lines", () => {

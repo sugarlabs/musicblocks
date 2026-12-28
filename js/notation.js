@@ -554,6 +554,87 @@ class Notation {
     }
 
     /**
+     * Marks the start of a forever loop whose passes are written out. Export
+     * keeps the loop as a repeat when every pass is the same, and as explicit
+     * passes when they change. The drum staff is built from the drum staging,
+     * so the marker goes there too.
+     *
+     * @param turtle
+     * @returns {void}
+     */
+    notationBeginForever(turtle) {
+        this._notationStaging[turtle].push("begin forever");
+        this._notationDrumStaging[turtle].push("begin forever");
+        this._pickupPoint[turtle] = null;
+    }
+
+    /**
+     * Collapses forever loops whose written passes are all the same into a
+     * repeat, leaving changing loops written out. A loop whose drum staff
+     * changes is left written out too, so both staves keep the same structure.
+     *
+     * @returns {void}
+     */
+    collapseForeverLoops() {
+        const FOREVER_PASSES = 20;
+        const findMarkers = staging => {
+            const markers = [];
+            if (!Array.isArray(staging)) return markers;
+            for (let i = 0; i < staging.length; i++) {
+                const entry = staging[i];
+                if (entry === "begin forever") markers.push(i);
+                if (entry === "markup" || entry === "markdown") {
+                    i++;
+                } else if (entry === "key") {
+                    i += 2;
+                }
+            }
+            return markers;
+        };
+        const analyze = (staging, markers) => {
+            const marker = markers[markers.length - 1];
+            const rest = staging.length - marker - 1;
+            if (rest % FOREVER_PASSES !== 0) return { same: false, length: 0 };
+            const length = rest / FOREVER_PASSES;
+            const first = JSON.stringify(staging.slice(marker + 1, marker + 1 + length));
+            for (let pass = 1; pass < FOREVER_PASSES; pass++) {
+                const start = marker + 1 + pass * length;
+                if (JSON.stringify(staging.slice(start, start + length)) !== first) {
+                    return { same: false, length };
+                }
+            }
+            return { same: true, length };
+        };
+        const normalize = (staging, markers, collapse, length) => {
+            for (let m = markers.length - 2; m >= 0; m--) staging.splice(markers[m], 1);
+            const marker = markers[markers.length - 1] - (markers.length - 1);
+            if (!collapse) {
+                staging.splice(marker, 1);
+                return;
+            }
+            staging[marker] = "begin repeat";
+            if (length > 0) staging.splice(marker + 1 + length, (FOREVER_PASSES - 1) * length);
+        };
+
+        const turtles = new Set([
+            ...Object.keys(this._notationStaging || {}),
+            ...Object.keys(this._notationDrumStaging || {})
+        ]);
+        for (const turtle of turtles) {
+            const melody = this._notationStaging?.[turtle];
+            const drums = this._notationDrumStaging?.[turtle];
+            const melodyMarkers = findMarkers(melody);
+            const drumMarkers = findMarkers(drums);
+            if (melodyMarkers.length === 0 && drumMarkers.length === 0) continue;
+            const melodyInfo = melodyMarkers.length ? analyze(melody, melodyMarkers) : null;
+            const drumInfo = drumMarkers.length ? analyze(drums, drumMarkers) : null;
+            const collapse = (!melodyInfo || melodyInfo.same) && (!drumInfo || drumInfo.same);
+            if (melodyInfo) normalize(melody, melodyMarkers, collapse, melodyInfo.length);
+            if (drumInfo) normalize(drums, drumMarkers, collapse, drumInfo.length);
+        }
+    }
+
+    /**
      * Adds a tie.
      *
      * @param turtle
