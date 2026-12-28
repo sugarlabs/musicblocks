@@ -1257,6 +1257,12 @@ class Blocks {
 
                     const parentExpandableBlk = this.insideExpandableBlock(thisBlock);
                     this._extractBlock(this.activeBlock, true, snap);
+                    // blockMoved() stops a running program; keep that without it.
+                    if (!snap && this.activity.turtles.running()) {
+                        this.activity.logo.doStopTurtles();
+                        const stopBtn = document.getElementById("stop");
+                        if (stopBtn) stopBtn.style.color = "white";
+                    }
 
                     this.addDefaultBlock(parentExpandableBlk, thisBlock);
                 }
@@ -9100,6 +9106,25 @@ class Blocks {
         };
 
         /**
+         * The block below a block in its stack and the dock it hangs from, which
+         * is on the hidden block at the end of a note.
+         * @param {Block} myBlock
+         * @public
+         * @returns {{block: number, parent: number, slot: number}|null}
+         */
+        this.dockBelow = myBlock => {
+            let owner = myBlock;
+            let below = last(owner.connections) ?? null;
+            if (below !== null && ["hidden", "hiddennoflow"].includes(this.blockList[below].name)) {
+                owner = this.blockList[below];
+                below = last(owner.connections) ?? null;
+            }
+            const slot = owner.connections.length - 1;
+            if (below === null || owner.docks?.[slot]?.[2] !== "in") return null;
+            return { block: below, parent: owner.blockIndex, slot };
+        };
+
+        /**
          * Take the stack a move history entry is about (its block down to its
          * bottom) out of the stack it is docked in, then dock it onto dock or
          * leave it loose at x, y. The blocks below it close the gap, or filler
@@ -9477,7 +9502,14 @@ class Blocks {
                 this.activity.refreshCanvas();
             } else if (action.type === "trash") {
                 this.activity._restoreTrashById(action.blockId);
+                // Restoring moves the blocks, which marks a drag in progress.
+                this.isBlockMoving = false;
                 await this._dockStack(action.blockId, action.from);
+                // A block taken from the top of a stack goes back on top of it.
+                const below = action.from?.below;
+                if (below && this.blockList[below.block]?.connections[0] === null) {
+                    await this._dockStack(below.block, below);
+                }
             } else if (action.type === "restore") {
                 const block = this.blockList[action.blockId];
                 if (block) this.sendStackToTrash(block);
