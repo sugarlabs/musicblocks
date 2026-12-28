@@ -3033,6 +3033,32 @@ describe("Blocks Foundation", () => {
                 }
             });
 
+            it("leaves the undo history alone when a pasted stack fails to load", () => {
+                const { PubSub } = require("../pubsub");
+                const savedPubsub = global.pubsub;
+                global.pubsub = new PubSub();
+                global.docById = jest.fn(() => ({ style: { display: "none" } }));
+                blocks.selectedStack = 0;
+                blocks.selectedBlocksObj = [[0, "forward", 0, 0, [null, null, null]]];
+                blocks.loadNewBlocks = jest.fn(() => 7);
+                const undoEntry = { type: "restore", blockId: 1 };
+                const redoEntry = { type: "restore", blockId: 2 };
+                blocks.actionHistory = [undoEntry];
+                blocks.redoActionHistory = [redoEntry];
+
+                try {
+                    blocks.pasteStack();
+                    global.pubsub.emit("finishedLoading", { token: 9, firstBlock: 50 });
+                    global.pubsub.emit("loadFailed", { token: 7 });
+                    global.pubsub.emit("finishedLoading", { token: 7, firstBlock: 42 });
+
+                    expect(blocks.actionHistory).toEqual([undoEntry]);
+                    expect(blocks.redoActionHistory).toEqual([redoEntry]);
+                } finally {
+                    global.pubsub = savedPubsub;
+                }
+            });
+
             it("saves a sampler instrument to My Blocks with its sound and tuning", () => {
                 global.MathUtility = { doRandom: jest.fn(() => 7) };
                 global.prepareMacroExports = require("../utils/macro-utils").prepareMacroExports;
