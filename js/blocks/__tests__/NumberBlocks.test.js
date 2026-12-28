@@ -1566,6 +1566,25 @@ describe("setupNumberBlocks", () => {
             expect(activity.errorMsg).not.toHaveBeenCalled();
         });
 
+        // A pop from a heap loaded with [null] gives null.
+        it.each([
+            ["power", [null, 2]],
+            ["distance", [null, "0", "3", "4"]]
+        ])("%s still reports the NaN error once for a null input in %j", (name, values) => {
+            expect(run(name, values)).toBe(0);
+            expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+            expect(activity.errorMsg).toHaveBeenCalledWith(global.NANERRORMSG, 900);
+        });
+
+        it("power reports text that is not a number only once", () => {
+            expect(run("power", ["two", 2])).toBe(0);
+            expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+        });
+
+        it("neg gives 0 for a null input", () => {
+            expect(run("neg", [null])).toBe(0);
+        });
+
         it("leaves plus joining text as before", () => {
             expect(run("plus", ["2.5", 1])).toBe("2.51");
         });
