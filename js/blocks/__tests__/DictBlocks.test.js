@@ -249,7 +249,8 @@ describe("setupDictBlocks", () => {
                 }
             },
             turtles: {
-                ithTurtle: jest.fn().mockReturnValue({ name: "turtle1" })
+                ithTurtle: jest.fn().mockReturnValue({ name: "turtle1" }),
+                companionTurtle: jest.fn(i => i)
             }
         };
 
@@ -261,7 +262,7 @@ describe("setupDictBlocks", () => {
             })
         };
 
-        turtle = "turtle1";
+        turtle = 1;
         blk = "block1";
     });
 
