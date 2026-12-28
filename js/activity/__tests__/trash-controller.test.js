@@ -15,7 +15,10 @@ if (typeof global._ !== "function") {
     global._ = s => s;
 }
 
+const { makeKeyboardAccessible } = require("../../utils/dom-helpers");
 const { setupTrashController, TrashController } = require("../trash-controller.js");
+
+global.makeKeyboardAccessible = makeKeyboardAccessible;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -613,6 +616,60 @@ describe("TrashController.renderTrashView", () => {
         expect(spy).toHaveBeenCalledWith("blk1");
     });
 
+    test.each(["Enter", " "])("pressing %p on a focused trash item restores that block", key => {
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock({ name: "pitch" });
+        activity.blocks.blockList.blk2 = makeBlock();
+        activity.blocks.trashStacks = ["blk1", "blk2"];
+        const controller = new TrashController(activity);
+
+        controller.renderTrashView();
+        const item = document.querySelector(".trash-item");
+        expect(item.tabIndex).toBe(0);
+        expect(item.getAttribute("aria-label")).toBe("pitch");
+        item.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true }));
+
+        expect(activity.blocks.trashStacks).toEqual(["blk2"]);
+    });
+
+    test("opens as a dialog and moves keyboard focus into it", () => {
+        jest.useFakeTimers();
+        try {
+            const activity = makeActivity();
+            activity.blocks.blockList.blk1 = makeBlock();
+            activity.blocks.trashStacks = ["blk1"];
+            const controller = new TrashController(activity);
+
+            controller.renderTrashView();
+            jest.runAllTimers();
+
+            // FocusCycleManager only leaves Tab alone inside a role="dialog".
+            expect(document.activeElement.id).toBe("restoreLastIcon");
+            expect(document.activeElement.closest('[role="dialog"]').id).toBe("trashView");
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test("keeps Enter on a restore control away from the toolbar", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock();
+        activity.blocks.trashStacks = ["blk1"];
+        const toolbarKeydown = jest.fn();
+        document.getElementById("trashList").addEventListener("keydown", toolbarKeydown);
+
+        new TrashController(activity).renderTrashView();
+        const press = key =>
+            document
+                .getElementById("restoreLastIcon")
+                .dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true }));
+        press("Enter");
+        expect(toolbarKeydown).not.toHaveBeenCalled();
+
+        press("ArrowLeft");
+        expect(toolbarKeydown).toHaveBeenCalledTimes(1);
+    });
+
     test("restoreAllIcon restores every trashed block", () => {
         const activity = makeActivity();
         activity.blocks.blockList.blk1 = makeBlock();
@@ -686,6 +743,19 @@ describe("setupTrashController", () => {
         setupTrashController(activity);
 
         document.getElementById("restoreIcon").dispatchEvent(new window.MouseEvent("click"));
+
+        expect(document.getElementById("trashView")).not.toBeNull();
+    });
+
+    test.each(["Enter", " "])("pressing %p on the restoreIcon renders the trash view", key => {
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock();
+        activity.blocks.trashStacks = ["blk1"];
+        setupTrashController(activity);
+
+        document
+            .getElementById("restoreIcon")
+            .dispatchEvent(new window.KeyboardEvent("keydown", { key }));
 
         expect(document.getElementById("trashView")).not.toBeNull();
     });
