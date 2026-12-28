@@ -689,6 +689,82 @@ describe("Notation Class", () => {
             expect(notation._notationStaging[turtle]).toEqual(staged);
         });
 
+        it("collapses identical passes that barlines split into tied pieces", () => {
+            const turtle = "turtle1";
+            const noteWith = (pitch, value, dots = 0) => [[pitch], value, dots, null, 0, -1, false];
+            const dottedHalf = noteWith("G4", 2, 1);
+            const passCycle = [
+                dottedHalf,
+                noteWith("G4", 4),
+                "tie",
+                noteWith("G4", 2),
+                noteWith("G4", 2),
+                "tie",
+                noteWith("G4", 4),
+                dottedHalf
+            ];
+            const staged = ["begin forever"];
+            for (let i = 0; i < 5; i++) staged.push(...passCycle);
+            notation._notationStaging[turtle] = staged;
+
+            notation.collapseForeverLoops();
+
+            expect(notation._notationStaging[turtle]).toEqual(["begin repeat", dottedHalf]);
+        });
+
+        it("keeps enclosing clamp cleanup outside a collapsed loop", () => {
+            const turtle = "turtle1";
+            notation._notationStaging[turtle] = [
+                "begin harmonics",
+                "begin forever",
+                ...passes(20),
+                "end harmonics"
+            ];
+            notation._notationDrumStaging[turtle] = ["begin forever", ...passes(20)];
+
+            notation.collapseForeverLoops();
+
+            expect(notation._notationStaging[turtle]).toEqual([
+                "begin harmonics",
+                "begin repeat",
+                ...pass,
+                "end harmonics"
+            ]);
+            expect(notation._notationDrumStaging[turtle]).toEqual(["begin repeat", ...pass]);
+        });
+
+        it("keeps cleanup outside changing passes", () => {
+            const turtle = "turtle1";
+            const changing = Array.from({ length: 20 }, (_, i) => note(`D${i}`));
+            notation._notationStaging[turtle] = [
+                "begin harmonics",
+                "begin forever",
+                ...changing,
+                "end harmonics"
+            ];
+
+            notation.collapseForeverLoops();
+
+            expect(notation._notationStaging[turtle]).toEqual([
+                "begin harmonics",
+                ...changing,
+                "end harmonics"
+            ]);
+        });
+
+        it("does not take a loop body's closing markers for cleanup", () => {
+            const turtle = "turtle1";
+            const slurred = ["begin slur", note("G4"), "end slur"];
+            notation._notationStaging[turtle] = [
+                "begin forever",
+                ...Array.from({ length: 20 }, () => slurred).flat()
+            ];
+
+            notation.collapseForeverLoops();
+
+            expect(notation._notationStaging[turtle]).toEqual(["begin repeat", ...slurred]);
+        });
+
         it("drops an outer forever marker and repeats the innermost loop", () => {
             const turtle = "turtle1";
             notation._notationStaging[turtle] = [

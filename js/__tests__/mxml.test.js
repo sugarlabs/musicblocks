@@ -2172,6 +2172,8 @@ describe("saveMxmlOutput - forever repeats", () => {
     const measuresOf = doc => Array.from(doc.getElementsByTagName("measure"));
     const stepsOf = measure =>
         Array.from(measure.getElementsByTagName("step")).map(s => s.textContent);
+    const octavesOf = measure =>
+        Array.from(measure.getElementsByTagName("octave")).map(o => o.textContent);
 
     it("wraps the notes after a forever in repeat barlines", () => {
         const measures = measuresOf(exportVoice(["begin repeat", note("G4"), note("E4")]));
@@ -2276,6 +2278,9 @@ describe("saveMxmlOutput - forever repeats", () => {
 
         expect(measures).toHaveLength(1);
         expect(barlinesOf(measures[0])).toEqual(["left:forward", "right:backward"]);
+        expect(stepsOf(measures[0])).toEqual(["G"]);
+        expect(octavesOf(measures[0])).toEqual(["4"]);
+        expect(measures[0].getElementsByTagName("note")).toHaveLength(1);
     });
 
     it("writes out twenty passes when they change", () => {
@@ -2293,7 +2298,10 @@ describe("saveMxmlOutput - forever repeats", () => {
 
         expect(measures).toHaveLength(5);
         expect(doc.getElementsByTagName("repeat")).toHaveLength(0);
-        expect(doc.getElementsByTagName("step")).toHaveLength(20);
+        expect(measures.map(stepsOf).flat()).toEqual(
+            Array.from({ length: 20 }, (_, i) => (i % 2 ? "G" : "E"))
+        );
+        expect(measures.map(octavesOf).flat()).toEqual(Array.from({ length: 20 }, () => "4"));
     });
 });
 
