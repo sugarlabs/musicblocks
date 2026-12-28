@@ -468,6 +468,11 @@ describe("JSInterface", () => {
                 }
             );
 
+            it.each(["", "   "])("resets an empty note (%j) to sol and logs", note => {
+                expect(JSInterface.validateArgs("testMethod", [note])[0]).toBe("sol");
+                expect(JSEditor.logConsole).toHaveBeenCalled();
+            });
+
             it("handles solfege with sharp accidental", () => {
                 const result = JSInterface.validateArgs("testMethod", ["sol ♯"]);
                 expect(result[0]).toBe("sol♯");
@@ -609,9 +614,14 @@ describe("JSInterface", () => {
                 };
             });
 
-            it.each(["B♭", "F♯"])("keeps %s as exported blocks write it", key => {
+            it.each(["B♭", "F♯", "C♮", "G𝄪", "A𝄫"])("keeps %s as exported blocks write it", key => {
                 expect(JSInterface.validateArgs("testMethod", [key])[0]).toBe(key);
                 expect(JSEditor.logConsole).not.toHaveBeenCalled();
+            });
+
+            it.each(["", "   "])("resets an empty key (%j) to C and logs", key => {
+                expect(JSInterface.validateArgs("testMethod", [key])[0]).toBe("C");
+                expect(JSEditor.logConsole).toHaveBeenCalled();
             });
 
             it("accepts valid letter key and uppercases it", () => {
