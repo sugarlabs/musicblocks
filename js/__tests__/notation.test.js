@@ -943,6 +943,24 @@ describe("Notation Class", () => {
             expect(pitches()).toEqual(["C𝄪4", "D♯4"]);
         });
 
+        it("ignores directive arguments that spell a tie marker", () => {
+            stage([
+                "key",
+                "E",
+                "major",
+                note("D4"),
+                "markdown",
+                "tie",
+                "key",
+                "C",
+                "major",
+                note("D4"),
+                note("D♯4")
+            ]);
+            notation.respellChromaticNotes();
+            expect(pitches()).toEqual(["C𝄪4", "D4", "D♯4"]);
+        });
+
         it("does not respell in a non-12-EDO temperament", () => {
             const previousEDO = global.getCurrentEDO;
             global.getCurrentEDO = jest.fn(() => 31);

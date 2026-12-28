@@ -886,15 +886,15 @@ class Notation {
             let pendingTie = false;
             for (let i = 0; i < staging.length; i++) {
                 const entry = staging[i];
-                if (entry === "tie") {
-                    pendingTie = true;
+                if (typeof entry === "string") {
+                    if (entry === "tie") {
+                        pendingTie = true;
+                    } else if (Object.hasOwn(SKIP_ARGS, entry)) {
+                        i += SKIP_ARGS[entry];
+                    }
                     continue;
                 }
-                if (
-                    typeof entry === "string" ||
-                    !Array.isArray(entry) ||
-                    !Array.isArray(entry[0])
-                ) {
+                if (!Array.isArray(entry) || !Array.isArray(entry[0])) {
                     continue;
                 }
                 const notes = entry[0];

@@ -3887,7 +3887,6 @@ class Logo {
                     logo._exportNotationFinished = true;
                     try {
                         if (logo.collectingStats) {
-                            logo.notation.respellChromaticNotes?.();
                             logo.notation.collapseForeverLoops?.();
                             logo.projectStats = logo.deps.utils.getStatsFromNotation(logo.activity);
                             logo.deps.statsWindow.displayInfo(logo.projectStats);
