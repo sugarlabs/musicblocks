@@ -2353,7 +2353,10 @@ class Activity {
                 recordBtn.classList.remove("grey-text", "inactiveLink");
             }
             // Announce program stop to screen readers
-            announceToScreenReader(_("Program stopped."));
+            announceToScreenReader(_("Program stopped."), {
+                interrupt: true,
+                source: "program-status"
+            });
             // TODO: plugin support
         };
 
@@ -2373,7 +2376,10 @@ class Activity {
 
             // TODO: plugin support
             // Announce program start to screen readers
-            announceToScreenReader(_("Program running."));
+            announceToScreenReader(_("Program running."), {
+                interrupt: true,
+                source: "program-status"
+            });
         };
 
         /*
@@ -2518,7 +2524,7 @@ class Activity {
             // textMsg() also accepts an HTMLElement or a DocumentFragment, and
             // announcing one of those would read out "[object HTMLDivElement]".
             if (msg && typeof msg === "string") {
-                announceToScreenReader(msg);
+                announceToScreenReader(msg, { interrupt: true, source: "activity-text" });
             }
 
             const hideMsg = () => {
@@ -2548,7 +2554,7 @@ class Activity {
             // textMsg() also accepts an HTMLElement or a DocumentFragment, and
             // announcing one of those would read out "[object HTMLDivElement]".
             if (msg && typeof msg === "string") {
-                announceToScreenReader(msg);
+                announceToScreenReader(msg, { source: "activity-error" });
             }
 
             const showMsg = () => {

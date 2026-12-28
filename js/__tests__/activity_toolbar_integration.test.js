@@ -491,7 +491,10 @@ describe("Activity Toolbar Integration", () => {
         test("announces that execution stopped without showing a visible notification", () => {
             activity.onStopTurtle();
 
-            expect(announceToScreenReader).toHaveBeenCalledWith("Program stopped.");
+            expect(announceToScreenReader).toHaveBeenCalledWith("Program stopped.", {
+                interrupt: true,
+                source: "program-status"
+            });
             expect(activity.textMsg).not.toHaveBeenCalled();
         });
     });
@@ -500,7 +503,10 @@ describe("Activity Toolbar Integration", () => {
         test("announces that execution started without showing a visible notification", () => {
             activity.onRunTurtle();
 
-            expect(announceToScreenReader).toHaveBeenCalledWith("Program running.");
+            expect(announceToScreenReader).toHaveBeenCalledWith("Program running.", {
+                interrupt: true,
+                source: "program-status"
+            });
             expect(activity.textMsg).not.toHaveBeenCalled();
         });
     });
