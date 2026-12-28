@@ -1076,6 +1076,37 @@ describe("piemenuNumber wheel configuration", () => {
         expect(mockBlock._numberWheel.titleRotateAngle).toBe(0);
         expect(mockBlock._numberWheel.navAngle).toBeUndefined();
     });
+
+    test("clicking the blank spacer slice keeps the current value", () => {
+        mockBlock._check_meter_block = null;
+        mockBlock.value = 2;
+        mockBlock.text.text = "2";
+        piemenuNumber(mockBlock, [1, 2, 3], 2);
+
+        const spacer = mockBlock._numberWheel.navItems[3];
+        mockBlock._numberWheel.selectedNavItemIndex = 3;
+        if (typeof spacer.navigateFunction === "function") {
+            spacer.navigateFunction();
+        }
+
+        expect(mockBlock.value).toBe(2);
+        expect(mockBlock.text.text).toBe("2");
+    });
+
+    test("clicking a blank spacer slice in the color wheel keeps the current value", () => {
+        mockBlock.value = 10;
+        mockBlock.text.text = "10";
+        piemenuColor(mockBlock, [0, 10, 20, 30], 10, "setshade");
+
+        const spacer = mockBlock._numberWheel.navItems[4];
+        mockBlock._numberWheel.selectedNavItemIndex = 4;
+        if (typeof spacer.navigateFunction === "function") {
+            spacer.navigateFunction();
+        }
+
+        expect(mockBlock.value).toBe(10);
+        expect(mockBlock.text.text).toBe("10");
+    });
 });
 
 describe("piemenuKey behavioral tests", () => {
