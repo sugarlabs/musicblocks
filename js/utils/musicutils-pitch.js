@@ -228,7 +228,7 @@ var frequencyToPitch = (hz, temperament) => {
         const tableIndex = (stepIndex + aIndex) % currentEDO;
         const pitchName = names[tableIndex];
         const octaveNumber = Math.floor((roundedSteps + aIndex) / currentEDO);
-        return [pitchName, octaveNumber, cents];
+        return [pitchName, octaveNumber + (pitchName === "C" + FLAT ? 1 : 0), cents];
     }
 
     const pitchName = PITCHES[(stepIndex + aIndex) % 12];
