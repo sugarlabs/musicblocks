@@ -2272,6 +2272,10 @@ table {
         var(--color-bg-primary) !important;
 }
 
+#floatingWindows > .windowFrame.help-widget-frame {
+    z-index: 10001 !important;
+}
+
 .help-widget-panel {
     background: transparent;
 }

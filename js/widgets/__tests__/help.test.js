@@ -2665,4 +2665,39 @@ describe("mobile help frame toolbar bounds synchronization (#5083)", () => {
         expect(typeof mockWidgetWindow.onresize).toBe("function");
         expect(frame.style.getPropertyValue("--help-toolbar-bottom")).toBe("96px");
     });
+
+    test("positions help window beside palette on desktop viewports (> 900px)", () => {
+        jest.useFakeTimers();
+        const originalWidth = window.innerWidth;
+        Object.defineProperty(window, "innerWidth", {
+            value: 1440,
+            writable: true,
+            configurable: true
+        });
+        mockWidgetWindow.setPosition = jest.fn();
+
+        const activity = createMockActivity();
+        new HelpWidget(activity, false);
+        jest.runAllTimers();
+
+        expect(mockWidgetWindow.setPosition).toHaveBeenCalledWith(420, 80);
+
+        Object.defineProperty(window, "innerWidth", {
+            value: 800,
+            writable: true,
+            configurable: true
+        });
+        mockWidgetWindow.setPosition.mockClear();
+        new HelpWidget(activity, false);
+        jest.runAllTimers();
+
+        expect(mockWidgetWindow.setPosition).not.toHaveBeenCalled();
+
+        Object.defineProperty(window, "innerWidth", {
+            value: originalWidth,
+            writable: true,
+            configurable: true
+        });
+        jest.useRealTimers();
+    });
 });
