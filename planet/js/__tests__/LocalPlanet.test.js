@@ -819,13 +819,14 @@ describe("LocalPlanet", () => {
                 .mockResolvedValue({ imported: 1, skipped: 0 });
             jest.spyOn(localPlanet, "updateProjects").mockImplementation();
 
+            const createdAt = "2026-12-20T08:00:00.000Z";
             const updatedAt = "2026-12-27T08:41:34.442Z";
             const zipBytes = ZipHelper.createZip([
                 {
                     name: "musicblocks-planet-My-First-Melody-uuid/metaData.json",
                     data: JSON.stringify({
                         projectName: "My First Melody",
-                        createdAt: updatedAt,
+                        createdAt,
                         updatedAt,
                         theme: "music,math",
                         isMusicBlocks: true
@@ -900,6 +901,172 @@ describe("LocalPlanet", () => {
                     }
                 ]
             });
+        });
+
+        it("keeps repo metadata scoped by directory, preserves standalone projects, and skips invalid timestamps", async () => {
+            const ZipHelper = require("../ZipHelper");
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.importBackup = jest
+                .fn()
+                .mockResolvedValue({ imported: 3, skipped: 0 });
+            jest.spyOn(localPlanet, "updateProjects").mockImplementation();
+
+            const createdAt = "2026-12-21T10:15:00.000Z";
+            const zipBytes = ZipHelper.createZip([
+                {
+                    name: "A/metaData.json",
+                    data: JSON.stringify({
+                        projectName: "Repo A",
+                        updatedAt: "",
+                        createdAt
+                    })
+                },
+                {
+                    name: "A/projectData.json",
+                    data: '[[0,["start"],0,0,[]]]'
+                },
+                {
+                    name: "B/projectData.json",
+                    data: '[[0,["start"],20,20,[]]]'
+                },
+                {
+                    name: "Waltz.tb",
+                    data: '[[0,["start"],40,40,[]]]'
+                }
+            ]);
+
+            const file = {
+                name: "mixed.zip",
+                arrayBuffer: jest.fn().mockResolvedValue(zipBytes.buffer)
+            };
+
+            await localPlanet.importBackupFile(file);
+
+            expect(mockPlanet.ProjectStorage.importBackup).toHaveBeenCalledWith({
+                format: "musicblocks-planet-backup",
+                version: 1,
+                projects: [
+                    {
+                        ProjectName: "Repo A",
+                        ProjectData: '[[0,["start"],0,0,[]]]',
+                        ProjectImage: null,
+                        DateLastModified: Date.parse(createdAt)
+                    },
+                    {
+                        ProjectName: "B",
+                        ProjectData: '[[0,["start"],20,20,[]]]',
+                        ProjectImage: null
+                    },
+                    {
+                        ProjectName: "Waltz",
+                        ProjectData: '[[0,["start"],40,40,[]]]',
+                        ProjectImage: null
+                    }
+                ]
+            });
+        });
+
+        it("still imports valid block-array data stored in a file named metadata.json", async () => {
+            const ZipHelper = require("../ZipHelper");
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.importBackup = jest
+                .fn()
+                .mockResolvedValue({ imported: 1, skipped: 0 });
+            jest.spyOn(localPlanet, "updateProjects").mockImplementation();
+
+            const zipBytes = ZipHelper.createZip([
+                {
+                    name: "metadata.json",
+                    data: '[[0,["start"],5,5,[]]]'
+                }
+            ]);
+
+            await localPlanet.importBackupFile({
+                name: "plain.zip",
+                arrayBuffer: jest.fn().mockResolvedValue(zipBytes.buffer)
+            });
+
+            expect(mockPlanet.ProjectStorage.importBackup).toHaveBeenCalledWith({
+                format: "musicblocks-planet-backup",
+                version: 1,
+                projects: [
+                    {
+                        ProjectName: "metadata",
+                        ProjectData: '[[0,["start"],5,5,[]]]',
+                        ProjectImage: null
+                    }
+                ]
+            });
+        });
+
+        it("round-trips a two-project Planet backup through exportBackup and importBackupFile keeping each name", async () => {
+            const ProjectStorage = require("../ProjectStorage");
+            const ZipHelper = require("../ZipHelper");
+            const stored = new Map();
+            const realStorage = new ProjectStorage(mockPlanet);
+            realStorage.LocalStorage = {
+                getItem: jest.fn(async key => (stored.has(key) ? stored.get(key) : null)),
+                setItem: jest.fn(async (key, val) => {
+                    stored.set(key, val);
+                })
+            };
+            realStorage.data = {
+                Projects: {
+                    p1: {
+                        ProjectName: "Aurora Melody",
+                        ProjectData: '[[0,["start"],10,10,[]]]',
+                        ProjectImage: null,
+                        DateLastModified: 1700000000000
+                    },
+                    p2: {
+                        ProjectName: "Solar Rhythm",
+                        ProjectData: '[[0,["start"],20,20,[]]]',
+                        ProjectImage: null,
+                        DateLastModified: 1700000001000
+                    }
+                }
+            };
+
+            mockPlanet.ProjectStorage = realStorage;
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            localPlanet = new LocalPlanet(mockPlanet);
+
+            let capturedBlob = null;
+            global.URL.createObjectURL = jest.fn(blob => {
+                capturedBlob = blob;
+                return "blob:roundtrip";
+            });
+            global.URL.revokeObjectURL = jest.fn();
+            const clickSpy = jest
+                .spyOn(HTMLAnchorElement.prototype, "click")
+                .mockImplementation(() => {});
+
+            const exported = await localPlanet.exportBackup();
+            clickSpy.mockRestore();
+            expect(exported).toBe(true);
+
+            const zipBuffer = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = () => reject(reader.error);
+                reader.readAsArrayBuffer(capturedBlob);
+            });
+            const zipEntries = await ZipHelper.parseZip(new Uint8Array(zipBuffer));
+            expect(zipEntries.map(e => e.name)).toContain("manifest.json");
+
+            // Reset storage before importing back
+            realStorage.data = { Projects: {} };
+            const result = await localPlanet.importBackupFile({
+                name: "musicblocks-projects-backup.zip",
+                arrayBuffer: jest.fn().mockResolvedValue(zipBuffer)
+            });
+
+            expect(result).toEqual({ imported: 2, skipped: 0 });
+            const importedProjects = Object.values(realStorage.data.Projects);
+            expect(importedProjects.map(p => [p.ProjectName, p.ProjectData])).toEqual([
+                ["Aurora Melody", '[[0,["start"],10,10,[]]]'],
+                ["Solar Rhythm", '[[0,["start"],20,20,[]]]']
+            ]);
         });
     });
 });

@@ -559,10 +559,15 @@ const extractProjectFromZip = async archive => {
                 rawText = JSON.stringify(proj.ProjectData);
             } else if (typeof proj?.file === "string") {
                 const targetPath = proj.file.replace(/\\/g, "/");
-                const targetItem = activeEntries.find(
-                    ({ normalized }) =>
-                        normalized === targetPath || entryMatchesBase(normalized, targetPath)
-                );
+                let targetItem = activeEntries.find(({ normalized }) => normalized === targetPath);
+                if (!targetItem) {
+                    const basenameMatches = activeEntries.filter(({ normalized }) =>
+                        entryMatchesBase(normalized, targetPath)
+                    );
+                    if (basenameMatches.length === 1) {
+                        targetItem = basenameMatches[0];
+                    }
+                }
                 if (targetItem) {
                     const dataBytes = await _readZipEntry(
                         bytes,
@@ -603,31 +608,35 @@ const extractProjectFromZip = async archive => {
             throw new Error("Cannot find valid project data in project archive.");
         }
         const { dir } = _getZipDirAndBase(projectDataItem.normalized);
-        const metaItem =
-            activeEntries.find(({ normalized }) => {
-                const info = _getZipDirAndBase(normalized);
-                return info.dir === dir && info.baseName.toLowerCase() === "metadata.json";
-            }) ||
-            activeEntries.find(
-                ({ normalized }) =>
-                    _getZipDirAndBase(normalized).baseName.toLowerCase() === "metadata.json"
-            );
+        const metaItem = activeEntries.find(({ normalized }) => {
+            const info = _getZipDirAndBase(normalized);
+            return info.dir === dir && info.baseName.toLowerCase() === "metadata.json";
+        });
         const projectName = await _readZipMetaName(bytes, view, metaItem ? metaItem.entry : null);
         return { obj, projectName };
     }
 
-    const fallbackItem = activeEntries.find(({ normalized }) => {
+    const fallbackCandidates = activeEntries.filter(({ normalized }) => {
         const { baseName } = _getZipDirAndBase(normalized);
-        return /\.(tb|ta|html|json)$/i.test(baseName) && baseName.toLowerCase() !== "metadata.json";
+        return /\.(tb|ta|html|json)$/i.test(baseName);
     });
-    if (fallbackItem) {
+    for (const fallbackItem of fallbackCandidates) {
         const { baseName } = _getZipDirAndBase(fallbackItem.normalized);
-        const dataBytes = await _readZipEntry(bytes, view, fallbackItem.entry, _MAX_MXL_SCORE_SIZE);
-        const rawText = new TextDecoder("utf-8", { fatal: true }).decode(dataBytes);
-        const obj = parseProjectFileData(rawText.replace(/\n/g, " "), baseName);
-        if (obj !== null && _isProjectData(obj)) {
-            const stripped = baseName.replace(/\.(tb|ta|html|json)$/i, "").trim();
-            return { obj, projectName: stripped || null };
+        try {
+            const dataBytes = await _readZipEntry(
+                bytes,
+                view,
+                fallbackItem.entry,
+                _MAX_MXL_SCORE_SIZE
+            );
+            const rawText = new TextDecoder("utf-8", { fatal: true }).decode(dataBytes);
+            const obj = parseProjectFileData(rawText.replace(/\n/g, " "), baseName);
+            if (obj !== null && _isProjectData(obj)) {
+                const stripped = baseName.replace(/\.(tb|ta|html|json)$/i, "").trim();
+                return { obj, projectName: stripped || null };
+            }
+        } catch {
+            // Try subsequent candidates if an unrelated file fails parsing or validation.
         }
     }
 
@@ -1819,9 +1828,39 @@ class ProjectManager {
                     }
                     if (allowMerge && that.merging) {
                         that.merging = false;
-                        that.blocks.loadNewBlocks(obj, true);
-                        that.refreshCanvas();
-                        finishLoading();
+                        let loadToken = null;
+                        const belongsToThisLoad = payload =>
+                            loadToken === null || !payload || payload.token === loadToken;
+                        const stopWatching = () => {
+                            pubsub.off("finishedLoading", onFinished);
+                            pubsub.off("loadFailed", onFailed);
+                        };
+                        const onFinished = payload => {
+                            if (!belongsToThisLoad(payload)) return;
+                            stopWatching();
+                            that.refreshCanvas();
+                            finishLoading();
+                        };
+                        const onFailed = payload => {
+                            if (!belongsToThisLoad(payload)) return;
+                            stopWatching();
+                            ErrorHandler.capture(
+                                (payload && payload.error) || new Error("loadNewBlocks failed"),
+                                { operation: "zipImport" }
+                            );
+                            that.errorMsg(
+                                _("Cannot load project from the file. Please check the file type.")
+                            );
+                            finishLoading();
+                        };
+                        pubsub.on("finishedLoading", onFinished);
+                        pubsub.on("loadFailed", onFailed);
+                        try {
+                            loadToken = that.blocks.loadNewBlocks(obj, true);
+                        } catch (error) {
+                            stopWatching();
+                            throw error;
+                        }
                     } else {
                         await replaceProjectFromFile(obj, file, "zipImport", false, projectName);
                     }

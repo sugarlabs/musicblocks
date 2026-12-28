@@ -299,28 +299,37 @@ class LocalPlanet {
                     );
                 });
 
-            const repoProjects = this._extractRepoZipProjects(
+            const { projects: repoProjects, consumedEntries } = this._extractRepoZipProjects(
                 filteredEntries,
                 zipHelper,
                 file.name
             );
-            if (repoProjects) {
-                return {
-                    format: "musicblocks-planet-backup",
-                    version: 1,
-                    projects: repoProjects
-                };
-            }
 
-            const projects = [];
+            const projects = [...repoProjects];
             for (const { entry, normalizedPath } of filteredEntries) {
-                const baseName = normalizedPath.split("/").pop();
-                if (!/\.(tb|json)$/i.test(baseName) || baseName.toLowerCase() === "metadata.json") {
+                if (consumedEntries.has(entry)) {
                     continue;
+                }
+                const baseName = normalizedPath.split("/").pop();
+                if (!/\.(tb|json)$/i.test(baseName)) {
+                    continue;
+                }
+                const decoded = zipHelper.decodeUtf8(entry.data);
+                if (baseName.toLowerCase() === "metadata.json") {
+                    // Skip non-project metadata objects while preserving valid block arrays
+                    // stored in a file coincidentally named metadata.json.
+                    try {
+                        const parsed = JSON.parse(decoded);
+                        if (parsed !== null && !Array.isArray(parsed)) {
+                            continue;
+                        }
+                    } catch {
+                        // Let malformed JSON pass through to ProjectStorage so skipped counts stay accurate.
+                    }
                 }
                 projects.push({
                     ProjectName: baseName.replace(/\.(tb|json)$/i, ""),
-                    ProjectData: zipHelper.decodeUtf8(entry.data),
+                    ProjectData: decoded,
                     ProjectImage: null
                 });
             }
@@ -338,8 +347,8 @@ class LocalPlanet {
 
     /**
      * Extracts Global Planet repo ZIP entries (`projectData.json` + optional sibling
-     * `metaData.json`) into normalized backup project records, or returns null when no
-     * `projectData.json` entry exists.
+     * `metaData.json`) into normalized backup project records, returning `{ projects, consumedEntries }`
+     * so standalone project entries in the same archive can still be imported alongside them.
      */
     _extractRepoZipProjects(filteredEntries, zipHelper, archiveName) {
         const splitPath = normalizedPath => {
@@ -354,8 +363,9 @@ class LocalPlanet {
             ({ normalizedPath }) =>
                 splitPath(normalizedPath).baseName.toLowerCase() === "projectdata.json"
         );
+        const consumedEntries = new Set();
         if (projectDataItems.length === 0) {
-            return null;
+            return { projects: [], consumedEntries };
         }
 
         const metaByDir = new Map();
@@ -367,10 +377,11 @@ class LocalPlanet {
             try {
                 const parsed = JSON.parse(zipHelper.decodeUtf8(entry.data));
                 if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-                    metaByDir.set(dir, parsed);
+                    metaByDir.set(dir, { meta: parsed, entry });
                 }
             } catch {
-                // Ignore malformed metadata JSON and fall back to folder/archive name.
+                // Ignore malformed companion metadata JSON and fall back to folder/archive name.
+                metaByDir.set(dir, { meta: null, entry });
             }
         }
 
@@ -379,10 +390,14 @@ class LocalPlanet {
                 ? archiveName.replace(/\.zip$/i, "").trim()
                 : "";
 
-        return projectDataItems.map(({ entry, normalizedPath }) => {
+        const projects = projectDataItems.map(({ entry, normalizedPath }) => {
+            consumedEntries.add(entry);
             const { dir } = splitPath(normalizedPath);
-            const meta =
-                metaByDir.get(dir) || (metaByDir.size === 1 ? [...metaByDir.values()][0] : null);
+            const companion = metaByDir.get(dir) || null;
+            if (companion) {
+                consumedEntries.add(companion.entry);
+            }
+            const meta = companion ? companion.meta : null;
             const rawName = meta && (meta.projectName || meta.ProjectName || meta.name);
             const folderName = dir ? dir.split("/").pop().trim() : "";
             const projectName =
@@ -399,19 +414,23 @@ class LocalPlanet {
                 ProjectImage: projectImage
             };
 
-            const rawTime = meta && (meta.DateLastModified ?? meta.updatedAt ?? meta.createdAt);
-            const timestamp =
-                typeof rawTime === "number"
-                    ? rawTime
-                    : typeof rawTime === "string"
-                      ? Date.parse(rawTime)
-                      : NaN;
-            if (Number.isFinite(timestamp)) {
+            const timestamp = [meta?.DateLastModified, meta?.updatedAt, meta?.createdAt]
+                .map(value =>
+                    typeof value === "number"
+                        ? value
+                        : typeof value === "string"
+                          ? Date.parse(value)
+                          : NaN
+                )
+                .find(Number.isFinite);
+            if (timestamp !== undefined) {
                 record.DateLastModified = timestamp;
             }
 
             return record;
         });
+
+        return { projects, consumedEntries };
     }
 
     async exportBackup() {
