@@ -20,6 +20,8 @@
  * @see {@link https://github.com/sugarlabs/musicblocks/issues/1291}
  */
 
+/* global _, makeKeyboardAccessible */
+
 // Built-in SVG assets are loaded dynamically from js/svgAssets.json
 
 /**
@@ -55,6 +57,9 @@ function openSvgAssetSelector(onSelectBuiltIn, onUploadFromDevice) {
 
             const modal = document.createElement("div");
             modal.id = "svgAssetSelectorModal";
+            modal.setAttribute("role", "dialog");
+            modal.setAttribute("aria-modal", "true");
+            modal.setAttribute("aria-label", _("Choose an image"));
 
             // Header
             const header = document.createElement("div");
@@ -129,11 +134,18 @@ function openSvgAssetSelector(onSelectBuiltIn, onUploadFromDevice) {
                 item.addEventListener("click", function () {
                     // Deselect previous
                     const prev = grid.querySelector(".svg-asset-item.selected");
-                    if (prev) prev.classList.remove("selected");
+                    if (prev) {
+                        prev.classList.remove("selected");
+                        prev.setAttribute("aria-pressed", "false");
+                    }
                     item.classList.add("selected");
+                    item.setAttribute("aria-pressed", "true");
                     selectedAssetPath = asset.path;
                     applyBtn.disabled = false;
                 });
+
+                makeKeyboardAccessible(item, asset.name);
+                item.setAttribute("aria-pressed", "false");
 
                 grid.appendChild(item);
             });
@@ -182,6 +194,7 @@ function openSvgAssetSelector(onSelectBuiltIn, onUploadFromDevice) {
 
             overlay.appendChild(modal);
             document.body.appendChild(overlay);
+            closeBtn.focus();
 
             // Trigger enter animation
             requestAnimationFrame(function () {
@@ -189,7 +202,19 @@ function openSvgAssetSelector(onSelectBuiltIn, onUploadFromDevice) {
             });
 
             // ── Event handlers ──────────────────────────────────────────
+            function onEscape(e) {
+                if (!overlay.isConnected) {
+                    window.removeEventListener("keydown", onEscape, true);
+                    return;
+                }
+                if (e.key !== "Escape") return;
+                e.preventDefault();
+                e.stopPropagation();
+                closeModal();
+            }
+
             function closeModal() {
+                window.removeEventListener("keydown", onEscape, true);
                 overlay.classList.remove("visible");
                 setTimeout(function () {
                     overlay.remove();
@@ -204,6 +229,10 @@ function openSvgAssetSelector(onSelectBuiltIn, onUploadFromDevice) {
             overlay.addEventListener("click", function (e) {
                 if (e.target === overlay) closeModal();
             });
+
+            // Capture on window, so that Escape closes this dialog before it
+            // reaches a widget window that is open behind it.
+            window.addEventListener("keydown", onEscape, true);
 
             // Tab switching
             tabBuiltIn.addEventListener("click", function () {
