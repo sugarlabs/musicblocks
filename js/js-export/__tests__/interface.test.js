@@ -460,6 +460,14 @@ describe("JSInterface", () => {
                 expect(JSEditor.logConsole).toHaveBeenCalled();
             });
 
+            it.each(["sol♯", "ti♭", "B♭", "F♯", "C♮", "G𝄪", "A𝄫"])(
+                "keeps %s as exported blocks write it",
+                note => {
+                    expect(JSInterface.validateArgs("testMethod", [note])[0]).toBe(note);
+                    expect(JSEditor.logConsole).not.toHaveBeenCalled();
+                }
+            );
+
             it("handles solfege with sharp accidental", () => {
                 const result = JSInterface.validateArgs("testMethod", ["sol ♯"]);
                 expect(result[0]).toBe("sol♯");
@@ -599,6 +607,11 @@ describe("JSInterface", () => {
                 JSInterface._methodArgConstraints = {
                     testMethod: [{ type: "string", constraints: { type: "letterkey" } }]
                 };
+            });
+
+            it.each(["B♭", "F♯"])("keeps %s as exported blocks write it", key => {
+                expect(JSInterface.validateArgs("testMethod", [key])[0]).toBe(key);
+                expect(JSEditor.logConsole).not.toHaveBeenCalled();
             });
 
             it("accepts valid letter key and uppercases it", () => {
