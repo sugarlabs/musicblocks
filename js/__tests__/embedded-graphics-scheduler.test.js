@@ -362,6 +362,41 @@ describe("EmbeddedGraphicsScheduler", () => {
         expect(turtle0.painter.doSetXY).not.toHaveBeenCalled();
     });
 
+    test("erasemedia in a note is scheduled after the note's earlier graphics", async () => {
+        const calls = [];
+        const timers = [];
+        mockLogo._timerManager.setGuardedTimeout = jest.fn((fn, ms) => {
+            timers.push([ms, fn]);
+            return timers.length;
+        });
+        turtle0.painter.doForward = jest.fn(() => calls.push("forward"));
+        turtle0.painter.doClearMedia = jest.fn(() => calls.push("erasemedia"));
+        mockLogo.blockList = [
+            null,
+            { name: "forward", connections: [null, 7] },
+            { name: "erasemedia", connections: [] }
+        ];
+        turtle0.singer.embeddedGraphics = { 3: [1, 2] };
+
+        await scheduler.schedule(0, 1, 3, 0);
+
+        expect(calls).toEqual([]);
+        timers.sort((a, b) => a[0] - b[0]).forEach(([, fn]) => fn());
+        expect(calls[calls.length - 1]).toBe("erasemedia");
+        expect(calls.filter(c => c === "forward").length).toBeGreaterThan(0);
+    });
+
+    test("erasemedia in a note is ignored when suppressOutput is true", async () => {
+        turtle0.singer.suppressOutput = true;
+        turtle0.painter.doClearMedia = jest.fn();
+        mockLogo.blockList = [null, { name: "erasemedia", connections: [] }];
+        turtle0.singer.embeddedGraphics = { 3: [1] };
+
+        await scheduler.schedule(0, 1, 3, 0);
+
+        expect(turtle0.painter.doClearMedia).not.toHaveBeenCalled();
+    });
+
     test("schedule covers broad graphics switch with deterministic timers", async () => {
         mockLogo.deps.utils.delayExecution = jest.fn(() => Promise.resolve());
 
