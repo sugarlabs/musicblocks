@@ -1795,7 +1795,8 @@ function setupPitchBlocks(activity) {
                 }
 
                 logo.phraseMaker.rowLabels.push(activity.blocks.blockList[blk].name);
-                logo.phraseMaker.rowArgs.push(arg.toFixed(0));
+                // Two decimals fit the row label and are too fine a step to hear.
+                logo.phraseMaker.rowArgs.push(Number(arg.toFixed(2)));
                 // convert hertz to note/octave
                 const note = obj;
                 tur.singer.lastNotePlayed = [note[0] + note[1], 4];

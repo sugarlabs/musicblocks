@@ -1689,6 +1689,24 @@ describe("PhraseMaker Widget", () => {
 
         expect(phraseMaker.activity.blocks.loadNewBlocks).toHaveBeenCalled();
     });
+    test("_save keeps the fraction of a Hertz row", () => {
+        global.PhraseMakerAudio = { collectNotesToPlay: jest.fn() };
+        phraseMaker.lyricsON = false;
+        phraseMaker._notesToPlay = [[[55.5], 4]];
+        phraseMaker._outputAsTuplet = [[1, 4]];
+        phraseMaker.activity = {
+            blocks: { palettes: { dict: {} }, loadNewBlocks: jest.fn() },
+            refreshCanvas: jest.fn(),
+            textMsg: jest.fn(),
+            logo: { synth: { inTemperament: "equal" } }
+        };
+
+        phraseMaker._save();
+
+        const stack = phraseMaker.activity.blocks.loadNewBlocks.mock.calls[0][0];
+        const hertz = stack.find(block => block[1] === "hertz");
+        expect(stack[hertz[4][1]][1]).toEqual(["number", { value: 55.5 }]);
+    });
     test("_save wires lastConnection identically across all block types (characterization)", () => {
         global.PhraseMakerAudio = {
             collectNotesToPlay: jest.fn(),
