@@ -929,12 +929,6 @@ a {
         transition: none;
     }
 }
-body > .material-tooltip {
-    transform: translateY(10px) !important;
-    width: max-content !important;
-    max-width: none !important;
-    white-space: nowrap !important;
-}
 .projects-title-row {
     margin-top: 12px;
 }
