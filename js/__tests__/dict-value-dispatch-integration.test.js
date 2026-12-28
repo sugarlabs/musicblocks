@@ -127,6 +127,7 @@ function createActivity(turtle) {
             turtleList: [turtle],
             ithTurtle: jest.fn(() => turtle),
             getTurtle: jest.fn(() => turtle),
+            companionTurtle: jest.fn(i => i),
             running: jest.fn(() => false)
         },
         stage: {
@@ -317,5 +318,40 @@ describe("Logo dispatch drives the real Turtle.DictActions.setValue/getValue", (
         }
 
         expect(readBackValue).toBe(5);
+    });
+
+    describe("when every mouse still has the default name", () => {
+        let mice;
+
+        beforeEach(() => {
+            setupDictBlocks(activity);
+            mice = [createTurtle(), createTurtle(), createTurtle()];
+            for (const mouse of mice) {
+                mouse.name = "start";
+                mouse.painter.doSetPensize = size => {
+                    mouse.painter.stroke = size;
+                };
+            }
+            activity.turtles.turtleList = mice;
+            activity.turtles.ithTurtle.mockImplementation(i => mice[i]);
+        });
+
+        test("set value and get value use the mouse they run in", () => {
+            dictBlocks.setDict2.flow(["pen size", 20], logo, 1, 0);
+            dictBlocks.setDict2.flow(["score", 7], logo, 1, 0);
+
+            expect(mice.map(mouse => mouse.painter.stroke)).toEqual([5, 20, 5]);
+            expect(Turtle.DictActions.getValue("start", "pen size", 1)).toBe(20);
+            expect(logo.turtleDicts[1]).toEqual({ 1: { score: 7 } });
+        });
+
+        test("an on every beat action sets the mouse it belongs to", () => {
+            // Mouse 2 is the hidden companion that runs mouse 1's "on every beat" action.
+            activity.turtles.companionTurtle.mockImplementation(i => (i === 2 ? 1 : i));
+
+            dictBlocks.setDict2.flow(["pen size", 20], logo, 2, 0);
+
+            expect(mice.map(mouse => mouse.painter.stroke)).toEqual([5, 20, 5]);
+        });
     });
 });
