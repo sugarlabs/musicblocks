@@ -101,6 +101,10 @@ describe("check-console-usage", () => {
                 fs.mkdirSync(path.join(root, "__tests__"));
                 fs.mkdirSync(path.join(root, "node_modules"));
                 fs.writeFileSync(
+                    path.join(root, "node_modules", "dep.js"),
+                    "console.log('skip');\n"
+                );
+                fs.writeFileSync(
                     path.join(root, "a.js"),
                     "console.log('a');\nconsole.warn('b');\n// console.error('example');\n"
                 );
