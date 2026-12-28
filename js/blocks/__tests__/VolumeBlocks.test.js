@@ -288,23 +288,51 @@ describe("setupVolumeBlocks", () => {
                 expect(turtleArg).toBe(turtleIndex);
             });
 
-            // Guard, not a regression case: this line is unchanged by the argument
-            // fix, so it passes either way. It pins the state update in place.
-            it("records the new volume in Singer.masterVolume", () => {
+            // The action owns storage: it guards non-finite values, clamps to
+            // 0-100 and records the result, applying it to the synths only
+            // when output is not suppressed. The setter must not write the
+            // raw value itself, or an add-to block can store Infinity (which
+            // no later add-to can undo) or a level above 100 that the master
+            // volume block then reports.
+            it("leaves recording the new volume to the guarded action", () => {
                 createdBlocks["notevolumefactor"].setter(logo, 60, turtleIndex, blk);
 
-                expect(Singer.masterVolume[Singer.masterVolume.length - 1]).toBe(60);
+                expect(Singer.VolumeActions.setMasterVolume).toHaveBeenCalledWith(
+                    60,
+                    turtleIndex,
+                    blk
+                );
+                expect(Singer.masterVolume).toEqual([50]);
             });
 
-            // Guard, not a regression case: the suppressed branch never reaches the
-            // action, so it passes either way. It pins the branch that must not call.
-            it("skips the action but still records the value when output is suppressed", () => {
+            it("still delegates when output is suppressed", () => {
                 activity.turtles.ithTurtle(turtleIndex).singer.suppressOutput = true;
 
                 createdBlocks["notevolumefactor"].setter(logo, 60, turtleIndex, blk);
 
-                expect(Singer.VolumeActions.setMasterVolume).not.toHaveBeenCalled();
-                expect(Singer.masterVolume[Singer.masterVolume.length - 1]).toBe(60);
+                expect(Singer.VolumeActions.setMasterVolume).toHaveBeenCalledWith(
+                    60,
+                    turtleIndex,
+                    blk
+                );
+                expect(Singer.masterVolume).toEqual([50]);
+            });
+
+            test.each([
+                ["Infinity", Infinity],
+                ["-Infinity", -Infinity],
+                ["NaN", NaN],
+                ["above 100", 150],
+                ["below 0", -50]
+            ])("does not store a raw %s result from an add-to block", (_desc, value) => {
+                createdBlocks["notevolumefactor"].setter(logo, value, turtleIndex, blk);
+
+                expect(Singer.masterVolume).toEqual([50]);
+                expect(Singer.VolumeActions.setMasterVolume).toHaveBeenCalledWith(
+                    value,
+                    turtleIndex,
+                    blk
+                );
             });
 
             it("forwards boundary values unchanged, leaving clamping to the action", () => {

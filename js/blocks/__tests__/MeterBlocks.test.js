@@ -266,6 +266,37 @@ describe("MeterBlocks setup", () => {
         expect(logo.statusFields).toContainEqual(["beatfactor", "beatfactor"]);
     });
 
+    test.each([
+        ["negative", -1],
+        ["zero", 0],
+        ["NaN", NaN],
+        ["Infinity", Infinity],
+        ["-Infinity", -Infinity],
+        ["too large for note-value arithmetic", 1e308]
+    ])("beat factor setter keeps the previous value for a %s result", (_desc, value) => {
+        // Reachable from an add-to block: add -2 to beat factor takes the
+        // default 1 to -1, and every note then gets a negative duration.
+        const block = getBlock("beatfactor");
+        const turtle = { singer: { beatFactor: 1 } };
+        activity.turtles.ithTurtle.mockReturnValue(turtle);
+
+        block.setter(logo, value, 0, "beatfactor");
+
+        expect(turtle.singer.beatFactor).toBe(1);
+        expect(activity.errorMsg).toHaveBeenCalled();
+    });
+
+    it("beat factor setter accepts the largest value note arithmetic can scale", () => {
+        const block = getBlock("beatfactor");
+        const turtle = { singer: { beatFactor: 1 } };
+        activity.turtles.ithTurtle.mockReturnValue(turtle);
+
+        block.setter(logo, Number.MAX_VALUE / 1024, 0, "beatfactor");
+
+        expect(turtle.singer.beatFactor).toBe(Number.MAX_VALUE / 1024);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+    });
+
     it("manages BPM factor stack", () => {
         const block = getBlock("bpmfactor");
         const turtle = { singer: { bpm: [60] } };

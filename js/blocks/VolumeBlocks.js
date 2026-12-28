@@ -171,11 +171,14 @@ function setupVolumeBlocks(activity) {
          * @param {string} blk - Block ID.
          */
         setter(logo, value, turtle, blk) {
-            const len = Singer.masterVolume.length;
-            Singer.masterVolume[len - 1] = value;
-            if (!activity.turtles.ithTurtle(turtle).singer.suppressOutput) {
-                Singer.VolumeActions.setMasterVolume(value, turtle, blk);
-            }
+            // Let the action own the stored level: it rejects non-finite
+            // values and clamps to 0-100 before recording, and applies the
+            // result to the synths only when output is not suppressed.
+            // Writing the raw value here let an add-to block store Infinity
+            // (which no later add-to can undo, since Infinity plus or minus
+            // a finite number stays Infinity) or a level outside 0-100 that
+            // the master volume block then reported.
+            Singer.VolumeActions.setMasterVolume(value, turtle, blk);
         }
 
         /**
