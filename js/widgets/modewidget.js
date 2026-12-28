@@ -986,6 +986,11 @@ class ModeWidget {
      */
     useTurtle(turtle) {
         if (turtle && turtle !== this._turtle) {
+            // Drop the previous turtle's pending rotation and Undo history so
+            // neither can write its pattern into the new turtle's blocks.
+            // _cancelAnimations() does not stop the shared synth.
+            this._cancelAnimations();
+            this._undoStack = [];
             this._turtle = turtle;
             this._modeBlock = this.logo.modeBlock;
             this._syncPitchFromKey();
@@ -1004,7 +1009,8 @@ class ModeWidget {
         }
 
         // _loadMode covers a different native EDO and a same-EDO temperament drift.
-        this._loadMode(currentModeName[1], currentMode, null);
+        // Pass the tuning dropdown once it exists, so it follows a tuning change.
+        this._loadMode(currentModeName[1], currentMode, this._edoSelect || null);
     }
 
     _loadMode(modeName, mode, edoSelect) {

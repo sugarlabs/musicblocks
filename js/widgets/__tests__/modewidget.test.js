@@ -451,6 +451,37 @@ describe("ModeWidget", () => {
         expect(mockActivity.logo.synth.stop).not.toHaveBeenCalled();
     });
 
+    test("useTurtle with another turtle drops the old turtle's Undo and pending rotation", () => {
+        jest.spyOn(modeWidget, "_setMode").mockImplementation(() => {});
+        const cancelSpy = jest.spyOn(modeWidget, "_cancelAnimations");
+        modeWidget._undoStack = [[true, false, true]];
+
+        modeWidget.useTurtle({ singer: { keySignature: "A minor" } });
+
+        expect(cancelSpy).toHaveBeenCalled();
+        expect(modeWidget._undoStack).toEqual([]);
+        expect(mockActivity.logo.synth.stop).not.toHaveBeenCalled();
+    });
+
+    test("useTurtle with the same turtle keeps Undo history", () => {
+        const history = [[true, false, true]];
+        modeWidget._undoStack = history;
+
+        modeWidget.useTurtle(modeWidget._turtle);
+
+        expect(modeWidget._undoStack).toBe(history);
+    });
+
+    test("_setMode passes the tuning dropdown to _loadMode once it exists", () => {
+        const loadSpy = jest.spyOn(modeWidget, "_loadMode").mockImplementation(() => {});
+        global.keySignatureToMode.mockReturnValueOnce(["C", "ionian"]);
+        modeWidget._edoSelect = { value: "equal" };
+
+        modeWidget._setMode();
+
+        expect(loadSpy).toHaveBeenCalledWith("ionian", expect.any(Array), modeWidget._edoSelect);
+    });
+
     test("useTurtle with the same turtle refreshes the tonic and keeps the mode", () => {
         const turtle = modeWidget._turtle;
         turtle.singer.keySignature = "D major";
