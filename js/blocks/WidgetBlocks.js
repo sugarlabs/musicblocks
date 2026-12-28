@@ -979,9 +979,16 @@ function setupWidgetBlocks(activity) {
                 // Re-show an already-open widget instead of building a second
                 // instance (duplicate toolbar buttons, overwritten handlers).
                 if (logo.modeWidget && logo.modeWidget !== "loading") {
-                    logo.modeWidget.widgetWindow.show();
-                    resetFlag();
-                    return;
+                    if (logo.modeWidget._turtle === modeTurtle) {
+                        logo.modeWidget.widgetWindow.show();
+                        resetFlag();
+                        return;
+                    }
+                    // The open widget was built for another turtle's key. Close it so
+                    // the widget below is built for this turtle (still one window).
+                    logo.modeWidget.widgetWindow.onclose();
+                    logo.modeWidget = null;
+                    logo.insideModeWidget = true;
                 }
                 _lazyLoadWidget(
                     logo,

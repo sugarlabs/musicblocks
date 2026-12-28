@@ -401,11 +401,40 @@ describe("ModeWidget", () => {
             singer: { keySignature: "C major" }
         });
         const runningTurtle = { singer: { keySignature: "A minor" } };
+        // Answer from the key signature actually passed in.
+        global.keySignatureToMode.mockImplementation(ks =>
+            ks === "A minor" ? ["A", "minor"] : ["C", "ionian"]
+        );
+        // Only count reads made by the widget built below.
+        global.keySignatureToMode.mockClear();
+        global.getNote.mockClear();
 
-        const widget = new ModeWidget(mockActivity, { turtle: runningTurtle });
+        try {
+            const widget = new ModeWidget(mockActivity, { turtle: runningTurtle });
+            expect(widget._turtle).toBe(runningTurtle);
+            expect(widget._pitch).toBe("A");
 
-        expect(widget._turtle).toBe(runningTurtle);
-        expect(widget._pitch).toBe("A");
+            // _setMode() (run while building) and _setModeName() read the key.
+            widget._setModeName();
+            // _triggerNote() plays in that key.
+            widget._triggerNote(0, 12);
+
+            const keysRead = global.keySignatureToMode.mock.calls.map(c => c[0]);
+            expect(keysRead.length).toBeGreaterThan(0);
+            expect(keysRead).not.toContain("C major");
+            expect(global.getNote).toHaveBeenCalledWith(
+                "A",
+                4,
+                0,
+                "A minor",
+                false,
+                null,
+                expect.any(Function)
+            );
+        } finally {
+            global.keySignatureToMode.mockReset();
+            global.keySignatureToMode.mockReturnValue(["C", "ionian"]);
+        }
     });
 
     test("should fall back to turtle 0 when no turtle is passed in", () => {
