@@ -141,6 +141,20 @@ describe("ProjectViewer", () => {
             );
         });
 
+        it("replaces the previous project's tag chips when opened again", () => {
+            mockPlanet.GlobalPlanet.cache["proj-2"] = {
+                ...mockPlanet.GlobalPlanet.cache["proj-1"],
+                ProjectTags: ["art", "tag-1"]
+            };
+
+            projectViewer.open("proj-1");
+            projectViewer.open("proj-2");
+
+            const chips = document.querySelectorAll("#projectviewer-tags .chipselect");
+            expect(Array.from(chips, chip => chip.textContent)).toEqual(["Art", "Music"]);
+            expect(document.getElementById("projectviewer-tags").children).toHaveLength(2);
+        });
+
         it("should handle reported state correctly", () => {
             mockPlanet.ProjectStorage.isReported.mockReturnValue(true);
             projectViewer.open("proj-1");
@@ -206,6 +220,13 @@ describe("ProjectViewer", () => {
         describe("submitReporter", () => {
             it("should show error if description is empty", () => {
                 document.getElementById("reportdescription").value = "";
+                projectViewer.submitReporter();
+                expect(document.getElementById("report-error").style.display).toBe("block");
+                expect(mockPlanet.ServerInterface.reportProject).not.toHaveBeenCalled();
+            });
+
+            it("should show error if description is only spaces", () => {
+                document.getElementById("reportdescription").value = "  \n  ";
                 projectViewer.submitReporter();
                 expect(document.getElementById("report-error").style.display).toBe("block");
                 expect(mockPlanet.ServerInterface.reportProject).not.toHaveBeenCalled();

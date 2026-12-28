@@ -22,7 +22,7 @@
  * Private members' names begin with underscore '_".
  */
 
-/* global docById, MusicBlocks, hljs, CodeJar, JSGenerate, JS_API, pubsub, _, announceToScreenReader */
+/* global docById, MusicBlocks, hljs, CodeJar, JSGenerate, JS_API, pubsub, _, announceToScreenReader, makeKeyboardAccessible */
 
 /* exported JSEditor */
 
@@ -380,9 +380,16 @@ class JSEditor {
         this._editor.style.height = `${docById("overlayCanvas").height - 33 - 128 - 12}px`;
         this._editor.style.display = "flex";
         this._editor.style.flexDirection = "column";
+        this._editor.addEventListener("focusin", () => {
+            if (window.widgetWindows && window.widgetWindows.focused !== this.widgetWindow) {
+                this.widgetWindow.takeFocus();
+            }
+        });
 
         const menubar = document.createElement("div");
         menubar.classList.add("mb-w-full");
+        menubar.setAttribute("role", "toolbar");
+        menubar.setAttribute("aria-label", _("JavaScript Editor"));
         menubar.style.height = "3rem";
         menubar.style.display = "flex";
         menubar.style.flexDirection = "row";
@@ -400,6 +407,9 @@ class JSEditor {
         const generateTooltip = (targetButton, tooltipText, positionOfTooltip = "bottom") => {
             const tooltipBox = document.createElement("div");
             const tooltip = document.createElement("div");
+            let hideTimer = null;
+            let isHovered = false;
+            let isFocused = false;
 
             tooltipBox.appendChild(tooltip);
 
@@ -408,7 +418,11 @@ class JSEditor {
                 this._tooltips.push(tooltipBox);
             }
 
-            targetButton.addEventListener("mouseover", () => {
+            const showTooltip = () => {
+                if (hideTimer) {
+                    clearTimeout(hideTimer);
+                    hideTimer = null;
+                }
                 const rect = targetButton.getBoundingClientRect();
 
                 tooltip.style.position = "absolute";
@@ -431,13 +445,46 @@ class JSEditor {
                 tooltip.style.left = `${
                     rect.left + window.scrollX + (positionOfTooltip !== "bottom" ? -135 : 0)
                 }px`;
-            });
+            };
 
-            targetButton.addEventListener("mouseout", () => {
+            const hideTooltip = () => {
+                if (hideTimer) {
+                    clearTimeout(hideTimer);
+                }
                 tooltip.style.opacity = "0";
-                setTimeout(() => {
+                hideTimer = setTimeout(() => {
                     tooltip.style.visibility = "hidden";
+                    hideTimer = null;
                 }, 250);
+            };
+
+            const syncTooltipVisibility = () => {
+                if (isHovered || isFocused) {
+                    showTooltip();
+                } else {
+                    hideTooltip();
+                }
+            };
+
+            targetButton.addEventListener("mouseover", () => {
+                isHovered = true;
+                syncTooltipVisibility();
+            });
+            targetButton.addEventListener("focus", () => {
+                try {
+                    isFocused = targetButton.matches(":focus-visible");
+                } catch (e) {
+                    isFocused = true;
+                }
+                syncTooltipVisibility();
+            });
+            targetButton.addEventListener("mouseout", () => {
+                isHovered = false;
+                syncTooltipVisibility();
+            });
+            targetButton.addEventListener("blur", () => {
+                isFocused = false;
+                syncTooltipVisibility();
             });
 
             return tooltip;
@@ -454,6 +501,8 @@ class JSEditor {
         helpBtn.style.cursor = "pointer";
         helpBtn.textContent = "help_outline";
         helpBtn.onclick = this._toggleHelp.bind(this);
+        makeKeyboardAccessible(helpBtn, _("Help"));
+        helpBtn.setAttribute("aria-pressed", "false");
         menuLeft.appendChild(helpBtn);
         generateTooltip(helpBtn, _("Help"));
 
@@ -467,6 +516,7 @@ class JSEditor {
         generateBtn.style.cursor = "pointer";
         generateBtn.textContent = "autorenew";
         generateBtn.onclick = this._resetCode.bind(this);
+        makeKeyboardAccessible(generateBtn, _("Reset Code"));
         menuLeft.appendChild(generateBtn);
         generateTooltip(generateBtn, _("Reset Code"));
 
@@ -480,6 +530,9 @@ class JSEditor {
         runBtn.style.cursor = "pointer";
         runBtn.textContent = "play_arrow";
         runBtn.onclick = this._runCode.bind(this);
+        makeKeyboardAccessible(runBtn, _("Play"));
+        runBtn.setAttribute("aria-disabled", "false");
+        this._runBtn = runBtn;
         menuLeft.appendChild(runBtn);
         menubar.appendChild(menuLeft);
         generateTooltip(runBtn, _("Play"));
@@ -494,6 +547,9 @@ class JSEditor {
         convertBtn.style.cursor = "pointer";
         convertBtn.textContent = "transform";
         convertBtn.onclick = this._codeToBlocks.bind(this);
+        makeKeyboardAccessible(convertBtn, _("Convert JavaScript to Blocks"));
+        convertBtn.setAttribute("aria-disabled", "false");
+        this._convertBtn = convertBtn;
         menuLeft.appendChild(convertBtn);
         menubar.appendChild(menuLeft);
         generateTooltip(convertBtn, _("Convert JavaScript to Blocks"));
@@ -515,6 +571,7 @@ class JSEditor {
         styleBtn.style.cursor = "pointer";
         styleBtn.textContent = "invert_colors";
         styleBtn.onclick = this._changeStyle.bind(this);
+        makeKeyboardAccessible(styleBtn, _("Change theme"));
         menuRight.appendChild(styleBtn);
         menubar.appendChild(menuRight);
         generateTooltip(styleBtn, _("Change theme"), "left");
@@ -575,6 +632,9 @@ class JSEditor {
         codebox.classList.add("editor");
         codebox.classList.add("language-javascript");
         codebox.classList.add("mb-w-full");
+        codebox.setAttribute("role", "textbox");
+        codebox.setAttribute("aria-multiline", "true");
+        codebox.setAttribute("aria-label", _("JavaScript Editor"));
         codebox.style.height = "100%";
         codebox.style.position = "absolute";
         codebox.style.top = "0";
@@ -629,12 +689,17 @@ class JSEditor {
         arrowBtn.style.marginLeft = "0";
         arrowBtn.textContent = "keyboard_arrow_down";
         arrowBtn.onclick = this._toggleConsole.bind(this);
+        makeKeyboardAccessible(arrowBtn, _("Toggle Console"));
+        arrowBtn.setAttribute("aria-expanded", "true");
         consolelabel.appendChild(arrowBtn);
         generateTooltip(arrowBtn, _("Toggle Console"), "left");
 
         const editorconsole = document.createElement("div");
         editorconsole.id = "editorConsole";
         editorconsole.classList.add("mb-w-full");
+        editorconsole.setAttribute("role", "log");
+        editorconsole.setAttribute("aria-live", "polite");
+        editorconsole.setAttribute("aria-label", _("CONSOLE"));
         editorconsole.style.flex = "1 1 auto";
         editorconsole.style.overflow = "auto";
         editorconsole.style.boxSizing = "border-box";
@@ -713,6 +778,14 @@ class JSEditor {
         this._jar.onUpdate(code => {
             if (!this._showingHelp) this._code = code;
             this._setLinesCount(this._code);
+        });
+
+        codebox.addEventListener("keydown", e => {
+            if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                arrowBtn.focus();
+            }
         });
 
         this.widgetWindow.takeFocus();
@@ -1075,9 +1148,29 @@ class JSEditor {
         const debugButtons = docById("debugButtons");
 
         if (codebox && codeLines && debugButtons) {
-            codebox.addEventListener("scroll", () => {
-                codeLines.scrollTop = codebox.scrollTop;
-                debugButtons.scrollTop = codebox.scrollTop;
+            let syncing = false;
+            const syncFrom = (source, ...targets) => {
+                if (syncing) return;
+                syncing = true;
+                for (const target of targets) {
+                    target.scrollTop = source.scrollTop;
+                }
+                syncing = false;
+            };
+            codebox.addEventListener("scroll", () => syncFrom(codebox, codeLines, debugButtons));
+            debugButtons.addEventListener("scroll", () => {
+                const gutterMax = Math.max(
+                    0,
+                    debugButtons.scrollHeight - debugButtons.clientHeight
+                );
+                if (
+                    debugButtons.scrollHeight > 0 &&
+                    debugButtons.scrollTop >= gutterMax &&
+                    codebox.scrollTop > gutterMax
+                ) {
+                    return;
+                }
+                syncFrom(debugButtons, codebox, codeLines);
             });
         }
     }
@@ -1154,6 +1247,8 @@ class JSEditor {
      * @returns {Promise<void>}
      */
     _codeToBlocks() {
+        if (this._showingHelp) return Promise.resolve();
+
         this._conversion ??= this._convertCode().finally(() => {
             this._conversion = null;
         });
@@ -1302,7 +1397,10 @@ class JSEditor {
         const helpBtn = docById("js_editor_help_btn");
         if (helpBtn) {
             helpBtn.style.color = "white";
+            helpBtn.setAttribute("aria-pressed", "false");
         }
+        if (this._runBtn) this._runBtn.setAttribute("aria-disabled", "false");
+        if (this._convertBtn) this._convertBtn.setAttribute("aria-disabled", "false");
         this._showingHelp = false;
 
         JSEditor.clearConsole();
@@ -1477,6 +1575,10 @@ class JSEditor {
         const debugContainer = docById("debugButtons");
         if (!debugContainer) return;
 
+        const focusedIndex = Array.prototype.indexOf.call(
+            debugContainer.children,
+            document.activeElement
+        );
         const lines = code.replace(/\n+$/, "\n").split("\n");
         const fragment = document.createDocumentFragment();
 
@@ -1489,41 +1591,202 @@ class JSEditor {
             btnDiv.style.height = "20px";
             btnDiv.style.lineHeight = "20px";
 
+            const scrollCodeToLine = () => {
+                const codebox = this._editor
+                    ? this._editor.querySelector(".editor")
+                    : document.querySelector(".editor");
+                const codeLines = docById("editorLines");
+                if (!codebox || !codebox.clientHeight) return;
+                const { top: lineTop, bottom: lineBottom } = this._getRenderedLineBounds(
+                    codebox,
+                    lineNumber,
+                    20
+                );
+                let nextScrollTop = codebox.scrollTop;
+                if (lineTop < nextScrollTop) {
+                    nextScrollTop = Math.max(0, lineTop);
+                } else if (lineBottom > nextScrollTop + codebox.clientHeight) {
+                    nextScrollTop = lineBottom - codebox.clientHeight;
+                }
+                if (nextScrollTop !== codebox.scrollTop) {
+                    codebox.scrollTop = nextScrollTop;
+                    debugContainer.scrollTop = nextScrollTop;
+                    if (codeLines) codeLines.scrollTop = nextScrollTop;
+                }
+            };
+
             if (lineContent === "") {
                 btnDiv.textContent = "\u00a0";
             } else if (hasDebugger) {
+                const removeLabel = `Remove debugger from line ${lineNumber + 1}`;
                 btnDiv.style.cursor = "pointer";
                 btnDiv.style.opacity = "1";
                 btnDiv.style.pointerEvents = "auto";
                 btnDiv.style.borderRadius = "4px";
-                btnDiv.title = `Remove debugger from line ${lineNumber + 1}`;
+                btnDiv.title = removeLabel;
                 btnDiv.textContent = "🔴";
+                btnDiv.addEventListener("focus", scrollCodeToLine);
                 btnDiv.addEventListener("click", () => {
                     if (window.jsEditor) window.jsEditor._removeDebuggerFromLine(lineNumber);
                 });
+                makeKeyboardAccessible(btnDiv, removeLabel);
+                btnDiv.setAttribute("aria-pressed", "true");
             } else {
+                const addLabel = `Add breakpoint to line ${lineNumber + 1}`;
                 btnDiv.style.cursor = "pointer";
                 btnDiv.style.opacity = "0";
                 btnDiv.style.transition = "opacity 0.2s ease-in-out";
                 btnDiv.style.pointerEvents = "auto";
-                btnDiv.title = `Add breakpoint to line ${lineNumber + 1}`;
+                btnDiv.title = addLabel;
                 btnDiv.textContent = "🔴";
 
+                let btnHovered = false;
+                let btnFocused = false;
+                const syncBtnOpacity = () => {
+                    btnDiv.style.opacity = btnHovered || btnFocused ? "1" : "0";
+                };
                 btnDiv.addEventListener("mouseenter", () => {
-                    btnDiv.style.opacity = "1";
+                    btnHovered = true;
+                    syncBtnOpacity();
+                });
+                btnDiv.addEventListener("focus", () => {
+                    btnFocused = true;
+                    syncBtnOpacity();
+                    scrollCodeToLine();
                 });
                 btnDiv.addEventListener("mouseleave", () => {
-                    btnDiv.style.opacity = "0";
+                    btnHovered = false;
+                    syncBtnOpacity();
+                });
+                btnDiv.addEventListener("blur", () => {
+                    btnFocused = false;
+                    syncBtnOpacity();
                 });
                 btnDiv.addEventListener("click", () => {
                     if (window.jsEditor) window.jsEditor._addDebuggerToLine(lineNumber);
                 });
+                makeKeyboardAccessible(btnDiv, addLabel);
+                btnDiv.setAttribute("aria-pressed", "false");
             }
             fragment.appendChild(btnDiv);
         }
 
         debugContainer.textContent = "";
         debugContainer.appendChild(fragment);
+        if (focusedIndex >= 0) {
+            const children = debugContainer.children;
+            if (children[focusedIndex] && children[focusedIndex].tabIndex === 0) {
+                children[focusedIndex].focus();
+            } else {
+                let target = null;
+                const maxOffset = Math.max(focusedIndex, children.length - 1 - focusedIndex);
+                for (let offset = 1; offset <= maxOffset; offset++) {
+                    const prev = children[focusedIndex - offset];
+                    if (prev && prev.tabIndex === 0) {
+                        target = prev;
+                        break;
+                    }
+                    const next = children[focusedIndex + offset];
+                    if (next && next.tabIndex === 0) {
+                        target = next;
+                        break;
+                    }
+                }
+                if (target) {
+                    target.focus();
+                } else {
+                    const codebox = this._editor
+                        ? this._editor.querySelector(".editor")
+                        : document.querySelector(".editor");
+                    if (codebox && typeof codebox.focus === "function") {
+                        codebox.focus();
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns rendered vertical bounds for a 0-based line within codebox,
+     * falling back to fixed lineHeight spacing when layout rects are unavailable.
+     *
+     * @param {HTMLElement} codebox - editor code container
+     * @param {Number} lineNumber - 0-based line index
+     * @param {Number} lineHeight - fallback row height in pixels
+     * @returns {{ top: Number, bottom: Number }} top and bottom offsets in pixels
+     */
+    _getRenderedLineBounds(codebox, lineNumber, lineHeight) {
+        const fallbackTop = lineNumber * lineHeight;
+        const fallback = { top: fallbackTop, bottom: fallbackTop + lineHeight };
+
+        if (
+            typeof document.createTreeWalker !== "function" ||
+            typeof document.createRange !== "function" ||
+            typeof codebox.getBoundingClientRect !== "function"
+        ) {
+            return fallback;
+        }
+
+        const walker = document.createTreeWalker(codebox, NodeFilter.SHOW_TEXT, null);
+        let remaining = lineNumber;
+        let startNode = null;
+        let startOffset = 0;
+        let endNode = null;
+        let endOffset = 0;
+        let node = walker.nextNode();
+
+        while (node) {
+            const text = node.nodeValue || "";
+            if (!startNode) {
+                if (remaining === 0) {
+                    startNode = node;
+                    startOffset = 0;
+                } else {
+                    let pos = 0;
+                    while (remaining > 0) {
+                        const nl = text.indexOf("\n", pos);
+                        if (nl === -1) break;
+                        remaining--;
+                        pos = nl + 1;
+                    }
+                    if (remaining === 0) {
+                        startNode = node;
+                        startOffset = pos;
+                    }
+                }
+            }
+            if (startNode) {
+                const searchFrom = node === startNode ? startOffset : 0;
+                const nl = text.indexOf("\n", searchFrom);
+                if (nl !== -1) {
+                    endNode = node;
+                    endOffset = nl;
+                    break;
+                }
+                endNode = node;
+                endOffset = text.length;
+            }
+            node = walker.nextNode();
+        }
+
+        if (!startNode) {
+            return fallback;
+        }
+
+        const range = document.createRange();
+        range.setStart(startNode, startOffset);
+        range.setEnd(endNode || startNode, endNode ? endOffset : startOffset);
+        const lineRect = range.getBoundingClientRect();
+        const codeRect = codebox.getBoundingClientRect();
+
+        if (!lineRect || !lineRect.height || lineRect.height <= 0) {
+            return fallback;
+        }
+
+        return {
+            top: codebox.scrollTop + (lineRect.top - codeRect.top),
+            bottom: codebox.scrollTop + (lineRect.bottom - codeRect.top)
+        };
     }
 
     /**
@@ -1533,6 +1796,7 @@ class JSEditor {
      * @returns {void}
      */
     _addDebuggerToLine(lineNumber) {
+        if (this._showingHelp) return;
         const lines = this._code.split("\n");
         if (lineNumber < 0 || lineNumber >= lines.length || !lines[lineNumber]) {
             return;
@@ -1591,7 +1855,7 @@ class JSEditor {
      * @returns {void}
      */
     _removeDebuggerFromLine(lineNumber) {
-        // Allow removing breakpoints at any time
+        if (this._showingHelp) return;
         const lines = this._code.split("\n");
         if (lineNumber < 0 || lineNumber >= lines.length || !lines[lineNumber]) {
             return;
@@ -1621,15 +1885,25 @@ class JSEditor {
         const helpBtn = docById("js_editor_help_btn");
 
         if (this._showingHelp) {
-            helpBtn.style.color = "gold";
+            if (helpBtn) {
+                helpBtn.style.color = "gold";
+                helpBtn.setAttribute("aria-pressed", "true");
+            }
             this._codeBck = this._code;
             this._jar.updateCode(JS_API);
             this._setLinesCount(JS_API);
         } else {
-            helpBtn.style.color = "white";
+            if (helpBtn) {
+                helpBtn.style.color = "white";
+                helpBtn.setAttribute("aria-pressed", "false");
+            }
             this._jar.updateCode(this._codeBck);
             this._setLinesCount(this._codeBck);
             this._code = this._codeBck;
+        }
+        if (this._runBtn) this._runBtn.setAttribute("aria-disabled", String(this._showingHelp));
+        if (this._convertBtn) {
+            this._convertBtn.setAttribute("aria-disabled", String(this._showingHelp));
         }
     }
 
@@ -1684,11 +1958,17 @@ class JSEditor {
         if (this.isOpen) {
             this.isOpen = false;
             editorconsole.style.display = "none";
-            if (arrowBtn) arrowBtn.textContent = "keyboard_arrow_up";
+            if (arrowBtn) {
+                arrowBtn.textContent = "keyboard_arrow_up";
+                arrowBtn.setAttribute("aria-expanded", "false");
+            }
         } else {
             this.isOpen = true;
             editorconsole.style.display = "block";
-            if (arrowBtn) arrowBtn.textContent = "keyboard_arrow_down";
+            if (arrowBtn) {
+                arrowBtn.textContent = "keyboard_arrow_down";
+                arrowBtn.setAttribute("aria-expanded", "true");
+            }
         }
     }
 

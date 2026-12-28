@@ -98,15 +98,17 @@ class SaveInterface {
             );
         }
 
-        file = file
-            .replace(new RegExp("{{ project_description }}", "g"), () => escapeHTML(description))
-            .replace(new RegExp("{{ project_name }}", "g"), () => escapeHTML(name))
-            // Always render project data as text, never as HTML.
-            .replace(new RegExp("{{ data }}", "g"), () => escapeHTML(data))
-            .replace(new RegExp("{{ project_image }}", "g"), () =>
-                escapeHTML(sanitizeImageURL(image))
-            )
-            .replace(new RegExp("{{ project_button }}", "g"), () => id);
+        const values = {
+            project_description: escapeHTML(description),
+            project_name: escapeHTML(name),
+            data: escapeHTML(data),
+            project_image: escapeHTML(sanitizeImageURL(image)),
+            project_button: id
+        };
+        file = file.replace(
+            /{{ (project_description|project_name|data|project_image|project_button) }}/g,
+            (match, key) => values[key]
+        );
 
         return file;
     }

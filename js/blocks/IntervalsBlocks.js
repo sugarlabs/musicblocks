@@ -13,7 +13,7 @@
    global
 
    deepClone, last, _, ErrorHandler, ValueBlock, FlowClampBlock, FlowBlock, NOINPUTERRORMSG,
-   LeftBlock, Singer, CHORDNAMES, CHORDVALUES, DEFAULTCHORD,
+   NANERRORMSG, LeftBlock, Singer, CHORDNAMES, CHORDVALUES, DEFAULTCHORD,
    Queue, INTERVALVALUES, saveMeterState, restoreMeterState
  */
 
@@ -1104,12 +1104,17 @@ function setupIntervalsBlocks(activity) {
                 }
             }
 
-            if (isNaN(r) || r < 0) {
-                r = 1;
-
-                ErrorHandler.warn("ratio " + r + " must be a number > 0", {
-                    operation: "ratioInterval"
-                });
+            if (cblk !== null) {
+                if (r === null || r === undefined) {
+                    activity.errorMsg(NOINPUTERRORMSG, blk);
+                    r = 1;
+                } else if (typeof r !== "number" || !Number.isFinite(r)) {
+                    activity.errorMsg(NANERRORMSG, blk);
+                    r = 1;
+                } else if (r <= 0) {
+                    activity.errorMsg(_("Ratio must be a number greater than 0"), blk);
+                    r = 1;
+                }
             }
             Singer.IntervalsActions.setRatioInterval(r, turtle, blk);
             return [args[1], 1];

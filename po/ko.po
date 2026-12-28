@@ -202,6 +202,8 @@ msgstr ""
 #: js/piemenus.js:1849
 #: js/logoconstants.js:42
 #: js/piemenus.js:1849
+#: js/logoconstants.js:42
+#: js/piemenus.js:1849
 msgid "Not a valid pitch name"
 msgstr "유효한 피치 이름이 아닙니다."
 
@@ -215,27 +217,27 @@ msgstr ""
 #: js/macros.js:300
 #: js/macros.js:866
 #: js/rubrics.js:534
-#: js/palette.js:1648
-#: js/palette.js:1657
-#: js/palette.js:1666
-#: js/palette.js:1675
-#: js/palette.js:2412
-#: js/palette.js:2423
-#: js/palette.js:2434
-#: js/palette.js:2445
-#: js/palette.js:2464
 #: js/turtledefs.js:136
 #: js/turtledefs.js:234
 #: js/block.js:1879
 #: js/block.js:5575
-#: js/blocks.js:2139
-#: js/blocks.js:4226
-#: js/blocks.js:4227
-#: js/blocks.js:4400
-#: js/blocks.js:4799
-#: js/blocks.js:5060
-#: js/blocks.js:6838
-#: js/blocks.js:8537
+#: js/blocks.js:2151
+#: js/blocks.js:4238
+#: js/blocks.js:4239
+#: js/blocks.js:4412
+#: js/blocks.js:4811
+#: js/blocks.js:5072
+#: js/blocks.js:6850
+#: js/blocks.js:8549
+#: js/palette.js:1660
+#: js/palette.js:1669
+#: js/palette.js:1678
+#: js/palette.js:1687
+#: js/palette.js:2424
+#: js/palette.js:2435
+#: js/palette.js:2446
+#: js/palette.js:2457
+#: js/palette.js:2476
 #: js/blocks/MeterBlocks.js:771
 #: js/blocks/MeterBlocks.js:824
 #: js/blocks/MeterBlocks.js:887
@@ -274,10 +276,10 @@ msgstr ""
 #: js/svgAssetSelector.js:66
 #: js/piemenu-block-context.js:138
 #: js/gitDropdown.js:1056
-#: js/palette.js:2046
-#: js/palette.js:2050
-#: js/SaveInterface.js:1270
 #: js/gitTutorial.js:343
+#: js/SaveInterface.js:1276
+#: js/palette.js:2058
+#: js/palette.js:2062
 #: js/widgets/widgetWindows.js:611
 #: js/widgets/TemperamentUI.js:511
 #: js/widgets/TemperamentUI.js:512
@@ -379,7 +381,12 @@ msgstr ""
 msgid "Solo"
 msgstr ""
 
+#: js/piemenu-block-context.js:205
+msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
+msgstr "샘플을 복사하려면 위젯을 다시 로드하고 샘플을 다시 가져온 후 내보내야 합니다."
+
 #: js/piemenu-block-context.js:228
+#: js/block.js:4201
 msgid "You can restore deleted blocks from the trash with the Restore From Trash button."
 msgstr "휴지통에서 복원 버튼을 사용하면 휴지통에서 삭제된 블록을 복원할 수 있습니다."
 
@@ -402,10 +409,10 @@ msgstr "박자"
 #: js/turtledefs.js:129
 #: js/turtledefs.js:227
 #: js/block.js:3301
+#: js/blocks/SensorsBlocks.js:195
 #: js/blocks/IntervalsBlocks.js:65
 #: js/blocks/PitchBlocks.js:2055
 #: js/blocks/PitchBlocks.js:2069
-#: js/blocks/SensorsBlocks.js:195
 #: js/widgets/phrasemaker.js:1462
 #: js/widgets/MusicKeyboardEditing.js:533
 #. TRANS: pitch number
@@ -502,6 +509,10 @@ msgstr ""
 msgid "Start tracking my project"
 msgstr ""
 
+#: js/gitDropdown.js:450
+msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
+msgstr ""
+
 #: js/gitDropdown.js:453
 msgid "Your Project is Tracked"
 msgstr ""
@@ -579,6 +590,10 @@ msgstr ""
 msgid "Setting up tracking…"
 msgstr ""
 
+#: js/gitDropdown.js:604
+msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
+msgstr ""
+
 #: js/gitDropdown.js:607
 msgid "Name Already Taken"
 msgstr ""
@@ -642,6 +657,10 @@ msgstr ""
 
 #: js/gitDropdown.js:888
 msgid "You've reached 5 offline saves. Connect to the internet to sync first."
+msgstr ""
+
+#: js/gitDropdown.js:893
+msgid "Start tracking your project first (while online), then you can save offline."
 msgstr ""
 
 #: js/gitDropdown.js:900
@@ -740,6 +759,10 @@ msgstr ""
 msgid "Showing locally saved drafts"
 msgstr ""
 
+#: js/gitDropdown.js:1652
+msgid "What did you change or add? Saving a moment before you time travel."
+msgstr ""
+
 #: js/gitDropdown.js:1656
 #: js/gitDropdown.js:1719
 msgid "Mark & Go Back"
@@ -747,6 +770,10 @@ msgstr ""
 
 #: js/gitDropdown.js:1676
 msgid "Undo Your Changes"
+msgstr ""
+
+#: js/gitDropdown.js:1687
+msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
 msgstr ""
 
 #: js/gitDropdown.js:1701
@@ -781,6 +808,10 @@ msgstr ""
 
 #: js/gitDropdown.js:1969
 msgid "You Have Unsaved Changes"
+msgstr ""
+
+#: js/gitDropdown.js:1974
+msgid "Going back will replace what you are working on right now. What would you like to do?"
 msgstr ""
 
 #: js/gitDropdown.js:1991
@@ -917,11 +948,11 @@ msgid "bat"
 msgstr "박쥐"
 
 #: js/lilypond.js:1006
-#: js/palette.js:1701
 #: js/turtledefs.js:134
 #: js/turtledefs.js:232
 #: js/block.js:1970
 #: js/block.js:3305
+#: js/palette.js:1713
 #: js/blocks/DrumBlocks.js:501
 #: js/blocks/VolumeBlocks.js:540
 #: js/blocks/RhythmBlocks.js:839
@@ -932,10 +963,10 @@ msgstr "북"
 #: js/lilypond.js:1022
 #: js/block.js:1893
 #: js/turtles.js:116
-#: js/logo.js:2667
-#: js/logo.js:2779
 #: js/turtle-painter.js:1541
 #: js/turtle-painter.js:1542
+#: js/logo.js:2667
+#: js/logo.js:2779
 #: js/blocks/ProgramBlocks.js:1529
 #: js/blocks/ActionBlocks.js:1245
 #: js/widgets/jseditor.js:1331
@@ -947,173 +978,6 @@ msgstr "시작"
 #: js/blocks/ActionBlocks.js:1278
 msgid "start drum"
 msgstr "드럼을 시작하다"
-
-#: js/palette.js:920
-msgid "Added %s, after %s"
-msgstr ""
-
-#: js/palette.js:921
-msgid "Added %s on its own"
-msgstr ""
-
-#: js/palette.js:975
-msgid "Block Palettes"
-msgstr "블록 팔레트"
-
-#: js/palette.js:994
-msgid "Palette Categories"
-msgstr "팔레트 카테고리"
-
-#: js/palette.js:1022
-#: js/palette.js:1073
-msgid "Toggle Palette"
-msgstr "토글 팔레트"
-
-#: js/palette.js:1630
-#: js/palette.js:1762
-#: js/palette.js:2390
-#: js/blocks.js:2370
-#: js/blocks.js:4180
-#: js/blocks.js:4526
-#: js/blocks.js:4568
-#: js/blocks.js:4623
-#: js/blocks.js:4669
-#: js/blocks.js:4931
-#: js/blocks/BoxesBlocks.js:302
-#: js/blocks/BoxesBlocks.js:305
-#: js/blocks/BoxesBlocks.js:427
-#: js/blocks/BoxesBlocks.js:625
-#: js/activity/trash-controller.js:268
-#: js/activity/trash-controller.js:269
-msgid "box"
-msgstr "상자"
-
-#: js/palette.js:1692
-#: js/turtledefs.js:710
-#: js/turtles.js:1186
-#: js/widgets/help.js:1060
-msgid "Grid"
-msgstr "그리드"
-
-#: js/palette.js:1695
-#: js/blocks/PenBlocks.js:467
-#: js/turtleactions/DictActions.js:275
-msgid "pen size"
-msgstr "펜 크기"
-
-#: js/palette.js:1698
-#: js/blocks.js:3981
-#: js/blocks/MediaBlocks.js:1020
-#: js/blocks/MediaBlocks.js:1091
-msgid "text"
-msgstr "텍스트"
-
-#: js/palette.js:1704
-msgid "effect"
-msgstr "효과"
-
-#: js/palette.js:1710
-msgid "sargam"
-msgstr "경비원을 위해"
-
-#: js/palette.js:1713
-#: js/blocks/RhythmBlocks.js:996
-#: js/blocks/PitchBlocks.js:502
-#: js/blocks/PitchBlocks.js:1993
-#: js/activity/search-controller.js:72
-#. TRANS: a numeric mapping of the notes in an octave based on the musical mode
-msgid "scale degree"
-msgstr "규모 정도"
-
-#: js/palette.js:1716
-#: js/activity/search-controller.js:99
-msgid "mode name"
-msgstr "모드 이름"
-
-#: js/palette.js:1719
-#: js/activity/search-controller.js:78
-msgid "invert mode"
-msgstr "반전 모드"
-
-#: js/palette.js:1722
-#: js/activity/search-controller.js:75
-msgid "voice name"
-msgstr "음성 이름"
-
-#: js/palette.js:1725
-#: js/blocks/PitchBlocks.js:1383
-msgid "custom pitch"
-msgstr "맞춤 피치"
-
-#: js/palette.js:1729
-#: js/block.js:1886
-#: js/block.js:2005
-#: js/blocks/WidgetBlocks.js:467
-#: js/blocks/IntervalsBlocks.js:65
-#: js/widgets/temperament.js:432
-#: js/widgets/temperament.js:439
-#: js/widgets/temperament.js:440
-#: js/widgets/modewidget.js:787
-#: js/widgets/modewidget.js:795
-#: js/widgets/modewidget.js:796
-msgid "temperament"
-msgstr "기질"
-
-#: js/palette.js:1733
-msgid "accidental"
-msgstr "우연한"
-
-#: js/palette.js:1739
-#: js/activity/search-controller.js:105
-msgid "interval name"
-msgstr "간격 이름"
-
-#: js/palette.js:1742
-#: js/block.js:4877
-#: js/blocks.js:3006
-#: js/blocks.js:3951
-#: js/blocks/BooleanBlocks.js:77
-#: js/blocks/BooleanBlocks.js:166
-#: js/blocks/BooleanBlocks.js:250
-#: js/blocks/BooleanBlocks.js:334
-#: js/blocks/BooleanBlocks.js:432
-#: js/blocks/BooleanBlocks.js:537
-#: js/blocks/BooleanBlocks.js:637
-#: js/blocks/BooleanBlocks.js:737
-#: js/blocks/BooleanBlocks.js:841
-#: js/blocks/BooleanBlocks.js:942
-#: js/blocks/BooleanBlocks.js:1028
-#: js/blocks/SensorsBlocks.js:911
-msgid "true"
-msgstr "진실"
-
-#: js/palette.js:1757
-#: js/blocks/PitchBlocks.js:460
-msgid "pitch converter"
-msgstr "피치 변환기"
-
-#: js/palette.js:1763
-#: js/palette.js:1768
-#: js/palette.js:2317
-#: js/blocks.js:4841
-#: js/blocks/BoxesBlocks.js:622
-msgid "store in"
-msgstr "저장하다"
-
-#: js/palette.js:1765
-#: js/palette.js:1766
-#: js/blocks.js:4179
-#: js/blocks.js:4933
-#: js/blocks/BoxesBlocks.js:540
-msgid "store in box"
-msgstr "상자에 보관"
-
-#: js/palette.js:1777
-#: js/blocks.js:2863
-#: js/blocks.js:2866
-#: js/blocks/MediaBlocks.js:730
-msgid "open file"
-msgstr "파일 열기"
 
 #: js/piemenus.js:738
 #: js/utils/musicutils-i18n.js:347
@@ -1199,6 +1063,10 @@ msgstr "피치 미리보기에 대한 키를 선택했습니다."
 #: js/planetInterface.js:213
 msgid "project undefined"
 msgstr "정의되지 않은 프로젝트"
+
+#: js/planetInterface.js:371
+msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
+msgstr "오류: 로컬 저장소가 부족하여 저장할 수 없습니다. 저장된 프로젝트를 삭제해 보세요."
 
 #: js/planetInterface.js:377
 msgid "Could not save your project."
@@ -1289,6 +1157,7 @@ msgstr "확인하다"
 #: js/project-manager.js:1676
 #: js/project-manager.js:1754
 #: js/project-manager.js:1790
+#: js/project-manager.js:1826
 #: js/project-manager.js:1846
 #: js/project-manager.js:1879
 #: js/project-manager.js:1922
@@ -1319,7 +1188,7 @@ msgid "Invalid parameters"
 msgstr "잘못된 매개변수"
 
 #: js/project-manager.js:2215
-#: js/blocks.js:6463
+#: js/blocks.js:6475
 msgid "Something went wrong reading JSON-encoded project data."
 msgstr "JSON으로 인코딩된 프로젝트 데이터를 읽는 중에 문제가 발생했습니다."
 
@@ -1611,7 +1480,9 @@ msgstr "고대비 모드"
 #: js/toolbar-ui.js:243
 #: js/turtledefs.js:623
 #: js/widgets/help.js:1044
+#: planet/js/LocalCard.js:79
 #: planet/js/StringHelper.js:110
+#: planet/js/GlobalCard.js:65
 msgid "Merge with current project"
 msgstr "현재 프로젝트와 병합"
 
@@ -1894,6 +1765,10 @@ msgstr "음악 블록"
 msgid "Welcome to Turtle Blocks"
 msgstr "터틀 블록에 오신 것을 환영합니다"
 
+#: js/turtledefs.js:450
+msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
+msgstr "터틀 블록(Turtle Blocks)은 로고에서 영감을 받은 거북이로, 스냅으로 결합되는 시각적 프로그래밍 블록을 사용하여 다채로운 그림을 그립니다."
+
 #: js/turtledefs.js:452
 #: js/turtledefs.js:472
 #: js/turtledefs.js:791
@@ -1919,6 +1794,10 @@ msgstr "Alt-S를 입력하여 중지할 수도 있습니다."
 #: js/widgets/help.js:938
 msgid "Welcome to Music Blocks"
 msgstr "뮤직 블록에 오신 것을 환영합니다"
+
+#: js/turtledefs.js:470
+msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
+msgstr "Music Blocks는 기본적인 음악 개념을 재미있는 방식으로 탐구하기 위한 도구 모음입니다."
 
 #: js/turtledefs.js:476
 #: js/widgets/help.js:939
@@ -2037,6 +1916,10 @@ msgstr "확장/축소 옵션 도구 모음"
 msgid "Click this button to expand or collapse the auxiliary toolbar."
 msgstr "보조 도구 모음을 확장하거나 축소하려면 이 버튼을 클릭하세요."
 
+#: js/turtledefs.js:580
+msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
+msgstr "기본 및 보조 도구 모음, 블록 및 캔버스에 대한 마우스 오른쪽 버튼 클릭 상황에 맞는 메뉴, 팔레트에 대한 도움말 메시지를 표시합니다."
+
 #: js/turtledefs.js:587
 msgid "Click to run the project in slow mode."
 msgstr "느린 모드에서 프로젝트를 실행하려면 클릭하세요."
@@ -2149,6 +2032,10 @@ msgstr "블록을 추출하려면 해당 블록을 마우스 오른쪽 버튼으
 msgid "Tab Navigation"
 msgstr "탭 탐색"
 
+#: js/turtledefs.js:682
+msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
+msgstr "키보드의 Tab 키를 누르면 작업 공간, 도구 모음, 팔레트 사이를 마술처럼 이동할 수 있습니다!"
+
 #: js/turtledefs.js:704
 #: js/widgets/help.js:1203
 msgid "Contextual Menu for Canvas"
@@ -2157,6 +2044,13 @@ msgstr "캔버스에 대한 상황에 맞는 메뉴"
 #: js/turtledefs.js:705
 msgid "Right-click on the canvas to perform additional canvas-related tasks."
 msgstr "추가 캔버스 관련 작업을 수행하려면 캔버스를 마우스 오른쪽 버튼으로 클릭하세요."
+
+#: js/turtledefs.js:710
+#: js/turtles.js:1186
+#: js/palette.js:1704
+#: js/widgets/help.js:1060
+msgid "Grid"
+msgstr "그리드"
 
 #: js/turtledefs.js:711
 msgid "Turn on/off lines for cartesian or polar grids."
@@ -2260,6 +2154,14 @@ msgstr "여러 블록을 선택하려면 작업 공간을 마우스 왼쪽 버�
 msgid "Palette buttons"
 msgstr "팔레트 버튼"
 
+#: js/turtledefs.js:761
+msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
+msgstr "이 도구 모음에는 리듬 피치 톤 동작 등을 포함한 팔레트 버튼이 포함되어 있습니다."
+
+#: js/turtledefs.js:765
+msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
+msgstr "클릭하면 블록 팔레트가 표시되며, 팔레트의 블록을 캔버스로 드래그하여 사용할 수 있습니다."
+
 #: js/turtledefs.js:774
 msgid "A detailed guide to Turtle Blocks is available."
 msgstr "터틀블록에 대한 자세한 가이드가 제공됩니다."
@@ -2273,6 +2175,14 @@ msgstr "거북이 블록 가이드"
 #: js/widgets/help.js:941
 msgid "About"
 msgstr "에 대한"
+
+#: js/turtledefs.js:781
+msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
+msgstr "Turtle Blocks는 음악적 개념을 탐구하기 위한 오픈 소스 도구 모음입니다."
+
+#: js/turtledefs.js:785
+msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
+msgstr "기여자의 전체 목록은 Turtle Blocks GitHub 저장소에서 확인할 수 있습니다."
 
 #: js/turtledefs.js:789
 msgid "Turtle Blocks is licensed under the AGPL."
@@ -2292,6 +2202,14 @@ msgstr "축하해요."
 msgid "You have finished the tour. Please enjoy Turtle Blocks!"
 msgstr "투어를 마쳤습니다. 터틀블럭을 즐겨주세요!"
 
+#: js/turtledefs.js:806
+msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
+msgstr "Music Blocks는 음악적 개념을 탐구하기 위한 오픈 소스 도구 모음입니다."
+
+#: js/turtledefs.js:810
+msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
+msgstr "기여자의 전체 목록은 Music Blocks GitHub 저장소에서 확인할 수 있습니다."
+
 #: js/turtledefs.js:814
 msgid "Music Blocks is licensed under the AGPL."
 msgstr "Music Blocks는 AGPL에 따라 라이센스가 부여됩니다."
@@ -2309,175 +2227,19 @@ msgstr "축하해요!"
 msgid "You have finished the tour. Please enjoy Music Blocks!"
 msgstr "투어를 마쳤습니다. 뮤직블럭을 즐겨주세요!"
 
-#: js/SaveInterface.js:27
-#: js/blocks.js:5920
-#: js/blocks/MediaBlocks.js:1016
-msgid "Show"
-msgstr "보여주다"
-
-#: js/SaveInterface.js:28
-msgid "Hide"
-msgstr "숨다"
-
-#: js/SaveInterface.js:290
-msgid "This project was created in Music Blocks"
-msgstr "이 프로젝트는 Music Blocks에서 만들어졌습니다."
-
-#: js/SaveInterface.js:294
-msgid "Music Blocks is a Free/Libre Software application."
-msgstr "Music Blocks는 무료/자유 소프트웨어 애플리케이션입니다."
-
-#: js/SaveInterface.js:296
-msgid "The source code can be accessed at"
-msgstr "소스 코드는 다음에서 액세스할 수 있습니다."
-
-#: js/SaveInterface.js:299
-msgid "For more information, please consult the"
-msgstr "자세한 내용은"
-
-#: js/SaveInterface.js:310
-msgid "Alternatively, open the file in Music Blocks using the Load project button."
-msgstr "또는 프로젝트 로드 버튼을 사용하여 Music Blocks에서 파일을 엽니다."
-
-#: js/SaveInterface.js:312
-msgid "Project Code"
-msgstr "프로젝트 코드"
-
-#: js/SaveInterface.js:314
-msgid "This code stores data about the blocks in a project."
-msgstr "이 코드는 프로젝트의 블록에 대한 데이터를 저장합니다."
-
-#: js/SaveInterface.js:319
-msgid "Copy to Clipboard"
-msgstr "클립보드에 복사"
-
-#: js/SaveInterface.js:348
-msgid "Project code copied to clipboard!"
-msgstr "프로젝트 코드가 클립보드에 복사되었습니다!"
-
-#: js/SaveInterface.js:352
-msgid "Failed to copy."
-msgstr "복사하지 못했습니다."
-
-#: js/SaveInterface.js:423
-msgid "Enter a filename to save your project:"
-msgstr "프로젝트를 저장하려면 파일 이름을 입력하세요."
-
-#: js/SaveInterface.js:448
-msgid "Recording saved! Check Downloads."
-msgstr "녹음이 저장되었습니다! 다운로드를 확인하세요."
-
-#: js/SaveInterface.js:450
-msgid "Project saved! Check Downloads."
-msgstr "프로젝트가 저장되었습니다! 다운로드를 확인하세요."
-
-#: js/SaveInterface.js:452
-msgid "File saved! Check Downloads."
-msgstr "파일이 저장되었습니다! 다운로드를 확인하세요."
-
-#: js/SaveInterface.js:479
-msgid "Save file"
-msgstr "파일 저장"
-
-#: js/SaveInterface.js:480
-#: js/SaveInterface.js:487
-#: js/activity/recorder.js:388
-msgid "Filename:"
-msgstr "파일 이름:"
-
-#: js/SaveInterface.js:554
-#: planet/js/SaveInterface.js:90
-msgid "No description provided"
-msgstr "제공된 설명이 없습니다."
-
-#: js/SaveInterface.js:1047
-msgid "Your recording is in progress."
-msgstr "녹음이 진행 중입니다."
-
-#: js/SaveInterface.js:1059
-#: js/widgets/SamplerUI.js:521
-msgid "Failed to generate audio."
-msgstr "오디오를 생성하지 못했습니다."
-
-#: js/SaveInterface.js:1123
-#: js/SaveInterface.js:1175
-#: js/logo.js:3684
-msgid "Error generating ABC output."
-msgstr "ABC 출력 생성 중 오류가 발생했습니다."
-
-#: js/SaveInterface.js:1221
-#. TRANS: File name prompt for save as Lilypond
-msgid "File name"
-msgstr "파일 이름"
-
-#: js/SaveInterface.js:1223
-#: planet/js/StringHelper.js:65
-#. TRANS: Project title prompt for save as Lilypond
-msgid "Project title"
-msgstr "프로젝트 제목"
-
-#: js/SaveInterface.js:1225
-#. TRANS: Project title prompt for save as Lilypond
-msgid "Project author"
-msgstr "프로젝트 작성자"
-
-#: js/SaveInterface.js:1227
-#. TRANS: MIDI prompt for save as Lilypond
-msgid "Include MIDI output?"
-msgstr "MIDI 출력을 포함하시겠습니까?"
-
-#: js/SaveInterface.js:1229
-#. TRANS: Guitar prompt for save as Lilypond
-msgid "Include guitar tablature output?"
-msgstr "기타 태블러처 출력을 포함하시겠습니까?"
-
-#: js/SaveInterface.js:1231
-#. TRANS: Lilypond is a scripting language for generating sheet music
-msgid "Save as Lilypond"
-msgstr "릴리폰드로 저장"
-
-#: js/SaveInterface.js:1243
-#: js/SaveInterface.js:1246
-#: js/blocks/EnsembleBlocks.js:121
-#: js/blocks/EnsembleBlocks.js:204
-#: js/blocks/EnsembleBlocks.js:267
-#: js/blocks/EnsembleBlocks.js:349
-#: js/blocks/EnsembleBlocks.js:395
-#: js/blocks/EnsembleBlocks.js:442
-#: js/blocks/EnsembleBlocks.js:507
-#: js/blocks/EnsembleBlocks.js:563
-#: js/blocks/EnsembleBlocks.js:608
-#: js/blocks/EnsembleBlocks.js:656
-#: js/blocks/EnsembleBlocks.js:710
-#: js/blocks/EnsembleBlocks.js:836
-#: js/blocks/EnsembleBlocks.js:924
-#: js/blocks/EnsembleBlocks.js:984
-#: js/blocks/EnsembleBlocks.js:1031
-#: js/blocks/EnsembleBlocks.js:1302
-#: js/blocks/EnsembleBlocks.js:1368
-#. TRANS: default project title when saving as Lilypond
-#. TRANS: default project author when saving as Lilypond
-msgid "Mr. Mouse"
-msgstr "미스터 마우스"
-
-#: js/SaveInterface.js:1364
-#: js/SaveInterface.js:1441
-#: js/logo.js:3671
-msgid "Error generating Lilypond output."
-msgstr "Lilypond 출력을 생성하는 중에 오류가 발생했습니다."
-
-#: js/SaveInterface.js:1473
-msgid "The Lilypond code is copied to clipboard. You can paste it here:"
-msgstr "Lilypond 코드가 클립보드에 복사됩니다. 여기에 붙여넣을 수 있습니다."
-
-#: js/SaveInterface.js:1535
-msgid "Failed to convert Lilypond to PDF. Please try saving as .ly file instead."
-msgstr "Lilypond를 PDF로 변환하지 못했습니다. 대신 .ly 파일로 저장해 보세요."
-
-#: js/SaveInterface.js:1587
-#: js/logo.js:3696
-msgid "Error generating MusicXML output."
-msgstr ""
+#: js/block.js:1886
+#: js/block.js:2005
+#: js/palette.js:1741
+#: js/blocks/WidgetBlocks.js:467
+#: js/blocks/IntervalsBlocks.js:65
+#: js/widgets/temperament.js:432
+#: js/widgets/temperament.js:439
+#: js/widgets/temperament.js:440
+#: js/widgets/modewidget.js:787
+#: js/widgets/modewidget.js:795
+#: js/widgets/modewidget.js:796
+msgid "temperament"
+msgstr "기질"
 
 #: js/block.js:1900
 #: js/blocks/WidgetBlocks.js:1922
@@ -2518,7 +2280,7 @@ msgstr "빠르기."
 
 #: js/block.js:1949
 #: js/block.js:2012
-#: js/blocks/IntervalsBlocks.js:1546
+#: js/blocks/IntervalsBlocks.js:1551
 #. TRANS: mode, e.g., Major in C Major
 msgid "mode"
 msgstr "방법"
@@ -2565,7 +2327,7 @@ msgstr "음표 값"
 
 #: js/block.js:1991
 #: js/blocks/OrnamentBlocks.js:320
-#: js/blocks/IntervalsBlocks.js:1146
+#: js/blocks/IntervalsBlocks.js:1151
 #. TRANS: calculate a relative step between notes based on semi-tones
 msgid "scalar interval"
 msgstr "스칼라 간격"
@@ -2619,8 +2381,27 @@ msgid "picked up"
 msgstr ""
 
 #: js/block.js:4877
-#: js/blocks.js:3008
-#: js/blocks.js:3953
+#: js/blocks.js:3018
+#: js/blocks.js:3963
+#: js/palette.js:1754
+#: js/blocks/BooleanBlocks.js:77
+#: js/blocks/BooleanBlocks.js:166
+#: js/blocks/BooleanBlocks.js:250
+#: js/blocks/BooleanBlocks.js:334
+#: js/blocks/BooleanBlocks.js:432
+#: js/blocks/BooleanBlocks.js:537
+#: js/blocks/BooleanBlocks.js:637
+#: js/blocks/BooleanBlocks.js:737
+#: js/blocks/BooleanBlocks.js:841
+#: js/blocks/BooleanBlocks.js:942
+#: js/blocks/BooleanBlocks.js:1028
+#: js/blocks/SensorsBlocks.js:911
+msgid "true"
+msgstr "진실"
+
+#: js/block.js:4877
+#: js/blocks.js:3020
+#: js/blocks.js:3965
 #: js/blocks/BooleanBlocks.js:79
 #: js/blocks/BooleanBlocks.js:168
 #: js/blocks/BooleanBlocks.js:252
@@ -2694,14 +2475,14 @@ msgid "bass"
 msgstr "베이스."
 
 #: js/block.js:4944
-#: js/blocks.js:2999
-#: js/blocks.js:3944
+#: js/blocks.js:3011
+#: js/blocks.js:3956
 msgid "on2"
 msgstr "그2"
 
 #: js/block.js:4946
-#: js/blocks.js:3001
-#: js/blocks.js:3946
+#: js/blocks.js:3013
+#: js/blocks.js:3958
 msgid "off"
 msgstr "끄다"
 
@@ -2767,10 +2548,22 @@ msgstr ""
 msgid "Nowhere to move this block."
 msgstr ""
 
-#: js/block.js:6018
+#: js/block.js:5980
 #. TRANS: said when a block is picked up to move with the keyboard, e.g., Picked up forward block. ...
+msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+msgstr ""
+
+#: js/block.js:5988
 #. TRANS: e.g., Picked up forward block and 1 block below. ...
+msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+msgstr ""
+
+#: js/block.js:5996
 #. TRANS: e.g., Picked up forward block and 2 blocks below. ...
+msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+msgstr ""
+
+#: js/block.js:6018
 msgid "Move cancelled."
 msgstr ""
 
@@ -2793,119 +2586,6 @@ msgstr ""
 
 #: js/block.js:6149
 msgid "Could not move the block."
-msgstr ""
-
-#: js/blocks.js:2873
-#: js/blocks.js:2877
-#: js/blocks.js:2883
-#: js/blocks.js:2885
-#: js/activity/search-controller.js:114
-msgid "audio file"
-msgstr "오디오 파일"
-
-#: js/blocks.js:4184
-#: js/blocks.js:4589
-#: js/blocks.js:4635
-#: js/blocks.js:4681
-#: js/blocks.js:4935
-#: js/blocks.js:7746
-#: js/blocks.js:7770
-#: js/blocks/BoxesBlocks.js:808
-msgid "box1"
-msgstr "상자1"
-
-#: js/blocks.js:4186
-#: js/blocks.js:4591
-#: js/blocks.js:4637
-#: js/blocks.js:4683
-#: js/blocks.js:4937
-#: js/blocks.js:7748
-#: js/blocks.js:7772
-#: js/blocks/BoxesBlocks.js:699
-msgid "box2"
-msgstr "상자2"
-
-#: js/blocks.js:4841
-#: js/blocks/DictBlocks.js:215
-#: js/blocks/DictBlocks.js:289
-#: js/blocks/BoxesBlocks.js:626
-#: js/blocks/EnsembleBlocks.js:444
-#: js/blocks/EnsembleBlocks.js:461
-#: js/blocks/MediaBlocks.js:874
-#: js/blocks/ToneBlocks.js:1121
-#: js/blocks/PitchBlocks.js:742
-#: js/blocks/PitchBlocks.js:1112
-#: js/blocks/PitchBlocks.js:2089
-#: js/blocks/ProgramBlocks.js:417
-#: js/blocks/ProgramBlocks.js:544
-#: js/blocks/ProgramBlocks.js:730
-msgid "name"
-msgstr "이름"
-
-#: js/blocks.js:4841
-#: js/blocks/DictBlocks.js:289
-#: js/blocks/DictBlocks.js:430
-#: js/blocks/BoxesBlocks.js:88
-#: js/blocks/BoxesBlocks.js:626
-#: js/blocks/HeapBlocks.js:573
-#: js/blocks/RhythmBlocks.js:1196
-#: js/blocks/NumberBlocks.js:976
-msgid "value"
-msgstr "값"
-
-#: js/blocks.js:5816
-msgid "There is no block selected."
-msgstr "선택된 블록이 없습니다."
-
-#: js/blocks.js:5926
-#: js/blocks/MediaBlocks.js:931
-#. TRANS: Avatar is the image used to determine the appearance of the mouse.
-msgid "avatar"
-msgstr "화신"
-
-#: js/blocks.js:5929
-#: js/blocks/ToneBlocks.js:1106
-#: js/widgets/SamplerCanvas.js:169
-#. TRANS: The sound sample that the user uploads.
-msgid "sample"
-msgstr "견본"
-
-#: js/blocks.js:6211
-#: js/widgets/modewidget.js:648
-msgid "Could not save the custom mode. Local storage is full or unavailable."
-msgstr ""
-
-#: js/blocks.js:6518
-msgid "Cannot load project: invalid project structure."
-msgstr ""
-
-#: js/blocks.js:6528
-#: js/blocks.js:6556
-#: js/blocks.js:6597
-#: js/blocks.js:7098
-msgid "Cannot load project: malformed block structure detected."
-msgstr ""
-
-#: js/blocks.js:6615
-#: js/blocks.js:7129
-#: js/blocks.js:7371
-msgid "Cannot load project: invalid block connection detected."
-msgstr ""
-
-#: js/blocks.js:6625
-msgid "Cannot load project: circular block connection detected."
-msgstr ""
-
-#: js/blocks.js:9221
-msgid "Nothing to undo."
-msgstr ""
-
-#: js/blocks.js:9271
-msgid "Nothing to redo."
-msgstr ""
-
-#: js/blocks.js:9432
-msgid "block sent to trash"
 msgstr ""
 
 #: js/focus-cycle-manager.js:458
@@ -2944,8 +2624,24 @@ msgstr ""
 msgid "Each time you save a moment, it is kept forever."
 msgstr ""
 
+#: js/gitTutorial.js:154
+msgid "When you are ready, you can share your project with others and work on it together!"
+msgstr ""
+
+#: js/gitTutorial.js:159
+msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
+msgstr ""
+
 #: js/gitTutorial.js:167
 msgid "Take a snapshot of your project right now!"
+msgstr ""
+
+#: js/gitTutorial.js:171
+msgid "Made something you like? Click %s to save a copy of your project at this point in time."
+msgstr ""
+
+#: js/gitTutorial.js:178
+msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
 msgstr ""
 
 #: js/gitTutorial.js:183
@@ -2954,6 +2650,22 @@ msgstr ""
 
 #: js/gitTutorial.js:189
 msgid "Travel back to any saved moment of your project!"
+msgstr ""
+
+#: js/gitTutorial.js:193
+msgid "Click %s to see every moment you have saved, from most recent to oldest."
+msgstr ""
+
+#: js/gitTutorial.js:201
+msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
+msgstr ""
+
+#: js/gitTutorial.js:207
+msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
+msgstr ""
+
+#: js/gitTutorial.js:212
+msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
 msgstr ""
 
 #: js/gitTutorial.js:219
@@ -2965,8 +2677,21 @@ msgstr ""
 msgid "Learn from others. Build something new together."
 msgstr ""
 
+#: js/gitTutorial.js:224
+msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
+msgstr ""
+
 #: js/gitTutorial.js:227
+#: planet/js/GlobalCard.js:62
 msgid "Remix project"
+msgstr ""
+
+#: js/gitTutorial.js:231
+msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
+msgstr ""
+
+#: js/gitTutorial.js:236
+msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
 msgstr ""
 
 #: js/gitTutorial.js:252
@@ -3012,6 +2737,14 @@ msgstr ""
 msgid "You must have at least one Partial block inside of a Weighted-partial block"
 msgstr "가중치 부분 블록 안에 부분 블록이 하나 이상 있어야 합니다."
 
+#: js/turtle-singer.js:2633
+msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
+msgstr "같은 피치의 음만 묶을 수 있습니다. 슬러를 사용하려고 했나요?"
+
+#: js/turtle-singer.js:3393
+msgid "synth cannot play chords."
+msgstr "신디사이저는 코드를 연주할 수 없습니다."
+
 #: js/turtles.js:1284
 #: js/widgets/widgetWindows.js:1392
 msgid "Expand"
@@ -3037,6 +2770,10 @@ msgstr ""
 msgid "Plugin could not be deleted or was not found."
 msgstr ""
 
+#: js/activity.js:1852
+msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
+msgstr ""
+
 #: js/activity.js:2362
 msgid "Program stopped."
 msgstr ""
@@ -3054,9 +2791,383 @@ msgstr ""
 msgid "Could not load plugin: "
 msgstr ""
 
+#: js/activity.js:2699
+msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
+msgstr "클립보드 데이터가 잘못되었습니다. 블록을 붙여넣으려면 먼저 음악 블록 캔버스에서 블록을 복사하세요. 텍스트를 붙여넣으려면 입력 필드 내부를 클릭하세요."
+
 #: js/loader.js:864
 msgid "Failed to load EaselJS. Please refresh the page."
 msgstr "EaselJS를 로드하지 못했습니다. 페이지를 새로고침하세요."
+
+#: js/themebox.js:247
+msgid "Theme switched to %s mode."
+msgstr "테마가 %s 모드로 전환되었습니다."
+
+#: js/themebox.js:484
+msgid "Music Blocks is already set to this theme."
+msgstr "Music Blocks는 이미 이 테마로 설정되어 있습니다."
+
+#: js/turtle-painter.js:897
+#: js/turtle-painter.js:940
+msgid "Steps must be within -%s to %s when Wrap Mode is on."
+msgstr ""
+
+#: js/turtle-painter.js:1159
+msgid "Arc angle must be within -45000 to 45000 degrees."
+msgstr ""
+
+#: js/turtle-painter.js:1836
+msgid "Pen size must be greater than 0."
+msgstr ""
+
+#: js/SaveInterface.js:27
+#: js/blocks.js:5932
+#: js/blocks/MediaBlocks.js:1016
+msgid "Show"
+msgstr "보여주다"
+
+#: js/SaveInterface.js:28
+msgid "Hide"
+msgstr "숨다"
+
+#: js/SaveInterface.js:290
+msgid "This project was created in Music Blocks"
+msgstr "이 프로젝트는 Music Blocks에서 만들어졌습니다."
+
+#: js/SaveInterface.js:294
+msgid "Music Blocks is a Free/Libre Software application."
+msgstr "Music Blocks는 무료/자유 소프트웨어 애플리케이션입니다."
+
+#: js/SaveInterface.js:296
+msgid "The source code can be accessed at"
+msgstr "소스 코드는 다음에서 액세스할 수 있습니다."
+
+#: js/SaveInterface.js:299
+msgid "For more information, please consult the"
+msgstr "자세한 내용은"
+
+#: js/SaveInterface.js:306
+msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
+msgstr "이 프로젝트를 실행하려면 웹 브라우저에서 Music Blocks를 열고 이 파일을 브라우저 창에 끌어서 놓습니다."
+
+#: js/SaveInterface.js:310
+msgid "Alternatively, open the file in Music Blocks using the Load project button."
+msgstr "또는 프로젝트 로드 버튼을 사용하여 Music Blocks에서 파일을 엽니다."
+
+#: js/SaveInterface.js:312
+msgid "Project Code"
+msgstr "프로젝트 코드"
+
+#: js/SaveInterface.js:314
+msgid "This code stores data about the blocks in a project."
+msgstr "이 코드는 프로젝트의 블록에 대한 데이터를 저장합니다."
+
+#: js/SaveInterface.js:319
+msgid "Copy to Clipboard"
+msgstr "클립보드에 복사"
+
+#: js/SaveInterface.js:348
+msgid "Project code copied to clipboard!"
+msgstr "프로젝트 코드가 클립보드에 복사되었습니다!"
+
+#: js/SaveInterface.js:352
+msgid "Failed to copy."
+msgstr "복사하지 못했습니다."
+
+#: js/SaveInterface.js:423
+msgid "Enter a filename to save your project:"
+msgstr "프로젝트를 저장하려면 파일 이름을 입력하세요."
+
+#: js/SaveInterface.js:448
+msgid "Recording saved! Check Downloads."
+msgstr "녹음이 저장되었습니다! 다운로드를 확인하세요."
+
+#: js/SaveInterface.js:450
+msgid "Project saved! Check Downloads."
+msgstr "프로젝트가 저장되었습니다! 다운로드를 확인하세요."
+
+#: js/SaveInterface.js:452
+msgid "File saved! Check Downloads."
+msgstr "파일이 저장되었습니다! 다운로드를 확인하세요."
+
+#: js/SaveInterface.js:479
+msgid "Save file"
+msgstr "파일 저장"
+
+#: js/SaveInterface.js:480
+#: js/SaveInterface.js:487
+#: js/activity/recorder.js:388
+msgid "Filename:"
+msgstr "파일 이름:"
+
+#: js/SaveInterface.js:554
+#: planet/js/SaveInterface.js:90
+msgid "No description provided"
+msgstr "제공된 설명이 없습니다."
+
+#: js/SaveInterface.js:1053
+msgid "Your recording is in progress."
+msgstr "녹음이 진행 중입니다."
+
+#: js/SaveInterface.js:1065
+#: js/widgets/SamplerUI.js:521
+msgid "Failed to generate audio."
+msgstr "오디오를 생성하지 못했습니다."
+
+#: js/SaveInterface.js:1129
+#: js/SaveInterface.js:1181
+#: js/logo.js:3684
+msgid "Error generating ABC output."
+msgstr "ABC 출력 생성 중 오류가 발생했습니다."
+
+#: js/SaveInterface.js:1169
+msgid "ABC export rounded one or more Hertz pitches to the nearest note."
+msgstr ""
+
+#: js/SaveInterface.js:1227
+#. TRANS: File name prompt for save as Lilypond
+msgid "File name"
+msgstr "파일 이름"
+
+#: js/SaveInterface.js:1229
+#: planet/js/StringHelper.js:65
+#. TRANS: Project title prompt for save as Lilypond
+msgid "Project title"
+msgstr "프로젝트 제목"
+
+#: js/SaveInterface.js:1231
+#. TRANS: Project title prompt for save as Lilypond
+msgid "Project author"
+msgstr "프로젝트 작성자"
+
+#: js/SaveInterface.js:1233
+#. TRANS: MIDI prompt for save as Lilypond
+msgid "Include MIDI output?"
+msgstr "MIDI 출력을 포함하시겠습니까?"
+
+#: js/SaveInterface.js:1235
+#. TRANS: Guitar prompt for save as Lilypond
+msgid "Include guitar tablature output?"
+msgstr "기타 태블러처 출력을 포함하시겠습니까?"
+
+#: js/SaveInterface.js:1237
+#. TRANS: Lilypond is a scripting language for generating sheet music
+msgid "Save as Lilypond"
+msgstr "릴리폰드로 저장"
+
+#: js/SaveInterface.js:1249
+#: js/SaveInterface.js:1252
+#: js/blocks/EnsembleBlocks.js:121
+#: js/blocks/EnsembleBlocks.js:204
+#: js/blocks/EnsembleBlocks.js:267
+#: js/blocks/EnsembleBlocks.js:349
+#: js/blocks/EnsembleBlocks.js:395
+#: js/blocks/EnsembleBlocks.js:442
+#: js/blocks/EnsembleBlocks.js:507
+#: js/blocks/EnsembleBlocks.js:563
+#: js/blocks/EnsembleBlocks.js:608
+#: js/blocks/EnsembleBlocks.js:656
+#: js/blocks/EnsembleBlocks.js:710
+#: js/blocks/EnsembleBlocks.js:836
+#: js/blocks/EnsembleBlocks.js:924
+#: js/blocks/EnsembleBlocks.js:984
+#: js/blocks/EnsembleBlocks.js:1031
+#: js/blocks/EnsembleBlocks.js:1302
+#: js/blocks/EnsembleBlocks.js:1368
+#. TRANS: default project title when saving as Lilypond
+#. TRANS: default project author when saving as Lilypond
+msgid "Mr. Mouse"
+msgstr "미스터 마우스"
+
+#: js/SaveInterface.js:1370
+#: js/SaveInterface.js:1447
+#: js/logo.js:3671
+msgid "Error generating Lilypond output."
+msgstr "Lilypond 출력을 생성하는 중에 오류가 발생했습니다."
+
+#: js/SaveInterface.js:1479
+msgid "The Lilypond code is copied to clipboard. You can paste it here:"
+msgstr "Lilypond 코드가 클립보드에 복사됩니다. 여기에 붙여넣을 수 있습니다."
+
+#: js/SaveInterface.js:1541
+msgid "Failed to convert Lilypond to PDF. Please try saving as .ly file instead."
+msgstr "Lilypond를 PDF로 변환하지 못했습니다. 대신 .ly 파일로 저장해 보세요."
+
+#: js/SaveInterface.js:1593
+#: js/logo.js:3696
+msgid "Error generating MusicXML output."
+msgstr ""
+
+#: js/blocks.js:2382
+#: js/blocks.js:4192
+#: js/blocks.js:4538
+#: js/blocks.js:4580
+#: js/blocks.js:4635
+#: js/blocks.js:4681
+#: js/blocks.js:4943
+#: js/palette.js:1642
+#: js/palette.js:1774
+#: js/palette.js:2402
+#: js/blocks/BoxesBlocks.js:302
+#: js/blocks/BoxesBlocks.js:305
+#: js/blocks/BoxesBlocks.js:427
+#: js/blocks/BoxesBlocks.js:625
+#: js/activity/trash-controller.js:268
+#: js/activity/trash-controller.js:269
+msgid "box"
+msgstr "상자"
+
+#: js/blocks.js:2875
+#: js/blocks.js:2878
+#: js/palette.js:1789
+#: js/blocks/MediaBlocks.js:730
+msgid "open file"
+msgstr "파일 열기"
+
+#: js/blocks.js:2885
+#: js/blocks.js:2889
+#: js/blocks.js:2895
+#: js/blocks.js:2897
+#: js/activity/search-controller.js:114
+msgid "audio file"
+msgstr "오디오 파일"
+
+#: js/blocks.js:3993
+#: js/palette.js:1710
+#: js/blocks/MediaBlocks.js:1020
+#: js/blocks/MediaBlocks.js:1091
+msgid "text"
+msgstr "텍스트"
+
+#: js/blocks.js:4191
+#: js/blocks.js:4945
+#: js/palette.js:1777
+#: js/palette.js:1778
+#: js/blocks/BoxesBlocks.js:540
+msgid "store in box"
+msgstr "상자에 보관"
+
+#: js/blocks.js:4196
+#: js/blocks.js:4601
+#: js/blocks.js:4647
+#: js/blocks.js:4693
+#: js/blocks.js:4947
+#: js/blocks.js:7758
+#: js/blocks.js:7782
+#: js/blocks/BoxesBlocks.js:808
+msgid "box1"
+msgstr "상자1"
+
+#: js/blocks.js:4198
+#: js/blocks.js:4603
+#: js/blocks.js:4649
+#: js/blocks.js:4695
+#: js/blocks.js:4949
+#: js/blocks.js:7760
+#: js/blocks.js:7784
+#: js/blocks/BoxesBlocks.js:699
+msgid "box2"
+msgstr "상자2"
+
+#: js/blocks.js:4853
+#: js/palette.js:1775
+#: js/palette.js:1780
+#: js/palette.js:2329
+#: js/blocks/BoxesBlocks.js:622
+msgid "store in"
+msgstr "저장하다"
+
+#: js/blocks.js:4853
+#: js/blocks/DictBlocks.js:215
+#: js/blocks/DictBlocks.js:289
+#: js/blocks/BoxesBlocks.js:626
+#: js/blocks/EnsembleBlocks.js:444
+#: js/blocks/EnsembleBlocks.js:461
+#: js/blocks/MediaBlocks.js:874
+#: js/blocks/ToneBlocks.js:1121
+#: js/blocks/ProgramBlocks.js:417
+#: js/blocks/ProgramBlocks.js:544
+#: js/blocks/ProgramBlocks.js:730
+#: js/blocks/PitchBlocks.js:742
+#: js/blocks/PitchBlocks.js:1112
+#: js/blocks/PitchBlocks.js:2089
+msgid "name"
+msgstr "이름"
+
+#: js/blocks.js:4853
+#: js/blocks/DictBlocks.js:289
+#: js/blocks/DictBlocks.js:430
+#: js/blocks/BoxesBlocks.js:88
+#: js/blocks/BoxesBlocks.js:626
+#: js/blocks/HeapBlocks.js:573
+#: js/blocks/RhythmBlocks.js:1196
+#: js/blocks/NumberBlocks.js:976
+msgid "value"
+msgstr "값"
+
+#: js/blocks.js:5268
+msgid "Forever loop detected inside a note value block. Unexpected things may happen."
+msgstr "음표 값 블록 내에서 Forever 루프가 감지되었습니다. 예상치 못한 일이 발생할 수 있습니다."
+
+#: js/blocks.js:5828
+msgid "There is no block selected."
+msgstr "선택된 블록이 없습니다."
+
+#: js/blocks.js:5938
+#: js/blocks/MediaBlocks.js:931
+#. TRANS: Avatar is the image used to determine the appearance of the mouse.
+msgid "avatar"
+msgstr "화신"
+
+#: js/blocks.js:5941
+#: js/blocks/ToneBlocks.js:1106
+#: js/widgets/SamplerCanvas.js:169
+#. TRANS: The sound sample that the user uploads.
+msgid "sample"
+msgstr "견본"
+
+#: js/blocks.js:6223
+#: js/widgets/modewidget.js:648
+msgid "Could not save the custom mode. Local storage is full or unavailable."
+msgstr ""
+
+#: js/blocks.js:6530
+msgid "Cannot load project: invalid project structure."
+msgstr ""
+
+#: js/blocks.js:6540
+#: js/blocks.js:6568
+#: js/blocks.js:6609
+#: js/blocks.js:7110
+#: js/blocks.js:7187
+msgid "Cannot load project: malformed block structure detected."
+msgstr ""
+
+#: js/blocks.js:6627
+#: js/blocks.js:7141
+#: js/blocks.js:7383
+msgid "Cannot load project: invalid block connection detected."
+msgstr ""
+
+#: js/blocks.js:6637
+msgid "Cannot load project: circular block connection detected."
+msgstr ""
+
+#: js/blocks.js:8615
+msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
+msgstr ""
+
+#: js/blocks.js:9329
+msgid "Nothing to undo."
+msgstr ""
+
+#: js/blocks.js:9380
+msgid "Nothing to redo."
+msgstr ""
+
+#: js/blocks.js:9548
+msgid "block sent to trash"
+msgstr ""
 
 #: js/logo.js:1001
 msgid "Downloading Kokoro voice: %s"
@@ -3112,26 +3223,83 @@ msgstr "하단 (화면)"
 msgid "Playback is ready."
 msgstr "재생이 준비되었습니다."
 
-#: js/themebox.js:247
-msgid "Theme switched to %s mode."
-msgstr "테마가 %s 모드로 전환되었습니다."
-
-#: js/themebox.js:484
-msgid "Music Blocks is already set to this theme."
-msgstr "Music Blocks는 이미 이 테마로 설정되어 있습니다."
-
-#: js/turtle-painter.js:897
-#: js/turtle-painter.js:940
-msgid "Steps must be within -%s to %s when Wrap Mode is on."
+#: js/palette.js:920
+msgid "Added %s, after %s"
 msgstr ""
 
-#: js/turtle-painter.js:1159
-msgid "Arc angle must be within -45000 to 45000 degrees."
+#: js/palette.js:921
+msgid "Added %s on its own"
 msgstr ""
 
-#: js/turtle-painter.js:1836
-msgid "Pen size must be greater than 0."
-msgstr ""
+#: js/palette.js:975
+msgid "Block Palettes"
+msgstr "블록 팔레트"
+
+#: js/palette.js:994
+msgid "Palette Categories"
+msgstr "팔레트 카테고리"
+
+#: js/palette.js:1022
+#: js/palette.js:1073
+msgid "Toggle Palette"
+msgstr "토글 팔레트"
+
+#: js/palette.js:1707
+#: js/blocks/PenBlocks.js:467
+#: js/turtleactions/DictActions.js:275
+msgid "pen size"
+msgstr "펜 크기"
+
+#: js/palette.js:1716
+msgid "effect"
+msgstr "효과"
+
+#: js/palette.js:1722
+msgid "sargam"
+msgstr "경비원을 위해"
+
+#: js/palette.js:1725
+#: js/blocks/RhythmBlocks.js:996
+#: js/blocks/PitchBlocks.js:502
+#: js/blocks/PitchBlocks.js:1993
+#: js/activity/search-controller.js:72
+#. TRANS: a numeric mapping of the notes in an octave based on the musical mode
+msgid "scale degree"
+msgstr "규모 정도"
+
+#: js/palette.js:1728
+#: js/activity/search-controller.js:99
+msgid "mode name"
+msgstr "모드 이름"
+
+#: js/palette.js:1731
+#: js/activity/search-controller.js:78
+msgid "invert mode"
+msgstr "반전 모드"
+
+#: js/palette.js:1734
+#: js/activity/search-controller.js:75
+msgid "voice name"
+msgstr "음성 이름"
+
+#: js/palette.js:1737
+#: js/blocks/PitchBlocks.js:1383
+msgid "custom pitch"
+msgstr "맞춤 피치"
+
+#: js/palette.js:1745
+msgid "accidental"
+msgstr "우연한"
+
+#: js/palette.js:1751
+#: js/activity/search-controller.js:105
+msgid "interval name"
+msgstr "간격 이름"
+
+#: js/palette.js:1769
+#: js/blocks/PitchBlocks.js:460
+msgid "pitch converter"
+msgstr "피치 변환기"
 
 #: js/utils/dom-helpers.js:193
 msgid "File input not found."
@@ -3150,6 +3318,10 @@ msgstr ""
 #: js/utils/ai-widget-lifecycle.js:207
 msgid "Before we start"
 msgstr "시작하기 전에"
+
+#: js/utils/ai-widget-lifecycle.js:220
+msgid "Agreeing counts for all the AI tools until you reload the page."
+msgstr ""
 
 #: js/utils/ai-widget-lifecycle.js:234
 msgid "Agree and continue"
@@ -3603,8 +3775,8 @@ msgstr "피보나치"
 #: js/blocks/VolumeBlocks.js:467
 #: js/blocks/WidgetBlocks.js:640
 #: js/blocks/WidgetBlocks.js:645
-#: js/blocks/IntervalsBlocks.js:1201
 #: js/blocks/ToneBlocks.js:1042
+#: js/blocks/IntervalsBlocks.js:1206
 #: js/turtleactions/VolumeActions.js:56
 #: js/widgets/modewidget.js:1778
 #. TRANS: customize voice
@@ -4244,9 +4416,17 @@ msgstr "5한계 저스트 인토네이션"
 msgid "Pythagorean (3-limit JI)"
 msgstr "피타고라스(3한계 JI)"
 
+#: js/utils/play-only-mode.js:32
+msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
+msgstr ""
+
 #: js/utils/plugin-utils.js:106
 msgid "Security Warning"
 msgstr "보안 경고"
+
+#: js/utils/plugin-utils.js:108
+msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
+msgstr "이 플러그인에는 브라우저에서 실행될 코드가 포함되어 있습니다. 내장 플러그인 디렉토리에서 로드되지 않았으며 안전하지 않은 코드가 포함되어 있을 수 있습니다."
 
 #: js/utils/plugin-utils.js:112
 msgid "Do you want to allow this plugin to run?"
@@ -4297,6 +4477,10 @@ msgstr "타이코"
 #. TRANS: musical instrument
 msgid "japanese bell"
 msgstr "일본 종"
+
+#: js/utils/synthutils.js:2826
+msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
+msgstr "⚠️ 소리가 비활성화되었습니다!\n\n뮤직 블록에 대한 오디오를 허용하려면 브라우저 설정(사이트 설정 > 사운드)을 확인하세요."
 
 #: js/utils/utils-logic.js:433
 msgid "Invalid input passed to rational sum"
@@ -4361,13 +4545,37 @@ msgstr "XOR 블록은 논리적 XOR 연산자입니다."
 msgid "xor"
 msgstr "xor"
 
+#: js/blocks/BooleanBlocks.js:391
+msgid "The Greater-than block returns True if the top number is greater than the bottom number."
+msgstr "보다 큼 블록은 위쪽 숫자가 아래쪽 숫자보다 큰 경우 True를 반환합니다."
+
+#: js/blocks/BooleanBlocks.js:496
+msgid "The Less-than block returns True if the top number is less than the bottom number."
+msgstr "Less-than 블록은 위쪽 숫자가 아래쪽 숫자보다 작은 경우 True를 반환합니다."
+
+#: js/blocks/BooleanBlocks.js:596
+msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
+msgstr "작거나 같음 블록은 위쪽 숫자가 아래쪽 숫자보다 작거나 같은 경우 True를 반환합니다."
+
+#: js/blocks/BooleanBlocks.js:696
+msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
+msgstr "크거나 같음 블록은 위쪽 숫자가 아래쪽 숫자보다 크거나 같은 경우 True를 반환합니다."
+
 #: js/blocks/BooleanBlocks.js:802
 msgid "The Equal block returns True if the two numbers are equal."
 msgstr "Equal 블록은 두 숫자가 같으면 True를 반환합니다."
 
+#: js/blocks/BooleanBlocks.js:901
+msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
+msgstr "Not-equal-to 블록은 두 숫자가 서로 같지 않으면 True를 반환합니다."
+
 #: js/blocks/BooleanBlocks.js:1003
 msgid "The Boolean block is used to specify true or false."
 msgstr "부울 블록은 참 또는 거짓을 지정하는 데 사용됩니다."
+
+#: js/blocks/DictBlocks.js:62
+msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
+msgstr "Show-dictionary 블록은 화면 상단에 사전의 내용을 표시합니다."
 
 #: js/blocks/DictBlocks.js:77
 msgid "show dictionary"
@@ -4415,7 +4623,7 @@ msgstr "키2"
 #: js/blocks/DictBlocks.js:357
 #: js/blocks/DictBlocks.js:430
 #: js/blocks/DictBlocks.js:431
-#: js/blocks/IntervalsBlocks.js:1544
+#: js/blocks/IntervalsBlocks.js:1549
 #. TRANS: key, e.g., C in C Major
 msgid "key"
 msgstr "열쇠"
@@ -4430,6 +4638,10 @@ msgstr "Set-dict 블록은 지정된 키에 대해 사전에 값을 설정합니
 #. TRANS: set a value in the dictionary for a given key
 msgid "set value"
 msgstr "설정값"
+
+#: js/blocks/DictBlocks.js:468
+msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
+msgstr ""
 
 #: js/blocks/PenBlocks.js:30
 msgid "purple"
@@ -4749,6 +4961,11 @@ msgstr "피치의 모든 인스턴스를 드럼 사운드로 대체합니다."
 msgid "map pitch to drum"
 msgstr "피치를 드럼에 매핑"
 
+#: js/blocks/DrumBlocks.js:406
+#: js/blocks/DrumBlocks.js:415
+msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
+msgstr "세트 드럼 블록은 포함된 음표의 피치를 대체할 드럼 사운드를 선택합니다."
+
 #: js/blocks/DrumBlocks.js:419
 msgid "In the example above, a kick drum sound will be played instead of sol."
 msgstr "위의 예에서는 솔 대신 킥 드럼 사운드가 재생됩니다."
@@ -4787,6 +5004,14 @@ msgstr "마우스 인덱스 힙"
 #: js/blocks/EnsembleBlocks.js:97
 msgid "turtle index heap"
 msgstr "거북이 인덱스 힙"
+
+#: js/blocks/EnsembleBlocks.js:104
+msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
+msgstr "마우스 인덱스 힙 블록은 지정된 마우스에 대해 지정된 위치에 있는 힙의 값을 반환합니다."
+
+#: js/blocks/EnsembleBlocks.js:111
+msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
+msgstr "Turtle 인덱스 힙 블록은 지정된 거북이에 대해 지정된 위치에 있는 힙의 값을 반환합니다."
 
 #: js/blocks/EnsembleBlocks.js:121
 #: js/blocks/EnsembleBlocks.js:217
@@ -4945,6 +5170,10 @@ msgstr "Turtle 제목 블록은 지정된 거북이의 제목을 반환합니다
 msgid "set mouse"
 msgstr "마우스 설정"
 
+#: js/blocks/EnsembleBlocks.js:433
+msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
+msgstr ""
+
 #: js/blocks/EnsembleBlocks.js:444
 #: js/blocks/EnsembleBlocks.js:461
 #: js/blocks/GraphicsBlocks.js:247
@@ -4974,6 +5203,18 @@ msgstr "y"
 #. TRANS: set xy position for this turtle
 msgid "set turtle"
 msgstr "거북이를 설정하다"
+
+#: js/blocks/EnsembleBlocks.js:450
+msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
+msgstr ""
+
+#: js/blocks/EnsembleBlocks.js:497
+msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
+msgstr "Set mouse 블록은 지정된 마우스로 실행될 블록 스택을 보냅니다."
+
+#: js/blocks/EnsembleBlocks.js:512
+msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
+msgstr "Set Turtle 블록은 지정된 거북이가 실행할 블록 스택을 보냅니다."
 
 #: js/blocks/EnsembleBlocks.js:553
 #. TRANS: y position for this mouse
@@ -5016,20 +5257,36 @@ msgstr "X 거북이 블록은 지정된 거북이의 X 위치를 반환합니다
 msgid "mouse notes played"
 msgstr "마우스 노트 재생"
 
+#: js/blocks/EnsembleBlocks.js:646
+msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
+msgstr "마우스 경과 노트 블록은 지정된 마우스가 연주한 노트 수를 반환합니다."
+
 #: js/blocks/EnsembleBlocks.js:660
 #. TRANS: notes played by this turtle
 msgid "turtle notes played"
 msgstr "거북이 음표 연주"
+
+#: js/blocks/EnsembleBlocks.js:662
+msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
+msgstr "Turtle elapse Notes 블록은 지정된 Turtle이 연주한 노트 수를 반환합니다."
 
 #: js/blocks/EnsembleBlocks.js:698
 #. TRANS: convert current note for this turtle to piano key (1-88)
 msgid "mouse pitch number"
 msgstr "마우스 피치 수"
 
+#: js/blocks/EnsembleBlocks.js:700
+msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
+msgstr "마우스 피치 블록은 지정된 마우스가 재생 중인 현재 피치 번호를 반환합니다."
+
 #: js/blocks/EnsembleBlocks.js:714
 #. TRANS: convert current note for this turtle to piano key (1-88)
 msgid "turtle pitch number"
 msgstr "거북이 피치 수"
+
+#: js/blocks/EnsembleBlocks.js:716
+msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
+msgstr "Turtle 피치 블록은 지정된 거북이가 연주하는 현재 피치 번호를 반환합니다."
 
 #: js/blocks/EnsembleBlocks.js:830
 #: js/blocks/EnsembleBlocks.js:903
@@ -5060,9 +5317,17 @@ msgstr "거북이 동기화"
 msgid "The Turtle sync block aligns the beat count between turtles."
 msgstr "Turtle 동기화 블록은 거북이 간의 비트 수를 정렬합니다."
 
+#: js/blocks/EnsembleBlocks.js:970
+msgid "The Found mouse block will return true if the specified mouse can be found."
+msgstr "Found mouse 블록은 지정된 마우스를 찾을 수 있으면 true를 반환합니다."
+
 #: js/blocks/EnsembleBlocks.js:978
 msgid "found mouse"
 msgstr "쥐를 발견하다"
+
+#: js/blocks/EnsembleBlocks.js:988
+msgid "The Found turtle block will return true if the specified turtle can be found."
+msgstr "Found Turtle 블록은 지정된 거북이를 찾을 수 있으면 true를 반환합니다."
 
 #: js/blocks/EnsembleBlocks.js:996
 msgid "found turtle"
@@ -5380,9 +5645,17 @@ msgstr "앞으로 블록은 거북이를 앞으로 이동시킵니다."
 msgid "wrap"
 msgstr "포장하다"
 
+#: js/blocks/GraphicsBlocks.js:1211
+msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
+msgstr "Wrap 블록은 그 안에 있는 그래픽 작업에 대한 화면 줄 바꿈을 활성화하거나 비활성화합니다."
+
 #: js/blocks/HeapBlocks.js:49
 msgid "The Heap block returns the heap."
 msgstr "Heap 블록은 힙을 반환합니다."
+
+#: js/blocks/HeapBlocks.js:127
+msgid "The Show-heap block displays the contents of the heap at the top of the screen."
+msgstr "Show-heap 블록은 화면 상단에 힙의 내용을 표시합니다."
 
 #: js/blocks/HeapBlocks.js:142
 msgid "show heap"
@@ -5465,6 +5738,10 @@ msgstr "전류계"
 msgid "beat factor"
 msgstr "비트 팩터"
 
+#: js/blocks/MeterBlocks.js:117
+msgid "The Beat factor block returns the ratio of the note value to the meter note value."
+msgstr "비트 인자 블록은 음표 값과 박자 음표 값의 비율을 반환합니다."
+
 #: js/blocks/MeterBlocks.js:188
 msgid "The Beats per minute block returns the current beats per minute."
 msgstr "분당 비트 수 블록은 현재 분당 비트 수를 반환합니다."
@@ -5516,6 +5793,13 @@ msgstr "비트 카운트"
 #: js/blocks/MeterBlocks.js:629
 msgid "The Beat count block is the number of the current beat,"
 msgstr "비트 카운트 블록은 현재 비트의 숫자이며,"
+
+#: js/blocks/MeterBlocks.js:349
+#: js/blocks/MeterBlocks.js:362
+#: js/blocks/MeterBlocks.js:620
+#: js/blocks/MeterBlocks.js:633
+msgid "In the figure, it is used to take an action on the first beat of each measure."
+msgstr "그림에서는 각 소절의 첫 번째 박자에 대한 동작을 수행하는 데 사용됩니다."
 
 #: js/blocks/MeterBlocks.js:360
 #: js/blocks/MeterBlocks.js:631
@@ -5620,6 +5904,10 @@ msgstr "On-every-note 블록을 사용하면 모든 메모에 대해 수행할 �
 msgid "master beats per minute"
 msgstr "분당 마스터 비트 수"
 
+#: js/blocks/MeterBlocks.js:996
+msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
+msgstr "마스터 분당 비트 수 블록은 모든 음성에 대해 분당 1/4 음표 수를 설정합니다."
+
 #: js/blocks/MeterBlocks.js:1008
 #: js/blocks/MeterBlocks.js:1157
 #: js/blocks/MeterBlocks.js:1223
@@ -5665,9 +5953,17 @@ msgstr ""
 msgid "pickup"
 msgstr "찾다"
 
+#: js/blocks/MeterBlocks.js:1384
+msgid "The Pickup block is used to accommodate any notes that come in before the beat."
+msgstr "픽업 블록은 비트 이전에 들어오는 모든 음표를 수용하는 데 사용됩니다."
+
 #: js/blocks/MeterBlocks.js:1425
 msgid "Pickup value cannot be negative."
 msgstr ""
+
+#: js/blocks/MeterBlocks.js:1454
+msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
+msgstr "음악의 비트는 미터 블록에 의해 결정됩니다(기본적으로 소절당 4 1/4 음표)."
 
 #: js/blocks/MeterBlocks.js:1469
 msgid "number of beats"
@@ -5712,6 +6008,14 @@ msgstr "이음줄."
 msgid "staccato"
 msgstr "스타카토."
 
+#: js/blocks/OrnamentBlocks.js:630
+msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
+msgstr "Slur 블록은 음표의 특정 리듬 값을 유지하면서 음표의 지속 시간을 연장합니다."
+
+#: js/blocks/OrnamentBlocks.js:696
+msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
+msgstr "스타카토 블록은 음표의 지정된 리듬 값을 유지하면서 실제 음표의 길이를 줄입니다."
+
 #: js/blocks/VolumeBlocks.js:82
 msgid "synth volume"
 msgstr "신디사이저 볼륨"
@@ -5753,6 +6057,10 @@ msgstr "신디사이저를 찾을 수 없습니다"
 msgid "set drum volume"
 msgstr "드럼 볼륨 설정"
 
+#: js/blocks/VolumeBlocks.js:568
+msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
+msgstr "신디사이저 볼륨 설정 블록은 기타 바이올린 스네어 드럼 등과 같은 특정 신디사이저의 볼륨을 변경합니다."
+
 #: js/blocks/VolumeBlocks.js:572
 msgid "The default volume is 50."
 msgstr "기본 볼륨은 50입니다."
@@ -5790,9 +6098,25 @@ msgstr "상대 볼륨 설정 블록은 포함된 노트의 볼륨을 변경합�
 msgid "set relative volume"
 msgstr "상대 볼륨 설정"
 
+#: js/blocks/VolumeBlocks.js:880
+msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
+msgstr "Decrescendo 블록은 연주되는 모든 음에 대해 지정된 양만큼 포함된 음의 볼륨을 줄입니다."
+
+#: js/blocks/VolumeBlocks.js:884
+msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
+msgstr "예를 들어, 값이 5인 Decrescendo 블록에 7개의 음표가 순서대로 포함되어 있는 경우 최종 음표는 시작 음량보다 35% 적습니다."
+
 #: js/blocks/VolumeBlocks.js:894
 msgid "decrescendo"
 msgstr "디크레센도."
+
+#: js/blocks/VolumeBlocks.js:947
+msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
+msgstr "크레센도 블록은 연주되는 모든 음에 대해 지정된 양만큼 포함된 음의 볼륨을 증가시킵니다."
+
+#: js/blocks/VolumeBlocks.js:951
+msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
+msgstr "예를 들어, 값이 5인 Crescendo 블록에 연속적으로 7개의 음표가 포함된 경우 최종 음표는 시작 음량보다 35% 더 커집니다."
 
 #: js/blocks/VolumeBlocks.js:961
 msgid "crescendo"
@@ -5912,10 +6236,18 @@ msgstr "오실로스코프 블록은 파형을 시각화하는 도구를 엽니�
 msgid "oscilloscope"
 msgstr "오실로스코프"
 
+#: js/blocks/WidgetBlocks.js:939
+msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
+msgstr "사용자 정의 모드 블록은 음악 모드(음계의 음표 간격)를 탐색하는 도구를 엽니다."
+
 #: js/blocks/WidgetBlocks.js:947
 #. TRANS: musical mode is the pattern of half-steps in an octave, e.g., Major or Minor modes
 msgid "custom mode"
 msgstr "사용자 정의 모드"
+
+#: js/blocks/WidgetBlocks.js:1014
+msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
+msgstr ""
 
 #: js/blocks/WidgetBlocks.js:1022
 #. TRANS: musical chord progression builder
@@ -5944,6 +6276,10 @@ msgstr "피치 드럼 매트릭스는 피치를 드럼 사운드에 매핑하는
 msgid "pitch drum"
 msgstr ""
 
+#: js/blocks/WidgetBlocks.js:1357
+msgid "You must have at least one pitch block and one drum block in the matrix."
+msgstr "매트릭스에는 최소 하나의 피치 블록과 하나의 드럼 블록이 있어야 합니다."
+
 #: js/blocks/WidgetBlocks.js:1389
 msgid "The Pitch slider tool to is used to generate pitches at selected frequencies."
 msgstr "피치 슬라이더 도구는 선택한 주파수에서 피치를 생성하는 데 사용됩니다."
@@ -5962,6 +6298,10 @@ msgstr "반음계 키보드"
 #. TRANS: widget to generate pitches using a slider
 msgid "music keyboard"
 msgstr "음악 키보드"
+
+#: js/blocks/WidgetBlocks.js:1541
+msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
+msgstr "음악 키보드 블록은 음표를 만드는 데 사용할 수 있는 피아노 키보드를 엽니다."
 
 #: js/blocks/WidgetBlocks.js:1639
 msgid "The Pitch staircase tool to is used to generate pitches from a given ratio."
@@ -5991,6 +6331,14 @@ msgstr "Phrase Maker 블록은 음악적 문구를 만드는 도구를 엽니다
 #: js/blocks/WidgetBlocks.js:1984
 msgid "lyrics"
 msgstr "가사"
+
+#: js/blocks/WidgetBlocks.js:2090
+msgid "You must have at least one pitch block and one rhythm block in the matrix."
+msgstr "매트릭스에는 최소 하나의 피치 블록과 하나의 리듬 블록이 있어야 합니다."
+
+#: js/blocks/WidgetBlocks.js:2152
+msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
+msgstr "상태 블록은 실행 중인 음악 블록의 상태를 검사하는 도구를 엽니다."
 
 #: js/blocks/WidgetBlocks.js:2316
 #: js/widgets/aiwidget.js:399
@@ -6037,12 +6385,24 @@ msgstr "디버거"
 msgid "Note value must be greater than 0."
 msgstr "메모 값은 0보다 커야 합니다."
 
+#: js/blocks/RhythmBlocks.js:62
+msgid "The Note value block is the value of the duration of the note currently being played."
+msgstr "음표 값 블록은 현재 재생 중인 음표의 지속 시간 값입니다."
+
+#: js/blocks/RhythmBlocks.js:174
+msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
+msgstr "밀리초 블록은 노트 기간을 지정하기 위해 시간(MS 단위)을 사용한다는 점을 제외하면 노트 블록과 유사합니다."
+
 #: js/blocks/RhythmBlocks.js:240
 #: js/blocks/RhythmBlocks.js:302
 #: js/blocks/RhythmBlocks.js:374
 #. TRANS: swing is a rhythmic variation that emphasises the offbeat
 msgid "swing"
 msgstr "스윙"
+
+#: js/blocks/RhythmBlocks.js:365
+msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
+msgstr "스윙 블록은 음표 쌍(음표 값으로 지정됨)에서 작동하여 첫 번째 음표에 일부 지속 시간(스윙 값으로 지정됨)을 추가하고 두 번째 음표에서 동일한 양을 가져옵니다."
 
 #: js/blocks/RhythmBlocks.js:379
 #. TRANS: the amount to shift to the offbeat note
@@ -6069,6 +6429,10 @@ msgstr ""
 #: js/blocks/RhythmBlocks.js:507
 msgid "Skip factor must be a whole number. Rounded down to %s."
 msgstr ""
+
+#: js/blocks/RhythmBlocks.js:550
+msgid "The Multiply note value block changes the duration of notes by changing their note values."
+msgstr "곱하기 음표 값 블록은 음표 값을 변경하여 음표의 지속 시간을 변경합니다."
 
 #: js/blocks/RhythmBlocks.js:560
 #. TRANS: speed up note duration by some factor, e.g. convert 1/4 to 1/8 notes by using a factor of 2
@@ -6102,6 +6466,10 @@ msgstr "도트 블록은 음표의 지속 시간을 50% 연장합니다."
 msgid "Eg a dotted quarter note will play for 3/8 (1/4 + 1/8) of a beat."
 msgstr "예를 들어 점4분음표는 한 비트의 3/8(1/4 + 1/8) 동안 연주됩니다."
 
+#: js/blocks/RhythmBlocks.js:789
+msgid "A rest of the specified note value duration can be constructed using a Silence block."
+msgstr "지정된 음표 값 지속 시간의 나머지 부분은 묵음 블록을 사용하여 구성할 수 있습니다."
+
 #: js/blocks/RhythmBlocks.js:838
 #. TRANS: Japanese only: note value block for drum
 msgid "note value drum"
@@ -6120,10 +6488,10 @@ msgid "The Note block specifies the duration (note value) of its contents."
 msgstr "Note 블록은 내용의 지속 시간(음표 값)을 지정합니다."
 
 #: js/blocks/RhythmBlocks.js:1194
-#: js/blocks/PitchBlocks.js:1152
-#: js/blocks/PitchBlocks.js:1184
 #: js/blocks/ProgramBlocks.js:1449
 #: js/blocks/ProgramBlocks.js:1491
+#: js/blocks/PitchBlocks.js:1152
+#: js/blocks/PitchBlocks.js:1184
 #: js/widgets/status.js:238
 #: js/widgets/MusicKeyboardRendering.js:299
 #: plugins/rodi.rtp:192
@@ -6145,152 +6513,6 @@ msgstr "진동수를 정의하시오"
 msgid "octave space"
 msgstr "옥타브 공간"
 
-#: js/blocks/IntervalsBlocks.js:47
-msgid "set temperament"
-msgstr "기질을 정하다"
-
-#: js/blocks/IntervalsBlocks.js:65
-#: js/blocks/MediaBlocks.js:874
-#: js/blocks/ToneBlocks.js:1121
-#: js/blocks/PitchBlocks.js:743
-#: js/blocks/PitchBlocks.js:1113
-#: js/blocks/PitchBlocks.js:1152
-#: js/blocks/PitchBlocks.js:1184
-#: js/blocks/PitchBlocks.js:1368
-#: js/blocks/PitchBlocks.js:1919
-#: js/blocks/PitchBlocks.js:1965
-#: js/blocks/PitchBlocks.js:2089
-#: js/turtleactions/IntervalsActions.js:267
-#: js/turtleactions/IntervalsActions.js:308
-#: js/widgets/status.js:785
-#: js/widgets/status.js:792
-#. TRANS: adjusts the shift up or down by one octave (twelve half-steps in the interval between two notes, one having twice or half the frequency in Hz of the other.)
-msgid "octave"
-msgstr "옥타브"
-
-#: js/blocks/IntervalsBlocks.js:96
-#: js/activity/search-controller.js:96
-msgid "temperament name"
-msgstr "기질 이름"
-
-#: js/blocks/IntervalsBlocks.js:104
-msgid "The Temperament name block is used to select a tuning method."
-msgstr "기질 이름 블록은 튜닝 방법을 선택하는 데 사용됩니다."
-
-#: js/blocks/IntervalsBlocks.js:172
-msgid "doubly"
-msgstr "이중으로"
-
-#: js/blocks/IntervalsBlocks.js:177
-msgid "The Doubly block will double the size of an interval."
-msgstr "Doublely 블록은 간격 크기를 두 배로 늘립니다."
-
-#: js/blocks/IntervalsBlocks.js:276
-msgid "interval number"
-msgstr "간격 번호"
-
-#: js/blocks/IntervalsBlocks.js:334
-msgid "current interval"
-msgstr "현재 간격"
-
-#: js/blocks/IntervalsBlocks.js:405
-#. TRANS: measure the distance between two pitches in semi-tones
-msgid "semi-tone interval measure"
-msgstr "반음 간격 측정"
-
-#: js/blocks/IntervalsBlocks.js:485
-#: js/blocks/IntervalsBlocks.js:630
-msgid "You must use two pitch blocks when measuring an interval."
-msgstr "간격을 측정할 때는 두 개의 피치 블록을 사용해야 합니다."
-
-#: js/blocks/IntervalsBlocks.js:548
-#. TRANS: measure the distance between two pitches in steps of musical scale
-msgid "scalar interval measure"
-msgstr "스칼라 간격 측정"
-
-#: js/blocks/IntervalsBlocks.js:752
-msgid "In the figure, we add sol# to sol."
-msgstr "그림에서는 sol에 sol#을 추가합니다."
-
-#: js/blocks/IntervalsBlocks.js:807
-msgid "The output of the example is: do, mi, sol, sol, ti, mi"
-msgstr "예제의 출력은 다음과 같습니다: do, mi, sol, sol, ti, mi"
-
-#: js/blocks/IntervalsBlocks.js:1000
-msgid "The Chord block calculates common chords."
-msgstr "코드 블록은 공통 코드를 계산합니다."
-
-#: js/blocks/IntervalsBlocks.js:1002
-msgid "In the figure, we generate a C-major chord."
-msgstr "그림에서는 C 메이저 코드를 생성합니다."
-
-#: js/blocks/IntervalsBlocks.js:1007
-msgid "chord"
-msgstr "현"
-
-#: js/blocks/IntervalsBlocks.js:1059
-msgid "The Ratio Interval block calculates an interval based on a ratio."
-msgstr "비율 간격 블록은 비율을 기준으로 간격을 계산합니다."
-
-#: js/blocks/IntervalsBlocks.js:1064
-msgid "ratio interval"
-msgstr "비율 간격"
-
-#: js/blocks/IntervalsBlocks.js:1139
-msgid "In the figure, we add la to sol."
-msgstr "그림에서는 sol에 la를 추가합니다."
-
-#: js/blocks/IntervalsBlocks.js:1197
-#. TRANS: define a custom mode
-msgid "define mode"
-msgstr "모드 정의"
-
-#: js/blocks/IntervalsBlocks.js:1250
-msgid "movable Do"
-msgstr "움직일 수 있는 마"
-
-#: js/blocks/IntervalsBlocks.js:1297
-#. TRANS: mode length is the number of notes in the mode, e.g., 7 for major and minor scales; 12 for chromatic scales
-msgid "mode length"
-msgstr "모드 길이"
-
-#: js/blocks/IntervalsBlocks.js:1306
-msgid "The Mode length block is the number of notes in the current scale."
-msgstr "모드 길이 블록은 현재 스케일의 음표 수입니다."
-
-#: js/blocks/IntervalsBlocks.js:1308
-msgid "Most Western scales have 7 notes."
-msgstr "대부분의 서양 음계에는 7개의 음이 있습니다."
-
-#: js/blocks/IntervalsBlocks.js:1360
-#. TRANS: the mode in music is 'major', 'minor', etc.
-msgid "current mode"
-msgstr "현재 모드"
-
-#: js/blocks/IntervalsBlocks.js:1416
-#. TRANS: the key is a group of pitches with which a music composition is created
-msgid "current key"
-msgstr "현재 키"
-
-#: js/blocks/IntervalsBlocks.js:1471
-#: js/blocks/IntervalsBlocks.js:1516
-#. TRANS: set the key and mode, e.g. C Major
-msgid "set key"
-msgstr "키 설정"
-
-#: js/blocks/IntervalsBlocks.js:1525
-msgid "The Set key block is used to set the key and mode,"
-msgstr "Set key 블록은 키와 모드를 설정하는 데 사용됩니다."
-
-#: js/blocks/IntervalsBlocks.js:1531
-msgid "The Set key block is used to set the key and mode, eg C Major"
-msgstr "Set key 블록은 키와 모드(예: C Major)를 설정하는 데 사용됩니다."
-
-#: js/blocks/IntervalsBlocks.js:1597
-#. TRANS: the number of pitches in the current temperament system
-msgid "temperament length"
-msgstr "기질 길이"
-
 #: js/blocks/FlowBlocks.js:47
 msgid "The Backward block runs code in reverse order (Musical retrograde)."
 msgstr "Backward 블록은 코드를 역순으로 실행합니다(음악적 역행)."
@@ -6302,6 +6524,10 @@ msgstr "뒤로"
 #: js/blocks/FlowBlocks.js:130
 msgid "The Duplicate block will run each block multiple times."
 msgstr "Duplicate 블록은 각 블록을 여러 번 실행합니다."
+
+#: js/blocks/FlowBlocks.js:132
+msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
+msgstr "예제의 출력은 Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol입니다."
 
 #: js/blocks/FlowBlocks.js:172
 msgid "Duplicate value must be at least 1."
@@ -6373,11 +6599,22 @@ msgstr "While 블록은 조건이 true인 동안 반복됩니다."
 msgid "while"
 msgstr "~하는 동안"
 
+#: js/blocks/FlowBlocks.js:934
+#: js/blocks/FlowBlocks.js:945
+#: js/blocks/FlowBlocks.js:999
+#: js/blocks/FlowBlocks.js:1010
+msgid "Conditionals lets your program take different actions depending on the condition."
+msgstr "조건문을 사용하면 프로그램이 조건에 따라 다른 작업을 수행할 수 있습니다."
+
 #: js/blocks/FlowBlocks.js:938
 #: js/blocks/FlowBlocks.js:1003
 #: js/blocks/FlowBlocks.js:1014
 msgid "In this example if the mouse button is pressed a snare drum will play."
 msgstr "이 예에서는 마우스 버튼을 누르면 스네어 드럼이 연주됩니다."
+
+#: js/blocks/FlowBlocks.js:949
+msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
+msgstr "이 예에서는 마우스 버튼을 누르면 스네어 드럼이 연주되고 그렇지 않으면 킥 드럼이 연주됩니다."
 
 #: js/blocks/FlowBlocks.js:960
 #: js/blocks/FlowBlocks.js:1023
@@ -6396,6 +6633,10 @@ msgstr "아니면"
 #: js/blocks/FlowBlocks.js:1115
 msgid "The Forever block will repeat the contained blocks forever."
 msgstr "Forever 블록은 포함된 블록을 영원히 반복합니다."
+
+#: js/blocks/FlowBlocks.js:1117
+msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
+msgstr "이 간단한 드럼 머신의 예에서 킥 드럼은 1/4 음을 영원히 연주합니다."
 
 #: js/blocks/FlowBlocks.js:1127
 msgid "forever"
@@ -6422,6 +6663,16 @@ msgstr "중복 요인"
 msgid "The Right block returns the position of the right of the canvas."
 msgstr "Right 블록은 캔버스의 오른쪽 위치를 반환합니다."
 
+#: js/blocks/MediaBlocks.js:47
+#: js/blocks/MediaBlocks.js:131
+msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+msgstr "이 예에서는 마우스가 캔버스의 오른쪽 가장자리에 도달할 때까지 오른쪽으로 이동합니다. 그런 다음 캔버스 왼쪽에 다시 나타납니다."
+
+#: js/blocks/MediaBlocks.js:58
+#: js/blocks/MediaBlocks.js:142
+msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+msgstr "이 예에서 거북이는 캔버스의 오른쪽 가장자리에 도달할 때까지 오른쪽으로 이동합니다. 그런 다음 캔버스 왼쪽에 다시 나타납니다."
+
 #: js/blocks/MediaBlocks.js:129
 #: js/blocks/MediaBlocks.js:140
 msgid "The Left block returns the position of the left of the canvas."
@@ -6431,6 +6682,16 @@ msgstr "Left 블록은 캔버스의 왼쪽 위치를 반환합니다."
 #: js/blocks/MediaBlocks.js:225
 msgid "The Top block returns the position of the top of the canvas."
 msgstr "Top 블록은 캔버스 상단의 위치를 ​​반환합니다."
+
+#: js/blocks/MediaBlocks.js:216
+#: js/blocks/MediaBlocks.js:299
+msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+msgstr "이 예에서는 마우스가 캔버스의 위쪽 가장자리에 도달할 때까지 위쪽으로 이동합니다. 그런 다음 캔버스 하단에 다시 나타납니다."
+
+#: js/blocks/MediaBlocks.js:227
+#: js/blocks/MediaBlocks.js:310
+msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+msgstr "이 예에서 거북이는 캔버스의 위쪽 가장자리에 도달할 때까지 위쪽으로 이동합니다. 그런 다음 캔버스 하단에 다시 나타납니다."
 
 #: js/blocks/MediaBlocks.js:297
 #: js/blocks/MediaBlocks.js:308
@@ -6529,6 +6790,25 @@ msgstr "To 주파수 블록은 피치 이름과 옥타브를 헤르츠로 변환
 #. TRANS: name2 is name as in name of pitch (JAPANESE ONLY)
 msgid "name2"
 msgstr "이름2"
+
+#: js/blocks/MediaBlocks.js:874
+#: js/blocks/ToneBlocks.js:1121
+#: js/blocks/IntervalsBlocks.js:65
+#: js/blocks/PitchBlocks.js:743
+#: js/blocks/PitchBlocks.js:1113
+#: js/blocks/PitchBlocks.js:1152
+#: js/blocks/PitchBlocks.js:1184
+#: js/blocks/PitchBlocks.js:1368
+#: js/blocks/PitchBlocks.js:1919
+#: js/blocks/PitchBlocks.js:1965
+#: js/blocks/PitchBlocks.js:2089
+#: js/turtleactions/IntervalsActions.js:267
+#: js/turtleactions/IntervalsActions.js:308
+#: js/widgets/status.js:785
+#: js/widgets/status.js:792
+#. TRANS: adjusts the shift up or down by one octave (twelve half-steps in the interval between two notes, one having twice or half the frequency in Hz of the other.)
+msgid "octave"
+msgstr "옥타브"
 
 #: js/blocks/MediaBlocks.js:940
 msgid "The Avatar block is used to change the appearance of the mouse."
@@ -6642,6 +6922,10 @@ msgstr "부분 가중치는 0과 1 사이여야 합니다."
 msgid "Partial block should be used inside of a Weighted-partials block."
 msgstr "부분 블록은 Weighted-partials 블록 내부에서 사용해야 합니다."
 
+#: js/blocks/ToneBlocks.js:331
+msgid "The Weighted partials block is used to specify the partials associated with a timbre."
+msgstr "Weighted Partials 블록은 음색과 관련된 부분을 지정하는 데 사용됩니다."
+
 #: js/blocks/ToneBlocks.js:339
 #. TRANS: partials are weighted components in a harmonic series
 msgid "weighted partials"
@@ -6672,6 +6956,14 @@ msgstr "트레몰로 블록은 흔들리는 효과를 추가합니다."
 #: js/blocks/ToneBlocks.js:512
 msgid "Tremolo makes the sound pulse louder and quieter."
 msgstr "트레몰로는 사운드 펄스를 더 크고 더 조용하게 만듭니다."
+
+#: js/blocks/ToneBlocks.js:514
+msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
+msgstr "속도(첫 번째 인수)는 사운드 펄스(초당 주기)의 속도를 제어합니다."
+
+#: js/blocks/ToneBlocks.js:518
+msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
+msgstr "깊이(두 번째 인수)는 펄스 효과의 강도(0-100%)를 제어합니다."
 
 #: js/blocks/ToneBlocks.js:528
 #. TRANS: a wavering effect in a musical tone
@@ -6723,6 +7015,14 @@ msgstr "기본 주파수"
 msgid "The Chorus block adds a chorus effect."
 msgstr "코러스 블록은 코러스 효과를 추가합니다."
 
+#: js/blocks/ToneBlocks.js:663
+msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
+msgstr "속도(첫 번째 인수)는 코러스 변조 속도(초당 주기)를 제어합니다."
+
+#: js/blocks/ToneBlocks.js:667
+msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
+msgstr "지연(두 번째 인수)은 코러스 음성 간의 시간 지연(밀리초)을 설정합니다."
+
 #: js/blocks/ToneBlocks.js:671
 msgid "The depth (third argument) controls the amount of chorus effect (0-100%)."
 msgstr "깊이(세 번째 인수)는 코러스 효과의 양(0-100%)을 제어합니다."
@@ -6740,6 +7040,14 @@ msgstr "지연(MS)"
 #: js/blocks/ToneBlocks.js:739
 msgid "The Vibrato block adds a rapid, slight variation in pitch."
 msgstr "비브라토 블록은 피치에 빠르고 약간의 변화를 추가합니다."
+
+#: js/blocks/ToneBlocks.js:741
+msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
+msgstr "강도(첫 번째 인수)는 피치의 변화(반음) 정도를 제어합니다."
+
+#: js/blocks/ToneBlocks.js:745
+msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
+msgstr "rate(두 번째 인수)는 피치 변화의 속도(초당 주기)를 제어합니다."
 
 #: js/blocks/ToneBlocks.js:755
 #. TRANS: a rapid, slight variation in pitch
@@ -6764,11 +7072,20 @@ msgstr "신디사이저 이름"
 msgid "set default instrument"
 msgstr "기본 악기 설정"
 
+#: js/blocks/ToneBlocks.js:938
+msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
+msgstr "설정된 기본 악기 블록은 기본 악기를 전자 신디사이저에서 선택한 악기로 변경합니다."
+
 #: js/blocks/ToneBlocks.js:988
 #: js/blocks/ToneBlocks.js:1039
 #. TRANS: set the characteristics of a custom instrument
 msgid "set instrument"
 msgstr "악기 세트"
+
+#: js/blocks/ToneBlocks.js:994
+#: js/blocks/ToneBlocks.js:1028
+msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
+msgstr "악기 설정 블록은 기타 피아노 바이올린이나 첼로와 같은 신디사이저의 음색을 선택합니다."
 
 #: js/blocks/ToneBlocks.js:1022
 msgid "The Set instrument block selects a voice for the synthesizer,"
@@ -6800,6 +7117,14 @@ msgstr "부동 소수점을 분수로 변환"
 msgid "record notation"
 msgstr ""
 
+#: js/blocks/ExtrasBlocks.js:92
+msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
+msgstr ""
+
+#: js/blocks/ExtrasBlocks.js:125
+msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
+msgstr ""
+
 #: js/blocks/ExtrasBlocks.js:133
 msgid "save as ABC"
 msgstr "ABC로 저장"
@@ -6810,6 +7135,10 @@ msgstr "ABC로 저장"
 #: js/blocks/ExtrasBlocks.js:281
 msgid "title"
 msgstr "제목"
+
+#: js/blocks/ExtrasBlocks.js:167
+msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
+msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:175
 msgid "save as Lilypond"
@@ -6822,6 +7151,10 @@ msgstr ""
 #: js/blocks/ExtrasBlocks.js:215
 msgid "save as SVG"
 msgstr "SVG로 저장"
+
+#: js/blocks/ExtrasBlocks.js:270
+msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
+msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:278
 msgid "save as MusicXML"
@@ -6865,6 +7198,10 @@ msgstr "기다리기"
 msgid "The Wait block pauses the program for a specified number of seconds."
 msgstr "대기 블록은 지정된 시간(초) 동안 프로그램을 일시 중지합니다."
 
+#: js/blocks/ExtrasBlocks.js:519
+msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
+msgstr "Comment 블록은 프로그램이 느린 모드에서 실행될 때 화면 상단에 설명을 인쇄합니다."
+
 #: js/blocks/ExtrasBlocks.js:527
 #: plugins/facebook.rtp:30
 msgid "comment"
@@ -6885,6 +7222,10 @@ msgstr "디스플레이 그리드"
 #: js/blocks/ExtrasBlocks.js:684
 msgid "The Display Grid Block changes the grid type"
 msgstr "디스플레이 그리드 블록은 그리드 유형을 변경합니다."
+
+#: js/blocks/ExtrasBlocks.js:953
+msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
+msgstr "디버그 블록은 코드에 디버그 지점을 추가합니다. 도달하면 실행이 일시 중지되고 변수를 검사할 수 있습니다."
 
 #: js/blocks/NumberBlocks.js:172
 msgid "The Int block returns an integer."
@@ -6921,6 +7262,10 @@ msgstr "Abs 블록은 절대값을 반환합니다."
 #: js/blocks/NumberBlocks.js:344
 msgid "abs"
 msgstr "복근"
+
+#: js/blocks/NumberBlocks.js:375
+msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
+msgstr "거리 블록은 두 점 사이의 거리를 반환합니다. 예를 들어 마우스와 화면 중앙 사이입니다."
 
 #: js/blocks/NumberBlocks.js:383
 #: plugins/rodi.rtp:310
@@ -6982,279 +7327,13 @@ msgstr "최대"
 msgid "The Number block holds a number."
 msgstr "Number 블록에는 숫자가 들어 있습니다."
 
+#: js/blocks/NumberBlocks.js:966
+msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
+msgstr ""
+
 #: js/blocks/NumberBlocks.js:974
 msgid "clamp"
 msgstr ""
-
-#: js/blocks/PitchBlocks.js:143
-#. TRANS: musical transposition (adjustment of pitch up or down)
-msgid "transposition"
-msgstr "전치"
-
-#: js/blocks/PitchBlocks.js:174
-#. TRANS: step down one note in current musical scale
-msgid "scalar step down"
-msgstr "스칼라 감소"
-
-#: js/blocks/PitchBlocks.js:198
-#. TRANS: step up one note in current musical scale
-msgid "scalar step up"
-msgstr "스칼라 스텝업"
-
-#: js/blocks/PitchBlocks.js:222
-#. TRANS: the change measured in half-steps between the current pitch and the previous pitch
-msgid "change in pitch"
-msgstr "피치의 변화"
-
-#: js/blocks/PitchBlocks.js:259
-#. TRANS: the change measured in scale-steps between the current pitch and the previous pitch
-msgid "scalar change in pitch"
-msgstr "피치의 스칼라 변화"
-
-#: js/blocks/PitchBlocks.js:274
-#: js/blocks/PitchBlocks.js:492
-#: js/blocks/PitchBlocks.js:1862
-#: js/widgets/TemperamentUI.js:730
-#. TRANS: convert current note to piano key (1-88)
-#. TRANS: a mapping of pitch to the 88 piano keys
-msgid "pitch number"
-msgstr "피치 번호"
-
-#: js/blocks/PitchBlocks.js:372
-#: js/blocks/PitchBlocks.js:493
-#. TRANS: the current pitch expressed in Hertz
-msgid "pitch in hertz"
-msgstr "피치(헤르츠)"
-
-#: js/blocks/PitchBlocks.js:416
-msgid "current pitch"
-msgstr "현재 피치"
-
-#: js/blocks/PitchBlocks.js:494
-msgid "alphabet"
-msgstr "알파벳"
-
-#: js/blocks/PitchBlocks.js:496
-#. TRANS: Translate as "alphabet class"
-msgid "letter class"
-msgstr "편지 수업"
-
-#: js/blocks/PitchBlocks.js:497
-msgid "solfege class"
-msgstr "솔페지 수업"
-
-#: js/blocks/PitchBlocks.js:498
-msgid "staff y"
-msgstr "거기 직원"
-
-#: js/blocks/PitchBlocks.js:499
-msgid "solfege syllable"
-msgstr "솔페지 음절"
-
-#: js/blocks/PitchBlocks.js:500
-msgid "pitch class"
-msgstr "피치 수업"
-
-#: js/blocks/PitchBlocks.js:501
-msgid "scalar class"
-msgstr "스칼라 클래스"
-
-#: js/blocks/PitchBlocks.js:503
-msgid "nth degree"
-msgstr "n급"
-
-#: js/blocks/PitchBlocks.js:504
-msgid "pitch to shade"
-msgstr "그늘에 피치"
-
-#: js/blocks/PitchBlocks.js:505
-msgid "pitch to color"
-msgstr "색상에 맞게 피치"
-
-#: js/blocks/PitchBlocks.js:713
-#: js/widgets/musickeyboard.js:842
-#. TRANS: MIDI is a technical standard for electronic music
-msgid "MIDI"
-msgstr "미디"
-
-#: js/blocks/PitchBlocks.js:726
-#. TRANS: set an offset associated with the numeric piano keyboard mapping
-msgid "set pitch number offset"
-msgstr "피치 번호 오프셋 설정"
-
-#: js/blocks/PitchBlocks.js:768
-#. TRANS: convert piano key number (1-88) to pitch
-msgid "number to pitch"
-msgstr "투구할 수"
-
-#: js/blocks/PitchBlocks.js:771
-msgid "The Number to pitch block will convert a pitch number to a pitch name."
-msgstr "Number to Pitch 블록은 피치 번호를 피치 이름으로 변환합니다."
-
-#: js/blocks/PitchBlocks.js:811
-#. TRANS: convert piano key number (1-88) to octave
-msgid "number to octave"
-msgstr "숫자를 옥타브로"
-
-#: js/blocks/PitchBlocks.js:813
-msgid "The Number to octave block will convert a pitch number to an octave."
-msgstr "숫자를 옥타브로 변환하는 블록은 피치 숫자를 옥타브로 변환합니다."
-
-#: js/blocks/PitchBlocks.js:822
-msgid "y to pitch"
-msgstr "y 투구하다"
-
-#: js/blocks/PitchBlocks.js:995
-msgid "accidental selector"
-msgstr "우연한 선택자"
-
-#: js/blocks/PitchBlocks.js:1014
-#: js/activity/search-controller.js:90
-msgid "east indian solfege"
-msgstr "동인도 솔페지"
-
-#: js/blocks/PitchBlocks.js:1019
-msgid "Pitch can be specified in terms of ni dha pa ma ga re sa."
-msgstr "음높이는 ni dha pa ma ga re sa로 지정할 수 있습니다."
-
-#: js/blocks/PitchBlocks.js:1030
-#: js/activity/search-controller.js:93
-msgid "note name"
-msgstr "메모 이름"
-
-#: js/blocks/PitchBlocks.js:1035
-msgid "Pitch can be specified in terms of C D E F G A B."
-msgstr "피치는 C D E F G A B로 지정할 수 있습니다."
-
-#: js/blocks/PitchBlocks.js:1047
-msgid "solfege"
-msgstr "솔페지"
-
-#: js/blocks/PitchBlocks.js:1052
-msgid "Pitch can be specified in terms of do re mi fa sol la ti."
-msgstr "피치는 do re mi fa sol la ti로 지정할 수 있습니다."
-
-#: js/blocks/PitchBlocks.js:1100
-msgid "The Invert block rotates any contained notes around a target note."
-msgstr "반전 블록은 대상 노트 주위에 포함된 모든 노트를 회전시킵니다."
-
-#: js/blocks/PitchBlocks.js:1107
-#: js/widgets/modewidget.js:198
-#. TRANS: pitch inversion rotates a pitch around another pitch
-msgid "Invert"
-msgstr "거꾸로 하다"
-
-#: js/blocks/PitchBlocks.js:1146
-#. TRANS: pitch inversion rotates a pitch around another pitch (odd number)
-msgid "invert (odd)"
-msgstr "반전 (이상함)"
-
-#: js/blocks/PitchBlocks.js:1178
-#. TRANS: pitch inversion rotates a pitch around another pitch (even number)
-msgid "invert (even)"
-msgstr "반전 (짝수)"
-
-#: js/blocks/PitchBlocks.js:1199
-#. TRANS: register is the octave of the current pitch
-msgid "register"
-msgstr "등록하다"
-
-#: js/blocks/PitchBlocks.js:1226
-#. TRANS: cents are units used to specify the ratio between pitches. There are 100 cents between successive notes.
-msgid "50 cents"
-msgstr "50센트"
-
-#: js/blocks/PitchBlocks.js:1261
-msgid "In the example shown above, sol is shifted up to sol#."
-msgstr "위에 표시된 예에서 sol은 sol#으로 이동됩니다."
-
-#: js/blocks/PitchBlocks.js:1267
-#. TRANS: adjust the amount of shift (up or down) of a pitch
-msgid "semi-tone transpose"
-msgstr "반음 조옮김"
-
-#: js/blocks/PitchBlocks.js:1315
-#. TRANS: adjust the amount of shift (up or down) of a pitch
-msgid "transpose by ratio"
-msgstr "비율로 전치하다"
-
-#: js/blocks/PitchBlocks.js:1356
-msgid "Ratio must be greater than 0"
-msgstr ""
-
-#: js/blocks/PitchBlocks.js:1413
-#. TRANS: down sixth means the note is five scale degrees below current note
-msgid "down sixth"
-msgstr "아래로 여섯번째"
-
-#: js/blocks/PitchBlocks.js:1432
-#. TRANS: down third means the note is two scale degrees below current note
-msgid "down third"
-msgstr "아래로 세 번째"
-
-#: js/blocks/PitchBlocks.js:1451
-#. TRANS: seventh means the note is the six scale degrees above current note
-msgid "seventh"
-msgstr "제칠"
-
-#: js/blocks/PitchBlocks.js:1470
-#. TRANS: sixth means the note is the five scale degrees above current note
-msgid "sixth"
-msgstr "육도 음정"
-
-#: js/blocks/PitchBlocks.js:1489
-#. TRANS: fifth means the note is the four scale degrees above current note
-msgid "fifth"
-msgstr "제오"
-
-#: js/blocks/PitchBlocks.js:1509
-#. TRANS: fourth means the note is three scale degrees above current note
-msgid "fourth"
-msgstr "네번째"
-
-#: js/blocks/PitchBlocks.js:1528
-#. TRANS: third means the note is two scale degrees above current note
-msgid "third"
-msgstr "제삼"
-
-#: js/blocks/PitchBlocks.js:1547
-#. TRANS: second means the note is one scale degree above current note
-msgid "second"
-msgstr "두번째"
-
-#: js/blocks/PitchBlocks.js:1592
-msgid "In the example shown above, sol is shifted up to la."
-msgstr "위에 표시된 예에서 sol은 la로 이동됩니다."
-
-#: js/blocks/PitchBlocks.js:1599
-#. TRANS: adjust the amount of shift (up or down) of a pitch by musical scale (scalar) steps
-msgid "scalar transpose"
-msgstr "스칼라 전치"
-
-#: js/blocks/PitchBlocks.js:1634
-msgid "The Accidental block is used to create sharps and flats"
-msgstr "사고 블록은 샤프와 플랫을 만드는 데 사용됩니다."
-
-#: js/blocks/PitchBlocks.js:1641
-#. TRANS: An accidental is a modification to a pitch, e.g., sharp or flat.
-msgid "accidental override"
-msgstr "실수로 재정의"
-
-#: js/blocks/PitchBlocks.js:1901
-#: js/blocks/PitchBlocks.js:1947
-#. TRANS: a numeric mapping of the notes in an octave based on the musical mode
-#. TRANS: a numeric mapping of the notes in an octave based on the musical mode
-msgid "nth modal pitch"
-msgstr "n번째 모달 피치"
-
-#: js/blocks/PitchBlocks.js:2027
-#. TRANS: step some number of notes in current musical scale
-msgid "scalar step"
-msgstr "스칼라 스텝"
-
-#: js/blocks/PitchBlocks.js:2037
-msgid "eg if the last note played was sol, Scalar Step 1 will play la."
-msgstr "예를 들어 마지막으로 연주된 음표가 sol인 경우 Scalar 1단계에서는 la를 연주합니다."
 
 #: js/blocks/ProgramBlocks.js:43
 msgid "The Load-heap-from-app block loads the heap from a web page."
@@ -7415,6 +7494,10 @@ msgstr "블록 이동"
 msgid "block number"
 msgstr "블록 번호"
 
+#: js/blocks/ProgramBlocks.js:1061
+msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
+msgstr "Run 블록 블록은 블록을 실행합니다. 블록 번호 또는 블록 이름이라는 두 가지 유형의 인수를 허용합니다."
+
 #: js/blocks/ProgramBlocks.js:1074
 #. TRANS: Run program beginning at this block.
 msgid "run block"
@@ -7475,6 +7558,16 @@ msgstr "프로젝트 열기 블록은 웹 페이지에서 프로젝트를 여는
 #: js/blocks/ProgramBlocks.js:1684
 msgid "open project"
 msgstr "프로젝트 열기."
+
+#: js/blocks/ProgramBlocks.js:1736
+#: js/blocks/ProgramBlocks.js:1749
+#: js/blocks/ProgramBlocks.js:1761
+msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
+msgstr "유효한 프로젝트 URL을 입력하세요(예: /index.html?id=123&run=true)."
+
+#: js/blocks/ProgramBlocks.js:1776
+msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
+msgstr "Music Blocks 프로젝트 링크만 허용됩니다(동일 사이트, musicblocks.sugarlabs.org, musicblocks.net)."
 
 #: js/blocks/ProgramBlocks.js:1786
 msgid "Please allow popups for this site"
@@ -7551,6 +7644,10 @@ msgstr "온음표"
 msgid "tuplet"
 msgstr "작은잎"
 
+#: js/blocks/RhythmBlockPaletteBlocks.js:779
+msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
+msgstr "Tuplet 블록은 압축된 시간 동안 연주되는 음표 그룹을 생성하는 데 사용됩니다."
+
 #: js/blocks/RhythmBlockPaletteBlocks.js:1022
 msgid "septuplet"
 msgstr "일곱 쌍둥이"
@@ -7571,6 +7668,10 @@ msgstr "간단한 튜플릿"
 msgid "Tuplets are a collection of notes that get scaled to a specific duration."
 msgstr "Tuplet은 특정 기간에 맞게 조정되는 노트 모음입니다."
 
+#: js/blocks/RhythmBlockPaletteBlocks.js:1117
+msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
+msgstr "튜플릿을 사용하면 2의 거듭제곱을 기반으로 하지 않는 노트 그룹을 쉽게 만들 수 있습니다."
+
 #: js/blocks/SensorsBlocks.js:36
 msgid "The Input block prompts for keyboard input."
 msgstr "입력 블록은 키보드 입력을 요구합니다."
@@ -7590,6 +7691,10 @@ msgstr "입력값"
 #: js/blocks/SensorsBlocks.js:148
 msgid "The Input-value block stores the input."
 msgstr "입력 값 블록은 입력을 저장합니다."
+
+#: js/blocks/SensorsBlocks.js:200
+msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
+msgstr ""
 
 #: js/blocks/SensorsBlocks.js:263
 msgid "loudness"
@@ -7615,17 +7720,49 @@ msgstr "Click 블록은 거북이를 클릭하면 이벤트를 트리거합니�
 msgid "cursor over"
 msgstr "커서를 위로"
 
+#: js/blocks/SensorsBlocks.js:372
+msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
+msgstr "커서 오버 블록은 커서가 마우스 위로 움직일 때 이벤트를 트리거합니다."
+
+#: js/blocks/SensorsBlocks.js:381
+msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
+msgstr "커서 오버 블록은 커서가 거북이 위로 이동할 때 이벤트를 트리거합니다."
+
 #: js/blocks/SensorsBlocks.js:412
 msgid "cursor out"
 msgstr "커서 아웃"
+
+#: js/blocks/SensorsBlocks.js:418
+msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
+msgstr "Cursor out 블록은 커서가 마우스에서 벗어날 때 이벤트를 트리거합니다."
+
+#: js/blocks/SensorsBlocks.js:428
+msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
+msgstr "Cursor out 블록은 커서가 거북이 밖으로 이동할 때 이벤트를 트리거합니다."
 
 #: js/blocks/SensorsBlocks.js:458
 msgid "cursor button down"
 msgstr "커서 버튼을 아래로"
 
+#: js/blocks/SensorsBlocks.js:463
+msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
+msgstr "커서 버튼 아래로 블록은 마우스에서 커서 버튼을 누를 때 이벤트를 트리거합니다."
+
+#: js/blocks/SensorsBlocks.js:472
+msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
+msgstr "커서 버튼 아래로 블록은 거북이에서 커서 버튼을 눌렀을 때 이벤트를 트리거합니다."
+
 #: js/blocks/SensorsBlocks.js:502
 msgid "cursor button up"
 msgstr "커서 버튼을 위로"
+
+#: js/blocks/SensorsBlocks.js:507
+msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
+msgstr "커서 버튼 업 블록은 마우스 위에서 커서 버튼을 놓으면 이벤트를 트리거합니다."
+
+#: js/blocks/SensorsBlocks.js:516
+msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
+msgstr "커서 버튼 업 블록은 거북이 위에 있는 동안 커서 버튼을 놓으면 이벤트를 트리거합니다."
 
 #: js/blocks/SensorsBlocks.js:598
 #: plugins/rodi.rtp:216
@@ -7643,6 +7780,10 @@ msgstr "Get pixel 블록은 거북이 아래의 픽셀 색상을 반환합니다
 #: js/blocks/SensorsBlocks.js:759
 msgid "time"
 msgstr "시간"
+
+#: js/blocks/SensorsBlocks.js:766
+msgid "The Time block returns the number of seconds that the program has been running."
+msgstr "Time 블록은 프로그램이 실행된 시간(초)을 반환합니다."
 
 #: js/blocks/SensorsBlocks.js:805
 msgid "cursor y"
@@ -7679,6 +7820,30 @@ msgstr "To ASCII 블록은 숫자를 문자로 변환합니다."
 #: js/blocks/SensorsBlocks.js:1010
 msgid "The Keyboard block returns computer keyboard input."
 msgstr "Keyboard 블록은 컴퓨터 키보드 입력을 반환합니다."
+
+#: js/blocks/SensorsBlocks.js:1050
+msgid "The Get red block returns the red component of the pixel under the mouse."
+msgstr "빨간색 가져오기 블록은 마우스 아래 픽셀의 빨간색 구성 요소를 반환합니다."
+
+#: js/blocks/SensorsBlocks.js:1053
+msgid "The Get red block returns the red component of the pixel under the turtle."
+msgstr "Get red 블록은 거북이 아래 픽셀의 빨간색 구성 요소를 반환합니다."
+
+#: js/blocks/SensorsBlocks.js:1061
+msgid "The Get green block returns the green component of the pixel under the mouse."
+msgstr "녹색 가져오기 블록은 마우스 아래 픽셀의 녹색 구성 요소를 반환합니다."
+
+#: js/blocks/SensorsBlocks.js:1064
+msgid "The Get green block returns the green component of the pixel under the turtle."
+msgstr "녹색 가져오기 블록은 거북이 아래 픽셀의 녹색 구성 요소를 반환합니다."
+
+#: js/blocks/SensorsBlocks.js:1072
+msgid "The Get blue block returns the blue component of the pixel under the mouse."
+msgstr "파란색 가져오기 블록은 마우스 아래 픽셀의 파란색 구성 요소를 반환합니다."
+
+#: js/blocks/SensorsBlocks.js:1075
+msgid "The Get blue block returns the blue component of the pixel under the turtle."
+msgstr "파란색 가져오기 블록은 거북이 아래 픽셀의 파란색 구성 요소를 반환합니다."
 
 #: js/blocks/ActionBlocks.js:58
 msgid "The Return block will return a value from an action."
@@ -7768,6 +7933,14 @@ msgstr "방송"
 msgid "Each Start block is a separate voice."
 msgstr "각 시작 블록은 별도의 음성입니다."
 
+#: js/blocks/ActionBlocks.js:1232
+msgid "All of the Start blocks run at the same time when the Play button is pressed."
+msgstr "재생 버튼을 누르면 모든 시작 블록이 동시에 실행됩니다."
+
+#: js/blocks/ActionBlocks.js:1323
+msgid "The Action block is used to group together blocks so that they can be used more than once."
+msgstr "액션 블록은 블록을 여러 번 사용할 수 있도록 그룹화하는 데 사용됩니다."
+
 #: js/blocks/ActionBlocks.js:1327
 msgid "It is often used for storing a phrase of music that is repeated."
 msgstr "반복되는 음악의 문구를 저장하는 데 자주 사용됩니다."
@@ -7779,6 +7952,556 @@ msgstr ""
 #: js/blocks/ActionBlocks.js:1519
 msgid "define temperament"
 msgstr "기질을 정의하다"
+
+#: js/blocks/IntervalsBlocks.js:47
+msgid "set temperament"
+msgstr "기질을 정하다"
+
+#: js/blocks/IntervalsBlocks.js:55
+msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
+msgstr "평균율 설정 블록은 음악 블록에서 사용되는 튜닝 시스템을 선택하는 데 사용됩니다."
+
+#: js/blocks/IntervalsBlocks.js:96
+#: js/activity/search-controller.js:96
+msgid "temperament name"
+msgstr "기질 이름"
+
+#: js/blocks/IntervalsBlocks.js:104
+msgid "The Temperament name block is used to select a tuning method."
+msgstr "기질 이름 블록은 튜닝 방법을 선택하는 데 사용됩니다."
+
+#: js/blocks/IntervalsBlocks.js:172
+msgid "doubly"
+msgstr "이중으로"
+
+#: js/blocks/IntervalsBlocks.js:177
+msgid "The Doubly block will double the size of an interval."
+msgstr "Doublely 블록은 간격 크기를 두 배로 늘립니다."
+
+#: js/blocks/IntervalsBlocks.js:276
+msgid "interval number"
+msgstr "간격 번호"
+
+#: js/blocks/IntervalsBlocks.js:281
+msgid "The Interval number block returns the number of scalar steps in the current interval."
+msgstr "간격 숫자 블록은 현재 간격의 스칼라 단계 수를 반환합니다."
+
+#: js/blocks/IntervalsBlocks.js:334
+msgid "current interval"
+msgstr "현재 간격"
+
+#: js/blocks/IntervalsBlocks.js:339
+msgid "The Current interval block returns the name of scalar steps in the current interval."
+msgstr "현재 간격 블록은 현재 간격의 스칼라 단계 이름을 반환합니다."
+
+#: js/blocks/IntervalsBlocks.js:397
+msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
+msgstr "반음 간격 블록은 반음으로 표시된 두 음 사이의 거리를 측정합니다."
+
+#: js/blocks/IntervalsBlocks.js:405
+#. TRANS: measure the distance between two pitches in semi-tones
+msgid "semi-tone interval measure"
+msgstr "반음 간격 측정"
+
+#: js/blocks/IntervalsBlocks.js:485
+#: js/blocks/IntervalsBlocks.js:630
+msgid "You must use two pitch blocks when measuring an interval."
+msgstr "간격을 측정할 때는 두 개의 피치 블록을 사용해야 합니다."
+
+#: js/blocks/IntervalsBlocks.js:540
+msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
+msgstr "스칼라 간격 블록은 현재 키와 모드에서 두 음 사이의 거리를 측정합니다."
+
+#: js/blocks/IntervalsBlocks.js:548
+#. TRANS: measure the distance between two pitches in steps of musical scale
+msgid "scalar interval measure"
+msgstr "스칼라 간격 측정"
+
+#: js/blocks/IntervalsBlocks.js:748
+msgid "The Semi-tone interval block calculates a relative interval based on half steps."
+msgstr "반음 간격 블록은 반음 간격을 기준으로 상대 간격을 계산합니다."
+
+#: js/blocks/IntervalsBlocks.js:752
+msgid "In the figure, we add sol# to sol."
+msgstr "그림에서는 sol에 sol#을 추가합니다."
+
+#: js/blocks/IntervalsBlocks.js:803
+msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
+msgstr "아르페지오 블록은 각 음표 블록을 여러 번 실행하여 지정된 코드를 기반으로 조옮김을 추가합니다."
+
+#: js/blocks/IntervalsBlocks.js:807
+msgid "The output of the example is: do, mi, sol, sol, ti, mi"
+msgstr "예제의 출력은 다음과 같습니다: do, mi, sol, sol, ti, mi"
+
+#: js/blocks/IntervalsBlocks.js:1000
+msgid "The Chord block calculates common chords."
+msgstr "코드 블록은 공통 코드를 계산합니다."
+
+#: js/blocks/IntervalsBlocks.js:1002
+msgid "In the figure, we generate a C-major chord."
+msgstr "그림에서는 C 메이저 코드를 생성합니다."
+
+#: js/blocks/IntervalsBlocks.js:1007
+msgid "chord"
+msgstr "현"
+
+#: js/blocks/IntervalsBlocks.js:1059
+msgid "The Ratio Interval block calculates an interval based on a ratio."
+msgstr "비율 간격 블록은 비율을 기준으로 간격을 계산합니다."
+
+#: js/blocks/IntervalsBlocks.js:1064
+msgid "ratio interval"
+msgstr "비율 간격"
+
+#: js/blocks/IntervalsBlocks.js:1115
+#: js/turtleactions/IntervalsActions.js:667
+msgid "Ratio must be a number greater than 0"
+msgstr ""
+
+#: js/blocks/IntervalsBlocks.js:1140
+msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
+msgstr "스칼라 간격 블록은 현재 모드를 기반으로 상대 간격을 계산하여 모드 외부의 모든 음표를 건너뜁니다."
+
+#: js/blocks/IntervalsBlocks.js:1144
+msgid "In the figure, we add la to sol."
+msgstr "그림에서는 sol에 la를 추가합니다."
+
+#: js/blocks/IntervalsBlocks.js:1193
+msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
+msgstr "모드 정의 블록을 사용하면 피치 번호를 지정하여 사용자 정의 모드를 정의할 수 있습니다."
+
+#: js/blocks/IntervalsBlocks.js:1202
+#. TRANS: define a custom mode
+msgid "define mode"
+msgstr "모드 정의"
+
+#: js/blocks/IntervalsBlocks.js:1255
+msgid "movable Do"
+msgstr "움직일 수 있는 마"
+
+#: js/blocks/IntervalsBlocks.js:1259
+msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
+msgstr "Movable do가 false인 경우 솔페지 음표 이름은 항상 특정 음정에 연결됩니다. 예를 들어 Movable do가 true인 경우 \"do\"는 항상 \"C-natural\"입니다. 솔페지 음표 이름은 스케일 각도에 지정됩니다. \"do\"는 항상 메이저 스케일의 첫 번째 도입니다."
+
+#: js/blocks/IntervalsBlocks.js:1302
+#. TRANS: mode length is the number of notes in the mode, e.g., 7 for major and minor scales; 12 for chromatic scales
+msgid "mode length"
+msgstr "모드 길이"
+
+#: js/blocks/IntervalsBlocks.js:1311
+msgid "The Mode length block is the number of notes in the current scale."
+msgstr "모드 길이 블록은 현재 스케일의 음표 수입니다."
+
+#: js/blocks/IntervalsBlocks.js:1313
+msgid "Most Western scales have 7 notes."
+msgstr "대부분의 서양 음계에는 7개의 음이 있습니다."
+
+#: js/blocks/IntervalsBlocks.js:1365
+#. TRANS: the mode in music is 'major', 'minor', etc.
+msgid "current mode"
+msgstr "현재 모드"
+
+#: js/blocks/IntervalsBlocks.js:1421
+#. TRANS: the key is a group of pitches with which a music composition is created
+msgid "current key"
+msgstr "현재 키"
+
+#: js/blocks/IntervalsBlocks.js:1476
+#: js/blocks/IntervalsBlocks.js:1521
+#. TRANS: set the key and mode, e.g. C Major
+msgid "set key"
+msgstr "키 설정"
+
+#: js/blocks/IntervalsBlocks.js:1530
+msgid "The Set key block is used to set the key and mode,"
+msgstr "Set key 블록은 키와 모드를 설정하는 데 사용됩니다."
+
+#: js/blocks/IntervalsBlocks.js:1536
+msgid "The Set key block is used to set the key and mode, eg C Major"
+msgstr "Set key 블록은 키와 모드(예: C Major)를 설정하는 데 사용됩니다."
+
+#: js/blocks/IntervalsBlocks.js:1602
+#. TRANS: the number of pitches in the current temperament system
+msgid "temperament length"
+msgstr "기질 길이"
+
+#: js/blocks/IntervalsBlocks.js:1607
+msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
+msgstr "기질 길이 블록은 현재 기질 시스템의 음높이 수를 반환합니다. 예를 들어 표준 동음 평균율의 경우 12, 31음 평균율의 경우 31입니다."
+
+#: js/blocks/PitchBlocks.js:143
+#. TRANS: musical transposition (adjustment of pitch up or down)
+msgid "transposition"
+msgstr "전치"
+
+#: js/blocks/PitchBlocks.js:174
+#. TRANS: step down one note in current musical scale
+msgid "scalar step down"
+msgstr "스칼라 감소"
+
+#: js/blocks/PitchBlocks.js:178
+msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
+msgstr "스칼라 감소 블록은 현재 키와 모드에서 이전 음표까지 반음 수를 반환합니다."
+
+#: js/blocks/PitchBlocks.js:198
+#. TRANS: step up one note in current musical scale
+msgid "scalar step up"
+msgstr "스칼라 스텝업"
+
+#: js/blocks/PitchBlocks.js:202
+msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
+msgstr "스칼라 스텝 업 블록은 현재 키와 모드에서 다음 음표까지의 반음 수를 반환합니다."
+
+#: js/blocks/PitchBlocks.js:222
+#. TRANS: the change measured in half-steps between the current pitch and the previous pitch
+msgid "change in pitch"
+msgstr "피치의 변화"
+
+#: js/blocks/PitchBlocks.js:226
+msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
+msgstr "피치 블록 변경은 현재 연주되는 피치와 이전에 연주된 피치 사이의 차이(반음 단위)입니다."
+
+#: js/blocks/PitchBlocks.js:259
+#. TRANS: the change measured in scale-steps between the current pitch and the previous pitch
+msgid "scalar change in pitch"
+msgstr "피치의 스칼라 변화"
+
+#: js/blocks/PitchBlocks.js:261
+msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
+msgstr ""
+
+#: js/blocks/PitchBlocks.js:274
+#: js/blocks/PitchBlocks.js:492
+#: js/blocks/PitchBlocks.js:1862
+#: js/widgets/TemperamentUI.js:730
+#. TRANS: convert current note to piano key (1-88)
+#. TRANS: a mapping of pitch to the 88 piano keys
+msgid "pitch number"
+msgstr "피치 번호"
+
+#: js/blocks/PitchBlocks.js:280
+msgid "The Pitch number block is the value of the pitch of the note currently being played."
+msgstr "피치 번호 블록은 현재 연주 중인 음표의 피치 값입니다."
+
+#: js/blocks/PitchBlocks.js:372
+#: js/blocks/PitchBlocks.js:493
+#. TRANS: the current pitch expressed in Hertz
+msgid "pitch in hertz"
+msgstr "피치(헤르츠)"
+
+#: js/blocks/PitchBlocks.js:377
+msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
+msgstr "헤르츠 단위의 피치(Pitch in Hertz) 블록은 현재 연주 중인 음표 피치의 헤르츠 단위 값입니다."
+
+#: js/blocks/PitchBlocks.js:416
+msgid "current pitch"
+msgstr "현재 피치"
+
+#: js/blocks/PitchBlocks.js:422
+msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
+msgstr "현재 피치 블록은 피치 변환기 블록과 함께 사용됩니다. 위의 예에서 현재 피치인 sol 4는 392Hz로 표시됩니다."
+
+#: js/blocks/PitchBlocks.js:468
+msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
+msgstr "이 블록은 연주된 마지막 음표의 피치 값을 헤르츠, 문자 이름, 피치 번호 등과 같은 다양한 형식으로 변환합니다."
+
+#: js/blocks/PitchBlocks.js:494
+msgid "alphabet"
+msgstr "알파벳"
+
+#: js/blocks/PitchBlocks.js:496
+#. TRANS: Translate as "alphabet class"
+msgid "letter class"
+msgstr "편지 수업"
+
+#: js/blocks/PitchBlocks.js:497
+msgid "solfege class"
+msgstr "솔페지 수업"
+
+#: js/blocks/PitchBlocks.js:498
+msgid "staff y"
+msgstr "거기 직원"
+
+#: js/blocks/PitchBlocks.js:499
+msgid "solfege syllable"
+msgstr "솔페지 음절"
+
+#: js/blocks/PitchBlocks.js:500
+msgid "pitch class"
+msgstr "피치 수업"
+
+#: js/blocks/PitchBlocks.js:501
+msgid "scalar class"
+msgstr "스칼라 클래스"
+
+#: js/blocks/PitchBlocks.js:503
+msgid "nth degree"
+msgstr "n급"
+
+#: js/blocks/PitchBlocks.js:504
+msgid "pitch to shade"
+msgstr "그늘에 피치"
+
+#: js/blocks/PitchBlocks.js:505
+msgid "pitch to color"
+msgstr "색상에 맞게 피치"
+
+#: js/blocks/PitchBlocks.js:713
+#: js/widgets/musickeyboard.js:842
+#. TRANS: MIDI is a technical standard for electronic music
+msgid "MIDI"
+msgstr "미디"
+
+#: js/blocks/PitchBlocks.js:726
+#. TRANS: set an offset associated with the numeric piano keyboard mapping
+msgid "set pitch number offset"
+msgstr "피치 번호 오프셋 설정"
+
+#: js/blocks/PitchBlocks.js:729
+msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
+msgstr "피치 번호 오프셋 설정 블록은 피치 번호를 피치 및 옥타브에 매핑하기 위한 오프셋을 설정하는 데 사용됩니다."
+
+#: js/blocks/PitchBlocks.js:768
+#. TRANS: convert piano key number (1-88) to pitch
+msgid "number to pitch"
+msgstr "투구할 수"
+
+#: js/blocks/PitchBlocks.js:771
+msgid "The Number to pitch block will convert a pitch number to a pitch name."
+msgstr "Number to Pitch 블록은 피치 번호를 피치 이름으로 변환합니다."
+
+#: js/blocks/PitchBlocks.js:811
+#. TRANS: convert piano key number (1-88) to octave
+msgid "number to octave"
+msgstr "숫자를 옥타브로"
+
+#: js/blocks/PitchBlocks.js:813
+msgid "The Number to octave block will convert a pitch number to an octave."
+msgstr "숫자를 옥타브로 변환하는 블록은 피치 숫자를 옥타브로 변환합니다."
+
+#: js/blocks/PitchBlocks.js:822
+msgid "y to pitch"
+msgstr "y 투구하다"
+
+#: js/blocks/PitchBlocks.js:825
+msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
+msgstr "Y 투 피치 블록은 보표 y 위치를 해당 피치 표기법으로 변환합니다."
+
+#: js/blocks/PitchBlocks.js:995
+msgid "accidental selector"
+msgstr "우연한 선택자"
+
+#: js/blocks/PitchBlocks.js:1001
+msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
+msgstr "Accidental 선택기 블록은 이중 샤프, 샤프, 내추럴, 플랫 및 이중 플랫 중에서 선택하는 데 사용됩니다."
+
+#: js/blocks/PitchBlocks.js:1014
+#: js/activity/search-controller.js:90
+msgid "east indian solfege"
+msgstr "동인도 솔페지"
+
+#: js/blocks/PitchBlocks.js:1019
+msgid "Pitch can be specified in terms of ni dha pa ma ga re sa."
+msgstr "음높이는 ni dha pa ma ga re sa로 지정할 수 있습니다."
+
+#: js/blocks/PitchBlocks.js:1030
+#: js/activity/search-controller.js:93
+msgid "note name"
+msgstr "메모 이름"
+
+#: js/blocks/PitchBlocks.js:1035
+msgid "Pitch can be specified in terms of C D E F G A B."
+msgstr "피치는 C D E F G A B로 지정할 수 있습니다."
+
+#: js/blocks/PitchBlocks.js:1047
+msgid "solfege"
+msgstr "솔페지"
+
+#: js/blocks/PitchBlocks.js:1052
+msgid "Pitch can be specified in terms of do re mi fa sol la ti."
+msgstr "피치는 do re mi fa sol la ti로 지정할 수 있습니다."
+
+#: js/blocks/PitchBlocks.js:1100
+msgid "The Invert block rotates any contained notes around a target note."
+msgstr "반전 블록은 대상 노트 주위에 포함된 모든 노트를 회전시킵니다."
+
+#: js/blocks/PitchBlocks.js:1107
+#: js/widgets/modewidget.js:198
+#. TRANS: pitch inversion rotates a pitch around another pitch
+msgid "Invert"
+msgstr "거꾸로 하다"
+
+#: js/blocks/PitchBlocks.js:1146
+#. TRANS: pitch inversion rotates a pitch around another pitch (odd number)
+msgid "invert (odd)"
+msgstr "반전 (이상함)"
+
+#: js/blocks/PitchBlocks.js:1178
+#. TRANS: pitch inversion rotates a pitch around another pitch (even number)
+msgid "invert (even)"
+msgstr "반전 (짝수)"
+
+#: js/blocks/PitchBlocks.js:1199
+#. TRANS: register is the octave of the current pitch
+msgid "register"
+msgstr "등록하다"
+
+#: js/blocks/PitchBlocks.js:1203
+msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
+msgstr "레지스터 블록은 뒤따르는 음표의 레지스터(옥타브)를 수정하는 쉬운 방법을 제공합니다."
+
+#: js/blocks/PitchBlocks.js:1226
+#. TRANS: cents are units used to specify the ratio between pitches. There are 100 cents between successive notes.
+msgid "50 cents"
+msgstr "50센트"
+
+#: js/blocks/PitchBlocks.js:1257
+msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
+msgstr "반음 조옮김 블록은 노트 블록 내부에 포함된 피치를 반음씩 위(또는 아래)로 이동합니다."
+
+#: js/blocks/PitchBlocks.js:1261
+msgid "In the example shown above, sol is shifted up to sol#."
+msgstr "위에 표시된 예에서 sol은 sol#으로 이동됩니다."
+
+#: js/blocks/PitchBlocks.js:1267
+#. TRANS: adjust the amount of shift (up or down) of a pitch
+msgid "semi-tone transpose"
+msgstr "반음 조옮김"
+
+#: js/blocks/PitchBlocks.js:1307
+msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
+msgstr "비율에 의한 조바꿈 블록은 노트 블록 내부에 포함된 피치를 비율에 따라 위(또는 아래)로 이동합니다."
+
+#: js/blocks/PitchBlocks.js:1315
+#. TRANS: adjust the amount of shift (up or down) of a pitch
+msgid "transpose by ratio"
+msgstr "비율로 전치하다"
+
+#: js/blocks/PitchBlocks.js:1356
+msgid "Ratio must be greater than 0"
+msgstr ""
+
+#: js/blocks/PitchBlocks.js:1413
+#. TRANS: down sixth means the note is five scale degrees below current note
+msgid "down sixth"
+msgstr "아래로 여섯번째"
+
+#: js/blocks/PitchBlocks.js:1432
+#. TRANS: down third means the note is two scale degrees below current note
+msgid "down third"
+msgstr "아래로 세 번째"
+
+#: js/blocks/PitchBlocks.js:1451
+#. TRANS: seventh means the note is the six scale degrees above current note
+msgid "seventh"
+msgstr "제칠"
+
+#: js/blocks/PitchBlocks.js:1470
+#. TRANS: sixth means the note is the five scale degrees above current note
+msgid "sixth"
+msgstr "육도 음정"
+
+#: js/blocks/PitchBlocks.js:1489
+#. TRANS: fifth means the note is the four scale degrees above current note
+msgid "fifth"
+msgstr "제오"
+
+#: js/blocks/PitchBlocks.js:1509
+#. TRANS: fourth means the note is three scale degrees above current note
+msgid "fourth"
+msgstr "네번째"
+
+#: js/blocks/PitchBlocks.js:1528
+#. TRANS: third means the note is two scale degrees above current note
+msgid "third"
+msgstr "제삼"
+
+#: js/blocks/PitchBlocks.js:1547
+#. TRANS: second means the note is one scale degree above current note
+msgid "second"
+msgstr "두번째"
+
+#: js/blocks/PitchBlocks.js:1588
+msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
+msgstr "스칼라 조옮김 블록은 노트 블록 내부에 포함된 피치를 스케일 위로(또는 아래로) 이동합니다."
+
+#: js/blocks/PitchBlocks.js:1592
+msgid "In the example shown above, sol is shifted up to la."
+msgstr "위에 표시된 예에서 sol은 la로 이동됩니다."
+
+#: js/blocks/PitchBlocks.js:1599
+#. TRANS: adjust the amount of shift (up or down) of a pitch by musical scale (scalar) steps
+msgid "scalar transpose"
+msgstr "스칼라 전치"
+
+#: js/blocks/PitchBlocks.js:1634
+msgid "The Accidental block is used to create sharps and flats"
+msgstr "사고 블록은 샤프와 플랫을 만드는 데 사용됩니다."
+
+#: js/blocks/PitchBlocks.js:1641
+#. TRANS: An accidental is a modification to a pitch, e.g., sharp or flat.
+msgid "accidental override"
+msgstr "실수로 재정의"
+
+#: js/blocks/PitchBlocks.js:1764
+msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
+msgstr "헤르츠 블록(숫자 블록과 결합)은 지정된 주파수에서 사운드를 재생합니다."
+
+#: js/blocks/PitchBlocks.js:1867
+msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
+msgstr "피치 번호 블록은 해당 번호와 관련된 피치를 재생합니다. C의 경우 0, G의 경우 7입니다."
+
+#: js/blocks/PitchBlocks.js:1901
+#: js/blocks/PitchBlocks.js:1947
+#. TRANS: a numeric mapping of the notes in an octave based on the musical mode
+#. TRANS: a numeric mapping of the notes in an octave based on the musical mode
+msgid "nth modal pitch"
+msgstr "n번째 모달 피치"
+
+#: js/blocks/PitchBlocks.js:1904
+msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
+msgstr "n번째 모달 피치(Modal Pitch)는 모드에 대한 반음 단위의 음정 패턴을 취하고 각 지점을 모드의 각도로 만듭니다."
+
+#: js/blocks/PitchBlocks.js:1908
+msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
+msgstr "1부터 시작하고 음조 구조에 관계없이(즉, 옥타브에 항상 8음이 있는 것은 아님)"
+
+#: js/blocks/PitchBlocks.js:1952
+msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
+msgstr "N번째 모달 피치(Nth Modal Pitch)는 주어진 모드에 대한 n차 입력으로 숫자를 사용합니다. 0은 첫 번째 위치, 1은 두 번째 위치, -1은 첫 번째 위치 앞의 음표 등입니다."
+
+#: js/blocks/PitchBlocks.js:1956
+msgid "The pitches change according to the mode specified without any need for respellings."
+msgstr "다시 철자할 필요 없이 지정된 모드에 따라 음정이 변경됩니다."
+
+#: js/blocks/PitchBlocks.js:1999
+msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
+msgstr "스케일 학위는 음악의 일반적인 관례입니다. 척도 학위는 척도(1-7)에서 7개의 가능한 위치를 제공하며 실수로 수정할 수 있습니다."
+
+#: js/blocks/PitchBlocks.js:2003
+msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
+msgstr "스케일 등급 1은 옥타브에 관계없이 항상 주어진 스케일의 첫 번째 피치입니다."
+
+#: js/blocks/PitchBlocks.js:2027
+#. TRANS: step some number of notes in current musical scale
+msgid "scalar step"
+msgstr "스칼라 스텝"
+
+#: js/blocks/PitchBlocks.js:2033
+msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
+msgstr "스칼라 단계 블록(숫자 블록과 결합)은 스케일의 다음 피치를 재생합니다."
+
+#: js/blocks/PitchBlocks.js:2037
+msgid "eg if the last note played was sol, Scalar Step 1 will play la."
+msgstr "예를 들어 마지막으로 연주된 음표가 sol인 경우 Scalar 1단계에서는 la를 연주합니다."
+
+#: js/blocks/PitchBlocks.js:2074
+msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
+msgstr "피치 블록은 음표의 주파수를 함께 결정하는 음높이 이름과 옥타브를 지정합니다."
+
+#: js/blocks/PitchBlocks.js:2078
+msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
+msgstr ""
 
 #: js/turtleactions/DictActions.js:195
 msgid "Unknown key: %s"
@@ -7840,6 +8563,32 @@ msgstr ""
 #: js/turtleactions/VolumeActions.js:359
 msgid "Synth not found: %s"
 msgstr "신디사이저를 찾을 수 없습니다: %s"
+
+#: js/turtleactions/RhythmActions.js:100
+msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
+msgstr ""
+
+#: js/turtleactions/RhythmActions.js:103
+msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
+msgstr ""
+
+#: js/turtleactions/RhythmActions.js:195
+msgid "Neighbor note value is too large for the current note duration."
+msgstr ""
+
+#: js/turtleactions/RhythmActions.js:278
+#: js/turtleactions/RhythmActions.js:296
+#: js/turtleactions/RhythmActions.js:305
+msgid "Dot value must be a finite number."
+msgstr ""
+
+#: js/turtleactions/RhythmActions.js:286
+msgid "An argument of -1 results in a note value of 0."
+msgstr "인수가 -1이면 음표 값은 0이 됩니다."
+
+#: js/turtleactions/RhythmActions.js:493
+msgid "The number in the Multiply note value block is too small. Try a bigger number."
+msgstr ""
 
 #: js/turtleactions/IntervalsActions.js:257
 msgid "one"
@@ -7911,85 +8660,83 @@ msgstr "중복된 피치 번호를 무시합니다."
 msgid "Scalar interval must be within -63 to 69."
 msgstr ""
 
-#: js/turtleactions/IntervalsActions.js:725
+#: js/turtleactions/IntervalsActions.js:731
 msgid "The custom mode does not fit the new tuning, so it was reset."
 msgstr ""
 
-#: js/turtleactions/RhythmActions.js:278
-#: js/turtleactions/RhythmActions.js:296
-#: js/turtleactions/RhythmActions.js:305
-msgid "Dot value must be a finite number."
-msgstr ""
-
-#: js/turtleactions/RhythmActions.js:286
-msgid "An argument of -1 results in a note value of 0."
-msgstr "인수가 -1이면 음표 값은 0이 됩니다."
+#: js/turtleactions/PitchActions.js:368
+msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
+msgstr "스칼라 조옮김은 사용자 정의 기질에 대한 반음 조옮김과 동일합니다."
 
 #: js/turtleactions/ToneActions.js:62
 msgid "The input cannot be negative."
 msgstr "입력은 음수일 수 없습니다."
 
-#: js/turtleactions/ToneActions.js:199
+#: js/turtleactions/ToneActions.js:218
 msgid "Vibrato intensity must be between 1 and 100."
 msgstr "비브라토 강도는 1에서 100 사이여야 합니다."
 
-#: js/turtleactions/ToneActions.js:205
+#: js/turtleactions/ToneActions.js:224
 msgid "Vibrato rate must be greater than 0."
 msgstr "비브라토 속도는 0보다 커야 합니다."
 
-#: js/turtleactions/ToneActions.js:265
+#: js/turtleactions/ToneActions.js:284
 msgid "Chorus rate must be greater than 0."
 msgstr ""
 
-#: js/turtleactions/ToneActions.js:272
+#: js/turtleactions/ToneActions.js:291
 msgid "Chorus delay time must be greater than or equal to 0."
 msgstr ""
 
-#: js/turtleactions/ToneActions.js:279
-#: js/turtleactions/ToneActions.js:437
+#: js/turtleactions/ToneActions.js:298
+#: js/turtleactions/ToneActions.js:456
 #. TRANS: Depth is the intesity of the tremolo or chorus effect.
 msgid "Depth is out of range."
 msgstr "깊이가 범위를 벗어났습니다."
 
-#: js/turtleactions/ToneActions.js:358
+#: js/turtleactions/ToneActions.js:377
 msgid "Phaser rate must be greater than 0."
 msgstr ""
 
-#: js/turtleactions/ToneActions.js:365
+#: js/turtleactions/ToneActions.js:384
 msgid "Phaser octaves must be greater than or equal to 0."
 msgstr ""
 
-#: js/turtleactions/ToneActions.js:372
+#: js/turtleactions/ToneActions.js:391
 msgid "Phaser base frequency must be greater than 0."
 msgstr ""
 
-#: js/turtleactions/ToneActions.js:429
+#: js/turtleactions/ToneActions.js:448
 msgid "Tremolo frequency must be greater than 0."
 msgstr ""
 
-#: js/turtleactions/ToneActions.js:489
+#: js/turtleactions/ToneActions.js:508
 msgid "Distortion must be from 0 to 100."
 msgstr "왜곡은 0에서 100 사이여야 합니다."
 
-#: js/turtleactions/ToneActions.js:521
+#: js/turtleactions/ToneActions.js:540
 #. TRANS: partials components in a harmonic series
 msgid "Partial must be greater than or equal to 0."
 msgstr "부분은 0보다 크거나 같아야 합니다."
 
-#: js/turtleactions/ToneActions.js:528
+#: js/turtleactions/ToneActions.js:547
 msgid "Partial must be less than or equal to %s."
 msgstr ""
 
-#: js/turtleactions/ToneActions.js:536
+#: js/turtleactions/ToneActions.js:555
 msgid "Partial must be a whole number."
 msgstr ""
 
-#: js/turtleactions/ToneActions.js:582
-#: js/turtleactions/ToneActions.js:614
-#: js/turtleactions/ToneActions.js:646
+#: js/turtleactions/ToneActions.js:601
+#: js/turtleactions/ToneActions.js:633
+#: js/turtleactions/ToneActions.js:665
 #: js/widgets/timbre.js:369
 msgid "Unable to use synth due to existing oscillator."
 msgstr "기존 오실레이터로 인해 신디사이저를 사용할 수 없습니다."
+
+#: js/widgets/LegoBricksEyeDropper.js:85
+msgid "Eye dropper active - hover over image to preview colors, click to select background color."
+msgstr "스포이드 활성화 - 이미지 위에 마우스를 올려 색상을 미리 보고, 클릭하여 배경 색상을 선택하세요."
 
 #: js/widgets/LegoBricksEyeDropper.js:146
 msgid "Background color selected: %s"
@@ -8038,6 +8785,10 @@ msgstr ""
 #: js/widgets/modewidget.js:201
 msgid "Undo"
 msgstr "끄르다"
+
+#: js/widgets/ReflectionBackend.js:48
+msgid "Reflection is not available on this host. The backend URL could not be determined."
+msgstr ""
 
 #: js/widgets/ReflectionReport.js:71
 msgid "No conversation to save."
@@ -8161,6 +8912,15 @@ msgstr ""
 #: js/widgets/ReflectionSession.js:113
 #: js/widgets/ReflectionSession.js:200
 msgid "Reading code"
+msgstr ""
+
+#: js/widgets/ReflectionSession.js:151
+msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with: "
+msgstr ""
+
+#: js/widgets/ReflectionSession.js:159
+#: js/widgets/aidebugger.js:1156
+msgid "Nothing was sent. Your project stays here until you agree."
 msgstr ""
 
 #: js/widgets/ReflectionSession.js:196
@@ -8374,27 +9134,6 @@ msgstr "센트 조정"
 msgid "Reset"
 msgstr "다시 놓기"
 
-#: js/widgets/TempoRows.js:66
-msgid "speed up"
-msgstr "속도를 높이다"
-
-#: js/widgets/TempoRows.js:75
-msgid "slow down"
-msgstr "속도를 늦추다"
-
-#: js/widgets/TempoRows.js:97
-msgid "Click to tap tempo"
-msgstr ""
-
-#: js/widgets/TempoRows.js:100
-#: js/widgets/TempoWindow.js:116
-#: js/widgets/TempoTap.js:42
-#: js/widgets/TempoTap.js:43
-#: js/widgets/TempoTap.js:70
-#: js/widgets/TempoTap.js:71
-msgid "Tap tempo"
-msgstr ""
-
 #: js/widgets/aidebugger.js:232
 msgid "Debugger opened"
 msgstr ""
@@ -8455,6 +9194,14 @@ msgstr ""
 msgid "Borrowing from"
 msgstr ""
 
+#: js/widgets/aidebugger.js:688
+msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+msgstr ""
+
+#: js/widgets/aidebugger.js:691
+msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+msgstr ""
+
 #: js/widgets/aidebugger.js:710
 msgid "Why won't my project play?"
 msgstr ""
@@ -8513,6 +9260,11 @@ msgstr "서버 오류: AI 백엔드의 응답이 잘못되었습니다."
 msgid "Server error: Unable to connect to AI backend."
 msgstr "서버 오류: AI 백엔드에 연결할 수 없습니다."
 
+#: js/widgets/aidebugger.js:1029
+#: js/widgets/aidebugger.js:1283
+msgid "Could not reach the AI assistant. Please check your connection and try again."
+msgstr ""
+
 #: js/widgets/aidebugger.js:1070
 msgid "Debugger is typing..."
 msgstr ""
@@ -8521,8 +9273,8 @@ msgstr ""
 msgid "Debugger is typing"
 msgstr ""
 
-#: js/widgets/aidebugger.js:1156
-msgid "Nothing was sent. Your project stays here until you agree."
+#: js/widgets/aidebugger.js:1144
+msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with: "
 msgstr ""
 
 #: js/widgets/aidebugger.js:1175
@@ -8540,6 +9292,10 @@ msgstr "디버거 오류: 프로젝트 데이터를 로드할 수 없습니다."
 #: js/widgets/aidebugger.js:1197
 msgid "Could not load project data. Starting with basic assistant..."
 msgstr ""
+
+#: js/widgets/aidebugger.js:1216
+msgid "AI Debugger is not available on this host. The backend URL could not be determined."
+msgstr "이 호스트에서는 AI 디버거를 사용할 수 없습니다. 백엔드 URL을 확인할 수 없습니다."
 
 #: js/widgets/aidebugger.js:1260
 msgid "Server error: No initial response from AI backend."
@@ -8630,6 +9386,10 @@ msgstr ""
 #: js/widgets/arpeggio.js:404
 msgid "Click in the grid to add steps to the arpeggio."
 msgstr "아르페지오에 단계를 추가하려면 그리드를 클릭하세요."
+
+#: js/widgets/legobricks.js:224
+msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
+msgstr "LEGO 브릭 - %s개의 피치 행이 있는 프레이즈 메이커(주파수, 악기별로 정렬)"
 
 #: js/widgets/meterwidget.js:249
 msgid "Meter opened"
@@ -8803,11 +9563,6 @@ msgstr ""
 msgid "Target pitch mode"
 msgstr ""
 
-#: js/widgets/HarmonyUtils.js:828
-#. TRANS: Roman numeral chord analysis, e.g. "V7 in C major". %1 is the chord, %2 is the key; they can be reordered.
-msgid "%1 in %2"
-msgstr ""
-
 #: js/widgets/MusicKeyboardInput.js:462
 #: js/widgets/MusicKeyboardInput.js:474
 msgid "MIDI device present."
@@ -8850,6 +9605,15 @@ msgstr ""
 #: js/widgets/TempoWindow.js:99
 msgid "Save tempo"
 msgstr "템포 저장"
+
+#: js/widgets/TempoWindow.js:116
+#: js/widgets/TempoTap.js:42
+#: js/widgets/TempoTap.js:43
+#: js/widgets/TempoTap.js:70
+#: js/widgets/TempoTap.js:71
+#: js/widgets/TempoRows.js:100
+msgid "Tap tempo"
+msgstr ""
 
 #: js/widgets/TimbrePanels.js:168
 #: js/widgets/timbre.js:357
@@ -8952,6 +9716,10 @@ msgstr ""
 #: planet/js/StringHelper.js:106
 msgid "Submit"
 msgstr "제출하다"
+
+#: js/widgets/aiwidget.js:706
+msgid "Please set your Groq API Key using the settings button (wrench icon) first."
+msgstr "먼저 설정 버튼(렌치 아이콘)을 사용하여 Groq API 키를 설정하세요."
 
 #: js/widgets/oscilloscope.js:77
 msgid "Oscilloscope opened"
@@ -9108,6 +9876,10 @@ msgstr "메모를 추가하려면 표를 클릭하세요."
 
 #: js/widgets/phrasemaker.js:1394
 msgid "Phrase Maker closed"
+msgstr ""
+
+#: js/widgets/phrasemaker.js:3028
+msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
 msgstr ""
 
 #: js/widgets/phrasemaker.js:3037
@@ -9431,6 +10203,7 @@ msgstr ""
 msgid "note duration"
 msgstr ""
 
+#: js/widgets/MusicKeyboardRendering.js:227
 #: js/widgets/MusicKeyboardRendering.js:299
 msgid "column"
 msgstr ""
@@ -9596,6 +10369,10 @@ msgstr ""
 msgid "Help closed"
 msgstr ""
 
+#: js/widgets/help.js:92
+msgid "Start by dragging a block from the left panel and connect it to the Start block."
+msgstr "왼쪽 패널에서 블록을 드래그하여 시작하고 이를 시작 블록에 연결합니다."
+
 #: js/widgets/help.js:313
 #: js/widgets/help.js:340
 #: js/widgets/help.js:727
@@ -9680,6 +10457,10 @@ msgstr ""
 msgid "Stack trace:"
 msgstr ""
 
+#: js/widgets/jseditor.js:1204
+msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
+msgstr "구성 파일을 로드하지 못했기 때문에 JavaScript 블록 변환을 사용할 수 없습니다."
+
 #: js/widgets/jseditor.js:1207
 msgid "JavaScript block conversion is still loading. Please try again."
 msgstr "JavaScript 블록 변환이 아직 로드 중입니다. 다시 시도해 주세요."
@@ -9688,8 +10469,20 @@ msgstr "JavaScript 블록 변환이 아직 로드 중입니다. 다시 시도해
 msgid "No valid blocks could be generated from the code."
 msgstr ""
 
+#: js/widgets/jseditor.js:1224
+msgid "The blocks changed after this code was made. Press Reset Code to make it again."
+msgstr ""
+
 #: js/widgets/jseditor.js:1331
 msgid "Kept as blocks, not in the code:"
+msgstr ""
+
+#: js/widgets/jseditor.js:1545
+msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
+msgstr ""
+
+#: js/widgets/jseditor.js:1559
+msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
 msgstr ""
 
 #: js/widgets/jseditor.js:1584
@@ -9727,6 +10520,10 @@ msgstr "시계방향으로 회전"
 #: js/widgets/modewidget.js:227
 msgid "Click in the circle to select notes for the mode."
 msgstr "모드에 대한 메모를 선택하려면 원을 클릭하세요."
+
+#: js/widgets/modewidget.js:236
+msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
+msgstr ""
 
 #: js/widgets/modewidget.js:440
 msgid "Switching tuning replaces the current non-EDO temperament."
@@ -9773,6 +10570,10 @@ msgstr ""
 msgid "No mode to export."
 msgstr ""
 
+#: js/widgets/modewidget.js:1703
+msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
+msgstr ""
+
 #: js/widgets/modewidget.js:1707
 msgid "For a ratio-based tuning, import the file in the temperament widget."
 msgstr ""
@@ -9795,6 +10596,23 @@ msgstr "피치를 변경하려면 위/아래 버튼이나 화살표 키를 사�
 
 #: js/widgets/pitchslider.js:354
 msgid "Click the Save button to create a note block."
+msgstr ""
+
+#: js/widgets/HarmonyUtils.js:851
+#. TRANS: Roman numeral chord analysis, e.g. "V7 in C major". %1 is the chord, %2 is the key; they can be reordered.
+msgid "%1 in %2"
+msgstr ""
+
+#: js/widgets/TempoRows.js:66
+msgid "speed up"
+msgstr "속도를 높이다"
+
+#: js/widgets/TempoRows.js:75
+msgid "slow down"
+msgstr "속도를 늦추다"
+
+#: js/widgets/TempoRows.js:97
+msgid "Click to tap tempo"
 msgstr ""
 
 #: js/activity/clear-confirmation.js:78
@@ -9980,14 +10798,6 @@ msgstr "마지막 항목 복원"
 msgid "Restore all items"
 msgstr "모든 항목 복원"
 
-#: js/activity/block-drag-controller.js:1169
-msgid "Consider breaking this stack into parts."
-msgstr "이 스택을 여러 부분으로 나누는 것을 고려해보세요."
-
-#: js/activity/block-drag-controller.js:1186
-msgid "connected"
-msgstr ""
-
 #: js/activity/help-controller.js:145
 msgid "Windows/Linux"
 msgstr "윈도우/리눅스"
@@ -10081,6 +10891,10 @@ msgstr "도구 모음, 팔레트 및 작업 공간 간에 초점을 이동합니
 msgid "Arrow keys"
 msgstr "화살표 키"
 
+#: js/activity/help-controller.js:239
+msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
+msgstr "활성 블록을 이동하고, 팔레트를 스크롤하고, 템포 위젯을 조정하고, 상황에 따라 작업 공간을 이동합니다."
+
 #: js/activity/help-controller.js:245
 msgid "Pan workspace right when horizontal scrolling is enabled."
 msgstr "가로 스크롤이 활성화되면 작업 공간을 오른쪽으로 이동합니다."
@@ -10153,6 +10967,10 @@ msgstr "도움말이 열려 있을 때 도움말 페이지 사이를 이동합�
 msgid "Adjust pitch by semitone when Pitch Slider is open."
 msgstr "피치 슬라이더가 열려 있으면 반음 단위로 피치를 조정합니다."
 
+#: js/activity/help-controller.js:344
+msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
+msgstr "바로가기는 상황에 따라 다릅니다. 일부는 관련 패널, 위젯 또는 모드가 활성화된 경우에만 작동합니다. Windows/Linux 및 Mac에 해당하는 항목이 함께 표시됩니다."
+
 #: js/activity/selection-controller.js:394
 msgid "Select is enabled."
 msgstr "선택이 활성화되었습니다."
@@ -10160,6 +10978,14 @@ msgstr "선택이 활성화되었습니다."
 #: js/activity/selection-controller.js:395
 msgid "Select is disabled."
 msgstr "선택이 비활성화되었습니다."
+
+#: js/activity/block-drag-controller.js:1169
+msgid "Consider breaking this stack into parts."
+msgstr "이 스택을 여러 부분으로 나누는 것을 고려해보세요."
+
+#: js/activity/block-drag-controller.js:1186
+msgid "connected"
+msgstr ""
 
 #: js/palette/palette-loader.js:123
 msgid "Error regenerating palettes. Please refresh the page."
@@ -10198,6 +11024,10 @@ msgstr ""
 msgid "Practice Lessons Not Ready"
 msgstr ""
 
+#: js/practiceLessons/practiceUI.js:426
+msgid "The lesson file could not be loaded. Please check js/practiceLessons/practiceLessons.json."
+msgstr ""
+
 #: js/practiceLessons/practiceUI.js:451
 msgid "Practice"
 msgstr ""
@@ -10223,6 +11053,10 @@ msgstr ""
 
 #: js/practiceLessons/practiceUI.js:573
 msgid "Next Lesson"
+msgstr ""
+
+#: js/practiceLessons/practiceUI.js:592
+msgid "Starting the next lesson will clear the blocks on your canvas. Continue?"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:724
@@ -10263,6 +11097,10 @@ msgstr ""
 
 #: js/practiceLessons/practiceUI.js:803
 msgid "The Bridge Is Still Sleeping"
+msgstr ""
+
+#: js/practiceLessons/practiceUI.js:805
+msgid "Beat hears a few echoes, but the stone tablet is waiting for A A B A. Try the bridge song again, then press Check My Work."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:878
@@ -10507,6 +11345,10 @@ msgstr ""
 msgid "Explorer Book Updated"
 msgstr ""
 
+#: js/practiceLessons/practiceUI.js:1374
+msgid "Captain Cadence saves your page. You can edit it later from Help > Explorer Journal."
+msgstr ""
+
 #: js/practiceLessons/practiceUI.js:1386
 msgid "Page Saved For Later"
 msgstr ""
@@ -10569,6 +11411,10 @@ msgstr "코드 조각"
 msgid "Error: Report could not be submitted. Try again later."
 msgstr "오류: 보고서를 제출할 수 없습니다. 나중에 다시 시도하세요."
 
+#: planet/js/ProjectViewer.js:30
+msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
+msgstr "이 프로젝트를 보고해 주셔서 감사합니다. 중재자는 Sugar Labs 행동 강령 위반 여부를 확인하기 위해 곧 프로젝트를 검토할 것입니다."
+
 #: planet/js/ProjectViewer.js:33
 #: planet/js/StringHelper.js:96
 #: planet/js/StringHelper.js:98
@@ -10590,8 +11436,44 @@ msgid "Report description too long"
 msgstr "보고서 설명이 너무 깁니다."
 
 #: planet/js/ProjectViewer.js:92
+#: planet/js/LocalCard.js:54
+#: planet/js/GlobalCard.js:43
 msgid "Project thumbnail"
 msgstr ""
+
+#: planet/js/LocalCard.js:37
+msgid "View published project"
+msgstr "게시된 프로젝트 보기"
+
+#: planet/js/LocalCard.js:42
+msgid "Being tracked"
+msgstr ""
+
+#: planet/js/LocalCard.js:57
+#: planet/js/Publisher.js:255
+#: planet/js/StringHelper.js:64
+msgid "Publish project"
+msgstr "프로젝트 게시"
+
+#: planet/js/LocalCard.js:63
+msgid "Project name"
+msgstr ""
+
+#: planet/js/LocalCard.js:70
+msgid "Edit project"
+msgstr "프로젝트 편집"
+
+#: planet/js/LocalCard.js:73
+msgid "Delete project"
+msgstr "프로젝트 삭제"
+
+#: planet/js/LocalCard.js:76
+msgid "Download project"
+msgstr "프로젝트 다운로드"
+
+#: planet/js/LocalCard.js:82
+msgid "Duplicate project"
+msgstr "프로젝트 중복"
 
 #: planet/js/LocalCard.js:138
 msgid "You do not have permission to unpublish this project from this browser."
@@ -10612,14 +11494,6 @@ msgstr ""
 #: planet/js/LocalCard.js:270
 msgid "Unpublish project"
 msgstr ""
-
-#: planet/js/SaveInterface.js:34
-msgid "Open in Music Blocks"
-msgstr "뮤직 블록에서 열기"
-
-#: planet/js/SaveInterface.js:37
-msgid "Open in Turtle Blocks"
-msgstr "터틀 블록에서 열기"
 
 #: planet/js/helper.js:226
 #: planet/js/StringHelper.js:82
@@ -10669,6 +11543,11 @@ msgstr ""
 msgid "Failed to export backup."
 msgstr ""
 
+#: planet/js/LocalPlanet.js:400
+#: planet/js/LocalPlanet.js:430
+msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
+msgstr ""
+
 #: planet/js/LocalPlanet.js:417
 msgid "Imported {n} project(s) ({s} skipped)."
 msgstr ""
@@ -10705,11 +11584,6 @@ msgstr "기능을 사용할 수 없습니다. 서버에 연결할 수 없습니�
 msgid "Republish project"
 msgstr ""
 
-#: planet/js/Publisher.js:255
-#: planet/js/StringHelper.js:64
-msgid "Publish project"
-msgstr "프로젝트 게시"
-
 #: planet/js/Publisher.js:294
 #: planet/js/Publisher.js:311
 msgid "This field is required"
@@ -10730,6 +11604,10 @@ msgstr "서버 오류"
 #: planet/js/Publisher.js:565
 msgid "Try Again"
 msgstr "다시 시도"
+
+#: planet/js/Publisher.js:620
+msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
+msgstr ""
 
 #: planet/js/StringHelper.js:30
 msgid "Close Planet"
@@ -10849,6 +11727,10 @@ msgstr "좋아요 수:"
 msgid "Tags:"
 msgstr "태그:"
 
+#: planet/js/StringHelper.js:101
+msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
+msgstr "<a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs 행동 강령</a>을 위반하는 프로젝트를 신고하세요."
+
 #: planet/js/StringHelper.js:105
 msgid "Reason for reporting project"
 msgstr "프로젝트 보고 이유"
@@ -10857,17 +11739,63 @@ msgstr "프로젝트 보고 이유"
 msgid "Download as File"
 msgstr "파일로 다운로드"
 
+#: planet/js/GlobalCard.js:56
+msgid "More Details"
+msgstr "자세한 내용"
+
+#: planet/js/GlobalCard.js:59
+#: planet/js/SaveInterface.js:34
+msgid "Open in Music Blocks"
+msgstr "뮤직 블록에서 열기"
+
+#: planet/js/GlobalCard.js:68
+#: planet/js/GlobalCard.js:581
+msgid "Like project"
+msgstr ""
+
+#: planet/js/GlobalCard.js:73
+msgid "Share project"
+msgstr "프로젝트 공유"
+
+#: planet/js/GlobalCard.js:81
+msgid "Copy link to clipboard"
+msgstr "링크를 클립보드에 복사"
+
 #: planet/js/GlobalCard.js:85
 msgid "Flags"
 msgstr "플래그"
 
-#: planet/js/GlobalCard.js:431
+#: planet/js/GlobalCard.js:86
+msgid "Run project on startup."
+msgstr "시작 시 프로젝트를 실행합니다."
+
+#: planet/js/GlobalCard.js:89
+msgid "Show code blocks on startup."
+msgstr "시작 시 코드 블록을 표시합니다."
+
+#: planet/js/GlobalCard.js:92
+msgid "Collapse code blocks on startup."
+msgstr "시작 시 코드 블록을 축소합니다."
+
+#: planet/js/GlobalCard.js:99
+msgid "Advanced Options"
+msgstr "고급 옵션"
+
+#: planet/js/GlobalCard.js:435
 msgid "Link copied to clipboard!"
 msgstr "링크가 클립보드에 복사되었습니다!"
 
-#: planet/js/GlobalCard.js:438
+#: planet/js/GlobalCard.js:442
 msgid "Failed to copy link to clipboard"
 msgstr "링크를 클립보드에 복사하지 못했습니다."
+
+#: planet/js/GlobalCard.js:581
+msgid "Unlike project"
+msgstr ""
+
+#: planet/js/SaveInterface.js:37
+msgid "Open in Turtle Blocks"
+msgstr "터틀 블록에서 열기"
 
 #: plugins/accelerometer.rtp:48
 msgid "motion x"
@@ -11101,942 +12029,9 @@ msgstr "물"
 #~ msgid "Choose file"
 #~ msgstr ""
 
-#: js/piemenu-block-context.js:205
-
-#~ msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
-#~ msgstr "샘플을 복사하려면 위젯을 다시 로드하고 샘플을 다시 가져온 후 내보내야 합니다."
-
-#: js/gitDropdown.js:450
-
-#~ msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
-#~ msgstr ""
-
-#: js/gitDropdown.js:604
-
-#~ msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
-#~ msgstr ""
-
-#: js/gitDropdown.js:893
-
-#~ msgid "Start tracking your project first (while online), then you can save offline."
-#~ msgstr ""
-
-#: js/gitDropdown.js:1652
-
-#~ msgid "What did you change or add? Saving a moment before you time travel."
-#~ msgstr ""
-
-#: js/gitDropdown.js:1687
-
-#~ msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
-#~ msgstr ""
-
-#: js/gitDropdown.js:1974
-
-#~ msgid "Going back will replace what you are working on right now. What would you like to do?"
-#~ msgstr ""
-
-#: js/planetInterface.js:371
-
-#~ msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
-#~ msgstr "오류: 로컬 저장소가 부족하여 저장할 수 없습니다. 저장된 프로젝트를 삭제해 보세요."
-
-#: js/turtledefs.js:450
-
-#~ msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
-#~ msgstr "터틀 블록(Turtle Blocks)은 로고에서 영감을 받은 거북이로, 스냅으로 결합되는 시각적 프로그래밍 블록을 사용하여 다채로운 그림을 그립니다."
-
-#: js/turtledefs.js:470
-
-#~ msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
-#~ msgstr "Music Blocks는 기본적인 음악 개념을 재미있는 방식으로 탐구하기 위한 도구 모음입니다."
-
-#: js/turtledefs.js:580
-
-#~ msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
-#~ msgstr "기본 및 보조 도구 모음, 블록 및 캔버스에 대한 마우스 오른쪽 버튼 클릭 상황에 맞는 메뉴, 팔레트에 대한 도움말 메시지를 표시합니다."
-
-#: js/turtledefs.js:682
-
-#~ msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
-#~ msgstr "키보드의 Tab 키를 누르면 작업 공간, 도구 모음, 팔레트 사이를 마술처럼 이동할 수 있습니다!"
-
-#: js/turtledefs.js:761
-
-#~ msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
-#~ msgstr "이 도구 모음에는 리듬 피치 톤 동작 등을 포함한 팔레트 버튼이 포함되어 있습니다."
-
-#: js/turtledefs.js:765
-
-#~ msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
-#~ msgstr "클릭하면 블록 팔레트가 표시되며, 팔레트의 블록을 캔버스로 드래그하여 사용할 수 있습니다."
-
-#: js/turtledefs.js:781
-
-#~ msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
-#~ msgstr "Turtle Blocks는 음악적 개념을 탐구하기 위한 오픈 소스 도구 모음입니다."
-
-#: js/turtledefs.js:785
-
-#~ msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
-#~ msgstr "기여자의 전체 목록은 Turtle Blocks GitHub 저장소에서 확인할 수 있습니다."
-
-#: js/turtledefs.js:806
-
-#~ msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
-#~ msgstr "Music Blocks는 음악적 개념을 탐구하기 위한 오픈 소스 도구 모음입니다."
-
-#: js/turtledefs.js:810
-
-#~ msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
-#~ msgstr "기여자의 전체 목록은 Music Blocks GitHub 저장소에서 확인할 수 있습니다."
-
-#: js/SaveInterface.js:306
-
-#~ msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
-#~ msgstr "이 프로젝트를 실행하려면 웹 브라우저에서 Music Blocks를 열고 이 파일을 브라우저 창에 끌어서 놓습니다."
-
-#: js/SaveInterface.js:1163
-
-#~ msgid "ABC export rounded one or more Hertz pitches to the nearest note."
-#~ msgstr ""
-
-#: js/block.js:5980
-
-#~ msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~ msgstr ""
-
-#: js/block.js:5988
-
-#~ msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~ msgstr ""
-
-#: js/block.js:5996
-
-#~ msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~ msgstr ""
-
-#: js/blocks.js:5256
-
-#~ msgid "Forever loop detected inside a note value block. Unexpected things may happen."
-#~ msgstr "음표 값 블록 내에서 Forever 루프가 감지되었습니다. 예상치 못한 일이 발생할 수 있습니다."
-
-#: js/blocks.js:8603
-
-#~ msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
-#~ msgstr ""
-
-#: js/gitTutorial.js:154
-
-#~ msgid "When you are ready, you can share your project with others and work on it together!"
-#~ msgstr ""
-
-#: js/gitTutorial.js:159
-
-#~ msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
-#~ msgstr ""
-
-#: js/gitTutorial.js:171
-
-#~ msgid "Made something you like? Click %s to save a copy of your project at this point in time."
-#~ msgstr ""
-
-#: js/gitTutorial.js:178
-
-#~ msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
-#~ msgstr ""
-
-#: js/gitTutorial.js:193
-
-#~ msgid "Click %s to see every moment you have saved, from most recent to oldest."
-#~ msgstr ""
-
-#: js/gitTutorial.js:201
-
-#~ msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
-#~ msgstr ""
-
-#: js/gitTutorial.js:207
-
-#~ msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
-#~ msgstr ""
-
-#: js/gitTutorial.js:212
-
-#~ msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
-#~ msgstr ""
-
-#: js/gitTutorial.js:224
-
-#~ msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
-#~ msgstr ""
-
-#: js/gitTutorial.js:231
-
-#~ msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
-#~ msgstr ""
-
-#: js/gitTutorial.js:236
-
-#~ msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
-#~ msgstr ""
-
-#: js/turtle-singer.js:2633
-
-#~ msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
-#~ msgstr "같은 피치의 음만 묶을 수 있습니다. 슬러를 사용하려고 했나요?"
-
-#: js/turtle-singer.js:3393
-
-#~ msgid "synth cannot play chords."
-#~ msgstr "신디사이저는 코드를 연주할 수 없습니다."
-
-#: js/activity.js:1852
-
-#~ msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
-#~ msgstr ""
-
 #: js/activity.js:2632
 
 #~ msgid "Could not load plugin:"
-#~ msgstr ""
-
-#: js/activity.js:2699
-
-#~ msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
-#~ msgstr "클립보드 데이터가 잘못되었습니다. 블록을 붙여넣으려면 먼저 음악 블록 캔버스에서 블록을 복사하세요. 텍스트를 붙여넣으려면 입력 필드 내부를 클릭하세요."
-
-#: js/utils/ai-widget-lifecycle.js:220
-
-#~ msgid "Agreeing counts for all the AI tools until you reload the page."
-#~ msgstr ""
-
-#: js/utils/play-only-mode.js:32
-
-#~ msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
-#~ msgstr ""
-
-#: js/utils/plugin-utils.js:108
-
-#~ msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
-#~ msgstr "이 플러그인에는 브라우저에서 실행될 코드가 포함되어 있습니다. 내장 플러그인 디렉토리에서 로드되지 않았으며 안전하지 않은 코드가 포함되어 있을 수 있습니다."
-
-#: js/utils/synthutils.js:2826
-
-#~ msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
-#~ msgstr "⚠️ 소리가 비활성화되었습니다!\n\n뮤직 블록에 대한 오디오를 허용하려면 브라우저 설정(사이트 설정 > 사운드)을 확인하세요."
-
-#: js/blocks/BooleanBlocks.js:391
-
-#~ msgid "The Greater-than block returns True if the top number is greater than the bottom number."
-#~ msgstr "보다 큼 블록은 위쪽 숫자가 아래쪽 숫자보다 큰 경우 True를 반환합니다."
-
-#: js/blocks/BooleanBlocks.js:496
-
-#~ msgid "The Less-than block returns True if the top number is less than the bottom number."
-#~ msgstr "Less-than 블록은 위쪽 숫자가 아래쪽 숫자보다 작은 경우 True를 반환합니다."
-
-#: js/blocks/BooleanBlocks.js:596
-
-#~ msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
-#~ msgstr "작거나 같음 블록은 위쪽 숫자가 아래쪽 숫자보다 작거나 같은 경우 True를 반환합니다."
-
-#: js/blocks/BooleanBlocks.js:696
-
-#~ msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
-#~ msgstr "크거나 같음 블록은 위쪽 숫자가 아래쪽 숫자보다 크거나 같은 경우 True를 반환합니다."
-
-#: js/blocks/BooleanBlocks.js:901
-
-#~ msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
-#~ msgstr "Not-equal-to 블록은 두 숫자가 서로 같지 않으면 True를 반환합니다."
-
-#: js/blocks/DictBlocks.js:62
-
-#~ msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
-#~ msgstr "Show-dictionary 블록은 화면 상단에 사전의 내용을 표시합니다."
-
-#: js/blocks/DictBlocks.js:468
-
-#~ msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
-#~ msgstr ""
-
-#: js/blocks/DrumBlocks.js:406
-
-#: js/blocks/DrumBlocks.js:415
-
-#~ msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
-#~ msgstr "세트 드럼 블록은 포함된 음표의 피치를 대체할 드럼 사운드를 선택합니다."
-
-#: js/blocks/EnsembleBlocks.js:104
-
-#~ msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
-#~ msgstr "마우스 인덱스 힙 블록은 지정된 마우스에 대해 지정된 위치에 있는 힙의 값을 반환합니다."
-
-#: js/blocks/EnsembleBlocks.js:111
-
-#~ msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
-#~ msgstr "Turtle 인덱스 힙 블록은 지정된 거북이에 대해 지정된 위치에 있는 힙의 값을 반환합니다."
-
-#: js/blocks/EnsembleBlocks.js:433
-
-#~ msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
-#~ msgstr ""
-
-#: js/blocks/EnsembleBlocks.js:450
-
-#~ msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
-#~ msgstr ""
-
-#: js/blocks/EnsembleBlocks.js:497
-
-#~ msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
-#~ msgstr "Set mouse 블록은 지정된 마우스로 실행될 블록 스택을 보냅니다."
-
-#: js/blocks/EnsembleBlocks.js:512
-
-#~ msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
-#~ msgstr "Set Turtle 블록은 지정된 거북이가 실행할 블록 스택을 보냅니다."
-
-#: js/blocks/EnsembleBlocks.js:646
-
-#~ msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
-#~ msgstr "마우스 경과 노트 블록은 지정된 마우스가 연주한 노트 수를 반환합니다."
-
-#: js/blocks/EnsembleBlocks.js:662
-
-#~ msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
-#~ msgstr "Turtle elapse Notes 블록은 지정된 Turtle이 연주한 노트 수를 반환합니다."
-
-#: js/blocks/EnsembleBlocks.js:700
-
-#~ msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
-#~ msgstr "마우스 피치 블록은 지정된 마우스가 재생 중인 현재 피치 번호를 반환합니다."
-
-#: js/blocks/EnsembleBlocks.js:716
-
-#~ msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
-#~ msgstr "Turtle 피치 블록은 지정된 거북이가 연주하는 현재 피치 번호를 반환합니다."
-
-#: js/blocks/EnsembleBlocks.js:970
-
-#~ msgid "The Found mouse block will return true if the specified mouse can be found."
-#~ msgstr "Found mouse 블록은 지정된 마우스를 찾을 수 있으면 true를 반환합니다."
-
-#: js/blocks/EnsembleBlocks.js:988
-
-#~ msgid "The Found turtle block will return true if the specified turtle can be found."
-#~ msgstr "Found Turtle 블록은 지정된 거북이를 찾을 수 있으면 true를 반환합니다."
-
-#: js/blocks/GraphicsBlocks.js:1211
-
-#~ msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
-#~ msgstr "Wrap 블록은 그 안에 있는 그래픽 작업에 대한 화면 줄 바꿈을 활성화하거나 비활성화합니다."
-
-#: js/blocks/HeapBlocks.js:127
-
-#~ msgid "The Show-heap block displays the contents of the heap at the top of the screen."
-#~ msgstr "Show-heap 블록은 화면 상단에 힙의 내용을 표시합니다."
-
-#: js/blocks/MeterBlocks.js:117
-
-#~ msgid "The Beat factor block returns the ratio of the note value to the meter note value."
-#~ msgstr "비트 인자 블록은 음표 값과 박자 음표 값의 비율을 반환합니다."
-
-#: js/blocks/MeterBlocks.js:349
-
-#: js/blocks/MeterBlocks.js:362
-
-#: js/blocks/MeterBlocks.js:620
-
-#: js/blocks/MeterBlocks.js:633
-
-#~ msgid "In the figure, it is used to take an action on the first beat of each measure."
-#~ msgstr "그림에서는 각 소절의 첫 번째 박자에 대한 동작을 수행하는 데 사용됩니다."
-
-#: js/blocks/MeterBlocks.js:996
-
-#~ msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
-#~ msgstr "마스터 분당 비트 수 블록은 모든 음성에 대해 분당 1/4 음표 수를 설정합니다."
-
-#: js/blocks/MeterBlocks.js:1384
-
-#~ msgid "The Pickup block is used to accommodate any notes that come in before the beat."
-#~ msgstr "픽업 블록은 비트 이전에 들어오는 모든 음표를 수용하는 데 사용됩니다."
-
-#: js/blocks/MeterBlocks.js:1454
-
-#~ msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
-#~ msgstr "음악의 비트는 미터 블록에 의해 결정됩니다(기본적으로 소절당 4 1/4 음표)."
-
-#: js/blocks/OrnamentBlocks.js:630
-
-#~ msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
-#~ msgstr "Slur 블록은 음표의 특정 리듬 값을 유지하면서 음표의 지속 시간을 연장합니다."
-
-#: js/blocks/OrnamentBlocks.js:696
-
-#~ msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
-#~ msgstr "스타카토 블록은 음표의 지정된 리듬 값을 유지하면서 실제 음표의 길이를 줄입니다."
-
-#: js/blocks/VolumeBlocks.js:568
-
-#~ msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
-#~ msgstr "신디사이저 볼륨 설정 블록은 기타 바이올린 스네어 드럼 등과 같은 특정 신디사이저의 볼륨을 변경합니다."
-
-#: js/blocks/VolumeBlocks.js:880
-
-#~ msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
-#~ msgstr "Decrescendo 블록은 연주되는 모든 음에 대해 지정된 양만큼 포함된 음의 볼륨을 줄입니다."
-
-#: js/blocks/VolumeBlocks.js:884
-
-#~ msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
-#~ msgstr "예를 들어, 값이 5인 Decrescendo 블록에 7개의 음표가 순서대로 포함되어 있는 경우 최종 음표는 시작 음량보다 35% 적습니다."
-
-#: js/blocks/VolumeBlocks.js:947
-
-#~ msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
-#~ msgstr "크레센도 블록은 연주되는 모든 음에 대해 지정된 양만큼 포함된 음의 볼륨을 증가시킵니다."
-
-#: js/blocks/VolumeBlocks.js:951
-
-#~ msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
-#~ msgstr "예를 들어, 값이 5인 Crescendo 블록에 연속적으로 7개의 음표가 포함된 경우 최종 음표는 시작 음량보다 35% 더 커집니다."
-
-#: js/blocks/WidgetBlocks.js:939
-
-#~ msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
-#~ msgstr "사용자 정의 모드 블록은 음악 모드(음계의 음표 간격)를 탐색하는 도구를 엽니다."
-
-#: js/blocks/WidgetBlocks.js:1014
-
-#~ msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
-#~ msgstr ""
-
-#: js/blocks/WidgetBlocks.js:1357
-
-#~ msgid "You must have at least one pitch block and one drum block in the matrix."
-#~ msgstr "매트릭스에는 최소 하나의 피치 블록과 하나의 드럼 블록이 있어야 합니다."
-
-#: js/blocks/WidgetBlocks.js:1541
-
-#~ msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
-#~ msgstr "음악 키보드 블록은 음표를 만드는 데 사용할 수 있는 피아노 키보드를 엽니다."
-
-#: js/blocks/WidgetBlocks.js:2090
-
-#~ msgid "You must have at least one pitch block and one rhythm block in the matrix."
-#~ msgstr "매트릭스에는 최소 하나의 피치 블록과 하나의 리듬 블록이 있어야 합니다."
-
-#: js/blocks/WidgetBlocks.js:2152
-
-#~ msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
-#~ msgstr "상태 블록은 실행 중인 음악 블록의 상태를 검사하는 도구를 엽니다."
-
-#: js/blocks/RhythmBlocks.js:62
-
-#~ msgid "The Note value block is the value of the duration of the note currently being played."
-#~ msgstr "음표 값 블록은 현재 재생 중인 음표의 지속 시간 값입니다."
-
-#: js/blocks/RhythmBlocks.js:174
-
-#~ msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
-#~ msgstr "밀리초 블록은 노트 기간을 지정하기 위해 시간(MS 단위)을 사용한다는 점을 제외하면 노트 블록과 유사합니다."
-
-#: js/blocks/RhythmBlocks.js:365
-
-#~ msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
-#~ msgstr "스윙 블록은 음표 쌍(음표 값으로 지정됨)에서 작동하여 첫 번째 음표에 일부 지속 시간(스윙 값으로 지정됨)을 추가하고 두 번째 음표에서 동일한 양을 가져옵니다."
-
-#: js/blocks/RhythmBlocks.js:550
-
-#~ msgid "The Multiply note value block changes the duration of notes by changing their note values."
-#~ msgstr "곱하기 음표 값 블록은 음표 값을 변경하여 음표의 지속 시간을 변경합니다."
-
-#: js/blocks/RhythmBlocks.js:789
-
-#~ msgid "A rest of the specified note value duration can be constructed using a Silence block."
-#~ msgstr "지정된 음표 값 지속 시간의 나머지 부분은 묵음 블록을 사용하여 구성할 수 있습니다."
-
-#: js/blocks/IntervalsBlocks.js:55
-
-#~ msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
-#~ msgstr "평균율 설정 블록은 음악 블록에서 사용되는 튜닝 시스템을 선택하는 데 사용됩니다."
-
-#: js/blocks/IntervalsBlocks.js:281
-
-#~ msgid "The Interval number block returns the number of scalar steps in the current interval."
-#~ msgstr "간격 숫자 블록은 현재 간격의 스칼라 단계 수를 반환합니다."
-
-#: js/blocks/IntervalsBlocks.js:339
-
-#~ msgid "The Current interval block returns the name of scalar steps in the current interval."
-#~ msgstr "현재 간격 블록은 현재 간격의 스칼라 단계 이름을 반환합니다."
-
-#: js/blocks/IntervalsBlocks.js:397
-
-#~ msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
-#~ msgstr "반음 간격 블록은 반음으로 표시된 두 음 사이의 거리를 측정합니다."
-
-#: js/blocks/IntervalsBlocks.js:540
-
-#~ msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
-#~ msgstr "스칼라 간격 블록은 현재 키와 모드에서 두 음 사이의 거리를 측정합니다."
-
-#: js/blocks/IntervalsBlocks.js:748
-
-#~ msgid "The Semi-tone interval block calculates a relative interval based on half steps."
-#~ msgstr "반음 간격 블록은 반음 간격을 기준으로 상대 간격을 계산합니다."
-
-#: js/blocks/IntervalsBlocks.js:803
-
-#~ msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
-#~ msgstr "아르페지오 블록은 각 음표 블록을 여러 번 실행하여 지정된 코드를 기반으로 조옮김을 추가합니다."
-
-#: js/blocks/IntervalsBlocks.js:1135
-
-#~ msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
-#~ msgstr "스칼라 간격 블록은 현재 모드를 기반으로 상대 간격을 계산하여 모드 외부의 모든 음표를 건너뜁니다."
-
-#: js/blocks/IntervalsBlocks.js:1188
-
-#~ msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
-#~ msgstr "모드 정의 블록을 사용하면 피치 번호를 지정하여 사용자 정의 모드를 정의할 수 있습니다."
-
-#: js/blocks/IntervalsBlocks.js:1254
-
-#~ msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
-#~ msgstr "Movable do가 false인 경우 솔페지 음표 이름은 항상 특정 음정에 연결됩니다. 예를 들어 Movable do가 true인 경우 \"do\"는 항상 \"C-natural\"입니다. 솔페지 음표 이름은 스케일 각도에 지정됩니다. \"do\"는 항상 메이저 스케일의 첫 번째 도입니다."
-
-#: js/blocks/IntervalsBlocks.js:1602
-
-#~ msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
-#~ msgstr "기질 길이 블록은 현재 기질 시스템의 음높이 수를 반환합니다. 예를 들어 표준 동음 평균율의 경우 12, 31음 평균율의 경우 31입니다."
-
-#: js/blocks/FlowBlocks.js:132
-
-#~ msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
-#~ msgstr "예제의 출력은 Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol입니다."
-
-#: js/blocks/FlowBlocks.js:934
-
-#: js/blocks/FlowBlocks.js:945
-
-#: js/blocks/FlowBlocks.js:999
-
-#: js/blocks/FlowBlocks.js:1010
-
-#~ msgid "Conditionals lets your program take different actions depending on the condition."
-#~ msgstr "조건문을 사용하면 프로그램이 조건에 따라 다른 작업을 수행할 수 있습니다."
-
-#: js/blocks/FlowBlocks.js:949
-
-#~ msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
-#~ msgstr "이 예에서는 마우스 버튼을 누르면 스네어 드럼이 연주되고 그렇지 않으면 킥 드럼이 연주됩니다."
-
-#: js/blocks/FlowBlocks.js:1117
-
-#~ msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
-#~ msgstr "이 간단한 드럼 머신의 예에서 킥 드럼은 1/4 음을 영원히 연주합니다."
-
-#: js/blocks/MediaBlocks.js:47
-
-#: js/blocks/MediaBlocks.js:131
-
-#~ msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-#~ msgstr "이 예에서는 마우스가 캔버스의 오른쪽 가장자리에 도달할 때까지 오른쪽으로 이동합니다. 그런 다음 캔버스 왼쪽에 다시 나타납니다."
-
-#: js/blocks/MediaBlocks.js:58
-
-#: js/blocks/MediaBlocks.js:142
-
-#~ msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-#~ msgstr "이 예에서 거북이는 캔버스의 오른쪽 가장자리에 도달할 때까지 오른쪽으로 이동합니다. 그런 다음 캔버스 왼쪽에 다시 나타납니다."
-
-#: js/blocks/MediaBlocks.js:216
-
-#: js/blocks/MediaBlocks.js:299
-
-#~ msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-#~ msgstr "이 예에서는 마우스가 캔버스의 위쪽 가장자리에 도달할 때까지 위쪽으로 이동합니다. 그런 다음 캔버스 하단에 다시 나타납니다."
-
-#: js/blocks/MediaBlocks.js:227
-
-#: js/blocks/MediaBlocks.js:310
-
-#~ msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-#~ msgstr "이 예에서 거북이는 캔버스의 위쪽 가장자리에 도달할 때까지 위쪽으로 이동합니다. 그런 다음 캔버스 하단에 다시 나타납니다."
-
-#: js/blocks/ToneBlocks.js:331
-
-#~ msgid "The Weighted partials block is used to specify the partials associated with a timbre."
-#~ msgstr "Weighted Partials 블록은 음색과 관련된 부분을 지정하는 데 사용됩니다."
-
-#: js/blocks/ToneBlocks.js:514
-
-#~ msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
-#~ msgstr "속도(첫 번째 인수)는 사운드 펄스(초당 주기)의 속도를 제어합니다."
-
-#: js/blocks/ToneBlocks.js:518
-
-#~ msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
-#~ msgstr "깊이(두 번째 인수)는 펄스 효과의 강도(0-100%)를 제어합니다."
-
-#: js/blocks/ToneBlocks.js:663
-
-#~ msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
-#~ msgstr "속도(첫 번째 인수)는 코러스 변조 속도(초당 주기)를 제어합니다."
-
-#: js/blocks/ToneBlocks.js:667
-
-#~ msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
-#~ msgstr "지연(두 번째 인수)은 코러스 음성 간의 시간 지연(밀리초)을 설정합니다."
-
-#: js/blocks/ToneBlocks.js:741
-
-#~ msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
-#~ msgstr "강도(첫 번째 인수)는 피치의 변화(반음) 정도를 제어합니다."
-
-#: js/blocks/ToneBlocks.js:745
-
-#~ msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
-#~ msgstr "rate(두 번째 인수)는 피치 변화의 속도(초당 주기)를 제어합니다."
-
-#: js/blocks/ToneBlocks.js:938
-
-#~ msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
-#~ msgstr "설정된 기본 악기 블록은 기본 악기를 전자 신디사이저에서 선택한 악기로 변경합니다."
-
-#: js/blocks/ToneBlocks.js:994
-
-#: js/blocks/ToneBlocks.js:1028
-
-#~ msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
-#~ msgstr "악기 설정 블록은 기타 피아노 바이올린이나 첼로와 같은 신디사이저의 음색을 선택합니다."
-
-#: js/blocks/ExtrasBlocks.js:92
-
-#~ msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
-#~ msgstr ""
-
-#: js/blocks/ExtrasBlocks.js:125
-
-#~ msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
-#~ msgstr ""
-
-#: js/blocks/ExtrasBlocks.js:167
-
-#~ msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
-#~ msgstr ""
-
-#: js/blocks/ExtrasBlocks.js:270
-
-#~ msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
-#~ msgstr ""
-
-#: js/blocks/ExtrasBlocks.js:519
-
-#~ msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
-#~ msgstr "Comment 블록은 프로그램이 느린 모드에서 실행될 때 화면 상단에 설명을 인쇄합니다."
-
-#: js/blocks/ExtrasBlocks.js:953
-
-#~ msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
-#~ msgstr "디버그 블록은 코드에 디버그 지점을 추가합니다. 도달하면 실행이 일시 중지되고 변수를 검사할 수 있습니다."
-
-#: js/blocks/NumberBlocks.js:375
-
-#~ msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
-#~ msgstr "거리 블록은 두 점 사이의 거리를 반환합니다. 예를 들어 마우스와 화면 중앙 사이입니다."
-
-#: js/blocks/NumberBlocks.js:966
-
-#~ msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
-#~ msgstr ""
-
-#: js/blocks/PitchBlocks.js:178
-
-#~ msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
-#~ msgstr "스칼라 감소 블록은 현재 키와 모드에서 이전 음표까지 반음 수를 반환합니다."
-
-#: js/blocks/PitchBlocks.js:202
-
-#~ msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
-#~ msgstr "스칼라 스텝 업 블록은 현재 키와 모드에서 다음 음표까지의 반음 수를 반환합니다."
-
-#: js/blocks/PitchBlocks.js:226
-
-#~ msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
-#~ msgstr "피치 블록 변경은 현재 연주되는 피치와 이전에 연주된 피치 사이의 차이(반음 단위)입니다."
-
-#: js/blocks/PitchBlocks.js:261
-
-#~ msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
-#~ msgstr ""
-
-#: js/blocks/PitchBlocks.js:280
-
-#~ msgid "The Pitch number block is the value of the pitch of the note currently being played."
-#~ msgstr "피치 번호 블록은 현재 연주 중인 음표의 피치 값입니다."
-
-#: js/blocks/PitchBlocks.js:377
-
-#~ msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
-#~ msgstr "헤르츠 단위의 피치(Pitch in Hertz) 블록은 현재 연주 중인 음표 피치의 헤르츠 단위 값입니다."
-
-#: js/blocks/PitchBlocks.js:422
-
-#~ msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
-#~ msgstr "현재 피치 블록은 피치 변환기 블록과 함께 사용됩니다. 위의 예에서 현재 피치인 sol 4는 392Hz로 표시됩니다."
-
-#: js/blocks/PitchBlocks.js:468
-
-#~ msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
-#~ msgstr "이 블록은 연주된 마지막 음표의 피치 값을 헤르츠, 문자 이름, 피치 번호 등과 같은 다양한 형식으로 변환합니다."
-
-#: js/blocks/PitchBlocks.js:729
-
-#~ msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
-#~ msgstr "피치 번호 오프셋 설정 블록은 피치 번호를 피치 및 옥타브에 매핑하기 위한 오프셋을 설정하는 데 사용됩니다."
-
-#: js/blocks/PitchBlocks.js:825
-
-#~ msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
-#~ msgstr "Y 투 피치 블록은 보표 y 위치를 해당 피치 표기법으로 변환합니다."
-
-#: js/blocks/PitchBlocks.js:1001
-
-#~ msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
-#~ msgstr "Accidental 선택기 블록은 이중 샤프, 샤프, 내추럴, 플랫 및 이중 플랫 중에서 선택하는 데 사용됩니다."
-
-#: js/blocks/PitchBlocks.js:1203
-
-#~ msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
-#~ msgstr "레지스터 블록은 뒤따르는 음표의 레지스터(옥타브)를 수정하는 쉬운 방법을 제공합니다."
-
-#: js/blocks/PitchBlocks.js:1257
-
-#~ msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
-#~ msgstr "반음 조옮김 블록은 노트 블록 내부에 포함된 피치를 반음씩 위(또는 아래)로 이동합니다."
-
-#: js/blocks/PitchBlocks.js:1307
-
-#~ msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
-#~ msgstr "비율에 의한 조바꿈 블록은 노트 블록 내부에 포함된 피치를 비율에 따라 위(또는 아래)로 이동합니다."
-
-#: js/blocks/PitchBlocks.js:1588
-
-#~ msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
-#~ msgstr "스칼라 조옮김 블록은 노트 블록 내부에 포함된 피치를 스케일 위로(또는 아래로) 이동합니다."
-
-#: js/blocks/PitchBlocks.js:1764
-
-#~ msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
-#~ msgstr "헤르츠 블록(숫자 블록과 결합)은 지정된 주파수에서 사운드를 재생합니다."
-
-#: js/blocks/PitchBlocks.js:1867
-
-#~ msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
-#~ msgstr "피치 번호 블록은 해당 번호와 관련된 피치를 재생합니다. C의 경우 0, G의 경우 7입니다."
-
-#: js/blocks/PitchBlocks.js:1904
-
-#~ msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
-#~ msgstr "n번째 모달 피치(Modal Pitch)는 모드에 대한 반음 단위의 음정 패턴을 취하고 각 지점을 모드의 각도로 만듭니다."
-
-#: js/blocks/PitchBlocks.js:1908
-
-#~ msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
-#~ msgstr "1부터 시작하고 음조 구조에 관계없이(즉, 옥타브에 항상 8음이 있는 것은 아님)"
-
-#: js/blocks/PitchBlocks.js:1952
-
-#~ msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
-#~ msgstr "N번째 모달 피치(Nth Modal Pitch)는 주어진 모드에 대한 n차 입력으로 숫자를 사용합니다. 0은 첫 번째 위치, 1은 두 번째 위치, -1은 첫 번째 위치 앞의 음표 등입니다."
-
-#: js/blocks/PitchBlocks.js:1956
-
-#~ msgid "The pitches change according to the mode specified without any need for respellings."
-#~ msgstr "다시 철자할 필요 없이 지정된 모드에 따라 음정이 변경됩니다."
-
-#: js/blocks/PitchBlocks.js:1999
-
-#~ msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
-#~ msgstr "스케일 학위는 음악의 일반적인 관례입니다. 척도 학위는 척도(1-7)에서 7개의 가능한 위치를 제공하며 실수로 수정할 수 있습니다."
-
-#: js/blocks/PitchBlocks.js:2003
-
-#~ msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
-#~ msgstr "스케일 등급 1은 옥타브에 관계없이 항상 주어진 스케일의 첫 번째 피치입니다."
-
-#: js/blocks/PitchBlocks.js:2033
-
-#~ msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
-#~ msgstr "스칼라 단계 블록(숫자 블록과 결합)은 스케일의 다음 피치를 재생합니다."
-
-#: js/blocks/PitchBlocks.js:2074
-
-#~ msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
-#~ msgstr "피치 블록은 음표의 주파수를 함께 결정하는 음높이 이름과 옥타브를 지정합니다."
-
-#: js/blocks/PitchBlocks.js:2078
-
-#~ msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
-#~ msgstr ""
-
-#: js/blocks/ProgramBlocks.js:1061
-
-#~ msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
-#~ msgstr "Run 블록 블록은 블록을 실행합니다. 블록 번호 또는 블록 이름이라는 두 가지 유형의 인수를 허용합니다."
-
-#: js/blocks/ProgramBlocks.js:1736
-
-#: js/blocks/ProgramBlocks.js:1749
-
-#: js/blocks/ProgramBlocks.js:1761
-
-#~ msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
-#~ msgstr "유효한 프로젝트 URL을 입력하세요(예: /index.html?id=123&run=true)."
-
-#: js/blocks/ProgramBlocks.js:1776
-
-#~ msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
-#~ msgstr "Music Blocks 프로젝트 링크만 허용됩니다(동일 사이트, musicblocks.sugarlabs.org, musicblocks.net)."
-
-#: js/blocks/RhythmBlockPaletteBlocks.js:779
-
-#~ msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
-#~ msgstr "Tuplet 블록은 압축된 시간 동안 연주되는 음표 그룹을 생성하는 데 사용됩니다."
-
-#: js/blocks/RhythmBlockPaletteBlocks.js:1117
-
-#~ msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
-#~ msgstr "튜플릿을 사용하면 2의 거듭제곱을 기반으로 하지 않는 노트 그룹을 쉽게 만들 수 있습니다."
-
-#: js/blocks/SensorsBlocks.js:200
-
-#~ msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
-#~ msgstr ""
-
-#: js/blocks/SensorsBlocks.js:372
-
-#~ msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
-#~ msgstr "커서 오버 블록은 커서가 마우스 위로 움직일 때 이벤트를 트리거합니다."
-
-#: js/blocks/SensorsBlocks.js:381
-
-#~ msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
-#~ msgstr "커서 오버 블록은 커서가 거북이 위로 이동할 때 이벤트를 트리거합니다."
-
-#: js/blocks/SensorsBlocks.js:418
-
-#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
-#~ msgstr "Cursor out 블록은 커서가 마우스에서 벗어날 때 이벤트를 트리거합니다."
-
-#: js/blocks/SensorsBlocks.js:428
-
-#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
-#~ msgstr "Cursor out 블록은 커서가 거북이 밖으로 이동할 때 이벤트를 트리거합니다."
-
-#: js/blocks/SensorsBlocks.js:463
-
-#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
-#~ msgstr "커서 버튼 아래로 블록은 마우스에서 커서 버튼을 누를 때 이벤트를 트리거합니다."
-
-#: js/blocks/SensorsBlocks.js:472
-
-#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
-#~ msgstr "커서 버튼 아래로 블록은 거북이에서 커서 버튼을 눌렀을 때 이벤트를 트리거합니다."
-
-#: js/blocks/SensorsBlocks.js:507
-
-#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
-#~ msgstr "커서 버튼 업 블록은 마우스 위에서 커서 버튼을 놓으면 이벤트를 트리거합니다."
-
-#: js/blocks/SensorsBlocks.js:516
-
-#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
-#~ msgstr "커서 버튼 업 블록은 거북이 위에 있는 동안 커서 버튼을 놓으면 이벤트를 트리거합니다."
-
-#: js/blocks/SensorsBlocks.js:766
-
-#~ msgid "The Time block returns the number of seconds that the program has been running."
-#~ msgstr "Time 블록은 프로그램이 실행된 시간(초)을 반환합니다."
-
-#: js/blocks/SensorsBlocks.js:1050
-
-#~ msgid "The Get red block returns the red component of the pixel under the mouse."
-#~ msgstr "빨간색 가져오기 블록은 마우스 아래 픽셀의 빨간색 구성 요소를 반환합니다."
-
-#: js/blocks/SensorsBlocks.js:1053
-
-#~ msgid "The Get red block returns the red component of the pixel under the turtle."
-#~ msgstr "Get red 블록은 거북이 아래 픽셀의 빨간색 구성 요소를 반환합니다."
-
-#: js/blocks/SensorsBlocks.js:1061
-
-#~ msgid "The Get green block returns the green component of the pixel under the mouse."
-#~ msgstr "녹색 가져오기 블록은 마우스 아래 픽셀의 녹색 구성 요소를 반환합니다."
-
-#: js/blocks/SensorsBlocks.js:1064
-
-#~ msgid "The Get green block returns the green component of the pixel under the turtle."
-#~ msgstr "녹색 가져오기 블록은 거북이 아래 픽셀의 녹색 구성 요소를 반환합니다."
-
-#: js/blocks/SensorsBlocks.js:1072
-
-#~ msgid "The Get blue block returns the blue component of the pixel under the mouse."
-#~ msgstr "파란색 가져오기 블록은 마우스 아래 픽셀의 파란색 구성 요소를 반환합니다."
-
-#: js/blocks/SensorsBlocks.js:1075
-
-#~ msgid "The Get blue block returns the blue component of the pixel under the turtle."
-#~ msgstr "파란색 가져오기 블록은 거북이 아래 픽셀의 파란색 구성 요소를 반환합니다."
-
-#: js/blocks/ActionBlocks.js:1232
-
-#~ msgid "All of the Start blocks run at the same time when the Play button is pressed."
-#~ msgstr "재생 버튼을 누르면 모든 시작 블록이 동시에 실행됩니다."
-
-#: js/blocks/ActionBlocks.js:1323
-
-#~ msgid "The Action block is used to group together blocks so that they can be used more than once."
-#~ msgstr "액션 블록은 블록을 여러 번 사용할 수 있도록 그룹화하는 데 사용됩니다."
-
-#: js/turtleactions/PitchActions.js:368
-
-#~ msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
-#~ msgstr "스칼라 조옮김은 사용자 정의 기질에 대한 반음 조옮김과 동일합니다."
-
-#: js/turtleactions/RhythmActions.js:100
-
-#~ msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
-#~ msgstr ""
-
-#: js/turtleactions/RhythmActions.js:103
-
-#~ msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
-#~ msgstr ""
-
-#: js/turtleactions/RhythmActions.js:195
-
-#~ msgid "Neighbor note value is too large for the current note duration."
-#~ msgstr ""
-
-#: js/turtleactions/RhythmActions.js:493
-
-#~ msgid "The number in the Multiply note value block is too small. Try a bigger number."
-#~ msgstr ""
-
-#: js/widgets/LegoBricksEyeDropper.js:85
-
-#~ msgid "Eye dropper active - hover over image to preview colors, click to select background color."
-#~ msgstr "스포이드 활성화 - 이미지 위에 마우스를 올려 색상을 미리 보고, 클릭하여 배경 색상을 선택하세요."
-
-#: js/widgets/ReflectionBackend.js:48
-
-#~ msgid "Reflection is not available on this host. The backend URL could not be determined."
 #~ msgstr ""
 
 #: js/widgets/ReflectionSession.js:151
@@ -12044,37 +12039,10 @@ msgstr "물"
 #~ msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
 #~ msgstr ""
 
-#: js/widgets/aidebugger.js:688
-
-#~ msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-#~ msgstr ""
-
-#: js/widgets/aidebugger.js:691
-
-#~ msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-#~ msgstr ""
-
-#: js/widgets/aidebugger.js:1029
-
-#: js/widgets/aidebugger.js:1283
-
-#~ msgid "Could not reach the AI assistant. Please check your connection and try again."
-#~ msgstr ""
-
 #: js/widgets/aidebugger.js:1144
 
 #~ msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
 #~ msgstr "AI 디버거는 분석을 위해 현재 프로젝트 데이터를 외부 서버로 보냅니다. 귀하의 프로젝트 블록과 구조는 다음과 공유됩니다:"
-
-#: js/widgets/aidebugger.js:1216
-
-#~ msgid "AI Debugger is not available on this host. The backend URL could not be determined."
-#~ msgstr "이 호스트에서는 AI 디버거를 사용할 수 없습니다. 백엔드 URL을 확인할 수 없습니다."
-
-#: js/widgets/legobricks.js:224
-
-#~ msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
-#~ msgstr "LEGO 브릭 - %s개의 피치 행이 있는 프레이즈 메이커(주파수, 악기별로 정렬)"
 
 #: js/widgets/SamplerTuner.js:311
 
@@ -12084,16 +12052,6 @@ msgstr "물"
 #: js/widgets/SamplerTuner.js:320
 
 #~ msgid "Note:"
-#~ msgstr ""
-
-#: js/widgets/aiwidget.js:706
-
-#~ msgid "Please set your Groq API Key using the settings button (wrench icon) first."
-#~ msgstr "먼저 설정 버튼(렌치 아이콘)을 사용하여 Groq API 키를 설정하세요."
-
-#: js/widgets/phrasemaker.js:3028
-
-#~ msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
 #~ msgstr ""
 
 #: js/widgets/temperament.js:1729
@@ -12115,36 +12073,6 @@ msgstr "물"
 #~ msgid "Temperament imported:"
 #~ msgstr ""
 
-#: js/widgets/help.js:92
-
-#~ msgid "Start by dragging a block from the left panel and connect it to the Start block."
-#~ msgstr "왼쪽 패널에서 블록을 드래그하여 시작하고 이를 시작 블록에 연결합니다."
-
-#: js/widgets/jseditor.js:1204
-
-#~ msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
-#~ msgstr "구성 파일을 로드하지 못했기 때문에 JavaScript 블록 변환을 사용할 수 없습니다."
-
-#: js/widgets/jseditor.js:1224
-
-#~ msgid "The blocks changed after this code was made. Press Reset Code to make it again."
-#~ msgstr ""
-
-#: js/widgets/jseditor.js:1545
-
-#~ msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
-#~ msgstr ""
-
-#: js/widgets/jseditor.js:1559
-
-#~ msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
-#~ msgstr ""
-
-#: js/widgets/modewidget.js:236
-
-#~ msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
-#~ msgstr ""
-
 #: js/widgets/modewidget.js:688
 
 #~ msgid "Cannot overwrite built-in mode:"
@@ -12160,107 +12088,10 @@ msgstr "물"
 #~ msgid "Mode deleted:"
 #~ msgstr ""
 
-#: js/widgets/modewidget.js:1703
-
-#~ msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
-#~ msgstr ""
-
 #: js/widgets/modewidget.js:1733
 
 #~ msgid "Mode imported:"
 #~ msgstr ""
-
-#: planet/js/ProjectViewer.js:30
-
-#~ msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
-#~ msgstr "이 프로젝트를 보고해 주셔서 감사합니다. 중재자는 Sugar Labs 행동 강령 위반 여부를 확인하기 위해 곧 프로젝트를 검토할 것입니다."
-
-#: planet/js/LocalCard.js:37
-
-#~ msgid "View published project"
-#~ msgstr "게시된 프로젝트 보기"
-
-#: planet/js/LocalCard.js:42
-
-#~ msgid "Being tracked"
-#~ msgstr ""
-
-#: planet/js/LocalCard.js:63
-
-#~ msgid "Project name"
-#~ msgstr ""
-
-#: planet/js/LocalCard.js:70
-
-#~ msgid "Edit project"
-#~ msgstr "프로젝트 편집"
-
-#: planet/js/LocalCard.js:73
-
-#~ msgid "Delete project"
-#~ msgstr "프로젝트 삭제"
-
-#: planet/js/LocalCard.js:76
-
-#~ msgid "Download project"
-#~ msgstr "프로젝트 다운로드"
-
-#: planet/js/LocalCard.js:82
-
-#~ msgid "Duplicate project"
-#~ msgstr "프로젝트 중복"
-
-#: planet/js/LocalPlanet.js:400
-
-#: planet/js/LocalPlanet.js:430
-
-#~ msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
-#~ msgstr ""
-
-#: planet/js/Publisher.js:620
-
-#~ msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
-#~ msgstr ""
-
-#: planet/js/StringHelper.js:101
-
-#~ msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
-#~ msgstr "<a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs 행동 강령</a>을 위반하는 프로젝트를 신고하세요."
-
-#: planet/js/GlobalCard.js:56
-
-#~ msgid "More Details"
-#~ msgstr "자세한 내용"
-
-#: planet/js/GlobalCard.js:73
-
-#~ msgid "Share project"
-#~ msgstr "프로젝트 공유"
-
-#: planet/js/GlobalCard.js:81
-
-#~ msgid "Copy link to clipboard"
-#~ msgstr "링크를 클립보드에 복사"
-
-#: planet/js/GlobalCard.js:86
-
-#~ msgid "Run project on startup."
-#~ msgstr "시작 시 프로젝트를 실행합니다."
-
-#: planet/js/GlobalCard.js:89
-
-#~ msgid "Show code blocks on startup."
-#~ msgstr "시작 시 코드 블록을 표시합니다."
-
-#: planet/js/GlobalCard.js:92
-
-#~ msgid "Collapse code blocks on startup."
-#~ msgstr "시작 시 코드 블록을 축소합니다."
-
-#: planet/js/GlobalCard.js:99
-
-#~ msgid "Advanced Options"
-#~ msgstr "고급 옵션"
 
 #: js/block.js:1809
 
@@ -12303,16 +12134,6 @@ msgstr "물"
 
 #~ msgid "Most recent"
 #~ msgstr "가장 최근"
-
-#: js/help-controller.js:186
-
-#~ msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
-#~ msgstr "활성 블록을 이동하고, 팔레트를 스크롤하고, 템포 위젯을 조정하고, 상황에 따라 작업 공간을 이동합니다."
-
-#: js/help-controller.js:284
-
-#~ msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
-#~ msgstr "바로가기는 상황에 따라 다릅니다. 일부는 관련 패널, 위젯 또는 모드가 활성화된 경우에만 작동합니다. Windows/Linux 및 Mac에 해당하는 항목이 함께 표시됩니다."
 
 #: js/toolbar-ui.js:139
 

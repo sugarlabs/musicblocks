@@ -12,7 +12,8 @@
 /*
    global
 
-   _, hideOnClickOutside, toggleExpandable, updateCheckboxes, ClipboardJS, jQuery, createCardFragment
+   _, hideOnClickOutside, toggleExpandable, updateCheckboxes, ClipboardJS, jQuery, createCardFragment,
+   makeKeyboardAccessible
 */
 /*
    exported
@@ -417,6 +418,10 @@ class GlobalCard {
 
         this._tooltipped = frag.querySelectorAll(".tooltipped");
         const copyButton = frag.querySelector(".copyshareurl");
+        if (typeof makeKeyboardAccessible === "function") {
+            makeKeyboardAccessible(frag.getElementById(`global-project-share-${this.id}`));
+            makeKeyboardAccessible(copyButton);
+        }
         this.element = frag.firstElementChild;
         if (previousElement) previousElement.replaceWith(frag);
         else document.getElementById("global-projects").appendChild(frag);
