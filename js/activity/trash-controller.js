@@ -305,7 +305,14 @@ class TrashController {
             const entry = { blockId, dock };
             if (batch) batch.push(entry);
             else return this._reconnectRestored([entry]);
-        } else if (addToHistory && blocks.actionHistory && !blocks.isUndoingOrRedoing) {
+        } else if (
+            addToHistory &&
+            blocks.actionHistory &&
+            !blocks.isUndoingOrRedoing &&
+            // Trashing an action again also removes its calls and palette entry,
+            // which redo does not bring back.
+            blocks.blockList[blockId].name !== "action"
+        ) {
             // A loose stack has no dock to go back to, but undo must still trash it again.
             // Bulk trash records string ids, but undo trashes the block by number.
             blocks.actionHistory.push({ type: "restore", blockId: Number(blockId) });
