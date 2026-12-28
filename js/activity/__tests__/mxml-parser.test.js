@@ -3436,24 +3436,27 @@ describe("Test 17: Repeats", () => {
         expect(playbackPitches(blocks)).toEqual("CDEEFCDEEFCGH".split(""));
     });
 
-    it("matches an ending stop written 1,2 to its start written 1, 2", async () => {
-        const xml = repeatedScore([
-            [BARLINE_FORWARD, "C", ""],
-            [
-                '<barline location="left"><ending number="1, 2" type="start"/></barline>',
-                "D",
-                '<barline location="right"><ending number="1,2" type="stop"/></barline>'
-            ],
-            [
-                "",
-                "E",
-                '<barline location="right"><repeat direction="backward" times="3"/></barline>'
-            ],
-            ["", "F", ""]
-        ]);
-        const { blocks } = await parseAndCapture(xml);
-        expect(playbackPitches(blocks).join("")).toEqual("CDECDECDEF");
-    });
+    it.each(["1,2", "2,1"])(
+        "matches an ending stop written %s to its start written 1, 2",
+        async stop => {
+            const xml = repeatedScore([
+                [BARLINE_FORWARD, "C", ""],
+                [
+                    '<barline location="left"><ending number="1, 2" type="start"/></barline>',
+                    "D",
+                    `<barline location="right"><ending number="${stop}" type="stop"/></barline>`
+                ],
+                [
+                    "",
+                    "E",
+                    '<barline location="right"><repeat direction="backward" times="3"/></barline>'
+                ],
+                ["", "F", ""]
+            ]);
+            const { blocks } = await parseAndCapture(xml);
+            expect(playbackPitches(blocks).join("")).toEqual("CDECDECDEF");
+        }
+    );
     it.each([
         ["1, 2", 3],
         ["1", 2]

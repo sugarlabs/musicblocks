@@ -732,12 +732,16 @@ function _metronomeTempo(metronomeEl) {
 }
 
 /**
- * Returns the passes an alternate ending is played on, e.g. [1, 2] for "1, 2".
+ * Returns the passes an alternate ending is played on, in order, e.g. [1, 2] for "2, 1".
  * @param {string|undefined} number - an <ending> element's number attribute
  * @returns {number[]}
  */
 function _endingPasses(number) {
-    return (number ?? "").split(",").map(Number).filter(Number.isSafeInteger);
+    return (number ?? "")
+        .split(",")
+        .map(Number)
+        .filter(Number.isSafeInteger)
+        .sort((a, b) => a - b);
 }
 
 /**
@@ -2635,7 +2639,7 @@ function _processPart(
                 const startsFirstEnding =
                     endingType === "start" &&
                     endingPasses.includes(1) &&
-                    Math.max(...endingPasses) < _nextRepeatTimes(partEl, measureEl, child);
+                    endingPasses.at(-1) < _nextRepeatTimes(partEl, measureEl, child);
                 if (endingType === "start") {
                     openEndings.push({
                         passes: endingPasses.join(","),
