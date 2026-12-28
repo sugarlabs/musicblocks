@@ -12,6 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const ROOT = path.resolve(__dirname, "..", "..");
+const GUIDE_INDEX = path.join(ROOT, "Docs", "guide", "index.html");
 const EXAMPLE_DIRS = [path.join(ROOT, "examples"), path.join(ROOT, "TurtleDocs", "examples")];
 const ANCHOR_PATTERN = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
 const HREF_PATTERN = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i;
@@ -66,6 +67,7 @@ describe("example page guide links", () => {
                     checked++;
                     expect(link.startsWith("/")).toBe(false);
                     const targetPath = path.resolve(path.dirname(pagePath), link);
+                    expect(targetPath).toBe(GUIDE_INDEX);
                     expect(fs.existsSync(targetPath)).toBe(true);
                     expect(fs.statSync(targetPath).isFile()).toBe(true);
                 }
