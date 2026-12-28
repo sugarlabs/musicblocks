@@ -2942,6 +2942,40 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         expect(singer.glideOverride).toBeCloseTo(0.5);
     });
 
+    test("dispatches a chord following a single note inside Glide (glideOverride === 0) as non-gliding notes", () => {
+        seedNoteBlock(singer, "note1", "C", 4, 2);
+        seedNoteBlock(singer, "note2", "D", 4, 2);
+        singer.notePitches.note2 = ["D", "F#"];
+        singer.noteOctaves.note2 = [4, 4];
+        singer.noteCents.note2 = [0, 0];
+        singer.noteHertz.note2 = [0, 0];
+        singer.instrumentNames = ["electronic synth"];
+        singer.glide = [0.0625];
+        singer.glideOverride = 1; // half note + half-note chord
+        activityMock.logo.synth.supportsGlide = jest.fn(() => true);
+
+        singer.inNoteBlock = ["note1"];
+        Singer.processNote(activityMock, 2, false, "note1", 0, jest.fn());
+        expect(singer.glideOverride).toBe(0);
+
+        singer.inNoteBlock = ["note2"];
+        Singer.processNote(activityMock, 2, false, "note2", 0, jest.fn());
+
+        const calls = activityMock.logo.synth.trigger.mock.calls;
+        expect(calls).toHaveLength(3);
+        // First note starts the glide; the following chord pitches play normally with no portamento.
+        expect(calls[0][6]).toBe(false);
+        expect(calls[1][6]).toBe(false);
+        expect(calls[2][6]).toBe(false);
+        expect(calls[1][4].doPortamento).toBe(false);
+        expect(calls[1][4].portamento).toBe(0);
+        expect(calls[2][4].doPortamento).toBe(false);
+        expect(calls[2][4].portamento).toBe(0);
+        expect(calls[1][2]).toBeCloseTo(calls[2][2]);
+        expect(calls[1][2]).toBeCloseTo(calls[0][2] / 2);
+        expect(singer.glideOverride).toBe(0);
+    });
+
     test("a tie spanning a tempo change schedules one sound with both tempo durations", () => {
         Singer.RhythmActions.doTie(0, "outerTie");
         seedNoteBlock(singer, "note1", "C", 4, 4);
