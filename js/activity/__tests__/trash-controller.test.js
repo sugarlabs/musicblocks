@@ -184,6 +184,36 @@ describe("TrashController.restoreTrashById", () => {
         expect(activity.refreshCanvas).not.toHaveBeenCalled();
     });
 
+    test("records the restore of a loose stack so that undo can take it back", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList[1] = makeBlock({ name: "number" });
+        activity.blocks.trashStacks = [1];
+        activity.blocks.actionHistory = [];
+        activity.blocks.redoActionHistory = [{ type: "move", blockId: 1 }];
+        const controller = new TrashController(activity);
+
+        controller.restoreTrashById(1);
+
+        expect(activity.blocks.actionHistory).toEqual([{ type: "restore", blockId: 1 }]);
+        expect(activity.blocks.redoActionHistory).toEqual([]);
+    });
+
+    test.each([
+        ["undo or redo is running", true, undefined],
+        ["the caller opts out", false, false]
+    ])("does not record a loose restore when %s", (_name, isUndoingOrRedoing, addToHistory) => {
+        const activity = makeActivity();
+        activity.blocks.blockList[1] = makeBlock({ name: "number" });
+        activity.blocks.trashStacks = [1];
+        activity.blocks.actionHistory = [];
+        activity.blocks.isUndoingOrRedoing = isUndoingOrRedoing;
+        const controller = new TrashController(activity);
+
+        controller.restoreTrashById(1, null, addToHistory);
+
+        expect(activity.blocks.actionHistory).toEqual([]);
+    });
+
     test("removes the block from trashStacks, repositions it, and shows it", () => {
         const activity = makeActivity();
         const block = makeBlock({ name: "note" });

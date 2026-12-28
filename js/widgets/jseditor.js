@@ -1357,7 +1357,7 @@ class JSEditor {
                 // Put the stacks back as they were, so trying again finds them.
                 await this._trashStacks(loaded);
                 for (const blk of replaced) {
-                    this.activity._restoreTrashById(blk);
+                    this.activity._restoreTrashById(blk, null, false);
                 }
                 throw error;
             }
