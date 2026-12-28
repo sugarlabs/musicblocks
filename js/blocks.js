@@ -159,6 +159,7 @@ const CLAMP_REPAIR_BLOCKS = new Set([
     "newswing2",
     "osctime",
     "phaser",
+    "pitchshift",
     "pluck",
     "ratiointerval",
     "rhythmicdot",
@@ -7260,6 +7261,7 @@ class Blocks {
                         case "newswing2":
                         case "osctime":
                         case "phaser":
+                        case "pitchshift":
                         case "pluck":
                         case "ratiointerval":
                         case "rhythmicdot":

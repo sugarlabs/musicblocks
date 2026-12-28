@@ -145,6 +145,11 @@ class TimbreBlocks {
                 this.activity.blocks.blockList[this.distortionEffect[i]].connections[1];
         }
 
+        if (this.isActive["pitchshift"] === true && this.pitchShiftEffect[i] !== null) {
+            updateParams[0] =
+                this.activity.blocks.blockList[this.pitchShiftEffect[i]].connections[1];
+        }
+
         // Kept last: converting the rate waits, and another panel may be active by then.
         if (this.isActive["vibrato"] === true && this.vibratoEffect[i] !== null) {
             const blockList = this.activity.blocks.blockList;
@@ -362,6 +367,7 @@ class TimbreBlocks {
             phaser: this.phaserEffect,
             chorus: this.chorusEffect,
             distortion: this.distortionEffect,
+            pitchshift: this.pitchShiftEffect,
             envelope: this.env,
             oscillator: this.osc
         };
@@ -516,6 +522,14 @@ class TimbreBlocks {
                 if (instrumentsEffects[0] && instrumentsEffects[0][this.instrumentName]) {
                     instrumentsEffects[0][this.instrumentName]["distortionAmount"] =
                         parseFloat(vals[0]) / 100;
+                }
+            } else if (effect === "pitchshift") {
+                setSlider("myRangeFx0", "myspanFx0", vals[0]);
+                this.pitchShiftParams[0] = vals[0];
+                this._update(blockValue, vals[0], 0);
+                if (instrumentsEffects[0] && instrumentsEffects[0][this.instrumentName]) {
+                    instrumentsEffects[0][this.instrumentName]["pitchShiftActive"] = true;
+                    instrumentsEffects[0][this.instrumentName]["pitchShift"] = parseFloat(vals[0]);
                 }
             } else if (effect === "envelope") {
                 for (let i = 0; i < 4; i++) {
@@ -804,6 +818,19 @@ class TimbreBlocks {
                 Math.round(parseFloat(this.distortionParams[0]) * 100) / 100
             );
             this._update(blockValue, this.distortionParams[0], 0);
+        } else if (this.isActive["pitchshift"] === true) {
+            docById("effectsButtonCell").style.backgroundColor = platformColor.selectorBackground;
+            if (this.pitchShiftEffect.length !== 1) {
+                blockValue = this.pitchShiftEffect.length - 1;
+            }
+
+            syncSliderControl(
+                "myRangeFx0",
+                "myspanFx0",
+                parseFloat(this.pitchShiftParams[0]),
+                Math.round(parseFloat(this.pitchShiftParams[0]) * 100) / 100
+            );
+            this._update(blockValue, this.pitchShiftParams[0], 0);
         }
 
         // Materialize CSS uses to update the .thumb tooltips. Manually sync them.

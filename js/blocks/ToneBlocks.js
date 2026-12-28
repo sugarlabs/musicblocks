@@ -490,6 +490,73 @@ function setupToneBlocks(activity) {
     }
 
     /**
+     * Represents a Pitch Shifter block.
+     * Extends FlowClampBlock.
+     * @class
+     * @extends FlowClampBlock
+     */
+    class PitchShiftBlock extends FlowClampBlock {
+        /**
+         * Creates an instance of PitchShiftBlock.
+         */
+        constructor() {
+            super("pitchshift");
+            this.setPalette("tone", activity);
+            this.piemenuValuesC1 = [-12, -7, -5, -2, 0, 2, 5, 7, 12];
+            this.beginnerBlock(true);
+
+            this.setHelpString([
+                _("The Pitch Shifter block shifts the pitch of the notes inside it.") +
+                    " " +
+                    _("The shift (first argument) is measured in semitones.") +
+                    " " +
+                    _("Positive values shift up and negative values shift down."),
+                "documentation",
+                null,
+                "pitchshifthelp"
+            ]);
+
+            this.formBlock({
+                //.TRANS: shift the pitch of the sound up or down
+                name: _("pitch shift"),
+                args: 1,
+                defaults: [12],
+                argLabels: [_("semitones")]
+            });
+            this.makeMacro((x, y) => [
+                [0, "pitchshift", x, y, [null, 1, null, 2]],
+                [1, ["number", { value: 12 }], 0, 0, [0]],
+                [2, "hidden", 0, 0, [0, null]]
+            ]);
+        }
+
+        /**
+         * Handles the flow of the PitchShiftBlock.
+         * @param {Array} args - The arguments provided to the block.
+         * @param {Logo} logo - The Logo interpreter instance.
+         * @param {number} turtle - The turtle associated with the block.
+         * @param {Block} blk - The block instance.
+         * @returns {Array} - An array containing the result of the flow.
+         */
+        flow(args, logo, turtle, blk) {
+            Singer.ToneActions.doPitchShift(args[0], turtle, blk);
+
+            const tur = activity.turtles.ithTurtle(turtle);
+
+            if (logo.inTimbre && !logo.stopTurtle) {
+                instrumentsEffects[turtle][logo.timbre.instrumentName]["pitchShiftActive"] = true;
+                logo.timbre.pitchShiftEffect.push(blk);
+                logo.timbre.pitchShiftParams.push(last(tur.singer.pitchShift));
+                instrumentsEffects[turtle][logo.timbre.instrumentName]["pitchShift"] = last(
+                    tur.singer.pitchShift
+                );
+            }
+
+            return [args[1], 1];
+        }
+    }
+
+    /**
      * Represents a Tremolo block.
      * Extends FlowClampBlock.
      * @class
@@ -1243,6 +1310,7 @@ function setupToneBlocks(activity) {
     new HarmonicBlock().setup(activity);
     new Harmonic2Block().setup(activity);
     new DisBlock().setup(activity);
+    new PitchShiftBlock().setup(activity);
     new TremoloBlock().setup(activity);
     new PhaserBlock().setup(activity);
     new ChorusBlock().setup(activity);

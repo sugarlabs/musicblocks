@@ -3418,6 +3418,92 @@ describe("Utility Functions (logic-only)", () => {
             }
         });
 
+        it("should create a PitchShift node for nonzero shifts and dispose it during cleanup", async () => {
+            jest.useFakeTimers();
+
+            const pitchShiftDispose = jest.fn();
+            const originalPitchShift = global.Tone.PitchShift;
+            global.Tone.PitchShift = jest.fn().mockImplementation(options => ({
+                options,
+                dispose: pitchShiftDispose
+            }));
+
+            const mockSynth = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                disconnect: jest.fn(),
+                connect: jest.fn(),
+                chain: jest.fn().mockReturnThis()
+            };
+            Synth.inTemperament = "equal";
+
+            const paramsEffects = {
+                doPitchShift: true,
+                pitchShift: 7
+            };
+
+            try {
+                await _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    "C4",
+                    0.25,
+                    paramsEffects,
+                    null,
+                    false,
+                    0
+                );
+
+                expect(global.Tone.PitchShift).toHaveBeenCalledWith({ pitch: 7 });
+                expect(mockSynth.chain).toHaveBeenCalled();
+
+                jest.advanceTimersByTime(2000);
+
+                expect(pitchShiftDispose).toHaveBeenCalledTimes(1);
+            } finally {
+                global.Tone.PitchShift = originalPitchShift;
+                jest.useRealTimers();
+            }
+        });
+
+        it("should bypass PitchShift node creation when the shift is zero", async () => {
+            const originalPitchShift = global.Tone.PitchShift;
+            global.Tone.PitchShift = jest.fn();
+
+            const mockSynth = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                disconnect: jest.fn(),
+                connect: jest.fn(),
+                chain: jest.fn().mockReturnThis()
+            };
+            Synth.inTemperament = "equal";
+
+            const paramsEffects = {
+                doPitchShift: true,
+                pitchShift: 0
+            };
+
+            try {
+                await _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    "C4",
+                    0.25,
+                    paramsEffects,
+                    null,
+                    false,
+                    0
+                );
+
+                expect(global.Tone.PitchShift).not.toHaveBeenCalled();
+                expect(mockSynth.chain).not.toHaveBeenCalled();
+                expect(mockSynth.triggerAttackRelease).toHaveBeenCalled();
+            } finally {
+                global.Tone.PitchShift = originalPitchShift;
+            }
+        });
+
         it("should catch errors when disconnect throws an error during effects cleanup", async () => {
             jest.useFakeTimers();
 

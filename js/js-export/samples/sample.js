@@ -164,6 +164,7 @@ chorus                      : doChorus(chorusRate, delayTime, chorusDepth, flow)
 phaser                      : doPhaser(rate, octaves, baseFrequency, flow)
 tremolo                     : doTremolo(frequency, depth, flow)
 distortion                  : doDistortion(distortion, flow)
+pitch shift                 : doPitchShift(shift, flow)
 harmonic                    : doHarmonic(harmonic, flow)
 
     // Ornament

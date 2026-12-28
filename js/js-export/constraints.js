@@ -650,6 +650,22 @@ var __MB_methodArgConstraints = {
             }
         }
     ],
+    doPitchShift: [
+        {
+            type: "number",
+            constraints: {
+                min: -12,
+                max: 12,
+                integer: false
+            }
+        },
+        {
+            type: "function",
+            constraints: {
+                async: true
+            }
+        }
+    ],
     doHarmonic: [
         {
             type: "number",

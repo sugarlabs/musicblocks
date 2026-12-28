@@ -137,6 +137,7 @@ describe("setupToneActions", () => {
                 tremoloFrequency: [],
                 tremoloDepth: [],
                 distortionAmount: [],
+                pitchShift: [],
                 inHarmonic: [],
                 partials: []
             },
@@ -1225,6 +1226,79 @@ describe("setupToneActions", () => {
 
             listenerCallbacks["_distortion_0_1"]();
             expect(targetTurtle.singer.distortionAmount).toEqual([]);
+        });
+    });
+
+    describe("doPitchShift", () => {
+        it("should apply pitch shift correctly", () => {
+            Singer.ToneActions.doPitchShift(12, 0, 1);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(targetTurtle.singer.pitchShift).toEqual([12]);
+            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(1, 0, "_pitchshift_0_1");
+
+            listenerCallbacks["_pitchshift_0_1"]();
+            expect(targetTurtle.singer.pitchShift).toEqual([]);
+        });
+
+        it("should accept the valid pitch shift boundaries and zero", () => {
+            Singer.ToneActions.doPitchShift(-12, 0, 1);
+            Singer.ToneActions.doPitchShift(0, 0, 2);
+            Singer.ToneActions.doPitchShift(12, 0, 3);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(targetTurtle.singer.pitchShift).toEqual([-12, 0, 12]);
+        });
+
+        it("should accept numeric strings and coerce them", () => {
+            Singer.ToneActions.doPitchShift("-7", 0, 1);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(targetTurtle.singer.pitchShift).toEqual([-7]);
+        });
+
+        it.each([undefined, null, "", "   ", NaN, "abc"])(
+            "should reject missing or non-numeric pitch shift %p",
+            shift => {
+                Singer.ToneActions.doPitchShift(shift, 0, 1);
+                expect(activity.errorMsg).toHaveBeenCalledWith("Missing input", 1);
+                expect(activity.logo.stopTurtle).toBe(true);
+                expect(targetTurtle.singer.pitchShift).toEqual([]);
+            }
+        );
+
+        it.each([-13, 13])("should reject out-of-range pitch shift %p", shift => {
+            Singer.ToneActions.doPitchShift(shift, 0, 1);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Pitch shift must be between -12 and 12 semitones.",
+                1
+            );
+            expect(activity.logo.stopTurtle).toBe(true);
+            expect(targetTurtle.singer.pitchShift).toEqual([]);
+        });
+
+        it("should give nested pitch shift blocks their own cleanup listener", () => {
+            Singer.ToneActions.doPitchShift(5, 0, 1);
+            Singer.ToneActions.doPitchShift(-2, 0, 2);
+            expect(targetTurtle.singer.pitchShift).toEqual([5, -2]);
+
+            listenerCallbacks["_pitchshift_0_2"]();
+            expect(targetTurtle.singer.pitchShift).toEqual([5]);
+
+            listenerCallbacks["_pitchshift_0_1"]();
+            expect(targetTurtle.singer.pitchShift).toEqual([]);
+        });
+
+        it("should register a mouse listener when blk is not in blockList", () => {
+            const mouse = Mouse.getMouseFromTurtle(targetTurtle);
+            mouse.MB.listeners = [];
+            Singer.ToneActions.doPitchShift(5, 0, 999);
+            expect(activity.logo.setDispatchBlock).not.toHaveBeenCalled();
+            expect(mouse.MB.listeners).toContain("_pitchshift_0_999");
+        });
+
+        it("should keep API listener stack balanced when rejecting input", () => {
+            const mouse = Mouse.getMouseFromTurtle(targetTurtle);
+            mouse.MB.listeners = [];
+            Singer.ToneActions.doPitchShift(13, 0);
+            expect(mouse.MB.listeners).toEqual([null]);
         });
     });
 

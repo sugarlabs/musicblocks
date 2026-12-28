@@ -106,6 +106,7 @@ global.Singer = {
         doPhaser: jest.fn(),
         doChorus: jest.fn(),
         doVibrato: jest.fn(),
+        doPitchShift: jest.fn(),
         setTimbre: jest.fn()
     }
 };
@@ -143,6 +144,7 @@ const createMockActivity = () => {
                             chorusDepth: [],
                             vibratoIntensity: [],
                             vibratoRate: [],
+                            pitchShift: [],
                             instrumentNames: [],
                             voices: []
                         }
@@ -177,6 +179,8 @@ const createMockLogo = (opts = {}) => {
             chorusParams: [],
             vibratoEffect: [],
             vibratoParams: [],
+            pitchShiftEffect: [],
+            pitchShiftParams: [],
             instrumentName: "testInstrument",
             synthVals: undefined
         },
@@ -510,6 +514,48 @@ describe("setupToneBlocks", () => {
         });
     });
 
+    describe("PitchShiftBlock", () => {
+        it("should call doPitchShift and update pitch shift effect if in timbre", () => {
+            const pitchShift = getBlock("pitchshift");
+            const args = [12, 55];
+            const turtle = 0;
+            const tur = activity.turtles.ithTurtle(turtle);
+            tur.singer.pitchShift = [12];
+            logo.inTimbre = true;
+            const ret = pitchShift.flow(args, logo, turtle, "pitchShiftBlk");
+            expect(Singer.ToneActions.doPitchShift).toHaveBeenCalledWith(
+                12,
+                turtle,
+                "pitchShiftBlk"
+            );
+            expect(
+                global.instrumentsEffects[turtle][logo.timbre.instrumentName].pitchShiftActive
+            ).toBe(true);
+            expect(logo.timbre.pitchShiftEffect).toContain("pitchShiftBlk");
+            expect(logo.timbre.pitchShiftParams).toContain(12);
+            expect(
+                global.instrumentsEffects[turtle][logo.timbre.instrumentName].pitchShift
+            ).toEqual(12);
+            expect(ret).toEqual([55, 1]);
+        });
+
+        it("should not update timbre pitch shift state when effect is rejected", () => {
+            const pitchShift = getBlock("pitchshift");
+            const turtle = 0;
+            logo.inTimbre = true;
+            Singer.ToneActions.doPitchShift.mockImplementationOnce(() => {
+                logo.stopTurtle = true;
+            });
+            const ret = pitchShift.flow([NaN, 55], logo, turtle, "pitchShiftBlk");
+            expect(
+                global.instrumentsEffects[turtle][logo.timbre.instrumentName].pitchShiftActive
+            ).toBeUndefined();
+            expect(logo.timbre.pitchShiftEffect).toEqual([]);
+            expect(logo.timbre.pitchShiftParams).toEqual([]);
+            expect(ret).toEqual([55, 1]);
+        });
+    });
+
     describe("TremoloBlock", () => {
         it("should call doTremolo and update tremolo effect if in timbre", () => {
             const tremolo = getBlock("tremolo");
@@ -651,6 +697,7 @@ describe("setupToneBlocks", () => {
     // hidden block there, as Vibrato and Tremolo do.
     describe.each([
         ["dis", [40]],
+        ["pitchshift", [12]],
         ["phaser", [0.5, 3, 392]],
         ["chorus", [1.5, 3.5, 70]]
     ])("%s macro", (name, defaults) => {

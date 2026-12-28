@@ -1164,7 +1164,7 @@ class TimbrePanels {
     /**
      * @private
      * @returns {void}
-     * lets you add effects to your custom timbre: tremelo, vibrato, chorus, phaser, and distortion.
+     * lets you add effects to your custom timbre: tremolo, vibrato, chorus, phaser, distortion, and pitch shift.
      * When an effect is selected, additional controls will appear in the widget.
      */
     _effects() {
@@ -1185,7 +1185,7 @@ class TimbrePanels {
         env.append(envAppend);
 
         const mainDiv = docById("effect0");
-        const effects = ["Tremolo", "Vibrato", "Chorus", "Phaser", "Distortion"];
+        const effects = ["Tremolo", "Vibrato", "Chorus", "Phaser", "Distortion", "Pitch Shift"];
         mainDiv.textContent = "";
         const pNode = document.createElement("p");
         pNode.setAttribute("role", "radiogroup");
@@ -1269,6 +1269,7 @@ class TimbrePanels {
                     this.isActive["vibrato"] = false;
                     this.isActive["distortion"] = false;
                     this.isActive["phaser"] = false;
+                    this.isActive["pitchshift"] = false;
 
                     instrumentsEffects[0][this.instrumentName]["tremoloActive"] = true;
 
@@ -1363,6 +1364,7 @@ class TimbrePanels {
                     this.isActive["vibrato"] = true;
                     this.isActive["distortion"] = false;
                     this.isActive["phaser"] = false;
+                    this.isActive["pitchshift"] = false;
 
                     instrumentsEffects[0][this.instrumentName]["vibratoActive"] = true;
                     buildSliders(
@@ -1507,6 +1509,7 @@ class TimbrePanels {
                     this.isActive["vibrato"] = false;
                     this.isActive["distortion"] = false;
                     this.isActive["phaser"] = false;
+                    this.isActive["pitchshift"] = false;
 
                     instrumentsEffects[0][this.instrumentName]["chorusActive"] = true;
 
@@ -1630,6 +1633,7 @@ class TimbrePanels {
                     this.isActive["vibrato"] = false;
                     this.isActive["distortion"] = false;
                     this.isActive["phaser"] = true;
+                    this.isActive["pitchshift"] = false;
 
                     instrumentsEffects[0][this.instrumentName]["phaserActive"] = true;
 
@@ -1757,6 +1761,7 @@ class TimbrePanels {
                     this.isActive["vibrato"] = false;
                     this.isActive["distortion"] = true;
                     this.isActive["phaser"] = false;
+                    this.isActive["pitchshift"] = false;
 
                     instrumentsEffects[0][this.instrumentName]["distortionActive"] = true;
 
@@ -1807,6 +1812,76 @@ class TimbrePanels {
                         docById("myspanFx0").textContent = val;
                         instrumentsEffects[0][this.instrumentName]["distortionAmount"] = val / 100;
                         this.distortionParams[0] = val;
+                        this._update(blockValue, val, 0);
+                        this._playNote("G4", 1 / 8);
+                    });
+                } else if (effectChosen === "Pitch Shift") {
+                    this.isActive["tremolo"] = false;
+                    this.isActive["chorus"] = false;
+                    this.isActive["vibrato"] = false;
+                    this.isActive["distortion"] = false;
+                    this.isActive["phaser"] = false;
+                    this.isActive["pitchshift"] = true;
+
+                    instrumentsEffects[0][this.instrumentName]["pitchShiftActive"] = true;
+
+                    buildSliders([{ label: _("semitones") }]);
+                    docById("myRangeFx0").min = "-12";
+                    docById("myRangeFx0").max = "12";
+                    docById("myRangeFx0").value = 12;
+                    docById("myRangeFx0").setAttribute("aria-valuetext", "12");
+                    docById("myspanFx0").textContent = "12";
+
+                    if (this.pitchShiftEffect.length !== 0) {
+                        blockValue = this.pitchShiftEffect.length - 1;
+                        const displayVal = String(roundEffectValue(this.pitchShiftParams[0]));
+                        docById("myRangeFx0").value = parseFloat(this.pitchShiftParams[0]);
+                        docById("myRangeFx0").setAttribute("aria-valuetext", displayVal);
+                        docById("myspanFx0").textContent = displayVal;
+                        instrumentsEffects[0][this.instrumentName]["pitchShift"] = parseFloat(
+                            this.pitchShiftParams[0]
+                        );
+                        this._update(blockValue, this.pitchShiftParams[0], 0);
+                    }
+
+                    if (this.pitchShiftEffect.length === 0) {
+                        const topOfClamp =
+                            this.activity.blocks.blockList[this.blockNo].connections[2];
+
+                        const n = this.activity.blocks.blockList.length;
+                        const PITCHSHIFTOBJ = [
+                            [0, ["pitchshift", {}], 0, 0, [null, 1, null, 2]],
+                            [1, ["number", { value: 12 }], 0, 0, [0]],
+                            [2, "hidden", 0, 0, [0, null]]
+                        ];
+                        this.activity.blocks.loadNewBlocks(PITCHSHIFTOBJ);
+
+                        this.pitchShiftEffect.push(n);
+                        this.pitchShiftParams.push(12);
+                        instrumentsEffects[0][this.instrumentName]["pitchShift"] = 12;
+
+                        await delayExecution(500);
+                        this.clampConnection(n, 2, topOfClamp);
+                    }
+
+                    document.getElementById("wrapperFx0").addEventListener("change", event => {
+                        const elem = event.target;
+                        let val = parseFloat(elem.value);
+                        if (isNaN(val)) {
+                            val = 0;
+                        }
+                        val = Math.max(-12, Math.min(12, val));
+                        val = Math.round(val * 100) / 100;
+                        if (!instrumentsEffects[0][this.instrumentName]) {
+                            instrumentsEffects[0][this.instrumentName] = {};
+                        }
+                        this._recordUndo("pitchshift", this.pitchShiftParams, blockValue);
+                        docById("myRangeFx0").value = val;
+                        docById("myRangeFx0").setAttribute("aria-valuetext", String(val));
+                        docById("myspanFx0").textContent = val;
+                        instrumentsEffects[0][this.instrumentName]["pitchShiftActive"] = true;
+                        instrumentsEffects[0][this.instrumentName]["pitchShift"] = val;
+                        this.pitchShiftParams[0] = val;
                         this._update(blockValue, val, 0);
                         this._playNote("G4", 1 / 8);
                     });

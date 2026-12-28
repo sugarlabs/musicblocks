@@ -3361,6 +3361,7 @@ describe("PhraseMaker Widget", () => {
                 doTremolo: false,
                 doPhaser: false,
                 doChorus: false,
+                doPitchShift: false,
                 vibratoIntensity: 0,
                 vibratoFrequency: 0,
                 distortionAmount: 0,
@@ -3371,7 +3372,8 @@ describe("PhraseMaker Widget", () => {
                 baseFrequency: 0,
                 chorusRate: 0,
                 delayTime: 0,
-                chorusDepth: 0
+                chorusDepth: 0,
+                pitchShift: 0
             });
             expect(phraseMaker.isInitial).toBe(true);
             expect(phraseMaker.sorted).toBe(false);

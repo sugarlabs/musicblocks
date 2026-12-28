@@ -56,6 +56,7 @@ class JSInterface {
         "phaser",
         "tremolo",
         "dis",
+        "pitchshift",
         "harmonic2",
         // Ornament blocks
         "newstaccato",
@@ -200,6 +201,7 @@ class JSInterface {
         phaser: "doPhaser",
         tremolo: "doTremolo",
         dis: "doDistortion",
+        pitchshift: "doPitchShift",
         harmonic2: "doHarmonic",
         // Ornament blocks
         newstaccato: "setStaccato",

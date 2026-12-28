@@ -164,6 +164,8 @@ class TimbreWidget {
         this.phaserParams = [];
         this.distortionEffect = [];
         this.distortionParams = [];
+        this.pitchShiftEffect = [];
+        this.pitchShiftParams = [];
         this.AMSynthesizer = [];
         this.AMSynthParams = [];
         this.FMSynthesizer = [];
@@ -186,7 +188,8 @@ class TimbreWidget {
             "vibrato",
             "phaser",
             "distortion",
-            "tremolo"
+            "tremolo",
+            "pitchshift"
         ];
         this.isActive = {};
 

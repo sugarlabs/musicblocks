@@ -2551,6 +2551,7 @@ function Synth() {
                             paramsEffects.doTremolo ||
                             paramsEffects.doPhaser ||
                             paramsEffects.doChorus ||
+                            (paramsEffects.doPitchShift && paramsEffects.pitchShift) ||
                             paramsEffects.doNeighbor ||
                             (paramsEffects.doPortamento && setNote)));
 
@@ -2610,7 +2611,8 @@ function Synth() {
                     tremolo,
                     phaser,
                     distortion,
-                    chorus = null;
+                    chorus,
+                    pitchShift = null;
                 let neighbor = null;
                 if (paramsEffects !== null && paramsEffects !== undefined) {
                     if (paramsEffects.doVibrato) {
@@ -2668,6 +2670,13 @@ function Synth() {
 
                         chainNodes.push(chorus);
                         registerTransientNode(effectsToDispose, chorus);
+                    }
+
+                    if (paramsEffects.doPitchShift && paramsEffects.pitchShift) {
+                        pitchShift = new Tone.PitchShift({ pitch: paramsEffects.pitchShift });
+
+                        chainNodes.push(pitchShift);
+                        registerTransientNode(effectsToDispose, pitchShift);
                     }
 
                     if (paramsEffects.doPartials) {
@@ -2995,6 +3004,10 @@ function Synth() {
 
                 if (paramsEffects["chorusRate"] !== 0) {
                     paramsEffects.doChorus = true;
+                }
+
+                if (paramsEffects["pitchShift"]) {
+                    paramsEffects.doPitchShift = true;
                 }
 
                 if (paramsEffects["neighborSynth"]) {

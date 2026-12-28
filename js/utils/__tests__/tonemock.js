@@ -357,6 +357,13 @@ const Tone = {
         disconnect: jest.fn().mockReturnThis(),
         dispose: jest.fn()
     })),
+    PitchShift: jest.fn().mockImplementation(options => ({
+        pitch: options ? options.pitch : 0,
+        toDestination: jest.fn().mockReturnThis(),
+        connect: jest.fn().mockReturnThis(),
+        disconnect: jest.fn().mockReturnThis(),
+        dispose: jest.fn()
+    })),
     Part: jest.fn().mockImplementation((cb, events) => ({
         start: jest.fn().mockReturnThis(),
         stop: jest.fn().mockReturnThis(),

@@ -158,6 +158,21 @@ describe("ToneBlocksAPI", () => {
         expect(result).toBe(toneBlocksAPI.ENDFLOWCOMMAND);
     });
 
+    test("doPitchShift calls runCommand with validated arguments", async () => {
+        const mockFlow = jest.fn();
+        JSInterface.validateArgs.mockReturnValue([7, mockFlow]);
+
+        const result = await toneBlocksAPI.doPitchShift(7, mockFlow);
+
+        expect(JSInterface.validateArgs).toHaveBeenCalledWith("doPitchShift", [7, mockFlow]);
+        expect(toneBlocksAPI.runCommand).toHaveBeenCalledWith("doPitchShift", [
+            7,
+            toneBlocksAPI.turIndex
+        ]);
+        expect(mockFlow).toHaveBeenCalled();
+        expect(result).toBe(toneBlocksAPI.ENDFLOWCOMMAND);
+    });
+
     test("doHarmonic calls runCommand with validated arguments", async () => {
         const mockFlow = jest.fn();
         JSInterface.validateArgs.mockReturnValue([3, mockFlow]);
