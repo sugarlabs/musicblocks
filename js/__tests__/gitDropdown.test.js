@@ -1220,7 +1220,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             await saveFirst();
             expect(restore).toHaveBeenLastCalledWith(target, "Old moment", {
                 expectedHash: "v2:offline-hash",
-                projectId: undefined,
+                projectId: "offline-proj",
                 repoName: "my-repo"
             });
 
@@ -1229,7 +1229,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             await saveFirst();
             expect(restore).toHaveBeenLastCalledWith(target, "Old moment", {
                 expectedHash: "v2:unscoped-hash",
-                projectId: undefined,
+                projectId: "offline-proj",
                 repoName: "my-repo"
             });
 
@@ -1245,7 +1245,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             await new Promise(resolve => setTimeout(resolve, 0));
             expect(restore).toHaveBeenLastCalledWith(target, "Old moment", {
                 expectedHash: "v2:unscoped-hash",
-                projectId: undefined,
+                projectId: "offline-proj",
                 repoName: "my-repo"
             });
         });

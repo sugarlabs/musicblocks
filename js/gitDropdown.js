@@ -1751,7 +1751,8 @@ class GitDropdownUI {
 
     _promptUnsavedGuard(commitTarget, commitMessage) {
         const shownHash = this._currentWorkspaceHash();
-        const commitProjectId = this._getProjectGitData()?.projectId;
+        const hasGitProjectId = Boolean(this._getProjectGitData()?.projectId);
+        const commitProjectId = this._getCurrentProjectId();
         const commitRepoName = this._getRepoName();
         const commitHashedKey = this._getHashedKey();
         this._showUnsavedGuard(
@@ -1799,7 +1800,7 @@ class GitDropdownUI {
                         gitStorage.getItem(
                             this._projectKey("mbGitLastSavedHash", baselineProjectId)
                         ) ||
-                        (commitProjectId ? "" : gitStorage.getItem("mbGitLastSavedHash") || "");
+                        (hasGitProjectId ? "" : gitStorage.getItem("mbGitLastSavedHash") || "");
                 }
                 await this._restoreCommit(commitTarget, commitMessage, restoreOptions);
             },
@@ -1853,7 +1854,8 @@ class GitDropdownUI {
         btnCancel.addEventListener("click", cleanup);
 
         const shownHash = this._currentWorkspaceHash();
-        const commitProjectId = this._getProjectGitData()?.projectId;
+        const hasGitProjectId = Boolean(this._getProjectGitData()?.projectId);
+        const commitProjectId = this._getCurrentProjectId();
         const commitRepoName = this._getRepoName();
         const commitHashedKey = this._getHashedKey();
 
@@ -1895,7 +1897,7 @@ class GitDropdownUI {
                     commitProjectId || gitStorage.getItem("mbGitCurrentProjectId") || undefined;
                 restoreOptions.expectedHash =
                     gitStorage.getItem(this._projectKey("mbGitLastSavedHash", baselineProjectId)) ||
-                    (commitProjectId ? "" : gitStorage.getItem("mbGitLastSavedHash") || "");
+                    (hasGitProjectId ? "" : gitStorage.getItem("mbGitLastSavedHash") || "");
             }
             await this._restoreCommit(commitTarget, commitMessage, restoreOptions);
         });
@@ -2048,7 +2050,7 @@ class GitDropdownUI {
     async _restoreCommit(commitTarget, commitMessage, options = {}) {
         const hasProjectId = Object.prototype.hasOwnProperty.call(options, "projectId");
         const { expectedHash = null, repoName = this._getRepoName() } = options;
-        const projectId = hasProjectId ? options.projectId : this._getProjectGitData()?.projectId;
+        const projectId = hasProjectId ? options.projectId : this._getCurrentProjectId();
         if (!this._isOpenProject(projectId)) {
             this._showToast(_("Could not travel back to that version. Try again."), "error");
             return;
@@ -2246,7 +2248,10 @@ class GitDropdownUI {
 
         this.activity.sendAllToTrash(false, true);
         const positionKey = this._projectKey("mbGitCurrentSha", projectId);
-        this._restoreGenerations.set(positionKey, (this._restoreGenerations.get(positionKey) || 0) + 1);
+        this._restoreGenerations.set(
+            positionKey,
+            (this._restoreGenerations.get(positionKey) || 0) + 1
+        );
         if (hasPubsub) {
             pubsub.on("finishedLoading", onSucceeded);
             pubsub.on("loadFailed", onFailed);
