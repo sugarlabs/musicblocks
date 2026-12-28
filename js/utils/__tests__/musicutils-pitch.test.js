@@ -411,6 +411,13 @@ describe("musicutils-pitch", () => {
         });
     });
 
+    describe("frequencyToPitch with C♭ in 31 EDO", () => {
+        it("puts the C♭ just below a C in that C's octave", () => {
+            const [name, octave] = pitch.frequencyToPitch(514.55, "equal31");
+            expect([name, octave]).toEqual(["C♭", 5]);
+        });
+    });
+
     describe("frequencyToPitch defensive bounds and temperament fallbacks", () => {
         it("falls back cleanly to [A, 0, 0] on non-finite, zero, negative, or non-number inputs", () => {
             const invalidInputs = [NaN, Infinity, -Infinity, 0, -440, null, undefined, "440"];
