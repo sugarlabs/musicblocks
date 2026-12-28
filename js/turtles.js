@@ -19,7 +19,7 @@
 /*
    global createjs, platformColor, last, importMembers, setupRhythmActions, setupMeterActions,
    setupPitchActions, setupIntervalsActions, setupToneActions, setupOrnamentActions,
-   setupVolumeActions, setupDrumActions, setupDictActions, _, Turtle, TURTLESVG, METRONOMESVG,
+   setupVolumeActions, setupDrumActions, setupDictActions, setupMidiActions, _, Turtle, TURTLESVG, METRONOMESVG,
    FILLCOLORS, STROKECOLORS, getMunsellColor, DEFAULTVALUE, DEFAULTCHROMA,
    jQuery, docById, LEADING, CARTESIANBUTTON, piemenuGrid, CLEARBUTTON, COLLAPSEBUTTON,
    EXPANDBUTTON, MBOUNDARY, makeKeyboardAccessible, ManagedTimer
@@ -70,6 +70,7 @@ class Turtles {
         setupVolumeActions(this.activity);
         setupDrumActions(this.activity);
         setupDictActions(this.activity);
+        setupMidiActions(this.activity);
     }
 
     /**
@@ -151,7 +152,7 @@ class Turtles {
             return;
         }
 
-        if (startBlock.name === "start") {
+        if (["start", "when_midi_note", "when_midi_cc"].includes(startBlock.name)) {
             this.createArtwork(turtle, i, true);
         } else {
             // Search for companion and use that turtle's colors.

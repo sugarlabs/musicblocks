@@ -43,6 +43,7 @@ global.setupOrnamentActions = jest.fn();
 global.setupVolumeActions = jest.fn();
 global.setupDrumActions = jest.fn();
 global.setupDictActions = jest.fn();
+global.setupMidiActions = jest.fn();
 
 global.LEADING = 35;
 global.CARTESIANBUTTON = "";

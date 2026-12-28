@@ -2572,8 +2572,14 @@ class Logo {
         // Don't start on a start block in the trash
         const startBlocks = this.blocks.stackList.filter(
             blk =>
-                ["start", "drum", "status", "oscilloscope"].includes(this.blockList[blk].name) &&
-                !this.blockList[blk].trash
+                [
+                    "start",
+                    "drum",
+                    "status",
+                    "oscilloscope",
+                    "when_midi_note",
+                    "when_midi_cc"
+                ].includes(this.blockList[blk].name) && !this.blockList[blk].trash
         );
 
         // With no stack to run, there is no need to set up the synths or start the transport.
@@ -2630,7 +2636,11 @@ class Logo {
             ) {
                 ++targetTurtle;
             }
-            if (["start", "drum"].includes(this.blockList[startHere].name)) {
+            if (
+                ["start", "drum", "when_midi_note", "when_midi_cc"].includes(
+                    this.blockList[startHere].name
+                )
+            ) {
                 targetTurtle = this.blockList[startHere].value;
             }
         }

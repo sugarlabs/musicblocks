@@ -24,7 +24,7 @@
    setupActionBlocks, setupBoxesBlocks, setupBooleanBlocks,
    setupHeapBlocks, setupDictBlocks, setupExtrasBlocks,
    setupProgramBlocks, setupGraphicsBlocks setupPenBlocks,
-   setupMediaBlocks, setupSensorsBlocks, setupEnsembleBlocks
+   setupMediaBlocks, setupSensorsBlocks, setupEnsembleBlocks, setupMidiBlocks
  */
 
 /*
@@ -108,6 +108,7 @@ const initBasicProtoBlocks = activity => {
     setupMediaBlocks(activity);
     setupSensorsBlocks(activity);
     setupEnsembleBlocks(activity);
+    setupMidiBlocks(activity);
 
     // Push protoblocks onto their palettes.
     for (const protoblock in activity.blocks.protoBlockDict) {
