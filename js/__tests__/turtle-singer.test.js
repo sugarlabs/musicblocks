@@ -108,6 +108,10 @@ global.rationalSum = jest.fn((a, b) => {
 const createTurtleMock = () => ({
     turtles: [],
     singer: null,
+    waitTime: 0,
+    doWait(secs) {
+        this.waitTime = secs * 1000;
+    },
     synthVolume: { DEFAULTVOICE: [100] },
     inNoteBlock: [0],
     notePitches: { 0: [] },
@@ -1368,6 +1372,36 @@ describe("numberOfNotes — state restoration and tally logic", () => {
         expect(logoMock.runFromBlockNow).not.toHaveBeenCalled();
     });
 
+    test("should restore the tempo, volume, register and wait time after counting", () => {
+        const { singer } = turtleMock;
+        const masterBPM = Singer.masterBPM;
+        const defaultBPMFactor = Singer.defaultBPMFactor;
+        const masterVolume = [...Singer.masterVolume];
+        singer.bpm = [100];
+        singer.synthVolume = { piano: [50] };
+        singer.register = 0;
+        logoMock.runFromBlockNow = jest.fn(() => {
+            singer.bpm.push(180);
+            Singer.masterBPM = 240;
+            Singer.defaultBPMFactor = 1;
+            singer.synthVolume.piano.push(10);
+            singer.synthVolume["kick drum"] = [20];
+            Singer.masterVolume.push(10);
+            singer.register = 1;
+            turtleMock.doWait(2);
+        });
+
+        Singer.numberOfNotes(logoMock, 0, 1);
+
+        expect(singer.bpm).toEqual([100]);
+        expect(Singer.masterBPM).toBe(masterBPM);
+        expect(Singer.defaultBPMFactor).toBe(defaultBPMFactor);
+        expect(singer.synthVolume).toEqual({ piano: [50] });
+        expect(Singer.masterVolume).toEqual(masterVolume);
+        expect(singer.register).toBe(0);
+        expect(turtleMock.waitTime).toBe(0);
+    });
+
     test("should return tally difference and restore state", () => {
         turtleMock.singer.tallyNotes = 2;
 
@@ -2197,6 +2231,36 @@ describe("noteCounter regression behavior", () => {
 
         expect(logoMock.runWithoutNotation).toHaveBeenCalledWith(0, expect.any(Function));
         expect(activityMock.logo.runFromBlockNow).not.toHaveBeenCalled();
+    });
+
+    test("should restore the tempo, volume, register and wait time after counting", () => {
+        const { singer } = turtleMock;
+        const masterBPM = Singer.masterBPM;
+        const defaultBPMFactor = Singer.defaultBPMFactor;
+        const masterVolume = [...Singer.masterVolume];
+        singer.bpm = [100];
+        singer.synthVolume = { piano: [50] };
+        singer.register = 0;
+        activityMock.logo.runFromBlockNow = jest.fn(() => {
+            singer.bpm.push(180);
+            Singer.masterBPM = 240;
+            Singer.defaultBPMFactor = 1;
+            singer.synthVolume.piano.push(10);
+            singer.synthVolume["kick drum"] = [20];
+            Singer.masterVolume.push(10);
+            singer.register = 1;
+            turtleMock.doWait(2);
+        });
+
+        Singer.noteCounter(logoMock, 0, 1);
+
+        expect(singer.bpm).toEqual([100]);
+        expect(Singer.masterBPM).toBe(masterBPM);
+        expect(Singer.defaultBPMFactor).toBe(defaultBPMFactor);
+        expect(singer.synthVolume).toEqual({ piano: [50] });
+        expect(Singer.masterVolume).toEqual(masterVolume);
+        expect(singer.register).toBe(0);
+        expect(turtleMock.waitTime).toBe(0);
     });
 
     test("should restore execution state after counting notes", () => {

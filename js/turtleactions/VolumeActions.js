@@ -328,6 +328,9 @@ function setupVolumeActions(activity) {
             value = clampNumber(value, -100, 100, 0) / 100;
 
             const tur = activity.turtles.ithTurtle(turtle);
+            // Notes that are only counted, not played, must not move the sound.
+            if (tur.singer.justCounting.length > 0) return;
+
             if (!tur.singer.panner) {
                 tur.singer.panner = new Tone.Panner(value).toDestination();
             } else {
