@@ -32,6 +32,8 @@ jobs:
                       const PUSH_TRACKING_START = Date.parse("2026-10-29T00:00:00Z");
                       const STALE_MS = STALE_DAYS * 86400000;
                       const CLOSE_MS = CLOSE_DAYS * 86400000;
+                      const CLOSURE_NOTICE =
+                        "The stale grace period has ended. This PR may close after a final activity check.";
                       const STALE_MESSAGE =
                         `This PR has had no qualifying human activity for ${STALE_DAYS} days. ` +
                         `A human code push or moving it from Draft to Ready for Review resets the clock. ` +
@@ -275,8 +277,8 @@ jobs:
                             comment &&
                             comment.user &&
                             comment.user.login === WORKFLOW_ACTOR &&
-                            comment.body ===
-                              "Closed due to inactivity after the stale grace period."
+                            (comment.body === CLOSURE_NOTICE ||
+                              comment.body === "Closed due to inactivity after the stale grace period.")
                         );
                       }
 
@@ -664,13 +666,15 @@ jobs:
                                 owner,
                                 repo,
                                 issue_number: pr.number,
-                                body: "Closed due to inactivity after the stale grace period."
+                                body: CLOSURE_NOTICE
                               });
                             }
                           );
                           if (!commentAdded) return;
-                          const recheck = await checkCurrentPR(pr);
-                          if (recheck.decision) return;
+                          // A push record or ready event can arrive without changing the head.
+                          const recheck = await confirmedDecision(pr, currentWarningSince);
+                          if (recheck === "stop") return "stop";
+                          if (recheck !== "close") return;
                         }
 
                         await mutate(`Closing PR #${pr.number}`, async () => {

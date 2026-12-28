@@ -1390,6 +1390,52 @@ describe("stale.yml decision regressions", () => {
             expectNoChanges(spies);
         });
 
+        it.each(["ready", "push", "unavailable"])(
+            "rechecks activity after the closure comment (%s)",
+            async change => {
+                const { run, spies, github, pr } = fixture({ labeled: true });
+                spies.createComment.mockImplementationOnce(async () => {
+                    if (change === "ready") {
+                        spies.listEvents.mockResolvedValue([
+                            {
+                                event: "ready_for_review",
+                                actor: pr.user,
+                                created_at: age(0)
+                            }
+                        ]);
+                    } else if (change === "push") {
+                        const state = { 512: { sha: pr.head.sha, pushedAt: age(0) } };
+                        github.rest.repos.getContent.mockResolvedValue({
+                            data: { content: encodeJsonContent(state) }
+                        });
+                    } else {
+                        spies.listEvents.mockRejectedValue(new Error("503"));
+                    }
+                });
+                await run();
+                expect(spies.createComment).toHaveBeenCalledTimes(1);
+                expect(spies.updatePull).not.toHaveBeenCalled();
+                expect(spies.createComment.mock.calls[0][0].body).not.toMatch(/closed due/i);
+            }
+        );
+
+        it("does not repeat the grace-period notice when a deferred closure is retried", async () => {
+            const { run, spies, github } = fixture({ labeled: true });
+            spies.createComment.mockImplementationOnce(async ({ body }) => {
+                const comments = await github.rest.issues.listComments();
+                github.rest.issues.listComments.mockResolvedValue([
+                    ...comments,
+                    { user: { login: "github-actions[bot]" }, body, created_at: age(0) }
+                ]);
+                spies.listEvents.mockRejectedValueOnce(new Error("503"));
+            });
+            await run();
+            expect(spies.updatePull).not.toHaveBeenCalled();
+            await run();
+            expect(spies.createComment).toHaveBeenCalledTimes(1);
+            expect(spies.updatePull).toHaveBeenCalledTimes(1);
+        });
+
         it("does not close if the label is removed while the closure comment is posted", async () => {
             const { run, spies, github, pr } = fixture({ labeled: true });
             spies.createComment.mockImplementationOnce(async () => {
