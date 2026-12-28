@@ -1244,6 +1244,57 @@ describe("setupMeterActions", () => {
         });
     });
 
+    describe("multiple beat blocks for the same beat", () => {
+        beforeEach(() => {
+            targetTurtle.queue = [];
+            targetTurtle.parentFlowQueue = [];
+            targetTurtle.listeners = {};
+            targetTurtle.singer.beatsPerMeasure = 4;
+            activity.logo.actions = { actionA: "actionA", actionB: "actionB" };
+            // Mirror Logo.setTurtleListener: a same-name listener replaces
+            // the one stored on the turtle.
+            activity.logo.setTurtleListener.mockImplementation((turtle, name, listener) => {
+                targetTurtle.listeners[name] = listener;
+            });
+        });
+
+        test.each([
+            [
+                "on strong beat",
+                blk => Singer.MeterActions.onStrongBeatDo(1, "actionA", false, null, 0, blk),
+                blk => Singer.MeterActions.onStrongBeatDo(1, "actionB", false, null, 0, blk),
+                "__beat_1_0__"
+            ],
+            [
+                "on weak beat",
+                blk => Singer.MeterActions.onWeakBeatDo("actionA", false, null, 0, blk),
+                blk => Singer.MeterActions.onWeakBeatDo("actionB", false, null, 0, blk),
+                "__offbeat_0__"
+            ],
+            [
+                "on every note",
+                blk => Singer.MeterActions.onEveryNoteDo("actionA", false, null, 0, blk),
+                blk => Singer.MeterActions.onEveryNoteDo("actionB", false, null, 0, blk),
+                "__everybeat_0__"
+            ]
+        ])("runs both actions from two %s blocks", (_desc, first, second, eventName) => {
+            first(11);
+            second(12);
+            targetTurtle.listeners[eventName]();
+            expect(targetTurtle.queue.map(q => q.action)).toEqual(["actionA", "actionB"]);
+            expect(targetTurtle.parentFlowQueue).toEqual([11, 12]);
+        });
+
+        it("re-registering the same block does not run its action twice", () => {
+            Singer.MeterActions.onStrongBeatDo(1, "actionA", false, null, 0, 11);
+            Singer.MeterActions.onStrongBeatDo(1, "actionB", false, null, 0, 12);
+            // The first block runs again, e.g. inside a repeat.
+            Singer.MeterActions.onStrongBeatDo(1, "actionA", false, null, 0, 11);
+            targetTurtle.listeners["__beat_1_0__"]();
+            expect(targetTurtle.queue.map(q => q.action)).toEqual(["actionB", "actionA"]);
+        });
+    });
+
     it("should return last BPM value when turtle-specific BPM is set", () => {
         targetTurtle.singer.bpm = [80, 120];
         const result = Singer.MeterActions.getBPM(0);

@@ -150,6 +150,40 @@ function setupMeterActions(activity) {
         }
     }
 
+    /**
+     * Registers a beat listener without dropping listeners from other blocks.
+     *
+     * Beat event names are keyed only by beat and turtle, and
+     * Logo.setTurtleListener replaces any same-name listener, so a second
+     * on-strong-beat (or weak-beat / every-note / every-beat) block for the
+     * same beat silently replaced the first block's action. Chain the
+     * listeners instead, keyed by block so re-running the same block (for
+     * example inside a repeat) replaces its own entry rather than stacking
+     * a duplicate.
+     *
+     * @param {Number} turtle - Turtle index in turtles.turtleList
+     * @param {Object} tur - Turtle object the listener is stored on
+     * @param {String} eventName - Beat event name
+     * @param {Number} blk - Block index registering the listener
+     * @param {Function} listener - Listener for this block
+     */
+    function _addBeatListener(turtle, tur, eventName, blk, listener) {
+        const existing = tur.listeners ? tur.listeners[eventName] : undefined;
+        const entries =
+            existing && Array.isArray(existing.beatListeners)
+                ? existing.beatListeners.filter(entry => entry.blk !== blk)
+                : [];
+        entries.push({ blk, listener });
+
+        const composite = () => {
+            for (const entry of entries) {
+                entry.listener();
+            }
+        };
+        composite.beatListeners = entries;
+        activity.logo.setTurtleListener(turtle, eventName, composite);
+    }
+
     function _scheduleBeatInterval(turOrg, companionTurtle, eventName, options = {}) {
         const durationMs = _getBeatDurationMs(turOrg);
         if (!_isValidBeatDelay(durationMs)) {
@@ -452,9 +486,11 @@ function setupMeterActions(activity) {
 
             const turtleID = tur.id;
             const eventName = "__everybeat_" + turtleID + "__";
-            activity.logo.setTurtleListener(turtle, eventName, __listener);
+            _addBeatListener(turtle, tur, eventName, blk, __listener);
 
-            tur.singer.beatList.push("everybeat");
+            if (!tur.singer.beatList.includes("everybeat")) {
+                tur.singer.beatList.push("everybeat");
+            }
         }
 
         static onEveryBeatDo(action, isflow, receivedArg, turtle, blk) {
@@ -500,7 +536,7 @@ function setupMeterActions(activity) {
             tur.unhighlightQueue = [];
             tur.parameterQueue = [];
             activity.logo.initTurtle(turtle);
-            activity.logo.setTurtleListener(turtle, eventName, __listener);
+            _addBeatListener(turtle, tur, eventName, blk, __listener);
 
             // Clear any existing beat timers and stale phase/duration metadata
             // before enabling synchronization and dispatching the initial beat.
@@ -528,14 +564,16 @@ function setupMeterActions(activity) {
 
             const turtleID = tur.id;
             const eventName = "__beat_" + beat + "_" + turtleID + "__";
-            activity.logo.setTurtleListener(turtle, eventName, __listener);
+            _addBeatListener(turtle, tur, eventName, blk, __listener);
 
             //remove any default strong beats other than "everybeat" or "offbeat"
             _clearDefaultStrongBeats(tur.singer);
 
             if (beat > tur.singer.beatsPerMeasure) {
-                tur.singer.factorList.push(beat);
-            } else {
+                if (!tur.singer.factorList.includes(beat)) {
+                    tur.singer.factorList.push(beat);
+                }
+            } else if (!tur.singer.beatList.includes(beat)) {
                 tur.singer.beatList.push(beat);
             }
         }
@@ -552,9 +590,11 @@ function setupMeterActions(activity) {
 
             const turtleID = tur.id;
             const eventName = "__offbeat_" + turtleID + "__";
-            activity.logo.setTurtleListener(turtle, eventName, __listener);
+            _addBeatListener(turtle, tur, eventName, blk, __listener);
 
-            activity.turtles.ithTurtle(turtle).singer.beatList.push("offbeat");
+            if (!tur.singer.beatList.includes("offbeat")) {
+                tur.singer.beatList.push("offbeat");
+            }
         }
 
         static setNoClock(turtle, blk) {
