@@ -16,7 +16,6 @@ const path = require("path");
 const { setupActivityAbcParser } = require("../abc-parser.js");
 const ABCJS = require("../../../lib/abc.min.js");
 const { LETTER_SEMITONES } = require("../../utils/musicutils-constants.js");
-const { toFraction } = require("../../utils/utils-logic.js");
 const { GCD, toFraction } = require("../../utils/utils-logic.js");
 
 // ---------------------------------------------------------------------------
