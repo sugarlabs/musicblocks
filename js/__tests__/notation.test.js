@@ -20,6 +20,9 @@
 const Notation = require("../notation");
 const { durationToNoteValue, convertFactor, getDrumSymbol } = require("../utils/musicutils");
 global.buildScale = require("../utils/musicutils-buildscale").buildScale;
+const { getCurrentEDO, isEquallyTempered } = require("../utils/musicutils-temperament");
+global.getCurrentEDO = getCurrentEDO;
+global.isEquallyTempered = isEquallyTempered;
 global.convertFactor = convertFactor;
 global.durationToNoteValue = durationToNoteValue;
 global.getDrumSymbol = getDrumSymbol;
@@ -848,6 +851,40 @@ describe("Notation Class", () => {
             expect(pitches()).toEqual(["C𝄪4", "C𝄪4", "D♯4"]);
         });
 
+        it("keeps tied endpoints on one spelling across a key change", () => {
+            stage([
+                "key",
+                "E",
+                "major",
+                note("D4"),
+                "tie",
+                "key",
+                "C",
+                "major",
+                note("D4"),
+                note("D♯4")
+            ]);
+            notation.respellChromaticNotes();
+            expect(pitches()).toEqual(["C𝄪4", "C𝄪4", "D♯4"]);
+        });
+
+        it("keeps a tied group spelled as it began when a later key changes", () => {
+            stage([
+                "key",
+                "C",
+                "major",
+                note("D4"),
+                "tie",
+                "key",
+                "E",
+                "major",
+                note("D4"),
+                note("D♯4")
+            ]);
+            notation.respellChromaticNotes();
+            expect(pitches()).toEqual(["D4", "D4", "D♯4"]);
+        });
+
         it("leaves notes with no following pitch unchanged", () => {
             stage(["key", "E", "major", note("D4")]);
             notation.respellChromaticNotes();
@@ -916,6 +953,45 @@ describe("Notation Class", () => {
                 expect(pitches()).toEqual(["D4", "D♯4"]);
             } finally {
                 global.getCurrentEDO = previousEDO;
+                delete notation.activity.logo.synth;
+            }
+        });
+
+        it("does not respell in a twelve-pitch non-EDO temperament", () => {
+            notation.activity.logo.synth = { inTemperament: "just intonation" };
+            try {
+                stage(["key", "E", "major", note("D4"), note("D♯4")]);
+                notation.respellChromaticNotes();
+                expect(pitches()).toEqual(["D4", "D♯4"]);
+            } finally {
+                delete notation.activity.logo.synth;
+            }
+        });
+
+        it("uses the tuning active when each note was staged", () => {
+            notation.notationStaging = { turtle1: ["key", "E", "major"] };
+            notation.activity.logo.synth = { inTemperament: "equal19" };
+            notation.doUpdateNotation(["D4"], 4, "turtle1", false, "");
+            notation.activity.logo.synth = { inTemperament: "equal" };
+            notation.doUpdateNotation(["D♯4"], 4, "turtle1", false, "");
+            try {
+                notation.respellChromaticNotes();
+                expect(pitches()).toEqual(["D4", "D♯4"]);
+            } finally {
+                delete notation.activity.logo.synth;
+            }
+        });
+
+        it("respells notes staged under 12-EDO after the final tuning changes", () => {
+            notation.notationStaging = { turtle1: ["key", "E", "major"] };
+            notation.activity.logo.synth = { inTemperament: "equal" };
+            notation.doUpdateNotation(["D4"], 4, "turtle1", false, "");
+            notation.doUpdateNotation(["D♯4"], 4, "turtle1", false, "");
+            notation.activity.logo.synth = { inTemperament: "equal19" };
+            try {
+                notation.respellChromaticNotes();
+                expect(pitches()).toEqual(["C𝄪4", "D♯4"]);
+            } finally {
                 delete notation.activity.logo.synth;
             }
         });

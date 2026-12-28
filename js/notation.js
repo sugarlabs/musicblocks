@@ -18,7 +18,7 @@
 /* global
 
    _, durationToNoteValue, last, getDrumSymbol, toFixed2,
-   convertFactor, rationalToFraction
+   convertFactor, rationalToFraction, buildScale, getCurrentEDO, isEquallyTempered
  */
 
 /*
@@ -55,6 +55,8 @@ class Notation {
         // _pickup is used to manage the specification of a pickup
         this._pickupPOW2 = {};
         this._pickupPoint = {};
+        // Tuning active when each staged note row was recorded.
+        this._noteTemperaments = new WeakMap();
     }
 
     /*
@@ -248,7 +250,7 @@ class Notation {
             : tur.singer.voices?.length
               ? last(tur.singer.voices)
               : "electronic synth";
-        this._notationStaging[turtle].push([
+        const row = [
             note,
             obj[0],
             obj[1],
@@ -258,7 +260,9 @@ class Notation {
             !continues && tur.singer.staccato.length > 0 && last(tur.singer.staccato) > 0,
             isNotatedDrum ? notatedDrums : null,
             instrumentName
-        ]);
+        ];
+        this._notationStaging[turtle].push(row);
+        this._noteTemperaments.set(row, this.activity?.logo?.synth?.inTemperament);
 
         // If an identifiable drum is specified, add the drum.
         // Otherwise (no drum, or noise), add a rest to the drum line.
@@ -771,17 +775,22 @@ class Notation {
      * @returns {void}
      */
     respellChromaticNotes() {
-        const temperament = this.activity?.logo?.synth?.inTemperament;
-        if (
-            temperament &&
-            typeof getCurrentEDO === "function" &&
-            getCurrentEDO(temperament) !== 12
-        ) {
-            return;
-        }
         if (typeof buildScale !== "function") {
             return;
         }
+
+        const isTwelveToneEqual = temperament => {
+            if (!temperament) {
+                return true;
+            }
+            if (typeof getCurrentEDO === "function" && getCurrentEDO(temperament) !== 12) {
+                return false;
+            }
+            if (typeof isEquallyTempered === "function") {
+                return isEquallyTempered(temperament);
+            }
+            return typeof temperament === "string" && temperament.startsWith("equal");
+        };
 
         const LETTER_SEMITONES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
         const ACCIDENTAL_VALUES = {
@@ -836,7 +845,7 @@ class Notation {
             }
 
             // Look ahead once per note to the next different single pitch. Repeated
-            // notes and tied pieces share the same target, so ties keep one spelling.
+            // notes and tied pieces share the same target.
             const nextHeights = new Array(staging.length).fill(null);
             let nextHeight = null;
             let nextDifferentAfterNext = null;
@@ -869,6 +878,50 @@ class Notation {
                 }
             }
 
+            // Tied notes share one spelling group, even when a key change sits between
+            // the endpoints. Markers between a tie and its next endpoint do not split it.
+            const groups = [];
+            const groupAt = new Map();
+            let previousGroup = null;
+            let pendingTie = false;
+            for (let i = 0; i < staging.length; i++) {
+                const entry = staging[i];
+                if (entry === "tie") {
+                    pendingTie = true;
+                    continue;
+                }
+                if (
+                    typeof entry === "string" ||
+                    !Array.isArray(entry) ||
+                    !Array.isArray(entry[0])
+                ) {
+                    continue;
+                }
+                const notes = entry[0];
+                if (notes.length !== 1 || notes[0] === "R") {
+                    previousGroup = null;
+                    pendingTie = false;
+                    continue;
+                }
+                const parsed = parsePitch(notes[0], true);
+                if (!parsed || Math.abs(parsed.accidental) > 2) {
+                    previousGroup = null;
+                    pendingTie = false;
+                    continue;
+                }
+                let group;
+                if (pendingTie && previousGroup && previousGroup.height === parsed.height) {
+                    group = previousGroup;
+                    group.indices.push(i);
+                } else {
+                    group = { indices: [i], height: parsed.height };
+                    groups.push(group);
+                }
+                groupAt.set(i, group);
+                previousGroup = group;
+                pendingTie = false;
+            }
+
             let keySignature = "C major";
             const scaleCache = new Map();
             for (let i = 0; i < staging.length; i++) {
@@ -889,66 +942,90 @@ class Notation {
                 if (!Array.isArray(entry) || !Array.isArray(entry[0])) {
                     continue;
                 }
-                const notes = entry[0];
-                if (notes.length !== 1) {
+                const group = groupAt.get(i);
+                if (!group || group.indices[0] !== i) {
                     continue;
                 }
+
+                // Eligibility comes from the tuning each note was staged under, so a
+                // temperament change after playing cannot rewrite earlier notes.
+                const eligible = group.indices.every(index => {
+                    const row = staging[index];
+                    const temperament = this._noteTemperaments?.has(row)
+                        ? this._noteTemperaments.get(row)
+                        : this.activity?.logo?.synth?.inTemperament;
+                    return isTwelveToneEqual(temperament);
+                });
+                if (!eligible) {
+                    continue;
+                }
+
+                const notes = entry[0];
                 const parsed = parsePitch(notes[0], true);
                 if (!parsed || Math.abs(parsed.accidental) > 2) {
                     continue;
                 }
+                let spelling = notes[0];
                 const nextPitch = nextHeights[i];
-                if (nextPitch === null || nextPitch === parsed.height) {
-                    continue;
-                }
 
-                let scale = scaleCache.get(keySignature);
-                if (scale === undefined) {
-                    const scaleNames = buildScale(keySignature, 12)?.[0];
-                    const degrees = Array.isArray(scaleNames)
-                        ? scaleNames
-                              .slice(0, -1)
-                              .map(name => parsePitch(name, false))
-                              .filter(degree => degree !== null)
-                        : [];
-                    const pitchClasses = new Set(
-                        degrees.map(degree => ((degree.offset % 12) + 12) % 12)
-                    );
-                    scale = { degrees, pitchClasses };
-                    scaleCache.set(keySignature, scale);
-                }
-                if (scale.degrees.length === 0 || scale.pitchClasses.has(parsed.pitchClass)) {
-                    continue;
-                }
+                if (nextPitch !== null && nextPitch !== parsed.height) {
+                    let scale = scaleCache.get(keySignature);
+                    if (scale === undefined) {
+                        const scaleNames = buildScale(keySignature, 12)?.[0];
+                        const degrees = Array.isArray(scaleNames)
+                            ? scaleNames
+                                  .slice(0, -1)
+                                  .map(name => parsePitch(name, false))
+                                  .filter(degree => degree !== null)
+                            : [];
+                        const pitchClasses = new Set(
+                            degrees.map(degree => ((degree.offset % 12) + 12) % 12)
+                        );
+                        scale = { degrees, pitchClasses };
+                        scaleCache.set(keySignature, scale);
+                    }
 
-                let below = null;
-                let above = null;
-                for (const degree of scale.degrees) {
-                    for (let octave = parsed.octave - 2; octave <= parsed.octave + 2; octave++) {
-                        const height = octave * 12 + degree.offset;
-                        if (height < parsed.height && (!below || height > below.height)) {
-                            below = { letter: degree.letter, height };
-                        } else if (height > parsed.height && (!above || height < above.height)) {
-                            above = { letter: degree.letter, height };
+                    if (scale.degrees.length > 0 && !scale.pitchClasses.has(parsed.pitchClass)) {
+                        let below = null;
+                        let above = null;
+                        for (const degree of scale.degrees) {
+                            for (
+                                let octave = parsed.octave - 2;
+                                octave <= parsed.octave + 2;
+                                octave++
+                            ) {
+                                const height = octave * 12 + degree.offset;
+                                if (height < parsed.height && (!below || height > below.height)) {
+                                    below = { letter: degree.letter, height };
+                                } else if (
+                                    height > parsed.height &&
+                                    (!above || height < above.height)
+                                ) {
+                                    above = { letter: degree.letter, height };
+                                }
+                            }
+                        }
+                        if (below && above) {
+                            const letter = nextPitch > parsed.height ? below.letter : above.letter;
+                            let accidental =
+                                (((parsed.height - LETTER_SEMITONES[letter]) % 12) + 12) % 12;
+                            if (accidental > 6) {
+                                accidental -= 12;
+                            }
+                            if (Math.abs(accidental) <= 2) {
+                                const octave =
+                                    (parsed.height - LETTER_SEMITONES[letter] - accidental) / 12;
+                                spelling = `${letter}${ACCIDENTAL_SYMBOLS[String(accidental)]}${octave}`;
+                            }
                         }
                     }
                 }
-                if (!below || !above) {
-                    continue;
-                }
 
-                const letter = nextPitch > parsed.height ? below.letter : above.letter;
-                let accidental = (((parsed.height - LETTER_SEMITONES[letter]) % 12) + 12) % 12;
-                if (accidental > 6) {
-                    accidental -= 12;
-                }
-                if (Math.abs(accidental) > 2) {
-                    continue;
-                }
-                const octave = (parsed.height - LETTER_SEMITONES[letter] - accidental) / 12;
-                const respelled = `${letter}${ACCIDENTAL_SYMBOLS[String(accidental)]}${octave}`;
-                if (respelled !== notes[0]) {
-                    notes[0] = respelled;
+                for (const index of group.indices) {
+                    const groupNotes = staging[index][0];
+                    if (groupNotes[0] !== spelling) {
+                        groupNotes[0] = spelling;
+                    }
                 }
             }
         }
