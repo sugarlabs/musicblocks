@@ -48,6 +48,13 @@ class Oscilloscope {
     constructor(activity) {
         this.activity = activity;
 
+        // Running the project again reuses the open window, so close the previous
+        // oscilloscope first or its animation loop and listeners are never removed.
+        const openWindow = window.widgetWindows.openWindows["oscilloscope"];
+        if (openWindow && typeof openWindow.onclose === "function") {
+            openWindow.onclose();
+        }
+
         // RAF lifecycle control
         this._running = false;
         this._rafId = null;

@@ -238,6 +238,24 @@ describe("Oscilloscope", () => {
             expect(mockWidgetWindow.sendToCenter).toHaveBeenCalled();
         });
 
+        test("closes the previous oscilloscope when the project is run again", () => {
+            const turtle = { inTrash: false, painter: { _canvasColor: "#ff0000" } };
+            const first = createOscilloscope([turtle]);
+            window.widgetWindows.openWindows["oscilloscope"] = first.widgetWindow;
+            expect(first._running).toBe(true);
+            const removeListener = jest.spyOn(document, "removeEventListener");
+
+            const second = createOscilloscope([turtle]);
+
+            expect(first._running).toBe(false);
+            expect(first.widgetWindow).toBeNull();
+            expect(removeListener).toHaveBeenCalledWith("keydown", first._keyHandler);
+            expect(second._running).toBe(true);
+
+            removeListener.mockRestore();
+            second.close();
+        });
+
         test("filters out null turtles from divisions", () => {
             const turtle1 = {
                 inTrash: false,
