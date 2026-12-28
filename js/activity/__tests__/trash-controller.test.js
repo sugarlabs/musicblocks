@@ -439,6 +439,27 @@ describe("TrashController.restoreTrashById", () => {
         expect(looseName.show).toHaveBeenCalled();
     });
 
+    test("leaves a do block docked into a trashed stack since then with that stack", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.actionArgId = { value: "chorus" };
+        // Restored on its own after Delete all, then docked into a stack
+        // that went to the trash later.
+        const docked = makeBlock({ name: "do", connections: ["stackId", "dockedName", null] });
+        const dockedName = { ...makeBlock({ name: "text" }), value: "chorus" };
+        Object.assign(activity.blocks.blockList, { docked, dockedName });
+        const block = makeBlock({ name: "action", connections: [null, "actionArgId"] });
+        block.trashedCallers = [["docked", "dockedName"]];
+        activity.blocks.blockList.blk1 = block;
+        activity.blocks.trashStacks = ["blk1", "stackId"];
+
+        new TrashController(activity).restoreTrashById("blk1");
+
+        expect(docked.trash).toBe(true);
+        expect(docked.show).not.toHaveBeenCalled();
+        expect(dockedName.trash).toBe(true);
+        expect(dockedName.show).not.toHaveBeenCalled();
+    });
+
     test("renames a loose do block brought back with an action that gets a new name", () => {
         const activity = makeActivity();
         activity.blocks.blockList.actionArgId = {

@@ -9415,9 +9415,24 @@ class Blocks {
 
                 this.findDragGroup(removed);
                 const evictedGroup = Array.from(this.dragGroup);
+                // An action also holds the loose do blocks deleted with it.
+                // Free the ones it still holds; leave any restored since then
+                // or given their own trash entry.
+                const ownEntries = new Set(this.trashStacks.map(String));
+                const callers = (this.blockList[removed]?.trashedCallers ?? [])
+                    .filter(group => {
+                        const caller = this.blockList[group[0]];
+                        return (
+                            caller?.trash &&
+                            (caller.connections[0] ?? null) === null &&
+                            !ownEntries.has(String(group[0]))
+                        );
+                    })
+                    .flat()
+                    .filter(b => this.blockList[b]?.trash);
                 // Bulk trash records string IDs; undo/redo can record numbers.
                 // Move history also references dock parents and displaced blocks.
-                const evictedIds = new Set([removed, ...evictedGroup].map(String));
+                const evictedIds = new Set([removed, ...evictedGroup, ...callers].map(String));
                 const isStillRestorable = action =>
                     ![
                         action.blockId,
@@ -9439,8 +9454,8 @@ class Blocks {
                     }
                 }
 
-                for (let i = 0; i < evictedGroup.length; i++) {
-                    this.disposeBlock(evictedGroup[i]);
+                for (const b of [...evictedGroup, ...callers]) {
+                    this.disposeBlock(b);
                 }
             }
         };

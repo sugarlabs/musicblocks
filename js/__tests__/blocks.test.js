@@ -9447,6 +9447,38 @@ describe("Spatial grid indexing", () => {
             expect(trimBlocks.disposeBlock).toHaveBeenCalledWith(1001);
         });
 
+        it("disposes the loose do blocks an evicted action still holds", () => {
+            const trimBlocks = new Blocks(mockActivity);
+            const block = (trash, parent = null) => ({ trash, connections: [parent] });
+
+            // 0 is the evicted action; 700 has a trash entry of its own.
+            trimBlocks.trashStacks = [...Array.from({ length: 100 }, (_, i) => i), 700];
+            trimBlocks.blockList = {
+                0: { ...block(true), trashedCallers: [[500, 501], [600], [700], [800]] },
+                500: block(true),
+                501: block(true, 500),
+                600: block(false),
+                700: block(true),
+                800: block(true, 900)
+            };
+            trimBlocks.actionHistory = [
+                { type: "move", blockId: 500 },
+                { type: "move", blockId: 600 }
+            ];
+            trimBlocks.redoActionHistory = [];
+            trimBlocks.findDragGroup = jest.fn(root => {
+                trimBlocks.dragGroup = [root];
+            });
+            trimBlocks.disposeBlock = jest.fn();
+
+            trimBlocks.trimTrashHistory();
+
+            expect(trimBlocks.disposeBlock.mock.calls.map(([id]) => Number(id))).toEqual([
+                0, 500, 501
+            ]);
+            expect(trimBlocks.actionHistory).toEqual([{ type: "move", blockId: 600 }]);
+        });
+
         it("keeps retained trash history restorable after trimming", async () => {
             const trimBlocks = new Blocks(mockActivity);
 
