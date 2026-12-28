@@ -126,21 +126,49 @@ describe("JustLatticeAudio", () => {
     });
 
     test("stopSequence cancels only widget playback and leaves shared transport untouched", () => {
+        const ids = new Set();
         const timerManager = {
-            setTimeout: jest.fn((cb, delay) => setTimeout(cb, delay)),
-            clearAll: jest.fn()
+            setTimeout: jest.fn((cb, delay) => {
+                const id = setTimeout(() => {
+                    ids.delete(id);
+                    cb();
+                }, delay);
+                ids.add(id);
+                return id;
+            }),
+            clearAll: jest.fn(() => {
+                ids.forEach(id => clearTimeout(id));
+                ids.clear();
+            })
         };
         const audio = new JustLatticeAudio(activity, { timerManager });
-        const onDone = jest.fn();
+        const onStepA = jest.fn();
+        const onDoneA = jest.fn();
+        const onStepB = jest.fn();
+        const onDoneB = jest.fn();
 
         audio.stopSequence();
         expect(synth.stop).not.toHaveBeenCalled();
 
-        audio.playSequence([{ freqs: [261.63] }, { freqs: [327.03] }], 120, null, onDone);
+        // Sequence A: steps at 0 ms and 500 ms, done at 1000 ms (120 BPM).
+        audio.playSequence([{ freqs: [261.63] }, { freqs: [327.03] }], 120, onStepA, onDoneA);
         audio.stopSequence();
-
         expect(timerManager.clearAll).toHaveBeenCalled();
-        expect(onDone).toHaveBeenCalledTimes(1);
+        expect(onDoneA).toHaveBeenCalledTimes(1);
+        expect(audio.isPlaying).toBe(false);
+
+        // Sequence B: one 4-beat step, so it is still playing while A's old deadlines pass.
+        audio.playSequence([{ freqs: [392.44], beats: 4 }], 120, onStepB, onDoneB);
+        jest.advanceTimersByTime(1500);
+
+        expect(onStepA).not.toHaveBeenCalled();
+        expect(onDoneA).toHaveBeenCalledTimes(1);
+        expect(onStepB).toHaveBeenCalledTimes(1);
+        expect(onDoneB).not.toHaveBeenCalled();
+        expect(audio.isPlaying).toBe(true);
+
+        jest.advanceTimersByTime(500);
+        expect(onDoneB).toHaveBeenCalledTimes(1);
         expect(audio.isPlaying).toBe(false);
         expect(synth.stop).not.toHaveBeenCalled();
     });
@@ -295,12 +323,13 @@ describe("JustLatticeAudio", () => {
                 })
         );
         const seqAudio = new JustLatticeAudio(activity);
+        const playChordSpy = jest.spyOn(seqAudio, "playChord");
         seqAudio.playSequence([{ freqs: [261.63, 327.03], beats: 1 }], 120);
         jest.advanceTimersByTime(0);
+        expect(playChordSpy).toHaveBeenCalledTimes(1);
         seqAudio.stopSequence();
         resolveChordLoad(true);
-        await Promise.resolve();
-        await Promise.resolve();
+        await playChordSpy.mock.results[0].value;
         expect(synth.trigger).not.toHaveBeenCalled();
     });
 

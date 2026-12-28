@@ -1185,6 +1185,36 @@ describe("setupWidgetBlocks", () => {
                 expect(global.Oscilloscope).not.toHaveBeenCalled();
             });
 
+            it("clears the Just Keyboard state after a failed load and opens it on the next try", () => {
+                global.JustKeyboardWidget.mockClear();
+                activity.blocks.blockList = {
+                    justBlk: { connections: [null, "hertzBlk", "endBlk"] },
+                    hertzBlk: { name: "hertz", connections: ["justBlk", "numBlk", null] },
+                    numBlk: { name: "number", value: 432 }
+                };
+                const runJustKeyboardListener = () => {
+                    getBlock("justkeyboard").flow(["hertzBlk"], logo, 0, "justBlk");
+                    logo.setTurtleListener.mock.calls.slice(-1)[0][2]();
+                };
+
+                runJustKeyboardListener();
+                expect(logo.justKeyboard).toBe("loading");
+                failLoad(loads[0]);
+
+                expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+                expect(logo.justKeyboard).toBeNull();
+                expect(logo.insideJustKeyboard).toBe(false);
+                expect(logo._pendingJustBaseFreq).toBeUndefined();
+                expect(global.JustKeyboardWidget).not.toHaveBeenCalled();
+
+                runJustKeyboardListener();
+                loads[1].done();
+
+                expect(global.JustKeyboardWidget).toHaveBeenCalledTimes(1);
+                expect(logo.justKeyboard).not.toBe("loading");
+                expect(logo.insideJustKeyboard).toBe(false);
+            });
+
             it("lets the Chord Builder load again after a load from a stopped run", () => {
                 getBlock("chordbuilder").flow(["childBlk"], logo, 0, "chordBlk");
                 logo.setTurtleListener.mock.calls[0][2]();
@@ -1918,6 +1948,8 @@ describe("setupWidgetBlocks", () => {
             expect(logo._pendingJustBaseFreq).toBe(660);
 
             // Emptying the clamp must clear any previously staged _pendingJust* metadata
+            logo._pendingJustRoot = "D";
+            logo._pendingJustOctave = 4;
             activity.blocks.blockList = {
                 justBlk: { connections: [null, null, "endBlk"] }
             };
@@ -1989,6 +2021,25 @@ describe("setupWidgetBlocks", () => {
             logo.justKeyboard = "loading";
             listener();
             expect(logo.insideJustKeyboard).toBe(false);
+        });
+
+        it("justkeyboard accepts a hertz tonic only from 27.5 Hz to 4186 Hz", () => {
+            const justKb = getBlock("justkeyboard");
+            const stageHertz = value => {
+                delete logo._pendingJustBaseFreq;
+                activity.blocks.blockList = {
+                    justBlk: { connections: [null, "hertzBlk", "endBlk"] },
+                    hertzBlk: { name: "hertz", connections: ["justBlk", "numBlk", null] },
+                    numBlk: { name: "number", value }
+                };
+                justKb.flow(["hertzBlk"], logo, 0, "justBlk");
+                return logo._pendingJustBaseFreq;
+            };
+
+            expect(stageHertz(27.5)).toBe(27.5);
+            expect(stageHertz(4186)).toBe(4186);
+            expect(stageHertz(27.4)).toBeUndefined();
+            expect(stageHertz(4186.1)).toBeUndefined();
         });
     });
 });
