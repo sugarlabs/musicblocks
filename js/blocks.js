@@ -8974,6 +8974,75 @@ class Blocks {
             this.activity.refreshCanvas();
         };
 
+        this.hasConnectedActionCallers = myBlock => {
+            const actionArg = this.blockList[myBlock.connections[1]];
+            if (!actionArg) return false;
+
+            const actionName = actionArg.value;
+
+            for (const blk of Object.keys(this.blockList)) {
+                const thisBlock = this.blockList[blk];
+                if (!thisBlock || thisBlock.trash) continue;
+
+                if (
+                    ![
+                        "nameddo",
+                        "namedcalcArg",
+                        "nameddoArg",
+                        "do",
+                        "calc",
+                        "calcArg",
+                        "doArg"
+                    ].includes(thisBlock.name)
+                ) {
+                    continue;
+                }
+
+                let blockValue;
+
+                switch (thisBlock.name) {
+                    case "doArg":
+                    case "calcArg":
+                    case "calc":
+                    case "do":
+                        if (thisBlock.connections[1] !== null) {
+                            const argBlock = this.blockList[thisBlock.connections[1]];
+                            if (argBlock) blockValue = argBlock.value;
+                        }
+                        break;
+
+                    case "nameddoArg":
+                    case "namedcalcArg":
+                    case "nameddo":
+                        blockValue = thisBlock.privateData;
+                        break;
+                }
+
+                if (blockValue !== actionName) continue;
+
+                if (thisBlock.connections[0] !== null) {
+                    return true;
+                }
+
+                if (thisBlock.name !== "calc" && last(thisBlock.connections) !== null) {
+                    return true;
+                }
+
+                if (
+                    ["calcArg", "doArg"].includes(thisBlock.name) &&
+                    thisBlock.connections[2] !== null
+                ) {
+                    return true;
+                }
+
+                if (thisBlock.name === "namedcalcArg" && thisBlock.connections[1] !== null) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+
         /**
          * Deletes an Action block
          * @param - myblock - new variable
@@ -9004,7 +9073,6 @@ class Blocks {
                         continue;
                     }
 
-                    /** Make sure it is not connected. */
                     if (thisBlock.connections[0] !== null) {
                         continue;
                     }
@@ -9054,6 +9122,7 @@ class Blocks {
                     }
 
                     if (blockValue === actionName) {
+                        thisBlock.hide();
                         thisBlock.trash = true;
                         if (argBlock !== null) {
                             argBlock.hide();
@@ -9761,7 +9830,50 @@ class Blocks {
             this.isUndoingOrRedoing = false;
         };
 
-        this.sendStackToTrash = (myBlock, addToHistory = true, from = this.dockOf(myBlock)) => {
+        this.sendStackToTrash = (
+            myBlock,
+            addToHistory = true,
+            from = this.dockOf(myBlock),
+            skipActionConfirm = false,
+            notifyUser = false
+        ) => {
+            if (
+                myBlock.name === "action" &&
+                !skipActionConfirm &&
+                this.hasConnectedActionCallers(myBlock)
+            ) {
+                const savedDragStartX = this.dragStartX;
+                const savedDragStartY = this.dragStartY;
+
+                window.renderClearConfirmation(this.activity, {
+                    title: _("Delete Action"),
+                    message: _(
+                        "This Action has connected callers. Deleting it may cause those blocks to stop working."
+                    ),
+                    onConfirm: () => {
+                        this.dragStartX = savedDragStartX;
+                        this.dragStartY = savedDragStartY;
+
+                        this.sendStackToTrash(myBlock, addToHistory, from, true, notifyUser);
+                    },
+                    onCancel: () => {
+                        if (
+                            savedDragStartX !== undefined &&
+                            savedDragStartY !== undefined &&
+                            myBlock.container
+                        ) {
+                            const dx = savedDragStartX - myBlock.container.x;
+                            const dy = savedDragStartY - myBlock.container.y;
+
+                            this.moveStackRelative(myBlock.blockIndex, dx, dy);
+                            this.activity.refreshCanvas();
+                        }
+                    }
+                });
+
+                return;
+            }
+
             /** First, hide the palettes as they may need updating. */
             for (const name of Object.keys(this.activity.palettes.dict)) {
                 this.activity.palettes.dict[name].hideMenu(true);
@@ -9946,6 +10058,15 @@ class Blocks {
             const hideContents = document.getElementById("hideContents");
             if (hideContents && typeof hideContents.click === "function") {
                 hideContents.click();
+            }
+
+            if (notifyUser) {
+                this.activity.textMsg(
+                    _(
+                        "You can restore deleted blocks from the trash with the Restore From Trash button."
+                    ),
+                    3000
+                );
             }
         };
 

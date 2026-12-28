@@ -2511,7 +2511,13 @@ describe("Block Foundation", () => {
 
             block._mouseoutCallback({ stageX: 100, stageY: 100 }, true, false, false, true);
 
-            expect(mockBlocks.sendStackToTrash).toHaveBeenCalledWith(block);
+            expect(mockBlocks.sendStackToTrash).toHaveBeenCalledWith(
+                block,
+                true,
+                undefined,
+                false,
+                true
+            );
         });
 
         describe("trash visibility when a drag ends", () => {
@@ -2540,7 +2546,13 @@ describe("Block Foundation", () => {
 
                 block._mouseoutCallback({ stageX: 100, stageY: 100 }, true, false, false, true);
 
-                expect(mockBlocks.sendStackToTrash).toHaveBeenCalledWith(block);
+                expect(mockBlocks.sendStackToTrash).toHaveBeenCalledWith(
+                    block,
+                    true,
+                    undefined,
+                    false,
+                    true
+                );
                 expect(block.activity.trashcan.hide).toHaveBeenCalled();
             });
 

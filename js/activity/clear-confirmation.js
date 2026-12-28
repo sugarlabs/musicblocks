@@ -43,17 +43,29 @@ function requestClear(activity, skipConfirmation, onClearCanvas) {
 }
 
 /**
- * Shows the canvas-clear confirmation dialog. Blocks are not touched.
+ * Shows a confirmation dialog. Blocks are not touched.
  *
  * @param {object} activity
- * @param {Function} [activity.addEventListener]
- * @param {Function} [activity.removeEventListener]
- * @param {{ onClearCanvas: Function }} handlers
+ * @param {object} handlers
+ * @param {string} [handlers.title]
+ * @param {string} [handlers.message]
+ * @param {string} [handlers.confirmText]
+ * @param {Function} [handlers.onConfirm]
+ * @param {Function} [handlers.onCancel]
+ * @param {Function} [handlers.onClearCanvas]
  */
 function renderClearConfirmation(activity, handlers) {
     if (document.getElementById("clear-confirm")) {
         return;
     }
+
+    const {
+        title: dialogTitle = _("Clear workspace"),
+        message: dialogMessage = _("Are you sure you want to clear the workspace?"),
+        confirmText = _("Confirm"),
+        onConfirm = handlers.onClearCanvas,
+        onCancel
+    } = handlers;
 
     const previouslyFocused =
         document.activeElement && typeof document.activeElement.focus === "function"
@@ -75,13 +87,13 @@ function renderClearConfirmation(activity, handlers) {
 
     const title = document.createElement("h2");
     title.id = "clear-confirm-title";
-    title.textContent = _("Clear workspace");
+    title.textContent = dialogTitle;
     title.classList.add("modal-title");
     modal.appendChild(title);
 
     const message = document.createElement("p");
     message.id = "clear-confirm-message";
-    message.textContent = _("Are you sure you want to clear the workspace?");
+    message.textContent = dialogMessage;
     message.classList.add("modal-message");
     modal.appendChild(message);
 
@@ -130,7 +142,14 @@ function renderClearConfirmation(activity, handlers) {
         }
     };
 
-    backdrop.addEventListener("click", closeModal);
+    const cancelModal = () => {
+        closeModal();
+        if (typeof onCancel === "function") {
+            onCancel();
+        }
+    };
+
+    backdrop.addEventListener("click", cancelModal);
 
     const bindClick = (target, listener) => {
         if (activity && typeof activity.addEventListener === "function") {
@@ -143,18 +162,20 @@ function renderClearConfirmation(activity, handlers) {
 
     const confirmBtn = document.createElement("button");
     confirmBtn.classList.add("confirm-button");
-    confirmBtn.textContent = _("Confirm");
+    confirmBtn.textContent = confirmText;
     confirmBtn.type = "button";
     bindClick(confirmBtn, () => {
         closeModal();
-        handlers.onClearCanvas();
+        if (typeof onConfirm === "function") {
+            onConfirm();
+        }
     });
 
     const cancelBtn = document.createElement("button");
     cancelBtn.classList.add("cancel-button");
     cancelBtn.textContent = _("Cancel");
     cancelBtn.type = "button";
-    bindClick(cancelBtn, closeModal);
+    bindClick(cancelBtn, cancelModal);
 
     const buttons = [confirmBtn, cancelBtn];
 
@@ -165,7 +186,7 @@ function renderClearConfirmation(activity, handlers) {
 
         if (event.key === "Escape") {
             event.preventDefault();
-            closeModal();
+            cancelModal();
             return;
         }
 

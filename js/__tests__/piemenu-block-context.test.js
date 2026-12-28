@@ -417,7 +417,7 @@ describe("piemenuBlockContext", () => {
         expect(getDomElement("contextWheelDiv").style.display).toBe("none");
     });
 
-    test("trash extracts and sends the stack to trash, hides the wheel, and notifies the user", () => {
+    test("trash extracts and sends the stack to trash and hides the wheel", () => {
         const block = makeBlock();
 
         piemenuBlockContext(block);
@@ -429,9 +429,12 @@ describe("piemenuBlockContext", () => {
         expect(block.blocks.extract).toHaveBeenCalled();
         expect(block.blocks.sendStackToTrash).toHaveBeenCalled();
         expect(getDomElement("contextWheelDiv").style.display).toBe("none");
-        expect(block.activity.textMsg).toHaveBeenCalledWith(
-            "You can restore deleted blocks from the trash with the Restore From Trash button.",
-            3000
+        expect(block.blocks.sendStackToTrash).toHaveBeenCalledWith(
+            block.blocks.blockList[block.blockIndex],
+            true,
+            undefined,
+            false,
+            true
         );
     });
 

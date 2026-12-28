@@ -230,13 +230,14 @@ const piemenuBlockContext = block => {
     wheel.navItems[2].navigateFunction = () => {
         that.blocks.activeBlock = blockBlock;
         that.blocks.extract();
-        that.blocks.sendStackToTrash(that.blocks.blockList[blockBlock]);
-        docById("contextWheelDiv").style.display = "none";
-        // prompting a notification on deleting any block
-        that.activity.textMsg(
-            _("You can restore deleted blocks from the trash with the Restore From Trash button."),
-            3000
+        that.blocks.sendStackToTrash(
+            that.blocks.blockList[blockBlock],
+            true,
+            undefined,
+            false,
+            true
         );
+        docById("contextWheelDiv").style.display = "none";
     };
 
     wheel.navItems[3].navigateFunction = () => {
