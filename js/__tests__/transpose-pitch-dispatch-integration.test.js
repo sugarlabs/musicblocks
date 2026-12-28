@@ -50,6 +50,7 @@ global.ValueBlock = ProtoBlock.ValueBlock;
 global.FlowBlock = ProtoBlock.FlowBlock;
 global.LeftBlock = ProtoBlock.LeftBlock;
 global.FlowClampBlock = ProtoBlock.FlowClampBlock;
+global.StackClampBlock = ProtoBlock.StackClampBlock;
 
 global.Notation = jest.fn().mockImplementation(() => ({
     notationStaging: {},
@@ -185,6 +186,8 @@ const setupRhythmActions = require("../turtleactions/RhythmActions");
 const setupPitchActions = require("../turtleactions/PitchActions");
 const { setupPitchBlocks } = require("../blocks/PitchBlocks");
 const { setupRhythmBlocks } = require("../blocks/RhythmBlocks");
+const { setupActionBlocks } = require("../blocks/ActionBlocks");
+const { setupFlowBlocks } = require("../blocks/FlowBlocks");
 
 // Only the fields the real newnote -> settransposition -> pitch path reads, confirmed empirically.
 function createTurtle() {
@@ -436,6 +439,59 @@ describe("real newnote/settransposition/pitch blocks dispatch through Logo into 
         expect(Singer.processNote).toHaveBeenCalledTimes(1);
         expect(turtle.singer.transposition).toBe(0);
         expect(turtle.singer.transpositionValues).toEqual([]);
+    });
+
+    test("re-entering the same transposition clamp preserves the outer shift", () => {
+        setupActionBlocks(activity);
+        setupFlowBlocks(activity);
+        logo.notation.notationLineBreak = jest.fn();
+        logo.actions.transpose = 1;
+
+        // Action transpose: transpose by 2 [if first call [transpose]; note sol/4].
+        // The condition is true once, so both calls share the very same clamp and exit.
+        const condition = makeValueBlock("boolean", true);
+        let firstCall = true;
+        Object.defineProperty(condition, "value", {
+            get() {
+                const result = firstCall;
+                firstCall = false;
+                return result;
+            }
+        });
+        const call = (parent, next) => ({
+            ...makeRealBlock("nameddo", [parent, next], protos.nameddo),
+            privateData: "transpose"
+        });
+        const blocks = [
+            call(null, null),
+            makeRealBlock("settransposition", [null, 2, 3, 4], protos.settransposition),
+            makeValueBlock("number", 2),
+            makeRealBlock("if", [1, 5, 6, 7], protos.if),
+            makeHidden(1),
+            condition,
+            call(3, null),
+            makeRealBlock("newnote", [3, 8, 9, 12], protos.newnote),
+            makeValueBlock("number", 1 / 4),
+            makeRealBlock("pitch", [7, 10, 11, null], protos.pitch),
+            makeValueBlock("solfege", "sol"),
+            makeValueBlock("number", 4),
+            makeHidden(7)
+        ];
+        logo.blockList = blocks;
+        activity.blocks.blockList = blocks;
+        const pitches = [];
+        Singer.processNote.mockImplementation((_activity, _noteValue, _isOsc, blk) => {
+            pitches.push(...turtle.singer.notePitches[blk]);
+        });
+
+        logo.runFromBlockNow(logo, 0, 0, 1, null);
+
+        expect(pitches).toEqual(["B", "A"]);
+        expect(turtle.singer.transposition).toBe(0);
+        expect(turtle.singer.transpositionValues).toEqual([]);
+        expect(
+            Object.keys(turtle.listeners).filter(name => name.startsWith("_transposition_"))
+        ).toEqual([]);
     });
 
     test.each([
