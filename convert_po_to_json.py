@@ -33,19 +33,37 @@ def decode_po_string(raw):
         print(raw)
         return json.loads('"' + raw + '"')
 
+def iter_po_fields(lines):
+    """Join each PO field with its quoted continuation lines."""
+    field = None
+    parts = []
+    for line in lines:
+        line = line.strip()
+        if field and line.startswith('"'):
+            parts.append(json.loads(line))
+            continue
+        if field:
+            yield field, "".join(parts)
+            field = None
+        match = re.fullmatch(r'(msgid|msgstr)\s+"(.*)"', line)
+        if match:
+            field = match.group(1)
+            parts = [decode_po_string(match.group(2))]
+    if field:
+        yield field, "".join(parts)
+
 def parse_po_file(po_file):
     """Parse a .po file and return a dict of {msgid: msgstr}."""
     data = {}
     current_msgid = None
-    current_msgstr = None
 
     with open(po_file, "r", encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if line.startswith("msgid"):
-                current_msgid = decode_po_string(re.findall(r'"(.*)"', line)[0])
-            elif line.startswith("msgstr"):
-                current_msgstr = decode_po_string(re.findall(r'"(.*)"', line)[0])
+        for field, value in iter_po_fields(f):
+            if field == "msgid":
+                current_msgid = value
+            elif field == "msgstr":
+                # The empty msgid holds catalog metadata, not a translation.
+                current_msgstr = value if current_msgid else ""
                 if current_msgid is not None:
                     if (
                         current_msgid == SOLFEGE_KEY
