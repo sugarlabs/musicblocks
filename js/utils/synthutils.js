@@ -865,7 +865,9 @@ function Synth() {
         }
     };
     const _glideVoices = new Map();
+    const _pendingVolumeRamps = new Map();
     const _disposeGlideVoice = synthNode => {
+        _pendingVolumeRamps.delete(synthNode);
         const glideVoice = _glideVoices.get(synthNode);
         if (!glideVoice) {
             return;
@@ -896,11 +898,24 @@ function Synth() {
             glideVoice = new synthNode.voice(voiceOptions);
             if (synthNode.volume && glideVoice.volume) {
                 glideVoice.volume.value = synthNode.volume.value;
+                const pendingRamp = _pendingVolumeRamps.get(synthNode);
+                if (pendingRamp) {
+                    if (pendingRamp.endTime > Tone.now()) {
+                        glideVoice.volume.linearRampToValueAtTime(
+                            pendingRamp.db,
+                            pendingRamp.endTime
+                        );
+                    } else {
+                        glideVoice.volume.value = pendingRamp.db;
+                        _pendingVolumeRamps.delete(synthNode);
+                    }
+                }
             }
             _glideVoices.set(synthNode, glideVoice);
         }
         return glideVoice;
     };
+    this.getGlideVoice = synthNode => _glideVoices.get(synthNode);
 
     // Expose the audio-context unlock so the play button can call it while
     // the browser still considers the click a user gesture.
@@ -2366,7 +2381,8 @@ function Synth() {
         setNote,
         future,
         output = Tone.Destination,
-        cents = 0
+        cents = 0,
+        isCancelled = null
     ) => {
         const isStandardNote = note => {
             if (typeof note !== "string") return true;
@@ -2462,7 +2478,7 @@ function Synth() {
                 // See https://github.com/sugarlabs/musicblocks/issues/2951
                 try {
                     await Tone.ToneAudioBuffer.loaded();
-                    if (this._instrumentEpoch !== epoch) return;
+                    if (this._instrumentEpoch !== epoch || (isCancelled && isCancelled())) return;
                     synth.triggerAttackRelease(notes, beatValue, Tone.now() + future);
                 } catch (e) {
                     console.debug("Error triggering note:", e);
@@ -2537,7 +2553,8 @@ function Synth() {
                     }
                     try {
                         await Tone.ToneAudioBuffer.loaded();
-                        if (this._instrumentEpoch !== epoch) return;
+                        if (this._instrumentEpoch !== epoch || (isCancelled && isCancelled()))
+                            return;
                         synth.triggerAttackRelease(notes, beatValue, Tone.now() + future);
                     } catch (e) {
                         console.debug("Error triggering note (no-graph-rewire fast path):", e);
@@ -2748,7 +2765,7 @@ function Synth() {
 
                 if (!paramsEffects || !paramsEffects.doNeighbor) {
                     if (setNote !== undefined && setNote) {
-                        if (this._instrumentEpoch !== epoch) {
+                        if (this._instrumentEpoch !== epoch || (isCancelled && isCancelled())) {
                             cleanupFn();
                             return;
                         }
@@ -2769,7 +2786,10 @@ function Synth() {
                         } else {
                             try {
                                 await Tone.ToneAudioBuffer.loaded();
-                                if (this._instrumentEpoch === epoch) {
+                                if (
+                                    this._instrumentEpoch === epoch &&
+                                    !(isCancelled && isCancelled())
+                                ) {
                                     synth.triggerAttackRelease(
                                         notes,
                                         beatValue,
@@ -2783,7 +2803,10 @@ function Synth() {
                     } else {
                         try {
                             await Tone.ToneAudioBuffer.loaded();
-                            if (this._instrumentEpoch === epoch) {
+                            if (
+                                this._instrumentEpoch === epoch &&
+                                !(isCancelled && isCancelled())
+                            ) {
                                 synth.triggerAttackRelease(notes, beatValue, Tone.now() + future);
                             }
                         } catch (e) {
@@ -2973,6 +2996,26 @@ function Synth() {
     ) => {
         // Capture the current instrument epoch to detect disposal during async operations
         const epoch = this._instrumentEpoch;
+        let turtleForRun = null;
+        try {
+            if (
+                this.activity &&
+                this.activity.turtles &&
+                typeof this.activity.turtles.ithTurtle === "function"
+            ) {
+                turtleForRun = this.activity.turtles.ithTurtle(turtle);
+            }
+        } catch (e) {
+            turtleForRun = null;
+        }
+        const turtleRunGeneration =
+            turtleForRun && typeof turtleForRun.runGeneration === "number"
+                ? turtleForRun.runGeneration
+                : null;
+        const isCancelled =
+            turtleRunGeneration !== null
+                ? () => turtleForRun.runGeneration !== turtleRunGeneration
+                : null;
 
         // If audio is not running, try to start it
         if (Tone.context.state !== "running") {
@@ -3158,7 +3201,8 @@ function Synth() {
                         setNote,
                         future,
                         output,
-                        this.sampleCentAdjustments[instrumentsSource[instrumentName][1]]
+                        this.sampleCentAdjustments[instrumentsSource[instrumentName][1]],
+                        isCancelled
                     );
                     break;
                 case 3: // builtin synth
@@ -3175,7 +3219,9 @@ function Synth() {
                         paramsFilters,
                         setNote,
                         future,
-                        output
+                        output,
+                        0,
+                        isCancelled
                     );
                     break;
                 case 4: // noise
@@ -3194,7 +3240,9 @@ function Synth() {
                         paramsFilters,
                         setNote,
                         future,
-                        output
+                        output,
+                        0,
+                        isCancelled
                     );
                     const glideVoice = _glideVoices.get(tempSynth);
                     if (glideVoice && !glideVoice.disposed) {
@@ -3315,10 +3363,12 @@ function Synth() {
         console.debug("Crescendo", instrumentName, ":", oldVol, "to", volume, "t:", rampTime);
 
         const now = Tone.now();
-        synth.volume.linearRampToValueAtTime(db, now + rampTime);
+        const endTime = now + rampTime;
+        _pendingVolumeRamps.set(synth, { db, endTime });
+        synth.volume.linearRampToValueAtTime(db, endTime);
         const glideVoice = _glideVoices.get(synth);
         if (glideVoice && !glideVoice.disposed && glideVoice.volume) {
-            glideVoice.volume.linearRampToValueAtTime(db, now + rampTime);
+            glideVoice.volume.linearRampToValueAtTime(db, endTime);
         }
     };
 
@@ -3377,6 +3427,7 @@ function Synth() {
         const db = this.calculateInstrumentVolumeDb(instrumentName, volume);
         if (instrumentName in instruments[turtle]) {
             const synth = instruments[turtle][instrumentName];
+            _pendingVolumeRamps.delete(synth);
             const glideVoice = _glideVoices.get(synth);
             const hasLiveGlideVoice = glideVoice && !glideVoice.disposed && glideVoice.volume;
             const parentChanged = Math.abs(synth.volume.value - db) >= 0.001;
@@ -3891,6 +3942,7 @@ function Synth() {
         for (const parentSynth of Array.from(_glideVoices.keys())) {
             _disposeGlideVoice(parentSynth);
         }
+        _pendingVolumeRamps.clear();
 
         for (const turtle in instruments) {
             for (const instrumentName in instruments[turtle]) {

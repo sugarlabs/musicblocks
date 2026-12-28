@@ -269,11 +269,24 @@ class Oscilloscope {
             this._connectedSynths[turtleIdx] = new Set();
         }
 
+        const synthApi = this.activity && this.activity.logo && this.activity.logo.synth;
         for (const synth in instruments[turtleIdx]) {
             const synthInst = instruments[turtleIdx][synth];
             if (!this._connectedSynths[turtleIdx].has(synthInst)) {
                 synthInst.connect(this.pitchAnalysers[turtleIdx]);
                 this._connectedSynths[turtleIdx].add(synthInst);
+            }
+            const glideVoice =
+                synthApi && typeof synthApi.getGlideVoice === "function"
+                    ? synthApi.getGlideVoice(synthInst)
+                    : null;
+            if (
+                glideVoice &&
+                !glideVoice.disposed &&
+                !this._connectedSynths[turtleIdx].has(glideVoice)
+            ) {
+                glideVoice.connect(this.pitchAnalysers[turtleIdx]);
+                this._connectedSynths[turtleIdx].add(glideVoice);
             }
         }
     };

@@ -3572,8 +3572,46 @@ class Singer {
                                             // A muted mouse still moves through a glide, so
                                             // its glide state is right if it is unmuted.
                                             if (!tur.singer.suppressOutput) {
-                                                // If we are in a glide, use setNote after the first note
-                                                if (tur.singer.glide.length > 0) {
+                                                // If we are in a glide, use setNote after the first note.
+                                                // Keep chords on PolySynth voices instead of collapsing them onto a glide voice.
+                                                if (
+                                                    tur.singer.glide.length > 0 &&
+                                                    notes.length > 1
+                                                ) {
+                                                    if (!tur.muted) {
+                                                        const chordEffects = paramsEffects
+                                                            ? Object.assign({}, paramsEffects, {
+                                                                  doPortamento: false,
+                                                                  portamento: 0
+                                                              })
+                                                            : paramsEffects;
+                                                        activity.logo.synth.trigger(
+                                                            turtle,
+                                                            notes[d],
+                                                            beatValue,
+                                                            last(tur.singer.instrumentNames),
+                                                            chordEffects,
+                                                            filters,
+                                                            false,
+                                                            future,
+                                                            tur.singer.panner
+                                                        );
+                                                    }
+                                                    if (
+                                                        tur.singer.glideOverride > 0 &&
+                                                        !glideOverrideUpdated
+                                                    ) {
+                                                        const stepBeats =
+                                                            noteBeatValue > 0
+                                                                ? 1 / noteBeatValue
+                                                                : 0;
+                                                        const remaining =
+                                                            tur.singer.glideOverride - stepBeats;
+                                                        tur.singer.glideOverride =
+                                                            remaining > 1e-9 ? remaining : 0;
+                                                        glideOverrideUpdated = true;
+                                                    }
+                                                } else if (tur.singer.glide.length > 0) {
                                                     if (tur.singer.glideOverride === 0) {
                                                         if (!tur.muted) {
                                                             activity.logo.synth.trigger(

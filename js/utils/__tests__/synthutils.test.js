@@ -3626,6 +3626,149 @@ describe("Utility Functions (logic-only)", () => {
             }
         });
 
+        it("should apply a pending volume ramp to a newly created PolySynth glide voice", async () => {
+            const makeVolumeParam = initial => ({
+                value: initial,
+                cancelScheduledValues: jest.fn(),
+                setValueAtTime: jest.fn(),
+                linearRampToValueAtTime: jest.fn()
+            });
+            const glideVoice = {
+                portamento: 0,
+                volume: makeVolumeParam(0),
+                disposed: false,
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                setNote: jest.fn(),
+                chain: jest.fn().mockReturnThis(),
+                disconnect: jest.fn(),
+                connect: jest.fn(),
+                dispose: jest.fn(function () {
+                    this.disposed = true;
+                })
+            };
+            const mockPolySynth = {
+                voice: jest.fn(() => glideVoice),
+                options: {},
+                volume: makeVolumeParam(-6),
+                triggerAttackRelease: jest.fn(),
+                toDestination: jest.fn().mockReturnThis(),
+                chain: jest.fn().mockReturnThis(),
+                disconnect: jest.fn(),
+                connect: jest.fn()
+            };
+            instruments.turtleRamp = { "electronic synth": mockPolySynth };
+            Synth.inTemperament = "equal";
+
+            try {
+                // Start a ramp before the glide voice exists.
+                Synth.rampTo("turtleRamp", "electronic synth", 50, 100, 10);
+                const [targetDb, endTime] =
+                    mockPolySynth.volume.linearRampToValueAtTime.mock.calls[0];
+
+                await _performNotes.call(
+                    Synth,
+                    mockPolySynth,
+                    "C4",
+                    2.0,
+                    { doPortamento: true, portamento: 0.05 },
+                    null,
+                    false,
+                    0
+                );
+
+                expect(glideVoice.volume.value).toBe(-6);
+                expect(glideVoice.volume.linearRampToValueAtTime).toHaveBeenCalledWith(
+                    targetDb,
+                    endTime
+                );
+                expect(Synth.getGlideVoice(mockPolySynth)).toBe(glideVoice);
+            } finally {
+                Synth.disposeAllInstruments();
+                delete instruments.turtleRamp;
+            }
+        });
+
+        it("should suppress a pending glide attack when the turtle resets while awaiting audio buffers", async () => {
+            let resolveLoaded;
+            const origLoaded = Tone.ToneAudioBuffer.loaded;
+            Tone.ToneAudioBuffer.loaded = () =>
+                new Promise(resolve => {
+                    resolveLoaded = resolve;
+                });
+
+            const glideVoice = {
+                portamento: 0,
+                volume: { value: 0 },
+                disposed: false,
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                triggerRelease: jest.fn(),
+                setNote: jest.fn(),
+                chain: jest.fn().mockReturnThis(),
+                disconnect: jest.fn(),
+                connect: jest.fn(),
+                dispose: jest.fn()
+            };
+            const mockPolySynth = {
+                voice: jest.fn(() => glideVoice),
+                options: {},
+                volume: { value: 0 },
+                triggerAttackRelease: jest.fn(),
+                toDestination: jest.fn().mockReturnThis(),
+                chain: jest.fn().mockReturnThis(),
+                disconnect: jest.fn(),
+                connect: jest.fn()
+            };
+            const turtle = {
+                runGeneration: 1,
+                singer: { activeVoices: new Set() }
+            };
+            const savedActivity = Synth.activity;
+            Synth.activity = {
+                turtles: { ithTurtle: () => turtle }
+            };
+            instruments.turtleReset = { "electronic synth": mockPolySynth };
+            instrumentsSource["electronic synth"] = [0, "electronic synth"];
+            Synth.inTemperament = "equal";
+
+            try {
+                const triggerPromise = Synth.trigger(
+                    "turtleReset",
+                    "C4",
+                    2.0,
+                    "electronic synth",
+                    {
+                        vibratoIntensity: 0,
+                        distortionAmount: 0,
+                        tremoloFrequency: 0,
+                        rate: 0,
+                        chorusRate: 0,
+                        neighborSynth: false,
+                        doPortamento: true,
+                        portamento: 0.05
+                    },
+                    null,
+                    false,
+                    0
+                );
+                await Promise.resolve();
+                await Promise.resolve();
+
+                // Simulate per-turtle reset before ToneAudioBuffer.loaded() resolves.
+                turtle.runGeneration += 1;
+                resolveLoaded();
+                await triggerPromise;
+
+                expect(glideVoice.triggerAttackRelease).not.toHaveBeenCalled();
+            } finally {
+                Tone.ToneAudioBuffer.loaded = origLoaded;
+                Synth.activity = savedActivity;
+                Synth.disposeAllInstruments();
+                delete instruments.turtleReset;
+            }
+        });
+
         it("should unwrap single-note arrays for PolySynth glide and keep chords on PolySynth", async () => {
             const glideVoice = {
                 portamento: 0,

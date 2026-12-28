@@ -2914,6 +2914,34 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         expect(events[0].beatValue).toBeCloseTo(events[1].beatValue);
     });
 
+    test("dispatches chord pitches inside Glide as normal non-gliding notes", () => {
+        seedNoteBlock(singer, "note1", "C", 4, 2);
+        singer.notePitches.note1 = ["C", "E"];
+        singer.noteOctaves.note1 = [4, 4];
+        singer.noteCents.note1 = [0, 0];
+        singer.noteHertz.note1 = [0, 0];
+        singer.instrumentNames = ["electronic synth"];
+        singer.glide = [0.0625];
+        singer.glideOverride = 1; // two half notes
+        activityMock.logo.synth.supportsGlide = jest.fn(() => true);
+
+        singer.inNoteBlock = ["note1"];
+        Singer.processNote(activityMock, 2, false, "note1", 0, jest.fn());
+
+        const events = getScheduledEvents();
+        expect(events).toHaveLength(2);
+        const call0 = activityMock.logo.synth.trigger.mock.calls[0];
+        const call1 = activityMock.logo.synth.trigger.mock.calls[1];
+        expect(call0[6]).toBe(false);
+        expect(call1[6]).toBe(false);
+        expect(call0[4].doPortamento).toBe(false);
+        expect(call0[4].portamento).toBe(0);
+        expect(call1[4].doPortamento).toBe(false);
+        expect(call1[4].portamento).toBe(0);
+        expect(call0[2]).toBeCloseTo(call1[2]);
+        expect(singer.glideOverride).toBeCloseTo(0.5);
+    });
+
     test("a tie spanning a tempo change schedules one sound with both tempo durations", () => {
         Singer.RhythmActions.doTie(0, "outerTie");
         seedNoteBlock(singer, "note1", "C", 4, 4);
