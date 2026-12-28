@@ -473,6 +473,11 @@ describe("JSInterface", () => {
                 expect(JSEditor.logConsole).toHaveBeenCalled();
             });
 
+            it.each(["F♯4", "F♯♯", "♯F"])("resets the malformed note %s to sol and logs", note => {
+                expect(JSInterface.validateArgs("testMethod", [note])[0]).toBe("sol");
+                expect(JSEditor.logConsole).toHaveBeenCalled();
+            });
+
             it("handles solfege with sharp accidental", () => {
                 const result = JSInterface.validateArgs("testMethod", ["sol ♯"]);
                 expect(result[0]).toBe("sol♯");
@@ -620,6 +625,11 @@ describe("JSInterface", () => {
             });
 
             it.each(["", "   "])("resets an empty key (%j) to C and logs", key => {
+                expect(JSInterface.validateArgs("testMethod", [key])[0]).toBe("C");
+                expect(JSEditor.logConsole).toHaveBeenCalled();
+            });
+
+            it.each(["F♯4", "F♯♯", "♯F"])("resets the malformed key %s to C and logs", key => {
                 expect(JSInterface.validateArgs("testMethod", [key])[0]).toBe("C");
                 expect(JSEditor.logConsole).toHaveBeenCalled();
             });
