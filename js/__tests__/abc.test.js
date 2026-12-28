@@ -46,6 +46,7 @@ const {
     OCTAVE_NOTATION_MAP,
     AbcExporter
 } = require("../abc");
+const Notation = require("../notation");
 
 describe("getABCHeader", () => {
     it("should return the correct ABC header", () => {
@@ -483,6 +484,32 @@ describe("processABCNotes - Edge Cases for 100% Coverage", () => {
         expect(logo.notationNotes["0"]).toContain("[C E]7 G4 ");
     });
 });
+describe("saveAbcOutput - chromatic pitch spelling", () => {
+    it("respells an off-scale pitch toward the next note before export", () => {
+        const previousBuildScale = global.buildScale;
+        global.buildScale = require("../utils/musicutils-buildscale").buildScale;
+        try {
+            const note = pitch => [[pitch], 4, 0, null, null, -1, false];
+            const activity = {
+                logo: {
+                    notationOutput: "",
+                    notationNotes: { 0: "" },
+                    notation: new Notation({}),
+                    synth: { inTemperament: "equal" }
+                },
+                turtles: { ithTurtle: () => ({ singer: { keySignature: "C major" } }) }
+            };
+            activity.logo.notation.notationStaging = {
+                0: ["key", "E", "major", note("D4"), note("D♯4")]
+            };
+            const result = saveAbcOutput(activity);
+            expect(result).toContain("^^C");
+        } finally {
+            global.buildScale = previousBuildScale;
+        }
+    });
+});
+
 describe("saveAbcOutput", () => {
     let activity;
 

@@ -19,6 +19,7 @@
 
 const Notation = require("../notation");
 const { durationToNoteValue, convertFactor, getDrumSymbol } = require("../utils/musicutils");
+global.buildScale = require("../utils/musicutils-buildscale").buildScale;
 global.convertFactor = convertFactor;
 global.durationToNoteValue = durationToNoteValue;
 global.getDrumSymbol = getDrumSymbol;
@@ -803,6 +804,129 @@ describe("Notation Class", () => {
                 "begin repeat",
                 note("D4")
             ]);
+        });
+    });
+
+    describe("respellChromaticNotes", () => {
+        const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+        const stage = entries => {
+            notation.notationStaging = { turtle1: entries };
+        };
+        const pitches = () =>
+            notation.notationStaging.turtle1
+                .filter(Array.isArray)
+                .map(entry => entry[0])
+                .flat();
+
+        it("spells a rising chromatic note with the letter of the scale note below", () => {
+            stage(["key", "E", "major", note("D4"), note("D♯4")]);
+            notation.respellChromaticNotes();
+            expect(pitches()).toEqual(["C𝄪4", "D♯4"]);
+        });
+
+        it("keeps the natural letter above for a falling chromatic note", () => {
+            stage(["key", "E", "major", note("D4"), note("C♯4")]);
+            notation.respellChromaticNotes();
+            expect(pitches()).toEqual(["D4", "C♯4"]);
+        });
+
+        it("uses the letter of the scale note above when falling in C major", () => {
+            stage(["key", "C", "major", note("D♯4"), note("D4")]);
+            notation.respellChromaticNotes();
+            expect(pitches()).toEqual(["E♭4", "D4"]);
+        });
+
+        it("keeps the sharp spelling when rising in C major", () => {
+            stage(["key", "C", "major", note("A♯3"), note("C4")]);
+            notation.respellChromaticNotes();
+            expect(pitches()).toEqual(["A♯3", "C4"]);
+        });
+
+        it("gives tied and repeated notes the same look-ahead", () => {
+            stage(["key", "E", "major", note("D4"), "tie", note("D4"), note("D♯4")]);
+            notation.respellChromaticNotes();
+            expect(pitches()).toEqual(["C𝄪4", "C𝄪4", "D♯4"]);
+        });
+
+        it("leaves notes with no following pitch unchanged", () => {
+            stage(["key", "E", "major", note("D4")]);
+            notation.respellChromaticNotes();
+            expect(pitches()).toEqual(["D4"]);
+        });
+
+        it("leaves chords unchanged", () => {
+            stage(["key", "E", "major", [["D4", "F4"], 4, 0, null, 0, -1, false], note("D♯4")]);
+            notation.respellChromaticNotes();
+            expect(pitches()).toEqual(["D4", "F4", "D♯4"]);
+        });
+
+        it("leaves scale notes unchanged even when enharmonically spelled", () => {
+            stage(["key", "C", "major", note("B♯4"), note("C5")]);
+            notation.respellChromaticNotes();
+            expect(pitches()).toEqual(["B♯4", "C5"]);
+        });
+
+        it("leaves notes needing a triple accidental alone", () => {
+            stage(["key", "E", "major", note("D###4"), note("D♯4")]);
+            notation.respellChromaticNotes();
+            expect(pitches()).toEqual(["D###4", "D♯4"]);
+        });
+
+        it("uses the key in effect for each note", () => {
+            stage([
+                "key",
+                "C",
+                "major",
+                note("F4"),
+                note("G4"),
+                "key",
+                "G",
+                "major",
+                note("F4"),
+                note("G4")
+            ]);
+            notation.respellChromaticNotes();
+            expect(pitches()).toEqual(["F4", "G4", "E♯4", "G4"]);
+        });
+
+        it("skips markup and tempo arguments when finding the next pitch", () => {
+            stage([
+                "key",
+                "E",
+                "major",
+                note("D4"),
+                "markup",
+                "text",
+                "tempo",
+                120,
+                4,
+                note("D♯4")
+            ]);
+            notation.respellChromaticNotes();
+            expect(pitches()).toEqual(["C𝄪4", "D♯4"]);
+        });
+
+        it("does not respell in a non-12-EDO temperament", () => {
+            const previousEDO = global.getCurrentEDO;
+            global.getCurrentEDO = jest.fn(() => 31);
+            notation.activity.logo.synth = { inTemperament: "equal31" };
+            try {
+                stage(["key", "E", "major", note("D4"), note("D♯4")]);
+                notation.respellChromaticNotes();
+                expect(pitches()).toEqual(["D4", "D♯4"]);
+            } finally {
+                global.getCurrentEDO = previousEDO;
+                delete notation.activity.logo.synth;
+            }
+        });
+
+        it("leaves the drum staff unchanged", () => {
+            notation.notationStaging = { turtle1: ["key", "E", "major", note("D4"), note("D♯4")] };
+            notation.notationDrumStaging = {
+                turtle1: [[["sn"], 4, 0, null, 0, -1, false]]
+            };
+            notation.respellChromaticNotes();
+            expect(notation.notationDrumStaging.turtle1[0][0]).toEqual(["sn"]);
         });
     });
 

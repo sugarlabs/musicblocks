@@ -903,6 +903,7 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
 };
 
 const saveLilypondOutput = function (activity) {
+    activity.logo.notation?.respellChromaticNotes?.();
     activity.logo.notation?.collapseForeverLoops?.();
     //.TRANS Animal names used in Lilypond output
     const RODENTS = [
