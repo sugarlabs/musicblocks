@@ -423,12 +423,12 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             tur.singer.noteValue = {};
             tur.singer.lastNotePlayed = null;
 
-            // rhythm2 with quarter note (denominator 4) -> noteBeatValue = 1/4 = 0.25
-            rhythm2Block.flow([1, 4], logo, turtleIndex, "blkRhythm2");
+            // rhythm2 receives the note value as a fraction (1/4 = 0.25 for a quarter note)
+            // which flow() normalizes to noteBeatValue = 1 / 0.25 = 4
+            rhythm2Block.flow([1, 0.25], logo, turtleIndex, "blkRhythm2");
 
             // Verify noteValue was set for the rhythm2 block immediately after flow
-            // For rhythm2 quarter note: noteBeatValue = 1/4 = 0.25, beatFactor = 1
-            // storedNoteValue = 0.25 / 1 = 0.25
+            // storedNoteValue = 1 / (4 * 1) = 0.25
             expect(tur.singer.noteValue["blkRhythm2"]).toBeCloseTo(0.25);
 
             // Verify getNoteValue returns the beat value (fraction of whole note)
@@ -438,9 +438,46 @@ describe("setupRhythmBlockPaletteBlocks", () => {
 
             // Advance timers to trigger processNote and clean up
             jest.runAllTimers();
+            expect(tur.singer.noteValue["blkRhythm2"]).toBeUndefined();
 
             jest.useRealTimers();
         });
+
+        it.each([
+            [0.5, 1, 0.5],
+            [0.25, 1, 0.25],
+            [0.125, 1, 0.125],
+            [0.25, 2, 0.125]
+        ])(
+            "should set noteValue for rhythm2 arg %p and beatFactor %p to %p",
+            (fraction, beatFactor, expected) => {
+                jest.useFakeTimers();
+
+                const rhythm2Block = DummyFlowBlock.createdBlocks["rhythm2"];
+                logo._timerManager = new ManagedTimer();
+                logo.stopTurtle = false;
+                activity.blocks.blockList["blkRhythm2Case"] = {
+                    name: "rhythm2",
+                    connections: []
+                };
+
+                const tur = activity.turtles.ithTurtle(turtleIndex);
+                tur.singer.noteDrums = {};
+                tur.singer.noteValue = {};
+                tur.singer.lastNotePlayed = null;
+                tur.singer.beatFactor = beatFactor;
+
+                rhythm2Block.flow([2, fraction], logo, turtleIndex, "blkRhythm2Case");
+
+                expect(tur.singer.noteValue["blkRhythm2Case"]).toBeCloseTo(expected);
+                expect(Singer.RhythmActions.getNoteValue(turtleIndex)).toBeCloseTo(expected);
+
+                jest.runAllTimers();
+                expect(tur.singer.noteValue["blkRhythm2Case"]).toBeUndefined();
+
+                jest.useRealTimers();
+            }
+        );
     });
 
     describe("SixtyFourthNoteBlock", () => {
