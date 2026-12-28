@@ -8787,7 +8787,9 @@ class Blocks {
                 const actionName = actionArg.value;
                 /** Loose do blocks for this action go to the trash with it, and
                     come back when it is restored (see trash-controller). Each
-                    entry is a do block followed by the blocks attached to it. */
+                    entry is a do block followed by the blocks attached to it.
+                    The do block keeps the last action that took it, in
+                    trashedWith, since another action may take it later. */
                 myBlock.trashedCallers = [];
                 /** Look for any "orphan" action blocks. */
                 for (const blk of Object.keys(this.blockList)) {
@@ -8867,6 +8869,7 @@ class Blocks {
                             this.blockList[b].hide();
                         }
                         myBlock.trashedCallers.push(group);
+                        thisBlock.trashedWith = myBlock;
                     }
                 }
 
@@ -9416,14 +9419,16 @@ class Blocks {
                 this.findDragGroup(removed);
                 const evictedGroup = Array.from(this.dragGroup);
                 // An action also holds the loose do blocks deleted with it.
-                // Free the ones it still holds; leave any restored since then
-                // or given their own trash entry.
+                // Free the ones it still holds; leave any restored since then,
+                // given their own trash entry or taken by a newer action.
                 const ownEntries = new Set(this.trashStacks.map(String));
-                const callers = (this.blockList[removed]?.trashedCallers ?? [])
+                const evictedAction = this.blockList[removed];
+                const callers = (evictedAction?.trashedCallers ?? [])
                     .filter(group => {
                         const caller = this.blockList[group[0]];
                         return (
                             caller?.trash &&
+                            caller.trashedWith === evictedAction &&
                             (caller.connections[0] ?? null) === null &&
                             !ownEntries.has(String(group[0]))
                         );

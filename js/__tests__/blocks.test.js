@@ -3332,6 +3332,8 @@ describe("Blocks Foundation", () => {
                 expect(docked.trash).toBe(false);
                 expect(docked.hide).not.toHaveBeenCalled();
                 expect(action.trashedCallers.map(group => group.map(Number))).toEqual([[2]]);
+                expect(loose.trashedWith).toBe(action);
+                expect(docked.trashedWith).toBeUndefined();
             });
 
             it("deleteActionBlock hides the argument blocks of a loose do block with it", async () => {
@@ -9449,17 +9451,29 @@ describe("Spatial grid indexing", () => {
 
         it("disposes the loose do blocks an evicted action still holds", () => {
             const trimBlocks = new Blocks(mockActivity);
-            const block = (trash, parent = null) => ({ trash, connections: [parent] });
+            const action = { trash: true, connections: [null] };
+            const newerAction = { trash: true, connections: [null] };
+            const block = (trash, parent = null, trashedWith = action) => ({
+                trash,
+                connections: [parent],
+                trashedWith
+            });
 
-            // 0 is the evicted action; 700 has a trash entry of its own.
+            // 0 is the evicted action; 700 has a trash entry of its own, and
+            // the newer action 99 took 1000 after it was restored.
             trimBlocks.trashStacks = [...Array.from({ length: 100 }, (_, i) => i), 700];
+            action.trashedCallers = [[500, 501], [600], [700], [800], [1000, 1001]];
+            newerAction.trashedCallers = [[1000, 1001]];
             trimBlocks.blockList = {
-                0: { ...block(true), trashedCallers: [[500, 501], [600], [700], [800]] },
+                0: action,
+                99: newerAction,
                 500: block(true),
                 501: block(true, 500),
                 600: block(false),
                 700: block(true),
-                800: block(true, 900)
+                800: block(true, 900),
+                1000: block(true, null, newerAction),
+                1001: block(true, 1000, newerAction)
             };
             trimBlocks.actionHistory = [
                 { type: "move", blockId: 500 },

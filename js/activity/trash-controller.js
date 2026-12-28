@@ -180,14 +180,16 @@ class TrashController {
         } else if (restoredBlock.name === "action") {
             // Bring back the loose do blocks that went to the trash with it,
             // with their arguments. Skip any it no longer holds: one with its
-            // own trash entry (Delete all) comes back with that entry, and one
-            // restored since then and docked into a stack stays with that stack.
+            // own trash entry (Delete all) comes back with that entry, one
+            // restored since then and docked into a stack stays with that stack,
+            // and one a newer action took since then goes back with that action.
             const ownEntries = new Set(activity.blocks.trashStacks.map(String));
             const callers = (restoredBlock.trashedCallers ?? [])
                 .filter(group => {
                     const caller = activity.blocks.blockList[group[0]];
                     return (
                         caller?.trash &&
+                        caller.trashedWith === restoredBlock &&
                         (caller.connections[0] ?? null) === null &&
                         !ownEntries.has(String(group[0]))
                     );
