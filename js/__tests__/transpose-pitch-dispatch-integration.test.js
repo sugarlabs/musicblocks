@@ -479,14 +479,19 @@ describe("real newnote/settransposition/pitch blocks dispatch through Logo into 
         ];
         logo.blockList = blocks;
         activity.blocks.blockList = blocks;
-        const pitches = [];
+        const notes = [];
         Singer.processNote.mockImplementation((_activity, _noteValue, _isOsc, blk) => {
-            pitches.push(...turtle.singer.notePitches[blk]);
+            const pitches = turtle.singer.notePitches[blk];
+            const octaves = turtle.singer.noteOctaves[blk];
+            notes.push(...pitches.map((pitch, index) => [pitch, octaves[index]]));
         });
 
         logo.runFromBlockNow(logo, 0, 0, 1, null);
 
-        expect(pitches).toEqual(["B", "A"]);
+        expect(notes).toEqual([
+            ["B", 4],
+            ["A", 4]
+        ]);
         expect(turtle.singer.transposition).toBe(0);
         expect(turtle.singer.transpositionValues).toEqual([]);
         expect(
