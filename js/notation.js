@@ -810,13 +810,13 @@ class Notation {
             if (typeof name !== "string") {
                 return null;
             }
-            const match = /^([A-Ga-g])([#b♯♭𝄪𝄫x♮]*)(-?\d+)?$/u.exec(name);
+            const match = /^([A-Ga-g])([#b♯♭𝄪𝄫x♮]*)(-?\d+)?([#b♯♭𝄪𝄫x♮]*)$/u.exec(name);
             if (!match || (needOctave && match[3] === undefined)) {
                 return null;
             }
             const letter = match[1].toUpperCase();
             let accidental = 0;
-            for (const symbol of match[2]) {
+            for (const symbol of match[2] + match[4]) {
                 const value = ACCIDENTAL_VALUES[symbol];
                 if (value === undefined) {
                     return null;

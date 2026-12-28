@@ -943,6 +943,12 @@ describe("Notation Class", () => {
             expect(pitches()).toEqual(["C𝄪4", "D♯4"]);
         });
 
+        it("accepts a courtesy natural after the octave", () => {
+            stage(["key", "E", "major", note("D4♮"), note("D♯4")]);
+            notation.respellChromaticNotes();
+            expect(pitches()).toEqual(["C𝄪4", "D♯4"]);
+        });
+
         it("ignores directive arguments that spell a tie marker", () => {
             stage([
                 "key",
