@@ -647,6 +647,17 @@ describe("MidiUtils", () => {
             expect(indicator.classList.contains("midi-connected")).toBe(true);
             expect(indicator.getAttribute("aria-label")).toBe("MIDI device connected");
 
+            indicator.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+            expect(midi.captureMode).toBe(false);
+
+            indicator.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+            expect(midi.captureMode).toBe(true);
+            expect(indicator.classList.contains("capturing")).toBe(true);
+            expect(indicator.getAttribute("aria-pressed")).toBe("true");
+
+            indicator.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+            expect(midi.captureMode).toBe(false);
+
             indicator.click();
             expect(midi.captureMode).toBe(true);
             expect(midi.isCaptureMode()).toBe(true);

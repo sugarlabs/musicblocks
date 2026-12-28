@@ -65,6 +65,7 @@ class MidiUtils {
 
         this._indicatorElement = null;
         this._indicatorClickHandler = null;
+        this._indicatorKeyHandler = null;
     }
 
     /**
@@ -1171,8 +1172,15 @@ class MidiUtils {
         const element = document.getElementById("midi-indicator");
         if (element && !this._indicatorClickHandler) {
             this._indicatorClickHandler = () => this.toggleCapture();
+            this._indicatorKeyHandler = event => {
+                if (event.key === "Enter" || event.key === " " || event.key === "Spacebar") {
+                    if (typeof event.preventDefault === "function") event.preventDefault();
+                    this.toggleCapture();
+                }
+            };
             if (typeof element.addEventListener === "function") {
                 element.addEventListener("click", this._indicatorClickHandler);
+                element.addEventListener("keydown", this._indicatorKeyHandler);
             }
         }
         this._indicatorElement = element;
@@ -1247,12 +1255,17 @@ class MidiUtils {
 
         if (
             this._indicatorElement &&
-            this._indicatorClickHandler &&
             typeof this._indicatorElement.removeEventListener === "function"
         ) {
-            this._indicatorElement.removeEventListener("click", this._indicatorClickHandler);
+            if (this._indicatorClickHandler) {
+                this._indicatorElement.removeEventListener("click", this._indicatorClickHandler);
+            }
+            if (this._indicatorKeyHandler) {
+                this._indicatorElement.removeEventListener("keydown", this._indicatorKeyHandler);
+            }
         }
         this._indicatorClickHandler = null;
+        this._indicatorKeyHandler = null;
         this._indicatorElement = null;
         this._updateActiveLists();
     }
