@@ -10,11 +10,13 @@
 /* Floating controls container at bottom-right */
 .play-only #buttoncontainerBOTTOM {
     display: flex !important;
-    flex-direction: column-reverse !important;
-    align-items: flex-end !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    gap: 8px !important;
     position: fixed !important;
-    bottom: 1rem !important;
-    right: 1rem !important;
+    bottom: 0.75rem !important;
+    right: 0.75rem !important;
     width: auto !important;
     height: auto !important;
     background: transparent !important;
@@ -26,21 +28,24 @@
 
 /* Individual floating buttons */
 .play-only #buttoncontainerBOTTOM > div {
-    position: static !important;
+    position: relative !important;
     display: flex !important;
     pointer-events: auto !important;
-    margin: 0.4rem !important;
+    margin: 0 !important;
     background-color: var(--color-bg-primary) !important;
     color: var(--color-text-primary) !important;
-    padding: 8px !important;
+    padding: 6px !important;
     border-radius: 50% !important;
     /* Circular floating buttons */
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
     border: 1px solid var(--color-border-primary) !important;
 
     /* Resize safe rules */
-    min-width: 48px !important;
-    min-height: 48px !important;
+    box-sizing: border-box !important;
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    min-height: 44px !important;
     max-width: 100% !important;
     overflow: visible !important;
     justify-content: center !important;
@@ -53,8 +58,8 @@
 }
 
 .play-only #buttoncontainerBOTTOM > div img {
-    width: 32px !important;
-    height: 32px !important;
+    width: 26px !important;
+    height: 26px !important;
     margin: 0 !important;
 }
 
@@ -134,8 +139,13 @@
 }
 
 /* Narrowly scoped hiding of editor-only elements */
+<<<<<<< HEAD
 .play-only #palette,
 .play-only #palette.flex-palette,
+=======
+body.play-only #palette,
+body.play-only #palette.flex-palette,
+>>>>>>> 39ff3a99a (fix(toolbar): keep narrow and high-contrast controls aligned and visible)
 .play-only #Grid,
 .play-only #grid,
 .play-only #searchBar,
@@ -145,15 +155,23 @@
     display: none !important;
 }
 
+/* Keep notification banner clear of the bottom-right button row */
+.play-only #persistentNotification {
+    bottom: calc(44px + 1.25rem) !important;
+    max-width: calc(100vw - 1.5rem) !important;
+    box-sizing: border-box !important;
+}
+
 /* Responsive adjustments */
 @media only screen and (max-width: 600px) {
     .play-only #buttoncontainerBOTTOM {
         bottom: 0.5rem !important;
         right: 0.5rem !important;
+        gap: 6px !important;
     }
 
     .play-only #persistentNotification {
-        bottom: 5rem !important;
+        bottom: calc(44px + 1rem) !important;
         /* Move up to avoid overlapping with floating buttons */
     }
 }

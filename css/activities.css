@@ -1027,7 +1027,7 @@ body.highcontrast #aux-toolbar .aux-nav-container {
     display: flex !important;
     flex-wrap: wrap !important;
     align-items: center !important;
-    justify-content: flex-start !important;
+    justify-content: flex-end !important;
     gap: 8px !important;
     width: 100% !important;
     height: auto !important;
@@ -1036,8 +1036,8 @@ body.highcontrast #aux-toolbar .aux-nav-container {
     line-height: normal !important;
 }
 
-#aux-toolbar .aux-nav-container .inspection-group {
-    margin-left: auto !important;
+#aux-toolbar .aux-nav-container .playback-group {
+    margin-right: auto !important;
 }
 
 #aux-toolbar .aux-group {
@@ -1117,6 +1117,18 @@ body.highcontrast #aux-toolbar .aux-group > li > a:hover {
 body.highcontrast #aux-toolbar .aux-group > li > a:hover .material-icons,
 body.highcontrast #aux-toolbar .aux-group > li > a:hover .codemap-toolbar-icon {
     color: #000000 !important;
+}
+
+#aux-toolbar
+    .aux-group:not(
+        :has(
+            > li:not([style*="display: none"]):not([style*="display:none"]):not(.hidden):not(.hide)
+                > a:not([style*="display: none"]):not([style*="display:none"]):not(.hidden):not(
+                    .hide
+                )
+        )
+    ) {
+    display: none !important;
 }
 
 #aux-toolbar .aux-group > li > a:focus-visible,
@@ -1455,7 +1467,7 @@ body.highcontrast #themedropdown li > a:hover {
         overflow-y: hidden !important;
         -webkit-overflow-scrolling: touch;
         scrollbar-width: none;
-        justify-content: flex-start !important;
+        justify-content: space-between !important;
         gap: 6px !important;
     }
 
@@ -1494,9 +1506,15 @@ body.highcontrast #themedropdown li > a:hover {
         padding: 4px 6px !important;
     }
     #aux-toolbar .aux-nav-container {
+<<<<<<< HEAD
         position: static !important;
         justify-content: flex-start !important;
+=======
+        justify-content: flex-end !important;
+>>>>>>> 39ff3a99a (fix(toolbar): keep narrow and high-contrast controls aligned and visible)
         gap: 6px !important;
+        padding: 2px !important;
+        box-sizing: border-box !important;
         overflow-x: auto !important;
         overflow-y: hidden !important;
         -webkit-overflow-scrolling: touch;
@@ -1611,8 +1629,23 @@ body.highcontrast #themedropdown li > a:hover {
     #play .material-icons {
         font-size: 22px !important;
     }
+    #gitProjectBtn svg {
+        width: 20px !important;
+        height: 20px !important;
+    }
+    #FullScreen {
+        min-width: 22px !important;
+    }
+    #record .ring,
+    #record .dot {
+        font-size: 20px !important;
+    }
     #recordDropdownArrow {
         min-width: 10px !important;
+        width: 12px !important;
+        padding: 0 !important;
+        margin-left: -4px !important;
+        font-size: 16px !important;
     }
 }
 
