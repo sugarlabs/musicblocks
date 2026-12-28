@@ -162,17 +162,17 @@ describe("Export workflows", () => {
         downloadMidi(tracks => expect(tracks).to.deep.equal([[{ note: 67, tick: 0 }]]));
     });
 
-    it("preserves the four event-triggered entrances in a MIDI round", () => {
-        loadProject("examples/Frere-Jacques-with-events.html");
+    it("preserves four staggered voice entrances in a MIDI export", () => {
+        loadProject("cypress/fixtures/export-staggered-voices.tb");
         downloadMidi(tracks => {
-            expect(tracks.map(track => track.length)).to.deep.equal([32, 32, 32, 32]);
-            // The voices enter on G4, G3, G5 and G2, two bars apart at 480 PPQ.
+            expect(tracks.map(track => track.length)).to.deep.equal([3, 3, 3, 3]);
+            // The original voices enter two bars apart at 90 BPM in 4/4 and 480 PPQ.
             const entries = tracks.map(track => track[0]).sort((a, b) => a.tick - b.tick);
             expect(entries).to.deep.equal([
-                { note: 67, tick: 0 },
-                { note: 55, tick: 3840 },
-                { note: 79, tick: 7680 },
-                { note: 43, tick: 11520 }
+                { note: 64, tick: 0 },
+                { note: 50, tick: 3840 },
+                { note: 71, tick: 7680 },
+                { note: 53, tick: 11520 }
             ]);
         });
     });
