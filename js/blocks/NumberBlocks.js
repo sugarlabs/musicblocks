@@ -294,11 +294,15 @@ function setupNumberBlocks(activity) {
                 return cblk1 !== null ? logo.parseArg(logo, turtle, cblk1, blk, receivedArg) : 0;
             }
 
-            const a = toNumber(logo, logo.parseArg(logo, turtle, cblk1, blk, receivedArg), blk);
-            if (a === null) return 0;
+            // toNumber only gives null for text that is not a number, which it has already
+            // reported. A null input is left for doPower to report.
+            const rawA = logo.parseArg(logo, turtle, cblk1, blk, receivedArg);
+            const a = toNumber(logo, rawA, blk);
+            if (a === null && rawA !== null) return 0;
 
-            const b = toNumber(logo, logo.parseArg(logo, turtle, cblk2, blk, receivedArg), blk);
-            if (b === null) return 0;
+            const rawB = logo.parseArg(logo, turtle, cblk2, blk, receivedArg);
+            const b = toNumber(logo, rawB, blk);
+            if (b === null && rawB !== null) return 0;
 
             try {
                 return MathUtility.doPower(a, b);
@@ -432,12 +436,9 @@ function setupNumberBlocks(activity) {
 
             const coords = [];
             for (const cblk of [cblk1, cblk2, cblk3, cblk4]) {
-                const value = toNumber(
-                    logo,
-                    logo.parseArg(logo, turtle, cblk, blk, receivedArg),
-                    blk
-                );
-                if (value === null) return 0;
+                const raw = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
+                const value = toNumber(logo, raw, blk);
+                if (value === null && raw !== null) return 0;
                 coords.push(value);
             }
             const [x1, y1, x2, y2] = coords;
