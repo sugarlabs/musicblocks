@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Verify production
+
+on:
+    workflow_dispatch:
+        inputs:
+            version:
+                description: Expected Music Blocks release (e.g. 3.8.0 or v3.8.0)
+                required: true
+                type: string
+
+permissions:
+    contents: read
+
+jobs:
+    verify:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        steps:
+            - name: Validate release version
+              env:
+                  VERSION: ${{ inputs.version }}
+              run: |
+                  if [[ ! "$VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                      echo "::error::Enter a release version such as 3.8.0 or v3.8.0"
+                      exit 1
+                  fi
+                  echo "RELEASE_VERSION=${VERSION#v}" >> "$GITHUB_ENV"
+
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+              with:
+                  persist-credentials: false
+
+            - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+              with:
+                  node-version: "22"
+                  cache: npm
+
+            - run: npm ci
+
+            - name: Check production startup and version in Chrome
+              run: |
+                  npx cypress run --browser chrome \
+                      --spec cypress/e2e/startup-stability.cy.js \
+                      --config retries=0 \
+                      --expose "productionVersion=$RELEASE_VERSION"
+
+            - name: Upload failure screenshots
+              if: failure()
+              uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+              with:
+                  name: production-screenshots
+                  path: cypress/screenshots
+                  if-no-files-found: ignore
