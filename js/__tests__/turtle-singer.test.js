@@ -7543,6 +7543,56 @@ describe("Singer.resolveNoteEffects — isolate note effect resolution from play
             expect(paramsEffects.doPitchShift).toBe(true);
             expect(paramsEffects.pitchShift).toBe(-5);
         });
+
+        it("forwards resolved pitch shift to standalone drum triggers", () => {
+            const blk = "drumBlock";
+            singer.inNoteBlock = [blk];
+            singer.instrumentNames = ["synthLead"];
+            singer.notePitches[blk] = [];
+            singer.noteOctaves[blk] = [];
+            singer.noteCents[blk] = [];
+            singer.noteHertz[blk] = [];
+            singer.oscList[blk] = [];
+            singer.noteBeat[blk] = 1;
+            singer.noteBeatValues[blk] = 4;
+            singer.noteDrums[blk] = ["snare drum"];
+            singer.embeddedGraphics[blk] = [];
+
+            Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+
+            expect(activityMock.logo.synth.trigger).toHaveBeenCalledTimes(1);
+            const callArgs = activityMock.logo.synth.trigger.mock.calls[0];
+            expect(callArgs[3]).toBe("snare drum");
+            expect(callArgs[4].doPitchShift).toBe(true);
+            expect(callArgs[4].pitchShift).toBe(-5);
+            expect(callArgs[5]).toBeNull();
+        });
+
+        it("forwards resolved pitch shift to pitch-mapped drum triggers", () => {
+            const blk = "mappedDrumBlock";
+            singer.inNoteBlock = [blk];
+            singer.instrumentNames = ["synthLead"];
+            singer.notePitches[blk] = ["C"];
+            singer.noteOctaves[blk] = [4];
+            singer.noteCents[blk] = [0];
+            singer.noteHertz[blk] = [0];
+            singer.oscList[blk] = [];
+            singer.noteBeat[blk] = 1;
+            singer.noteBeatValues[blk] = 4;
+            singer.noteDrums[blk] = [];
+            singer.pitchDrumTable["C4"] = "kick drum";
+            singer.embeddedGraphics[blk] = [];
+
+            Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+
+            expect(activityMock.logo.synth.trigger).toHaveBeenCalledTimes(1);
+            const callArgs = activityMock.logo.synth.trigger.mock.calls[0];
+            expect(callArgs[3]).toBe("kick drum");
+            expect(callArgs[4].doPitchShift).toBe(true);
+            expect(callArgs[4].pitchShift).toBe(-5);
+            expect(callArgs[5]).toBeNull();
+            delete singer.pitchDrumTable["C4"];
+        });
     });
 });
 

@@ -75,6 +75,139 @@ describe("TimbreBlocks", () => {
         });
     });
 
+    describe("pitch-shift updates and undo indexing", () => {
+        beforeEach(() => {
+            global.docById = id => document.getElementById(id);
+            global._ = text => text;
+            global.platformColor = { selectorBackground: "#fff" };
+            global.instrumentsEffects = { 0: { custom: {} } };
+        });
+
+        afterEach(() => {
+            delete global.delayExecution;
+            delete global.docById;
+            document.body.textContent = "";
+        });
+
+        test("replaces an expression argument with a connected number block before writing the slider value", async () => {
+            const pitchBlock = { name: "pitchshift", connections: [null, 2, null, null] };
+            const expressionBlock = { name: "plus", connections: [1, 3, 4] };
+            const numA = { name: "number", connections: [2], value: 5, text: { text: "5" } };
+            const numB = { name: "number", connections: [2], value: 2, text: { text: "2" } };
+            const blockList = [
+                { name: "widget", connections: [] },
+                pitchBlock,
+                expressionBlock,
+                numA,
+                numB
+            ];
+            const loadNewBlocks = jest.fn(blockDef => {
+                const block = blockDef[0];
+                blockList.push({
+                    name: "number",
+                    connections: [null],
+                    value: block[1][1].value,
+                    text: { text: "" },
+                    updateCache: jest.fn()
+                });
+            });
+            const refreshCanvas = jest.fn();
+            const saveLocally = jest.fn();
+            const adjustDocks = jest.fn();
+            global.delayExecution = jest.fn(() => Promise.resolve());
+            const widget = {
+                blockNo: 0,
+                isActive: { pitchshift: true },
+                pitchShiftEffect: [1],
+                pitchShiftParams: [12],
+                activity: {
+                    blocks: {
+                        blockList,
+                        loadNewBlocks,
+                        clampBlocksToCheck: [],
+                        adjustDocks
+                    },
+                    refreshCanvas,
+                    saveLocally
+                }
+            };
+
+            await TimbreBlocks.prototype._update.call(widget, 0, "-7", 0);
+
+            expect(loadNewBlocks).toHaveBeenCalledTimes(1);
+            expect(pitchBlock.connections[1]).toBe(5);
+            expect(expressionBlock.connections[0]).toBeNull();
+            expect(blockList[5].connections[0]).toBe(1);
+            expect(blockList[5].value).toBe("-7");
+            expect(blockList[5].text.text).toBe("-7");
+            expect(blockList[5].updateCache).toHaveBeenCalled();
+            expect(expressionBlock.value).toBeUndefined();
+            expect(adjustDocks).toHaveBeenCalledWith(0, true);
+            expect(refreshCanvas).toHaveBeenCalled();
+            expect(saveLocally).toHaveBeenCalled();
+        });
+
+        test("restores the selected pitch-shift block parameter during undo", () => {
+            const range = document.createElement("input");
+            range.id = "myRangeFx0";
+            const span = document.createElement("span");
+            span.id = "myspanFx0";
+            document.body.append(range, span);
+            const widget = {
+                instrumentName: "custom",
+                isActive: { pitchshift: true },
+                pitchShiftEffect: [10, 20],
+                pitchShiftParams: [12, -7],
+                activity: {
+                    blocks: {
+                        blockList: {
+                            10: { name: "pitchshift" },
+                            20: { name: "pitchshift" }
+                        }
+                    }
+                },
+                _update: jest.fn(),
+                _playNote: jest.fn(),
+                _syncThumbTooltips: jest.fn()
+            };
+
+            TimbreBlocks.prototype._applyUndoState.call(widget, {
+                effect: "pitchshift",
+                values: [12, -7],
+                blockValue: 1
+            });
+
+            expect(widget.pitchShiftParams).toEqual([12, -7]);
+            expect(widget._update).toHaveBeenCalledWith(1, -7, 0);
+            expect(global.instrumentsEffects[0].custom.pitchShift).toBe(-7);
+            expect(range.value).toBe("-7");
+            expect(span.textContent).toBe("-7");
+        });
+
+        test("uses the last pitch-shift block parameter in the fallback undo path", () => {
+            const cell = document.createElement("div");
+            cell.id = "effectsButtonCell";
+            const range = document.createElement("input");
+            range.id = "myRangeFx0";
+            const span = document.createElement("span");
+            span.id = "myspanFx0";
+            document.body.append(cell, range, span);
+            const widget = {
+                isActive: { pitchshift: true },
+                pitchShiftEffect: [10, 20],
+                pitchShiftParams: [12, -7],
+                _update: jest.fn(),
+                _playNote: jest.fn()
+            };
+
+            TimbreBlocks.prototype._undo.call(widget);
+
+            expect(widget._update).toHaveBeenCalledWith(1, -7, 0);
+            expect(range.value).toBe("-7");
+            expect(span.textContent).toBe("-7");
+        });
+    });
+
     describe("_save", () => {
         test("saves a settimbre block structure with current instrument name", () => {
             const loadNewBlocks = jest.fn();

@@ -3155,6 +3155,36 @@ class Singer {
                         : 0;
                 }
 
+                const paramsEffects = {
+                    doVibrato: effects.doVibrato,
+                    doDistortion: effects.doDistortion,
+                    doTremolo: effects.doTremolo,
+                    doPhaser: effects.doPhaser,
+                    doChorus: effects.doChorus,
+                    doPitchShift: effects.doPitchShift,
+                    doPartials: true,
+                    doPortamento: true,
+                    doNeighbor: doNeighbor,
+                    vibratoIntensity: effects.vibratoIntensity,
+                    vibratoFrequency: vibratoValue,
+                    distortionAmount: effects.distortionAmount,
+                    tremoloFrequency: effects.tremoloFrequency,
+                    tremoloDepth: effects.tremoloDepth,
+                    rate: effects.rate,
+                    octaves: effects.octaves,
+                    baseFrequency: effects.baseFrequency,
+                    chorusRate: effects.chorusRate,
+                    delayTime: effects.delayTime,
+                    chorusDepth: effects.chorusDepth,
+                    pitchShift: effects.pitchShift,
+                    partials: partials,
+                    portamento: portamento,
+                    neighborArgNote1: neighborArgNote1,
+                    neighborArgNote2: neighborArgNote2,
+                    neighborArgBeat: neighborArgBeat,
+                    neighborArgCurrentBeat: neighborArgCurrentBeat
+                };
+
                 // Check to see if we need any courtesy accidentals: e.g., are there any
                 // combinations of natural and sharp or natural and flat notes?
                 const courtesy = [];
@@ -3542,37 +3572,6 @@ class Singer {
 
                         if (duration > 0) {
                             if (!forceSilence) {
-                                // Parameters related to effects
-                                const paramsEffects = {
-                                    doVibrato: effects.doVibrato,
-                                    doDistortion: effects.doDistortion,
-                                    doTremolo: effects.doTremolo,
-                                    doPhaser: effects.doPhaser,
-                                    doChorus: effects.doChorus,
-                                    doPitchShift: effects.doPitchShift,
-                                    doPartials: true,
-                                    doPortamento: true,
-                                    doNeighbor: doNeighbor,
-                                    vibratoIntensity: effects.vibratoIntensity,
-                                    vibratoFrequency: vibratoValue,
-                                    distortionAmount: effects.distortionAmount,
-                                    tremoloFrequency: effects.tremoloFrequency,
-                                    tremoloDepth: effects.tremoloDepth,
-                                    rate: effects.rate,
-                                    octaves: effects.octaves,
-                                    baseFrequency: effects.baseFrequency,
-                                    chorusRate: effects.chorusRate,
-                                    delayTime: effects.delayTime,
-                                    chorusDepth: effects.chorusDepth,
-                                    pitchShift: effects.pitchShift,
-                                    partials: partials,
-                                    portamento: portamento,
-                                    neighborArgNote1: neighborArgNote1,
-                                    neighborArgNote2: neighborArgNote2,
-                                    neighborArgBeat: neighborArgBeat,
-                                    neighborArgCurrentBeat: neighborArgCurrentBeat
-                                };
-
                                 if (tur.singer.oscList[thisBlk].length > 0) {
                                     if (notes.length > 1) {
                                         activity.errorMsg(
@@ -3607,7 +3606,7 @@ class Singer {
                                             notes,
                                             beatValue,
                                             last(tur.singer.drumStyle),
-                                            null,
+                                            paramsEffects,
                                             null,
                                             false,
                                             future,
@@ -3628,7 +3627,7 @@ class Singer {
                                                     notes[d],
                                                     beatValue,
                                                     tur.singer.pitchDrumTable[notes[d]],
-                                                    null,
+                                                    paramsEffects,
                                                     null,
                                                     false,
                                                     future,
@@ -3827,7 +3826,7 @@ class Singer {
                                                 ["C2"],
                                                 newBeatValue,
                                                 last(tur.singer.drumStyle),
-                                                null,
+                                                paramsEffects,
                                                 null,
                                                 false,
                                                 future,
@@ -3841,7 +3840,7 @@ class Singer {
                                                 ["C2"],
                                                 newBeatValue,
                                                 drums[i],
-                                                null,
+                                                paramsEffects,
                                                 null,
                                                 false,
                                                 future,

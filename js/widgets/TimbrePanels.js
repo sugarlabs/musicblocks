@@ -1169,6 +1169,8 @@ class TimbrePanels {
      */
     _effects() {
         let blockValue = 0;
+        let effectQueue = Promise.resolve();
+        let pendingEffects = 0;
 
         const env = this._resetTimbreTable();
         for (let i = 0; i < 2; i++) {
@@ -1210,682 +1212,892 @@ class TimbrePanels {
         let effectChosen;
 
         for (let i = 0; i < effectsName.length; i++) {
-            effectsName[i].onclick = async event => {
-                effectChosen = event.target.value;
-                this.lastSelectedEffect = effectChosen;
-
-                // Ensure the effects object exists for this instrument.
-                if (
-                    !instrumentsEffects[0][this.instrumentName] ||
-                    Array.isArray(instrumentsEffects[0][this.instrumentName])
-                ) {
-                    instrumentsEffects[0][this.instrumentName] = {};
-                }
-
-                subDiv.textContent = "";
-                const chosenNode = document.createElement("div");
-                chosenNode.id = "chosen";
-                chosenNode.textContent = effectChosen;
-                subDiv.appendChild(chosenNode);
-
-                const buildSliders = (sliderDefs, maxVal) => {
-                    sliderDefs.forEach((def, j) => {
-                        const wrapperFx = document.createElement("div");
-                        wrapperFx.id = "wrapperFx" + j;
-                        const rangeId = "myRangeFx" + j;
-                        const labelFx = document.createElement("div");
-                        labelFx.id = "sFx" + j;
-                        labelFx.appendChild(createLabelFor(rangeId, def.label));
-                        wrapperFx.appendChild(labelFx);
-                        const insideDivFx = document.createElement("div");
-                        insideDivFx.className = "insideDivEffects";
-                        const inputFx = document.createElement("input");
-                        inputFx.type = "range";
-                        inputFx.id = rangeId;
-                        inputFx.className = "sliders";
-                        inputFx.style.marginTop = "20px";
-                        if (maxVal) inputFx.max = maxVal;
-                        inputFx.value = "2";
-                        inputFx.setAttribute("aria-label", def.label);
-                        inputFx.setAttribute("aria-valuetext", "2");
-                        const spanValFx = document.createElement("span");
-                        spanValFx.id = "myspanFx" + j;
-                        spanValFx.className = "rangeslidervalue";
-                        spanValFx.textContent = "2";
-                        bindLiveSliderReadout(
-                            inputFx,
-                            spanValFx,
-                            def.formatValue || roundEffectValue
-                        );
-                        insideDivFx.appendChild(inputFx);
-                        insideDivFx.appendChild(spanValFx);
-                        wrapperFx.appendChild(insideDivFx);
-                        subDiv.appendChild(wrapperFx);
-                    });
-                };
-                if (effectChosen === "Tremolo") {
-                    this.isActive["tremolo"] = true;
-                    this.isActive["chorus"] = false;
-                    this.isActive["vibrato"] = false;
-                    this.isActive["distortion"] = false;
-                    this.isActive["phaser"] = false;
-                    this.isActive["pitchshift"] = false;
-
-                    instrumentsEffects[0][this.instrumentName]["tremoloActive"] = true;
-
-                    buildSliders([{ label: _("rate") }, { label: _("depth") }]);
-                    docById("myRangeFx0").value = 10;
-                    docById("myRangeFx0").setAttribute("aria-valuetext", "10");
-                    docById("myspanFx0").textContent = "10";
-                    docById("myRangeFx1").value = 50;
-                    docById("myRangeFx1").setAttribute("aria-valuetext", "50");
-                    docById("myspanFx1").textContent = "50";
-
-                    if (this.tremoloEffect.length !== 0) {
-                        blockValue = this.tremoloEffect.length - 1;
-                        const myRangeFxs = [docById("myRangeFx0"), docById("myRangeFx1")];
-                        const myspanFxs = [docById("myspanFx0"), docById("myspanFx1")];
-                        for (let j = 0; j < 2; j++) {
-                            const displayVal = String(roundEffectValue(this.tremoloParams[j]));
-                            myRangeFxs[j].value = parseFloat(this.tremoloParams[j]);
-                            myRangeFxs[j].setAttribute("aria-valuetext", displayVal);
-                            myspanFxs[j].textContent = displayVal;
-                            this._update(blockValue, this.tremoloParams[j], j);
-                        }
+            effectsName[i].onclick = event => {
+                const sessionId = this._sessionId;
+                const runEffectPanel = async () => {
+                    if (this._sessionId !== sessionId || this._creatingBlock) {
+                        return;
                     }
+                    this._creatingBlock = true;
+                    this._creatingTab = "effects";
+                    try {
+                        effectChosen = event.target.value;
+                        this.lastSelectedEffect = effectChosen;
 
-                    if (this.tremoloEffect.length === 0) {
-                        // This is the first block in the child stack
-                        // of the Timbre clamp.
-                        const topOfClamp =
-                            this.activity.blocks.blockList[this.blockNo].connections[2];
-
-                        const n = this.activity.blocks.blockList.length;
-                        const TREMOLOOBJ = [
-                            [0, ["tremolo", {}], 0, 0, [null, 1, 2, null, 3]],
-                            [1, ["number", { value: 10 }], 0, 0, [0]],
-                            [2, ["number", { value: 50 }], 0, 0, [0]],
-                            [3, "hidden", 0, 0, [0, null]]
-                        ];
-                        this.activity.blocks.loadNewBlocks(TREMOLOOBJ);
-
-                        this.tremoloEffect.push(n);
-                        this.tremoloParams.push(10);
-                        this.tremoloParams.push(50);
-
-                        await delayExecution(500);
-                        this.clampConnection(n, 3, topOfClamp);
-                    }
-
-                    document.getElementById("wrapperFx0").addEventListener("change", event => {
-                        const elem = event.target;
-                        let val = parseFloat(elem.value);
-                        val = Math.round(val * 100) / 100;
-                        if (!instrumentsEffects[0][this.instrumentName]) {
-                            instrumentsEffects[0][this.instrumentName] = {};
-                        }
-                        this._recordUndo(
-                            "tremolo",
-                            this.tremoloParams,
-                            this.tremoloEffect.length - 1
-                        );
-                        docById("myRangeFx0").value = val;
-                        docById("myRangeFx0").setAttribute("aria-valuetext", String(val));
-                        docById("myspanFx0").textContent = val;
-                        instrumentsEffects[0][this.instrumentName]["tremoloFrequency"] = val;
-                        this.tremoloParams[0] = elem.value;
-                        this._update(this.tremoloEffect.length - 1, val, 0);
-                        this._playNote("G4", 1 / 8);
-                    });
-
-                    document.getElementById("wrapperFx1").addEventListener("change", event => {
-                        const elem = event.target;
-                        let val = parseFloat(elem.value);
-                        val = Math.round(val * 100) / 100;
-                        if (!instrumentsEffects[0][this.instrumentName]) {
-                            instrumentsEffects[0][this.instrumentName] = {};
-                        }
-                        this._recordUndo(
-                            "tremolo",
-                            this.tremoloParams,
-                            this.tremoloEffect.length - 1
-                        );
-                        docById("myRangeFx1").value = val;
-                        docById("myRangeFx1").setAttribute("aria-valuetext", String(val));
-                        docById("myspanFx1").textContent = val;
-                        instrumentsEffects[0][this.instrumentName]["tremoloDepth"] = val / 100;
-                        this.tremoloParams[1] = elem.value;
-                        this._update(this.tremoloEffect.length - 1, val, 1);
-                        this._playNote("G4", 1 / 8);
-                    });
-                } else if (effectChosen === "Vibrato") {
-                    this.isActive["tremolo"] = false;
-                    this.isActive["chorus"] = false;
-                    this.isActive["vibrato"] = true;
-                    this.isActive["distortion"] = false;
-                    this.isActive["phaser"] = false;
-                    this.isActive["pitchshift"] = false;
-
-                    instrumentsEffects[0][this.instrumentName]["vibratoActive"] = true;
-                    buildSliders(
-                        [
-                            { label: _("intensity") },
-                            { label: _("rate"), formatValue: formatVibratoRate }
-                        ],
-                        25
-                    );
-
-                    const myRangeFxs = [docById("myRangeFx0"), docById("myRangeFx1")];
-                    const myspanFxs = [docById("myspanFx0"), docById("myspanFx1")];
-
-                    if (this.vibratoEffect.length > 0) {
-                        const displayIntensity = String(roundEffectValue(this.vibratoParams[0]));
-                        myRangeFxs[0].value = parseFloat(this.vibratoParams[0]);
-                        myRangeFxs[0].setAttribute("aria-valuetext", displayIntensity);
-                        myspanFxs[0].textContent = displayIntensity;
-                        // Scale of rate is 0 to 1, so we need to multiply by 100
-                        myRangeFxs[1].value = 100 / parseFloat(this.vibratoParams[1]);
-                        const obj = rationalToFraction(1 / parseFloat(this.vibratoParams[1]));
-                        const displayRate = obj[0] + "/" + obj[1];
-                        myRangeFxs[1].setAttribute("aria-valuetext", displayRate);
-                        myspanFxs[1].textContent = displayRate; // this.vibratoParams[1];
-
-                        if (!instrumentsEffects[0][this.instrumentName]) {
-                            instrumentsEffects[0][this.instrumentName] = {};
-                        }
-                        instrumentsEffects[0][this.instrumentName]["vibratoActive"] = true;
-                        const initialIntensity = parseFloat(this.vibratoParams[0]);
-                        instrumentsEffects[0][this.instrumentName]["vibratoIntensity"] =
-                            !isNaN(initialIntensity) && initialIntensity >= 0
-                                ? initialIntensity / 100
-                                : 0.05;
-                        const initialRate = parseFloat(this.vibratoParams[1]);
-                        const freq =
-                            isNaN(initialRate) || initialRate === 0 ? 1 / 16 : 1 / initialRate;
-                        instrumentsEffects[0][this.instrumentName]["vibratoFrequency"] = freq;
-                        instrumentsEffects[0][this.instrumentName]["vibratoRate"] =
-                            initialRate || 16;
-                    } else {
-                        // If necessary, add a vibrato block.
-                        const topOfTimbreClamp =
-                            this.activity.blocks.blockList[this.blockNo].connections[2];
-
-                        const vibratoBlock = this.activity.blocks.blockList.length;
-                        const VIBRATOOBJ = [
-                            [0, ["vibrato", {}], 0, 0, [null, 1, 3, 2, 6]],
-                            [1, ["number", { value: 5 }], 0, 0, [0]],
-                            [2, ["vspace", {}], 0, 0, [0, null]],
-                            [3, ["divide", {}], 0, 0, [0, 4, 5]],
-                            [4, ["number", { value: 1 }], 0, 0, [3]],
-                            [5, ["number", { value: 16 }], 0, 0, [3]],
-                            [6, ["hidden", {}], 0, 0, [0, null]]
-                        ];
-                        this.activity.blocks.loadNewBlocks(VIBRATOOBJ);
-
-                        this.vibratoEffect.push(vibratoBlock);
-                        this.vibratoParams.push(5);
-                        this.vibratoParams.push(16);
-
-                        await delayExecution(500);
-                        this.clampConnectionVspace(
-                            vibratoBlock,
-                            vibratoBlock + 2,
-                            topOfTimbreClamp
-                        );
-
-                        myRangeFxs[0].value = 5;
-                        myRangeFxs[0].setAttribute("aria-valuetext", "5");
-                        myspanFxs[0].textContent = "5";
-                        instrumentsEffects[0][this.instrumentName]["vibratoActive"] = true;
-                        instrumentsEffects[0][this.instrumentName]["vibratoIntensity"] = 0.05;
-
-                        myRangeFxs[1].value = 100 / 16;
-                        myRangeFxs[1].setAttribute("aria-valuetext", "1/16");
-                        myspanFxs[1].textContent = "1/16";
-                        instrumentsEffects[0][this.instrumentName]["vibratoFrequency"] = 1 / 16;
-                        instrumentsEffects[0][this.instrumentName]["vibratoRate"] = 16;
-                    }
-
-                    // Add the listeners for the sliders.
-                    document.getElementById("wrapperFx0").addEventListener("change", event => {
-                        const elem = event.target;
-                        let val = parseFloat(elem.value);
-                        val = Math.round(val * 100) / 100;
-                        if (!instrumentsEffects[0][this.instrumentName]) {
-                            instrumentsEffects[0][this.instrumentName] = {};
-                        }
-                        this._recordUndo(
-                            "vibrato",
-                            this.vibratoParams,
-                            this.vibratoEffect.length - 1
-                        );
-                        myRangeFxs[0].value = val;
-                        myRangeFxs[0].setAttribute("aria-valuetext", String(val));
-                        myspanFxs[0].textContent = val;
-                        instrumentsEffects[0][this.instrumentName]["vibratoActive"] = true;
-                        instrumentsEffects[0][this.instrumentName]["vibratoIntensity"] = val / 100;
-                        this.vibratoParams[0] = elem.value;
-                        this._update(this.vibratoEffect.length - 1, val, 0);
-                        this._playNote("G4", 1 / 8);
-                    });
-
-                    document.getElementById("wrapperFx1").addEventListener("change", event => {
-                        const elem = event.target;
-                        let val = parseFloat(elem.value);
-                        val = Math.round(val * 100) / 100;
-                        if (!instrumentsEffects[0][this.instrumentName]) {
-                            instrumentsEffects[0][this.instrumentName] = {};
-                        }
-                        this._recordUndo(
-                            "vibrato",
-                            this.vibratoParams,
-                            this.vibratoEffect.length - 1
-                        );
-                        myRangeFxs[1].value = val;
-                        const obj = oneHundredToFraction(val);
-                        const rateDisplay = obj[0] + "/" + obj[1];
-                        myRangeFxs[1].setAttribute("aria-valuetext", rateDisplay);
-                        myspanFxs[1].textContent = rateDisplay;
-                        const temp = parseFloat(obj[0]) / parseFloat(obj[1]);
-
-                        const rate = temp > 0 ? 1 / temp : 16;
-                        instrumentsEffects[0][this.instrumentName]["vibratoActive"] = true;
-                        instrumentsEffects[0][this.instrumentName]["vibratoFrequency"] = temp;
-                        instrumentsEffects[0][this.instrumentName]["vibratoRate"] = rate;
+                        // Ensure the effects object exists for this instrument.
                         if (
-                            instrumentsEffects[0][this.instrumentName]["vibratoIntensity"] ===
-                            undefined
+                            !instrumentsEffects[0][this.instrumentName] ||
+                            Array.isArray(instrumentsEffects[0][this.instrumentName])
                         ) {
-                            instrumentsEffects[0][this.instrumentName]["vibratoIntensity"] = 0.05;
-                        }
-                        this.vibratoParams[1] = rate;
-                        this._update(this.vibratoEffect.length - 1, obj[1], 1);
-                        this._update(this.vibratoEffect.length - 1, obj[0], 2);
-                        this._playNote("G4", 1 / 8);
-                    });
-                } else if (effectChosen === "Chorus") {
-                    this.isActive["tremolo"] = false;
-                    this.isActive["chorus"] = true;
-                    this.isActive["vibrato"] = false;
-                    this.isActive["distortion"] = false;
-                    this.isActive["phaser"] = false;
-                    this.isActive["pitchshift"] = false;
-
-                    instrumentsEffects[0][this.instrumentName]["chorusActive"] = true;
-
-                    buildSliders([
-                        { label: _("rate") },
-                        { label: _("delay (MS)") },
-                        { label: _("depth") }
-                    ]);
-                    docById("myRangeFx0").value = 2;
-                    docById("myRangeFx0").setAttribute("aria-valuetext", "2");
-                    docById("myspanFx0").textContent = "2";
-
-                    docById("myRangeFx1").value = 4;
-                    docById("myRangeFx1").setAttribute("aria-valuetext", "4");
-                    docById("myspanFx1").textContent = "4";
-
-                    docById("myRangeFx2").value = 70;
-                    docById("myRangeFx2").setAttribute("aria-valuetext", "70");
-                    docById("myspanFx2").textContent = "70";
-
-                    if (this.chorusEffect.length !== 0) {
-                        blockValue = this.chorusEffect.length - 1;
-                        const myRangeFxs = [
-                            docById("myRangeFx0"),
-                            docById("myRangeFx1"),
-                            docById("myRangeFx2")
-                        ];
-                        const myspanFxs = [
-                            docById("myspanFx0"),
-                            docById("myspanFx1"),
-                            docById("myspanFx2")
-                        ];
-                        for (let i = 0; i < 3; i++) {
-                            const displayVal = String(roundEffectValue(this.chorusParams[i]));
-                            myRangeFxs[i].value = parseFloat(this.chorusParams[i]);
-                            myRangeFxs[i].setAttribute("aria-valuetext", displayVal);
-                            myspanFxs[i].textContent = displayVal;
-                            this._update(blockValue, this.chorusParams[i], i);
-                        }
-                    }
-
-                    if (this.chorusEffect.length === 0) {
-                        const topOfClamp =
-                            this.activity.blocks.blockList[this.blockNo].connections[2];
-
-                        const n = this.activity.blocks.blockList.length;
-                        const CHORUSOBJ = [
-                            [0, ["chorus", {}], 0, 0, [null, 1, 2, 3, null, 4]],
-                            [1, ["number", { value: 2 }], 0, 0, [0]],
-                            [2, ["number", { value: 4 }], 0, 0, [0]],
-                            [3, ["number", { value: 70 }], 0, 0, [0]],
-                            [4, "hidden", 0, 0, [0, null]]
-                        ];
-                        this.activity.blocks.loadNewBlocks(CHORUSOBJ);
-
-                        this.chorusEffect.push(n);
-                        this.chorusParams.push(2);
-                        this.chorusParams.push(4);
-                        this.chorusParams.push(70);
-                        // Only a new block starts from the defaults; an existing
-                        // one keeps the values it set when the timbre ran.
-                        instrumentsEffects[0][this.instrumentName]["chorusRate"] = 2;
-                        instrumentsEffects[0][this.instrumentName]["delayTime"] = 4;
-                        instrumentsEffects[0][this.instrumentName]["chorusDepth"] = 0.7;
-
-                        await delayExecution(500);
-                        this.clampConnection(n, 4, topOfClamp);
-                    }
-
-                    const myRangeFxs = [
-                        docById("myRangeFx0"),
-                        docById("myRangeFx1"),
-                        docById("myRangeFx2")
-                    ];
-                    const myspanFxs = [
-                        docById("myspanFx0"),
-                        docById("myspanFx1"),
-                        docById("myspanFx2")
-                    ];
-                    const wrapperFxs = [
-                        docById("wrapperFx0"),
-                        docById("wrapperFx1"),
-                        docById("wrapperFx2")
-                    ];
-                    for (let i = 0; i < 3; i++) {
-                        wrapperFxs[i].addEventListener("change", event => {
-                            const elem = event.target;
-                            const m = Number(elem.id.slice(-1));
-                            let val = parseFloat(elem.value);
-                            val = Math.round(val * 100) / 100;
-                            if (!instrumentsEffects[0][this.instrumentName]) {
-                                instrumentsEffects[0][this.instrumentName] = {};
-                            }
-                            myRangeFxs[m].value = val;
-                            myRangeFxs[m].setAttribute("aria-valuetext", String(val));
-                            myspanFxs[m].textContent = val;
-
-                            this._recordUndo("chorus", this.chorusParams, blockValue);
-
-                            if (m === 0) {
-                                instrumentsEffects[0][this.instrumentName]["chorusRate"] = val;
-                            }
-
-                            if (m === 1) {
-                                instrumentsEffects[0][this.instrumentName]["delayTime"] = val;
-                            }
-
-                            if (m === 2) {
-                                instrumentsEffects[0][this.instrumentName]["chorusDepth"] =
-                                    val / 100;
-                            }
-
-                            this.chorusParams[m] = elem.value;
-                            this._update(blockValue, elem.value, m);
-                            this._playNote("G4", 1 / 8);
-                        });
-                    }
-                } else if (effectChosen === "Phaser") {
-                    this.isActive["tremolo"] = false;
-                    this.isActive["chorus"] = false;
-                    this.isActive["vibrato"] = false;
-                    this.isActive["distortion"] = false;
-                    this.isActive["phaser"] = true;
-                    this.isActive["pitchshift"] = false;
-
-                    instrumentsEffects[0][this.instrumentName]["phaserActive"] = true;
-
-                    buildSliders(
-                        [
-                            { label: _("rate") },
-                            { label: _("octaves") },
-                            { label: _("base frequency") }
-                        ],
-                        1000
-                    );
-                    docById("myRangeFx0").min = 0;
-                    docById("myRangeFx0").max = 100;
-                    docById("myRangeFx1").min = 0;
-                    docById("myRangeFx1").max = 10;
-                    docById("myRangeFx2").min = 0;
-                    docById("myRangeFx0").value = 5;
-                    docById("myRangeFx0").setAttribute("aria-valuetext", "5");
-                    docById("myspanFx0").textContent = "5";
-                    docById("myRangeFx1").value = 3;
-                    docById("myRangeFx1").setAttribute("aria-valuetext", "3");
-                    docById("myspanFx1").textContent = "3";
-                    docById("myRangeFx2").value = 100;
-                    docById("myRangeFx2").setAttribute("aria-valuetext", "100");
-                    docById("myspanFx2").textContent = "100";
-
-                    if (this.phaserEffect.length !== 0) {
-                        blockValue = this.phaserEffect.length - 1;
-                        const myRangeFxs = [
-                            docById("myRangeFx0"),
-                            docById("myRangeFx1"),
-                            docById("myRangeFx2")
-                        ];
-                        const myspanFxs = [
-                            docById("myspanFx0"),
-                            docById("myspanFx1"),
-                            docById("myspanFx2")
-                        ];
-                        for (let i = 0; i < 3; i++) {
-                            const displayVal = String(roundEffectValue(this.phaserParams[i]));
-                            myRangeFxs[i].value = parseFloat(this.phaserParams[i]);
-                            myRangeFxs[i].setAttribute("aria-valuetext", displayVal);
-                            myspanFxs[i].textContent = displayVal;
-                            this._update(blockValue, this.phaserParams[i], i);
-                        }
-                    }
-
-                    if (this.phaserEffect.length === 0) {
-                        const topOfClamp =
-                            this.activity.blocks.blockList[this.blockNo].connections[2];
-
-                        const n = this.activity.blocks.blockList.length;
-                        const PHASEROBJ = [
-                            [0, ["phaser", {}], 0, 0, [null, 1, 2, 3, null, 4]],
-                            [1, ["number", { value: 5 }], 0, 0, [0]],
-                            [2, ["number", { value: 3 }], 0, 0, [0]],
-                            [3, ["number", { value: 100 }], 0, 0, [0]],
-                            [4, "hidden", 0, 0, [0, null]]
-                        ];
-                        this.activity.blocks.loadNewBlocks(PHASEROBJ);
-
-                        this.phaserEffect.push(n);
-                        this.phaserParams.push(5);
-                        this.phaserParams.push(3);
-                        // Keep base frequency aligned with UI/default block value to avoid state drift.
-                        this.phaserParams.push(100);
-                        instrumentsEffects[0][this.instrumentName]["rate"] = 5;
-                        instrumentsEffects[0][this.instrumentName]["octaves"] = 3;
-                        instrumentsEffects[0][this.instrumentName]["baseFrequency"] = 100;
-
-                        await delayExecution(500);
-                        this.clampConnection(n, 4, topOfClamp);
-                    }
-
-                    const myRangeFxs = [
-                        docById("myRangeFx0"),
-                        docById("myRangeFx1"),
-                        docById("myRangeFx2")
-                    ];
-                    const myspanFxs = [
-                        docById("myspanFx0"),
-                        docById("myspanFx1"),
-                        docById("myspanFx2")
-                    ];
-                    const wrapperFxs = [
-                        docById("wrapperFx0"),
-                        docById("wrapperFx1"),
-                        docById("wrapperFx2")
-                    ];
-                    for (let i = 0; i < 3; i++) {
-                        wrapperFxs[i].addEventListener("change", event => {
-                            const elem = event.target;
-                            const m = Number(elem.id.slice(-1));
-                            let val = parseFloat(elem.value);
-                            val = Math.round(val * 100) / 100;
-                            if (!instrumentsEffects[0][this.instrumentName]) {
-                                instrumentsEffects[0][this.instrumentName] = {};
-                            }
-                            myRangeFxs[m].value = val;
-                            myRangeFxs[m].setAttribute("aria-valuetext", String(val));
-                            myspanFxs[m].textContent = val;
-
-                            this._recordUndo("phaser", this.phaserParams, blockValue);
-
-                            if (m === 0) {
-                                instrumentsEffects[0][this.instrumentName]["rate"] = val;
-                            }
-
-                            if (m === 1) {
-                                instrumentsEffects[0][this.instrumentName]["octaves"] = val;
-                            }
-
-                            if (m === 2) {
-                                instrumentsEffects[0][this.instrumentName]["baseFrequency"] = val;
-                            }
-
-                            this.phaserParams[m] = elem.value;
-                            this._update(blockValue, val, m);
-                            this._playNote("G4", 1 / 8);
-                        });
-                    }
-                } else if (effectChosen === "Distortion") {
-                    this.isActive["tremolo"] = false;
-                    this.isActive["chorus"] = false;
-                    this.isActive["vibrato"] = false;
-                    this.isActive["distortion"] = true;
-                    this.isActive["phaser"] = false;
-                    this.isActive["pitchshift"] = false;
-
-                    instrumentsEffects[0][this.instrumentName]["distortionActive"] = true;
-
-                    buildSliders([{ label: _("distortion amount") }]);
-
-                    docById("myRangeFx0").value = 40;
-                    docById("myRangeFx0").setAttribute("aria-valuetext", "40");
-                    docById("myspanFx0").textContent = "40";
-
-                    if (this.distortionEffect.length !== 0) {
-                        blockValue = this.distortionEffect.length - 1;
-                        const displayVal = String(roundEffectValue(this.distortionParams[0]));
-                        docById("myRangeFx0").value = parseFloat(this.distortionParams[0]);
-                        docById("myRangeFx0").setAttribute("aria-valuetext", displayVal);
-                        docById("myspanFx0").textContent = displayVal;
-                        this._update(blockValue, this.distortionParams[0], 0);
-                    }
-
-                    if (this.distortionEffect.length === 0) {
-                        const topOfClamp =
-                            this.activity.blocks.blockList[this.blockNo].connections[2];
-
-                        const n = this.activity.blocks.blockList.length;
-                        const DISTORTIONOBJ = [
-                            [0, ["dis", {}], 0, 0, [null, 1, null, 2]],
-                            [1, ["number", { value: 40 }], 0, 0, [0]],
-                            [2, "hidden", 0, 0, [0, null]]
-                        ];
-                        this.activity.blocks.loadNewBlocks(DISTORTIONOBJ);
-
-                        this.distortionEffect.push(n);
-                        this.distortionParams.push(40);
-
-                        await delayExecution(500);
-                        this.clampConnection(n, 2, topOfClamp);
-                    }
-
-                    document.getElementById("wrapperFx0").addEventListener("change", event => {
-                        const elem = event.target;
-                        let val = parseFloat(elem.value);
-                        val = Math.round(val * 100) / 100;
-                        if (!instrumentsEffects[0][this.instrumentName]) {
                             instrumentsEffects[0][this.instrumentName] = {};
                         }
-                        this._recordUndo("distortion", this.distortionParams, blockValue);
-                        docById("myRangeFx0").value = val;
-                        docById("myRangeFx0").setAttribute("aria-valuetext", String(val));
-                        docById("myspanFx0").textContent = val;
-                        instrumentsEffects[0][this.instrumentName]["distortionAmount"] = val / 100;
-                        this.distortionParams[0] = val;
-                        this._update(blockValue, val, 0);
-                        this._playNote("G4", 1 / 8);
-                    });
-                } else if (effectChosen === "Pitch Shift") {
-                    this.isActive["tremolo"] = false;
-                    this.isActive["chorus"] = false;
-                    this.isActive["vibrato"] = false;
-                    this.isActive["distortion"] = false;
-                    this.isActive["phaser"] = false;
-                    this.isActive["pitchshift"] = true;
 
-                    instrumentsEffects[0][this.instrumentName]["pitchShiftActive"] = true;
+                        subDiv.textContent = "";
+                        const chosenNode = document.createElement("div");
+                        chosenNode.id = "chosen";
+                        chosenNode.textContent = effectChosen;
+                        subDiv.appendChild(chosenNode);
 
-                    buildSliders([{ label: _("semitones") }]);
-                    docById("myRangeFx0").min = "-12";
-                    docById("myRangeFx0").max = "12";
-                    docById("myRangeFx0").value = 12;
-                    docById("myRangeFx0").setAttribute("aria-valuetext", "12");
-                    docById("myspanFx0").textContent = "12";
+                        const buildSliders = (sliderDefs, maxVal) => {
+                            sliderDefs.forEach((def, j) => {
+                                const wrapperFx = document.createElement("div");
+                                wrapperFx.id = "wrapperFx" + j;
+                                const rangeId = "myRangeFx" + j;
+                                const labelFx = document.createElement("div");
+                                labelFx.id = "sFx" + j;
+                                labelFx.appendChild(createLabelFor(rangeId, def.label));
+                                wrapperFx.appendChild(labelFx);
+                                const insideDivFx = document.createElement("div");
+                                insideDivFx.className = "insideDivEffects";
+                                const inputFx = document.createElement("input");
+                                inputFx.type = "range";
+                                inputFx.id = rangeId;
+                                inputFx.className = "sliders";
+                                inputFx.style.marginTop = "20px";
+                                if (maxVal) inputFx.max = maxVal;
+                                inputFx.value = "2";
+                                inputFx.setAttribute("aria-label", def.label);
+                                inputFx.setAttribute("aria-valuetext", "2");
+                                const spanValFx = document.createElement("span");
+                                spanValFx.id = "myspanFx" + j;
+                                spanValFx.className = "rangeslidervalue";
+                                spanValFx.textContent = "2";
+                                bindLiveSliderReadout(
+                                    inputFx,
+                                    spanValFx,
+                                    def.formatValue || roundEffectValue
+                                );
+                                insideDivFx.appendChild(inputFx);
+                                insideDivFx.appendChild(spanValFx);
+                                wrapperFx.appendChild(insideDivFx);
+                                subDiv.appendChild(wrapperFx);
+                            });
+                        };
+                        if (effectChosen === "Tremolo") {
+                            this.isActive["tremolo"] = true;
+                            this.isActive["chorus"] = false;
+                            this.isActive["vibrato"] = false;
+                            this.isActive["distortion"] = false;
+                            this.isActive["phaser"] = false;
+                            this.isActive["pitchshift"] = false;
 
-                    if (this.pitchShiftEffect.length !== 0) {
-                        blockValue = this.pitchShiftEffect.length - 1;
-                        const displayVal = String(roundEffectValue(this.pitchShiftParams[0]));
-                        docById("myRangeFx0").value = parseFloat(this.pitchShiftParams[0]);
-                        docById("myRangeFx0").setAttribute("aria-valuetext", displayVal);
-                        docById("myspanFx0").textContent = displayVal;
-                        instrumentsEffects[0][this.instrumentName]["pitchShift"] = parseFloat(
-                            this.pitchShiftParams[0]
-                        );
-                        this._update(blockValue, this.pitchShiftParams[0], 0);
-                    }
+                            instrumentsEffects[0][this.instrumentName]["tremoloActive"] = true;
 
-                    if (this.pitchShiftEffect.length === 0) {
-                        const topOfClamp =
-                            this.activity.blocks.blockList[this.blockNo].connections[2];
+                            buildSliders([{ label: _("rate") }, { label: _("depth") }]);
+                            docById("myRangeFx0").value = 10;
+                            docById("myRangeFx0").setAttribute("aria-valuetext", "10");
+                            docById("myspanFx0").textContent = "10";
+                            docById("myRangeFx1").value = 50;
+                            docById("myRangeFx1").setAttribute("aria-valuetext", "50");
+                            docById("myspanFx1").textContent = "50";
 
-                        const n = this.activity.blocks.blockList.length;
-                        const PITCHSHIFTOBJ = [
-                            [0, ["pitchshift", {}], 0, 0, [null, 1, null, 2]],
-                            [1, ["number", { value: 12 }], 0, 0, [0]],
-                            [2, "hidden", 0, 0, [0, null]]
-                        ];
-                        this.activity.blocks.loadNewBlocks(PITCHSHIFTOBJ);
+                            if (this.tremoloEffect.length !== 0) {
+                                blockValue = this.tremoloEffect.length - 1;
+                                const myRangeFxs = [docById("myRangeFx0"), docById("myRangeFx1")];
+                                const myspanFxs = [docById("myspanFx0"), docById("myspanFx1")];
+                                for (let j = 0; j < 2; j++) {
+                                    const displayVal = String(
+                                        roundEffectValue(this.tremoloParams[j])
+                                    );
+                                    myRangeFxs[j].value = parseFloat(this.tremoloParams[j]);
+                                    myRangeFxs[j].setAttribute("aria-valuetext", displayVal);
+                                    myspanFxs[j].textContent = displayVal;
+                                    this._update(blockValue, this.tremoloParams[j], j);
+                                }
+                            }
 
-                        this.pitchShiftEffect.push(n);
-                        this.pitchShiftParams.push(12);
-                        instrumentsEffects[0][this.instrumentName]["pitchShift"] = 12;
+                            if (this.tremoloEffect.length === 0) {
+                                // This is the first block in the child stack
+                                // of the Timbre clamp.
+                                const topOfClamp =
+                                    this.activity.blocks.blockList[this.blockNo].connections[2];
 
-                        await delayExecution(500);
-                        this.clampConnection(n, 2, topOfClamp);
-                    }
+                                const n = this.activity.blocks.blockList.length;
+                                const TREMOLOOBJ = [
+                                    [0, ["tremolo", {}], 0, 0, [null, 1, 2, null, 3]],
+                                    [1, ["number", { value: 10 }], 0, 0, [0]],
+                                    [2, ["number", { value: 50 }], 0, 0, [0]],
+                                    [3, "hidden", 0, 0, [0, null]]
+                                ];
+                                this.activity.blocks.loadNewBlocks(TREMOLOOBJ);
 
-                    document.getElementById("wrapperFx0").addEventListener("change", event => {
-                        const elem = event.target;
-                        let val = parseFloat(elem.value);
-                        if (isNaN(val)) {
-                            val = 0;
+                                this.tremoloEffect.push(n);
+                                this.tremoloParams.push(10);
+                                this.tremoloParams.push(50);
+
+                                await delayExecution(500);
+                                this.clampConnection(n, 3, topOfClamp);
+                            }
+
+                            document
+                                .getElementById("wrapperFx0")
+                                .addEventListener("change", event => {
+                                    const elem = event.target;
+                                    let val = parseFloat(elem.value);
+                                    val = Math.round(val * 100) / 100;
+                                    if (!instrumentsEffects[0][this.instrumentName]) {
+                                        instrumentsEffects[0][this.instrumentName] = {};
+                                    }
+                                    this._recordUndo(
+                                        "tremolo",
+                                        this.tremoloParams,
+                                        this.tremoloEffect.length - 1
+                                    );
+                                    docById("myRangeFx0").value = val;
+                                    docById("myRangeFx0").setAttribute(
+                                        "aria-valuetext",
+                                        String(val)
+                                    );
+                                    docById("myspanFx0").textContent = val;
+                                    instrumentsEffects[0][this.instrumentName]["tremoloFrequency"] =
+                                        val;
+                                    this.tremoloParams[0] = elem.value;
+                                    this._update(this.tremoloEffect.length - 1, val, 0);
+                                    this._playNote("G4", 1 / 8);
+                                });
+
+                            document
+                                .getElementById("wrapperFx1")
+                                .addEventListener("change", event => {
+                                    const elem = event.target;
+                                    let val = parseFloat(elem.value);
+                                    val = Math.round(val * 100) / 100;
+                                    if (!instrumentsEffects[0][this.instrumentName]) {
+                                        instrumentsEffects[0][this.instrumentName] = {};
+                                    }
+                                    this._recordUndo(
+                                        "tremolo",
+                                        this.tremoloParams,
+                                        this.tremoloEffect.length - 1
+                                    );
+                                    docById("myRangeFx1").value = val;
+                                    docById("myRangeFx1").setAttribute(
+                                        "aria-valuetext",
+                                        String(val)
+                                    );
+                                    docById("myspanFx1").textContent = val;
+                                    instrumentsEffects[0][this.instrumentName]["tremoloDepth"] =
+                                        val / 100;
+                                    this.tremoloParams[1] = elem.value;
+                                    this._update(this.tremoloEffect.length - 1, val, 1);
+                                    this._playNote("G4", 1 / 8);
+                                });
+                        } else if (effectChosen === "Vibrato") {
+                            this.isActive["tremolo"] = false;
+                            this.isActive["chorus"] = false;
+                            this.isActive["vibrato"] = true;
+                            this.isActive["distortion"] = false;
+                            this.isActive["phaser"] = false;
+                            this.isActive["pitchshift"] = false;
+
+                            instrumentsEffects[0][this.instrumentName]["vibratoActive"] = true;
+                            buildSliders(
+                                [
+                                    { label: _("intensity") },
+                                    { label: _("rate"), formatValue: formatVibratoRate }
+                                ],
+                                25
+                            );
+
+                            const myRangeFxs = [docById("myRangeFx0"), docById("myRangeFx1")];
+                            const myspanFxs = [docById("myspanFx0"), docById("myspanFx1")];
+
+                            if (this.vibratoEffect.length > 0) {
+                                const displayIntensity = String(
+                                    roundEffectValue(this.vibratoParams[0])
+                                );
+                                myRangeFxs[0].value = parseFloat(this.vibratoParams[0]);
+                                myRangeFxs[0].setAttribute("aria-valuetext", displayIntensity);
+                                myspanFxs[0].textContent = displayIntensity;
+                                // Scale of rate is 0 to 1, so we need to multiply by 100
+                                myRangeFxs[1].value = 100 / parseFloat(this.vibratoParams[1]);
+                                const obj = rationalToFraction(
+                                    1 / parseFloat(this.vibratoParams[1])
+                                );
+                                const displayRate = obj[0] + "/" + obj[1];
+                                myRangeFxs[1].setAttribute("aria-valuetext", displayRate);
+                                myspanFxs[1].textContent = displayRate; // this.vibratoParams[1];
+
+                                if (!instrumentsEffects[0][this.instrumentName]) {
+                                    instrumentsEffects[0][this.instrumentName] = {};
+                                }
+                                instrumentsEffects[0][this.instrumentName]["vibratoActive"] = true;
+                                const initialIntensity = parseFloat(this.vibratoParams[0]);
+                                instrumentsEffects[0][this.instrumentName]["vibratoIntensity"] =
+                                    !isNaN(initialIntensity) && initialIntensity >= 0
+                                        ? initialIntensity / 100
+                                        : 0.05;
+                                const initialRate = parseFloat(this.vibratoParams[1]);
+                                const freq =
+                                    isNaN(initialRate) || initialRate === 0
+                                        ? 1 / 16
+                                        : 1 / initialRate;
+                                instrumentsEffects[0][this.instrumentName]["vibratoFrequency"] =
+                                    freq;
+                                instrumentsEffects[0][this.instrumentName]["vibratoRate"] =
+                                    initialRate || 16;
+                            } else {
+                                // If necessary, add a vibrato block.
+                                const topOfTimbreClamp =
+                                    this.activity.blocks.blockList[this.blockNo].connections[2];
+
+                                const vibratoBlock = this.activity.blocks.blockList.length;
+                                const VIBRATOOBJ = [
+                                    [0, ["vibrato", {}], 0, 0, [null, 1, 3, 2, 6]],
+                                    [1, ["number", { value: 5 }], 0, 0, [0]],
+                                    [2, ["vspace", {}], 0, 0, [0, null]],
+                                    [3, ["divide", {}], 0, 0, [0, 4, 5]],
+                                    [4, ["number", { value: 1 }], 0, 0, [3]],
+                                    [5, ["number", { value: 16 }], 0, 0, [3]],
+                                    [6, ["hidden", {}], 0, 0, [0, null]]
+                                ];
+                                this.activity.blocks.loadNewBlocks(VIBRATOOBJ);
+
+                                this.vibratoEffect.push(vibratoBlock);
+                                this.vibratoParams.push(5);
+                                this.vibratoParams.push(16);
+
+                                await delayExecution(500);
+                                this.clampConnectionVspace(
+                                    vibratoBlock,
+                                    vibratoBlock + 2,
+                                    topOfTimbreClamp
+                                );
+
+                                myRangeFxs[0].value = 5;
+                                myRangeFxs[0].setAttribute("aria-valuetext", "5");
+                                myspanFxs[0].textContent = "5";
+                                instrumentsEffects[0][this.instrumentName]["vibratoActive"] = true;
+                                instrumentsEffects[0][this.instrumentName]["vibratoIntensity"] =
+                                    0.05;
+
+                                myRangeFxs[1].value = 100 / 16;
+                                myRangeFxs[1].setAttribute("aria-valuetext", "1/16");
+                                myspanFxs[1].textContent = "1/16";
+                                instrumentsEffects[0][this.instrumentName]["vibratoFrequency"] =
+                                    1 / 16;
+                                instrumentsEffects[0][this.instrumentName]["vibratoRate"] = 16;
+                            }
+
+                            // Add the listeners for the sliders.
+                            document
+                                .getElementById("wrapperFx0")
+                                .addEventListener("change", event => {
+                                    const elem = event.target;
+                                    let val = parseFloat(elem.value);
+                                    val = Math.round(val * 100) / 100;
+                                    if (!instrumentsEffects[0][this.instrumentName]) {
+                                        instrumentsEffects[0][this.instrumentName] = {};
+                                    }
+                                    this._recordUndo(
+                                        "vibrato",
+                                        this.vibratoParams,
+                                        this.vibratoEffect.length - 1
+                                    );
+                                    myRangeFxs[0].value = val;
+                                    myRangeFxs[0].setAttribute("aria-valuetext", String(val));
+                                    myspanFxs[0].textContent = val;
+                                    instrumentsEffects[0][this.instrumentName]["vibratoActive"] =
+                                        true;
+                                    instrumentsEffects[0][this.instrumentName]["vibratoIntensity"] =
+                                        val / 100;
+                                    this.vibratoParams[0] = elem.value;
+                                    this._update(this.vibratoEffect.length - 1, val, 0);
+                                    this._playNote("G4", 1 / 8);
+                                });
+
+                            document
+                                .getElementById("wrapperFx1")
+                                .addEventListener("change", event => {
+                                    const elem = event.target;
+                                    let val = parseFloat(elem.value);
+                                    val = Math.round(val * 100) / 100;
+                                    if (!instrumentsEffects[0][this.instrumentName]) {
+                                        instrumentsEffects[0][this.instrumentName] = {};
+                                    }
+                                    this._recordUndo(
+                                        "vibrato",
+                                        this.vibratoParams,
+                                        this.vibratoEffect.length - 1
+                                    );
+                                    myRangeFxs[1].value = val;
+                                    const obj = oneHundredToFraction(val);
+                                    const rateDisplay = obj[0] + "/" + obj[1];
+                                    myRangeFxs[1].setAttribute("aria-valuetext", rateDisplay);
+                                    myspanFxs[1].textContent = rateDisplay;
+                                    const temp = parseFloat(obj[0]) / parseFloat(obj[1]);
+
+                                    const rate = temp > 0 ? 1 / temp : 16;
+                                    instrumentsEffects[0][this.instrumentName]["vibratoActive"] =
+                                        true;
+                                    instrumentsEffects[0][this.instrumentName]["vibratoFrequency"] =
+                                        temp;
+                                    instrumentsEffects[0][this.instrumentName]["vibratoRate"] =
+                                        rate;
+                                    if (
+                                        instrumentsEffects[0][this.instrumentName][
+                                            "vibratoIntensity"
+                                        ] === undefined
+                                    ) {
+                                        instrumentsEffects[0][this.instrumentName][
+                                            "vibratoIntensity"
+                                        ] = 0.05;
+                                    }
+                                    this.vibratoParams[1] = rate;
+                                    this._update(this.vibratoEffect.length - 1, obj[1], 1);
+                                    this._update(this.vibratoEffect.length - 1, obj[0], 2);
+                                    this._playNote("G4", 1 / 8);
+                                });
+                        } else if (effectChosen === "Chorus") {
+                            this.isActive["tremolo"] = false;
+                            this.isActive["chorus"] = true;
+                            this.isActive["vibrato"] = false;
+                            this.isActive["distortion"] = false;
+                            this.isActive["phaser"] = false;
+                            this.isActive["pitchshift"] = false;
+
+                            instrumentsEffects[0][this.instrumentName]["chorusActive"] = true;
+
+                            buildSliders([
+                                { label: _("rate") },
+                                { label: _("delay (MS)") },
+                                { label: _("depth") }
+                            ]);
+                            docById("myRangeFx0").value = 2;
+                            docById("myRangeFx0").setAttribute("aria-valuetext", "2");
+                            docById("myspanFx0").textContent = "2";
+
+                            docById("myRangeFx1").value = 4;
+                            docById("myRangeFx1").setAttribute("aria-valuetext", "4");
+                            docById("myspanFx1").textContent = "4";
+
+                            docById("myRangeFx2").value = 70;
+                            docById("myRangeFx2").setAttribute("aria-valuetext", "70");
+                            docById("myspanFx2").textContent = "70";
+
+                            if (this.chorusEffect.length !== 0) {
+                                blockValue = this.chorusEffect.length - 1;
+                                const myRangeFxs = [
+                                    docById("myRangeFx0"),
+                                    docById("myRangeFx1"),
+                                    docById("myRangeFx2")
+                                ];
+                                const myspanFxs = [
+                                    docById("myspanFx0"),
+                                    docById("myspanFx1"),
+                                    docById("myspanFx2")
+                                ];
+                                for (let i = 0; i < 3; i++) {
+                                    const displayVal = String(
+                                        roundEffectValue(this.chorusParams[i])
+                                    );
+                                    myRangeFxs[i].value = parseFloat(this.chorusParams[i]);
+                                    myRangeFxs[i].setAttribute("aria-valuetext", displayVal);
+                                    myspanFxs[i].textContent = displayVal;
+                                    this._update(blockValue, this.chorusParams[i], i);
+                                }
+                            }
+
+                            if (this.chorusEffect.length === 0) {
+                                const topOfClamp =
+                                    this.activity.blocks.blockList[this.blockNo].connections[2];
+
+                                const n = this.activity.blocks.blockList.length;
+                                const CHORUSOBJ = [
+                                    [0, ["chorus", {}], 0, 0, [null, 1, 2, 3, null, 4]],
+                                    [1, ["number", { value: 2 }], 0, 0, [0]],
+                                    [2, ["number", { value: 4 }], 0, 0, [0]],
+                                    [3, ["number", { value: 70 }], 0, 0, [0]],
+                                    [4, "hidden", 0, 0, [0, null]]
+                                ];
+                                this.activity.blocks.loadNewBlocks(CHORUSOBJ);
+
+                                this.chorusEffect.push(n);
+                                this.chorusParams.push(2);
+                                this.chorusParams.push(4);
+                                this.chorusParams.push(70);
+                                // Only a new block starts from the defaults; an existing
+                                // one keeps the values it set when the timbre ran.
+                                instrumentsEffects[0][this.instrumentName]["chorusRate"] = 2;
+                                instrumentsEffects[0][this.instrumentName]["delayTime"] = 4;
+                                instrumentsEffects[0][this.instrumentName]["chorusDepth"] = 0.7;
+
+                                await delayExecution(500);
+                                this.clampConnection(n, 4, topOfClamp);
+                            }
+
+                            const myRangeFxs = [
+                                docById("myRangeFx0"),
+                                docById("myRangeFx1"),
+                                docById("myRangeFx2")
+                            ];
+                            const myspanFxs = [
+                                docById("myspanFx0"),
+                                docById("myspanFx1"),
+                                docById("myspanFx2")
+                            ];
+                            const wrapperFxs = [
+                                docById("wrapperFx0"),
+                                docById("wrapperFx1"),
+                                docById("wrapperFx2")
+                            ];
+                            for (let i = 0; i < 3; i++) {
+                                wrapperFxs[i].addEventListener("change", event => {
+                                    const elem = event.target;
+                                    const m = Number(elem.id.slice(-1));
+                                    let val = parseFloat(elem.value);
+                                    val = Math.round(val * 100) / 100;
+                                    if (!instrumentsEffects[0][this.instrumentName]) {
+                                        instrumentsEffects[0][this.instrumentName] = {};
+                                    }
+                                    myRangeFxs[m].value = val;
+                                    myRangeFxs[m].setAttribute("aria-valuetext", String(val));
+                                    myspanFxs[m].textContent = val;
+
+                                    this._recordUndo("chorus", this.chorusParams, blockValue);
+
+                                    if (m === 0) {
+                                        instrumentsEffects[0][this.instrumentName]["chorusRate"] =
+                                            val;
+                                    }
+
+                                    if (m === 1) {
+                                        instrumentsEffects[0][this.instrumentName]["delayTime"] =
+                                            val;
+                                    }
+
+                                    if (m === 2) {
+                                        instrumentsEffects[0][this.instrumentName]["chorusDepth"] =
+                                            val / 100;
+                                    }
+
+                                    this.chorusParams[m] = elem.value;
+                                    this._update(blockValue, elem.value, m);
+                                    this._playNote("G4", 1 / 8);
+                                });
+                            }
+                        } else if (effectChosen === "Phaser") {
+                            this.isActive["tremolo"] = false;
+                            this.isActive["chorus"] = false;
+                            this.isActive["vibrato"] = false;
+                            this.isActive["distortion"] = false;
+                            this.isActive["phaser"] = true;
+                            this.isActive["pitchshift"] = false;
+
+                            instrumentsEffects[0][this.instrumentName]["phaserActive"] = true;
+
+                            buildSliders(
+                                [
+                                    { label: _("rate") },
+                                    { label: _("octaves") },
+                                    { label: _("base frequency") }
+                                ],
+                                1000
+                            );
+                            docById("myRangeFx0").min = 0;
+                            docById("myRangeFx0").max = 100;
+                            docById("myRangeFx1").min = 0;
+                            docById("myRangeFx1").max = 10;
+                            docById("myRangeFx2").min = 0;
+                            docById("myRangeFx0").value = 5;
+                            docById("myRangeFx0").setAttribute("aria-valuetext", "5");
+                            docById("myspanFx0").textContent = "5";
+                            docById("myRangeFx1").value = 3;
+                            docById("myRangeFx1").setAttribute("aria-valuetext", "3");
+                            docById("myspanFx1").textContent = "3";
+                            docById("myRangeFx2").value = 100;
+                            docById("myRangeFx2").setAttribute("aria-valuetext", "100");
+                            docById("myspanFx2").textContent = "100";
+
+                            if (this.phaserEffect.length !== 0) {
+                                blockValue = this.phaserEffect.length - 1;
+                                const myRangeFxs = [
+                                    docById("myRangeFx0"),
+                                    docById("myRangeFx1"),
+                                    docById("myRangeFx2")
+                                ];
+                                const myspanFxs = [
+                                    docById("myspanFx0"),
+                                    docById("myspanFx1"),
+                                    docById("myspanFx2")
+                                ];
+                                for (let i = 0; i < 3; i++) {
+                                    const displayVal = String(
+                                        roundEffectValue(this.phaserParams[i])
+                                    );
+                                    myRangeFxs[i].value = parseFloat(this.phaserParams[i]);
+                                    myRangeFxs[i].setAttribute("aria-valuetext", displayVal);
+                                    myspanFxs[i].textContent = displayVal;
+                                    this._update(blockValue, this.phaserParams[i], i);
+                                }
+                            }
+
+                            if (this.phaserEffect.length === 0) {
+                                const topOfClamp =
+                                    this.activity.blocks.blockList[this.blockNo].connections[2];
+
+                                const n = this.activity.blocks.blockList.length;
+                                const PHASEROBJ = [
+                                    [0, ["phaser", {}], 0, 0, [null, 1, 2, 3, null, 4]],
+                                    [1, ["number", { value: 5 }], 0, 0, [0]],
+                                    [2, ["number", { value: 3 }], 0, 0, [0]],
+                                    [3, ["number", { value: 100 }], 0, 0, [0]],
+                                    [4, "hidden", 0, 0, [0, null]]
+                                ];
+                                this.activity.blocks.loadNewBlocks(PHASEROBJ);
+
+                                this.phaserEffect.push(n);
+                                this.phaserParams.push(5);
+                                this.phaserParams.push(3);
+                                // Keep base frequency aligned with UI/default block value to avoid state drift.
+                                this.phaserParams.push(100);
+                                instrumentsEffects[0][this.instrumentName]["rate"] = 5;
+                                instrumentsEffects[0][this.instrumentName]["octaves"] = 3;
+                                instrumentsEffects[0][this.instrumentName]["baseFrequency"] = 100;
+
+                                await delayExecution(500);
+                                this.clampConnection(n, 4, topOfClamp);
+                            }
+
+                            const myRangeFxs = [
+                                docById("myRangeFx0"),
+                                docById("myRangeFx1"),
+                                docById("myRangeFx2")
+                            ];
+                            const myspanFxs = [
+                                docById("myspanFx0"),
+                                docById("myspanFx1"),
+                                docById("myspanFx2")
+                            ];
+                            const wrapperFxs = [
+                                docById("wrapperFx0"),
+                                docById("wrapperFx1"),
+                                docById("wrapperFx2")
+                            ];
+                            for (let i = 0; i < 3; i++) {
+                                wrapperFxs[i].addEventListener("change", event => {
+                                    const elem = event.target;
+                                    const m = Number(elem.id.slice(-1));
+                                    let val = parseFloat(elem.value);
+                                    val = Math.round(val * 100) / 100;
+                                    if (!instrumentsEffects[0][this.instrumentName]) {
+                                        instrumentsEffects[0][this.instrumentName] = {};
+                                    }
+                                    myRangeFxs[m].value = val;
+                                    myRangeFxs[m].setAttribute("aria-valuetext", String(val));
+                                    myspanFxs[m].textContent = val;
+
+                                    this._recordUndo("phaser", this.phaserParams, blockValue);
+
+                                    if (m === 0) {
+                                        instrumentsEffects[0][this.instrumentName]["rate"] = val;
+                                    }
+
+                                    if (m === 1) {
+                                        instrumentsEffects[0][this.instrumentName]["octaves"] = val;
+                                    }
+
+                                    if (m === 2) {
+                                        instrumentsEffects[0][this.instrumentName][
+                                            "baseFrequency"
+                                        ] = val;
+                                    }
+
+                                    this.phaserParams[m] = elem.value;
+                                    this._update(blockValue, val, m);
+                                    this._playNote("G4", 1 / 8);
+                                });
+                            }
+                        } else if (effectChosen === "Distortion") {
+                            this.isActive["tremolo"] = false;
+                            this.isActive["chorus"] = false;
+                            this.isActive["vibrato"] = false;
+                            this.isActive["distortion"] = true;
+                            this.isActive["phaser"] = false;
+                            this.isActive["pitchshift"] = false;
+
+                            instrumentsEffects[0][this.instrumentName]["distortionActive"] = true;
+
+                            buildSliders([{ label: _("distortion amount") }]);
+
+                            docById("myRangeFx0").value = 40;
+                            docById("myRangeFx0").setAttribute("aria-valuetext", "40");
+                            docById("myspanFx0").textContent = "40";
+
+                            if (this.distortionEffect.length !== 0) {
+                                blockValue = this.distortionEffect.length - 1;
+                                const displayVal = String(
+                                    roundEffectValue(this.distortionParams[0])
+                                );
+                                docById("myRangeFx0").value = parseFloat(this.distortionParams[0]);
+                                docById("myRangeFx0").setAttribute("aria-valuetext", displayVal);
+                                docById("myspanFx0").textContent = displayVal;
+                                this._update(blockValue, this.distortionParams[0], 0);
+                            }
+
+                            if (this.distortionEffect.length === 0) {
+                                const topOfClamp =
+                                    this.activity.blocks.blockList[this.blockNo].connections[2];
+
+                                const n = this.activity.blocks.blockList.length;
+                                const DISTORTIONOBJ = [
+                                    [0, ["dis", {}], 0, 0, [null, 1, null, 2]],
+                                    [1, ["number", { value: 40 }], 0, 0, [0]],
+                                    [2, "hidden", 0, 0, [0, null]]
+                                ];
+                                this.activity.blocks.loadNewBlocks(DISTORTIONOBJ);
+
+                                this.distortionEffect.push(n);
+                                this.distortionParams.push(40);
+
+                                await delayExecution(500);
+                                this.clampConnection(n, 2, topOfClamp);
+                            }
+
+                            document
+                                .getElementById("wrapperFx0")
+                                .addEventListener("change", event => {
+                                    const elem = event.target;
+                                    let val = parseFloat(elem.value);
+                                    val = Math.round(val * 100) / 100;
+                                    if (!instrumentsEffects[0][this.instrumentName]) {
+                                        instrumentsEffects[0][this.instrumentName] = {};
+                                    }
+                                    this._recordUndo(
+                                        "distortion",
+                                        this.distortionParams,
+                                        blockValue
+                                    );
+                                    docById("myRangeFx0").value = val;
+                                    docById("myRangeFx0").setAttribute(
+                                        "aria-valuetext",
+                                        String(val)
+                                    );
+                                    docById("myspanFx0").textContent = val;
+                                    instrumentsEffects[0][this.instrumentName]["distortionAmount"] =
+                                        val / 100;
+                                    this.distortionParams[0] = val;
+                                    this._update(blockValue, val, 0);
+                                    this._playNote("G4", 1 / 8);
+                                });
+                        } else if (effectChosen === "Pitch Shift") {
+                            const instEffects = instrumentsEffects[0][this.instrumentName];
+                            const previousPitchShift = instEffects["pitchShift"];
+                            const previousPitchShiftActive = Boolean(
+                                instEffects["pitchShiftActive"]
+                            );
+                            const wasPitchShiftActive = Boolean(this.isActive["pitchshift"]);
+
+                            this.isActive["tremolo"] = false;
+                            this.isActive["chorus"] = false;
+                            this.isActive["vibrato"] = false;
+                            this.isActive["distortion"] = false;
+                            this.isActive["phaser"] = false;
+                            this.isActive["pitchshift"] = true;
+
+                            instEffects["pitchShiftActive"] = true;
+
+                            buildSliders([{ label: _("semitones") }]);
+                            const wrapperFx0 = subDiv.querySelector("#wrapperFx0");
+                            const rangeFx0 = subDiv.querySelector("#myRangeFx0");
+                            const spanFx0 = subDiv.querySelector("#myspanFx0");
+                            rangeFx0.min = "-12";
+                            rangeFx0.max = "12";
+                            rangeFx0.value = 12;
+                            rangeFx0.setAttribute("aria-valuetext", "12");
+                            spanFx0.textContent = "12";
+
+                            let pitchShiftIndex = 0;
+                            if (this.pitchShiftEffect.length !== 0) {
+                                pitchShiftIndex = this.pitchShiftEffect.length - 1;
+                                const pitchShiftValue =
+                                    this.pitchShiftParams[pitchShiftIndex] !== undefined
+                                        ? this.pitchShiftParams[pitchShiftIndex]
+                                        : 12;
+                                const displayVal = String(roundEffectValue(pitchShiftValue));
+                                rangeFx0.value = parseFloat(pitchShiftValue);
+                                rangeFx0.setAttribute("aria-valuetext", displayVal);
+                                spanFx0.textContent = displayVal;
+                                instrumentsEffects[0][this.instrumentName]["pitchShift"] =
+                                    parseFloat(pitchShiftValue);
+                                this._update(pitchShiftIndex, pitchShiftValue, 0);
+                            } else {
+                                const blocks = this.activity && this.activity.blocks;
+                                const targetBlock =
+                                    blocks && blocks.blockList && blocks.blockList[this.blockNo];
+                                if (!targetBlock) {
+                                    return;
+                                }
+                                const topOfClamp = targetBlock.connections[2];
+                                const PITCHSHIFTOBJ = [
+                                    [0, ["pitchshift", {}], 0, 0, [null, 1, null, 2]],
+                                    [1, ["number", { value: 12 }], 0, 0, [0]],
+                                    [2, "hidden", 0, 0, [0, null]]
+                                ];
+                                let committedIndex = -1;
+
+                                const created = await this._runGuardedBlockCreation({
+                                    tab: "pitchshift",
+                                    blockDef: PITCHSHIFTOBJ,
+                                    connectionCount: 2,
+                                    bottomOfClamp: topOfClamp,
+                                    commitState: startIndex => {
+                                        committedIndex = startIndex;
+                                        pitchShiftIndex = this.pitchShiftEffect.length;
+                                        this.pitchShiftEffect.push(startIndex);
+                                        this.pitchShiftParams.push(12);
+                                        instEffects["pitchShiftActive"] = true;
+                                        instEffects["pitchShift"] = 12;
+                                    },
+                                    rollbackState: () => {
+                                        if (committedIndex === -1) {
+                                            return;
+                                        }
+                                        const idx =
+                                            this.pitchShiftEffect.lastIndexOf(committedIndex);
+                                        if (idx !== -1) {
+                                            this.pitchShiftEffect.splice(idx, 1);
+                                            this.pitchShiftParams.splice(idx, 1);
+                                        }
+                                        const root = blocks.blockList[committedIndex];
+                                        if (root) {
+                                            if (
+                                                blocks.blockList[this.blockNo] &&
+                                                blocks.blockList[this.blockNo].connections[2] ===
+                                                    committedIndex
+                                            ) {
+                                                targetBlock.connections[2] = topOfClamp;
+                                                if (
+                                                    topOfClamp !== null &&
+                                                    blocks.blockList[topOfClamp]
+                                                ) {
+                                                    blocks.blockList[topOfClamp].connections[0] =
+                                                        this.blockNo;
+                                                }
+                                                root.connections[0] = null;
+                                                if (root.connections[2] === topOfClamp) {
+                                                    root.connections[2] = null;
+                                                }
+                                            }
+                                            if (root.connections[0] === null) {
+                                                const lastDock = root.connections.length - 1;
+                                                const hiddenIdx = root.connections[lastDock];
+                                                if (
+                                                    hiddenIdx !== null &&
+                                                    blocks.blockList[hiddenIdx] &&
+                                                    typeof blocks.sendStackToTrash === "function"
+                                                ) {
+                                                    root.connections[lastDock] = null;
+                                                    if (
+                                                        Array.isArray(
+                                                            blocks.blockList[hiddenIdx].connections
+                                                        )
+                                                    ) {
+                                                        blocks.blockList[hiddenIdx].connections[0] =
+                                                            null;
+                                                    }
+                                                    blocks.sendStackToTrash(
+                                                        blocks.blockList[hiddenIdx],
+                                                        false
+                                                    );
+                                                }
+                                            }
+                                        }
+                                        if (this.pitchShiftParams.length > 0) {
+                                            instEffects["pitchShift"] = parseFloat(
+                                                this.pitchShiftParams[
+                                                    this.pitchShiftParams.length - 1
+                                                ]
+                                            );
+                                            instEffects["pitchShiftActive"] = true;
+                                        } else if (previousPitchShift !== undefined) {
+                                            instEffects["pitchShift"] = previousPitchShift;
+                                            instEffects["pitchShiftActive"] =
+                                                previousPitchShiftActive;
+                                        } else {
+                                            delete instEffects["pitchShift"];
+                                            instEffects["pitchShiftActive"] =
+                                                previousPitchShiftActive;
+                                            this.isActive["pitchshift"] = wasPitchShiftActive;
+                                        }
+                                        committedIndex = -1;
+                                    },
+                                    connect: async startIndex => {
+                                        await this.clampConnection(startIndex, 2, topOfClamp);
+                                    },
+                                    onComplete: () => {
+                                        pitchShiftIndex = this.pitchShiftEffect.length - 1;
+                                    }
+                                });
+
+                                if (!created) {
+                                    return;
+                                }
+                            }
+
+                            if (
+                                !wrapperFx0 ||
+                                !rangeFx0 ||
+                                !spanFx0 ||
+                                !subDiv.contains(wrapperFx0)
+                            ) {
+                                return;
+                            }
+
+                            wrapperFx0.addEventListener("change", event => {
+                                if (!subDiv.contains(wrapperFx0)) {
+                                    return;
+                                }
+                                const elem = event.target;
+                                let val = parseFloat(elem.value);
+                                if (isNaN(val)) {
+                                    val = 0;
+                                }
+                                val = Math.max(-12, Math.min(12, val));
+                                val = Math.round(val * 100) / 100;
+                                if (!instrumentsEffects[0][this.instrumentName]) {
+                                    instrumentsEffects[0][this.instrumentName] = {};
+                                }
+                                this._recordUndo(
+                                    "pitchshift",
+                                    this.pitchShiftParams,
+                                    pitchShiftIndex
+                                );
+                                rangeFx0.value = val;
+                                rangeFx0.setAttribute("aria-valuetext", String(val));
+                                spanFx0.textContent = val;
+                                instrumentsEffects[0][this.instrumentName]["pitchShiftActive"] =
+                                    true;
+                                instrumentsEffects[0][this.instrumentName]["pitchShift"] = val;
+                                this.pitchShiftParams[pitchShiftIndex] = val;
+                                this._update(pitchShiftIndex, val, 0);
+                                this._playNote("G4", 1 / 8);
+                            });
                         }
-                        val = Math.max(-12, Math.min(12, val));
-                        val = Math.round(val * 100) / 100;
-                        if (!instrumentsEffects[0][this.instrumentName]) {
-                            instrumentsEffects[0][this.instrumentName] = {};
+                    } finally {
+                        if (this._sessionId === sessionId) {
+                            this._creatingBlock = false;
+                            this._creatingTab = null;
                         }
-                        this._recordUndo("pitchshift", this.pitchShiftParams, blockValue);
-                        docById("myRangeFx0").value = val;
-                        docById("myRangeFx0").setAttribute("aria-valuetext", String(val));
-                        docById("myspanFx0").textContent = val;
-                        instrumentsEffects[0][this.instrumentName]["pitchShiftActive"] = true;
-                        instrumentsEffects[0][this.instrumentName]["pitchShift"] = val;
-                        this.pitchShiftParams[0] = val;
-                        this._update(blockValue, val, 0);
-                        this._playNote("G4", 1 / 8);
-                    });
-                }
+                    }
+                };
+                pendingEffects += 1;
+                const result =
+                    pendingEffects === 1
+                        ? runEffectPanel()
+                        : effectQueue.then(runEffectPanel, runEffectPanel);
+                const tracked = result.then(
+                    value => {
+                        pendingEffects -= 1;
+                        return value;
+                    },
+                    error => {
+                        pendingEffects -= 1;
+                        throw error;
+                    }
+                );
+                effectQueue = tracked.catch(() => {});
+                return tracked;
             };
 
             if (effectsName[i].checked) {

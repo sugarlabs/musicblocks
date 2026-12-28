@@ -48,6 +48,8 @@ class Player {
     constructor(sample) {
         this.toDestination = jest.fn().mockReturnThis();
         this.connect = jest.fn().mockReturnThis();
+        this.disconnect = jest.fn().mockReturnThis();
+        this.chain = jest.fn().mockReturnThis();
         this.load = jest.fn().mockResolvedValue(this);
         this.start = jest.fn().mockReturnThis();
         this.stop = jest.fn().mockReturnThis();

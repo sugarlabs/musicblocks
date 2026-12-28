@@ -600,6 +600,30 @@ const _activeEffectChain = new WeakMap();
 // The output each synth should play into, as last set by routeInstrument().
 const _routedOutput = new WeakMap();
 
+const _restoreDryRoute = (synth, chainEntry, fallbackOutput) => {
+    if (!synth || typeof synth.connect !== "function" || typeof synth.disconnect !== "function") {
+        return;
+    }
+    try {
+        synth.disconnect(chainEntry.head);
+    } catch (e) {
+        // Already disconnected — safe to ignore.
+    }
+    synth.connect(_routedOutput.get(synth) || fallbackOutput);
+};
+
+const _bypassActiveEffectChain = (synth, fallbackOutput) => {
+    const activeChain = _activeEffectChain.get(synth);
+    if (!activeChain) {
+        return;
+    }
+    if (!synth || typeof synth.connect !== "function" || typeof synth.disconnect !== "function") {
+        return;
+    }
+    _activeEffectChain.delete(synth);
+    _restoreDryRoute(synth, activeChain, fallbackOutput);
+};
+
 // Resolves true once a URL sample's own buffer has loaded, false if it failed.
 // Waiting on this instead of Tone's global download queue means an unrelated
 // failing or stalled download cannot drop or delay this sample.
@@ -2530,6 +2554,7 @@ function Synth() {
                 try {
                     await Tone.ToneAudioBuffer.loaded();
                     if (this._instrumentEpoch !== epoch) return;
+                    _bypassActiveEffectChain(synth, output);
                     synth.triggerAttackRelease(notes, beatValue, Tone.now() + future);
                 } catch (e) {
                     console.debug("Error triggering note:", e);
@@ -2583,6 +2608,7 @@ function Synth() {
                     try {
                         await Tone.ToneAudioBuffer.loaded();
                         if (this._instrumentEpoch !== epoch) return;
+                        _bypassActiveEffectChain(synth, output);
                         synth.triggerAttackRelease(notes, beatValue, Tone.now() + future);
                     } catch (e) {
                         console.debug("Error triggering note (no-graph-rewire fast path):", e);
@@ -2756,18 +2782,8 @@ function Synth() {
                             _activeEffectChain.get(synth) === activeChainEntry
                         ) {
                             _activeEffectChain.delete(synth);
-                            if (
-                                this._instrumentEpoch === epoch &&
-                                synth &&
-                                typeof synth.connect === "function" &&
-                                typeof synth.toDestination === "function"
-                            ) {
-                                try {
-                                    synth.disconnect(activeChainEntry.head);
-                                } catch (_) {
-                                    // Already disconnected — safe to ignore.
-                                }
-                                synth.connect(_routedOutput.get(synth) || output);
+                            if (this._instrumentEpoch === epoch) {
+                                _restoreDryRoute(synth, activeChainEntry, output);
                             }
                         }
                     } catch (e) {
@@ -2797,6 +2813,8 @@ function Synth() {
                     activeChainEntry = { head: chainNodes[0] };
                     _activeEffectChain.set(synth, activeChainEntry);
                     synth.chain(...chainNodes, output);
+                } else {
+                    _bypassActiveEffectChain(synth, output);
                 }
 
                 if (!paramsEffects || !paramsEffects.doNeighbor) {
@@ -2846,18 +2864,8 @@ function Synth() {
 
             if (activeChainEntry && _activeEffectChain.get(synth) === activeChainEntry) {
                 _activeEffectChain.delete(synth);
-                if (
-                    this._instrumentEpoch === epoch &&
-                    synth &&
-                    typeof synth.connect === "function" &&
-                    typeof synth.toDestination === "function"
-                ) {
-                    try {
-                        synth.disconnect(activeChainEntry.head);
-                    } catch (_) {
-                        // Already disconnected — safe to ignore.
-                    }
-                    synth.connect(_routedOutput.get(synth) || output);
+                if (this._instrumentEpoch === epoch) {
+                    _restoreDryRoute(synth, activeChainEntry, output);
                 }
             }
         }
@@ -3111,7 +3119,89 @@ function Synth() {
             this.routeInstrument(tempSynth, output);
 
             switch (flag) {
-                case 1: // drum
+                case 1: {
+                    // drum
+                    const drumPitchShift =
+                        paramsEffects && paramsEffects.doPitchShift
+                            ? Number(paramsEffects.pitchShift)
+                            : 0;
+                    if (Number.isFinite(drumPitchShift) && drumPitchShift !== 0) {
+                        const drumPitchShiftNode = new Tone.PitchShift({ pitch: drumPitchShift });
+                        if (this._pendingEffectNodes) {
+                            this._pendingEffectNodes.add(drumPitchShiftNode);
+                        }
+                        const prevChain = _activeEffectChain.get(tempSynth);
+                        const prevTarget = prevChain
+                            ? prevChain.head
+                            : _routedOutput.get(tempSynth) || output;
+                        try {
+                            tempSynth.disconnect(prevTarget);
+                        } catch (e) {
+                            /* already disconnected */
+                        }
+                        if (
+                            !prevChain &&
+                            !_routedOutput.has(tempSynth) &&
+                            output !== Tone.Destination
+                        ) {
+                            try {
+                                tempSynth.disconnect(Tone.Destination);
+                            } catch (e) {
+                                /* already disconnected */
+                            }
+                        }
+                        const drumChainEntry = { head: drumPitchShiftNode };
+                        _activeEffectChain.set(tempSynth, drumChainEntry);
+                        if (typeof tempSynth.chain === "function") {
+                            tempSynth.chain(drumPitchShiftNode, output);
+                        } else {
+                            tempSynth.connect(drumPitchShiftNode);
+                            drumPitchShiftNode.connect(output);
+                        }
+
+                        const cleanupDrumEffect = () => {
+                            try {
+                                if (this._pendingEffectNodes) {
+                                    if (!this._pendingEffectNodes.has(drumPitchShiftNode)) {
+                                        return;
+                                    }
+                                    this._pendingEffectNodes.delete(drumPitchShiftNode);
+                                }
+                                if (typeof drumPitchShiftNode.dispose === "function") {
+                                    drumPitchShiftNode.dispose();
+                                }
+                                if (_activeEffectChain.get(tempSynth) === drumChainEntry) {
+                                    _activeEffectChain.delete(tempSynth);
+                                    if (this._instrumentEpoch === epoch) {
+                                        _restoreDryRoute(tempSynth, drumChainEntry, output);
+                                    }
+                                }
+                            } catch (e) {
+                                console.debug("Error disposing drum pitch shift:", e);
+                            }
+                        };
+                        const timerManager =
+                            this._timerManager ||
+                            (this.activity &&
+                                this.activity.logo &&
+                                this.activity.logo._timerManager);
+                        if (timerManager && typeof timerManager.setGuardedTimeout === "function") {
+                            timerManager.setGuardedTimeout(
+                                cleanupDrumEffect,
+                                beatValue * 1000 + 500,
+                                () =>
+                                    Boolean(
+                                        this.activity &&
+                                        this.activity.logo &&
+                                        this.activity.logo.stopTurtle
+                                    )
+                            );
+                        } else {
+                            setTimeout(cleanupDrumEffect, beatValue * 1000 + 500);
+                        }
+                    } else {
+                        _bypassActiveEffectChain(tempSynth, output);
+                    }
                     if (
                         instrumentName.slice(0, 4) === "http" ||
                         instrumentName.slice(0, 21) === "data:audio/wav;base64"
@@ -3130,6 +3220,7 @@ function Synth() {
                         }
                     }
                     break;
+                }
                 case 2: // voice sample
                     this._trackVoice(turtle, tempSynth);
                     await this._performNotes(

@@ -146,8 +146,39 @@ class TimbreBlocks {
         }
 
         if (this.isActive["pitchshift"] === true && this.pitchShiftEffect[i] !== null) {
-            updateParams[0] =
-                this.activity.blocks.blockList[this.pitchShiftEffect[i]].connections[1];
+            const pitchShiftBlock = this.pitchShiftEffect[i];
+            const argBlock = this.activity.blocks.blockList[pitchShiftBlock].connections[1];
+            const argBlockObj =
+                argBlock !== null && argBlock !== undefined
+                    ? this.activity.blocks.blockList[argBlock]
+                    : null;
+            if (!argBlockObj || argBlockObj.name !== "number") {
+                const parsedValue = parseFloat(value);
+                const initialValue = Number.isFinite(parsedValue) ? parsedValue : 12;
+                const n = this.activity.blocks.blockList.length;
+                this.activity.blocks.loadNewBlocks([
+                    [0, ["number", { value: initialValue }], 0, 0, [null]]
+                ]);
+                updateParams[0] = n;
+
+                const __blockRefresher = () => {
+                    this.activity.blocks.blockList[pitchShiftBlock].connections[1] = n;
+                    if (this.activity.blocks.blockList[n]) {
+                        this.activity.blocks.blockList[n].connections[0] = pitchShiftBlock;
+                    }
+                    if (argBlockObj) {
+                        argBlockObj.connections[0] = null;
+                    }
+                    this.activity.blocks.clampBlocksToCheck.push([n, 0]);
+                    this.activity.blocks.clampBlocksToCheck.push([this.blockNo, 0]);
+                    this.activity.blocks.adjustDocks(this.blockNo, true);
+                };
+
+                await delayExecution(500);
+                __blockRefresher();
+            } else {
+                updateParams[0] = argBlock;
+            }
         }
 
         // Kept last: converting the rate waits, and another panel may be active by then.
@@ -524,12 +555,15 @@ class TimbreBlocks {
                         parseFloat(vals[0]) / 100;
                 }
             } else if (effect === "pitchshift") {
-                setSlider("myRangeFx0", "myspanFx0", vals[0]);
-                this.pitchShiftParams[0] = vals[0];
-                this._update(blockValue, vals[0], 0);
+                const pitchIndex = blockValue !== null && blockValue !== undefined ? blockValue : 0;
+                const pitchValue = vals[pitchIndex] !== undefined ? vals[pitchIndex] : vals[0];
+                setSlider("myRangeFx0", "myspanFx0", pitchValue);
+                this.pitchShiftParams[pitchIndex] = pitchValue;
+                this._update(pitchIndex, pitchValue, 0);
                 if (instrumentsEffects[0] && instrumentsEffects[0][this.instrumentName]) {
                     instrumentsEffects[0][this.instrumentName]["pitchShiftActive"] = true;
-                    instrumentsEffects[0][this.instrumentName]["pitchShift"] = parseFloat(vals[0]);
+                    instrumentsEffects[0][this.instrumentName]["pitchShift"] =
+                        parseFloat(pitchValue);
                 }
             } else if (effect === "envelope") {
                 for (let i = 0; i < 4; i++) {
@@ -824,13 +858,17 @@ class TimbreBlocks {
                 blockValue = this.pitchShiftEffect.length - 1;
             }
 
+            const pitchValue =
+                this.pitchShiftParams[blockValue] !== undefined
+                    ? this.pitchShiftParams[blockValue]
+                    : this.pitchShiftParams[0];
             syncSliderControl(
                 "myRangeFx0",
                 "myspanFx0",
-                parseFloat(this.pitchShiftParams[0]),
-                Math.round(parseFloat(this.pitchShiftParams[0]) * 100) / 100
+                parseFloat(pitchValue),
+                Math.round(parseFloat(pitchValue) * 100) / 100
             );
-            this._update(blockValue, this.pitchShiftParams[0], 0);
+            this._update(blockValue, pitchValue, 0);
         }
 
         // Materialize CSS uses to update the .thumb tooltips. Manually sync them.

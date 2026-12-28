@@ -58,6 +58,7 @@ describe("setupToneActions", () => {
 
     beforeEach(() => {
         listenerCallbacks = {};
+        let listenerId = 0;
 
         global.VOICENAMES = {
             Piano: ["piano", "grand-piano"],
@@ -78,6 +79,10 @@ describe("setupToneActions", () => {
                 turtles: { ithTurtle: () => targetTurtle },
                 blockList: { 1: {}, 2: {} },
                 setClampListener: Logo.prototype.setClampListener,
+                constructListenerName: jest.fn((name, blk, turtle) => {
+                    listenerId += 1;
+                    return `_${name}_${turtle}_${blk}_${listenerId}`;
+                }),
                 setDispatchBlock: jest.fn(_name => {}),
                 // The real one appends a counter; the old fixed name keeps these lookups readable.
                 constructListenerName: jest.fn(
@@ -1234,9 +1239,10 @@ describe("setupToneActions", () => {
             Singer.ToneActions.doPitchShift(12, 0, 1);
             expect(activity.errorMsg).not.toHaveBeenCalled();
             expect(targetTurtle.singer.pitchShift).toEqual([12]);
-            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(1, 0, "_pitchshift_0_1");
+            const listenerName = activity.logo.setDispatchBlock.mock.calls[0][2];
+            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(1, 0, listenerName);
 
-            listenerCallbacks["_pitchshift_0_1"]();
+            listenerCallbacks[listenerName]();
             expect(targetTurtle.singer.pitchShift).toEqual([]);
         });
 
@@ -1278,11 +1284,30 @@ describe("setupToneActions", () => {
             Singer.ToneActions.doPitchShift(5, 0, 1);
             Singer.ToneActions.doPitchShift(-2, 0, 2);
             expect(targetTurtle.singer.pitchShift).toEqual([5, -2]);
+            const innerName = activity.logo.setDispatchBlock.mock.calls[1][2];
+            const outerName = activity.logo.setDispatchBlock.mock.calls[0][2];
 
-            listenerCallbacks["_pitchshift_0_2"]();
+            listenerCallbacks[innerName]();
             expect(targetTurtle.singer.pitchShift).toEqual([5]);
 
-            listenerCallbacks["_pitchshift_0_1"]();
+            listenerCallbacks[outerName]();
+            expect(targetTurtle.singer.pitchShift).toEqual([]);
+        });
+
+        it("should preserve the outer frame when the same block recurses", () => {
+            Singer.ToneActions.doPitchShift(5, 0, 1);
+            Singer.ToneActions.doPitchShift(7, 0, 1);
+            expect(targetTurtle.singer.pitchShift).toEqual([5, 7]);
+            const outerName = activity.logo.setDispatchBlock.mock.calls[0][2];
+            const innerName = activity.logo.setDispatchBlock.mock.calls[1][2];
+            expect(innerName).not.toBe(outerName);
+            expect(listenerCallbacks[innerName].clampBlock).toBe(1);
+            expect(listenerCallbacks[outerName].clampBlock).toBe(1);
+
+            listenerCallbacks[innerName]();
+            expect(targetTurtle.singer.pitchShift).toEqual([5]);
+
+            listenerCallbacks[outerName]();
             expect(targetTurtle.singer.pitchShift).toEqual([]);
         });
 
@@ -1291,7 +1316,7 @@ describe("setupToneActions", () => {
             mouse.MB.listeners = [];
             Singer.ToneActions.doPitchShift(5, 0, 999);
             expect(activity.logo.setDispatchBlock).not.toHaveBeenCalled();
-            expect(mouse.MB.listeners).toContain("_pitchshift_0_999");
+            expect(mouse.MB.listeners[0]).toMatch(/^_pitchshift_0_999_/);
         });
 
         it("should keep API listener stack balanced when rejecting input", () => {

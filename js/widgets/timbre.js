@@ -789,6 +789,7 @@ class TimbreWidget {
         blockDef,
         connectionCount,
         bottomOfClamp,
+        connect,
         initialDelay = 0,
         commitState,
         rollbackState,
@@ -835,7 +836,11 @@ class TimbreWidget {
                 return false;
             }
 
-            await this.blockConnection(connectionCount, bottomOfClamp, startIndex);
+            if (typeof connect === "function") {
+                await connect(startIndex);
+            } else {
+                await this.blockConnection(connectionCount, bottomOfClamp, startIndex);
+            }
             if (this._sessionId !== sessionId) {
                 rollback();
                 return false;

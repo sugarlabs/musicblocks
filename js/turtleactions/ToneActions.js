@@ -512,7 +512,7 @@ function setupToneActions(activity) {
 
             tur.singer.pitchShift.push(shift);
 
-            const listenerName = "_pitchshift_" + turtle + "_" + blk;
+            const listenerName = activity.logo.constructListenerName("pitchshift", blk, turtle);
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -520,9 +520,11 @@ function setupToneActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
-            activity.logo.setTurtleListener(turtle, listenerName, () =>
-                tur.singer.pitchShift.pop()
-            );
+            const __listener = () => {
+                tur.singer.pitchShift.pop();
+            };
+            __listener.clampBlock = blk;
+            activity.logo.setTurtleListener(turtle, listenerName, __listener);
         }
 
         /**

@@ -280,4 +280,274 @@ describe("TimbrePanels", () => {
             expect(removeSpy).toHaveBeenCalledWith("input", eventHandler);
         });
     });
+
+    describe("pitch-shift effect panel", () => {
+        let timbre;
+        let trashed;
+
+        const createBlockHarness = ({ topOfClamp = null } = {}) => {
+            const widgetBlock = { name: "settimbre", connections: [null, null, topOfClamp] };
+            const blockList = [widgetBlock];
+            if (topOfClamp !== null) {
+                blockList.push({ name: "existingEffect", connections: [0, null, null] });
+            }
+            const loadNewBlocks = jest.fn(blockDef => {
+                const start = blockList.length;
+                blockDef.forEach(def => {
+                    const [, blockName, , , connections] = def;
+                    const mapped = connections.map(c => (c === null ? null : start + c));
+                    if (Array.isArray(blockName)) {
+                        blockList.push({
+                            name: blockName[0],
+                            connections: mapped,
+                            ...(blockName[1] || {})
+                        });
+                    } else {
+                        blockList.push({ name: blockName, connections: mapped });
+                    }
+                });
+            });
+            const sendStackToTrash = jest.fn(block => {
+                if (!block || block.trash) {
+                    return;
+                }
+                block.trash = true;
+                trashed.push(block);
+                for (let c = 1; c < block.connections.length; c++) {
+                    const child = block.connections[c];
+                    if (child !== null && child !== undefined && blockList[child]) {
+                        sendStackToTrash(blockList[child]);
+                    }
+                }
+            });
+            const blocks = {
+                blockList,
+                loadNewBlocks,
+                sendStackToTrash,
+                clampBlocksToCheck: [],
+                adjustExpandableClampBlock: jest.fn(),
+                adjustDocks: jest.fn(),
+                findBottomBlock: jest.fn(() => null)
+            };
+            return { widgetBlock, blockList, blocks, loadNewBlocks };
+        };
+
+        const flushDelays = async pending => {
+            for (let i = 0; i < 30; i++) {
+                await new Promise(resolve => setTimeout(resolve, 0));
+                if (pending.length === 0) {
+                    break;
+                }
+                while (pending.length > 0) {
+                    pending.shift()();
+                }
+            }
+            await new Promise(resolve => setTimeout(resolve, 0));
+        };
+
+        beforeEach(() => {
+            trashed = [];
+            global.docById = id => document.getElementById(id);
+            global.docByName = name => document.getElementsByName(name);
+            global._ = text => text;
+            global.platformColor = {
+                widgetBackground: "#ffffff",
+                selectorBackground: "#ffffff"
+            };
+            global.DEFAULTOSCILLATORTYPE = "sine";
+            global.instrumentsEffects = { 0: { custom: {} } };
+            global.instrumentsFilters = { 0: { custom: [] } };
+            global.delayExecution = jest.fn(() => Promise.resolve());
+            timbre = new TimbreWidget();
+            timbre.blockNo = 0;
+            timbre._update = jest.fn();
+            timbre._playNote = jest.fn();
+            document.body.appendChild(timbre.timbreTableDiv);
+        });
+
+        afterEach(() => {
+            timbre.timbreTableDiv.remove();
+            document.body.textContent = "";
+            delete global.delayExecution;
+            delete global.docById;
+            delete global.docByName;
+            delete global._;
+            delete global.platformColor;
+            delete global.DEFAULTOSCILLATORTYPE;
+            delete global.instrumentsEffects;
+            delete global.instrumentsFilters;
+        });
+
+        test("displays and edits the selected pitch-shift block parameter", async () => {
+            const { blocks } = createBlockHarness({ topOfClamp: 1 });
+            timbre.activity = { blocks };
+            timbre.pitchShiftEffect = [10, 20];
+            timbre.pitchShiftParams = [12, -7];
+
+            timbre._effects();
+            const radio = document.querySelector('input[value="Pitch Shift"]');
+            radio.checked = true;
+            await radio.onclick({ target: radio });
+
+            const slider = document.getElementById("myRangeFx0");
+            const span = document.getElementById("myspanFx0");
+            expect(timbre._update).toHaveBeenCalledWith(1, -7, 0);
+            expect(slider.value).toBe("-7");
+            expect(span.textContent).toBe("-7");
+            expect(global.instrumentsEffects[0].custom.pitchShift).toBe(-7);
+
+            slider.value = "5";
+            slider.dispatchEvent(new Event("change", { bubbles: true }));
+
+            expect(timbre._update).toHaveBeenLastCalledWith(1, 5, 0);
+            expect(timbre.pitchShiftParams).toEqual([12, 5]);
+            expect(timbre._undoStack[timbre._undoStack.length - 1]).toEqual({
+                effect: "pitchshift",
+                values: [12, -7],
+                blockValue: 1
+            });
+        });
+
+        test("uses the effect-local index when creating the first pitch-shift block", async () => {
+            const { blocks, blockList } = createBlockHarness();
+            timbre.activity = { blocks };
+            timbre.distortionEffect = [98, 99];
+            timbre.distortionParams = [40, 50];
+            timbre._effects();
+
+            const distortionRadio = document.querySelector('input[value="Distortion"]');
+            distortionRadio.checked = true;
+            await distortionRadio.onclick({ target: distortionRadio });
+            expect(timbre.distortionEffect).toHaveLength(2);
+
+            const pitchRadio = document.querySelector('input[value="Pitch Shift"]');
+            pitchRadio.checked = true;
+            await pitchRadio.onclick({ target: pitchRadio });
+
+            expect(timbre.pitchShiftEffect).toEqual([1]);
+            expect(timbre.pitchShiftParams).toEqual([12]);
+            expect(blocks.blockList[0].connections[2]).toBe(1);
+
+            const slider = document.getElementById("myRangeFx0");
+            slider.value = "5";
+            slider.dispatchEvent(new Event("change", { bubbles: true }));
+
+            expect(timbre._update).toHaveBeenLastCalledWith(0, 5, 0);
+            expect(timbre.pitchShiftParams).toEqual([5]);
+            expect(blockList).toHaveLength(4);
+        });
+
+        test("serializes effect creation so later effects capture the updated clamp head", async () => {
+            const pending = [];
+            global.delayExecution = jest.fn(() => new Promise(resolve => pending.push(resolve)));
+            const { blocks, blockList, loadNewBlocks } = createBlockHarness({ topOfClamp: 1 });
+            timbre.activity = { blocks };
+            timbre._effects();
+
+            const pitchRadio = document.querySelector('input[value="Pitch Shift"]');
+            const distortionRadio = document.querySelector('input[value="Distortion"]');
+            pitchRadio.checked = true;
+            distortionRadio.checked = true;
+
+            const pitchPromise = pitchRadio.onclick({ target: pitchRadio });
+            const distortionPromise = distortionRadio.onclick({ target: distortionRadio });
+
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(loadNewBlocks).toHaveBeenCalledTimes(1);
+
+            await flushDelays(pending);
+            await Promise.all([pitchPromise, distortionPromise]);
+
+            expect(loadNewBlocks).toHaveBeenCalledTimes(2);
+            expect(loadNewBlocks.mock.calls[0][0][0][1][0]).toBe("pitchshift");
+            expect(loadNewBlocks.mock.calls[1][0][0][1][0]).toBe("dis");
+            expect(blockList[0].connections[2]).toBe(5);
+            expect(blockList[5].connections[2]).toBe(2);
+        });
+
+        test("rolls back a cancelled pitch-shift creation and restores the clamp", async () => {
+            const pending = [];
+            global.delayExecution = jest.fn(() => new Promise(resolve => pending.push(resolve)));
+            const { blocks, blockList } = createBlockHarness({ topOfClamp: 1 });
+            timbre.activity = { blocks };
+            timbre._effects();
+
+            const pitchRadio = document.querySelector('input[value="Pitch Shift"]');
+            pitchRadio.checked = true;
+            const promise = pitchRadio.onclick({ target: pitchRadio });
+
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(timbre.pitchShiftEffect).toEqual([2]);
+            expect(timbre.pitchShiftParams).toEqual([12]);
+            expect(blocks.blockList[0].connections[2]).toBe(1);
+            expect(blockList[1].connections[0]).toBe(0);
+
+            const firstDelay = pending.shift();
+            firstDelay();
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(blocks.blockList[0].connections[2]).toBe(2);
+            expect(blockList[2].connections[2]).toBe(1);
+            expect(blockList[1].connections[0]).toBe(2);
+            const oldSlider = document.getElementById("myRangeFx0");
+
+            // Simulate closing/reopening the widget while clamp finalization is in flight.
+            timbre._creatingBlock = false;
+            timbre._sessionId += 1;
+
+            await flushDelays(pending);
+            await promise;
+
+            expect(timbre.pitchShiftEffect).toEqual([]);
+            expect(timbre.pitchShiftParams).toEqual([]);
+            expect(blocks.blockList[0].connections[2]).toBe(1);
+            expect(blockList[1].connections[0]).toBe(0);
+            expect(global.instrumentsEffects[0].custom.pitchShift).toBeUndefined();
+            expect(global.instrumentsEffects[0].custom.pitchShiftActive).toBe(false);
+            expect(timbre.isActive.pitchshift).toBe(false);
+            expect(blockList[1].trash).toBeUndefined();
+            expect(blockList[2].trash).toBe(true);
+            expect(blockList[3].trash).toBe(true);
+            expect(blockList[4].trash).toBe(true);
+
+            oldSlider.value = "7";
+            oldSlider.dispatchEvent(new Event("change", { bubbles: true }));
+            expect(timbre.pitchShiftParams).toEqual([]);
+            expect(timbre._playNote).not.toHaveBeenCalled();
+        });
+
+        test("rolls back a created block when closed before clamp connection", async () => {
+            const pending = [];
+            global.delayExecution = jest.fn(() => new Promise(resolve => pending.push(resolve)));
+            const { blocks, blockList } = createBlockHarness({ topOfClamp: 1 });
+            timbre.activity = { blocks };
+            timbre._effects();
+
+            const pitchRadio = document.querySelector('input[value="Pitch Shift"]');
+            pitchRadio.checked = true;
+            const promise = pitchRadio.onclick({ target: pitchRadio });
+
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(timbre.pitchShiftEffect).toEqual([2]);
+            expect(timbre.pitchShiftParams).toEqual([12]);
+            expect(blocks.blockList[0].connections[2]).toBe(1);
+
+            timbre._creatingBlock = false;
+            timbre._sessionId += 1;
+
+            await flushDelays(pending);
+            await promise;
+
+            expect(timbre.pitchShiftEffect).toEqual([]);
+            expect(timbre.pitchShiftParams).toEqual([]);
+            expect(blocks.blockList[0].connections[2]).toBe(1);
+            expect(blockList[1].connections[0]).toBe(0);
+            expect(blockList[1].trash).toBeUndefined();
+            expect(blockList[2].trash).toBe(true);
+            expect(blockList[3].trash).toBe(true);
+            expect(blockList[4].trash).toBe(true);
+            expect(global.instrumentsEffects[0].custom.pitchShift).toBeUndefined();
+            expect(global.instrumentsEffects[0].custom.pitchShiftActive).toBe(false);
+        });
+    });
 });
