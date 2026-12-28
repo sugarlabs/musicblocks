@@ -1041,15 +1041,17 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 blockId = _closeSegment(actionBlock, blockId, voiceNumber, staffRecord);
                 actionBlock = [];
 
-                // A new repeat section also ends the preceding second ending.
-                // ABCJS does not always provide endEnding on this boundary.
-                if (
-                    (element.type === "bar_left_repeat" || element.type === "bar_dbl_repeat") &&
-                    staffRecord.activeSecondEnding
-                ) {
-                    staffRecord.activeSecondEnding.secondEndingEnd =
-                        staffRecord.baseBlocks.length - 1;
-                    staffRecord.activeSecondEnding = null;
+                if (element.type === "bar_left_repeat" || element.type === "bar_dbl_repeat") {
+                    // A new repeat section also ends the preceding second ending.
+                    // ABCJS does not always provide endEnding on this boundary.
+                    if (staffRecord.activeSecondEnding) {
+                        staffRecord.activeSecondEnding.secondEndingEnd =
+                            staffRecord.baseBlocks.length - 1;
+                        staffRecord.activeSecondEnding = null;
+                    }
+                    // A first ending with no :|2 belongs to the repeat before
+                    // this one, so it never applies to the new repeat.
+                    staffRecord.firstEndingStart = null;
                 }
 
                 _handleRepeatBar(element.type, staffRecord);
