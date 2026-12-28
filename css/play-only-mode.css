@@ -145,14 +145,18 @@
 }
 
 /* Responsive adjustments */
-@media only screen and (max-width: 600px) {
+@media only screen and (max-width: 767px) {
     .play-only #buttoncontainerBOTTOM {
         bottom: 0.5rem !important;
         right: 0.5rem !important;
     }
 
     .play-only #persistentNotification {
-        bottom: 5rem !important;
-        /* Move up to avoid overlapping with floating buttons */
+        bottom: 0.75rem !important;
+        left: 0.75rem !important;
+        right: 5rem !important;
+        transform: none !important;
+        min-width: 0 !important;
+        width: auto !important;
     }
 }
