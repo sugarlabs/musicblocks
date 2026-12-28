@@ -2001,7 +2001,8 @@ describe("Test 11: Inline accidentals last for the rest of the bar", () => {
 /**
  * Walks the imported start stack the way Logo runs it and returns the note
  * letters in play order: repeat blocks play their clamp twice and nameddo
- * blocks run their action. With withTempo, each tempo change is listed too,
+ * blocks run their action. Slur, accent and staccato clamps play the blocks
+ * inside them. With withTempo, each tempo change is listed too,
  * as (bpm), or as (saved) when it reads a tempo stored at runtime. With
  * withVolume, each volume change is listed as {volume} or {saved}.
  */
@@ -2017,6 +2018,8 @@ function playOrder(blocks, voiceIndex = 0, { withTempo = false, withVolume = fal
         for (; block; block = byId.get(block[4][block[4].length - 1])) {
             if (type(block) === "repeat") {
                 run(byId.get(block[4][2]));
+                run(byId.get(block[4][2]));
+            } else if (["newslur", "articulation", "newstaccato"].includes(type(block))) {
                 run(byId.get(block[4][2]));
             } else if (type(block) === "nameddo") {
                 run(byId.get(actions.get(value(block[0]))[4][1]));
@@ -2252,6 +2255,38 @@ describe("Test 12: Repeat bars wrap only their own bars", () => {
         expect(playOrder(blocks, 0, { withTempo: true, withVolume: true })).toBe(
             "CD{80}E(60)F{saved}(120)CDGA"
         );
+        blocks.forEach((block, position) => {
+            expect(block[0]).toBe(position);
+            for (const target of block[4] || []) {
+                if (target === null) continue;
+                expect(blocks[target][4]).toContain(block[0]);
+            }
+        });
+    });
+
+    test("keeps slurs that cross into or out of an ending inside one action", async () => {
+        const abc = ["X:1", "M:2/4", "L:1/4", "K:C", "|: C (D |1 E) F :|2 (G A |] B) c |]"].join(
+            "\n"
+        );
+
+        const blocks = await parseAndCapture(ABCJS.parseOnly(abc)[0]);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const actionOf = new Map();
+        for (const action of blocksOfType(blocks, "action")) {
+            const visit = block => {
+                for (; block; block = byId.get(block[4][block[4].length - 1])) {
+                    actionOf.set(block[0], action[0]);
+                    if (block[1] === "newslur") visit(byId.get(block[4][2]));
+                }
+            };
+            visit(byId.get(action[4][2]));
+        }
+
+        expect(playOrder(blocks)).toBe("CDEFCDGABC");
+        // Each slur block opens and closes in the same action.
+        for (const slur of blocksOfType(blocks, "newslur")) {
+            expect(actionOf.get(slur[4][3])).toBe(actionOf.get(slur[0]));
+        }
         blocks.forEach((block, position) => {
             expect(block[0]).toBe(position);
             for (const target of block[4] || []) {

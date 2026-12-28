@@ -302,9 +302,9 @@ function _createAccentBlocks(blockId, actionBlock, addNote) {
  *
  * Blocks nest but can't overlap, so a slur starting on the note that ends the one before,
  * as in (CD(E)FG), takes up from the next note. A slur inside another one doesn't change
- * how its notes play, so the outer one covers it. Each line and each part of a repeat
- * becomes an action of its own, so a slur that runs from one to the next becomes a slur
- * block in each. A slur joins two notes or more, so a part of one note gets no block.
+ * how its notes play, so the outer one covers it. Each line, each part of a repeat and
+ * each first or second ending becomes an action of its own, so a slur that runs from one
+ * to the next becomes a slur block in each. A slur joins two notes or more, so a part of one note gets no block.
  * @param {Array<Array>} lines - the voice's elements, line by line
  * @returns {{starts: Set<object>, ends: Set<object>}} the first and last notes, as elements
  */
@@ -313,10 +313,27 @@ function _slurEdgesOf(lines) {
     const slurs = [];
     const open = new Map();
     let action = 0;
+    let inSecondEnding = false;
     for (const line of lines) {
         action++;
         for (const element of line) {
-            if (element.el_type === "bar" && _ABC_REPEAT_BARS.includes(element.type)) action++;
+            // Start a new action wherever _processVoice closes a segment: at repeat
+            // bars, where a first ending starts, and where a second ending ends.
+            if (element.el_type === "bar") {
+                if (_ABC_REPEAT_BARS.includes(element.type)) {
+                    action++;
+                    if (element.type === "bar_left_repeat" || element.type === "bar_dbl_repeat") {
+                        inSecondEnding = false;
+                    } else if (element.type === "bar_right_repeat" && element.startEnding === "2") {
+                        inSecondEnding = true;
+                    }
+                } else if (element.startEnding === "1") {
+                    action++;
+                } else if (element.endEnding === true && inSecondEnding) {
+                    action++;
+                    inSecondEnding = false;
+                }
+            }
             if (element.el_type !== "note" || _isSpacer(element)) continue;
 
             const index = notes.push({ element, action }) - 1;
