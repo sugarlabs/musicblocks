@@ -546,22 +546,24 @@ describe("piemenus behavioral tests", () => {
             expect(mockBlock.value).toBe("F");
         });
 
-        test("gives a note name the key's accidental when the pitch wheel is turned to it", async () => {
-            mockBlock.activity.KeySignatureEnv = ["G", "major", false];
+        test.each([
+            // Turn from G to F, then to E
+            ["G", "G", { F: "F♯", E: "E" }],
+            // Turn from A to B, then to C
+            ["F", "A", { B: "B♭", C: "C" }]
+        ])("gives a note name the accidental of %s major", async (key, start, turns) => {
+            global.buildScale = require("../utils/musicutils-buildscale").buildScale;
+            mockBlock.activity.KeySignatureEnv = [key, "major", false];
             mockBlock.name = "notename";
-            mockBlock.value = "G";
+            mockBlock.value = start;
 
             // The order the note name block passes them in
             const notes = ["B", "A", "G", "F", "E", "D", "C"];
 
-            piemenuPitches(mockBlock, notes, notes, accidentals, "G", "♮");
-            expect(mockBlock.value).toBe("G");
+            piemenuPitches(mockBlock, notes, notes, accidentals, start, "♮");
+            expect(mockBlock.value).toBe(start);
 
-            // Turn wheel to F, then to E
-            for (const [note, value] of [
-                ["F", "F♯"],
-                ["E", "E"]
-            ]) {
+            for (const [note, value] of Object.entries(turns)) {
                 const i = notes.indexOf(note);
                 mockBlock._pitchWheel.selectedNavItemIndex = i;
                 await mockBlock._pitchWheel.navItems[i].navigateFunction();
