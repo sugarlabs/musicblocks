@@ -1637,6 +1637,15 @@ describe("setupWidgetBlocks", () => {
             expect(global.MeterWidget).toHaveBeenCalledWith(activity, "meterBlk", 3);
         });
 
+        it("gives the Mode widget the turtle that ran the block", () => {
+            getBlock("modewidget").flow(["childBlk"], logo, 2, "modeBlk");
+            logo.setTurtleListener.mock.calls[0][2]();
+
+            expect(global.ModeWidget).toHaveBeenCalledWith(activity, {
+                turtle: activity.turtles.ithTurtle(2)
+            });
+        });
+
         it("does not open when the meter block input is disconnected", () => {
             activity.blocks.blockList = {
                 1: { connections: [null, 2, null] },

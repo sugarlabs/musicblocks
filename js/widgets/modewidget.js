@@ -73,9 +73,13 @@ class ModeWidget {
         this.refreshCanvas =
             this._deps.refreshCanvas || this.activity.refreshCanvas.bind(this.activity);
 
+        // The turtle that ran the Mode block. Turtle 0 can be an old turtle in the
+        // trash (for example after New project), so it is only the fallback.
+        this._turtle = this._deps.turtle || this.turtles.ithTurtle(0);
+
         this._modeBlock = this.logo.modeBlock;
         this._locked = false;
-        const keySignature = this.turtles.ithTurtle(0).singer.keySignature;
+        const keySignature = this._turtle.singer.keySignature;
         this._pitch = Array.isArray(keySignature)
             ? keySignature[0]
             : String(keySignature).split(" ")[0];
@@ -969,7 +973,7 @@ class ModeWidget {
 
     _setMode() {
         // Read in the current mode to start.
-        const currentModeName = keySignatureToMode(this.turtles.ithTurtle(0).singer.keySignature);
+        const currentModeName = keySignatureToMode(this._turtle.singer.keySignature);
         const currentMode = MUSICALMODES[currentModeName[1]];
         if (!currentMode) {
             return;
@@ -1284,7 +1288,7 @@ class ModeWidget {
     }
 
     _triggerNote(note, edo) {
-        const ks = this.turtles.ithTurtle(0).singer.keySignature;
+        const ks = this._turtle.singer.keySignature;
 
         const result = getNonEDOFrequency(note, 4, this._activeTemperamentKey, ks);
         if (result) {
@@ -1421,7 +1425,7 @@ class ModeWidget {
 
     _setModeName() {
         const currentMode = this._calculateMode();
-        const currentKey = keySignatureToMode(this.turtles.ithTurtle(0).singer.keySignature)[0];
+        const currentKey = keySignatureToMode(this._turtle.singer.keySignature)[0];
         const matchedMode = this._findModeNameForPattern(currentMode);
 
         if (matchedMode) {

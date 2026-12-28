@@ -968,6 +968,9 @@ function setupWidgetBlocks(activity) {
             const listenerName = "_modewidget_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
+            // Keep the turtle itself, not its index, so the widget reads this turtle's key.
+            const modeTurtle = activity.turtles.ithTurtle(turtle);
+
             const resetFlag = () => {
                 logo.insideModeWidget = false;
             };
@@ -986,7 +989,7 @@ function setupWidgetBlocks(activity) {
                     _getWidgetDependencies(typeof ModeWidget !== "undefined" ? ModeWidget : null, [
                         "widgets/modewidget"
                     ]),
-                    () => new ModeWidget(activity)
+                    () => new ModeWidget(activity, { turtle: modeTurtle })
                 );
             };
 

@@ -395,6 +395,26 @@ describe("ModeWidget", () => {
         });
     });
 
+    test("should use the key of the turtle passed in, not turtle 0", () => {
+        // Turtle 0 is an old turtle still in C major (e.g. in the trash after New project).
+        mockActivity.turtles.ithTurtle.mockReturnValue({
+            singer: { keySignature: "C major" }
+        });
+        const runningTurtle = { singer: { keySignature: "A minor" } };
+
+        const widget = new ModeWidget(mockActivity, { turtle: runningTurtle });
+
+        expect(widget._turtle).toBe(runningTurtle);
+        expect(widget._pitch).toBe("A");
+    });
+
+    test("should fall back to turtle 0 when no turtle is passed in", () => {
+        const widget = new ModeWidget(mockActivity);
+
+        expect(mockActivity.turtles.ithTurtle).toHaveBeenCalledWith(0);
+        expect(widget._pitch).toBe("C");
+    });
+
     test("should calculate major scale intervals correctly", () => {
         modeWidget._selectedNotes = [
             true,
