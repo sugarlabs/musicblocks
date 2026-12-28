@@ -437,6 +437,31 @@ describe("ModeWidget", () => {
         }
     });
 
+    test("useTurtle switches an open widget to another turtle's key and mode", () => {
+        const otherTurtle = { singer: { keySignature: "A minor" } };
+        const setModeSpy = jest.spyOn(modeWidget, "_setMode").mockImplementation(() => {});
+        mockActivity.logo.modeBlock = 7;
+
+        modeWidget.useTurtle(otherTurtle);
+
+        expect(modeWidget._turtle).toBe(otherTurtle);
+        expect(modeWidget._pitch).toBe("A");
+        expect(modeWidget._modeBlock).toBe(7);
+        expect(setModeSpy).toHaveBeenCalled();
+        expect(mockActivity.logo.synth.stop).not.toHaveBeenCalled();
+    });
+
+    test("useTurtle with the same turtle refreshes the tonic and keeps the mode", () => {
+        const turtle = modeWidget._turtle;
+        turtle.singer.keySignature = "D major";
+        const setModeSpy = jest.spyOn(modeWidget, "_setMode").mockImplementation(() => {});
+
+        modeWidget.useTurtle(turtle);
+
+        expect(modeWidget._pitch).toBe("D");
+        expect(setModeSpy).not.toHaveBeenCalled();
+    });
+
     test("should fall back to turtle 0 when no turtle is passed in", () => {
         const widget = new ModeWidget(mockActivity);
 

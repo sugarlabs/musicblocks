@@ -79,10 +79,7 @@ class ModeWidget {
 
         this._modeBlock = this.logo.modeBlock;
         this._locked = false;
-        const keySignature = this._turtle.singer.keySignature;
-        this._pitch = Array.isArray(keySignature)
-            ? keySignature[0]
-            : String(keySignature).split(" ")[0];
+        this._syncPitchFromKey();
         this._noteValue = 0.333;
         this._undoStack = [];
         this._playing = false;
@@ -970,6 +967,33 @@ class ModeWidget {
     }
 
     // ── Mode display ──────────────────────────────────────────────
+
+    /**
+     * Read the tonic of the turtle's current key into _pitch.
+     */
+    _syncPitchFromKey() {
+        const keySignature = this._turtle.singer.keySignature;
+        this._pitch = Array.isArray(keySignature)
+            ? keySignature[0]
+            : String(keySignature).split(" ")[0];
+    }
+
+    /**
+     * Point an open widget at the turtle that ran the Mode block again.
+     * A different turtle loads its own key and mode; the same turtle only
+     * refreshes the tonic, so edits to the mode are kept.
+     * @param {object} turtle - The turtle that ran the Mode block.
+     */
+    useTurtle(turtle) {
+        if (turtle && turtle !== this._turtle) {
+            this._turtle = turtle;
+            this._modeBlock = this.logo.modeBlock;
+            this._syncPitchFromKey();
+            this._setMode();
+            return;
+        }
+        this._syncPitchFromKey();
+    }
 
     _setMode() {
         // Read in the current mode to start.
