@@ -118,6 +118,14 @@ class PhraseMaker {
         this._sessionId = 0;
 
         /**
+         * Number of in-flight rhythm edits and the baseline snapshot captured before the first one.
+         * @type {number}
+         * @private
+         */
+        this._activeRhythmEdits = 0;
+        this._rhythmEditBaseline = null;
+
+        /**
          * The name of the instrument associated with the PhraseMaker.
          * @type {string}
          * @private
@@ -422,11 +430,43 @@ class PhraseMaker {
     }
 
     /**
-     * Tracks a loadNewBlocks() request so cancellation only discards that request's own root
-     * block (never an unrelated load occupying a pre-load blockList index).
+     * Records the baseline rhythm state for the outermost in-flight edit.
+     * @private
+     */
+    _beginRhythmEdit() {
+        if (this._activeRhythmEdits === 0) {
+            this._rhythmEditBaseline = {
+                tupletRhythms: this.activity.logo.tupletRhythms,
+                blockMapHelper: this._blockMapHelper
+            };
+        }
+        this._activeRhythmEdits += 1;
+    }
+
+    /**
+     * Completes or rolls back an in-flight rhythm edit using the shared baseline snapshot.
+     * @param {boolean} canceled - Whether the edit was canceled before finishing.
+     * @private
+     */
+    _finishRhythmEdit(canceled) {
+        this._activeRhythmEdits = Math.max(0, this._activeRhythmEdits - 1);
+        if (canceled && this._rhythmEditBaseline) {
+            this.activity.logo.tupletRhythms = this._rhythmEditBaseline.tupletRhythms;
+            this._blockMapHelper = this._rhythmEditBaseline.blockMapHelper;
+            this._rhythmEditBaseline = null;
+            return;
+        }
+        if (this._activeRhythmEdits === 0) {
+            this._rhythmEditBaseline = null;
+        }
+    }
+
+    /**
+     * Tracks a loadNewBlocks() request so cancellation and attachment both use that request's
+     * own root block (never an unrelated load occupying a pre-load blockList index).
      * @param {number|undefined} loadToken - Token returned by loadNewBlocks().
      * @param {number} preLoadLength - blockList length before loadNewBlocks() was called.
-     * @returns {{ cancel: Function, settle: Function }} Lifecycle handles for the tracked load.
+     * @returns {{ cancel: Function, settle: Function, getRootIndex: Function }} Lifecycle handles.
      * @private
      */
     _trackLoadedBlock(loadToken, preLoadLength) {
@@ -438,6 +478,7 @@ class PhraseMaker {
             typeof bus.off === "function";
 
         let ownedRoot = null;
+        let ownedRootIndex = null;
         let loadCompleted = false;
         let canceled = false;
         let watching = false;
@@ -466,11 +507,13 @@ class PhraseMaker {
                 return;
             }
             loadCompleted = true;
+            ownedRootIndex = typeof payload.firstBlock === "number" ? payload.firstBlock : null;
             ownedRoot = captureOwnedRoot(payload.firstBlock);
             stopWatching();
             if (canceled && ownedRoot) {
                 this._discardDetachedBlock(ownedRoot);
                 ownedRoot = null;
+                ownedRootIndex = null;
             }
         };
 
@@ -480,6 +523,7 @@ class PhraseMaker {
             }
             loadCompleted = true;
             ownedRoot = null;
+            ownedRootIndex = null;
             stopWatching();
         };
 
@@ -495,6 +539,7 @@ class PhraseMaker {
                 blocks.blockList.length > preLoadLength
             ) {
                 loadCompleted = true;
+                ownedRootIndex = preLoadLength;
                 ownedRoot = blocks.blockList[preLoadLength];
             }
         }
@@ -510,13 +555,15 @@ class PhraseMaker {
                     if (ownedRoot) {
                         this._discardDetachedBlock(ownedRoot);
                         ownedRoot = null;
+                        ownedRootIndex = null;
                     }
                 }
             },
             settle: () => {
                 stopWatching();
                 ownedRoot = null;
-            }
+            },
+            getRootIndex: () => ownedRootIndex
         };
     }
 
@@ -1803,8 +1850,13 @@ class PhraseMaker {
                     return;
                 }
                 rowSettled = true;
+                const trackedRowIndex = rowLoadTracker.getRootIndex();
                 rowLoadTracker.settle();
-                this._addNotesBlockBetween(aboveBlock, newBlock, attachAtTop);
+                this._addNotesBlockBetween(
+                    aboveBlock,
+                    trackedRowIndex !== null ? trackedRowIndex : newBlock,
+                    attachAtTop
+                );
             }, 500);
 
             if (attachAtTop) {
@@ -3869,8 +3921,8 @@ class PhraseMaker {
      * @param {number} [bottomOfClamp=null] - Bottom of the clamp connection (optional).
      * @private
      */
-    blockConnection(len, bottomOfClamp) {
-        const n = this.activity.blocks.blockList.length - len;
+    blockConnection(len, bottomOfClamp, rootIndex = null) {
+        const n = rootIndex !== null ? rootIndex : this.activity.blocks.blockList.length - len;
         let c;
         if (bottomOfClamp === null) {
             this.activity.blocks.blockList[this.blockNo].connections[2] = n;
@@ -3971,8 +4023,13 @@ class PhraseMaker {
                     return;
                 }
                 settled = true;
+                const trackedRootIndex = loadTracker.getRootIndex();
                 loadTracker.settle();
-                this.blockConnection(targetBlockIndex, bottomOfClamp);
+                if (trackedRootIndex !== null) {
+                    this.blockConnection(targetBlockIndex, bottomOfClamp, trackedRootIndex);
+                } else {
+                    this.blockConnection(targetBlockIndex, bottomOfClamp);
+                }
                 resolve(true);
             }, 500);
             this.activity.refreshCanvas();
@@ -4149,8 +4206,7 @@ class PhraseMaker {
     async _addNotes(noteToDivide, notesToAdd) {
         const sessionId = this._sessionId;
         noteToDivide = parseInt(noteToDivide, 10);
-        const previousTupletRhythms = this.activity.logo.tupletRhythms;
-        const previousBlockMapHelper = this._blockMapHelper;
+        this._beginRhythmEdit();
         this._blockMapHelper = [];
         for (let i = 0; i <= noteToDivide; i++) {
             this._blockMapHelper.push([this._colBlocks[i], [i]]);
@@ -4165,10 +4221,10 @@ class PhraseMaker {
         }
         const completed = await this._readjustNotesBlocks();
         if (completed === false || this._isClosed || this._sessionId !== sessionId) {
-            this.activity.logo.tupletRhythms = previousTupletRhythms;
-            this._blockMapHelper = previousBlockMapHelper;
+            this._finishRhythmEdit(true);
             return false;
         }
+        this._finishRhythmEdit(false);
         this._syncMarkedBlocks();
         this._restartGrid.call(this);
         return true;
@@ -4185,8 +4241,7 @@ class PhraseMaker {
         }
         const sessionId = this._sessionId;
         noteToDivide = parseInt(noteToDivide, 10);
-        const previousTupletRhythms = this.activity.logo.tupletRhythms;
-        const previousBlockMapHelper = this._blockMapHelper;
+        this._beginRhythmEdit();
         this._blockMapHelper = [];
         for (let i = 0; i < noteToDivide; i++) {
             this._blockMapHelper.push([this._colBlocks[i], [i]]);
@@ -4199,10 +4254,10 @@ class PhraseMaker {
             .concat(this.activity.logo.tupletRhythms.slice(noteToDivide + 1));
         const completed = await this._readjustNotesBlocks();
         if (completed === false || this._isClosed || this._sessionId !== sessionId) {
-            this.activity.logo.tupletRhythms = previousTupletRhythms;
-            this._blockMapHelper = previousBlockMapHelper;
+            this._finishRhythmEdit(true);
             return false;
         }
+        this._finishRhythmEdit(false);
         this._syncMarkedBlocks();
         this._restartGrid.call(this);
         return true;
@@ -4217,8 +4272,7 @@ class PhraseMaker {
     async _divideNotes(noteToDivide, divideNoteBy) {
         const sessionId = this._sessionId;
         noteToDivide = parseInt(noteToDivide, 10);
-        const previousTupletRhythms = this.activity.logo.tupletRhythms;
-        const previousBlockMapHelper = this._blockMapHelper;
+        this._beginRhythmEdit();
         this._blockMapHelper = [];
         for (let i = 0; i < noteToDivide; i++) {
             this._blockMapHelper.push([this._colBlocks[i], [i]]);
@@ -4251,10 +4305,10 @@ class PhraseMaker {
         }
         const completed = await this._readjustNotesBlocks();
         if (completed === false || this._isClosed || this._sessionId !== sessionId) {
-            this.activity.logo.tupletRhythms = previousTupletRhythms;
-            this._blockMapHelper = previousBlockMapHelper;
+            this._finishRhythmEdit(true);
             return false;
         }
+        this._finishRhythmEdit(false);
         this._syncMarkedBlocks();
         this._restartGrid.call(this);
         return true;
@@ -4279,9 +4333,8 @@ class PhraseMaker {
             return;
         }
 
-        const previousTupletRhythms = this.activity.logo.tupletRhythms;
-        const previousBlockMapHelper = this._blockMapHelper;
         const sessionId = this._sessionId;
+        this._beginRhythmEdit();
         this._blockMapHelper = [];
         let i;
         for (i = 0; i < downCellId; i++) {
@@ -4309,10 +4362,10 @@ class PhraseMaker {
 
         const completed = await this._readjustNotesBlocks();
         if (completed === false || this._isClosed || this._sessionId !== sessionId) {
-            this.activity.logo.tupletRhythms = previousTupletRhythms;
-            this._blockMapHelper = previousBlockMapHelper;
+            this._finishRhythmEdit(true);
             return false;
         }
+        this._finishRhythmEdit(false);
         this._syncMarkedBlocks();
         this._restartGrid.call(this);
         return true;

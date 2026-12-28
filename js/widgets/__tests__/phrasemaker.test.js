@@ -4742,7 +4742,7 @@ describe("PhraseMaker Pie Submenus, Export, and Grid Interactions", () => {
             phraseMaker.handleClose();
 
             expect(result).toBe(true);
-            expect(phraseMaker.blockConnection).toHaveBeenCalledWith(6, 1);
+            expect(phraseMaker.blockConnection).toHaveBeenCalledWith(6, 1, 2);
             expect(sendStackToTrash).not.toHaveBeenCalled();
         });
 
@@ -4942,19 +4942,38 @@ describe("PhraseMaker Pie Submenus, Export, and Grid Interactions", () => {
             expect(phraseMaker._addNotesBlockBetween).not.toHaveBeenCalled();
         });
 
-        test("Close -> Reopen -> Edit resets _isClosed while keeping prior-session edits canceled", async () => {
+        test("Close -> Reopen -> Edit resets _isClosed via init() while keeping prior-session edits canceled", async () => {
             phraseMaker.handleClose();
             expect(phraseMaker._isClosed).toBe(true);
             const closedSessionId = phraseMaker._sessionId;
 
-            // Simulate an in-flight edit from the closed session completing after reopen
-            phraseMaker._isClosed = false;
-            phraseMaker._sessionId += 1;
-            const reopenedSessionId = phraseMaker._sessionId;
-            expect(reopenedSessionId).toBeGreaterThan(closedSessionId);
-
-            // Reopened session edits succeed normally
-            phraseMaker.activity = {
+            const originalWidgetWindows = window.widgetWindows;
+            const originalResetMatrix = global.PhraseMakerUI && global.PhraseMakerUI.resetMatrix;
+            const widgetWindow = {
+                setBody: jest.fn(),
+                setTitle: jest.fn(),
+                setIcon: jest.fn(),
+                show: jest.fn(),
+                hide: jest.fn(),
+                destroy: jest.fn(),
+                setContent: jest.fn(),
+                isVisible: jest.fn(() => true),
+                onclose: null,
+                body: { appendChild: jest.fn(), innerHTML: "" }
+            };
+            window.widgetWindows = { windowFor: jest.fn(() => widgetWindow) };
+            global.PhraseMakerUI = {
+                ...(global.PhraseMakerUI || {}),
+                resetMatrix: jest.fn(),
+                stylePhraseMaker: jest.fn()
+            };
+            const reopenActivity = {
+                turtles: {
+                    ithTurtle: jest.fn(() => ({
+                        singer: { beatsPerMeasure: 4, noteValuePerBeat: 4 }
+                    }))
+                },
+                blocks: { blockList: [] },
                 logo: {
                     tupletRhythms: [
                         ["simple", 0, 4],
@@ -4962,6 +4981,34 @@ describe("PhraseMaker Pie Submenus, Export, and Grid Interactions", () => {
                     ]
                 }
             };
+            phraseMaker.isInitial = false;
+            phraseMaker.makeTable = jest.fn();
+            phraseMaker.stylePhraseMaker = jest.fn();
+            phraseMaker.docById = jest.fn(() => ({
+                innerHTML: "",
+                textContent: "",
+                style: {},
+                appendChild: jest.fn(),
+                addEventListener: jest.fn(),
+                getBoundingClientRect: jest.fn(() => ({ width: 100, height: 100 }))
+            }));
+
+            try {
+                phraseMaker.init(reopenActivity, 0);
+            } catch (_e) {
+                // init() may hit unrelated DOM setup in minimal unit test mocks after resetting session state
+            } finally {
+                window.widgetWindows = originalWidgetWindows;
+                if (global.PhraseMakerUI) {
+                    global.PhraseMakerUI.resetMatrix = originalResetMatrix;
+                }
+            }
+
+            expect(phraseMaker._isClosed).toBe(false);
+            expect(phraseMaker._sessionId).toBeGreaterThan(closedSessionId);
+
+            // Reopened session edits succeed normally
+            phraseMaker.activity = reopenActivity;
             phraseMaker._colBlocks = [
                 [10, 0],
                 [11, 0]
@@ -4979,6 +5026,88 @@ describe("PhraseMaker Pie Submenus, Export, and Grid Interactions", () => {
             expect(result).toBe(true);
             expect(phraseMaker._syncMarkedBlocks).toHaveBeenCalledTimes(1);
             expect(phraseMaker._restartGrid).toHaveBeenCalledTimes(1);
+        });
+
+        test("_addRhythmBlock passes tracked firstBlock index to blockConnection even after interleaved loads", async () => {
+            const listeners = {};
+            const mockBus = {
+                on: jest.fn((event, cb) => {
+                    listeners[event] = listeners[event] || [];
+                    listeners[event].push(cb);
+                }),
+                off: jest.fn((event, cb) => {
+                    if (listeners[event]) {
+                        listeners[event] = listeners[event].filter(fn => fn !== cb);
+                    }
+                })
+            };
+            phraseMaker._getPubsub = jest.fn(() => mockBus);
+            phraseMaker.blockNo = 0;
+            phraseMaker.blockConnection = jest.fn();
+            phraseMaker._deps = { toFraction: jest.fn(() => [1, 4]) };
+            phraseMaker.activity = {
+                blocks: {
+                    blockList: [{ connections: [null, 1] }, { name: "vspace" }],
+                    findBottomBlock: jest.fn(() => 1),
+                    loadNewBlocks: jest.fn(() => 99),
+                    sendStackToTrash: jest.fn()
+                },
+                refreshCanvas: jest.fn()
+            };
+
+            const pending = phraseMaker._addRhythmBlock(0.25, 1);
+            // Interleaved load adds an unrelated block at index 2; our tracked root lands at index 3.
+            phraseMaker.activity.blocks.blockList.push({ name: "unrelated" });
+            phraseMaker.activity.blocks.blockList.push({ name: "rhythm2" });
+            listeners.finishedLoading.slice().forEach(cb => cb({ token: 99, firstBlock: 3 }));
+
+            jest.advanceTimersByTime(500);
+            const result = await pending;
+
+            expect(result).toBe(true);
+            expect(phraseMaker.blockConnection).toHaveBeenCalledWith(6, 1, 3);
+        });
+
+        test("overlapping rhythm edits restore the first edit baseline when canceled", async () => {
+            const baselineRhythms = [
+                ["simple", 0, 4],
+                ["simple", 1, 4],
+                ["simple", 2, 4]
+            ];
+            const baselineMapHelper = [["baseline"]];
+            phraseMaker.activity = { logo: { tupletRhythms: baselineRhythms } };
+            phraseMaker._colBlocks = [
+                [10, 0],
+                [11, 0],
+                [12, 0]
+            ];
+            phraseMaker._blockMapHelper = baselineMapHelper;
+            phraseMaker._syncMarkedBlocks = jest.fn();
+            phraseMaker._restartGrid = jest.fn();
+
+            const resolvers = [];
+            phraseMaker._readjustNotesBlocks = jest.fn(
+                () =>
+                    new Promise(resolve => {
+                        resolvers.push(resolve);
+                    })
+            );
+
+            const edit1 = phraseMaker._deleteNotes(0);
+            const edit2 = phraseMaker._deleteNotes(0);
+
+            resolvers[0](false);
+            resolvers[1](false);
+            const [res1, res2] = await Promise.all([edit1, edit2]);
+
+            expect(res1).toBe(false);
+            expect(res2).toBe(false);
+            expect(phraseMaker.activity.logo.tupletRhythms).toBe(baselineRhythms);
+            expect(phraseMaker._blockMapHelper).toBe(baselineMapHelper);
+            expect(phraseMaker._activeRhythmEdits).toBe(0);
+            expect(phraseMaker._rhythmEditBaseline).toBeNull();
+            expect(phraseMaker._syncMarkedBlocks).not.toHaveBeenCalled();
+            expect(phraseMaker._restartGrid).not.toHaveBeenCalled();
         });
 
         test("prior-session edit stays canceled if widget closes and reopens mid-await", async () => {
