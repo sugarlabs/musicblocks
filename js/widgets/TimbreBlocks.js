@@ -26,6 +26,74 @@
 
 /* exported TimbreBlocks */
 
+const loadBlocksForStartIndex = async (blocks, blockDef) => {
+    const fallbackStart = blocks.blockList.length;
+    const hasPubsub =
+        typeof pubsub !== "undefined" &&
+        pubsub &&
+        typeof pubsub.on === "function" &&
+        typeof pubsub.off === "function";
+    if (!hasPubsub) {
+        await Promise.resolve(blocks.loadNewBlocks(blockDef));
+        await delayExecution(500);
+        return { ok: true, startIndex: fallbackStart };
+    }
+
+    let loadToken;
+    let settled = false;
+    let resolveOutcome;
+    const outcome = new Promise(resolve => {
+        resolveOutcome = resolve;
+    });
+    const cleanup = () => {
+        pubsub.off("finishedLoading", onFinished);
+        pubsub.off("loadFailed", onFailed);
+    };
+    const settle = result => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolveOutcome(result);
+    };
+    const matchesToken = payload => {
+        if (loadToken === undefined || loadToken === null) {
+            return true;
+        }
+        return Boolean(payload) && payload.token === loadToken;
+    };
+    function onFinished(payload) {
+        if (!matchesToken(payload)) return;
+        const startIndex =
+            payload && typeof payload.firstBlock === "number" ? payload.firstBlock : fallbackStart;
+        settle({ ok: true, startIndex });
+    }
+    function onFailed(payload) {
+        if (!matchesToken(payload)) return;
+        settle({ ok: false, startIndex: null });
+    }
+
+    pubsub.on("finishedLoading", onFinished);
+    pubsub.on("loadFailed", onFailed);
+
+    try {
+        loadToken = blocks.loadNewBlocks(blockDef);
+    } catch (e) {
+        settle({ ok: false, startIndex: null });
+    }
+
+    if (loadToken === undefined || loadToken === null) {
+        cleanup();
+        if (settled) {
+            return outcome;
+        }
+        await Promise.resolve();
+        await delayExecution(500);
+        return { ok: true, startIndex: fallbackStart };
+    }
+
+    return outcome;
+};
+
 /**
  * @file TimbreBlocks.js
  * @description Block and clamp manipulation, block connection, save, and undo logic for the Timbre widget.
@@ -147,35 +215,77 @@ class TimbreBlocks {
 
         if (this.isActive["pitchshift"] === true && this.pitchShiftEffect[i] !== null) {
             const pitchShiftBlock = this.pitchShiftEffect[i];
-            const argBlock = this.activity.blocks.blockList[pitchShiftBlock].connections[1];
+            const blocks = this.activity.blocks;
+            let replacementPromise = this._pitchShiftArgReplacements?.get(pitchShiftBlock);
+            const argBlock = blocks.blockList[pitchShiftBlock]?.connections[1];
             const argBlockObj =
-                argBlock !== null && argBlock !== undefined
-                    ? this.activity.blocks.blockList[argBlock]
-                    : null;
-            if (!argBlockObj || argBlockObj.name !== "number") {
+                argBlock !== null && argBlock !== undefined ? blocks.blockList[argBlock] : null;
+            if (replacementPromise) {
+                const resolvedIndex = await replacementPromise;
+                if (resolvedIndex === null || resolvedIndex === undefined) {
+                    return;
+                }
+                updateParams[0] = resolvedIndex;
+            } else if (!argBlockObj || argBlockObj.name !== "number") {
                 const parsedValue = parseFloat(value);
                 const initialValue = Number.isFinite(parsedValue) ? parsedValue : 12;
-                const n = this.activity.blocks.blockList.length;
-                this.activity.blocks.loadNewBlocks([
-                    [0, ["number", { value: initialValue }], 0, 0, [null]]
-                ]);
+                const previousArgObj = argBlockObj;
+                if (!this._pitchShiftArgReplacements) {
+                    this._pitchShiftArgReplacements = new Map();
+                }
+                replacementPromise = (async () => {
+                    const result = await loadBlocksForStartIndex(blocks, [
+                        [0, ["number", { value: initialValue }], 0, 0, [null]]
+                    ]);
+                    if (!result.ok) {
+                        return null;
+                    }
+                    const n = result.startIndex;
+                    const blockList = blocks.blockList;
+                    const pitchShiftBlockObj = blockList[pitchShiftBlock];
+                    if (!pitchShiftBlockObj || !blockList[n]) {
+                        return null;
+                    }
+                    const previousArg = pitchShiftBlockObj.connections[1];
+                    pitchShiftBlockObj.connections[1] = n;
+                    blockList[n].connections[0] = pitchShiftBlock;
+                    if (
+                        previousArg !== null &&
+                        previousArg !== undefined &&
+                        previousArg !== n &&
+                        blockList[previousArg] &&
+                        blockList[previousArg].connections &&
+                        blockList[previousArg].connections[0] === pitchShiftBlock
+                    ) {
+                        blockList[previousArg].connections[0] = null;
+                    } else if (
+                        previousArgObj &&
+                        previousArgObj !== blockList[n] &&
+                        previousArgObj.connections &&
+                        previousArgObj.connections[0] === pitchShiftBlock
+                    ) {
+                        previousArgObj.connections[0] = null;
+                    }
+                    blocks.clampBlocksToCheck.push([n, 0]);
+                    blocks.clampBlocksToCheck.push([this.blockNo, 0]);
+                    blocks.adjustDocks(this.blockNo, true);
+                    return n;
+                })();
+                this._pitchShiftArgReplacements.set(pitchShiftBlock, replacementPromise);
+                let n;
+                try {
+                    n = await replacementPromise;
+                } finally {
+                    if (
+                        this._pitchShiftArgReplacements.get(pitchShiftBlock) === replacementPromise
+                    ) {
+                        this._pitchShiftArgReplacements.delete(pitchShiftBlock);
+                    }
+                }
+                if (n === null || n === undefined) {
+                    return;
+                }
                 updateParams[0] = n;
-
-                const __blockRefresher = () => {
-                    this.activity.blocks.blockList[pitchShiftBlock].connections[1] = n;
-                    if (this.activity.blocks.blockList[n]) {
-                        this.activity.blocks.blockList[n].connections[0] = pitchShiftBlock;
-                    }
-                    if (argBlockObj) {
-                        argBlockObj.connections[0] = null;
-                    }
-                    this.activity.blocks.clampBlocksToCheck.push([n, 0]);
-                    this.activity.blocks.clampBlocksToCheck.push([this.blockNo, 0]);
-                    this.activity.blocks.adjustDocks(this.blockNo, true);
-                };
-
-                await delayExecution(500);
-                __blockRefresher();
             } else {
                 updateParams[0] = argBlock;
             }

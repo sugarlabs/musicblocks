@@ -549,5 +549,62 @@ describe("TimbrePanels", () => {
             expect(global.instrumentsEffects[0].custom.pitchShift).toBeUndefined();
             expect(global.instrumentsEffects[0].custom.pitchShiftActive).toBe(false);
         });
+        test("rejects a queued effect selection after the effects panel is replaced", async () => {
+            const pending = [];
+            global.delayExecution = jest.fn(() => new Promise(resolve => pending.push(resolve)));
+            const { blocks } = createBlockHarness({ topOfClamp: 1 });
+            timbre.activity = { blocks };
+            timbre.distortionEffect = [1];
+            timbre.distortionParams = [40];
+            timbre._effects();
+
+            const tremoloRadio = document.querySelector('input[value="Tremolo"]');
+            const distortionRadio = document.querySelector('input[value="Distortion"]');
+            tremoloRadio.checked = true;
+
+            const tremoloPromise = tremoloRadio.onclick({ target: tremoloRadio });
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(pending).toHaveLength(1);
+
+            const distortionPromise = distortionRadio.onclick({ target: distortionRadio });
+
+            timbre._resetTimbreTable();
+            pending.shift()();
+            await flushDelays(pending);
+            await Promise.all([tremoloPromise, distortionPromise]);
+
+            expect(timbre.isActive.tremolo).toBe(true);
+            expect(timbre.isActive.distortion).toBe(false);
+            expect(global.instrumentsEffects[0].custom.distortionActive).toBeUndefined();
+            expect(timbre.lastSelectedEffect).toBe("Tremolo");
+        });
+
+        test("does not attach Tremolo listeners when either slider wrapper is missing", async () => {
+            const pending = [];
+            global.delayExecution = jest.fn(() => new Promise(resolve => pending.push(resolve)));
+            const { blocks, blockList } = createBlockHarness({ topOfClamp: 1 });
+            timbre.activity = { blocks };
+            timbre._effects();
+
+            const tremoloRadio = document.querySelector('input[value="Tremolo"]');
+            tremoloRadio.checked = true;
+            const tremoloPromise = tremoloRadio.onclick({ target: tremoloRadio });
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(pending).toHaveLength(1);
+
+            const wrapperFx0 = document.getElementById("wrapperFx0");
+            document.getElementById("wrapperFx1").remove();
+            pending.shift()();
+            await flushDelays(pending);
+            await tremoloPromise;
+
+            expect(blockList[0].connections[2]).toBe(2);
+            expect(blockList[2].connections[0]).toBe(0);
+            expect(timbre.tremoloEffect).toEqual([2]);
+
+            wrapperFx0.dispatchEvent(new Event("change", { bubbles: true }));
+            expect(timbre._update).not.toHaveBeenCalled();
+            expect(timbre._playNote).not.toHaveBeenCalled();
+        });
     });
 });

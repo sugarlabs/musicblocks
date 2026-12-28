@@ -520,11 +520,9 @@ function setupToneActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
-            const __listener = () => {
+            setClampListener(tur, turtle, blk, listenerName, () => {
                 tur.singer.pitchShift.pop();
-            };
-            __listener.clampBlock = blk;
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
         }
 
         /**

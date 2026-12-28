@@ -206,6 +206,145 @@ describe("TimbreBlocks", () => {
             expect(range.value).toBe("-7");
             expect(span.textContent).toBe("-7");
         });
+
+        test("waits for the request-scoped load before connecting the created number block", async () => {
+            const { PubSub } = require("../../pubsub.js");
+            const hadPubsub = Object.prototype.hasOwnProperty.call(global, "pubsub");
+            const previousPubsub = global.pubsub;
+            global.pubsub = new PubSub();
+
+            const pitchBlock = { name: "pitchshift", connections: [null, 2, null, null] };
+            const expressionBlock = { name: "plus", connections: [1, 3, 4] };
+            const foreignBlock = { name: "text", connections: [4] };
+            const blockList = [
+                { name: "widget", connections: [] },
+                pitchBlock,
+                expressionBlock,
+                { name: "number", connections: [2], value: 5 },
+                foreignBlock
+            ];
+            const loadNewBlocks = jest.fn(() => 17);
+            const adjustDocks = jest.fn();
+            const refreshCanvas = jest.fn();
+            const saveLocally = jest.fn();
+            global.delayExecution = jest.fn(() => Promise.resolve());
+            const widget = {
+                blockNo: 0,
+                isActive: { pitchshift: true },
+                pitchShiftEffect: [1],
+                pitchShiftParams: [12],
+                activity: {
+                    blocks: {
+                        blockList,
+                        loadNewBlocks,
+                        clampBlocksToCheck: [],
+                        adjustDocks
+                    },
+                    refreshCanvas,
+                    saveLocally
+                }
+            };
+
+            try {
+                const updatePromise = TimbreBlocks.prototype._update.call(widget, 0, "-5", 0);
+                expect(loadNewBlocks).toHaveBeenCalledTimes(1);
+                expect(pitchBlock.connections[1]).toBe(2);
+
+                blockList.push({ name: "queuedForeign", connections: [0] });
+                blockList.push({
+                    name: "number",
+                    connections: [null],
+                    value: 12,
+                    text: { text: "" },
+                    updateCache: jest.fn()
+                });
+
+                global.pubsub.emit("finishedLoading", { token: 999, firstBlock: 5 });
+                expect(pitchBlock.connections[1]).toBe(2);
+
+                global.pubsub.emit("finishedLoading", { token: 17, firstBlock: 6 });
+                await updatePromise;
+
+                expect(pitchBlock.connections[1]).toBe(6);
+                expect(blockList[6].connections[0]).toBe(1);
+                expect(blockList[6].value).toBe("-5");
+                expect(blockList[3].connections[0]).toBe(2);
+                expect(blockList[5].connections[0]).toBe(0);
+                expect(expressionBlock.connections[0]).toBeNull();
+                expect(adjustDocks).toHaveBeenCalledWith(0, true);
+                expect(refreshCanvas).toHaveBeenCalled();
+                expect(saveLocally).toHaveBeenCalled();
+            } finally {
+                if (hadPubsub) {
+                    global.pubsub = previousPubsub;
+                } else {
+                    delete global.pubsub;
+                }
+            }
+        });
+
+        test("reuses an in-flight replacement number block for rapid slider updates", async () => {
+            const pending = [];
+            global.delayExecution = jest.fn(() => new Promise(resolve => pending.push(resolve)));
+            const pitchBlock = { name: "pitchshift", connections: [null, 2, null, null] };
+            const expressionBlock = { name: "plus", connections: [1, 3, 4] };
+            const blockList = [
+                { name: "widget", connections: [] },
+                pitchBlock,
+                expressionBlock,
+                { name: "number", connections: [2], value: 5 },
+                { name: "number", connections: [2], value: 2 }
+            ];
+            const loadNewBlocks = jest.fn(blockDef => {
+                blockList.push({
+                    name: "number",
+                    connections: [null],
+                    value: blockDef[0][1][1].value,
+                    text: { text: "" },
+                    updateCache: jest.fn()
+                });
+            });
+            const refreshCanvas = jest.fn();
+            const saveLocally = jest.fn();
+            const adjustDocks = jest.fn();
+            const widget = {
+                blockNo: 0,
+                isActive: { pitchshift: true },
+                pitchShiftEffect: [1],
+                pitchShiftParams: [12],
+                activity: {
+                    blocks: {
+                        blockList,
+                        loadNewBlocks,
+                        clampBlocksToCheck: [],
+                        adjustDocks
+                    },
+                    refreshCanvas,
+                    saveLocally
+                }
+            };
+
+            const firstUpdate = TimbreBlocks.prototype._update.call(widget, 0, "7", 0);
+            const secondUpdate = TimbreBlocks.prototype._update.call(widget, 0, "5", 0);
+
+            for (let i = 0; i < 5 && pending.length === 0; i++) {
+                await Promise.resolve();
+            }
+            expect(loadNewBlocks).toHaveBeenCalledTimes(1);
+            expect(pending).toHaveLength(1);
+
+            pending.shift()();
+            await Promise.all([firstUpdate, secondUpdate]);
+
+            expect(loadNewBlocks).toHaveBeenCalledTimes(1);
+            expect(blockList).toHaveLength(6);
+            expect(pitchBlock.connections[1]).toBe(5);
+            expect(blockList[5].connections[0]).toBe(1);
+            expect(expressionBlock.connections[0]).toBeNull();
+            expect(blockList[5].value).toBe("5");
+            expect(blockList[5].text.text).toBe("5");
+            expect(blockList[5].updateCache).toHaveBeenCalled();
+        });
     });
 
     describe("_save", () => {

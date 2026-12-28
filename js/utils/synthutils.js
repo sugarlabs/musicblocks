@@ -612,9 +612,12 @@ const _restoreDryRoute = (synth, chainEntry, fallbackOutput) => {
     synth.connect(_routedOutput.get(synth) || fallbackOutput);
 };
 
-const _bypassActiveEffectChain = (synth, fallbackOutput) => {
+const _bypassActiveEffectChain = (synth, fallbackOutput, expectedChain = undefined) => {
     const activeChain = _activeEffectChain.get(synth);
     if (!activeChain) {
+        return;
+    }
+    if (expectedChain !== undefined && activeChain !== expectedChain) {
         return;
     }
     if (!synth || typeof synth.connect !== "function" || typeof synth.disconnect !== "function") {
@@ -622,6 +625,69 @@ const _bypassActiveEffectChain = (synth, fallbackOutput) => {
     }
     _activeEffectChain.delete(synth);
     _restoreDryRoute(synth, activeChain, fallbackOutput);
+};
+
+const _scheduleBypassActiveEffectChain = (
+    synth,
+    fallbackOutput,
+    future,
+    timerManager,
+    isCurrent,
+    isAborted
+) => {
+    const activeChain = _activeEffectChain.get(synth);
+    if (!activeChain) {
+        return;
+    }
+    const delay = Math.max(0, Number(future) || 0) * 1000;
+    const bypass = () => {
+        if (typeof isCurrent === "function" && !isCurrent()) {
+            return;
+        }
+        _bypassActiveEffectChain(synth, fallbackOutput, activeChain);
+    };
+    if (delay <= 0) {
+        bypass();
+        return;
+    }
+    if (timerManager && typeof timerManager.setGuardedTimeout === "function") {
+        timerManager.setGuardedTimeout(
+            bypass,
+            delay,
+            typeof isAborted === "function" ? isAborted : () => false
+        );
+    } else {
+        setTimeout(bypass, delay);
+    }
+};
+
+const _scheduledCleanupDelay = (future, duration) => {
+    const safeFuture = Number.isFinite(Number(future)) ? Math.max(0, Number(future)) : 0;
+    const safeDuration = Number.isFinite(Number(duration)) ? Math.max(0, Number(duration)) : 0;
+    return (safeFuture + safeDuration) * 1000 + 500;
+};
+
+const _samplePlaybackDuration = (player, fallbackDuration) => {
+    let bufferDuration;
+    for (const candidate of [player?.buffer, player?._buffer, player?.sample?.buffer]) {
+        if (
+            candidate &&
+            typeof candidate.duration === "number" &&
+            Number.isFinite(candidate.duration) &&
+            candidate.duration > 0
+        ) {
+            bufferDuration = candidate.duration;
+            break;
+        }
+    }
+    const rawRate = player?.playbackRate?.value ?? player?.playbackRate;
+    const rate = Number(rawRate);
+    const safeRate = Number.isFinite(rate) && rate !== 0 ? Math.abs(rate) : 1;
+    if (bufferDuration !== undefined) {
+        return bufferDuration / safeRate;
+    }
+    const fallback = Number(fallbackDuration);
+    return Number.isFinite(fallback) && fallback >= 0 ? fallback : 0;
 };
 
 // Resolves true once a URL sample's own buffer has loaded, false if it failed.
@@ -2531,6 +2597,20 @@ function Synth() {
         const effectsToDispose = [];
         let activeChainEntry = null;
         const epoch = this._instrumentEpoch;
+        const timerManager =
+            this._timerManager ||
+            (this.activity && this.activity.logo && this.activity.logo._timerManager);
+        const stopGuard = () =>
+            Boolean(this.activity && this.activity.logo && this.activity.logo.stopTurtle);
+        const scheduleDryRoute = () =>
+            _scheduleBypassActiveEffectChain(
+                synth,
+                output,
+                future,
+                timerManager,
+                () => this._instrumentEpoch === epoch,
+                stopGuard
+            );
         const registerTransientNode = (list, node) => {
             list.push(node);
             if (this._pendingEffectNodes) {
@@ -2554,7 +2634,7 @@ function Synth() {
                 try {
                     await Tone.ToneAudioBuffer.loaded();
                     if (this._instrumentEpoch !== epoch) return;
-                    _bypassActiveEffectChain(synth, output);
+                    scheduleDryRoute();
                     synth.triggerAttackRelease(notes, beatValue, Tone.now() + future);
                 } catch (e) {
                     console.debug("Error triggering note:", e);
@@ -2608,7 +2688,7 @@ function Synth() {
                     try {
                         await Tone.ToneAudioBuffer.loaded();
                         if (this._instrumentEpoch !== epoch) return;
-                        _bypassActiveEffectChain(synth, output);
+                        scheduleDryRoute();
                         synth.triggerAttackRelease(notes, beatValue, Tone.now() + future);
                     } catch (e) {
                         console.debug("Error triggering note (no-graph-rewire fast path):", e);
@@ -2761,9 +2841,6 @@ function Synth() {
                     }
                 }
 
-                const timerManager =
-                    this._timerManager ||
-                    (this.activity && this.activity.logo && this.activity.logo._timerManager);
                 const cleanupFn = () => {
                     try {
                         // Dispose of effects
@@ -2814,7 +2891,7 @@ function Synth() {
                     _activeEffectChain.set(synth, activeChainEntry);
                     synth.chain(...chainNodes, output);
                 } else {
-                    _bypassActiveEffectChain(synth, output);
+                    scheduleDryRoute();
                 }
 
                 if (!paramsEffects || !paramsEffects.doNeighbor) {
@@ -2847,13 +2924,13 @@ function Synth() {
                 // premature disposal caused by audio-clock drift or scheduler jitter,
                 // which would otherwise produce crackling artefacts in long sessions.
                 if (timerManager && typeof timerManager.setGuardedTimeout === "function") {
-                    timerManager.setGuardedTimeout(cleanupFn, beatValue * 1000 + 500, () =>
-                        Boolean(
-                            this.activity && this.activity.logo && this.activity.logo.stopTurtle
-                        )
+                    timerManager.setGuardedTimeout(
+                        cleanupFn,
+                        _scheduledCleanupDelay(future, beatValue),
+                        stopGuard
                     );
                 } else {
-                    setTimeout(cleanupFn, beatValue * 1000 + 500);
+                    setTimeout(cleanupFn, _scheduledCleanupDelay(future, beatValue));
                 }
             }
         } catch (e) {
@@ -3121,6 +3198,13 @@ function Synth() {
             switch (flag) {
                 case 1: {
                     // drum
+                    const timerManager =
+                        this._timerManager ||
+                        (this.activity && this.activity.logo && this.activity.logo._timerManager);
+                    const stopGuard = () =>
+                        Boolean(
+                            this.activity && this.activity.logo && this.activity.logo.stopTurtle
+                        );
                     const drumPitchShift =
                         paramsEffects && paramsEffects.doPitchShift
                             ? Number(paramsEffects.pitchShift)
@@ -3180,27 +3264,28 @@ function Synth() {
                                 console.debug("Error disposing drum pitch shift:", e);
                             }
                         };
-                        const timerManager =
-                            this._timerManager ||
-                            (this.activity &&
-                                this.activity.logo &&
-                                this.activity.logo._timerManager);
+                        const cleanupDrumEffectDelay = _scheduledCleanupDelay(
+                            future,
+                            _samplePlaybackDuration(tempSynth, beatValue)
+                        );
                         if (timerManager && typeof timerManager.setGuardedTimeout === "function") {
                             timerManager.setGuardedTimeout(
                                 cleanupDrumEffect,
-                                beatValue * 1000 + 500,
-                                () =>
-                                    Boolean(
-                                        this.activity &&
-                                        this.activity.logo &&
-                                        this.activity.logo.stopTurtle
-                                    )
+                                cleanupDrumEffectDelay,
+                                stopGuard
                             );
                         } else {
-                            setTimeout(cleanupDrumEffect, beatValue * 1000 + 500);
+                            setTimeout(cleanupDrumEffect, cleanupDrumEffectDelay);
                         }
                     } else {
-                        _bypassActiveEffectChain(tempSynth, output);
+                        _scheduleBypassActiveEffectChain(
+                            tempSynth,
+                            output,
+                            future,
+                            timerManager,
+                            () => this._instrumentEpoch === epoch,
+                            stopGuard
+                        );
                     }
                     if (
                         instrumentName.slice(0, 4) === "http" ||

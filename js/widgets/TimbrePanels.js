@@ -1173,6 +1173,7 @@ class TimbrePanels {
         let pendingEffects = 0;
 
         const env = this._resetTimbreTable();
+        const effectsPanel = env;
         for (let i = 0; i < 2; i++) {
             const effectDiv = document.createElement("div");
             effectDiv.id = "effect" + i;
@@ -1214,8 +1215,12 @@ class TimbrePanels {
         for (let i = 0; i < effectsName.length; i++) {
             effectsName[i].onclick = event => {
                 const sessionId = this._sessionId;
+                const isEffectsPanelCurrent = () =>
+                    this._sessionId === sessionId &&
+                    Boolean(this.timbreTableDiv) &&
+                    this.timbreTableDiv.contains(effectsPanel);
                 const runEffectPanel = async () => {
-                    if (this._sessionId !== sessionId || this._creatingBlock) {
+                    if (!isEffectsPanelCurrent() || this._creatingBlock) {
                         return;
                     }
                     this._creatingBlock = true;
@@ -1329,59 +1334,63 @@ class TimbrePanels {
                                 this.clampConnection(n, 3, topOfClamp);
                             }
 
-                            document
-                                .getElementById("wrapperFx0")
-                                .addEventListener("change", event => {
-                                    const elem = event.target;
-                                    let val = parseFloat(elem.value);
-                                    val = Math.round(val * 100) / 100;
-                                    if (!instrumentsEffects[0][this.instrumentName]) {
-                                        instrumentsEffects[0][this.instrumentName] = {};
-                                    }
-                                    this._recordUndo(
-                                        "tremolo",
-                                        this.tremoloParams,
-                                        this.tremoloEffect.length - 1
-                                    );
-                                    docById("myRangeFx0").value = val;
-                                    docById("myRangeFx0").setAttribute(
-                                        "aria-valuetext",
-                                        String(val)
-                                    );
-                                    docById("myspanFx0").textContent = val;
-                                    instrumentsEffects[0][this.instrumentName]["tremoloFrequency"] =
-                                        val;
-                                    this.tremoloParams[0] = elem.value;
-                                    this._update(this.tremoloEffect.length - 1, val, 0);
-                                    this._playNote("G4", 1 / 8);
-                                });
+                            if (!isEffectsPanelCurrent()) {
+                                return;
+                            }
+                            const wrapperFx0 = document.getElementById("wrapperFx0");
+                            const wrapperFx1 = document.getElementById("wrapperFx1");
+                            if (
+                                !wrapperFx0 ||
+                                !wrapperFx1 ||
+                                !subDiv.contains(wrapperFx0) ||
+                                !subDiv.contains(wrapperFx1)
+                            ) {
+                                return;
+                            }
 
-                            document
-                                .getElementById("wrapperFx1")
-                                .addEventListener("change", event => {
-                                    const elem = event.target;
-                                    let val = parseFloat(elem.value);
-                                    val = Math.round(val * 100) / 100;
-                                    if (!instrumentsEffects[0][this.instrumentName]) {
-                                        instrumentsEffects[0][this.instrumentName] = {};
-                                    }
-                                    this._recordUndo(
-                                        "tremolo",
-                                        this.tremoloParams,
-                                        this.tremoloEffect.length - 1
-                                    );
-                                    docById("myRangeFx1").value = val;
-                                    docById("myRangeFx1").setAttribute(
-                                        "aria-valuetext",
-                                        String(val)
-                                    );
-                                    docById("myspanFx1").textContent = val;
-                                    instrumentsEffects[0][this.instrumentName]["tremoloDepth"] =
-                                        val / 100;
-                                    this.tremoloParams[1] = elem.value;
-                                    this._update(this.tremoloEffect.length - 1, val, 1);
-                                    this._playNote("G4", 1 / 8);
-                                });
+                            wrapperFx0.addEventListener("change", event => {
+                                const elem = event.target;
+                                let val = parseFloat(elem.value);
+                                val = Math.round(val * 100) / 100;
+                                if (!instrumentsEffects[0][this.instrumentName]) {
+                                    instrumentsEffects[0][this.instrumentName] = {};
+                                }
+                                this._recordUndo(
+                                    "tremolo",
+                                    this.tremoloParams,
+                                    this.tremoloEffect.length - 1
+                                );
+                                docById("myRangeFx0").value = val;
+                                docById("myRangeFx0").setAttribute("aria-valuetext", String(val));
+                                docById("myspanFx0").textContent = val;
+                                instrumentsEffects[0][this.instrumentName]["tremoloFrequency"] =
+                                    val;
+                                this.tremoloParams[0] = elem.value;
+                                this._update(this.tremoloEffect.length - 1, val, 0);
+                                this._playNote("G4", 1 / 8);
+                            });
+
+                            wrapperFx1.addEventListener("change", event => {
+                                const elem = event.target;
+                                let val = parseFloat(elem.value);
+                                val = Math.round(val * 100) / 100;
+                                if (!instrumentsEffects[0][this.instrumentName]) {
+                                    instrumentsEffects[0][this.instrumentName] = {};
+                                }
+                                this._recordUndo(
+                                    "tremolo",
+                                    this.tremoloParams,
+                                    this.tremoloEffect.length - 1
+                                );
+                                docById("myRangeFx1").value = val;
+                                docById("myRangeFx1").setAttribute("aria-valuetext", String(val));
+                                docById("myspanFx1").textContent = val;
+                                instrumentsEffects[0][this.instrumentName]["tremoloDepth"] =
+                                    val / 100;
+                                this.tremoloParams[1] = elem.value;
+                                this._update(this.tremoloEffect.length - 1, val, 1);
+                                this._playNote("G4", 1 / 8);
+                            });
                         } else if (effectChosen === "Vibrato") {
                             this.isActive["tremolo"] = false;
                             this.isActive["chorus"] = false;
@@ -2035,6 +2044,9 @@ class TimbrePanels {
                                 }
                             }
 
+                            if (!isEffectsPanelCurrent()) {
+                                return;
+                            }
                             if (
                                 !wrapperFx0 ||
                                 !rangeFx0 ||
