@@ -179,12 +179,13 @@ class TrashController {
             }
         } else if (restoredBlock.name === "action") {
             // Bring back the loose do blocks that went to the trash with it,
-            // except any with their own trash entry (Delete all), which come
-            // back with that entry.
+            // with their arguments, except any with their own trash entry
+            // (Delete all), which come back with that entry.
             const ownEntries = new Set(activity.blocks.trashStacks.map(String));
-            const callers = (restoredBlock.trashedCallers ?? []).filter(
-                b => activity.blocks.blockList[b]?.trash && !ownEntries.has(String(b))
-            );
+            const callers = (restoredBlock.trashedCallers ?? [])
+                .filter(group => !ownEntries.has(String(group[0])))
+                .flat()
+                .filter(b => activity.blocks.blockList[b]?.trash);
             for (const b of callers) {
                 activity.blocks.blockList[b].trash = false;
                 activity.blocks.blockList[b].show();

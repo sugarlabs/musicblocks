@@ -3331,7 +3331,38 @@ describe("Blocks Foundation", () => {
                 expect(loose.hide).toHaveBeenCalled();
                 expect(docked.trash).toBe(false);
                 expect(docked.hide).not.toHaveBeenCalled();
-                expect(action.trashedCallers.map(Number)).toEqual([2]);
+                expect(action.trashedCallers.map(group => group.map(Number))).toEqual([[2]]);
+            });
+
+            it("deleteActionBlock hides the argument blocks of a loose do block with it", async () => {
+                mockActivity.palettes.removeActionPrototype = jest.fn();
+                const block = (name, connections, extra) => ({
+                    name,
+                    trash: false,
+                    connections,
+                    hide: jest.fn(),
+                    ...extra
+                });
+                blocks.blockList = [
+                    block("action", [null, 1, null]),
+                    block("text", [0], { value: "chorus" }),
+                    block("nameddoArg", [null, 3, null], { privateData: "chorus" }),
+                    block("number", [2], { value: 4 }),
+                    block("do", [null, 5, null]),
+                    block("text", [4], { value: "chorus" })
+                ];
+                const action = blocks.blockList[0];
+
+                await blocks.deleteActionBlock(action);
+
+                for (const id of [2, 3, 4, 5]) {
+                    expect(blocks.blockList[id].trash).toBe(true);
+                    expect(blocks.blockList[id].hide).toHaveBeenCalled();
+                }
+                expect(action.trashedCallers.map(group => group.map(Number))).toEqual([
+                    [2, 3],
+                    [4, 5]
+                ]);
             });
 
             it("deleteActionBlock skips the empty slot", async () => {

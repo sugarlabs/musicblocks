@@ -8786,7 +8786,8 @@ class Blocks {
             if (actionArg) {
                 const actionName = actionArg.value;
                 /** Loose do blocks for this action go to the trash with it, and
-                    come back when it is restored (see trash-controller). */
+                    come back when it is restored (see trash-controller). Each
+                    entry is a do block followed by the blocks attached to it. */
                 myBlock.trashedCallers = [];
                 /** Look for any "orphan" action blocks. */
                 for (const blk of Object.keys(this.blockList)) {
@@ -8858,14 +8859,14 @@ class Blocks {
                     }
 
                     if (blockValue === actionName) {
-                        thisBlock.trash = true;
-                        thisBlock.hide();
-                        myBlock.trashedCallers.push(blk);
-                        if (argBlock !== null) {
-                            argBlock.hide();
-                            argBlock.trash = true;
-                            myBlock.trashedCallers.push(thisBlock.connections[1]);
+                        // Take its name and argument blocks along with it.
+                        this.findDragGroup(Number(blk));
+                        const group = this.dragGroup.slice();
+                        for (const b of group) {
+                            this.blockList[b].trash = true;
+                            this.blockList[b].hide();
                         }
+                        myBlock.trashedCallers.push(group);
                     }
                 }
 
