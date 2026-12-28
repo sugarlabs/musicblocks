@@ -574,16 +574,14 @@ class EmbeddedGraphicsScheduler {
         if (suppressOutput) {
             const arg1 = this._parseArg(turtle, b, 1);
             const arg2 = this._parseArg(turtle, b, 2);
-            tur.painter.cp1x = arg1;
-            tur.painter.cp1y = arg2;
+            tur.painter.setControlPoint1(arg1, arg2);
         } else {
             this._runLater(
                 tur,
                 timeout,
                 () => [this._parseArg(turtle, b, 1), this._parseArg(turtle, b, 2)],
                 (arg1, arg2) => {
-                    tur.painter.cp1x = arg1;
-                    tur.painter.cp1y = arg2;
+                    tur.painter.setControlPoint1(arg1, arg2);
                 }
             );
         }
@@ -593,16 +591,14 @@ class EmbeddedGraphicsScheduler {
         if (suppressOutput) {
             const arg1 = this._parseArg(turtle, b, 1);
             const arg2 = this._parseArg(turtle, b, 2);
-            tur.painter.cp2x = arg1;
-            tur.painter.cp2y = arg2;
+            tur.painter.setControlPoint2(arg1, arg2);
         } else {
             this._runLater(
                 tur,
                 timeout,
                 () => [this._parseArg(turtle, b, 1), this._parseArg(turtle, b, 2)],
                 (arg1, arg2) => {
-                    tur.painter.cp2x = arg1;
-                    tur.painter.cp2y = arg2;
+                    tur.painter.setControlPoint2(arg1, arg2);
                 }
             );
         }
