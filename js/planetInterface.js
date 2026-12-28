@@ -204,14 +204,17 @@ class PlanetInterface {
                 return;
             }
 
+            // Check for undefined project data before clearing the current workspace,
+            // closing Planet first so the error message is visible on the canvas.
+            if (data === undefined) {
+                this.closePlanet();
+                this.activity.errorMsg(_("project undefined"));
+                return;
+            }
+
             this.closePlanet();
             if (!merge) {
                 this.activity.sendAllToTrash(false, true);
-            }
-
-            if (data === undefined) {
-                this.activity.errorMsg(_("project undefined"));
-                return;
             }
             this.activity.textMsg(this.getCurrentProjectName());
             this.activity.loading = true;

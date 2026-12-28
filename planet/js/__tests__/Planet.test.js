@@ -425,7 +425,10 @@ describe("Planet", () => {
 
             await planet.closeButton();
 
-            expect(parentPostMessage).toHaveBeenCalledWith({ type: "MB_NEW_PROJECT" }, "*");
+            expect(parentPostMessage).toHaveBeenCalledWith(
+                { type: "MB_NEW_PROJECT" },
+                window.location.origin
+            );
             expect(planet.loadNewProject).toHaveBeenCalled();
             expect(planet.planetClose).not.toHaveBeenCalled();
             expect(planet.loadProjectFromData).not.toHaveBeenCalled();
@@ -444,7 +447,10 @@ describe("Planet", () => {
 
             await planet.closeButton();
 
-            expect(parentPostMessage).toHaveBeenCalledWith({ type: "MB_NEW_PROJECT" }, "*");
+            expect(parentPostMessage).toHaveBeenCalledWith(
+                { type: "MB_NEW_PROJECT" },
+                window.location.origin
+            );
             expect(planet.loadNewProject).toHaveBeenCalled();
             expect(planet.planetClose).not.toHaveBeenCalled();
         });
@@ -497,7 +503,10 @@ describe("Planet", () => {
             await planet.closeButton();
 
             // Verifies MB_NEW_PROJECT was posted and loadNewProject called
-            expect(parentPostMessage).toHaveBeenCalledWith({ type: "MB_NEW_PROJECT" }, "*");
+            expect(parentPostMessage).toHaveBeenCalledWith(
+                { type: "MB_NEW_PROJECT" },
+                window.location.origin
+            );
             expect(planet.loadNewProject).toHaveBeenCalled();
             expect(currentGitRepo).toBeNull();
             expect(currentGitKey).toBeNull();
@@ -622,13 +631,13 @@ describe("Planet", () => {
                     projectId: proj2Id,
                     projectName: "Project Beta"
                 },
-                "*"
+                window.location.origin
             );
             expect(parentPostMessage).not.toHaveBeenCalledWith(
                 expect.objectContaining({
                     repoName: proj1Git.repoName
                 }),
-                "*"
+                window.location.origin
             );
 
             // Git menu receives project B's repository/key state rather than retaining project A's
@@ -697,7 +706,7 @@ describe("Planet", () => {
                     projectId: proj2Id,
                     projectName: "Remaining Untracked Project"
                 },
-                "*"
+                window.location.origin
             );
 
             // Git menu clears active project's credentials rather than retaining them
@@ -1265,6 +1274,67 @@ describe("Planet", () => {
             expect(global.LocalPlanet).toHaveBeenCalled();
             expect(global.GlobalPlanet).toHaveBeenCalled();
         });
+
+        it("should show the projects if the Planet was opened before the list was ready", () => {
+            console.warn = jest.fn();
+            mockLocalPlanet.setCurrentProjectImage = jest.fn();
+            mockLocalPlanet.updateProjects = jest.fn();
+            planet.ProjectStorage = {
+                getCurrentProjectID: jest.fn().mockReturnValue("project-123")
+            };
+
+            planet.open("test-image");
+            expect(console.warn).toHaveBeenCalledWith("Local Planet unavailable");
+
+            planet.initPlanets({ success: false });
+
+            expect(mockLocalPlanet.setCurrentProjectImage).toHaveBeenCalledWith("test-image");
+            expect(mockLocalPlanet.updateProjects).toHaveBeenCalledTimes(1);
+            expect(planet.oldCurrentProjectID).toBe("project-123");
+        });
+
+        it("should not draw the list if the Planet was closed before the list was ready", async () => {
+            console.warn = jest.fn();
+            mockLocalPlanet.setCurrentProjectImage = jest.fn();
+            mockLocalPlanet.updateProjects = jest.fn();
+            planet.planetClose = jest.fn();
+            planet.ProjectStorage = {
+                getCurrentProjectID: jest.fn().mockReturnValue("project-123"),
+                data: { Projects: { "project-123": {} } }
+            };
+            planet.oldCurrentProjectID = "project-123";
+
+            planet.open("old-image");
+            await planet.closeButton();
+            planet.initPlanets({ success: false });
+
+            expect(mockLocalPlanet.setCurrentProjectImage).not.toHaveBeenCalled();
+            expect(mockLocalPlanet.updateProjects).not.toHaveBeenCalled();
+        });
+
+        it("should not use the old screenshot if a new project was opened before the list was ready", () => {
+            console.warn = jest.fn();
+            mockLocalPlanet.setCurrentProjectImage = jest.fn();
+            mockLocalPlanet.updateProjects = jest.fn();
+            planet.ProjectStorage = {
+                getCurrentProjectID: jest.fn().mockReturnValue("old-project")
+            };
+
+            planet.open("old-image");
+            planet.ProjectStorage.getCurrentProjectID.mockReturnValue("new-project");
+            planet.initPlanets({ success: false });
+
+            expect(mockLocalPlanet.setCurrentProjectImage).not.toHaveBeenCalled();
+            expect(mockLocalPlanet.updateProjects).not.toHaveBeenCalled();
+        });
+
+        it("should not draw the list if the Planet was not opened", () => {
+            mockLocalPlanet.updateProjects = jest.fn();
+
+            planet.initPlanets({ success: true, data: "manifest-data" });
+
+            expect(mockLocalPlanet.updateProjects).not.toHaveBeenCalled();
+        });
     });
 
     describe("DOMContentLoaded listener", () => {
@@ -1282,6 +1352,58 @@ describe("Planet", () => {
             expect(document.body.classList.contains("dark")).toBe(true);
             expect(document.body.classList.contains("light")).toBe(false);
             expect(document.body.classList.contains("highcontrast")).toBe(false);
+        });
+    });
+
+    describe("messages sent back to the parent page", () => {
+        let planet;
+        let mockProjectStorage;
+
+        beforeEach(() => {
+            planet = new Planet(true, {});
+            planet.prepareUserID = jest.fn();
+            planet.initPlanets = jest.fn();
+            mockProjectStorage = {
+                init: jest.fn().mockResolvedValue(),
+                getCurrentProjectID: () => null
+            };
+            global.StringHelper = jest.fn().mockReturnValue({ init: jest.fn() });
+            global.ProjectStorage = jest.fn().mockReturnValue(mockProjectStorage);
+            global.ServerInterface = jest
+                .fn()
+                .mockReturnValue({ init: jest.fn(), getTagManifest: jest.fn() });
+            document.body.innerHTML = `
+                <button id="close-planet"></button>
+                <button id="planet-open-file"></button>
+                <button id="planet-new-project"></button>
+            `;
+        });
+
+        afterEach(() => {
+            delete global.StringHelper;
+            delete global.ProjectStorage;
+            delete global.ServerInterface;
+            document.body.innerHTML = "";
+        });
+
+        it("replies to the parent page's own origin instead of any origin", async () => {
+            const addListener = jest.spyOn(window, "addEventListener");
+            await planet.init();
+            const onMessage = addListener.mock.calls.filter(c => c[0] === "message").pop()[1];
+            addListener.mockRestore();
+            const source = { postMessage: jest.fn() };
+
+            await onMessage({
+                data: { type: "MB_GET_LOCAL_HISTORY" },
+                origin: window.location.origin,
+                source
+            });
+
+            expect(source.postMessage).toHaveBeenCalledWith(
+                expect.objectContaining({ type: "MB_LOCAL_HISTORY_RESULT" }),
+                window.location.origin
+            );
+            expect(source.postMessage).not.toHaveBeenCalledWith(expect.anything(), "*");
         });
     });
 });

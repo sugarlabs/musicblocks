@@ -360,6 +360,56 @@ describe("saveMxmlOutput", () => {
         expect(output).toContain('<tie type="stop"/>');
     });
 
+    it("writes no tie between rests, or from a note to a rest", () => {
+        const rest = [["R"], 4, 0];
+        const output = saveMxmlOutput({
+            notation: {
+                notationStaging: {
+                    0: [rest, "tie", rest, [["C"], 4, 0], "tie", rest, [["E"], 4, 0]]
+                }
+            }
+        });
+
+        expect(output).not.toContain("<tie ");
+        expect(output).not.toContain("<tied ");
+
+        const empty = [[], 4, 0];
+        const withEmptyRests = saveMxmlOutput({
+            notation: {
+                notationStaging: {
+                    0: [empty, "tie", [["C"], 4, 0], "tie", empty, [["E"], 4, 0]]
+                }
+            }
+        });
+
+        expect(withEmptyRests).not.toContain("<tie ");
+        expect(withEmptyRests).not.toContain("<tied ");
+        expect(withEmptyRests.match(/<rest\/>/g)).toHaveLength(2);
+        expect(withEmptyRests).toContain("<step>C</step>");
+        expect(withEmptyRests).toContain("<step>E</step>");
+    });
+
+    it("keeps the drum tie of tied Set Drum notes, which are rests in the melody", () => {
+        const setDrumNote = [["R"], 4, 0, null, null, -1, false, ["snare drum"]];
+        const output = saveMxmlOutput({
+            notation: {
+                notationStaging: {
+                    0: [
+                        setDrumNote,
+                        "tie",
+                        setDrumNote,
+                        [["E4"], 4, 0, null, null, -1, false, null]
+                    ]
+                }
+            }
+        });
+        const [melody, percussion] = output.split('<part id="D1">');
+
+        expect(melody).not.toContain("<tie ");
+        expect(percussion).toContain('<tie type="start"/>');
+        expect(percussion).toContain('<tie type="stop"/>');
+    });
+
     it("should compute duration correctly for a single-dotted note (base * 1.5)", () => {
         const logo = {
             notation: {
@@ -461,6 +511,34 @@ describe("saveMxmlOutput", () => {
 
         expect(Number.isInteger(duration)).toBe(true);
         expect(duration).toBeGreaterThan(0);
+    });
+
+    it("writes triplet 128th notes at their true length", () => {
+        const triplet128th = pitch => [[pitch], 1, 0, [3, 64], 128, false, false, null, null];
+        const logo = {
+            notation: {
+                notationStaging: {
+                    0: [
+                        triplet128th("C4"),
+                        triplet128th("D4"),
+                        triplet128th("E4"),
+                        [["F4"], 4, 0, null, null, false, false, null, null]
+                    ]
+                }
+            }
+        };
+
+        const output = saveMxmlOutput(logo);
+        const divisions = Number(output.match(/<divisions>(\d+)<\/divisions>/)[1]);
+        const durations = [...output.matchAll(/<duration>(\d+)<\/duration>/g)].map(m =>
+            Number(m[1])
+        );
+
+        expect(durations).toHaveLength(4);
+        durations.slice(0, 3).forEach(duration => {
+            expect(duration * 48).toBe(divisions);
+        });
+        expect(durations[3]).toBe(divisions);
     });
 
     it("should scale divisions to satisfy every distinct tuplet ratio in a voice", () => {
@@ -1072,6 +1150,30 @@ describe("saveMxmlOutput notation markers", () => {
             expect(notesOf(first)).toHaveLength(32);
         });
 
+        it("sizes a pickup staged as a fraction of a whole note to its length", () => {
+            const triplet = pitch => [[pitch], 1, 0, [3, 4], 8];
+            const doc = parseScore(
+                exportVoice([
+                    "meter",
+                    3,
+                    4,
+                    "pickup",
+                    "1*1/12",
+                    triplet("G4"),
+                    note("C4"),
+                    note("D4"),
+                    note("E4"),
+                    note("F4")
+                ])
+            );
+            const [pickup, first, second] = measuresOf(doc);
+
+            expect(pickup.getAttribute("implicit")).toBe("yes");
+            expect(stepsOf(pickup)).toEqual(["G"]);
+            expect(stepsOf(first)).toEqual(["C", "D", "E"]);
+            expect(stepsOf(second)).toEqual(["F"]);
+        });
+
         it("treats a pickup of a full measure as an ordinary first measure", () => {
             const doc = parseScore(
                 exportVoice(["pickup", "1", note("C4"), note("D4"), note("E4"), note("F4")])
@@ -1639,6 +1741,63 @@ describe("saveMxmlOutput notation markers", () => {
             );
 
             expect(notesOf(doc).map(marksOf)).toEqual([[], [], ["slur start"], ["slur stop"], []]);
+        });
+
+        const slursOf = n =>
+            Array.from(n.getElementsByTagName("slur")).map(
+                el => `${el.getAttribute("type")} ${el.getAttribute("number") ?? 1}`
+            );
+
+        it("numbers a slur inside another one, so each start has its own stop", () => {
+            const doc = parseScore(
+                exportVoice([
+                    "begin slur",
+                    "begin slur",
+                    note("C4"),
+                    note("D4"),
+                    "end slur",
+                    note("E4"),
+                    "begin slur",
+                    note("F4"),
+                    "begin slur",
+                    note("G4"),
+                    note("A4"),
+                    "end slur",
+                    "end slur",
+                    "end slur",
+                    "begin slur",
+                    note("B4"),
+                    note("C5"),
+                    "end slur"
+                ])
+            );
+
+            expect(notesOf(doc).map(slursOf)).toEqual([
+                ["start 1", "start 2"],
+                ["stop 2"],
+                [],
+                ["start 2"],
+                ["start 3"],
+                ["stop 3", "stop 2", "stop 1"],
+                ["start 1"],
+                ["stop 1"]
+            ]);
+        });
+
+        it("leaves out a slur inside six others, as the numbers stop at 6", () => {
+            const doc = parseScore(
+                exportVoice([
+                    ...Array(7).fill("begin slur"),
+                    note("C4"),
+                    note("D4"),
+                    ...Array(7).fill("end slur")
+                ])
+            );
+
+            expect(notesOf(doc).map(slursOf)).toEqual([
+                [1, 2, 3, 4, 5, 6].map(n => `start ${n}`),
+                [6, 5, 4, 3, 2, 1].map(n => `stop ${n}`)
+            ]);
         });
 
         it("does not mistake a marker's argument for a tie or slur", () => {
@@ -2529,6 +2688,32 @@ describe("saveMxmlOutput - nested notes", () => {
         expect(measures.map(measure => voiceLengths(measure)[2])).toEqual([8, 16, 8]);
         expect(measures[1].querySelectorAll('tie[type="stop"]')).toHaveLength(1);
         expect(measures[2].querySelectorAll('tie[type="stop"]')).toHaveLength(1);
+    });
+
+    it("starts the slurs of a cut nested note on its first part and ends them on its last", () => {
+        // In 2/4, a whole note held under a quarter note on beat 2 runs through two barlines.
+        const measures = measuresOf([
+            "meter",
+            2,
+            4,
+            note("C4"),
+            "voice two",
+            "begin slur",
+            "begin slur",
+            note("E4", 1),
+            "end slur",
+            "end slur",
+            "voice one",
+            note("G4"),
+            "one voice"
+        ]);
+        const slursIn = measure =>
+            Array.from(measure.querySelectorAll("slur")).map(
+                el => `${el.getAttribute("type")} ${el.getAttribute("number") ?? 1}`
+            );
+
+        expect(notesOf(measures[0])).toEqual(["C4 1@0", "G4 1@1", "E4 2@1~"]);
+        expect(measures.map(slursIn)).toEqual([["start 1", "start 2"], [], ["stop 2", "stop 1"]]);
     });
 
     it("keeps the marks of a cut nested note on the right part of it", () => {

@@ -636,9 +636,16 @@ class AST2BlockList {
                                 bodyAST,
                                 "expression.argument.callee.property.name"
                             );
-                            if (calleePropertyName && entry.name_map[calleePropertyName]) {
-                                entry.name = entry.name_map[calleePropertyName];
+                            if (
+                                calleePropertyName &&
+                                Object.prototype.hasOwnProperty.call(
+                                    entry.name_map,
+                                    calleePropertyName
+                                )
+                            ) {
+                                return { ...entry, name: entry.name_map[calleePropertyName] };
                             }
+                            continue;
                         }
                         return entry;
                     }

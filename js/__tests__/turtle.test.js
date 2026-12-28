@@ -1159,6 +1159,22 @@ describe("Turtle.TurtleView", () => {
             expect(view.container.addChild).toHaveBeenCalledWith(view._bitmap);
         });
 
+        it("does not let an older shell request replace the latest shell", () => {
+            const view = makeView();
+            view._bitmap = new createjs.Bitmap("old.png");
+
+            view.doTurtleShell(55, "older-shell.png");
+            view.doTurtleShell(55, "newer-shell.png");
+            images[1].onload();
+            const latestBitmap = view._bitmap;
+            view.container.removeChild.mockClear();
+
+            images[0].onload();
+
+            expect(view._bitmap).toBe(latestBitmap);
+            expect(view.container.removeChild).not.toHaveBeenCalledWith(latestBitmap);
+        });
+
         it("scales the shell to the requested size and centres it on the turtle", () => {
             const view = makeView();
             view.orientation = 30;
@@ -1553,6 +1569,7 @@ describe("Turtle.TurtleView", () => {
             const view = withImageMembers(makeView());
             view.activity.gifAnimator = {
                 isAnimatedGIF: jest.fn(() => true),
+                updatePosition: jest.fn(),
                 createAnimation: jest.fn(async () => "gif-7"),
                 stopAnimation: jest.fn()
             };
@@ -1569,7 +1586,8 @@ describe("Turtle.TurtleView", () => {
                 40,
                 64,
                 64,
-                90
+                90,
+                expect.any(Function)
             );
             expect(view._activeGifId).toBe("gif-7");
             expect(view._media[0]).toMatchObject({ type: "gif", id: "gif-7" });
@@ -1577,10 +1595,41 @@ describe("Turtle.TurtleView", () => {
             expect(images).toHaveLength(0);
         });
 
+        it("repositions a gif after its decoder finishes loading if the turtle moved", async () => {
+            const view = withImageMembers(makeView());
+            let resolveAnimation;
+            const gifAnimator = {
+                isAnimatedGIF: jest.fn(() => true),
+                updatePosition: jest.fn(),
+                createAnimation: jest.fn(
+                    () =>
+                        new Promise(resolve => {
+                            resolveAnimation = resolve;
+                        })
+                ),
+                stopAnimation: jest.fn()
+            };
+            view.activity.gifAnimator = gifAnimator;
+            view.container.x = 30;
+            view.container.y = 40;
+            view.orientation = 90;
+
+            const pending = view.doShowImage(64, "dance.gif");
+            view.container.x = 75;
+            view.container.y = 95;
+            view.orientation = 135;
+            resolveAnimation("gif-8");
+            await pending;
+
+            expect(gifAnimator.updatePosition).toHaveBeenCalledTimes(1);
+            expect(gifAnimator.updatePosition).toHaveBeenCalledWith("gif-8", 75, 95, 135);
+        });
+
         it("gives the recorded gif a stop handle that reaches the animator", async () => {
             const view = withImageMembers(makeView());
             const gifAnimator = {
                 isAnimatedGIF: jest.fn(() => true),
+                updatePosition: jest.fn(),
                 createAnimation: jest.fn(async () => "gif-7"),
                 stopAnimation: jest.fn()
             };
@@ -1592,7 +1641,7 @@ describe("Turtle.TurtleView", () => {
             expect(gifAnimator.stopAnimation).toHaveBeenCalledWith("gif-7");
         });
 
-        it("stops and wipes a previous gif before loading the next one", async () => {
+        it("stops the previous gif without clearing other overlay content", async () => {
             const view = withImageMembers(makeView());
             view._activeGifId = "gif-old";
             view.container.x = 12;
@@ -1600,6 +1649,7 @@ describe("Turtle.TurtleView", () => {
             view.orientation = 180;
             view.activity.gifAnimator = {
                 isAnimatedGIF: jest.fn(() => false),
+                updatePosition: jest.fn(),
                 createAnimation: jest.fn(),
                 stopAnimation: jest.fn()
             };
@@ -1607,11 +1657,7 @@ describe("Turtle.TurtleView", () => {
             await view.doShowImage(55, "photo.png");
 
             expect(view.activity.gifAnimator.stopAnimation).toHaveBeenCalledWith("gif-old");
-            expect(view._ctx.translate).toHaveBeenCalledWith(12, 34);
-            expect(view._ctx.rotate).toHaveBeenCalledWith(Math.PI);
-            expect(view._ctx.clearRect).toHaveBeenCalledWith(-500, -500, 1000, 1000);
-            expect(view._ctx.save).toHaveBeenCalledTimes(1);
-            expect(view._ctx.restore).toHaveBeenCalledTimes(1);
+            expect(view._ctx.clearRect).not.toHaveBeenCalled();
             expect(view._activeGifId).toBeNull();
         });
 
@@ -1629,6 +1675,7 @@ describe("Turtle.TurtleView", () => {
             view.activity.gifAnimator = {
                 isAnimatedGIF: jest.fn(() => true),
                 // A null id is how the animator reports a one frame gif.
+                updatePosition: jest.fn(),
                 createAnimation: jest.fn(async () => null),
                 stopAnimation: jest.fn()
             };
@@ -1646,6 +1693,7 @@ describe("Turtle.TurtleView", () => {
             const view = withImageMembers(makeView());
             view.activity.gifAnimator = {
                 isAnimatedGIF: jest.fn(() => true),
+                updatePosition: jest.fn(),
                 createAnimation: jest.fn(async () => {
                     throw new Error("decode failed");
                 }),
@@ -1665,6 +1713,7 @@ describe("Turtle.TurtleView", () => {
             const view = withImageMembers(makeView());
             view.activity.gifAnimator = {
                 isAnimatedGIF: jest.fn(() => false),
+                updatePosition: jest.fn(),
                 createAnimation: jest.fn(),
                 stopAnimation: jest.fn()
             };
@@ -1699,6 +1748,7 @@ describe("Turtle.TurtleView", () => {
             const view = withImageMembers(makeView());
             view.activity.gifAnimator = {
                 isAnimatedGIF: jest.fn(() => true),
+                updatePosition: jest.fn(),
                 createAnimation: jest.fn(async () => "gif-new"),
                 stopAnimation: jest.fn()
             };
@@ -1721,6 +1771,7 @@ describe("Turtle.TurtleView", () => {
             let nextId = 0;
             view.activity.gifAnimator = {
                 isAnimatedGIF: jest.fn(() => true),
+                updatePosition: jest.fn(),
                 createAnimation: jest.fn(async () => `gif-${nextId++}`),
                 stopAnimation: jest.fn()
             };
@@ -1738,6 +1789,7 @@ describe("Turtle.TurtleView", () => {
             const view = withImageMembers(makeView());
             view.activity.gifAnimator = {
                 isAnimatedGIF: jest.fn(() => false),
+                updatePosition: jest.fn(),
                 createAnimation: jest.fn(),
                 stopAnimation: jest.fn()
             };
@@ -1757,6 +1809,7 @@ describe("Turtle.TurtleView", () => {
             const view = withImageMembers(makeView());
             view.activity.gifAnimator = {
                 isAnimatedGIF: jest.fn(() => true),
+                updatePosition: jest.fn(),
                 createAnimation: jest.fn(async () => "gif-new"),
                 stopAnimation: jest.fn()
             };
@@ -1776,6 +1829,7 @@ describe("Turtle.TurtleView", () => {
             let resolveFirst;
             const gifAnimator = {
                 isAnimatedGIF: jest.fn(() => true),
+                updatePosition: jest.fn(),
                 createAnimation: jest
                     .fn()
                     .mockImplementationOnce(
@@ -1837,6 +1891,7 @@ describe("Turtle.TurtleView", () => {
             const gifAnimator = {
                 generation: 0,
                 isAnimatedGIF: jest.fn(() => true),
+                updatePosition: jest.fn(),
                 createAnimation: jest.fn(
                     () =>
                         new Promise(resolve => {
@@ -1862,6 +1917,7 @@ describe("Turtle.TurtleView", () => {
             const gifAnimator = {
                 generation: 0,
                 isAnimatedGIF: jest.fn(() => false),
+                updatePosition: jest.fn(),
                 createAnimation: jest.fn(),
                 stopAnimation: jest.fn()
             };
@@ -2015,7 +2071,7 @@ describe("Turtle.TurtleView", () => {
             view.doShowVideoFrame(160, {}, 320, 240);
 
             expect(view.activity.gifAnimator.stopAnimation).toHaveBeenCalledWith("gif-dance");
-            expect(view._ctx.clearRect).toHaveBeenCalledWith(-500, -500, 1000, 1000);
+            expect(view._ctx.clearRect).not.toHaveBeenCalled();
             expect(view._activeGifId).toBeNull();
             expect(view._media).toEqual([view._videoBitmap]);
         });

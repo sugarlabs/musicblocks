@@ -612,7 +612,7 @@ describe("Block Foundation", () => {
         });
 
         describe("collapsed block labels", () => {
-            it("should translate the chord progression widget label", () => {
+            const generateCollapsedLabel = (name, translations = {}) => {
                 const globalNames = [
                     "Image",
                     "COLLAPSEBUTTON",
@@ -626,7 +626,7 @@ describe("Block Foundation", () => {
                     "safeSVG"
                 ];
                 const savedGlobals = Object.fromEntries(
-                    globalNames.map(name => [name, global[name]])
+                    globalNames.map(globalName => [globalName, global[globalName]])
                 );
                 const originalText = global.createjs.Text;
                 const originalTranslate = global._;
@@ -635,7 +635,7 @@ describe("Block Foundation", () => {
                 const block = new Block(
                     {
                         ...mockProtoBlock,
-                        name: "chordbuilder",
+                        name,
                         scale: 1,
                         palette: { name: "test" }
                     },
@@ -657,7 +657,7 @@ describe("Block Foundation", () => {
                 global.COLLAPSETEXTY = 0;
                 global.safeSVG = text => text;
                 global.platformColor.blockText = "#000000";
-                global._ = jest.fn(key => (key === "chords" ? "translated chords" : key));
+                global._ = jest.fn(key => translations[key] || key);
                 global.window.base64Encode = text => text;
                 global.createjs.Text = jest.fn(text => ({ text, visible: true }));
                 block.blockIndex = 0;
@@ -672,8 +672,7 @@ describe("Block Foundation", () => {
                     block._generateCollapseArtwork(null);
                     jest.runAllTimers();
 
-                    expect(block.collapseText.text).toBe("translated chords");
-                    expect(global._).toHaveBeenCalledWith("chords");
+                    return { block, translate: global._ };
                 } finally {
                     jest.useRealTimers();
                     Object.assign(global, savedGlobals);
@@ -682,6 +681,25 @@ describe("Block Foundation", () => {
                     global.window.base64Encode = originalBase64Encode;
                     global.platformColor.blockText = originalBlockTextColor;
                 }
+            };
+
+            it("should translate the chord progression widget label", () => {
+                const { block, translate } = generateCollapsedLabel("chordbuilder", {
+                    chords: "translated chords"
+                });
+
+                expect(block.collapseText.text).toBe("translated chords");
+                expect(translate).toHaveBeenCalledWith("chords");
+            });
+
+            it("should label the collapsed phrase maker block as phrase maker", () => {
+                const { block, translate } = generateCollapsedLabel("matrix", {
+                    "phrase maker": "translated phrase maker"
+                });
+
+                expect(block.collapseText.text).toBe("translated phrase maker");
+                expect(translate).toHaveBeenCalledWith("phrase maker");
+                expect(translate).not.toHaveBeenCalledWith("matrix");
             });
         });
 
@@ -1950,6 +1968,60 @@ describe("Block Foundation", () => {
             window.scroll = originalScroll;
         });
 
+        it("does not hand a later upload to a block whose file dialog was cancelled", () => {
+            const originalFileReader = global.FileReader;
+            const originalDocById = global.docById;
+            const originalScroll = window.scroll;
+            const input = document.createElement("input");
+            input.type = "file";
+            input.click = jest.fn();
+            Object.defineProperty(input, "files", { value: [{ name: "photo.png" }] });
+            global.docById = jest.fn().mockReturnValue(input);
+            window.scroll = jest.fn();
+            global.FileReader = class {
+                constructor() {
+                    this.result = "uploaded-image";
+                }
+
+                readAsDataURL() {
+                    this.onloadend();
+                }
+            };
+            const makeBlock = index => {
+                const block = new Block(
+                    { ...mockProtoBlock, name: "media", capabilities: Object.create(null) },
+                    {
+                        ...mockBlocks,
+                        actionHistory: [],
+                        redoActionHistory: [],
+                        isUndoingOrRedoing: false
+                    }
+                );
+                block.blockIndex = index;
+                block.value = "old-image";
+                block.loadThumbnail = jest.fn();
+                return block;
+            };
+
+            try {
+                const cancelled = makeBlock(1);
+                const chosen = makeBlock(2);
+
+                // Dismissing the OS dialog fires "cancel" and no "change".
+                cancelled._doOpenMediaFromDevice(1);
+                input.dispatchEvent(new Event("cancel"));
+                chosen._doOpenMediaFromDevice(2);
+                input.dispatchEvent(new Event("change"));
+
+                expect(chosen.value).toBe("uploaded-image");
+                expect(cancelled.value).toBe("old-image");
+            } finally {
+                global.FileReader = originalFileReader;
+                global.docById = originalDocById;
+                window.scroll = originalScroll;
+            }
+        });
+
         it.each([
             ["media", "myMedia"],
             ["audiofile", "audioInput"],
@@ -2817,6 +2889,9 @@ describe("Block Foundation", () => {
         it("does not move block during pressmove while wheelDiv pie menu is visible", () => {
             const origHasMouse = window.hasMouse;
             window.hasMouse = true;
+            // The press is never released, so keep its long-press timer from
+            // firing during a later test.
+            jest.useFakeTimers();
             try {
                 const { block, handlers } = makeClickBlock(false);
                 block.blocks.moveBlockRelativeBatched = jest.fn();
@@ -2844,6 +2919,7 @@ describe("Block Foundation", () => {
                 expect(block.blocks.moveBlockRelativeBatched).not.toHaveBeenCalled();
             } finally {
                 window.hasMouse = origHasMouse;
+                jest.useRealTimers();
             }
         });
 
@@ -3665,6 +3741,31 @@ describe("Block Foundation", () => {
             expect(container.parentNode).toBe(document.body);
         });
 
+        it("aria-label is translated through _() when the i18n function is loaded", () => {
+            document.body.innerHTML = '<div id="canvasContainer"></div>';
+            const saved = global._;
+            global._ = jest.fn(s => "[translated] " + s);
+            try {
+                const container = Block.getAccessibleContainer();
+                expect(global._).toHaveBeenCalledWith("Workspace Blocks");
+                expect(container.getAttribute("aria-label")).toBe("[translated] Workspace Blocks");
+            } finally {
+                global._ = saved;
+            }
+        });
+
+        it("aria-label falls back to English when _ is not loaded", () => {
+            document.body.innerHTML = '<div id="canvasContainer"></div>';
+            const saved = global._;
+            delete global._;
+            try {
+                const container = Block.getAccessibleContainer();
+                expect(container.getAttribute("aria-label")).toBe("Workspace Blocks");
+            } finally {
+                if (saved !== undefined) global._ = saved;
+            }
+        });
+
         it("getAccessibleLabel returns correct descriptive label", () => {
             expect(block.getAccessibleLabel()).toBe("forward block");
 
@@ -3678,6 +3779,64 @@ describe("Block Foundation", () => {
 
             block.value = 42;
             expect(block.getAccessibleLabel()).toBe("myCustomFunction, value: 42");
+        });
+
+        it("getAccessibleLabel and the workspace region use translated text", () => {
+            const originalTranslate = global._;
+            const translations = {
+                "%s block": "bloque %s",
+                "%1, value: %2": "%1, valor: %2",
+                "Workspace Blocks": "Bloques del espacio de trabajo"
+            };
+            global._ = jest.fn(key => translations[key] || key);
+            try {
+                expect(block.getAccessibleLabel()).toBe("bloque forward");
+                block.value = 100;
+                expect(block.getAccessibleLabel()).toBe("forward, valor: 100");
+
+                // The region index.html ships (made in beforeEach) is the one a
+                // browser finds, and it carries an English label.
+                const shipped = document.getElementById("accessibleBlocks");
+                expect(Block.getAccessibleContainer()).toBe(shipped);
+                expect(shipped.getAttribute("aria-label")).toBe("Bloques del espacio de trabajo");
+
+                // A region made because none was there is translated too.
+                document.body.innerHTML = '<div id="canvasContainer"></div>';
+                expect(Block.getAccessibleContainer().getAttribute("aria-label")).toBe(
+                    "Bloques del espacio de trabajo"
+                );
+            } finally {
+                global._ = originalTranslate;
+            }
+        });
+
+        it("getAccessibleLabel keeps $ and %s in a value as written", () => {
+            block.value = "$& costs %s";
+            expect(block.getAccessibleLabel()).toBe("forward, value: $& costs %s");
+        });
+
+        it("getAccessibleLabel keeps $ and %s in a block name as written", () => {
+            block.overrideName = "pay $& %s";
+            expect(block.getAccessibleLabel()).toBe("pay $& %s block");
+            block.value = "$'";
+            expect(block.getAccessibleLabel()).toBe("pay $& %s, value: $'");
+        });
+
+        it("getAccessibleLabel lets a translation put the value before the block name", () => {
+            const originalTranslate = global._;
+            global._ = jest.fn(key => (key === "%1, value: %2" ? "valor %2 en %1" : key));
+            try {
+                block.value = 100;
+                expect(block.getAccessibleLabel()).toBe("valor 100 en forward");
+
+                // A name and a value that look like placeholders or replacement
+                // patterns stay as written, and in their own places.
+                block.overrideName = "costo $1 %2";
+                block.value = "$& %1";
+                expect(block.getAccessibleLabel()).toBe("valor $& %1 en costo $1 %2");
+            } finally {
+                global._ = originalTranslate;
+            }
         });
 
         it("getAccessibleLabel does not announce data URLs in values", () => {

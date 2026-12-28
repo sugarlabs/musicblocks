@@ -1,4 +1,5 @@
 const { escapeHTML, extractProjectDataFromHTML, parseProjectFileData } = require("../utils/utils");
+const PlanetSaveInterface = require("../../planet/js/SaveInterface");
 
 describe("extractProjectDataFromHTML", () => {
     it("extracts project data from valid HTML with id=codeBlock", () => {
@@ -58,6 +59,22 @@ describe("parseProjectFileData", () => {
             escapeHTML(JSON.stringify(project)) +
             "</div></body></html>";
         expect(parseProjectFileData(html)).toEqual(project);
+    });
+
+    it("parses a project downloaded from the Planet with an apostrophe in it", () => {
+        const withApostrophe = [
+            [0, "print", 0, 0, [null, 1, null]],
+            [1, ["text", { value: "Let's sing" }], 0, 0, [0]]
+        ];
+        const planet = new PlanetSaveInterface({ IsMusicBlocks: true });
+        const html = planet.prepareHTML(
+            "My song",
+            JSON.stringify(withApostrophe),
+            "",
+            "A song",
+            "1234"
+        );
+        expect(parseProjectFileData(html, "My song.html")).toEqual(withApostrophe);
     });
 
     it("returns null for HTML without project data", () => {

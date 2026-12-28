@@ -1618,18 +1618,22 @@ function TemperamentWidget() {
             ratios.push(ratio);
         }
 
-        const interval = [];
-        for (let i = 0; i <= this.pitchNumber; i++) {
-            if (typeof this.intervals[i] === "string") {
-                interval.push(this.intervals[i]);
-            } else if (Array.isArray(this.notes[i])) {
-                interval.push(this.notes[i][0]);
-            } else if (typeof this.notes[i] === "string") {
-                interval.push(parseNoteString(_cleanNoteName(this.notes[i]))[0]);
-            } else {
-                interval.push("");
+        const interval = ratios.map((ratio, i) => {
+            const label = this.intervals[i];
+            if (typeof label === "string" && label.trim()) return label;
+
+            const note = this.notes[i];
+            const name =
+                typeof note === "string" ? parseNoteString(_cleanNoteName(note))[0] : note?.[0];
+            if (typeof name === "string" && name.trim()) return name;
+
+            // Edited tunings only store notes for playable pitches, excluding the period.
+            const hz = Number(this.frequencies[0]) * ratio;
+            if (Number.isFinite(hz) && hz > 0) {
+                return frequencyToPitch(hz, this.trustedKey(this.inTemperament))[0];
             }
-        }
+            return String(ratio);
+        });
 
         return {
             name: this.inTemperament,
@@ -1942,21 +1946,27 @@ function TemperamentWidget() {
             }
         }
 
+        const value = this.activity.blocks.findUniqueTemperamentName(this.inTemperament);
         const startPitchParsed = parseNoteString(this._logo.synth.startingPitch);
         const note = startPitchParsed[0];
         const octave = startPitchParsed[1];
         const newStack1 = [
             [0, "settemperament", 150, 150, [null, 1, 2, 3, null]],
-            [1, ["temperamentname", { value: this.inTemperament }], 0, 0, [0]],
+            // Only a custom temperament is registered under its unique name below.
+            [1, ["temperamentname", { value: isCustom ? value : this.inTemperament }], 0, 0, [0]],
             [2, ["notename", { value: note }], 0, 0, [0]],
             [3, ["number", { value: octave }], 0, 0, [0]]
         ];
         this.activity.blocks.loadNewBlocks(newStack1);
 
-        const value = this.activity.blocks.findUniqueTemperamentName(this.inTemperament);
         // Change from temporary "custom" to "custom1" or "custom2" ...
         this.inTemperament = value;
-        const octaveFraction = rationalToFraction(this.powerBase);
+        // A bounded fraction can round a playable pitch to unison or the period.
+        const exactFraction = ratio => {
+            const [numerator, denominator] = rationalToFraction(ratio);
+            return numerator / denominator === ratio ? [numerator, denominator] : [ratio, 1];
+        };
+        const octaveFraction = exactFraction(this.powerBase);
         const newStack = [
             [
                 0,
@@ -2061,8 +2071,7 @@ function TemperamentWidget() {
                     [idx + 1]
                 ]);
                 newStack.push([idx + 3, ["divide"], 0, 0, [idx + 1, idx + 4, idx + 5]]);
-                // Cache rationalToFraction result to avoid duplicate calls
-                const ratioFraction = rationalToFraction(this.ratios[i]);
+                const ratioFraction = exactFraction(this.ratios[i]);
                 newStack.push([idx + 4, ["number", { value: ratioFraction[0] }], 0, 0, [idx + 3]]);
                 newStack.push([idx + 5, ["number", { value: ratioFraction[1] }], 0, 0, [idx + 3]]);
                 newStack.push([idx + 6, "vspace", 0, 0, [idx, idx + 7]]);

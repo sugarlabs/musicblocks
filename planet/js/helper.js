@@ -149,6 +149,10 @@ function updateCheckboxes(id) {
     for (let i = 0; i < elements.length; i++) url += `&${elements[i].name}=True`;
 
     urlel.value = url;
+
+    // The copy button copies data-clipboard-text, so keep it the same as the link shown.
+    const copyButton = document.getElementById(id).querySelector(".copyshareurl");
+    if (copyButton) copyButton.setAttribute("data-clipboard-text", url);
 }
 
 function bindSearchClearButton(inputId, clearId) {

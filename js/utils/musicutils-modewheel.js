@@ -135,7 +135,13 @@ var getModeSliceFont = (wheelRadius, sliceCount, labelLen) => {
     return `100 ${clamped}px sans-serif`;
 };
 
-/** Per-slice wheelnav angles: slice i spans pitch i-1 to i, slice 0 wrapping the last pitch to the octave. Null for unusable input. */
+/**
+ * Computes wheelnav slice widths in degrees. Slice i spans pitch i-1 to i,
+ * with slice 0 wrapping from the last pitch to the octave.
+ * @param {number[]} ratios - Increasing pitch ratios, excluding the closing octave.
+ * @param {number} [octaveRatio=2] - Frequency ratio defining one full wheel turn.
+ * @returns {number[]|null} Positive widths totaling 360 degrees, or null for unusable input.
+ */
 var sliceAnglesFromRatios = (ratios, octaveRatio = 2) => {
     if (!Number.isFinite(octaveRatio) || octaveRatio <= 1) return null;
     if (!Array.isArray(ratios) || ratios.length < 2) {
@@ -155,7 +161,12 @@ var sliceAnglesFromRatios = (ratios, octaveRatio = 2) => {
     return angles.every(a => a > 0) ? angles : null;
 };
 
-/** Re-anchors widths so slice i spans pitch i..i+1; slice 0 held the wrap gap. */
+/**
+ * Rotates slice widths one position left so slice i spans pitch i to i+1.
+ * The final slice receives the wrap gap formerly stored at index 0.
+ * @param {number[]} sliceAngles - Slice widths in degrees from sliceAnglesFromRatios.
+ * @returns {number[]|null} A new array of widths in degrees, or null for non-array input.
+ */
 var rotateSliceAngles = sliceAngles => {
     if (!Array.isArray(sliceAngles)) {
         return null;
