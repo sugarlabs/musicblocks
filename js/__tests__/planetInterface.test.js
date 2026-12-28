@@ -2025,7 +2025,12 @@ describe("PlanetInterface", () => {
         view.container = { x: 0, y: 0 };
         view.orientation = 0;
         view._media = [];
-        view.painter = { font: "sans-serif", canvasColor: "#00f", svgOutput: "" };
+        view.painter = {
+            font: "sans-serif",
+            canvasColor: "#00f",
+            svgOutput: "",
+            addSVGElement: jest.fn()
+        };
         view.turtles = { scale: 1, stage: { addChild: jest.fn() } };
 
         view.doShowText(20, "hi");

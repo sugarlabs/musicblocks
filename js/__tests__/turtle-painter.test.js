@@ -1555,6 +1555,66 @@ describe("Internal Drawing Helpers and Hollow Lines", () => {
         expect(mockTurtle.ctx.strokeStyle).toBe("rgba(255,0,49,1)");
     });
 
+    describe("addSVGElement", () => {
+        const text = '<text x="1" y="2">Hello</text>';
+        const parse = svgOutput =>
+            new DOMParser().parseFromString(
+                '<svg xmlns="http://www.w3.org/2000/svg">' + svgOutput + "</svg>",
+                "image/svg+xml"
+            );
+
+        test("adds the element right away when no path is open", () => {
+            painter.addSVGElement(text);
+
+            expect(painter.svgOutput).toBe(text);
+        });
+
+        test("keeps an element added after a line out of the path", () => {
+            painter.doForward(100);
+            painter.addSVGElement(text);
+            painter.closeSVG();
+
+            const svg = parse(painter.svgOutput);
+            expect(svg.querySelector("parsererror")).toBeNull();
+            expect(svg.querySelectorAll("path")).toHaveLength(1);
+            expect(svg.querySelector("text").textContent).toBe("Hello");
+        });
+
+        test("does not split the shape of a Fill block", () => {
+            painter.doStartFill();
+            painter.doSetXY(100, 0);
+            painter.addSVGElement(text);
+            painter.doSetXY(100, 100);
+            painter.doEndFill();
+
+            const svg = parse(painter.svgOutput);
+            expect(svg.querySelector("parsererror")).toBeNull();
+            expect(svg.querySelectorAll("path")).toHaveLength(1);
+            expect(svg.querySelector("path").getAttribute("d").trim()).toBe("M 0,0 100,0 100,100");
+            expect(svg.querySelectorAll("text")).toHaveLength(1);
+        });
+
+        test("adds each element only once", () => {
+            painter.doForward(100);
+            painter.addSVGElement(text);
+            painter.closeSVG();
+            painter.doForward(50);
+            painter.closeSVG();
+
+            expect(painter.svgOutput.split(text)).toHaveLength(2);
+        });
+
+        test("drops waiting elements when the drawing is cleared", () => {
+            painter.doForward(100);
+            painter.addSVGElement(text);
+            painter.doClear(true, true, true);
+            painter.doForward(50);
+            painter.closeSVG();
+
+            expect(painter.svgOutput).not.toContain("<text");
+        });
+    });
+
     test("closeSVG should set svgPath to false and append output based on fillState", () => {
         painter._svgPath = true;
         painter._fillState = true;
