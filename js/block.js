@@ -2918,19 +2918,13 @@ class Block {
         if (this.collapseText !== null) {
             if (this.name === "action") {
                 // Label the collapsed block with the action label.
-                if (this.connections[1] !== null) {
-                    let text = this.blocks.blockList[this.connections[1]].value;
-                    if (getTextWidth(text, "bold 20pt Sans") > TEXTWIDTH) {
-                        text = text.slice(0, STRINGLEN) + "...";
-                    }
-
-                    this.collapseText.text = text;
-                } else {
-                    this.collapseText.text = "";
-                }
+                const nameBlock = this.connections[1];
+                this.setCollapseLabel(
+                    nameBlock !== null ? this.blocks.blockList[nameBlock].value : ""
+                );
+            } else {
+                this._fitCollapseLabel(this.protoblock.scale);
             }
-
-            this._fitCollapseLabel(this.protoblock.scale);
 
             // Make sure the text is on top.
             this.container.setChildIndex(this.collapseText, this.container.children.length - 1);

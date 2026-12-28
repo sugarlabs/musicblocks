@@ -5222,6 +5222,55 @@ describe("Block Foundation", () => {
             expect(block._fullCollapseLabel).toBe(shortName);
         });
 
+        // Collapse an action block whose name block holds the given name.
+        const collapseAction = (name, connected = true) => {
+            const block = makeBlock("action");
+            block.name = "action";
+            block.isInlineCollapsible = () => false;
+            block._createCache = jest.fn();
+            block.updateCache = jest.fn();
+            block.unhighlight = jest.fn();
+            block.container = { children: [], setChildIndex: jest.fn() };
+            block.connections = [null, connected ? 1 : null, null, null];
+            block.activity = { refreshCanvas: jest.fn() };
+            mockBlocks.findDragGroup = jest.fn();
+            mockBlocks.dragGroup = [0];
+            mockBlocks._updateViewportGrid = jest.fn();
+            mockBlocks.blockList = [block, { value: name }];
+            global.getTextWidth.mockReturnValue(500); // Forces > TEXTWIDTH
+            block.collapseToggle();
+            return block;
+        };
+
+        it("shows more of a long action name than its first 9 letters", () => {
+            const block = collapseAction("a long melody");
+            expect(block.collapseText.text).toBe("a long melody");
+            expect(block.collapseText.font).toBe("10px Sans");
+        });
+
+        it("cuts off an action name only when it does not fit at the smallest font", () => {
+            const block = collapseAction("a".repeat(180));
+            expect(block.collapseText.text).toBe("a".repeat(15) + "...");
+            expect(block._fullCollapseLabel).toBe("a".repeat(180));
+        });
+
+        it("does not cut an emoji in an action name in half", () => {
+            const block = collapseAction("\u{1F3B5}".repeat(20));
+            expect(block.collapseText.text).toBe("\u{1F3B5}".repeat(15) + "...");
+        });
+
+        it("shows the new action name after it changes", () => {
+            const block = collapseAction("a".repeat(180));
+            block.collapseToggle();
+            mockBlocks.blockList[1].value = "a".repeat(15) + "...";
+            block.collapseToggle();
+            expect(block._fullCollapseLabel).toBe("a".repeat(15) + "...");
+        });
+
+        it("leaves the label empty when the action has no name block", () => {
+            expect(collapseAction("", false).collapseText.text).toBe("");
+        });
+
         it("keeps the label as it is when the artwork is not ready", () => {
             const block = makeBlock("a".repeat(180));
             block.collapseBlockBitmap = null;
