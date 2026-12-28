@@ -1915,8 +1915,8 @@ describe("setupPitchBlocks", () => {
             blockList[21] = { name: "solfege", value: "la", connections: [20] };
             blockList[22] = { name: "solfege", value: "re", connections: [20] };
 
-            const play = (name, stored, octave) => {
-                blockList[30] = { name, value: stored, connections: [10] };
+            const play = (name, stored, octave, inputs = []) => {
+                blockList[30] = { name, value: stored, connections: [10, ...inputs] };
                 pitch.flow([random.arg(logo, 0, 20), octave], logo, 0, 10);
                 return global.Singer.PitchActions.playPitch.mock.lastCall.slice(0, 2);
             };
@@ -1936,6 +1936,14 @@ describe("setupPitchBlocks", () => {
                 }
                 // These words pick the octave from the last note, so nothing is added.
                 expect(play("text", "current", "current")).toEqual(["re", 4]);
+                blockList[31] = { name: "text", value: "current", connections: [30] };
+                blockList[32] = { name: "number", value: 0, connections: [30] };
+                expect(play("plus", 4, 4, [31, 32])).toEqual(["re", 4]);
+                // A number typed as text is still a number.
+                blockList[31].value = "4";
+                expect(play("plus", 4, 4, [31, 32])).toEqual(["re", 5]);
+                expect(play("text", "4", "4")).toEqual(["re", 5]);
+                expect(play("text", "0x4", "0x4")).toEqual(["re", 5]);
                 expect(activity.errorMsg).not.toHaveBeenCalled();
             } finally {
                 draw.mockRestore();

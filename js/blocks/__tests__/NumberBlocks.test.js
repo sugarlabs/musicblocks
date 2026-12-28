@@ -1067,6 +1067,11 @@ describe("setupNumberBlocks", () => {
             calcOctave.mockRestore();
         });
 
+        it("should show only the name of a random note that carries an octave shift", () => {
+            activity.blocks.blockList[220] = { value: { note: "re", octaveShift: 1 } };
+            expect(createdBlocks["random"].updateParameter(logo, 0, 220)).toBe("re");
+        });
+
         it("should handle when doRandom returns an object (array)", () => {
             activity.blocks.blockList[220] = { connections: [null, "c1", "c2"] };
             logo.parseArg = jest.fn((l, t, c) => {
