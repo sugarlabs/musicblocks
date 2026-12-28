@@ -495,7 +495,9 @@ describe("piemenus behavioral tests", () => {
             ["A", "melodic minor", "C D E F♯ G♯ A B"],
             ["C", "natural minor", "C D E♭ F G A♭ B♭"],
             ["C", "hungarian", "C D E♭ F♯ G A♭ B"],
-            ["G♭", "minor", "C♭ D♭ E𝄫 F♭ G♭ A♭ B𝄫"]
+            ["G♭", "minor", "C♭ D♭ E𝄫 F♭ G♭ A♭ B𝄫"],
+            // Has both B𝄫 and B♭
+            ["E♭", "minor blues", "C D♭ E♭ F G♭ A♭ B♭"]
         ])("uses the notes of %s %s", (key, mode, notes) => {
             expect(openOnEachNote(key, mode)).toEqual(notes.split(" "));
         });

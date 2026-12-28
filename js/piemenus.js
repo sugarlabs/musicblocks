@@ -805,13 +805,12 @@ const piemenuPitches = (block, noteLabels, noteValues, accidentals, note, accide
 
     block._pitchWheel.navigateWheel(i);
 
-    // The notes of the chosen key, from C to B. A note the mode doesn't use, or
-    // also uses without an accidental, stays natural.
+    // The notes of the chosen key, from C to B. A note the mode doesn't use stays
+    // natural. If it uses a note twice, the one with fewer accidentals is taken.
     const [keyName, modeName] = block.activity.KeySignatureEnv;
-    const keyNotes = buildScale((keyName || "C") + " " + modeName)[0];
-    const scale = NOTENAMES.map(name =>
-        keyNotes.includes(name) ? name : keyNotes.find(note => note[0] === name) || name
-    );
+    const keyNotes = [...buildScale((keyName || "C") + " " + modeName)[0]];
+    keyNotes.sort((a, b) => a.length - b.length);
+    const scale = NOTENAMES.map(name => keyNotes.find(note => note[0] === name) || name);
 
     // Auto-selection of sharps and flats in fixed solfege handles the
     // case of opening the pie-menu, not whilst in the pie-menu.
