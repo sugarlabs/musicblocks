@@ -559,6 +559,21 @@ describe("Tuner Widget", () => {
                 expect(fillStyles[2]).toBe("#ef4444");
             });
 
+            test.each([
+                [10, 5],
+                [-10, -5]
+            ])("settles exactly at the %i cent boundary", (start, target) => {
+                const display = new TunerDisplay(mockCanvas, 400, 300);
+
+                display.update("A", start, 440);
+                for (let i = 0; i < 100; i++) {
+                    display.update("A", target, 440);
+                }
+
+                expect(display.smoothedCents).toBe(target);
+                expect(display._inTune).toBe(true);
+            });
+
             test("keeps 6 cents green after being in tune but red on a fresh note", () => {
                 const display = new TunerDisplay(mockCanvas, 400, 300);
                 const fillStyles = [];

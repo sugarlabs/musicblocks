@@ -97,13 +97,16 @@ TunerDisplay.prototype.update = function (note, cents, frequency) {
     // so there is no perceptible latency for large movements.
     const previous = this.smoothedCents === null ? cents : this.smoothedCents;
     const noteChanged = this._smoothedNote !== null && this._smoothedNote !== note;
-    if (noteChanged || Math.abs(cents - previous) > 15) {
+    const delta = cents - previous;
+    if (noteChanged || Math.abs(delta) > 15) {
         this.smoothedCents = cents;
         if (noteChanged) {
             this._inTune = false;
         }
+    } else if (Math.abs(delta) <= 0.001) {
+        this.smoothedCents = cents;
     } else {
-        this.smoothedCents = previous + 0.35 * (cents - previous);
+        this.smoothedCents = previous + 0.35 * delta;
     }
     this._smoothedNote = note;
 
