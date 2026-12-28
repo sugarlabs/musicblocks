@@ -679,6 +679,18 @@ describe("Notation Class", () => {
             expect(notation._notationDrumStaging[turtle]).toEqual(drums);
         });
 
+        it("writes out every voice when one voice's forever loop changes", () => {
+            const steady = Array.from({ length: 20 }, () => [note("C4")]).flat();
+            const changing = Array.from({ length: 20 }, (_, i) => [note(`D${i}`)]).flat();
+            notation._notationStaging["turtle1"] = ["begin forever", ...steady];
+            notation._notationStaging["turtle2"] = ["begin forever", ...changing];
+
+            notation.collapseForeverLoops();
+
+            expect(notation._notationStaging["turtle1"]).toEqual(steady);
+            expect(notation._notationStaging["turtle2"]).toEqual(changing);
+        });
+
         it("ignores a marker that is only the text of a print block", () => {
             const turtle = "turtle1";
             const staged = ["markup", "begin forever", ...passes(20)];

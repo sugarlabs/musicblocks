@@ -744,13 +744,21 @@ class Notation {
             ...Object.keys(this._notationStaging || {}),
             ...Object.keys(this._notationDrumStaging || {})
         ]);
+        const entries = [];
+        let collapse = true;
         for (const turtle of turtles) {
             const melody = this._notationStaging?.[turtle];
             const drums = this._notationDrumStaging?.[turtle];
             const melodyInfo = prepare(melody);
             const drumInfo = prepare(drums);
             if (!melodyInfo && !drumInfo) continue;
-            const collapse = (!melodyInfo || melodyInfo.same) && (!drumInfo || drumInfo.same);
+            if ((melodyInfo && !melodyInfo.same) || (drumInfo && !drumInfo.same)) {
+                collapse = false;
+            }
+            entries.push({ melody, drums, melodyInfo, drumInfo });
+        }
+        if (entries.length === 0) return;
+        for (const { melody, drums, melodyInfo, drumInfo } of entries) {
             normalizeStaging(melody, melodyInfo, collapse);
             normalizeStaging(drums, drumInfo, collapse);
         }
