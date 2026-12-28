@@ -370,6 +370,21 @@ class JSInterface {
     // ========= Parameter Validation ==============================================================
 
     /**
+     * Splits a note name into its letter or solfege and its accidental. Exported blocks write
+     * them together ("B♭"), hand-written code may put a space between them ("B flat").
+     *
+     * @static
+     * @param {String} name - note name
+     * @returns {[String]} - letter or solfege, then the accidental if there is one
+     */
+    static _splitNoteName(name) {
+        return name
+            .replace(/[♯♭♮𝄪𝄫]/u, " $&")
+            .trim()
+            .split(/\s+/);
+    }
+
+    /**
      * Validates arguments passed to API methods.
      * In case of invalidity, defaults to acceptable value if possible, else throws error message.
      *
@@ -474,7 +489,7 @@ class JSInterface {
 
                 case "string":
                     if (props["constraints"]["type"] === "solfegeorletter") {
-                        const strs = arg.split(" ");
+                        const strs = JSInterface._splitNoteName(arg);
                         const solfeges = ["do", "re", "mi", "fa", "sol", "la", "ti"];
                         const letters = ["c", "d", "e", "f", "g", "a", "b"];
                         if (
@@ -660,7 +675,7 @@ class JSInterface {
                             arg = "noise1";
                         }
                     } else if (props["constraints"]["type"] === "letterkey") {
-                        const strs = arg.split(" ");
+                        const strs = JSInterface._splitNoteName(arg);
                         const letters = ["c", "d", "e", "f", "g", "a", "b"];
                         if (letters.includes(strs[0].toLowerCase())) {
                             arg = strs[0].toUpperCase();
