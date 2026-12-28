@@ -98,6 +98,7 @@ global.FlowBlock = StubProtoBlock;
 global.LeftBlock = StubProtoBlock;
 global.ValueBlock = StubProtoBlock;
 const { setupDictBlocks } = require("../blocks/DictBlocks");
+const { TurtlesModel } = require("../turtles");
 
 function createTurtle() {
     return {
@@ -345,13 +346,46 @@ describe("Logo dispatch drives the real Turtle.DictActions.setValue/getValue", (
             expect(logo.turtleDicts[1]).toEqual({ 1: { score: 7 } });
         });
 
-        test("an on every beat action sets the mouse it belongs to", () => {
-            // Mouse 2 is the hidden companion that runs mouse 1's "on every beat" action.
-            activity.turtles.companionTurtle.mockImplementation(i => (i === 2 ? 1 : i));
+        describe("in an on every beat action", () => {
+            beforeEach(() => {
+                // Mouse 2 is the hidden companion that runs mouse 1's "on every beat" action.
+                mice[1].companionTurtle = 2;
+                activity.turtles.getTurtleCount = () => mice.length;
+                activity.turtles.getTurtle = i => mice[i];
+                activity.turtles.companionTurtle = TurtlesModel.prototype.companionTurtle;
+            });
 
-            dictBlocks.setDict2.flow(["pen size", 20], logo, 2, 0);
+            // The index is a string when the project runs step by step.
+            test.each([2, "2"])("set value sets the mouse the action belongs to (%p)", self => {
+                dictBlocks.setDict2.flow(["pen size", 20], logo, self, 0);
 
-            expect(mice.map(mouse => mouse.painter.stroke)).toEqual([5, 20, 5]);
+                expect(mice.map(mouse => mouse.painter.stroke)).toEqual([5, 20, 5]);
+            });
+
+            test("a renamed mouse is still the one that is set", () => {
+                mice[1].name = "piano";
+
+                dictBlocks.setDict2.flow(["pen size", 20], logo, 2, 0);
+
+                expect(mice.map(mouse => mouse.painter.stroke)).toEqual([5, 20, 5]);
+            });
+
+            test("another mouse can be asked for by name", () => {
+                mice[1].name = "piano";
+
+                Turtle.DictActions.setValue("start", "pen size", 20, 2);
+
+                expect(mice.map(mouse => mouse.painter.stroke)).toEqual([20, 5, 5]);
+            });
+
+            test("no mouse is set once its own is in the trash", () => {
+                mice[1].inTrash = true;
+                mice[2].inTrash = true;
+
+                dictBlocks.setDict2.flow(["pen size", 20], logo, 2, 0);
+
+                expect(mice.map(mouse => mouse.painter.stroke)).toEqual([5, 5, 5]);
+            });
         });
     });
 });
