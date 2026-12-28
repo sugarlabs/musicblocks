@@ -67,10 +67,24 @@ non-draft pull request from this inactivity policy.
 
 Warning delivery is retried on later workflow runs when necessary, and
 workflow-authored warnings are matched only within the current stale-label
-cycle to prevent duplicate notifications and reuse of older warnings. Legacy
-pull requests without reliable push-state history are not automatically
-closed until that history is available; commit author and committer dates are
-not treated as push timestamps.
+cycle to prevent duplicate notifications and reuse of older warnings.
+
+The workflow uses the recorded `pushedAt` timestamp when available. If a pull
+request opened on or after 29 October 2026 at 00:00 UTC has no usable push
+record, the workflow waits for the push tracker to reconcile it.
+
+For older pull requests without a usable push timestamp, the workflow estimates
+activity from the later of the pull request creation time and the current head
+commit's committer date. If the committer date is missing or invalid, it uses
+the author date for that comparison. A commit can be pushed long after it was
+created, so this estimate cannot establish the actual push time. The workflow
+uses it for stale decisions, including closure after the warning period, without
+writing it to push history.
+
+If the lookup fails or neither commit date is usable, the workflow skips the
+pull request for that run. It rechecks tracking data and Ready for Review
+events after posting a closure notice. A changed head or stale label during
+confirmation also defers the action.
 
 ## Pull-request checks
 
