@@ -2096,10 +2096,18 @@ function setupPitchBlocks(activity) {
             let arg1 = args[1] !== null ? args[1] : 4;
             if (arg0.octaveShift) {
                 // A Random block's note from past ti, in a range such as la to re. It goes
-                // above this block's octave. Words such as "current" already pick the
-                // octave from the last note, so they are left alone.
-                const baseOctave = parseFloat(arg1);
-                if (!isNaN(baseOctave)) {
+                // above this block's octave. Words such as "current", alone or in math
+                // ("current" + 0), already pick the octave for this note from the last
+                // one, so they are left alone.
+                const { blockList } = activity.blocks;
+                const octaveInputs = blockList[blockList[blk].connections[2]]?.connections ?? [];
+                const usesWord = octaveInputs.slice(1).some(input => {
+                    const value = blockList[input]?.value;
+                    return typeof value === "string" && isNaN(value);
+                });
+                const baseOctave =
+                    typeof arg1 === "string" && arg1.trim() !== "" ? Number(arg1) : arg1;
+                if (Number.isFinite(baseOctave) && !usesWord) {
                     arg1 = baseOctave + arg0.octaveShift;
                 }
                 arg0 = arg0.note;

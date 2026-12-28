@@ -73,14 +73,18 @@ function setupNumberBlocks(activity) {
     };
 
     /**
+     * A Random block's value can be { note, octaveShift }. Only the Pitch block needs the
+     * shift, so get just the note.
+     */
+    const withoutOctaveShift = value => (value?.octaveShift ? value.note : value);
+
+    /**
      * Safely read the note value from the parent pitch block.
      */
     const getPitchNoteValue = cblk0 => {
         const noteBlock = activity.blocks.blockList[cblk0].connections[1];
         if (noteBlock !== null && activity.blocks.blockList[noteBlock]) {
-            const value = activity.blocks.blockList[noteBlock].value;
-            // A Random block can hold { note, octaveShift }.
-            return value?.octaveShift ? value.note : value;
+            return withoutOctaveShift(activity.blocks.blockList[noteBlock].value);
         }
         return "sol";
     };
@@ -923,10 +927,11 @@ function setupNumberBlocks(activity) {
         }
 
         updateParameter(logo, turtle, blk) {
-            if (typeof activity.blocks.blockList[blk].value === "string") {
-                return activity.blocks.blockList[blk].value;
+            const value = withoutOctaveShift(activity.blocks.blockList[blk].value);
+            if (typeof value === "string") {
+                return value;
             } else {
-                return toFixed2(activity.blocks.blockList[blk].value);
+                return toFixed2(value);
             }
         }
 
