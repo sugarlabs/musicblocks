@@ -1349,12 +1349,55 @@ describe("stale.yml decision regressions", () => {
         });
 
         it("falls back to the author date when the committer date is unparsable", async () => {
-            const { run, spies, getCommit } = fixture();
+            const { run, spies, getCommit } = fixture({ labeled: true });
             getCommit.mockResolvedValue({
                 data: { commit: { committer: { date: "invalid" }, author: { date: age(2) } } }
             });
             await run();
+            expect(spies.removeLabel).toHaveBeenCalledTimes(1);
+            expect(spies.updatePull).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            [true, true],
+            [true, false],
+            [false, true],
+            [false, false]
+        ])(
+            "skips a label change during the ready check (tracked=%s, labeled=%s)",
+            async (tracked, labeled) => {
+                const state = tracked ? { 512: { sha: "historical-head", pushedAt: age(90) } } : {};
+                const { run, spies, github, pr } = fixture({ state, labeled });
+                spies.listEvents.mockResolvedValueOnce([]).mockImplementationOnce(async () => {
+                    github.rest.pulls.get.mockResolvedValue({
+                        data: { ...pr, labels: labeled ? [] : [{ name: "stale" }] }
+                    });
+                    return [];
+                });
+                await run();
+                expect(spies.listEvents).toHaveBeenCalledTimes(2);
+                expectNoChanges(spies);
+            }
+        );
+
+        it("skips closure when the final PR read fails", async () => {
+            const { run, spies, github, pr } = fixture({ labeled: true });
+            github.rest.pulls.get
+                .mockResolvedValueOnce({ data: pr })
+                .mockRejectedValueOnce(new Error("503"));
+            await run();
+            expect(github.rest.pulls.get).toHaveBeenCalledTimes(2);
             expectNoChanges(spies);
+        });
+
+        it("does not close if the label is removed while the closure comment is posted", async () => {
+            const { run, spies, github, pr } = fixture({ labeled: true });
+            spies.createComment.mockImplementationOnce(async () => {
+                github.rest.pulls.get.mockResolvedValue({ data: { ...pr, labels: [] } });
+            });
+            await run();
+            expect(spies.createComment).toHaveBeenCalledTimes(1);
+            expect(spies.updatePull).not.toHaveBeenCalled();
         });
 
         it("skips closing if the head changes while the confirmation commit lookup is pending", async () => {

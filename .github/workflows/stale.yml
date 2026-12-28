@@ -339,7 +339,7 @@ jobs:
                         };
                       }
 
-                      async function confirmedDecision(pr, staleSince) {
+                      async function checkCurrentPR(pr) {
                         let currentPR;
                         try {
                           const response = await github.rest.pulls.get({
@@ -350,34 +350,40 @@ jobs:
                           currentPR = response.data;
                         } catch (err) {
                           core.warning(`Could not fetch PR #${pr.number}: ${err.message}`);
-                          return "skip";
+                          return { decision: "skip" };
                         }
 
                         if (!currentPR || currentPR.state !== "open") {
                           core.info(`Skipping PR #${pr.number}; it is no longer open.`);
-                          return "skip";
+                          return { decision: "skip" };
                         }
 
                         if (isBotAuthor(currentPR)) {
                           core.info(`Skipping bot-authored PR #${pr.number}.`);
-                          return "skip";
+                          return { decision: "skip" };
                         }
 
                         if (currentPR && currentPR.draft) {
                           core.info(`Skipping draft PR #${pr.number}.`);
-                          return "draft";
+                          return { decision: "draft" };
                         }
 
                         // A new push can reuse an old commit. Re-evaluate it on the next run.
                         if (!currentPR.head?.sha || currentPR.head.sha !== pr.head?.sha) {
                           core.info(`Skipping PR #${pr.number}; head changed during the scan.`);
-                          return "skip";
+                          return { decision: "skip" };
                         }
 
-                        const refreshedHasStaleLabel = hasLabel(
-                          currentPR && currentPR.labels,
-                          STALE_LABEL
-                        );
+                        if (hasLabel(currentPR.labels, STALE_LABEL) !== hasLabel(pr.labels, STALE_LABEL)) {
+                          core.info(`Skipping PR #${pr.number}; stale label changed during the scan.`);
+                          return { decision: "skip" };
+                        }
+                        return { currentPR };
+                      }
+
+                      async function confirmedDecision(pr, staleSince) {
+                        const { currentPR, decision } = await checkCurrentPR(pr);
+                        if (decision) return decision;
                         let latestState;
                         try {
                           latestState = await loadState();
@@ -391,44 +397,6 @@ jobs:
                           core.info(`Skipping PR #${pr.number}; push activity is unresolved.`);
                           return "skip";
                         }
-                        if (parseTime(record && record.pushedAt) === null) {
-                          let recheckedPR;
-                          try {
-                            const recheck = await github.rest.pulls.get({
-                              owner,
-                              repo,
-                              pull_number: pr.number
-                            });
-                            recheckedPR = recheck.data;
-                          } catch (err) {
-                            core.warning(
-                              `Could not re-verify PR #${pr.number} after commit lookup: ${err.message}`
-                            );
-                            return "skip";
-                          }
-                          if (!recheckedPR || recheckedPR.state !== "open") {
-                            core.info(`Skipping PR #${pr.number}; it is no longer open.`);
-                            return "skip";
-                          }
-                          if (recheckedPR.draft) {
-                            core.info(`Skipping draft PR #${pr.number}.`);
-                            return "draft";
-                          }
-                          if (recheckedPR.head?.sha !== currentPR.head.sha) {
-                            core.info(
-                              `Skipping PR #${pr.number}; head changed during commit lookup.`
-                            );
-                            return "skip";
-                          }
-                          currentPR = recheckedPR;
-                        }
-                        const unrecordedHead = hasUnrecordedHead(record, currentPR);
-                        if (unrecordedHead && !refreshedHasStaleLabel) {
-                          core.info(
-                            `Skipping PR #${pr.number}; head SHA moved without a recorded push event.`
-                          );
-                          return "skip";
-                        }
                         const resolvedPush = await resolveActivityWithReadyCheck(
                           currentPR,
                           baseLatestPush,
@@ -437,6 +405,12 @@ jobs:
                         if (!resolvedPush.ok) {
                           return "skip";
                         }
+                        // Both the commit lookup and the ready event scan can race with edits.
+                        const recheck = await checkCurrentPR(pr);
+                        if (recheck.decision) return recheck.decision;
+                        const latestPR = recheck.currentPR;
+                        const refreshedHasStaleLabel = hasLabel(latestPR.labels, STALE_LABEL);
+                        const unrecordedHead = hasUnrecordedHead(record, latestPR);
                         return decideStaleAction({
                           now: Date.now(),
                           lastPush: resolvedPush.lastPush,
@@ -662,6 +636,7 @@ jobs:
                           );
                           return;
                         }
+                        const closureCommentExists = await hasClosureComment(pr.number);
                         const latestDecision = await confirmedDecision(
                           pr,
                           currentWarningSince
@@ -674,7 +649,6 @@ jobs:
                           return;
                         }
 
-                        const closureCommentExists = await hasClosureComment(pr.number);
                         if (!closureCommentExists && operations > MAX_OPERATIONS - 2) {
                           core.warning(
                             `Operation limit reached before closing PR #${pr.number}.`
@@ -695,6 +669,8 @@ jobs:
                             }
                           );
                           if (!commentAdded) return;
+                          const recheck = await checkCurrentPR(pr);
+                          if (recheck.decision) return;
                         }
 
                         await mutate(`Closing PR #${pr.number}`, async () => {
