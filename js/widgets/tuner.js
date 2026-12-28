@@ -61,6 +61,7 @@ TunerDisplay.IN_TUNE_CENTS = 5;
 
 /**
  * Needle color for the current cents offset. Green when in tune, red otherwise.
+ * Uses hysteresis so the color stays green until the needle drifts past 7 cents.
  *
  * @param {number} cents
  * @param {{ successColor: string, errorColor: string }} [colors]
@@ -68,9 +69,15 @@ TunerDisplay.IN_TUNE_CENTS = 5;
  */
 TunerDisplay.prototype._indicatorColor = function (cents, colors) {
     const palette = colors || this._getCanvasColors();
-    return Math.abs(cents) <= TunerDisplay.IN_TUNE_CENTS
-        ? palette.successColor
-        : palette.errorColor;
+    const absCents = Math.abs(cents);
+    if (this._inTune) {
+        if (absCents > 7) {
+            this._inTune = false;
+        }
+    } else if (absCents <= TunerDisplay.IN_TUNE_CENTS) {
+        this._inTune = true;
+    }
+    return this._inTune ? palette.successColor : palette.errorColor;
 };
 
 /**
@@ -92,6 +99,9 @@ TunerDisplay.prototype.update = function (note, cents, frequency) {
     const noteChanged = this._smoothedNote !== null && this._smoothedNote !== note;
     if (noteChanged || Math.abs(cents - previous) > 15) {
         this.smoothedCents = cents;
+        if (noteChanged) {
+            this._inTune = false;
+        }
     } else {
         this.smoothedCents = previous + 0.35 * (cents - previous);
     }
@@ -131,22 +141,9 @@ TunerDisplay.prototype.draw = function () {
     // the first update.
     const needleCents = this.smoothedCents === null ? this.cents : this.smoothedCents;
 
-    // Color hysteresis keeps the needle from strobing green/red right at the
-    // ±5 cent boundary: once in tune it stays green until it drifts past 7¢.
-    const absNeedleCents = Math.abs(needleCents);
-    if (this._inTune) {
-        if (absNeedleCents > 7) {
-            this._inTune = false;
-        }
-    } else {
-        if (absNeedleCents <= TunerDisplay.IN_TUNE_CENTS) {
-            this._inTune = true;
-        }
-    }
-
     // Draw the indicator
     const indicatorX = meterX + meterWidth / 2 + (needleCents / 50) * (meterWidth / 2);
-    ctx.fillStyle = this._inTune ? successColor : errorColor;
+    ctx.fillStyle = this._indicatorColor(needleCents, { successColor, errorColor });
     ctx.fillRect(indicatorX - 2, meterY - 5, 4, meterHeight + 10);
 
     // Position text much lower in the canvas

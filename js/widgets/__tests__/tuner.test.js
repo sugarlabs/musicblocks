@@ -515,6 +515,83 @@ describe("Tuner Widget", () => {
 
                 expect(display.note).toBe("C#");
             });
+
+            test("moves the needle only part way for a small change", () => {
+                const display = new TunerDisplay(mockCanvas, 400, 300);
+
+                display.update("A", 0, 440);
+                mockCtx.fillRect.mockClear();
+                display.update("A", 10, 440);
+
+                expect(display.smoothedCents).toBeCloseTo(3.5, 5);
+                const indicatorX = mockCtx.fillRect.mock.calls[2][0];
+                expect(indicatorX).toBeCloseTo(209.2, 5);
+                expect(indicatorX).toBeGreaterThan(198);
+                expect(indicatorX).toBeLessThan(230);
+            });
+
+            test("snaps the needle for a change larger than 15 cents", () => {
+                const display = new TunerDisplay(mockCanvas, 400, 300);
+
+                display.update("A", 0, 440);
+                mockCtx.fillRect.mockClear();
+                display.update("A", 20, 440);
+
+                expect(display.smoothedCents).toBe(20);
+                expect(mockCtx.fillRect.mock.calls[2][0]).toBeCloseTo(262, 5);
+            });
+
+            test("snaps the needle and resets color state when the note changes", () => {
+                const display = new TunerDisplay(mockCanvas, 400, 300);
+                const fillStyles = [];
+                mockCtx.fillRect = jest.fn(function () {
+                    fillStyles.push(mockCtx.fillStyle);
+                });
+
+                display.update("A", 0, 440);
+                mockCtx.fillRect.mockClear();
+                fillStyles.length = 0;
+                display.update("B", 6, 493.88);
+
+                expect(display.smoothedCents).toBe(6);
+                expect(display._inTune).toBe(false);
+                expect(mockCtx.fillRect.mock.calls[2][0]).toBeCloseTo(217.2, 5);
+                expect(fillStyles[2]).toBe("#ef4444");
+            });
+
+            test("keeps 6 cents green after being in tune but red on a fresh note", () => {
+                const display = new TunerDisplay(mockCanvas, 400, 300);
+                const fillStyles = [];
+                mockCtx.fillRect = jest.fn(function () {
+                    fillStyles.push(mockCtx.fillStyle);
+                });
+
+                display.update("A", 0, 440);
+                display.smoothedCents = 6;
+                display.cents = 6;
+                fillStyles.length = 0;
+                display.draw();
+                expect(fillStyles[2]).toBe("#10b981");
+
+                const freshCtx = {
+                    clearRect: jest.fn(),
+                    fillRect: jest.fn(function () {
+                        fillStyles.push(freshCtx.fillStyle);
+                    }),
+                    fillText: jest.fn(),
+                    fillStyle: "",
+                    font: "",
+                    textAlign: ""
+                };
+                const freshDisplay = new TunerDisplay(
+                    { ...mockCanvas, getContext: jest.fn().mockReturnValue(freshCtx) },
+                    400,
+                    300
+                );
+                fillStyles.length = 0;
+                freshDisplay.update("B", 6, 493.88);
+                expect(fillStyles[2]).toBe("#ef4444");
+            });
         });
 
         describe("draw", () => {
