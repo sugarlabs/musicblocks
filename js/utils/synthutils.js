@@ -894,10 +894,10 @@ function Synth() {
             const voiceOptions = synthNode.options ? Object.assign({}, synthNode.options) : {};
             delete voiceOptions.onsilence;
             glideVoice = new synthNode.voice(voiceOptions);
+            if (synthNode.volume && glideVoice.volume) {
+                glideVoice.volume.value = synthNode.volume.value;
+            }
             _glideVoices.set(synthNode, glideVoice);
-        }
-        if (synthNode.volume && glideVoice.volume) {
-            glideVoice.volume.value = synthNode.volume.value;
         }
         return glideVoice;
     };
@@ -2753,10 +2753,18 @@ function Synth() {
                             return;
                         }
                         if (typeof synth.setNote === "function") {
-                            synth.setNote(notes);
+                            if (future > 0) {
+                                synth.setNote(notes, Tone.now() + future);
+                            } else {
+                                synth.setNote(notes);
+                            }
                         } else if (synth.voices !== undefined) {
                             for (let i = 0; i < synth.voices.length; i++) {
-                                synth.voices[i].setNote(notes);
+                                if (future > 0) {
+                                    synth.voices[i].setNote(notes, Tone.now() + future);
+                                } else {
+                                    synth.voices[i].setNote(notes);
+                                }
                             }
                         } else {
                             try {
@@ -2846,6 +2854,59 @@ function Synth() {
         } catch (e) {
             // Silently fail - tracking is optional
         }
+    };
+
+    /**
+     * Returns whether an instrument can bend a sustained first note through subsequent notes
+     * inside a Glide block instead of triggering each note independently.
+     *
+     * @function
+     * @memberof Synth
+     * @param {number|string} turtle - The turtle identifier.
+     * @param {string} instrumentName - The instrument name.
+     * @param {number} [portamento=0] - The glide portamento duration in seconds.
+     * @returns {boolean} True when the first note should span the entire glide duration.
+     */
+    this.supportsGlide = (turtle, instrumentName, portamento = 0) => {
+        const resolvedName =
+            typeof this.resolveInstrumentName === "function"
+                ? this.resolveInstrumentName(instrumentName)
+                : instrumentName;
+        // trigger() clears paramsEffects for basic waveform oscillators, so they never glide.
+        const basicWaves = ["sine", "sawtooth", "triangle", "square"];
+        if (basicWaves.includes(instrumentName) || basicWaves.includes(resolvedName)) {
+            return false;
+        }
+
+        const synth =
+            instruments[turtle] &&
+            (instruments[turtle][instrumentName] || instruments[turtle][resolvedName]);
+        if (synth) {
+            if (typeof synth.setNote === "function" || synth.voices !== undefined) {
+                return true;
+            }
+            if (typeof synth.voice === "function") {
+                return portamento > 0;
+            }
+            return false;
+        }
+
+        // Before the first note loads the instrument, classify by known built-in/custom names.
+        if (
+            resolvedName === "electronic synth" ||
+            resolvedName === "custom" ||
+            resolvedName === "poly"
+        ) {
+            return portamento > 0;
+        }
+        if (
+            typeof resolvedName === "string" &&
+            (resolvedName.toLowerCase() in CUSTOM_SYNTHS ||
+                ["simple 1", "simple 2", "simple 3", "simple 4"].includes(resolvedName))
+        ) {
+            return true;
+        }
+        return false;
     };
 
     /**
@@ -3123,9 +3184,9 @@ function Synth() {
                     tempSynth.triggerAttackRelease(beatValue, Tone.now() + future);
                     break;
                 case 0: // default synth
-                default:
+                default: {
                     this._trackVoice(turtle, tempSynth);
-                    await this._performNotes(
+                    const performPromise = this._performNotes(
                         tempSynth,
                         tempNotes,
                         beatValue,
@@ -3135,7 +3196,13 @@ function Synth() {
                         future,
                         output
                     );
+                    const glideVoice = _glideVoices.get(tempSynth);
+                    if (glideVoice && !glideVoice.disposed) {
+                        this._trackVoice(turtle, glideVoice);
+                    }
+                    await performPromise;
                     break;
+                }
             }
         } catch (e) {
             console.error("Error in trigger:", e);
@@ -3247,7 +3314,12 @@ function Synth() {
 
         console.debug("Crescendo", instrumentName, ":", oldVol, "to", volume, "t:", rampTime);
 
-        synth.volume.linearRampToValueAtTime(db, Tone.now() + rampTime);
+        const now = Tone.now();
+        synth.volume.linearRampToValueAtTime(db, now + rampTime);
+        const glideVoice = _glideVoices.get(synth);
+        if (glideVoice && !glideVoice.disposed && glideVoice.volume) {
+            glideVoice.volume.linearRampToValueAtTime(db, now + rampTime);
+        }
     };
 
     /**
@@ -3305,14 +3377,26 @@ function Synth() {
         const db = this.calculateInstrumentVolumeDb(instrumentName, volume);
         if (instrumentName in instruments[turtle]) {
             const synth = instruments[turtle][instrumentName];
+            const glideVoice = _glideVoices.get(synth);
+            const hasLiveGlideVoice = glideVoice && !glideVoice.disposed && glideVoice.volume;
+            const parentChanged = Math.abs(synth.volume.value - db) >= 0.001;
+            const glideChanged =
+                hasLiveGlideVoice && Math.abs(glideVoice.volume.value - db) >= 0.001;
             // Do not schedule a ramp if volume didn't actually change to avoid "flutter" buzz
-            if (Math.abs(synth.volume.value - db) < 0.001) return;
+            if (!parentChanged && !glideChanged) return;
 
             // Use a tiny ramp (10ms) to prevent clicks
             const now = Tone.now();
-            synth.volume.cancelScheduledValues(now);
-            synth.volume.setValueAtTime(synth.volume.value, now);
-            synth.volume.linearRampToValueAtTime(db, now + 0.01);
+            if (parentChanged) {
+                synth.volume.cancelScheduledValues(now);
+                synth.volume.setValueAtTime(synth.volume.value, now);
+                synth.volume.linearRampToValueAtTime(db, now + 0.01);
+            }
+            if (glideChanged) {
+                glideVoice.volume.cancelScheduledValues(now);
+                glideVoice.volume.setValueAtTime(glideVoice.volume.value, now);
+                glideVoice.volume.linearRampToValueAtTime(db, now + 0.01);
+            }
         }
     };
 

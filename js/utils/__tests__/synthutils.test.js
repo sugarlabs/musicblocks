@@ -3386,7 +3386,6 @@ describe("Utility Functions (logic-only)", () => {
             );
             expect(mockPolySynth.triggerAttackRelease).not.toHaveBeenCalled();
 
-            mockPolySynth.volume.value = -12;
             await _performNotes.call(
                 Synth,
                 mockPolySynth,
@@ -3400,13 +3399,231 @@ describe("Utility Functions (logic-only)", () => {
             );
 
             expect(mockPolySynth.voice).toHaveBeenCalledTimes(1);
-            expect(glideVoice.volume.value).toBe(-12);
             expect(glideVoice.portamento).toBe(0.05);
             expect(glideVoice.setNote).toHaveBeenCalledWith("G4");
             expect(glideVoice.triggerAttackRelease).toHaveBeenCalledTimes(1);
 
             Synth.disposeAllInstruments();
             expect(glideVoice.dispose).toHaveBeenCalledTimes(1);
+        });
+
+        it("should keep a PolySynth glide voice in sync with setVolume and rampTo without clobbering active ramps", async () => {
+            const makeVolumeParam = initial => ({
+                value: initial,
+                cancelScheduledValues: jest.fn(),
+                setValueAtTime: jest.fn(),
+                linearRampToValueAtTime: jest.fn()
+            });
+            const glideVoice = {
+                portamento: 0,
+                volume: makeVolumeParam(0),
+                disposed: false,
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                setNote: jest.fn(),
+                chain: jest.fn().mockReturnThis(),
+                disconnect: jest.fn(),
+                connect: jest.fn(),
+                dispose: jest.fn(function () {
+                    this.disposed = true;
+                })
+            };
+            const mockPolySynth = {
+                voice: jest.fn(() => glideVoice),
+                options: {},
+                volume: makeVolumeParam(-6),
+                triggerAttackRelease: jest.fn(),
+                toDestination: jest.fn().mockReturnThis(),
+                chain: jest.fn().mockReturnThis(),
+                disconnect: jest.fn(),
+                connect: jest.fn()
+            };
+            instruments.turtleVol = { "electronic synth": mockPolySynth };
+            Synth.inTemperament = "equal";
+            const paramsEffects = { doPortamento: true, portamento: 0.05 };
+
+            await _performNotes.call(
+                Synth,
+                mockPolySynth,
+                "C4",
+                2.0,
+                paramsEffects,
+                null,
+                false,
+                0
+            );
+            expect(glideVoice.volume.value).toBe(-6);
+
+            Synth.rampTo("turtleVol", "electronic synth", 50, 100, 0.5);
+            expect(mockPolySynth.volume.linearRampToValueAtTime).toHaveBeenCalledTimes(1);
+            expect(glideVoice.volume.linearRampToValueAtTime).toHaveBeenCalledTimes(1);
+            expect(glideVoice.volume.linearRampToValueAtTime).toHaveBeenCalledWith(
+                mockPolySynth.volume.linearRampToValueAtTime.mock.calls[0][0],
+                mockPolySynth.volume.linearRampToValueAtTime.mock.calls[0][1]
+            );
+
+            // Reusing the glide voice mid-ramp must not overwrite its volume with the parent's old value.
+            mockPolySynth.volume.value = -12;
+            glideVoice.volume.value = -8;
+            await _performNotes.call(Synth, mockPolySynth, "G4", 1.0, paramsEffects, null, true, 0);
+            expect(glideVoice.volume.value).toBe(-8);
+
+            // Even if parent already sits at target dB, _applyVolume updates the glide voice.
+            const targetDb = Synth.calculateInstrumentVolumeDb("electronic synth", 50);
+            mockPolySynth.volume.value = targetDb;
+            glideVoice.volume.value = -20;
+            Synth.setVolume("turtleVol", "electronic synth", 50);
+            expect(glideVoice.volume.cancelScheduledValues).toHaveBeenCalledTimes(1);
+            expect(glideVoice.volume.setValueAtTime).toHaveBeenCalledWith(-20, expect.any(Number));
+            expect(glideVoice.volume.linearRampToValueAtTime).toHaveBeenLastCalledWith(
+                targetDb,
+                expect.any(Number)
+            );
+
+            Synth.disposeAllInstruments();
+            delete instruments.turtleVol;
+        });
+
+        it("should track a PolySynth glide voice in the triggering turtle's activeVoices", async () => {
+            const glideVoice = {
+                portamento: 0,
+                volume: { value: 0 },
+                disposed: false,
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                triggerRelease: jest.fn(),
+                setNote: jest.fn(),
+                chain: jest.fn().mockReturnThis(),
+                disconnect: jest.fn(),
+                connect: jest.fn(),
+                dispose: jest.fn()
+            };
+            const mockPolySynth = {
+                voice: jest.fn(() => glideVoice),
+                options: {},
+                volume: { value: 0 },
+                triggerAttackRelease: jest.fn(),
+                toDestination: jest.fn().mockReturnThis(),
+                chain: jest.fn().mockReturnThis(),
+                disconnect: jest.fn(),
+                connect: jest.fn()
+            };
+            const activeVoices = new Set();
+            const savedActivity = Synth.activity;
+            Synth.activity = {
+                turtles: {
+                    ithTurtle: () => ({ singer: { activeVoices } })
+                }
+            };
+            instruments.turtleGlide = { "electronic synth": mockPolySynth };
+            instrumentsSource["electronic synth"] = [0, "electronic synth"];
+            Synth.inTemperament = "equal";
+
+            try {
+                await Synth.trigger(
+                    "turtleGlide",
+                    "C4",
+                    2.0,
+                    "electronic synth",
+                    {
+                        vibratoIntensity: 0,
+                        distortionAmount: 0,
+                        tremoloFrequency: 0,
+                        rate: 0,
+                        chorusRate: 0,
+                        neighborSynth: false,
+                        doPortamento: true,
+                        portamento: 0.05
+                    },
+                    null,
+                    false,
+                    0
+                );
+                expect(activeVoices.has(mockPolySynth)).toBe(true);
+                expect(activeVoices.has(glideVoice)).toBe(true);
+            } finally {
+                Synth.activity = savedActivity;
+                Synth.disposeAllInstruments();
+                delete instruments.turtleGlide;
+            }
+        });
+
+        it("should pass Tone.now() + future to setNote when future > 0", async () => {
+            const mockSynth = {
+                oscillator: {},
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                setNote: jest.fn(),
+                chain: jest.fn().mockReturnThis(),
+                disconnect: jest.fn(),
+                connect: jest.fn()
+            };
+            const mockVoicesSynth = {
+                voices: [{ portamento: 0, setNote: jest.fn() }],
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                chain: jest.fn().mockReturnThis(),
+                disconnect: jest.fn(),
+                connect: jest.fn()
+            };
+            Synth.inTemperament = "equal";
+            const paramsEffects = { doPortamento: true, portamento: 0.05 };
+            const beforeNow = Tone.now();
+
+            await _performNotes.call(Synth, mockSynth, "D4", 0.5, paramsEffects, null, true, 0.25);
+            expect(mockSynth.setNote).toHaveBeenCalledTimes(1);
+            expect(mockSynth.setNote.mock.calls[0][0]).toBe("D4");
+            expect(mockSynth.setNote.mock.calls[0][1]).toBeGreaterThanOrEqual(beforeNow + 0.25);
+
+            await _performNotes.call(
+                Synth,
+                mockVoicesSynth,
+                "E4",
+                0.5,
+                paramsEffects,
+                null,
+                true,
+                0.5
+            );
+            expect(mockVoicesSynth.voices[0].setNote).toHaveBeenCalledTimes(1);
+            expect(mockVoicesSynth.voices[0].setNote.mock.calls[0][0]).toBe("E4");
+            expect(mockVoicesSynth.voices[0].setNote.mock.calls[0][1]).toBeGreaterThanOrEqual(
+                beforeNow + 0.5
+            );
+        });
+
+        it("should report glide support accurately for loaded and unloaded instruments", () => {
+            instruments.turtleCap = {
+                "electronic synth": { voice: jest.fn() },
+                "duosynth": { setNote: jest.fn() },
+                "violin": { triggerAttackRelease: jest.fn() },
+                "pluck": { triggerAttackRelease: jest.fn() },
+                "sine": { setNote: jest.fn() }
+            };
+            try {
+                expect(Synth.supportsGlide("turtleCap", "electronic synth", 0.05)).toBe(true);
+                expect(Synth.supportsGlide("turtleCap", "electronic synth", 0)).toBe(false);
+                expect(Synth.supportsGlide("turtleCap", "duosynth", 0.05)).toBe(true);
+                expect(Synth.supportsGlide("turtleCap", "violin", 0.05)).toBe(false);
+                expect(Synth.supportsGlide("turtleCap", "pluck", 0.05)).toBe(false);
+                expect(Synth.supportsGlide("turtleCap", "sine", 0.05)).toBe(false);
+
+                // Unloaded instruments (e.g. first note after Stop)
+                expect(Synth.supportsGlide("turtleUnloaded", "electronic synth", 0.05)).toBe(true);
+                expect(Synth.supportsGlide("turtleUnloaded", "electronic synth", 0)).toBe(false);
+                expect(Synth.supportsGlide("turtleUnloaded", "poly", 0.05)).toBe(true);
+                expect(Synth.supportsGlide("turtleUnloaded", "custom", 0.05)).toBe(true);
+                expect(Synth.supportsGlide("turtleUnloaded", "duosynth", 0.05)).toBe(true);
+                expect(Synth.supportsGlide("turtleUnloaded", "amsynth", 0.05)).toBe(true);
+                expect(Synth.supportsGlide("turtleUnloaded", "fmsynth", 0.05)).toBe(true);
+                expect(Synth.supportsGlide("turtleUnloaded", "simple 1", 0.05)).toBe(true);
+                expect(Synth.supportsGlide("turtleUnloaded", "flute", 0.05)).toBe(false);
+                expect(Synth.supportsGlide("turtleUnloaded", "piano", 0.05)).toBe(false);
+                expect(Synth.supportsGlide("turtleUnloaded", "pluck", 0.05)).toBe(false);
+                expect(Synth.supportsGlide("turtleUnloaded", "sine", 0.05)).toBe(false);
+            } finally {
+                delete instruments.turtleCap;
+            }
         });
 
         it("should unwrap single-note arrays for PolySynth glide and keep chords on PolySynth", async () => {

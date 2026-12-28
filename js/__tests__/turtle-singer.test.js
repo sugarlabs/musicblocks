@@ -1251,21 +1251,25 @@ describe("killAllVoices lifecycle safety", () => {
     test("should stop, release, or disconnect all active voices and clear set", () => {
         const stopMock = jest.fn();
         const releaseMock = jest.fn();
+        const triggerReleaseMock = jest.fn();
         const disconnectMock = jest.fn();
 
         const voice1 = { stop: stopMock };
         const voice2 = { releaseAll: releaseMock };
-        const voice3 = { disconnect: disconnectMock };
+        const voice3 = { triggerRelease: triggerReleaseMock, disconnect: disconnectMock };
+        const voice4 = { disconnect: disconnectMock };
 
         singer.activeVoices.add(voice1);
         singer.activeVoices.add(voice2);
         singer.activeVoices.add(voice3);
+        singer.activeVoices.add(voice4);
 
         singer.killAllVoices();
 
         expect(stopMock).toHaveBeenCalled();
         expect(releaseMock).toHaveBeenCalled();
-        expect(disconnectMock).toHaveBeenCalled();
+        expect(triggerReleaseMock).toHaveBeenCalled();
+        expect(disconnectMock).toHaveBeenCalledTimes(1);
         expect(singer.activeVoices.size).toBe(0);
     });
 
@@ -2889,6 +2893,25 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         const allEvents = getScheduledEvents();
         expect(allEvents).toHaveLength(2);
         expect(activityMock.logo.synth.trigger.mock.calls[1][6]).toBe(true);
+    });
+
+    test("uses each note's own duration inside Glide when the instrument cannot glide", () => {
+        seedNoteBlock(singer, "note1", "C", 4, 2);
+        seedNoteBlock(singer, "note2", "F", 4, 2);
+        singer.instrumentNames = ["violin"];
+        singer.glide = [0.0625];
+        singer.glideOverride = 1; // two half notes
+        activityMock.logo.synth.supportsGlide = jest.fn(() => false);
+
+        singer.inNoteBlock = ["note1"];
+        Singer.processNote(activityMock, 2, false, "note1", 0, jest.fn());
+        singer.inNoteBlock = ["note2"];
+        Singer.processNote(activityMock, 2, false, "note2", 0, jest.fn());
+
+        const events = getScheduledEvents();
+        expect(activityMock.logo.synth.supportsGlide).toHaveBeenCalledWith(0, "violin", 0.0625);
+        expect(events).toHaveLength(2);
+        expect(events[0].beatValue).toBeCloseTo(events[1].beatValue);
     });
 
     test("a tie spanning a tempo change schedules one sound with both tempo durations", () => {

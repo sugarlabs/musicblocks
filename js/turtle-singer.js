@@ -595,6 +595,13 @@ class Singer {
                 else if (audioNode.releaseAll && typeof audioNode.releaseAll === "function") {
                     audioNode.releaseAll();
                 }
+                // Release monophonic synths (e.g. glide voices) without disconnecting them
+                else if (
+                    audioNode.triggerRelease &&
+                    typeof audioNode.triggerRelease === "function"
+                ) {
+                    audioNode.triggerRelease();
+                }
                 // Disconnect as fallback
                 else if (audioNode.disconnect && typeof audioNode.disconnect === "function") {
                     audioNode.disconnect();
@@ -3583,8 +3590,21 @@ class Singer {
                                                         }
                                                     } else {
                                                         // trigger first note for entire duration of the glissando
-                                                        const beatValueOverride =
-                                                            bpmFactor * tur.singer.glideOverride;
+                                                        // when the instrument can bend that voice through later notes
+                                                        const instrumentName = last(
+                                                            tur.singer.instrumentNames
+                                                        );
+                                                        const glides =
+                                                            typeof activity.logo.synth
+                                                                .supportsGlide !== "function" ||
+                                                            activity.logo.synth.supportsGlide(
+                                                                turtle,
+                                                                instrumentName,
+                                                                portamento
+                                                            );
+                                                        const beatValueOverride = glides
+                                                            ? bpmFactor * tur.singer.glideOverride
+                                                            : beatValue;
                                                         pitchStatusBeatValue = beatValueOverride;
                                                         if (!tur.muted) {
                                                             activity.logo.synth.trigger(
