@@ -1022,6 +1022,9 @@ class Singer {
         const savePrevNotePlayed = tur.singer.previousNotePlayed;
         const saveLastNoteTransposition = tur.singer.lastNoteTransposition;
         const saveLastNoteScalarTransposition = tur.singer.lastNoteScalarTransposition;
+        const saveKeySignature = deepClone(tur.singer.keySignature);
+        const saveMovable = tur.singer.movable;
+        const savePitchNumberOffset = deepClone(tur.singer._pitchNumberOffset);
 
         const previousButNotThese = tur.butNotThese;
         tur.butNotThese = deepClone(tur.butNotThese);
@@ -1088,6 +1091,9 @@ class Singer {
         tur.singer.previousNotePlayed = savePrevNotePlayed;
         tur.singer.lastNoteTransposition = saveLastNoteTransposition;
         tur.singer.lastNoteScalarTransposition = saveLastNoteScalarTransposition;
+        tur.singer.keySignature = saveKeySignature;
+        tur.singer.movable = saveMovable;
+        tur.singer._pitchNumberOffset = savePitchNumberOffset;
 
         tur.singer.whichNoteToCount = saveWhichNoteToCount;
 
@@ -1138,6 +1144,9 @@ class Singer {
             prevNotePlayed: tur.singer.previousNotePlayed,
             lastNoteTransposition: tur.singer.lastNoteTransposition,
             lastNoteScalarTransposition: tur.singer.lastNoteScalarTransposition,
+            keySignature: deepClone(tur.singer.keySignature),
+            movable: tur.singer.movable,
+            pitchNumberOffset: deepClone(tur.singer._pitchNumberOffset),
             noteCount: tur.singer.notesPlayed,
             meter: saveMeterState(tur.singer),
             tallyNotes: tur.singer.tallyNotes,
@@ -1179,6 +1188,9 @@ class Singer {
             previousNotePlayed: saveState.prevNotePlayed,
             lastNoteTransposition: saveState.lastNoteTransposition,
             lastNoteScalarTransposition: saveState.lastNoteScalarTransposition,
+            keySignature: saveState.keySignature,
+            movable: saveState.movable,
+            _pitchNumberOffset: saveState.pitchNumberOffset,
             whichNoteToCount: saveState.whichNoteToCount,
             suppressOutput: saveState.suppressOutput,
             nestedNoteTime: saveState.nestedNoteTime
