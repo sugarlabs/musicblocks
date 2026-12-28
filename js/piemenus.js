@@ -806,10 +806,12 @@ const piemenuPitches = (block, noteLabels, noteValues, accidentals, note, accide
     block._pitchWheel.navigateWheel(i);
 
     // The notes of the chosen key, from C to B. A note the mode doesn't use stays
-    // natural. If it uses a note twice, the one with fewer accidentals is taken.
+    // natural. If it uses a note twice, the key's own note is taken, or else the
+    // one with fewer accidentals.
     const [keyName, modeName] = block.activity.KeySignatureEnv;
     const keyNotes = [...buildScale((keyName || "C") + " " + modeName)[0]];
     keyNotes.sort((a, b) => a.length - b.length);
+    if (keyName) keyNotes.unshift(keyName);
     const scale = NOTENAMES.map(name => keyNotes.find(note => note[0] === name) || name);
 
     // Auto-selection of sharps and flats in fixed solfege handles the
