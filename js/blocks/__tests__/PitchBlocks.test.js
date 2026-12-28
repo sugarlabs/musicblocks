@@ -21,6 +21,8 @@
  */
 
 const { setupPitchBlocks } = require("../PitchBlocks");
+const { setupNumberBlocks } = require("../NumberBlocks");
+const MathUtility = require("../../utils/mathutils");
 const PitchStaircaseSteps = require("../../widgets/PitchStaircaseSteps");
 
 const SHARP = "\u266F";
@@ -1895,6 +1897,50 @@ describe("setupPitchBlocks", () => {
             expect(global.frequencyToPitch).toHaveBeenCalledWith(392);
             expect(global.nthDegreeToPitch).not.toHaveBeenCalled();
             expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith("G", 4, 0, 0, 10);
+        });
+
+        it("plays a random note in the same octave from a box as from a number", () => {
+            const origMathUtility = global.MathUtility;
+            global.MathUtility = MathUtility;
+            const draw = jest.spyOn(Math, "random");
+            setupNumberBlocks(activity);
+            const { pitch, random } = createdBlocks;
+            global.calcOctave.mockImplementation((current, octave) =>
+                isNaN(octave) ? current : Number(octave)
+            );
+
+            const { blockList } = activity.blocks;
+            blockList[10] = { name: "pitch", connections: [null, 20, 30, null] };
+            blockList[20] = { name: "random", connections: [10, 21, 22] };
+            blockList[21] = { name: "solfege", value: "la", connections: [20] };
+            blockList[22] = { name: "solfege", value: "re", connections: [20] };
+
+            const play = (name, stored, octave) => {
+                blockList[30] = { name, value: stored, connections: [10] };
+                pitch.flow([random.arg(logo, 0, 20), octave], logo, 0, 10);
+                return global.Singer.PitchActions.playPitch.mock.lastCall.slice(0, 2);
+            };
+
+            try {
+                // la to re is la 4, ti 4, do 5, re 5.
+                for (const [value, note] of [
+                    [0, ["la", 4]],
+                    [0.999, ["re", 5]]
+                ]) {
+                    draw.mockReturnValue(value);
+                    expect(play("number", 4, 4)).toEqual(note);
+                    // Nothing stored yet, then the octave of the note before.
+                    expect(play("namedbox", null, 4)).toEqual(note);
+                    expect(play("namedbox", 6, 4)).toEqual(note);
+                    expect(play("plus", 6, 4)).toEqual(note);
+                }
+                // These words pick the octave from the last note, so nothing is added.
+                expect(play("text", "current", "current")).toEqual(["re", 4]);
+                expect(activity.errorMsg).not.toHaveBeenCalled();
+            } finally {
+                draw.mockRestore();
+                global.MathUtility = origMathUtility;
+            }
         });
     });
 

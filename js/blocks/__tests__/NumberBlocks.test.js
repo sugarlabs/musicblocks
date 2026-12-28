@@ -1045,6 +1045,28 @@ describe("setupNumberBlocks", () => {
             global.MathUtility.doRandom = (a, b, octave) => a;
         });
 
+        it("should give octave math the name of a random note that carries an octave shift", () => {
+            activity.blocks.blockList["pitch_blk"] = {
+                name: "pitch",
+                connections: [null, "random_blk", 220]
+            };
+            activity.blocks.blockList["random_blk"] = {
+                name: "random",
+                value: { note: "re", octaveShift: 1 }
+            };
+            activity.blocks.blockList[220] = {
+                name: "plus",
+                connections: ["pitch_blk", "c1", "c2"]
+            };
+            activity.blocks.blockList["c1"] = { name: "text", value: "current" };
+            activity.blocks.blockList["c2"] = { name: "number", value: 1 };
+            logo.parseArg = jest.fn(() => 1);
+            const calcOctave = jest.spyOn(global, "calcOctave").mockReturnValue(4);
+            expect(createdBlocks["plus"].arg(logo, 0, 220, null)).toEqual(5);
+            expect(calcOctave.mock.lastCall[3]).toBe("re");
+            calcOctave.mockRestore();
+        });
+
         it("should handle when doRandom returns an object (array)", () => {
             activity.blocks.blockList[220] = { connections: [null, "c1", "c2"] };
             logo.parseArg = jest.fn((l, t, c) => {
