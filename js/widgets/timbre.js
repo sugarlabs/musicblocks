@@ -796,8 +796,8 @@ class TimbreWidget {
         onComplete
     }) {
         const blocks = this.activity && this.activity.blocks;
-        const startIndex = blocks && blocks.blockList ? blocks.blockList.length : -1;
         const sessionId = this._sessionId;
+        let startIndex = -1;
         let stateCommitted = false;
 
         this._creatingBlock = true;
@@ -808,14 +808,29 @@ class TimbreWidget {
                 rollbackState();
                 stateCommitted = false;
             }
-            this._detachAndTrashCancelledStack(blocks, startIndex);
+            if (startIndex >= 0) {
+                this._detachAndTrashCancelledStack(blocks, startIndex);
+            }
             if (this.activity && typeof this.activity.refreshCanvas === "function") {
                 this.activity.refreshCanvas();
             }
         };
 
         try {
-            blocks.loadNewBlocks(blockDef);
+            const loadOutcome = TimbreBlocks.loadBlocksForStartIndex(blocks, blockDef, {
+                waitForFallback: false
+            });
+            const loadResult =
+                loadOutcome && typeof loadOutcome.then === "function"
+                    ? await loadOutcome
+                    : loadOutcome;
+            if (loadResult.ok) {
+                startIndex = loadResult.startIndex;
+            }
+            if (!loadResult.ok || this._sessionId !== sessionId) {
+                rollback();
+                return false;
+            }
 
             if (initialDelay > 0) {
                 await delayExecution(initialDelay);

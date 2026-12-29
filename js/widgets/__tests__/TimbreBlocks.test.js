@@ -283,6 +283,101 @@ describe("TimbreBlocks", () => {
             }
         });
 
+        test("cleans up failed replacement loads and allows a later update to retry", async () => {
+            const { PubSub } = require("../../pubsub.js");
+            const hadPubsub = Object.prototype.hasOwnProperty.call(global, "pubsub");
+            const previousPubsub = global.pubsub;
+            global.pubsub = new PubSub();
+
+            const pitchBlock = { name: "pitchshift", connections: [null, 2, null, null] };
+            const expressionBlock = { name: "plus", connections: [1, 3, 4] };
+            const blockList = [
+                { name: "widget", connections: [] },
+                pitchBlock,
+                expressionBlock,
+                { name: "number", connections: [2], value: 5 },
+                { name: "number", connections: [2], value: 2 }
+            ];
+            let loadCount = 0;
+            const loadNewBlocks = jest.fn(blockDef => {
+                loadCount += 1;
+                if (loadCount === 2) {
+                    blockList.push({
+                        name: "number",
+                        connections: [null],
+                        value: blockDef[0][1][1].value,
+                        text: { text: "" },
+                        updateCache: jest.fn()
+                    });
+                }
+                return loadCount;
+            });
+            const adjustDocks = jest.fn();
+            const refreshCanvas = jest.fn();
+            const saveLocally = jest.fn();
+            global.delayExecution = jest.fn(() => Promise.resolve());
+            const widget = {
+                blockNo: 0,
+                isActive: { pitchshift: true },
+                pitchShiftEffect: [1],
+                pitchShiftParams: [12],
+                activity: {
+                    blocks: {
+                        blockList,
+                        loadNewBlocks,
+                        clampBlocksToCheck: [],
+                        adjustDocks
+                    },
+                    refreshCanvas,
+                    saveLocally
+                }
+            };
+
+            try {
+                const firstUpdate = TimbreBlocks.prototype._update.call(widget, 0, "7", 0);
+                const secondUpdate = TimbreBlocks.prototype._update.call(widget, 0, "5", 0);
+                expect(loadNewBlocks).toHaveBeenCalledTimes(1);
+
+                global.pubsub.emit("loadFailed", { token: 999 });
+                global.pubsub.emit("loadFailed", { token: 1 });
+                await Promise.all([firstUpdate, secondUpdate]);
+
+                expect(loadNewBlocks).toHaveBeenCalledTimes(1);
+                expect(blockList).toHaveLength(5);
+                expect(pitchBlock.connections[1]).toBe(2);
+                expect(expressionBlock.connections[0]).toBe(1);
+                expect(adjustDocks).not.toHaveBeenCalled();
+                expect(refreshCanvas).not.toHaveBeenCalled();
+                expect(saveLocally).not.toHaveBeenCalled();
+                expect(global.pubsub._listeners.finishedLoading || []).toEqual([]);
+                expect(global.pubsub._listeners.loadFailed || []).toEqual([]);
+                expect(widget._pitchShiftArgReplacements.size).toBe(0);
+
+                const retriedUpdate = TimbreBlocks.prototype._update.call(widget, 0, "4", 0);
+                expect(loadNewBlocks).toHaveBeenCalledTimes(2);
+                global.pubsub.emit("finishedLoading", { token: 2, firstBlock: 5 });
+                await retriedUpdate;
+
+                expect(pitchBlock.connections[1]).toBe(5);
+                expect(blockList[5].connections[0]).toBe(1);
+                expect(blockList[5].value).toBe("4");
+                expect(blockList[5].text.text).toBe("4");
+                expect(blockList[5].updateCache).toHaveBeenCalled();
+                expect(expressionBlock.connections[0]).toBeNull();
+                expect(adjustDocks).toHaveBeenCalledWith(0, true);
+                expect(refreshCanvas).toHaveBeenCalled();
+                expect(saveLocally).toHaveBeenCalled();
+                expect(global.pubsub._listeners.finishedLoading || []).toEqual([]);
+                expect(global.pubsub._listeners.loadFailed || []).toEqual([]);
+            } finally {
+                if (hadPubsub) {
+                    global.pubsub = previousPubsub;
+                } else {
+                    delete global.pubsub;
+                }
+            }
+        });
+
         test("reuses an in-flight replacement number block for rapid slider updates", async () => {
             const pending = [];
             global.delayExecution = jest.fn(() => new Promise(resolve => pending.push(resolve)));

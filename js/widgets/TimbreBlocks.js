@@ -26,21 +26,42 @@
 
 /* exported TimbreBlocks */
 
-const loadBlocksForStartIndex = async (blocks, blockDef) => {
+/**
+ * Loads blocks and resolves the index of the first block allocated by that
+ * request, waiting for token-scoped load events when the workspace exposes them.
+ * Returns synchronously when no load events can be tracked and fallback waiting
+ * is disabled; otherwise returns a promise for the result.
+ * @param {Object} blocks - Blocks workspace.
+ * @param {Array} blockDef - Block definitions to load.
+ * @param {Object} [options]
+ * @param {boolean} [options.waitForFallback=true] - Wait 500ms on the fallback path.
+ * @returns {{ok: boolean, startIndex: number|null}|Promise<{ok: boolean, startIndex: number|null}>}
+ */
+const loadBlocksForStartIndex = (blocks, blockDef, { waitForFallback = true } = {}) => {
     const fallbackStart = blocks.blockList.length;
+    const finishFallback = () => {
+        if (!waitForFallback) {
+            return { ok: true, startIndex: fallbackStart };
+        }
+        return (async () => {
+            await Promise.resolve();
+            await delayExecution(500);
+            return { ok: true, startIndex: fallbackStart };
+        })();
+    };
     const hasPubsub =
         typeof pubsub !== "undefined" &&
         pubsub &&
         typeof pubsub.on === "function" &&
         typeof pubsub.off === "function";
     if (!hasPubsub) {
-        await Promise.resolve(blocks.loadNewBlocks(blockDef));
-        await delayExecution(500);
-        return { ok: true, startIndex: fallbackStart };
+        blocks.loadNewBlocks(blockDef);
+        return finishFallback();
     }
 
     let loadToken;
     let settled = false;
+    let settledResult = null;
     let resolveOutcome;
     const outcome = new Promise(resolve => {
         resolveOutcome = resolve;
@@ -52,6 +73,7 @@ const loadBlocksForStartIndex = async (blocks, blockDef) => {
     const settle = result => {
         if (settled) return;
         settled = true;
+        settledResult = result;
         cleanup();
         resolveOutcome(result);
     };
@@ -81,14 +103,12 @@ const loadBlocksForStartIndex = async (blocks, blockDef) => {
         settle({ ok: false, startIndex: null });
     }
 
+    if (settled) {
+        return settledResult;
+    }
     if (loadToken === undefined || loadToken === null) {
         cleanup();
-        if (settled) {
-            return outcome;
-        }
-        await Promise.resolve();
-        await delayExecution(500);
-        return { ok: true, startIndex: fallbackStart };
+        return finishFallback();
     }
 
     return outcome;
@@ -1258,6 +1278,8 @@ class TimbreBlocks {
         this.activity.refreshCanvas();
     }
 }
+
+TimbreBlocks.loadBlocksForStartIndex = loadBlocksForStartIndex;
 
 if (typeof window !== "undefined") {
     window.TimbreBlocks = TimbreBlocks;

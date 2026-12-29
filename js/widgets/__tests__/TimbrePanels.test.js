@@ -549,6 +549,60 @@ describe("TimbrePanels", () => {
             expect(global.instrumentsEffects[0].custom.pitchShift).toBeUndefined();
             expect(global.instrumentsEffects[0].custom.pitchShiftActive).toBe(false);
         });
+        test("records and connects the block index reported when a queued load finishes", async () => {
+            const { PubSub } = require("../../pubsub.js");
+            const hadPubsub = Object.prototype.hasOwnProperty.call(global, "pubsub");
+            const previousPubsub = global.pubsub;
+            global.pubsub = new PubSub();
+            const pending = [];
+            global.delayExecution = jest.fn(() => new Promise(resolve => pending.push(resolve)));
+            const harness = createBlockHarness({ topOfClamp: 1 });
+            const { blocks, blockList, loadNewBlocks: syncLoadNewBlocks } = harness;
+            const loadNewBlocks = jest.fn(blockDef => {
+                blockList.push({ name: "queuedForeign", connections: [0] });
+                syncLoadNewBlocks(blockDef);
+                return 77;
+            });
+            blocks.loadNewBlocks = loadNewBlocks;
+            timbre.activity = { blocks };
+            timbre._effects();
+
+            try {
+                const pitchRadio = document.querySelector('input[value="Pitch Shift"]');
+                pitchRadio.checked = true;
+                const promise = pitchRadio.onclick({ target: pitchRadio });
+
+                expect(loadNewBlocks).toHaveBeenCalledTimes(1);
+                expect(blockList).toHaveLength(6);
+                expect(timbre.pitchShiftEffect).toEqual([]);
+
+                global.pubsub.emit("finishedLoading", { token: 999, firstBlock: 2 });
+                expect(timbre.pitchShiftEffect).toEqual([]);
+
+                global.pubsub.emit("finishedLoading", { token: 77, firstBlock: 3 });
+                await new Promise(resolve => setTimeout(resolve, 0));
+
+                expect(timbre.pitchShiftEffect).toEqual([3]);
+                expect(timbre.pitchShiftParams).toEqual([12]);
+                expect(blockList[2].connections).toEqual([0]);
+                expect(blocks.blockList[0].connections[2]).toBe(1);
+
+                await flushDelays(pending);
+                await promise;
+
+                expect(blocks.blockList[0].connections[2]).toBe(3);
+                expect(blockList[3].connections[0]).toBe(0);
+                expect(blockList[3].connections[2]).toBe(1);
+                expect(blockList[2].connections).toEqual([0]);
+            } finally {
+                if (hadPubsub) {
+                    global.pubsub = previousPubsub;
+                } else {
+                    delete global.pubsub;
+                }
+            }
+        });
+
         test("rejects a queued effect selection after the effects panel is replaced", async () => {
             const pending = [];
             global.delayExecution = jest.fn(() => new Promise(resolve => pending.push(resolve)));
