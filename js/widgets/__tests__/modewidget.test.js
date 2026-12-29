@@ -486,11 +486,19 @@ describe("ModeWidget", () => {
         const turtle = modeWidget._turtle;
         turtle.singer.keySignature = "D major";
         const setModeSpy = jest.spyOn(modeWidget, "_setMode").mockImplementation(() => {});
+        global.keySignatureToMode.mockImplementation(ks => [String(ks).split(" ")[0], "ionian"]);
 
-        modeWidget.useTurtle(turtle);
+        try {
+            modeWidget.useTurtle(turtle);
 
-        expect(modeWidget._pitch).toBe("D");
-        expect(setModeSpy).not.toHaveBeenCalled();
+            expect(modeWidget._pitch).toBe("D");
+            expect(setModeSpy).not.toHaveBeenCalled();
+            // The label follows the new tonic.
+            expect(modeWidget._modeLabelCell.textContent).toBe("D ionian");
+        } finally {
+            global.keySignatureToMode.mockReset();
+            global.keySignatureToMode.mockReturnValue(["C", "ionian"]);
+        }
     });
 
     test("should fall back to turtle 0 when no turtle is passed in", () => {

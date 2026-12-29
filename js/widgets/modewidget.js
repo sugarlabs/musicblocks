@@ -997,7 +997,10 @@ class ModeWidget {
             this._setMode();
             return;
         }
+        // Same turtle: its key may have changed. Refresh the tonic and the mode
+        // label from the current selection, keeping edits and Undo history.
         this._syncPitchFromKey();
+        this._setModeName();
     }
 
     _setMode() {
