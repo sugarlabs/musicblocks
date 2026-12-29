@@ -3745,10 +3745,15 @@ function Synth() {
             }
         }
 
+        // A custom timbre's settings are plain values, not audio nodes. The open Timbre
+        // widget and Set Timbre in later runs still read them, so they are kept.
+        const holdsAudioNodes = entry =>
+            Array.isArray(entry) && entry.some(node => typeof node?.dispose === "function");
+
         for (const turtle in instrumentsFilters) {
             for (const instrumentName in instrumentsFilters[turtle]) {
                 const filters = instrumentsFilters[turtle][instrumentName];
-                if (Array.isArray(filters)) {
+                if (holdsAudioNodes(filters)) {
                     filters.forEach(f => {
                         if (f && typeof f.dispose === "function") {
                             try {
@@ -3758,15 +3763,15 @@ function Synth() {
                             }
                         }
                     });
+                    delete instrumentsFilters[turtle][instrumentName];
                 }
-                delete instrumentsFilters[turtle][instrumentName];
             }
         }
 
         for (const turtle in instrumentsEffects) {
             for (const instrumentName in instrumentsEffects[turtle]) {
                 const effects = instrumentsEffects[turtle][instrumentName];
-                if (Array.isArray(effects)) {
+                if (holdsAudioNodes(effects)) {
                     effects.forEach(fx => {
                         if (fx && typeof fx.dispose === "function") {
                             try {
@@ -3776,8 +3781,8 @@ function Synth() {
                             }
                         }
                     });
+                    delete instrumentsEffects[turtle][instrumentName];
                 }
-                delete instrumentsEffects[turtle][instrumentName];
             }
         }
         ownedInstruments.clear();
