@@ -3824,21 +3824,28 @@ class Singer {
                     const blockN = _ar[3];
                     const blockObj = activity.blocks?.blockList?.[blockN];
 
-                    if (blockObj && blockObj.protoblock) {
+                    const dockTypes = blockObj?.protoblock?.dockTypes;
+                    const connections = blockObj?.connections;
+                    if (
+                        blockObj &&
+                        blockObj.protoblock &&
+                        Array.isArray(dockTypes) &&
+                        Array.isArray(connections)
+                    ) {
                         // Update args for pitch in hertz and current pitch and then redo the flow block they are attached to(print/storein etc).
 
                         const args = [];
                         for (let i = 1; i <= blockObj.protoblock.args; i++) {
-                            if (blockObj.protoblock.dockTypes[i] === "in") {
-                                if (blockObj.connections[i] !== null) {
-                                    args.push(blockObj.connections[i]);
+                            if (dockTypes[i] === "in") {
+                                if (connections[i] !== null && connections[i] !== undefined) {
+                                    args.push(connections[i]);
                                 }
                             } else {
                                 args.push(
                                     activity.logo.parseArg(
                                         activity.logo,
                                         _ar[2],
-                                        blockObj.connections[i],
+                                        connections[i],
                                         blockN,
                                         _ar[4]
                                     )
