@@ -228,13 +228,12 @@ const piemenuBlockContext = block => {
     };
 
     wheel.navItems[2].navigateFunction = () => {
-        that.blocks.activeBlock = blockBlock;
-        that.blocks.extract();
         that.blocks.sendStackToTrash(
             that.blocks.blockList[blockBlock],
             true,
             undefined,
             false,
+            true,
             true
         );
         docById("contextWheelDiv").style.display = "none";

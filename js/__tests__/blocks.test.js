@@ -11825,6 +11825,108 @@ describe("sendStackToTrash – turtle container guard", () => {
                 3000
             );
         });
+
+        it("defers extraction until Action deletion is confirmed", () => {
+            const actionBlock = {
+                name: "action",
+                blockIndex: 0,
+                connections: [null, 1, null],
+                trash: false,
+                container: {
+                    x: 400,
+                    y: 450,
+                    uncache: jest.fn()
+                },
+                hide: jest.fn()
+            };
+
+            const actionNameBlock = {
+                name: "text",
+                value: "myAction",
+                connections: [0, null],
+                trash: false,
+                hide: jest.fn()
+            };
+
+            const callerBlock = {
+                name: "nameddo",
+                privateData: "myAction",
+                connections: [3, null],
+                trash: false,
+                hide: jest.fn()
+            };
+
+            const parentBlock = {
+                name: "start",
+                connections: [null, 2],
+                trash: false,
+                hide: jest.fn()
+            };
+
+            blocksInstance.blockList = [actionBlock, actionNameBlock, callerBlock, parentBlock];
+
+            blocksInstance.captureStackPreview = jest.fn();
+
+            const extractSpy = jest.spyOn(blocksInstance, "extract").mockImplementation(() => {});
+
+            blocksInstance.sendStackToTrash(actionBlock, true, undefined, false, true, true);
+
+            const confirmationOptions = window.renderClearConfirmation.mock.calls[0][1];
+
+            expect(extractSpy).not.toHaveBeenCalled();
+            expect(actionBlock.trash).toBe(false);
+
+            confirmationOptions.onConfirm();
+
+            expect(extractSpy).toHaveBeenCalledTimes(1);
+            expect(blocksInstance.activeBlock).toBe(0);
+            expect(blocksInstance.deleteActionBlock).toHaveBeenCalled();
+        });
+
+        it("does not extract the Action stack when deletion is cancelled", () => {
+            const actionBlock = {
+                name: "action",
+                blockIndex: 0,
+                connections: [null, 1, null],
+                trash: false,
+                container: { x: 400, y: 450 },
+                hide: jest.fn()
+            };
+
+            const actionNameBlock = {
+                name: "text",
+                value: "myAction",
+                connections: [0, null],
+                trash: false
+            };
+
+            const callerBlock = {
+                name: "nameddo",
+                privateData: "myAction",
+                connections: [3, null],
+                trash: false
+            };
+
+            const parentBlock = {
+                name: "start",
+                connections: [null, 2],
+                trash: false
+            };
+
+            blocksInstance.blockList = [actionBlock, actionNameBlock, callerBlock, parentBlock];
+
+            const extractSpy = jest.spyOn(blocksInstance, "extract").mockImplementation(() => {});
+
+            blocksInstance.sendStackToTrash(actionBlock, true, undefined, false, true, true);
+
+            const confirmationOptions = window.renderClearConfirmation.mock.calls[0][1];
+
+            confirmationOptions.onCancel();
+
+            expect(extractSpy).not.toHaveBeenCalled();
+            expect(blocksInstance.deleteActionBlock).not.toHaveBeenCalled();
+            expect(actionBlock.trash).toBe(false);
+        });
     });
 });
 

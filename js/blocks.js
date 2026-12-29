@@ -9837,7 +9837,8 @@ class Blocks {
             addToHistory = true,
             from = this.dockOf(myBlock),
             skipActionConfirm = false,
-            notifyUser = false
+            notifyUser = false,
+            extractBeforeTrash = false
         ) => {
             if (
                 myBlock.name === "action" &&
@@ -9857,7 +9858,14 @@ class Blocks {
                         this.dragStartX = savedDragStartX;
                         this.dragStartY = savedDragStartY;
 
-                        this.sendStackToTrash(myBlock, addToHistory, from, true, notifyUser);
+                        this.sendStackToTrash(
+                            myBlock,
+                            addToHistory,
+                            from,
+                            true,
+                            notifyUser,
+                            extractBeforeTrash
+                        );
                     },
                     onCancel: () => {
                         if (
@@ -9875,6 +9883,11 @@ class Blocks {
                 });
 
                 return;
+            }
+
+            if (extractBeforeTrash) {
+                this.activeBlock = myBlock.blockIndex;
+                this.extract();
             }
 
             /** First, hide the palettes as they may need updating. */
