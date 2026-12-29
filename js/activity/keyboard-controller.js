@@ -75,6 +75,8 @@ class KeyboardController {
             moved.finally(() => {
                 this._moveInProgress = false;
             });
+            // Undo and redo wait for it too.
+            blocks._queueHistoryStep(() => moved);
         }
         blocks.adjustDocks(blk, true);
     }

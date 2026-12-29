@@ -104,6 +104,7 @@ const makeActivity = (overrides = {}) => ({
         moveStackRelative: jest.fn(),
         blockMoved: jest.fn(),
         adjustDocks: jest.fn(),
+        _queueHistoryStep: jest.fn(),
         prepareStackForCopy: jest.fn(),
         pasteStack: jest.fn(),
         bottomMostBlock: jest.fn(() => 100)
@@ -337,6 +338,10 @@ describe("KeyboardController", () => {
             controller.__keyPressed(makeEvent({ keyCode: KEYCODE.RIGHT }));
             controller.__keyPressed(makeEvent({ keyCode: KEYCODE.RIGHT }));
             expect(blocks.blockMoved).toHaveBeenCalledTimes(1);
+            // Undo and redo run in the same queue, so they wait for the move as well.
+            expect(blocks._queueHistoryStep.mock.calls[0][0]()).toBe(
+                blocks.blockMoved.mock.results[0].value
+            );
 
             finish();
             await new Promise(resolve => setTimeout(resolve, 0));
