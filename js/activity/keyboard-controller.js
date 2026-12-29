@@ -31,6 +31,7 @@ class KeyboardController {
     constructor(activity) {
         this.activity = activity;
         this._disposed = false;
+        this._moveInProgress = false;
         this._handleKeyDown = event => this.__keyPressed(event);
         document.addEventListener("keydown", this._handleKeyDown);
     }
@@ -56,6 +57,10 @@ class KeyboardController {
      * @returns {void}
      */
     _moveActiveBlock(dx, dy) {
+        // Replacing a box or action name takes a moment. Skip key presses until it is
+        // recorded, so the undo history keeps the order of the moves.
+        if (this._moveInProgress) return;
+
         const blocks = this.activity.blocks;
         const blk = blocks.activeBlock;
         const { x, y } = blocks.blockList[blk].container;
@@ -64,7 +69,13 @@ class KeyboardController {
         blocks.dragStartX = x;
         blocks.dragStartY = y;
         blocks.moveStackRelative(blk, dx, dy);
-        blocks.blockMoved(blk);
+        const moved = blocks.blockMoved(blk);
+        if (typeof moved?.finally === "function") {
+            this._moveInProgress = true;
+            moved.finally(() => {
+                this._moveInProgress = false;
+            });
+        }
         blocks.adjustDocks(blk, true);
     }
 

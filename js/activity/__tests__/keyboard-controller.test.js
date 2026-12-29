@@ -326,6 +326,24 @@ describe("KeyboardController", () => {
             expect(start).toEqual([100, 50]);
         });
 
+        it("skips arrow keys until the previous move is recorded", async () => {
+            const activity = makeActivity();
+            const { blocks } = activity;
+            blocks.activeBlock = 0;
+            let finish;
+            blocks.blockMoved.mockReturnValueOnce(new Promise(resolve => (finish = resolve)));
+            const controller = createController(activity);
+
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.RIGHT }));
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.RIGHT }));
+            expect(blocks.blockMoved).toHaveBeenCalledTimes(1);
+
+            finish();
+            await new Promise(resolve => setTimeout(resolve, 0));
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.RIGHT }));
+            expect(blocks.blockMoved).toHaveBeenCalledTimes(2);
+        });
+
         it("scrolls the stage container when there is no active block or palette", () => {
             const activity = makeActivity();
             activity.scrollBlockContainer = true;
