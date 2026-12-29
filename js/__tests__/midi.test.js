@@ -694,7 +694,7 @@ describe("transcribeMidi", () => {
                 } else if (name === "tie") {
                     const first = notes.length;
                     walk(block[4][1], clock);
-                    for (let i = first + 1; i < notes.length; ) {
+                    for (let i = first + 1; i < notes.length;) {
                         const previous = notes[i - 1];
                         const current = notes[i];
                         if (
