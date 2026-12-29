@@ -204,7 +204,8 @@
       "name": "rationalToFraction",
       "kind": "function",
       "params": [
-        "d"
+        "d",
+        "tolerance"
       ],
       "arity": 1,
       "hasRestParam": false,
@@ -574,7 +575,8 @@
     {
       "name": "rationalToFraction",
       "params": [
-        "d"
+        "d",
+        "tolerance"
       ],
       "arity": 1,
       "hasRestParam": false,
@@ -905,7 +907,16 @@
     {
       "target": "rationalToFraction",
       "description": "Convert float to its approximate fractional representation. Returns a reduced [numerator, denominator] pair with a positive denominator. Uses continued fraction expansion to converge in logarithmic steps rather than linear brute-force stepping.",
-      "tags": []
+      "tags": [
+        {
+          "tag": "param",
+          "text": "{number} d - The value to convert."
+        },
+        {
+          "tag": "param",
+          "text": "{number} [tolerance=1e-7] - Absolute error allowed when stopping early."
+        }
+      ]
     },
     {
       "target": "RESERVED_OBJECT_KEYS",
