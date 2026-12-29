@@ -1322,6 +1322,15 @@ function MusicKeyboard(activity) {
     this._save = function () {
         this.processSelected();
 
+        // A column can hold drums and pitches together. Drums are saved as Play
+        // Drum blocks, so only the pitches decide the Set Timbre voice.
+        const pitchVoice = note => {
+            const k = note.noteOctave.findIndex(pitch => pitch !== "drumnull");
+            return k === -1 ? null : note.voice[k];
+        };
+        // A pitch block uses 3 blocks; hertz and Play Drum use 2.
+        const blockCount = pitch => (typeof pitch === "string" && pitch !== "drumnull" ? 3 : 2);
+
         // This function organizes notes into groups with same voices.
         // We need to cluster adjacent notes with same voice to wrap
         // "settimbre" block .  eg, piano-do piano-re piano-mi
@@ -1341,23 +1350,24 @@ function MusicKeyboard(activity) {
             const newNotes = [];
             let prevNote = DEFAULTVOICE;
             while (i < selectedNotes.length) {
+                const voice = pitchVoice(selectedNotes[i]);
                 if (i === 0) {
                     newNotes.push([i]);
-                    if (selectedNotes[i].noteOctave[0] !== "drumnull") {
-                        prevNote = selectedNotes[i].voice[0];
+                    if (voice !== null) {
+                        prevNote = voice;
                     }
-                } else if (selectedNotes[i].noteOctave[0] === "drumnull") {
-                    // Don't trigger a new group with a drum block.
+                } else if (voice === null) {
+                    // Don't trigger a new group with drums only.
                     newNotes[newNotes.length - 1].push(i);
                 } else if (selectedNotes[i].noteOctave[0] === "R") {
                     // Don't trigger a new group with a rest
                     newNotes[newNotes.length - 1].push(i);
-                } else if (selectedNotes[i].voice[0] !== prevNote) {
+                } else if (voice !== prevNote) {
                     newNotes.push([i]);
-                    prevNote = selectedNotes[i].voice[0];
+                    prevNote = voice;
                 } else {
                     newNotes[newNotes.length - 1].push(i);
-                    prevNote = selectedNotes[i].voice[0];
+                    prevNote = voice;
                 }
                 i++;
             }
@@ -1379,15 +1389,9 @@ function MusicKeyboard(activity) {
                 const note = selectedNotes[selectedNotesGrp[i]];
                 if (note.noteOctave[0] === "R") {
                     ans += 6; // rest note uses 6
-                } else if (note.noteOctave[0] === "drumnull") {
-                    ans += 7; // drum note uses 7
                 } else {
                     ans +=
-                        5 +
-                        note.noteOctave.reduce(
-                            (count, pitch) => count + (typeof pitch === "string" ? 3 : 2),
-                            0
-                        );
+                        5 + note.noteOctave.reduce((count, pitch) => count + blockCount(pitch), 0);
                     ans += 5 * (new Set(note.duration).size - 1);
                 }
             }
@@ -1432,11 +1436,8 @@ function MusicKeyboard(activity) {
                 const selectedNotesGrp = newNotes[noteGrp];
                 const isLast = noteGrp === newNotes.length - 1;
                 id = newStack.length;
-                let voice = currentSelectedNotes[selectedNotesGrp[0]].voice[0] || DEFAULTVOICE;
                 // Don't use a drum name with set timbre.
-                if (currentSelectedNotes[selectedNotesGrp[0]].noteOctave[0] === "drumnull") {
-                    voice = DEFAULTVOICE;
-                }
+                const voice = pitchVoice(currentSelectedNotes[selectedNotesGrp[0]]) || DEFAULTVOICE;
                 const next = isLast
                     ? null
                     : id + 3 + this.findLen(selectedNotesGrp, currentSelectedNotes);
@@ -1496,40 +1497,31 @@ function MusicKeyboard(activity) {
                             0,
                             [previousBlock, lastConnection]
                         ]);
-                    } else if (note.noteOctave[0] === "drumnull") {
-                        newStack.push([
-                            thisBlock,
-                            "playdrum",
-                            0,
-                            0,
-                            [previousBlock, thisBlock + 1, lastConnection]
-                        ]);
-                        newStack.push([
-                            thisBlock + 1,
-                            [
-                                "drumname",
-                                {
-                                    value: note.voice[0]
-                                }
-                            ],
-                            0,
-                            0,
-                            [thisBlock]
-                        ]);
                     } else {
                         const pitchHeads = [];
                         for (let j = 0; j < note.noteOctave.length; j++) {
                             if (j > 0) {
-                                if (typeof note.noteOctave[j - 1] === "string") {
-                                    thisBlock = previousBlock + 3;
-                                } else {
-                                    thisBlock = previousBlock + 2;
-                                }
+                                thisBlock = previousBlock + blockCount(note.noteOctave[j - 1]);
                                 const n = newStack[previousBlock][4].length;
                                 newStack[previousBlock][4][n - 1] = thisBlock;
                             }
                             pitchHeads.push(thisBlock);
-                            if (typeof note.noteOctave[j] === "string") {
+                            if (note.noteOctave[j] === "drumnull") {
+                                newStack.push([
+                                    thisBlock,
+                                    "playdrum",
+                                    0,
+                                    0,
+                                    [previousBlock, thisBlock + 1, lastConnection]
+                                ]);
+                                newStack.push([
+                                    thisBlock + 1,
+                                    ["drumname", { value: note.voice[j] }],
+                                    0,
+                                    0,
+                                    [thisBlock]
+                                ]);
+                            } else if (typeof note.noteOctave[j] === "string") {
                                 newStack.push([
                                     thisBlock,
                                     "pitch",
