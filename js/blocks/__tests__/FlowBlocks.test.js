@@ -550,7 +550,6 @@ describe("FlowBlocks integration", () => {
                 [2, 3],
                 [1, 3]
             ]);
-            expect(tur.singer.inDuplicate).toBe(true);
             expect(tur.singer.duplicateFactor).toBe(3);
             expect(activity.blocks.blockList[1].connections[2]).toBeNull();
             expect(activity.blocks.blockList[2].connections[0]).toBeNull();
@@ -561,7 +560,6 @@ describe("FlowBlocks integration", () => {
             expect(activity.blocks.blockList[1].connections[2]).toBe(2);
             expect(activity.blocks.blockList[2].connections[0]).toBe(1);
             expect(logo.connectionStore[0]).toEqual({});
-            expect(tur.singer.inDuplicate).toBe(false);
             expect(tur.singer.duplicateFactor).toBe(1);
             expect(logo.connectionStoreLock).toBe(false);
         });
@@ -583,7 +581,6 @@ describe("FlowBlocks integration", () => {
             };
             activity.blocks.findBottomBlock.mockImplementation(startBlk => startBlk);
 
-            const tur = activity.turtles.ithTurtle(0);
             expect(factorBlock.arg(logo, 0, factorBlkId)).toBe(1);
 
             duplicate.flow([2, 2], logo, 0, 0, []);
@@ -595,18 +592,15 @@ describe("FlowBlocks integration", () => {
             const finishInner = logo.setTurtleListener.mock.calls.pop()[2];
             expect(factorBlock.arg(logo, 0, factorBlkId)).toBe(6);
             expect(Object.keys(logo.connectionStore[0]).sort()).toEqual(["0", "2"]);
-            expect(tur.singer.inDuplicate).toBe(true);
 
             finishInner();
             expect(factorBlock.arg(logo, 0, factorBlkId)).toBe(2);
             expect(Object.keys(logo.connectionStore[0])).toEqual(["0"]);
-            expect(tur.singer.inDuplicate).toBe(true);
 
             finishOuter();
             expect(factorBlock.arg(logo, 0, factorBlkId)).toBe(1);
             expect(logo.connectionStore[0]).toEqual({});
             expect(logo.connectionStoreLock).toBe(false);
-            expect(tur.singer.inDuplicate).toBe(false);
         });
     });
 

@@ -42,6 +42,7 @@ global.normalizeNoteAccidentals = note => note;
 global.Singer = { defaultBPMFactor: 1 };
 global.MATRIXSOLFEHEIGHT = 30;
 global.MATRIXSOLFEWIDTH = 80;
+global.DEFAULTVOICE = "electronic synth";
 
 const PitchDrumMatrixCells = global.PitchDrumMatrixCells;
 const METHODS = ["makeClickable", "_setCellPitchDrum", "_setPairCell"];
@@ -145,7 +146,7 @@ describe("PitchDrumMatrixCells", () => {
 
         click(0, 1);
         expect(trigger).toHaveBeenCalledTimes(1);
-        expect(trigger).toHaveBeenLastCalledWith(0, "C4", 0.125, "default", null, null);
+        expect(trigger).toHaveBeenLastCalledWith(0, "C4", 0.125, "electronic synth", null, null);
 
         jest.advanceTimersByTime(250);
         expect(trigger).toHaveBeenCalledTimes(2);
