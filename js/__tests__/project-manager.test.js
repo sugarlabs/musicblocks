@@ -876,6 +876,28 @@ describe("_loadStart", () => {
         expect(activity.keyboardEnableFlag).toBe(1);
     });
 
+    it("passes the project ID captured when the load started to initializeBaselineIfMissing", async () => {
+        const initSpy = jest.fn();
+        let activeProject = { projectId: "proj-a" };
+        const activity = makeActivity({
+            planet: {
+                openCurrentProject: jest.fn().mockResolvedValue(null),
+                getCurrentGitRepoData: jest.fn(() => activeProject)
+            },
+            gitDropdownUI: { initializeBaselineIfMissing: initSpy }
+        });
+        activity.justLoadStart.mockReturnValueOnce(7);
+
+        const pm = new ProjectManager(activity);
+        await pm._loadStart(activity);
+
+        activeProject = { projectId: "proj-b" };
+        global.pubsub.emit("finishedLoading", { token: 7 });
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(initSpy).toHaveBeenCalledWith("proj-a");
+    });
+
     it("defaults to this.activity when that is falsy", async () => {
         const activity = makeActivity();
         const pm = new ProjectManager(activity);

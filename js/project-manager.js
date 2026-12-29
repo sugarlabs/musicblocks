@@ -596,6 +596,7 @@ class ProjectManager {
         if (!that) that = this.activity;
 
         let requestedLoadToken = null;
+        let loadedProjectId;
         let inLoadCall = false;
         let pendingCompletions = [];
         const __afterLoad = async payload => {
@@ -648,7 +649,7 @@ class ProjectManager {
                 that.gitDropdownUI &&
                 typeof that.gitDropdownUI.initializeBaselineIfMissing === "function"
             ) {
-                that.gitDropdownUI.initializeBaselineIfMissing();
+                that.gitDropdownUI.initializeBaselineIfMissing(loadedProjectId);
             }
 
             pubsub.off("finishedLoading", __afterLoad);
@@ -748,6 +749,10 @@ class ProjectManager {
         pubsub.on("finishedLoading", __afterLoad);
 
         const runLoad = startFn => {
+            loadedProjectId =
+                typeof that.planet?.getCurrentGitRepoData === "function"
+                    ? that.planet.getCurrentGitRepoData()?.projectId
+                    : undefined;
             inLoadCall = true;
             pendingCompletions = [];
             let loadReturned = false;
