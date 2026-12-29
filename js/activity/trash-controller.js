@@ -242,6 +242,17 @@ class TrashController {
                             me.overrideName = label;
                             me.regenerateArtwork();
                             me.container.updateCache();
+                        } else if (["do", "doArg", "calc", "calcArg"].includes(me.name)) {
+                            // These hold the name in a text block in their first slot.
+                            const nameBlock = activity.blocks.blockList[me.connections[1]];
+                            if (nameBlock?.name === "text" && nameBlock.value === oldName) {
+                                nameBlock.value = uniqueName;
+                                nameBlock.text.text =
+                                    uniqueName.length > 8
+                                        ? uniqueName.slice(0, 7) + "..."
+                                        : uniqueName;
+                                nameBlock.container.updateCache();
+                            }
                         }
                     }
                 }
