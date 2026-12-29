@@ -2638,18 +2638,50 @@ describe("PlanetInterface", () => {
             expect(fireBeforeUnload()).toHaveBeenCalled();
         });
 
-        test("keeps loaded snapshot dirty when a storage write is still queued or baseData is unpersisted", async () => {
+        test("keeps loaded snapshot dirty when a write is queued or committed baseData does not match independently", async () => {
             doSVG.mockReturnValue("");
             const { storage, fireBeforeUnload, setExport, setCurrentProject } = setupWiredSave();
 
             const remixData = '[{"name":"remix"}]';
-            storage.baseData = { Projects: { "proj-1": { ProjectData: '[{"name":"start"}]' } } };
-            storage._pendingWrites = 1;
             setCurrentProject("proj-remix", remixData);
             setExport(remixData);
 
+            // 1. Queued-only: baseData matches, but _pendingWrites > 0 keeps load dirty.
+            storage.baseData = { Projects: { "proj-remix": { ProjectData: remixData } } };
+            storage._pendingWrites = 1;
             planetInterface.loadProjectFromData(remixData, false);
             global.pubsub.emit("finishedLoading");
+            expect(fireBeforeUnload()).toHaveBeenCalled();
+
+            // 2. Committed-mismatch only: _pendingWrites is 0, but baseData lacks the record.
+            storage._pendingWrites = 0;
+            storage.baseData = { Projects: { "proj-1": { ProjectData: '[{"name":"start"}]' } } };
+            planetInterface.loadProjectFromData(remixData, false);
+            global.pubsub.emit("finishedLoading");
+            expect(fireBeforeUnload()).toHaveBeenCalled();
+
+            // 3. Clean control: _pendingWrites is 0 and baseData matches.
+            storage.baseData = { Projects: { "proj-remix": { ProjectData: remixData } } };
+            planetInterface.loadProjectFromData(remixData, false);
+            global.pubsub.emit("finishedLoading");
+            expect(fireBeforeUnload()).not.toHaveBeenCalled();
+        });
+
+        test("uses committed baseData snapshot instead of stale captured data when overlapping writes commit newer data", async () => {
+            doSVG.mockReturnValue("");
+            const { storage, fireBeforeUnload, setExport } = setupWiredSave();
+
+            const v1 = '[{"name":"v1"}]';
+            const v2 = '[{"name":"v2"}]';
+            storage.baseData = { Projects: { "proj-1": { ProjectData: v1 } } };
+            storage.saveLocally.mockImplementationOnce(async () => {
+                // Storage persisted v2 while workspace reverted to v1.
+                storage.baseData.Projects["proj-1"].ProjectData = v2;
+                storage.data.Projects["proj-1"].ProjectData = v2;
+            });
+
+            setExport(v1);
+            await planetInterface.saveLocally();
 
             expect(fireBeforeUnload()).toHaveBeenCalled();
         });

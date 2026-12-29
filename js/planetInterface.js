@@ -484,13 +484,24 @@ class PlanetInterface {
                         : undefined;
                 const targetsActiveProject =
                     projectId === undefined || activeProjectId === projectId;
+                const committedProjects =
+                    projectStorage.baseData && projectStorage.baseData.Projects;
+                const targetIdForSnapshot = projectId !== undefined ? projectId : activeProjectId;
+                const hasCommittedRegistry = Boolean(committedProjects);
+                const committedRecord =
+                    hasCommittedRegistry && targetIdForSnapshot !== undefined
+                        ? committedProjects[targetIdForSnapshot]
+                        : undefined;
                 if (
                     targetsActiveProject &&
+                    (!hasCommittedRegistry || committedRecord !== undefined) &&
                     this.activity &&
                     this.activity.save &&
                     typeof this.activity.save.markSaved === "function"
                 ) {
-                    this.activity.save.markSaved(data);
+                    const committedData =
+                        committedRecord !== undefined ? committedRecord.ProjectData : data;
+                    this.activity.save.markSaved(committedData);
                 }
                 return result;
             };

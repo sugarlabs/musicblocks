@@ -605,10 +605,16 @@ describe("_loadStart", () => {
             });
             freshActivity.justLoadStart = jest.fn(() => {
                 freshExport = starterBlocks;
+                return 77;
             });
             freshActivity.save = new SaveInterface(freshActivity);
             await new ProjectManager(freshActivity)._loadStart(freshActivity);
-            pubsub.emit("finishedLoading");
+            expect(freshActivity.save.hasUnsavedChanges()).toBe(true);
+            // Unrelated queued completion does not clear or establish the starter baseline.
+            pubsub.emit("finishedLoading", { token: 11 });
+            await Promise.resolve();
+            expect(freshActivity.save.hasUnsavedChanges()).toBe(true);
+            pubsub.emit("finishedLoading", { token: 77 });
             await Promise.resolve();
 
             expect(freshActivity.save.hasUnsavedChanges()).toBe(false);

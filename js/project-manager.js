@@ -589,7 +589,7 @@ class ProjectManager {
     }
 
     justLoadStart() {
-        this.activity.blocks.loadNewBlocks(DATAOBJS);
+        return this.activity.blocks.loadNewBlocks(DATAOBJS);
     }
 
     async _loadStart(that) {
@@ -757,7 +757,10 @@ class ProjectManager {
         // justLoadStart() instead).
         const tryParseAndLoad = data => {
             if (data === "undefined" || data === "[]") {
-                that.justLoadStart();
+                const starterToken = that.justLoadStart();
+                if (starterToken !== undefined && starterToken !== null) {
+                    expectedLoadToken = starterToken;
+                }
                 return null;
             }
             const parsed = JSON.parse(data);
@@ -772,7 +775,10 @@ class ProjectManager {
                 // literal "[]" case keeps that synchronous emit from
                 // leaving watchForDeferredLoadFailure()'s listeners
                 // stranded (review comment on issue #8855's fix).
-                that.justLoadStart();
+                const starterToken = that.justLoadStart();
+                if (starterToken !== undefined && starterToken !== null) {
+                    expectedLoadToken = starterToken;
+                }
                 return null;
             }
             window.loadedSession = data;
@@ -926,7 +932,10 @@ class ProjectManager {
                     ErrorHandler.recoverable(e, { operation: "newProjectAfterLoadFailure" });
                 }
             }
-            that.justLoadStart();
+            const starterToken = that.justLoadStart();
+            if (starterToken !== undefined && starterToken !== null) {
+                expectedLoadToken = starterToken;
+            }
         };
 
         if (that.sessionData) {
@@ -941,7 +950,10 @@ class ProjectManager {
                 await recoverFromLoadFailure(sessionSource, e);
             }
         } else {
-            that.justLoadStart();
+            const starterToken = that.justLoadStart();
+            if (starterToken !== undefined && starterToken !== null) {
+                expectedLoadToken = starterToken;
+            }
         }
 
         that.update = true;
