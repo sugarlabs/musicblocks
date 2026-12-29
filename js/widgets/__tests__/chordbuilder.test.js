@@ -50,6 +50,7 @@ describe("ChordBuilderWidget", () => {
         mockWindow = {
             clear: jest.fn(),
             show: jest.fn(),
+            unroll: jest.fn(),
             destroy: jest.fn(),
             getWidgetBody: jest.fn().mockReturnValue(document.createElement("div")),
             onclose: null
@@ -133,6 +134,39 @@ describe("ChordBuilderWidget", () => {
 
         sustain.click();
         expect(sustain.textContent).toBe("Release");
+    });
+
+    it("saves chords per block and opens the saved progression in Live play on the next run", () => {
+        const source = { name: "chordbuilder" };
+        widget.openForBlock(0, source);
+        widget.loadPreset("pop");
+        widget.removeChord(1);
+
+        expect(source.chordProgression).toEqual({
+            key: "C",
+            mode: "major",
+            bars: 4,
+            beats: 4,
+            degrees: [0, null, 5, 3]
+        });
+        expect(widget.editProgressionBtn.hidden).toBe(true);
+
+        mockActivity.logo.runGeneration = 1;
+        mockWindow.unroll.mockClear();
+        widget.openForBlock(0, source);
+        expect(mockWindow.unroll).toHaveBeenCalledTimes(1);
+        expect(widget.editorSections.every(section => section.style.display === "none")).toBe(true);
+        expect(widget.livePads.querySelector('button[aria-label="Play Am (3)"]')).not.toBeNull();
+        expect(widget.editProgressionBtn.hidden).toBe(false);
+
+        widget.editProgressionBtn.click();
+        widget.openForBlock(0, source);
+        expect(widget.editProgressionBtn.hidden).toBe(true);
+
+        widget.openForBlock(0, { name: "chordbuilder" });
+        expect(widget.progression).toEqual([]);
+        expect(widget.liveSection.hidden).toBe(true);
+        expect(source.chordProgression.degrees).toEqual([0, null, 5, 3]);
     });
 
     describe("Initialization", () => {

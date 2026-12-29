@@ -154,20 +154,12 @@ class ChordBuilderWidget {
             deps.errorMsg ||
             (activity && activity.errorMsg ? activity.errorMsg.bind(activity) : () => {});
 
-        // Initial musical configuration
-        this.turtleIndex = deps.turtle !== undefined ? deps.turtle : 0;
-        const activeKeyMode = this._resolveActiveKeyAndMode();
-        this.rootKey = activeKeyMode.key;
-        this.mode = activeKeyMode.mode;
         this.tempo = 120;
         this.octave = 4;
-        this.progression = [];
         this.activeStep = -1;
-        this.liveProgression = [];
         this.heldPads = new Set();
-        // Bar grid: number of bars shown in the meter grid (4 bars × 4 beats)
-        this.numBars = 4;
-        this.beatsPerBar = 4;
+        this._runGeneration = this.logo?.runGeneration;
+        this._restoreProgression(deps.turtle ?? 0, deps.sourceBlock);
 
         // Initialize audio engine
         const AudioClass =
@@ -176,13 +168,14 @@ class ChordBuilderWidget {
             (typeof require !== "undefined" ? require("./ChordBuilderAudio") : null);
         this.audio = AudioClass ? new AudioClass(activity, deps) : null;
 
-        // Calculate diatonic chords for current key & mode
-        this.diatonicChords = this._buildDiatonicChords(this.rootKey, this.mode);
-
         // Window creation
         if (typeof window !== "undefined" && window.widgetWindows) {
             this.widgetWindow = window.widgetWindows.windowFor(this, "chord progression");
             this.widgetWindow.clear();
+            const frame = this.widgetWindow.getWidgetFrame?.();
+            this.widgetWindow.onresize = () => {
+                if (this.liveView && frame) frame.style.minHeight = "0px";
+            };
 
             this.widgetWindow.onclose = () => {
                 this.stopLiveChords();
@@ -198,7 +191,55 @@ class ChordBuilderWidget {
             };
 
             this._createUI();
-            this.widgetWindow.show();
+            this._setLiveView(this.progression.some(Boolean));
+        }
+    }
+
+    _restoreProgression(turtle, sourceBlock) {
+        this.turtleIndex = turtle;
+        this.sourceBlock = sourceBlock;
+        const saved = sourceBlock?.chordProgression;
+        const hasKey =
+            typeof saved?.key === "string" &&
+            /^[A-G][#bx♯♭♮𝄪𝄫]*$/u.test(saved.key) &&
+            ChordBuilderWidget.SUPPORTED_MODES.includes(saved.mode);
+        const { key, mode } = hasKey ? saved : this._resolveActiveKeyAndMode();
+        this.rootKey = key;
+        this.mode = mode;
+        this.diatonicChords = this._buildDiatonicChords(key, mode);
+        this.beatsPerBar = [2, 3, 4, 6].includes(saved?.beats) ? saved.beats : 4;
+        this.numBars =
+            Number.isInteger(saved?.bars) &&
+            saved.bars >= 1 &&
+            saved.bars <= ChordBuilderWidget.MAX_BARS
+                ? saved.bars
+                : 4;
+        this.progression =
+            hasKey && Array.isArray(saved.degrees)
+                ? saved.degrees
+                      .slice(0, ChordBuilderWidget.MAX_BARS * this.beatsPerBar)
+                      .map(degree =>
+                          Number.isInteger(degree) ? (this.diatonicChords[degree] ?? null) : null
+                      )
+                : [];
+    }
+
+    openForBlock(turtle, sourceBlock) {
+        const run = this.logo?.runGeneration;
+        const changedBlock = this.sourceBlock !== sourceBlock;
+        if (changedBlock) {
+            this.stopLiveChords();
+            this._stopPlayback();
+            this._restoreProgression(turtle, sourceBlock);
+            this._createUI();
+        } else if (!this.progression.some(Boolean)) {
+            this.syncKeyAndModeFromTurtle(turtle);
+        }
+        if (changedBlock || this._runGeneration !== run) {
+            this._runGeneration = run;
+            this._setLiveView(this.progression.some(Boolean));
+        } else {
+            this.widgetWindow?.show();
         }
     }
 
@@ -724,6 +765,11 @@ class ChordBuilderWidget {
         container.style.gap = "14px";
         container.style.fontFamily = "inherit";
         container.style.userSelect = "none";
+        const editorTop = document.createElement("div");
+        const editorBottom = document.createElement("div");
+        this.editorSections = [editorTop, editorBottom];
+        container.appendChild(editorTop);
+        this.liveProgression = [];
 
         // Top Toolbar: Key & Scale info badge, Presets
         const controlsRow = document.createElement("div");
@@ -804,7 +850,7 @@ class ChordBuilderWidget {
         presetGroup.append(presetLabel, presetSelect);
 
         controlsRow.append(keyModeGroup, presetGroup);
-        container.appendChild(controlsRow);
+        editorTop.appendChild(controlsRow);
 
         // Section 1: Diatonic Chords Panel
         const chordsSection = document.createElement("div");
@@ -833,7 +879,7 @@ class ChordBuilderWidget {
         this.chordsGrid.style.gridTemplateColumns = "repeat(7, 1fr)";
         this.chordsGrid.style.gap = "8px";
         chordsSection.appendChild(this.chordsGrid);
-        container.appendChild(chordsSection);
+        editorTop.appendChild(chordsSection);
 
         this.liveSection = document.createElement("section");
         this.liveSection.setAttribute("aria-labelledby", "chordLiveTitle");
@@ -841,12 +887,26 @@ class ChordBuilderWidget {
         const liveTitle = document.createElement("h3");
         liveTitle.id = "chordLiveTitle";
         liveTitle.textContent = _("Live play");
-        liveTitle.style.cssText = "font-size: 13px; font-weight: bold; margin: 0 0 6px";
+        liveTitle.style.cssText = "font-size: 13px; font-weight: bold; margin: 0";
+        const liveHeader = document.createElement("div");
+        liveHeader.style.cssText =
+            "display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px";
+        this.editProgressionBtn = document.createElement("button");
+        this.editProgressionBtn.type = "button";
+        this.editProgressionBtn.textContent = _("Edit progression");
+        this.editProgressionBtn.style.cssText =
+            "min-height: 32px; padding: 4px 8px; border-radius: 6px; cursor: pointer";
+        this.editProgressionBtn.onclick = () => {
+            this._setLiveView(false);
+            presetSelect.focus();
+        };
+        liveHeader.append(liveTitle, this.editProgressionBtn);
         this.livePads = document.createElement("div");
         this.livePads.style.cssText =
             "display: flex; flex-wrap: wrap; gap: 8px; max-height: 11rem; overflow: auto; padding: 3px";
-        this.liveSection.append(liveTitle, this.livePads);
+        this.liveSection.append(liveHeader, this.livePads);
         container.appendChild(this.liveSection);
+        container.appendChild(editorBottom);
 
         // Section 2: Bar grid — shows bars × beats for the user to place chords
         const barGridSection = document.createElement("div");
@@ -931,7 +991,7 @@ class ChordBuilderWidget {
         this.barGridContainer.style.padding = "8px";
         this.barGridContainer.style.background = "rgba(0,0,0,0.02)";
         barGridSection.appendChild(this.barGridContainer);
-        container.appendChild(barGridSection);
+        editorBottom.appendChild(barGridSection);
 
         // Section 3: Action Buttons (Play, Stop, Clear, Save)
         const actionsRow = document.createElement("div");
@@ -973,13 +1033,28 @@ class ChordBuilderWidget {
         saveBtn.onclick = () => this.saveToBlocks();
 
         actionsRow.append(this.playBtn, clearBtn, saveBtn);
-        container.appendChild(actionsRow);
+        editorBottom.appendChild(actionsRow);
 
         body.appendChild(container);
 
         // Initial render of chords, bar-grid, and timeline
         this._renderDiatonicChords();
-        this._renderBarGrid();
+        this._renderBarGrid(false);
+    }
+
+    _setLiveView(live) {
+        if (!this.editorSections) return;
+        const frame = this.widgetWindow.getWidgetFrame?.();
+        this.liveView = live;
+        for (const section of this.editorSections) {
+            section.style.display = live ? "none" : "contents";
+        }
+        this.editProgressionBtn.hidden = !live;
+        this.widgetWindow.unroll();
+        this.widgetWindow.show();
+        if (live && frame && window.innerWidth > 600 && !this.widgetWindow.isMaximized?.()) {
+            this.widgetWindow.setPosition(window.innerWidth - frame.offsetWidth - 12, 76);
+        }
     }
 
     stopLiveChords() {
@@ -1151,12 +1226,23 @@ class ChordBuilderWidget {
      * Clicking an empty cell shows a chord-picker populated with diatonic chords.
      * @private
      */
-    _renderBarGrid() {
+    _renderBarGrid(persist = true) {
         // All stored beats must remain visible, including rests between chords.
         this.numBars = Math.max(
             this.numBars,
             Math.ceil(this.progression.length / this.beatsPerBar)
         );
+        if (persist && this.sourceBlock) {
+            this.sourceBlock.chordProgression = this.progression.some(Boolean)
+                ? {
+                      key: this.rootKey,
+                      mode: this.mode,
+                      bars: this.numBars,
+                      beats: this.beatsPerBar,
+                      degrees: this.progression.map(chord => chord?.degreeIndex ?? null)
+                  }
+                : undefined;
+        }
         if (this.barsInput) this.barsInput.value = String(this.numBars);
         if (!this.barGridContainer) return;
         this.barGridContainer.innerHTML = "";
@@ -1321,7 +1407,7 @@ class ChordBuilderWidget {
                             }
                         };
 
-                        picker.onblur = () => this._renderBarGrid();
+                        picker.onblur = () => this._renderBarGrid(false);
                         td.appendChild(picker);
                         picker.focus();
                     };

@@ -6020,6 +6020,20 @@ class Blocks {
                     ].includes(myBlock.name)
                 ) {
                     blockItem = [b, [myBlock.name, { value: myBlock.privateData }], x, y, []];
+                } else if (myBlock.name === "chordbuilder") {
+                    blockItem = [
+                        b,
+                        [
+                            myBlock.name,
+                            {
+                                collapsed: myBlock.collapsed,
+                                chordProgression: myBlock.chordProgression
+                            }
+                        ],
+                        x,
+                        y,
+                        []
+                    ];
                 } else if (myBlock.name === "customsample" && Array.isArray(myBlock.value)) {
                     const value = myBlock.value.slice();
                     const fileBlock = this.blockList[myBlock.connections[1]];
@@ -7709,6 +7723,17 @@ class Blocks {
                             blkData[4],
                             postProcess,
                             [thisBlock, blkInfo[1]]
+                        );
+                        break;
+                    case "chordbuilder":
+                        this._makeNewBlockWithConnections(
+                            name,
+                            blockOffset,
+                            blkData[4],
+                            ([index, progression]) => {
+                                that.blockList[index].chordProgression = progression;
+                            },
+                            [thisBlock, blkInfo[1]?.chordProgression]
                         );
                         break;
                     case "matrix":

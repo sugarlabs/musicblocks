@@ -1315,6 +1315,12 @@ class ProjectManager {
                                 .map(entry => [entry[0], blockIndexById.get(entry[1])]);
                         }
                         break;
+                    case "chordbuilder":
+                        args = {
+                            collapsed: myBlock.collapsed,
+                            chordProgression: myBlock.chordProgression
+                        };
+                        break;
                     case "matrix": {
                         args = {
                             collapsed: myBlock.collapsed

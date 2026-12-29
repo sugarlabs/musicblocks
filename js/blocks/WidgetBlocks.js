@@ -1053,15 +1053,17 @@ function setupWidgetBlocks(activity) {
             };
 
             const __listener = () => {
-                if (logo.chordBuilderWidget && logo.chordBuilderWidget !== "loading") {
-                    if (typeof logo.chordBuilderWidget.syncKeyAndModeFromTurtle === "function") {
-                        logo.chordBuilderWidget.syncKeyAndModeFromTurtle(turtle);
+                const sourceBlock = activity.blocks.blockList[blk];
+                const openWidget = () => {
+                    const widget = logo.chordBuilderWidget;
+                    if (widget && widget !== "loading") {
+                        widget.openForBlock(turtle, sourceBlock);
+                        return widget;
                     }
-                    logo.chordBuilderWidget.widgetWindow.show();
-                    resetFlag();
-                    return;
-                }
-                if (logo.chordBuilderWidget === "loading") {
+                    return new ChordBuilderWidget(activity, { turtle, sourceBlock });
+                };
+                if (logo.chordBuilderWidget && logo.chordBuilderWidget !== "loading") {
+                    openWidget();
                     resetFlag();
                     return;
                 }
@@ -1073,7 +1075,7 @@ function setupWidgetBlocks(activity) {
                         typeof ChordBuilderWidget !== "undefined" ? ChordBuilderWidget : null,
                         ["widgets/ChordBuilderAudio", "widgets/chordbuilder"]
                     ),
-                    () => new ChordBuilderWidget(activity, { turtle }),
+                    openWidget,
                     () => resetFlag(),
                     cleanupOnError
                 );
