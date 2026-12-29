@@ -47,16 +47,16 @@ There are currently 11 workflow files.
 | [`pr-category-check.yml`](../.github/workflows/pr-category-check.yml)         | Pull request opened, edited, reopened, or synchronized                           | Requires a pull-request category checkbox and applies category, size, and area labels.                                                                                                                                                        |
 | [`pr-title-check.yml`](../.github/workflows/pr-title-check.yml)               | Pull request opened, edited, reopened, or synchronized against `master`          | Checks the pull-request title against the repository’s Conventional Commit rules.                                                                                                                                                             |
 | [`release-please.yml`](../.github/workflows/release-please.yml)               | Push to `master`; manual dispatch                                                | Maintains the release pull request and changelog with Release Please. When a release is created, it reports the released version; production deployment remains manual.                                                                       |
-| [`stale.yml`](../.github/workflows/stale.yml)                                 | Daily schedule; manual dispatch                                                  | Marks eligible pull requests stale after 60 days without qualifying human activity, including a human code push or Draft-to-Ready transition, and closes them three days after a successful warning. Issues are not managed by this workflow. |
+| [`stale.yml`](../.github/workflows/stale.yml)                                 | Daily schedule; manual dispatch                                                  | Marks eligible pull requests stale after 60 days without qualifying human activity, including a human code push or Draft-to-Ready transition, and requires a push history to close after three days. Issues are not managed by this workflow. |
 
 ## Stale pull-request policy
 
 The stale workflow runs daily and supports manual dispatch. It measures
 inactivity by qualifying human activity. After 60 days without a human code
 push or a Draft-to-Ready transition, it adds the `stale` label and posts a
-warning. A successful warning
-starts a full three-day grace period; the pull request is closed afterward if
-no new human activity occurs. A human push resets the inactivity clock and
+warning. After three full days, the workflow may close the PR only if it can
+verify the push record and no new qualifying activity has occurred.
+A human push resets the inactivity clock and
 starts a new stale cycle. Moving a pull request from Draft to Ready for Review
 also records fresh human activity and starts a new inactivity period.
 
@@ -78,8 +78,9 @@ activity from the later of the pull request creation time and the current head
 commit's committer date. If the committer date is missing or invalid, it uses
 the author date for that comparison. A commit can be pushed long after it was
 created, so this estimate cannot establish the actual push time. The workflow
-uses it for stale decisions, including closure after the warning period, without
-writing it to push history.
+can warn based on an estimate, but it now requires a recorded push before
+automatic closure. A historical PR can remain open until tracking catches up.
+Existing warnings still count toward the three-day grace period.
 
 If the lookup fails or neither commit date is usable, the workflow skips the
 pull request for that run. It rechecks tracking data and Ready for Review

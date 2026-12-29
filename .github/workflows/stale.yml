@@ -34,10 +34,13 @@ jobs:
                       const CLOSE_MS = CLOSE_DAYS * 86400000;
                       const CLOSURE_NOTICE =
                         "The stale grace period has ended. This PR may close after a final activity check.";
-                      const STALE_MESSAGE =
+                      const WARNING_PREFIX =
                         `This PR has had no qualifying human activity for ${STALE_DAYS} days. ` +
-                        `A human code push or moving it from Draft to Ready for Review resets the clock. ` +
+                        `A human code push or moving it from Draft to Ready for Review resets the clock. `;
+                      const LEGACY_WARNING = WARNING_PREFIX +
                         `It will be closed after ${CLOSE_DAYS} additional days without new activity.`;
+                      const STALE_MESSAGE = WARNING_PREFIX +
+                        `After ${CLOSE_DAYS} more days, closure requires verified inactivity.`;
 
                       function parseTime(value) {
                         if (typeof value !== "string" || value.length === 0) return null;
@@ -108,6 +111,9 @@ jobs:
                           if (lastPush > staleSince || now - lastPush < STALE_MS) return "remove-label";
                           if (input && input.unrecordedHead) return "skip";
                           if (now - staleSince < CLOSE_MS) return "grace";
+                          // The first scan can request confirmation. Only the refreshed
+                          // push record can authorize closing after an estimated warning.
+                          if (input.hasRecordedPush === false) return "await-verification";
                           return "close";
                         }
 
@@ -231,7 +237,7 @@ jobs:
                           ) {
                             continue;
                           }
-                          if (!comment.body.includes(STALE_MESSAGE)) continue;
+                          if (!comment.body.includes(STALE_MESSAGE) && !comment.body.includes(LEGACY_WARNING)) continue;
                           const createdAt = parseTime(comment.created_at);
                           if (
                             Number.isFinite(staleSince) &&
@@ -418,6 +424,7 @@ jobs:
                           lastPush: resolvedPush.lastPush,
                           hasStaleLabel: refreshedHasStaleLabel,
                           staleSince: refreshedHasStaleLabel ? staleSince : null,
+                          hasRecordedPush: parseTime(record?.pushedAt) !== null,
                           unrecordedHead
                         });
                       }
@@ -552,7 +559,8 @@ jobs:
                             if (latestDecision === "stop") return "stop";
                             if (
                               latestDecision === "grace" ||
-                              latestDecision === "close"
+                              latestDecision === "close" ||
+                              latestDecision === "await-verification"
                             ) {
                               await addStaleWarning(pr.number, staleSince);
                             }
@@ -611,7 +619,8 @@ jobs:
                           if (latestDecision === "skip") return;
                           if (
                             latestDecision === "grace" ||
-                            latestDecision === "close"
+                            latestDecision === "close" ||
+                            latestDecision === "await-verification"
                           ) {
                             await addStaleWarning(pr.number, staleSince);
                           }
@@ -647,7 +656,7 @@ jobs:
                         if (latestDecision === "draft") return;
                         if (latestDecision === "skip") return;
                         if (latestDecision !== "close") {
-                          core.info(`PR #${pr.number} received newer human activity; not closing.`);
+                          core.info(`PR #${pr.number} is no longer eligible for closure (${latestDecision}).`);
                           return;
                         }
 
