@@ -3749,8 +3749,10 @@ class Block {
                     this.expandButtonBitmap.getBounds().contains(localPoint.x, localPoint.y);
 
                 if (isColExpClick) {
-                    that.blocks.dragStartX = undefined;
-                    that.blocks.dragStartY = undefined;
+                    // Keep dragStartX/Y: pressmove can still drag the block
+                    // from here, and blockMoved needs the start position to
+                    // record the move for undo. A plain click records
+                    // nothing and pressup clears the values.
                     that.activity.trashcan.hide();
                     return;
                 }
