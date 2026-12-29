@@ -793,6 +793,23 @@ describe("setupPitchBlocks", () => {
         );
 
         it.each([NaN, Infinity, -Infinity])(
+            "HertzBlock stores fallback 392 Hz in pitchSlider for non-finite input %p",
+            nonFinite => {
+                jest.clearAllMocks();
+                global.frequencyToPitch.mockReturnValue(["G", 4]);
+                logo.inPitchSlider = true;
+                logo.pitchSlider.frequencies = [];
+                const block = createdBlocks["hertz"];
+
+                block.flow([nonFinite], logo, 0, 10);
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(global.NANERRORMSG, 10);
+                expect(logo.pitchSlider.frequencies).toEqual([392]);
+                logo.inPitchSlider = false;
+            }
+        );
+
+        it.each([NaN, Infinity, -Infinity])(
             "SetScalarTranspositionBlock rejects non-finite input %p with NANERRORMSG and falls back to 0",
             nonFinite => {
                 jest.clearAllMocks();

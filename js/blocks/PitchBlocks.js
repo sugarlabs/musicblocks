@@ -1866,7 +1866,7 @@ function setupPitchBlocks(activity) {
                 const note = obj;
                 logo.pitchStaircase.addStair(note[0], note[1], parseFloat(arg), blk);
             } else if (logo.inPitchSlider) {
-                logo.pitchSlider.frequencies.push(args[0]);
+                logo.pitchSlider.frequencies.push(arg);
             } else {
                 return Singer.PitchActions.playHertz(arg, turtle, blk);
             }
