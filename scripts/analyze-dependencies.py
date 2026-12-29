@@ -3,6 +3,7 @@ import argparse
 import re
 import os
 import json
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -422,7 +423,8 @@ def main(argv=None):
         except (OSError, json.JSONDecodeError, ValueError) as exc:
             print(f"Missing or invalid baseline file {baseline_path}: {exc}", file=sys.stderr)
             print(
-                "Run: python3 scripts/analyze-dependencies.py --update-baseline",
+                f"Run: python3 scripts/analyze-dependencies.py --update-baseline "
+                f"--js-dir {shlex.quote(args.js_dir)} --baseline {shlex.quote(args.baseline)}",
                 file=sys.stderr,
             )
             return 1

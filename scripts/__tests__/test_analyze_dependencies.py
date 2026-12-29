@@ -316,13 +316,17 @@ class AnalyzeDependenciesTests(unittest.TestCase):
         self.assertIn("New cyclic edges", summary)
 
     def test_rejects_missing_baseline_and_conflicting_flags(self):
-        missing_baseline = self.tmp_dir / "missing.json"
+        custom_js = self.tmp_dir / "custom js"
+        custom_js.mkdir()
+        missing_baseline = self.tmp_dir / "missing baseline.json"
 
         code, _, stderr = invoke_main(
-            ["--js-dir", str(self.js_dir), "--baseline", str(missing_baseline), "--check"]
+            ["--js-dir", str(custom_js), "--baseline", str(missing_baseline), "--check"]
         )
         self.assertEqual(code, 1)
         self.assertIn("--update-baseline", stderr)
+        self.assertIn(f"--js-dir '{custom_js}'", stderr)
+        self.assertIn(f"--baseline '{missing_baseline}'", stderr)
 
         conflict_code, _, _ = invoke_main(
             [

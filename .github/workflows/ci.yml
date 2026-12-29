@@ -163,16 +163,29 @@ jobs:
                   if [ "$EVENT_NAME" = "pull_request" ]; then
                     # Compare the checked-out merge commit against its first parent
                     # (the immutable target branch commit), never the PR's own baseline.
-                    BASE="$(git rev-parse "${EVENT_SHA}^1")"
+                    BASE="$(git rev-parse --verify "${EVENT_SHA}^1")"
                   elif [ "$EVENT_NAME" = "merge_group" ]; then
                     BASE="$MERGE_GROUP_BASE_SHA"
+                  elif [ -z "$EVENT_BEFORE" ] || [[ "$EVENT_BEFORE" =~ ^0+$ ]]; then
+                    # All-zero SHA on first push of a new branch: fall back to parent
+                    # (or EVENT_SHA itself for a root commit).
+                    BASE="$(git rev-parse --verify "${EVENT_SHA}^" 2>/dev/null || echo "$EVENT_SHA")"
                   else
                     BASE="$EVENT_BEFORE"
                   fi
 
-                  # Guard against the all-zero SHA on first push of a new branch.
                   if ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
-                    BASE="$(git rev-parse "${EVENT_SHA}^" 2>/dev/null || echo "$EVENT_SHA")"
+                    git fetch --no-tags --depth=1 origin "$BASE" 2>/dev/null || true
+                  fi
+
+                  if ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+                    {
+                      echo "### Dependency Baseline Check: Target Unavailable"
+                      echo ""
+                      echo "Target revision \`$BASE\` is not available locally and could not be fetched."
+                      echo "Skipping regression comparison instead of substituting a different commit."
+                    } | tee -a "$GITHUB_STEP_SUMMARY"
+                    exit 0
                   fi
 
                   if ! git cat-file -e "${BASE}:scripts/dependency-baseline.json" 2>/dev/null; then
