@@ -74,6 +74,7 @@ const createMockWidgetWindow = () => {
         addRangeSlider: jest.fn().mockImplementation(value => ({
             addEventListener: jest.fn(),
             style: {},
+            setAttribute: jest.fn(),
             value: String(value),
             min: "110",
             max: "880",
@@ -433,6 +434,25 @@ describe("PitchSlider Widget", () => {
     });
 
     describe("Multiple Sliders", () => {
+        test("names equal pitches separately and announces the displayed frequency in Hz", () => {
+            slider.frequencies = [440, 440];
+            slider.init(activityMock);
+            const first = slider.sliders[0];
+            const second = slider.sliders[1];
+            expect(first.setAttribute).toHaveBeenCalledWith("aria-label", "Pitch slider 1");
+            expect(second.setAttribute).toHaveBeenCalledWith("aria-label", "Pitch slider 2");
+            expect(first.setAttribute).toHaveBeenCalledWith("aria-valuetext", "440 Hz");
+
+            second.value = "466.16376151809";
+            second.oninput();
+            expect(second.setAttribute).toHaveBeenLastCalledWith("aria-valuetext", "466.16 Hz");
+            expect(slider.frequencies[1]).toBe(466.16376151809);
+            expect(first.setAttribute).toHaveBeenLastCalledWith("aria-valuetext", "440 Hz");
+
+            slider.widgetWindow.getButtons()[8].onclick();
+            expect(second.setAttribute).toHaveBeenLastCalledWith("aria-valuetext", "440 Hz");
+        });
+
         test("creates separate slider for each frequency", () => {
             slider.frequencies = [440, 880];
             slider.init(activityMock);

@@ -296,7 +296,16 @@ class PitchSlider {
             const freqLabel = document.createElement("div");
             freqLabel.className = "wfbtItem";
             toolBarDiv.appendChild(freqLabel);
-            freqLabel.textContent = parseFloat(Number(this.frequencies[id]).toFixed(2));
+            slider.setAttribute(
+                "aria-label",
+                _("Pitch slider %1").replace("%1", String(Number(id) + 1))
+            );
+            const updateFrequencyLabel = () => {
+                const formatted = String(parseFloat(Number(this.frequencies[id]).toFixed(2)));
+                freqLabel.textContent = formatted;
+                slider.setAttribute("aria-valuetext", _("%1 Hz").replace("%1", formatted));
+            };
+            updateFrequencyLabel();
 
             this.sliders[id] = slider;
             const changeFreq = () => {
@@ -305,7 +314,7 @@ class PitchSlider {
                     this.frequencies[id],
                     Tone.now() + 0.05
                 );
-                freqLabel.textContent = parseFloat(this.frequencies[id].toFixed(2));
+                updateFrequencyLabel();
                 if (
                     this.isReferencePlaying &&
                     (this.activeSlider === null || this.activeSlider === id)
