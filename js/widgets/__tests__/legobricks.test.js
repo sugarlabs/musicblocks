@@ -3502,3 +3502,22 @@ describe("LegoWidget — show, init, and DOM helpers", () => {
         expect(wrapper.style.cursor).toBe("grab");
     });
 });
+
+describe("LegoBricksExport._convertRowToPitch solfege cases", () => {
+    const cases = [
+        ["do4", { solfege: "do", octave: 4 }],
+        ["re4", { solfege: "re", octave: 4 }],
+        ["mi4", { solfege: "mi", octave: 4 }],
+        ["fa4", { solfege: "fa", octave: 4 }],
+        ["sol4", { solfege: "sol", octave: 4 }],
+        ["la5", { solfege: "la", octave: 5 }],
+        ["ti3", { solfege: "ti", octave: 3 }],
+        ["do#4", { solfege: "do♯", octave: 4 }],
+        ["solb4", { solfege: "sol♭", octave: 4 }]
+    ];
+
+    test.each(cases)("converts %s", (note, expected) => {
+        const exporter = new LegoBricksExport();
+        expect(exporter._convertRowToPitch({ note })).toEqual(expected);
+    });
+});
