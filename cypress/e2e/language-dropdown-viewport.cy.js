@@ -19,6 +19,19 @@ const expectReachable = item => {
     expect(item.contains(target), item.id).to.equal(true);
 };
 
+// Materialize 0.100.2 opens dropdowns with a 300ms slideDown that clears
+// inline style.height on completion while animating opacity to 1.
+const waitForDropdownSettled = () => {
+    cy.get(languageMenu)
+        .should("be.visible")
+        .should($menu => {
+            const menu = $menu[0];
+            const style = menu.ownerDocument.defaultView.getComputedStyle(menu);
+            expect(menu.style.height, "inline height cleared after slideDown").to.equal("");
+            expect(parseFloat(style.opacity), "opacity animation complete").to.equal(1);
+        });
+};
+
 describe("Language dropdown viewport", () => {
     beforeEach(() => {
         cy.viewport(375, 667);
@@ -41,7 +54,7 @@ describe("Language dropdown viewport", () => {
             cy.viewport(width, 667);
             cy.get(languageTrigger).scrollIntoView().click();
 
-            cy.get(languageMenu).should("be.visible");
+            waitForDropdownSettled();
 
             cy.get(`${languageMenu} li a`)
                 .first()
@@ -54,6 +67,34 @@ describe("Language dropdown viewport", () => {
                 expect(rect.right).to.be.at.most(width);
                 expect(rect.bottom).to.be.at.most(667);
             });
+        });
+    });
+
+    it("caps height and scrolls to the last language on a short viewport (375x320)", () => {
+        cy.viewport(375, 320);
+        cy.get(languageTrigger).scrollIntoView().click();
+
+        waitForDropdownSettled();
+
+        cy.get(languageMenu).should($menu => {
+            const menu = $menu[0];
+            const rect = menu.getBoundingClientRect();
+            expect(rect.right).to.be.at.most(375);
+            expect(rect.bottom).to.be.at.most(320);
+            expect(menu.scrollHeight).to.be.greaterThan(menu.clientHeight);
+        });
+
+        cy.get(`${languageMenu} li a:visible`)
+            .last()
+            .scrollIntoView()
+            .should($last => {
+                expectReachable($last[0]);
+            });
+
+        cy.get(languageMenu).should($menu => {
+            const rect = $menu[0].getBoundingClientRect();
+            expect(rect.right).to.be.at.most(375);
+            expect(rect.bottom).to.be.at.most(320);
         });
     });
 });
