@@ -14,14 +14,12 @@ la lector a través de numerosos ejemplos.
 
 Bloques de Música está diseñado para ejecutarse en un navegador. La
 mayor parte del desarrollo se ha hecho en Cromo, pero también debería
-funcionar en Firefox. Se puede ejecutar desde [Bloques de Música]
-(https://musicblocks.sugarlabs.org) o por la descarga de una
+funcionar en Firefox. Se puede ejecutar desde [Bloques de Música](https://musicblocks.sugarlabs.org) o por la descarga de una
 copia del código y se ejecuta directamente desde el archivo sistema de
 su computadora.
 
 Para más detalles sobre el uso de Bloques de Música, ver [Uso de
-Bloques de Música]
-(http://github.com/sugarlabs/musicblocks/tree/master/Docs/documentation)
+Bloques de Música](http://github.com/sugarlabs/musicblocks/tree/master/Docs/documentation)
 y para más detalles sobre cómo utilizar los bloques de la tortuga, ver
 [Uso de la tortuga bloques](http://github.com/sugarlabs/turtleblocksjs/tree/master/documentation)
 
@@ -698,7 +696,7 @@ counter-clockwise, transforming it into _Locrian_.
 In the above example, the _Major_ mode has been inverted, transforming
 it into _Phrygian_.
 
-Note: The build-in modes in Music Blocks can be found in (musicutils.js)[https://github.com/sugarlabs/musicblocks/blob/master/js/utils/musicutils.js#L68].
+Note: The build-in modes in Music Blocks can be found in [musicutils-constants.js](https://github.com/sugarlabs/musicblocks/blob/master/js/utils/musicutils-constants.js) (`PITCH_COLLECTIONS`).
 
 ![alt tag](./mode6.svg " ")
 

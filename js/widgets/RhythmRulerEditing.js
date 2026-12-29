@@ -236,6 +236,8 @@ class RhythmRulerEditing {
                     break;
             }
 
+            const targetDuration = 1 / Math.abs(noteValues[this._tapCell.cellIndex]);
+            const durationEpsilon = 1e-9;
             const newNoteValues = [];
             let sum = 0;
             let obj;
@@ -247,10 +249,9 @@ class RhythmRulerEditing {
                     obj = nearestBeat((100 * dtime) / this._bpmFactor, minimumBeat);
                     if (obj[0] === 0) {
                         obj[0] = 1;
-                        obj[1] = obj[1] / 2;
                     }
 
-                    if (sum + obj[0] / obj[1] < 1) {
+                    if (obj[1] > 0 && sum + obj[0] / obj[1] < targetDuration - durationEpsilon) {
                         sum += obj[0] / obj[1];
                         newNoteValues.push(obj[1] / obj[0]);
                     }
@@ -258,12 +259,19 @@ class RhythmRulerEditing {
                     // Since the fractional value is noisy,
                     // ensure that the final beat make the
                     // total add up to the proper note value.
-                    obj = rationalToFraction(1 / noteValues[this._tapCell.cellIndex] - sum);
-                    newNoteValues.push(obj[1] / obj[0]);
+                    const remaining = targetDuration - sum;
+                    if (remaining > durationEpsilon) {
+                        obj = rationalToFraction(remaining);
+                        if (obj[0] > 0) {
+                            newNoteValues.push(obj[1] / obj[0]);
+                        }
+                    }
                 }
             }
 
-            this.__divideFromList(this._tapCell, newNoteValues, true);
+            if (newNoteValues.length > 0) {
+                this.__divideFromList(this._tapCell, newNoteValues, true);
+            }
         }
 
         this._tapTimes = [];

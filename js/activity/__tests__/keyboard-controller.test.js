@@ -539,6 +539,20 @@ describe("KeyboardController", () => {
             expect(activity.blocks.pasteStack).toHaveBeenCalled();
         });
 
+        it("Alt+V does not paste while blocks are loading and resumes once idle", () => {
+            let loading = true;
+            const activity = makeActivity();
+            activity.blocks.isLoading = jest.fn(() => loading);
+            const controller = createController(activity);
+
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.V, altKey: true }));
+            expect(activity.blocks.pasteStack).not.toHaveBeenCalled();
+
+            loading = false;
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.V, altKey: true }));
+            expect(activity.blocks.pasteStack).toHaveBeenCalledTimes(1);
+        });
+
         it("Ctrl+V opens the paste box at the current scale", () => {
             const activity = makeActivity();
             const controller = createController(activity);
@@ -552,6 +566,46 @@ describe("KeyboardController", () => {
             );
             expect(activity.pasteBox.show).toHaveBeenCalled();
             expect(activity.paste.style.visibility).toBe("visible");
+        });
+
+        it("RETURN does not submit the paste box while loading and resumes once idle", () => {
+            let loading = true;
+            const activity = makeActivity();
+            activity.blocks.isLoading = jest.fn(() => loading);
+            activity.paste.style.visibility = "visible";
+            activity.paste.value = '[[0, "start"]]';
+            const controller = createController(activity);
+            const event = makeEvent({ keyCode: KEYCODE.RETURN });
+
+            controller.__keyPressed(event);
+            expect(activity.pasted).not.toHaveBeenCalled();
+            expect(activity.paste.style.visibility).toBe("visible");
+            expect(event.preventDefault).toHaveBeenCalledTimes(1);
+
+            loading = false;
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.RETURN }));
+            expect(activity.pasted).toHaveBeenCalledTimes(1);
+            expect(activity.paste.style.visibility).toBe("hidden");
+        });
+
+        it("RETURN keeps an empty paste box visible while blocks are loading", () => {
+            let loading = true;
+            const activity = makeActivity();
+            activity.blocks.isLoading = jest.fn(() => loading);
+            activity.paste.style.visibility = "visible";
+            activity.paste.value = "";
+            const controller = createController(activity);
+            const event = makeEvent({ keyCode: KEYCODE.RETURN });
+
+            controller.__keyPressed(event);
+            expect(activity.pasted).not.toHaveBeenCalled();
+            expect(activity.paste.style.visibility).toBe("visible");
+            expect(event.preventDefault).toHaveBeenCalledTimes(1);
+
+            loading = false;
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.RETURN }));
+            expect(activity.pasted).not.toHaveBeenCalled();
+            expect(activity.paste.style.visibility).toBe("hidden");
         });
     });
     it("Cmd+V opens the paste box at the current scale", () => {

@@ -7,13 +7,20 @@ on:
     workflow_run:
         workflows: ["Auto Rebase PRs"]
         types: [completed]
-    # Also run when a contributor pushes to their PR branch
-    pull_request_target:
-        types: [synchronize]
+    # Periodically refresh conflict labels for fork PRs whose branch pushes
+    # do not trigger Auto Rebase PRs (which only runs on pushes to master).
+    schedule:
+        - cron: "15 */6 * * *"
+    workflow_dispatch:
 
 permissions:
+    actions: read
     contents: read
     pull-requests: write
+
+concurrency:
+    group: label-conflicting-prs
+    cancel-in-progress: false
 
 jobs:
     check:
@@ -21,7 +28,100 @@ jobs:
         runs-on: ubuntu-latest
         timeout-minutes: 30
         steps:
-            - uses: eps1lon/actions-label-merge-conflict@0273be72a0bbd58fcd71d0d6c02c209b50d1e5e1 # v3.1.0
+            - name: Check whether Auto Rebase PRs is active
+              id: auto-rebase-check
+              uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+              with:
+                  script: |
+                      const ACTIVE_STATUSES = new Set([
+                          "queued",
+                          "in_progress",
+                          "waiting",
+                          "pending",
+                          "requested"
+                      ]);
+                      const MASTER_STARTUP_GRACE_MS = 2 * 60 * 1000;
+                      const owner = context.repo.owner;
+                      const repo = context.repo.repo;
+
+                      try {
+                          const { data } = await github.rest.actions.listWorkflowRuns({
+                              owner,
+                              repo,
+                              workflow_id: "auto-rebase.yml",
+                              per_page: 20
+                          });
+                          const runs = (data && data.workflow_runs) || [];
+                          const activeRun = runs.find(
+                              run => run && ACTIVE_STATUSES.has(run.status)
+                          );
+                          if (activeRun) {
+                              core.info(
+                                  `Auto Rebase PRs run #${activeRun.id} is ${activeRun.status}; skipping conflict scan.`
+                              );
+                              core.setOutput("should_run", "false");
+                              return;
+                          }
+
+                          if (context.eventName !== "workflow_run") {
+                              const { data: branchData } = await github.rest.repos.getBranch({
+                                  owner,
+                                  repo,
+                                  branch: "master"
+                              });
+                              const headCommit = branchData && branchData.commit;
+                              const headSha = headCommit && headCommit.sha;
+                              const committerDate =
+                                  headCommit &&
+                                  headCommit.commit &&
+                                  headCommit.commit.committer &&
+                                  headCommit.commit.committer.date;
+                              const headAgeMs = committerDate
+                                  ? Date.now() - Date.parse(committerDate)
+                                  : Infinity;
+                              const autoRebaseCompleted = runs.some(
+                                  run =>
+                                      run &&
+                                      run.head_sha === headSha &&
+                                      run.status === "completed"
+                              );
+                              if (
+                                  headSha &&
+                                  Number.isFinite(headAgeMs) &&
+                                  headAgeMs >= 0 &&
+                                  headAgeMs < MASTER_STARTUP_GRACE_MS &&
+                                  !autoRebaseCompleted
+                              ) {
+                                  core.info(
+                                      `Master updated recently (${headSha}); waiting for Auto Rebase PRs.`
+                                  );
+                                  core.setOutput("should_run", "false");
+                                  return;
+                              }
+                          }
+                      } catch (err) {
+                          if (err && err.status === 404) {
+                              core.info("Auto Rebase PRs workflow not found; proceeding with conflict scan.");
+                              core.setOutput("should_run", "true");
+                              return;
+                          }
+                          if (context.eventName !== "workflow_run") {
+                              core.warning(
+                                  `Could not inspect Auto Rebase PRs status (${err.message}); skipping scan.`
+                              );
+                              core.setOutput("should_run", "false");
+                              return;
+                          }
+                          core.warning(
+                              `Could not inspect Auto Rebase PRs status (${err.message}); proceeding after workflow_run.`
+                          );
+                      }
+
+                      core.setOutput("should_run", "true");
+
+            - name: Label conflicting PRs
+              if: steps.auto-rebase-check.outputs.should_run == 'true'
+              uses: eps1lon/actions-label-merge-conflict@0273be72a0bbd58fcd71d0d6c02c209b50d1e5e1 # v3.1.0
               with:
                   dirtyLabel: "needs-rebase"
                   repoToken: "${{ secrets.GITHUB_TOKEN }}"
