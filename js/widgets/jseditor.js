@@ -1461,7 +1461,7 @@ class JSEditor {
         );
         const userTrash = blocks.trashStacks.splice(0);
         for (const blk of stacks) {
-            blocks.sendStackToTrash(blocks.blockList[blk], false);
+            blocks.sendStackToTrash(blocks.blockList[blk], false, undefined, true);
             blocks.trashStacks.length = 0;
         }
         blocks.trashStacks.push(...userTrash);
