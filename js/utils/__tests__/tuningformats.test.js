@@ -298,6 +298,32 @@ describe("parseModeJson", () => {
 });
 
 describe("parseTemperamentJson", () => {
+    it.each(["null", "[]", "42"])("rejects a non-object root: %s", json => {
+        expect(() => parseTemperamentJson(json)).toThrow("expected an object");
+    });
+
+    it.each([1, 500])("accepts a temperament with %i pitches at the limit", pitchNumber => {
+        const ratios = Array.from({ length: pitchNumber + 1 }, (_, i) => 2 ** (i / pitchNumber));
+        const json = JSON.stringify({ pitchNumber, ratios });
+        expect(parseTemperamentJson(json)).toMatchObject({ name: "", pitchNumber, ratios });
+    });
+
+    it.each([0, 1.5, 501])("rejects an invalid pitch count of %s", pitchNumber => {
+        const json = JSON.stringify({ pitchNumber, ratios: [1, 2] });
+        expect(() => parseTemperamentJson(json)).toThrow("invalid pitch count");
+    });
+
+    it("accepts rounding noise in the first ratio but rejects a shifted starting pitch", () => {
+        const makeJson = first => JSON.stringify({ pitchNumber: 1, ratios: [first, 2] });
+        expect(() => parseTemperamentJson(makeJson(1.0000005))).not.toThrow();
+        expect(() => parseTemperamentJson(makeJson(1.000002))).toThrow("invalid ratios");
+    });
+
+    it("rejects a numeric reference pitch even when the ratios are valid", () => {
+        const json = JSON.stringify({ pitchNumber: 1, ratios: [1, 2], referencePitch: 440 });
+        expect(() => parseTemperamentJson(json)).toThrow("invalid referencePitch");
+    });
+
     it("parses a valid temperament JSON with all fields", () => {
         const pitchNumber = 12;
         const ratios = Array.from({ length: 13 }, (_, i) => Math.pow(2, i / 12));
