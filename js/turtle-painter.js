@@ -1483,7 +1483,6 @@ class Painter {
      */
     doClearMedia() {
         this.turtle._imageRequestId++;
-
         if (!this.turtle.media || this.turtle.media.length === 0) {
             return;
         }
@@ -1502,6 +1501,7 @@ class Painter {
         }
 
         this.turtle.media = [];
+        this.turtle._activeGifId = null;
     }
 
     /**
@@ -1631,7 +1631,12 @@ class Painter {
 
         // Scroll canvas uses SCROLL_CANVAS_SCALE multiplier for buffer sizing
 
-        const imgData = this.turtle.ctx.getImageData(
+        const animator = this.activity.gifAnimator;
+        const compositor =
+            animator && animator.getCompositor && animator.getCompositor(this.turtle.ctx.canvas);
+        const source = compositor && compositor.active ? compositor : this.turtle.ctx;
+        const imgData = (source.getPenImageData || source.getImageData).call(
+            source,
             0,
             0,
             this.turtle.ctx.canvas.width,
@@ -1657,6 +1662,9 @@ class Painter {
             turtles.c1ctx.fill();
         }
 
+        if (compositor && compositor.active) {
+            compositor.prepareScroll(turtles.canvas1, turtles.gx, turtles.gy);
+        }
         turtles.c1ctx.putImageData(imgData, turtles.gx, turtles.gy);
 
         turtles.gy -= dy;
@@ -1690,7 +1698,11 @@ class Painter {
             this.turtle.ctx.canvas.height
         );
 
-        this.turtle.ctx.putImageData(newImgData, 0, 0);
+        if (compositor && compositor.active) {
+            compositor.finishScroll(newImgData, turtles.gx, turtles.gy, shiftX, shiftY);
+        } else {
+            this.turtle.ctx.putImageData(newImgData, 0, 0);
+        }
 
         // Draw under the turtle as the canvas moves
         for (let t = 0; t < turtles.getTurtleCount(); t++) {

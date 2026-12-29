@@ -247,6 +247,22 @@ describe("Notation Class", () => {
             expect(notation._notationStaging[turtle]).toEqual(["pickup", 4]);
         });
 
+        it("should add a pickup with no note value of its own as a fraction of a whole note", () => {
+            const turtle = "turtle1";
+            const updateNotation = jest.fn();
+            notation.activity.logo = { ...notation.activity.logo, updateNotation };
+            convertFactor.mockReturnValueOnce(null);
+            rationalToFraction.mockReturnValueOnce([1, 12]);
+
+            notation.notationPickup(turtle, 1 / 12);
+            notation.notationMeter(turtle, 3, 4);
+
+            expect(rationalToFraction).toHaveBeenLastCalledWith(1 / 12);
+            expect(notation._notationStaging[turtle]).toEqual(["meter", 3, 4, "pickup", "1*1/12"]);
+            // It used to be padded with rests, which moved every barline after it.
+            expect(updateNotation).not.toHaveBeenCalled();
+        });
+
         it("should add a voice using notationVoices", () => {
             const turtle = "turtle1";
             const voiceNumber = 2;
@@ -328,6 +344,37 @@ describe("Notation Class", () => {
             // Lilypond prefers meter to be before partials.
             expect(notation._notationStaging[turtle]).toEqual(["meter", 3, 4, "pickup", 4]);
             expect(notation._pickupPoint[turtle]).toBeNull();
+        });
+
+        it("should move the meter before a staged pickup that a key follows", () => {
+            const turtle = "turtle1";
+            notation.notationPickup(turtle, 0.25);
+            notation.notationKey(turtle, "G", "major");
+            notation.notationMeter(turtle, 3, 4);
+
+            expect(notation._notationStaging[turtle]).toEqual([
+                "meter",
+                3,
+                4,
+                "pickup",
+                4,
+                "key",
+                "G",
+                "major"
+            ]);
+            expect(notation._pickupPoint[turtle]).toBeNull();
+        });
+
+        it("should leave a pickup in place once a note follows its key", () => {
+            const turtle = "turtle1";
+            notation.notationPickup(turtle, 0.25);
+            notation.notationKey(turtle, "G", "major");
+            notation.doUpdateNotation(["G4"], 4, turtle, -1, []);
+            notation.notationMeter(turtle, 3, 4);
+
+            const staged = notation._notationStaging[turtle];
+            expect(staged.slice(0, 5)).toEqual(["pickup", 4, "key", "G", "major"]);
+            expect(staged.slice(-3)).toEqual(["meter", 3, 4]);
         });
 
         it("should handle notationSwing", () => {
@@ -568,7 +615,7 @@ describe("Notation Class", () => {
                 140,
                 4
             ]);
-            expect(notation.pickupPoint[turtle]).toBeNull();
+            expect(notation.pickupPoint[turtle]).toBe(before.length);
         });
 
         it("should leave a turtle that had nothing notated without entries", () => {

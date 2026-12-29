@@ -99,12 +99,18 @@ const _modeElement = mode => {
  * Converts a LilyPond duration, the form notation.js stages pickups and tempo beats in
  * (convertFactor() in js/utils/musicutils.js), to a length in whole notes.
  * @param {string} duration - space-separated note values, each optionally dotted,
- *   e.g. "4", "8.", "2 8 16".
+ *   e.g. "4", "8.", "2 8 16", or a fraction of a whole note, e.g. "1*1/12".
  * @returns {number} whole notes, or NaN if the duration isn't in that form.
  */
 const _lilypondDurationToWholeNotes = duration => {
     let wholeNotes = 0;
     for (const token of String(duration).trim().split(/\s+/)) {
+        // A pickup with no note value of its own is staged as a fraction of a whole note.
+        const fraction = /^1\*(\d+)\/(\d+)$/.exec(token);
+        if (fraction !== null) {
+            wholeNotes += Number(fraction[1]) / Number(fraction[2]);
+            continue;
+        }
         const match = /^(\d+)(\.*)$/.exec(token);
         if (match === null || Number(match[1]) === 0) return NaN;
         wholeNotes += (1 / Number(match[1])) * (2 - 1 / Math.pow(2, match[2].length));
@@ -162,6 +168,36 @@ const _markersUntilNextNote = (notes, start) => {
         k += 1 + (MXML_MARKER_ARGUMENTS.get(notes[k]) || 0);
     }
     return markers;
+};
+
+/**
+ * Which ties a staged note takes. A tie joins two notes, so none is written on a rest or
+ * to a rest: ["R"], or no pitch, in a pitched part, and no drum in a percussion part.
+ * @param {Array} notes - logo.notation.notationStaging[voice]
+ * @param {number} previous - index of the note before, or -1
+ * @param {number} index - index of the note
+ * @param {boolean} isPercussion - whether the notes are a percussion part
+ * @returns {{tieStop: boolean, tieStart: boolean}}
+ */
+const _tieMarks = (notes, previous, index, isPercussion) => {
+    const isRest = entry =>
+        Array.isArray(entry) &&
+        (isPercussion ? !entry[MXML_DRUM] : !entry[0].some(pitch => pitch !== "R"));
+    let next = index + 1;
+    while (next < notes.length && !Array.isArray(notes[next])) {
+        next += 1 + (MXML_MARKER_ARGUMENTS.get(notes[next]) || 0);
+    }
+    const onRest = isRest(notes[index]);
+    return {
+        tieStop:
+            !onRest &&
+            !isRest(notes[previous]) &&
+            _markersUntilNextNote(notes, previous + 1).includes("tie"),
+        tieStart:
+            !onRest &&
+            !isRest(notes[next]) &&
+            _markersUntilNextNote(notes, index + 1).includes("tie")
+    };
 };
 
 const MXML_CLEFS = {
@@ -364,6 +400,10 @@ const _resolveDivisionsPerWholeNote = notes => {
             if (ratio !== null) {
                 const next = _lcm(scaleFactor, ratio.actualNotes);
                 if (perWholeNote * next <= MAX_DIVISIONS_PER_WHOLE_NOTE) scaleFactor = next;
+                const nextPerWhole = _lcm(perWholeNote, entry[MXML_ROUNDDOWN]);
+                if (nextPerWhole * scaleFactor <= MAX_DIVISIONS_PER_WHOLE_NOTE) {
+                    perWholeNote = nextPerWhole;
+                }
             }
             continue;
         }
@@ -1116,8 +1156,7 @@ class MusicXMLExporter {
                             previous = -1;
                         voice.forEach((entry, k) => {
                             if (!Array.isArray(entry)) return;
-                            const before = _markersUntilNextNote(voice, previous + 1);
-                            const after = _markersUntilNextNote(voice, k + 1);
+                            const ties = _tieMarks(voice, previous, k, part.isPercussion);
                             previous = k;
                             const words = [];
                             for (let m = k + 1; ["markup", "markdown"].includes(voice[m]); m += 2) {
@@ -1135,8 +1174,8 @@ class MusicXMLExporter {
                                 length,
                                 words,
                                 marks: {
-                                    tieStop: before.includes("tie"),
-                                    tieStart: after.includes("tie"),
+                                    tieStop: ties.tieStop,
+                                    tieStart: ties.tieStart,
                                     slurStarts: scopes.get(entry).slurStarts,
                                     slurStops: scopes.get(entry).slurStops,
                                     accent: scopes.get(entry).accent,
@@ -1467,10 +1506,12 @@ class MusicXMLExporter {
                     // Ties are markers staged between notes, in whatever order the blocks produced
                     // them and possibly among other markers, so every marker in the gap is read
                     // rather than only the adjacent entry. Slurs are read in _noteScopes.
-                    const markersBefore = _markersUntilNextNote(notes, previousNote + 1);
-                    const markersAfter = _markersUntilNextNote(notes, i + 1);
-                    const tieStop = markersBefore.includes("tie");
-                    const tieStart = markersAfter.includes("tie");
+                    const { tieStop, tieStart } = _tieMarks(
+                        notes,
+                        previousNote,
+                        i,
+                        part.isPercussion
+                    );
                     previousNote = i;
 
                     let isChordNote = false;

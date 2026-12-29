@@ -1671,7 +1671,8 @@ class Block {
                     label += attr;
                 }
             } else if (this.name === "drumname") {
-                label = getDrumName(this.value);
+                const drum = DRUMNAMES.find(entry => entry[1] === this.value);
+                label = drum?.[5] ?? getDrumName(this.value);
             } else if (this.name === "noisename") {
                 label = getNoiseName(this.value);
             } else if (this.name === "outputtools") {
@@ -4687,7 +4688,7 @@ class Block {
             const categoriesList = [];
             for (let i = 0; i < DRUMNAMES.length; i++) {
                 if (!EFFECTSNAMES.includes(DRUMNAMES[i][1])) {
-                    const label = _(DRUMNAMES[i][1]);
+                    const label = DRUMNAMES[i][5] ?? _(DRUMNAMES[i][1]);
                     if (getTextWidth(label, "bold 30pt Sans") > 400) {
                         drumLabels.push(label.slice(0, 8) + "...");
                     } else {
@@ -5693,16 +5694,20 @@ class Block {
             container.id = "accessibleBlocks";
             container.className = "visually-hidden";
             container.setAttribute("role", "region");
-            container.setAttribute(
-                "aria-label",
-                typeof _ === "function" ? _("Workspace Blocks") : "Workspace Blocks"
-            );
             container.style.cssText =
                 "position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;";
             const parent = document.getElementById("canvasContainer") || document.body;
             if (parent && typeof parent.appendChild === "function") {
                 parent.appendChild(container);
             }
+        }
+        // index.html ships the region with an English label, so translate it
+        // whether it was found or made here.
+        if (container && typeof container.setAttribute === "function") {
+            container.setAttribute(
+                "aria-label",
+                typeof _ === "function" ? _("Workspace Blocks") : "Workspace Blocks"
+            );
         }
         return container;
     }
@@ -5716,10 +5721,10 @@ class Block {
             (this.overrideName && this.name !== "outputtools" && this.overrideName) ||
             (this.protoblock && this.protoblock.staticLabels && this.protoblock.staticLabels[0]) ||
             this.name ||
-            "block";
+            _("block");
         // A start block carries its turtle number, which means nothing to a listener.
         if (this.name === "start") {
-            return `${name} block`;
+            return _formatMessage(_("%s block"), name);
         }
         // A file block holds [filename, contents], and the contents can be a data URL or the
         // whole text of the file, so announce only the filename.
@@ -5738,9 +5743,13 @@ class Block {
                 !(typeof part === "string" && /^(data|blob):/.test(part))
         );
         if (parts.length > 0) {
-            return `${name}, value: ${parts.join(", ")}`;
+            // TRANS: screen-reader label of a block that holds a value, e.g. "forward, value: 100". %1 is the block, %2 is the value; they can be reordered.
+            return _("%1, value: %2").replace(/%[12]/g, match =>
+                match === "%1" ? name : parts.join(", ")
+            );
         }
-        return `${name} block`;
+        // TRANS: screen-reader label of a block, e.g. "forward block". %s is the block.
+        return _formatMessage(_("%s block"), name);
     }
 
     /**

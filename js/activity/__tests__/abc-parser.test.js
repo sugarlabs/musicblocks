@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 const { setupActivityAbcParser } = require("../abc-parser.js");
 const ABCJS = require("../../../lib/abc.min.js");
-const { toFraction } = require("../../utils/utils-logic.js");
+const { GCD, toFraction } = require("../../utils/utils-logic.js");
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -98,7 +98,87 @@ function blocksOfType(blocks, type) {
 // Use the same fraction conversion as the importer at runtime.
 // ---------------------------------------------------------------------------
 beforeAll(() => {
+    global.GCD = GCD;
     global.toFraction = toFraction;
+});
+
+describe("ABC dynamics", () => {
+    const parse = text => parseAndCapture(ABCJS.parseOnly(`X:1\nM:2/4\nL:1/4\nK:C\n${text}\n`)[0]);
+    const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+
+    test("preserves all common dynamics before notes and rests", async () => {
+        const blocks = await parse("!pp!C !p!C | !mp!z !mf![CE] | !f!C !ff!C |");
+        const volumes = blocksOfType(blocks, "setsynthvolume");
+        expect(volumes.map(block => blocks[block[4][2]][1][1].value)).toEqual([
+            20, 35, 50, 65, 80, 100
+        ]);
+        expect(volumes.map(block => nameOf(blocks[blocks[block[4][3]][4][1]]))).toEqual([
+            "newnote",
+            "newnote",
+            "newnote",
+            "newnote",
+            "newnote",
+            "newnote"
+        ]);
+        blocks.forEach(block =>
+            block[4].forEach(id => {
+                if (id !== null) expect(blocks[id][4]).toContain(block[0]);
+            })
+        );
+    });
+
+    test("captures the starting volume and restores it on each repeat pass", async () => {
+        const blocks = await parse("!p!C D |: C !f!D :|");
+        const repeat = blocksOfType(blocks, "repeat")[0];
+        const reset = blocks[repeat[4][2]];
+        expect(nameOf(reset)).toBe("setsynthvolume");
+        expect(nameOf(blocks[reset[4][2]])).toBe("namedbox");
+        const capture = blocksOfType(blocks, "storein2").find(
+            block => block[1][1].value === blocks[reset[4][2]][1][1].value
+        );
+        expect(nameOf(blocks[capture[4][1]])).toBe("synthvolumefactor");
+        blocks.forEach(block =>
+            block[4].forEach(id => {
+                if (id !== null) expect(blocks[id][4]).toContain(block[0]);
+            })
+        );
+    });
+
+    test("links volume and tempo resets when both change inside a repeat", async () => {
+        const blocks = await parse("|: C !f!D [Q:1/4=120] E F :|");
+        const repeat = blocksOfType(blocks, "repeat")[0];
+        const volume = blocks[repeat[4][2]];
+        const tempo = blocks[blocks[volume[4][3]][4][1]];
+        expect(nameOf(volume)).toBe("setsynthvolume");
+        expect(nameOf(tempo)).toBe("setbpm3");
+        expect(nameOf(blocks[blocks[tempo[4][3]][4][1]])).toBe("nameddo");
+        blocks.forEach(block =>
+            block[4].forEach(id => {
+                if (id !== null) expect(blocks[id][4]).toContain(block[0]);
+            })
+        );
+    });
+
+    test("keeps staccato and applies a marking before its note", async () => {
+        const blocks = await parse("!p!.C D |");
+        const volume = blocksOfType(blocks, "setsynthvolume")[0];
+        expect(nameOf(blocks[blocks[volume[4][3]][4][1]])).toBe("newstaccato");
+    });
+
+    test("does not add volume blocks for unsupported decorations", async () => {
+        const blocks = await parse("!trill!C D |");
+        expect(blocksOfType(blocks, "setsynthvolume")).toHaveLength(0);
+    });
+
+    test("applies a dynamic attached to a spacer without adding a timed note or rest", async () => {
+        const blocks = await parse("!p!y C |");
+        const [volume] = blocksOfType(blocks, "setsynthvolume");
+        const [note] = blocksOfType(blocks, "newnote");
+        expect(blocks[volume[4][2]][1][1].value).toBe(35);
+        expect(blocks[volume[4][3]][4][1]).toBe(note[0]);
+        expect(blocksOfType(blocks, "newnote")).toHaveLength(1);
+        expect(blocksOfType(blocks, "rest2")).toHaveLength(0);
+    });
 });
 
 afterEach(() => {
@@ -2015,7 +2095,7 @@ describe("Test 12: Repeat bars wrap only their own bars", () => {
     });
 });
 
-describe("Meters abcjs reports by name rather than by number", () => {
+describe("ABC meter import", () => {
     // M:C and M:C| come back as a type with no value array, so reading a number
     // straight out of one throws and the whole import stops.
     const meterOf = blocks => {
@@ -2069,6 +2149,24 @@ describe("Meters abcjs reports by name rather than by number", () => {
         const blocks = await parseAndCapture(tune);
 
         expect(meterOf(blocks)).toEqual(expected);
+    });
+
+    it.each([
+        ["2/8 3/8", 5, { num: 5, den: 8 }],
+        ["2/4 3/8", 7, { num: 7, den: 8 }],
+        ["2+2/4 3/8", 11, { num: 11, den: 8 }],
+        ["(2.3)/8 1/4", 7, { num: 7, den: 8 }],
+        ["2/8 3/8 1", 13, { num: 13, den: 8 }],
+        ["9/8 9/8", 18, { num: 9, den: 4 }]
+    ])("imports composite meter %s", async (meter, eighths, expected) => {
+        const bar = "C".repeat(eighths);
+        const tune = ABCJS.parseOnly(`X:1\nM:${meter}\nL:1/8\nK:C\n${bar}|${bar}|`)[0];
+
+        expect(tune.warnings).toBeUndefined();
+        expect(tune.lines[0].staff[0].meter.value.length).toBeGreaterThan(1);
+        const blocks = await parseAndCapture(tune);
+        expect(meterOf(blocks)).toEqual(expected);
+        expect(blocksOfType(blocks, "pickup")).toHaveLength(0);
     });
 
     it("adds up an additive meter that changes inside the tune", async () => {
@@ -2472,6 +2570,105 @@ describe("Key and meter changes inside a tune", () => {
     });
 });
 
+describe("Accents", () => {
+    const parse = music => parseAndCapture(ABCJS.parseOnly(`X:1\nL:1/4\nK:C\n${music}\n`)[0]);
+    const expectLoadable = blocks => {
+        blocks.forEach((block, position) => {
+            expect(block[0]).toBe(position);
+            block[4].forEach(connection => {
+                if (connection !== null) expect(blocks[connection][4]).toContain(position);
+            });
+        });
+    };
+
+    const pitchesIn = (blocks, note) => {
+        expect(note[1][0]).toBe("newnote");
+        const pitches = [];
+        for (let block = blocks[note[4][2]]; block; block = blocks[block[4].at(-1)]) {
+            if (block[1] === "pitch") pitches.push(blocks[block[4][1]][1][1].value);
+        }
+        return pitches;
+    };
+
+    test("wraps each accented note in a set relative volume block", async () => {
+        const blocks = await parse("!accent!C D !accent!E F|");
+
+        const accents = blocksOfType(blocks, "articulation");
+        const [c, d, e, f] = blocksOfType(blocks, "newnote");
+        expect(accents).toHaveLength(2);
+        // Each one holds its note, at the block's own 25, and leads on to the next note.
+        expect(accents.map(accent => blocks[accent[4][1]][1])).toEqual([
+            ["number", { value: 25 }],
+            ["number", { value: 25 }]
+        ]);
+        expect(accents.map(accent => blocks[accent[4][2]])).toEqual([c, e]);
+        expect(accents.map(accent => blocks[blocks[accent[4][3]][4][1]])).toEqual([d, f]);
+        expect([c, e].map(note => blocks[note[4][3]][4][1])).toEqual([null, null]);
+        expectLoadable(blocks);
+    });
+
+    test.each([
+        ["!>!", "!>!C D|", ["C"]],
+        ["!emphasis!", "!emphasis!C D|", ["C"]],
+        ["the L shorthand", "LC D|", ["C"]],
+        ["a chord", "!accent![CE] D|", ["C", "E"]],
+        ["the first note of a repeat", "D|:!accent!C E:|", ["C"]],
+        ["a note in a triplet", "(3!accent!CDE F|", ["C"]]
+    ])("reads an accent written as %s", async (_case, music, pitches) => {
+        const blocks = await parse(music);
+
+        const accents = blocksOfType(blocks, "articulation");
+        expect(accents).toHaveLength(1);
+        expect(pitchesIn(blocks, blocks[accents[0][4][2]])).toEqual(pitches);
+        expectLoadable(blocks);
+    });
+
+    test("puts the staccato of an accented note inside the accent", async () => {
+        const blocks = await parse("!accent!.C D|");
+
+        const [accent] = blocksOfType(blocks, "articulation");
+        const [staccato] = blocksOfType(blocks, "newstaccato");
+        const [c, d] = blocksOfType(blocks, "newnote");
+        expect(blocks[accent[4][2]]).toBe(staccato);
+        expect(blocks[blocks[staccato[4][2]][4][1]]).toBe(c);
+        expect(blocks[blocks[accent[4][3]][4][1]]).toBe(d);
+        expectLoadable(blocks);
+    });
+
+    test.each([
+        ["accented", "!accent!C2D2|"],
+        ["accented staccato", "!accent!.C2D2|"]
+    ])("keeps an %s note whole when another voice changes the tempo", async (marks, music) => {
+        const blocks = await parse(`V:1\n${music}\nV:2\nE[Q:1/4=60]FGA|`);
+
+        // The tempo change splits the C into two tied notes.
+        const accents = blocksOfType(blocks, "articulation");
+        const [tie] = blocksOfType(blocks, "tie");
+        const staccatos = blocksOfType(blocks, "newstaccato");
+        expect(staccatos).toHaveLength(marks.includes("staccato") ? 1 : 0);
+        const [staccato] = staccatos;
+        const [c, , d] = blocksOfType(blocks, "newnote");
+        expect(accents).toHaveLength(1);
+        const [accent] = accents;
+        const inside = blocks[accent[4][2]];
+        expect(inside).toBe(staccato ?? tie);
+        if (staccato) expect(blocks[blocks[staccato[4][2]][4][1]]).toBe(tie);
+        expect(blocks[tie[4][1]]).toBe(c);
+        // The tie is all that the accent holds, and the D comes after both.
+        expect(blocks[inside[4].at(-1)][4][1]).toBeNull();
+        expect(blocks[blocks[accent[4][3]][4][1]]).toBe(d);
+        expectLoadable(blocks);
+    });
+
+    test("leaves an accented rest and other marks as plain notes", async () => {
+        const blocks = await parse("!accent!z !tenuto!C !fermata!D|");
+
+        expect(blocksOfType(blocks, "articulation")).toHaveLength(0);
+        expect(blocksOfType(blocks, "newnote")).toHaveLength(3);
+        expectLoadable(blocks);
+    });
+});
+
 describe("Staccato", () => {
     const parse = abc => parseAndCapture(ABCJS.parseOnly(abc)[0]);
     const expectLoadable = blocks => {
@@ -2541,6 +2738,116 @@ describe("Staccato", () => {
 
         expect(blocksOfType(blocks, "newstaccato")).toHaveLength(0);
         expectLoadable(blocks);
+    });
+});
+
+describe("Slurs", () => {
+    const parse = music => parseAndCapture(ABCJS.parseOnly(`X:1\nL:1/4\nK:C\n${music}\n`)[0]);
+    const nextOf = (blocks, block) => blocks[block[4][block[4].length - 1]];
+    const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+    // The pitches of every note under a block, in the order they play.
+    const pitchesUnder = (blocks, first) => {
+        const pitches = [];
+        for (let block = first; block !== undefined; block = nextOf(blocks, block)) {
+            if (nameOf(block) === "pitch") {
+                pitches.push(blocks[block[4][1]][1][1].value);
+            } else if (nameOf(block) === "rest2") {
+                pitches.push("rest");
+            } else if (["newnote", "newstaccato"].includes(nameOf(block))) {
+                pitches.push(...pitchesUnder(blocks, blocks[block[4][2]]));
+            } else if (nameOf(block) === "tie") {
+                pitches.push(...pitchesUnder(blocks, blocks[block[4][1]]));
+            }
+        }
+        return pitches;
+    };
+    const slursOf = blocks => {
+        // Every block is at the position of its id and every connection goes both ways,
+        // which is what loadNewBlocks needs.
+        blocks.forEach((block, position) => {
+            expect(block[0]).toBe(position);
+            block[4].forEach(connection => {
+                if (connection !== null) expect(blocks[connection][4]).toContain(position);
+            });
+        });
+        return blocksOfType(blocks, "newslur").map(slur =>
+            pitchesUnder(blocks, blocks[slur[4][2]]).join(" ")
+        );
+    };
+
+    test("wraps the notes of a slur in a slur block", async () => {
+        const blocks = await parse("C (D E F)|G|");
+
+        expect(slursOf(blocks)).toEqual(["D E F"]);
+        expect(blocksOfType(blocks, "newnote")).toHaveLength(5);
+
+        // At the 1/16 the block has in the palette, and leading on to the next note.
+        const [slur] = blocksOfType(blocks, "newslur");
+        const factor = blocks[slur[4][1]];
+        expect([blocks[factor[4][1]][1][1].value, blocks[factor[4][2]][1][1].value]).toEqual([
+            1, 16
+        ]);
+        const notes = blocksOfType(blocks, "newnote");
+        expect(nextOf(blocks, blocks[slur[4][3]])).toBe(notes[4]);
+        expect(nextOf(blocks, blocks[notes[0][4][3]])).toBe(slur);
+    });
+
+    test.each([
+        ["slurs side by side", "(CD)(EF)|", ["C D", "E F"]],
+        ["a slur across a bar line", "(CD|E)F|", ["C D E"]],
+        ["a slur with a rest in it", "(CzD)E|", ["C rest D"]],
+        ["a slur between chords", "([CE][DF])G|", ["C E D F"]],
+        ["a slur that ends inside a triplet", "(C(3DE)F|", ["C D E"]],
+        ["a slur over staccato notes", "(.C.D)E|", ["C D"]],
+        ["a slur over a key change", "(C[K:G]D)E|", ["C D"]],
+        ["a slur inside another one", "(C(DE)F)|", ["C D E F"]],
+        ["two slurs that start together", "((CD)E)F|", ["C D E"]],
+        ["a slur that starts where one ends", "(CD(E)FG)|", ["C D E", "F G"]],
+        ["a slur that starts on a grace note", "{(c}CD)E|", ["C D"]],
+        ["a slur that ends on a grace note", "(CD{e)}F|", ["C D"]],
+        ["a slur over grace notes alone", "{(cd)}CD|", []],
+        ["slurs over grace notes alone on two notes", "{(cd)}CD{(ef)}EF|", []],
+        ["slurs from a grace note to its own note", "{(c}C)D{(e}E)F|", []],
+        ["slurs over one grace note each", "{(c)}CD{(e)}EF|", []],
+        ["a slur over a single note", "(C)D|", []],
+        ["slurs over a single note each", "(C)D(E)F|", []],
+        ["slurs over a single chord each", "([CE])D([EG])F|", []],
+        ["a slur over a single note inside another one", "((C)D)E(F)G|", ["C D"]],
+        ["a slur on one pitch of a chord", "[(C(E)]FG)A|", ["C E F G"]],
+        ["a slur on the other pitch of a chord", "[(C)(E]FG)A|", ["C E F G"]],
+        ["a slur from a chord with one on a pitch in it", "([(C)E]FG)A|", ["C E F G"]],
+        ["slurs on both pitches of a chord", "[(C(E]F[G)A)]c|", ["C E F G A"]],
+        ["a slur that never ends", "(CDEF|", []],
+        ["an end with no start", "CD)EF|", []]
+    ])("imports %s", async (_case, music, slurs) => {
+        const blocks = await parse(music);
+
+        expect(slursOf(blocks)).toEqual(slurs);
+    });
+
+    test.each([
+        ["lines", "C(DE|\nFG)A|", ["D E", "F G"]],
+        ["lines, leaving out a part of one note", "CD(E|\nFG)A|", ["F G"]],
+        ["the start of a repeat", "(CD|:EF)G:|", ["C D", "E F"]],
+        ["a line between two others", "(CD|\nEF|\nGA)|", ["C D", "E F", "G A"]]
+    ])("splits a slur that crosses %s, as each is its own action", async (_case, music, slurs) => {
+        const blocks = await parse(music);
+
+        expect(slursOf(blocks)).toEqual(slurs);
+    });
+
+    test("keeps the slurs of each voice apart", async () => {
+        const blocks = await parse("V:1\n(CD)EF|\nV:2\nG(AB)c|");
+
+        expect(slursOf(blocks)).toEqual(["C D", "A B"]);
+    });
+
+    test("keeps a tempo that another voice changes during a slurred note", async () => {
+        const blocks = await parse("V:1\n(C2D2)|\nV:2\nE[Q:1/4=60]FGA|");
+
+        // The tempo change splits the C into two tied notes.
+        expect(slursOf(blocks)).toEqual(["C C D"]);
+        expect(blocksOfType(blocks, "setbpm3").length).toBeGreaterThan(1);
     });
 });
 

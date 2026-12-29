@@ -310,6 +310,7 @@ const createMockLogo = () => {
         insideModeWidget: false,
         inTempo: false,
         inSample: false,
+        inRhythmRuler: false,
         insideTemperament: false,
         tempo: null,
         timbre: null,
@@ -347,6 +348,14 @@ describe("setupWidgetBlocks", () => {
     });
 
     const getBlock = type => activity.blockInstances[type];
+
+    const attachListenerRegistry = targetLogo => {
+        const listeners = new Map();
+        targetLogo.setTurtleListener = jest.fn((turtle, name, cb) => {
+            listeners.set(`${turtle}:${name}`, cb);
+        });
+        return listeners;
+    };
 
     describe("Block Registration", () => {
         it("registers widget blocks", () => {
@@ -1590,6 +1599,142 @@ describe("setupWidgetBlocks", () => {
 
             expect(result).toEqual([null, 0]);
             expect(logo.arpeggio.notesToPlay).toEqual(["existing"]);
+        });
+
+        it("resets inRhythmRuler to false once the Rhythm Maker completion listener fires", () => {
+            logo.rhythmRuler = { Rulers: [], Drums: [], init: jest.fn() };
+
+            const result = getBlock("rhythmruler2").flow(["childBlk"], logo, 0, "rrBlk");
+            expect(result).toEqual(["childBlk", 1]);
+            expect(logo.inRhythmRuler).toBe(true);
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith("rrBlk", 0, "_rhythmruler_0_rrBlk");
+            expect(logo.setTurtleListener).toHaveBeenCalledWith(
+                0,
+                "_rhythmruler_0_rrBlk",
+                expect.any(Function)
+            );
+
+            const listener = logo.setTurtleListener.mock.calls[0][2];
+            listener();
+
+            expect(logo.rhythmRuler.init).toHaveBeenCalledWith(activity);
+            expect(logo.inRhythmRuler).toBe(false);
+        });
+
+        it("ensures inRhythmRuler is reset to false even if rhythmRuler.init throws", () => {
+            logo.rhythmRuler = {
+                Rulers: [],
+                Drums: [],
+                init: jest.fn(() => {
+                    throw new Error("Init failure");
+                })
+            };
+
+            getBlock("rhythmruler2").flow(["childBlk"], logo, 0, "rrBlk");
+            expect(logo.inRhythmRuler).toBe(true);
+
+            const listener = logo.setTurtleListener.mock.calls[0][2];
+            expect(() => listener()).toThrow("Init failure");
+            expect(logo.inRhythmRuler).toBe(false);
+        });
+
+        it("permits subsequent Rhythm Maker execution to manage inRhythmRuler lifecycle cleanly", () => {
+            const listeners = attachListenerRegistry(logo);
+            logo.rhythmRuler = { Rulers: [], Drums: [], init: jest.fn() };
+
+            // First run on same block registers and runs its listener
+            getBlock("rhythmruler2").flow(["childBlk1"], logo, 0, "rrBlk");
+            expect(logo.inRhythmRuler).toBe(true);
+            const firstListener = listeners.get("0:_rhythmruler_0_rrBlk");
+            expect(firstListener).toEqual(expect.any(Function));
+            firstListener();
+            expect(logo.inRhythmRuler).toBe(false);
+
+            // Second run on the same block replaces the previous listener for (turtle, name)
+            getBlock("rhythmruler2").flow(["childBlk2"], logo, 0, "rrBlk");
+            expect(logo.inRhythmRuler).toBe(true);
+            const secondListener = listeners.get("0:_rhythmruler_0_rrBlk");
+            expect(secondListener).not.toBe(firstListener);
+            expect(listeners.size).toBe(1);
+            secondListener();
+            expect(logo.inRhythmRuler).toBe(false);
+            expect(logo.rhythmRuler.init).toHaveBeenCalledTimes(2);
+        });
+
+        it("preserves inRhythmRuler when an older clamp completes on another turtle while a newer clamp owns the ruler", () => {
+            const listeners = attachListenerRegistry(logo);
+            logo.rhythmRuler = { Rulers: [], Drums: [], init: jest.fn() };
+
+            // Clamp 1 runs on turtle 0
+            getBlock("rhythmruler2").flow(["childBlk1"], logo, 0, "rrBlk1");
+            // Clamp 2 runs on turtle 1 and takes ownership; both listeners stay registered
+            getBlock("rhythmruler2").flow(["childBlk2"], logo, 1, "rrBlk2");
+
+            expect(listeners.size).toBe(2);
+            expect(logo.inRhythmRuler).toBe(true);
+            expect(logo.rhythmRuler.rulerBlock).toBe("rrBlk2");
+
+            // Older clamp (turtle 0) finishes first; must not clear newer clamp's active flag
+            listeners.get("0:_rhythmruler_0_rrBlk1")();
+            expect(logo.inRhythmRuler).toBe(true);
+            expect(logo.rhythmRuler.rulerBlock).toBe("rrBlk2");
+
+            // Newer clamp (turtle 1) finishes; clears inRhythmRuler since it still owns the ruler
+            listeners.get("1:_rhythmruler_1_rrBlk2")();
+            expect(logo.inRhythmRuler).toBe(false);
+        });
+
+        it("does not corrupt a subsequent clamp when a newer clamp finishes before an older clamp", () => {
+            const listeners = attachListenerRegistry(logo);
+            logo.rhythmRuler = { Rulers: [], Drums: [], init: jest.fn() };
+
+            // Clamp 1 runs on turtle 0, Clamp 2 runs on turtle 1
+            getBlock("rhythmruler2").flow(["childBlk1"], logo, 0, "rrBlk1");
+            getBlock("rhythmruler2").flow(["childBlk2"], logo, 1, "rrBlk2");
+
+            // Newer clamp (turtle 1) completes first -> resets inRhythmRuler
+            listeners.get("1:_rhythmruler_1_rrBlk2")();
+            expect(logo.inRhythmRuler).toBe(false);
+
+            // Clamp 3 starts on turtle 1 before older clamp 1 completes
+            getBlock("rhythmruler2").flow(["childBlk3"], logo, 1, "rrBlk3");
+            expect(logo.inRhythmRuler).toBe(true);
+            expect(logo.rhythmRuler.rulerBlock).toBe("rrBlk3");
+
+            // Stale older clamp (turtle 0) completes -> must not clear Clamp 3's flag
+            listeners.get("0:_rhythmruler_0_rrBlk1")();
+            expect(logo.inRhythmRuler).toBe(true);
+            expect(logo.rhythmRuler.rulerBlock).toBe("rrBlk3");
+
+            // Clamp 3 completes -> clears inRhythmRuler
+            listeners.get("1:_rhythmruler_1_rrBlk3")();
+            expect(logo.inRhythmRuler).toBe(false);
+        });
+
+        it("preserves inRhythmRuler if ownership transfers to another clamp during rhythmRuler.init", () => {
+            const listeners = attachListenerRegistry(logo);
+            let transferred = false;
+            logo.rhythmRuler = {
+                Rulers: [],
+                Drums: [],
+                init: jest.fn(() => {
+                    if (!transferred) {
+                        transferred = true;
+                        // Another clamp on turtle 1 takes ownership while Clamp 1's init runs
+                        getBlock("rhythmruler2").flow(["childBlk2"], logo, 1, "rrBlk2");
+                    }
+                })
+            };
+
+            getBlock("rhythmruler2").flow(["childBlk1"], logo, 0, "rrBlk1");
+            expect(logo.rhythmRuler.rulerBlock).toBe("rrBlk1");
+
+            listeners.get("0:_rhythmruler_0_rrBlk1")();
+            expect(logo.rhythmRuler.rulerBlock).toBe("rrBlk2");
+            expect(logo.inRhythmRuler).toBe(true);
+
+            listeners.get("1:_rhythmruler_1_rrBlk2")();
+            expect(logo.inRhythmRuler).toBe(false);
         });
 
         it.each([
