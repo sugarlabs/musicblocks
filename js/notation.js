@@ -555,9 +555,9 @@ class Notation {
 
     /**
      * Marks the start of a forever loop whose passes are written out. Export
-     * keeps the loop as a repeat when every pass is the same, and as explicit
-     * passes when they change. The drum staff is built from the drum staging,
-     * so the marker goes there too.
+     * keeps the loop as a repeat when every pass is the same, and wraps the
+     * written passes in a repeat when they change. The drum staff is built
+     * from the drum staging, so the marker goes there too.
      *
      * @param turtle
      * @returns {void}
@@ -570,8 +570,9 @@ class Notation {
 
     /**
      * Collapses forever loops whose written passes are all the same into a
-     * repeat, leaving changing loops written out. A loop whose drum staff
-     * changes is left written out too, so both staves keep the same structure.
+     * repeat, leaving changing loops written out inside a repeat. A loop whose
+     * drum staff changes is left written out too, so both staves keep the same
+     * structure.
      *
      * @returns {void}
      */
@@ -730,12 +731,8 @@ class Notation {
         };
         const normalizeStaging = (staging, info, collapse) => {
             if (!info) return;
-            if (!collapse) {
-                staging.splice(info.marker, 1);
-                return;
-            }
             staging[info.marker] = "begin repeat";
-            if (info.firstPassEnd < info.loopEnd) {
+            if (collapse && info.firstPassEnd < info.loopEnd) {
                 staging.splice(info.firstPassEnd, info.loopEnd - info.firstPassEnd);
             }
         };

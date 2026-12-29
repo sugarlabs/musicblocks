@@ -1054,7 +1054,8 @@ describe("saveLilypondOutput", () => {
 
         const result = saveLilypondOutput(activity);
 
-        expect(result).not.toContain('\\bar ".|:"');
+        expect(result).toContain('\\bar ".|:"');
+        expect(result).toContain('\\bar ":|."');
         expect(result.split("g'4").length - 1).toBe(10);
         expect(result.split("e'4").length - 1).toBe(10);
     });

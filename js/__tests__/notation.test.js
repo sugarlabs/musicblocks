@@ -655,7 +655,7 @@ describe("Notation Class", () => {
             expect(notation._notationDrumStaging[turtle]).toEqual(expected);
         });
 
-        it("keeps the passes written out and drops the marker when they change", () => {
+        it("keeps the passes written out inside a repeat when they change", () => {
             const turtle = "turtle1";
             const changing = Array.from({ length: 20 }, (_, i) => [note(`D${i}`)]);
             notation._notationStaging[turtle] = [note("C4"), "begin forever", ...changing.flat()];
@@ -663,11 +663,19 @@ describe("Notation Class", () => {
 
             notation.collapseForeverLoops();
 
-            expect(notation._notationStaging[turtle]).toEqual([note("C4"), ...changing.flat()]);
-            expect(notation._notationDrumStaging[turtle]).toEqual([note("C4"), ...passes(20)]);
+            expect(notation._notationStaging[turtle]).toEqual([
+                note("C4"),
+                "begin repeat",
+                ...changing.flat()
+            ]);
+            expect(notation._notationDrumStaging[turtle]).toEqual([
+                note("C4"),
+                "begin repeat",
+                ...passes(20)
+            ]);
         });
 
-        it("keeps both staves written out when only the drum staff changes", () => {
+        it("keeps both staves written out inside a repeat when only the drum staff changes", () => {
             const turtle = "turtle1";
             const drums = Array.from({ length: 20 }, (_, i) => note(i % 2 ? "sn" : "bd"));
             notation._notationStaging[turtle] = ["begin forever", ...passes(20)];
@@ -675,8 +683,8 @@ describe("Notation Class", () => {
 
             notation.collapseForeverLoops();
 
-            expect(notation._notationStaging[turtle]).toEqual(passes(20));
-            expect(notation._notationDrumStaging[turtle]).toEqual(drums);
+            expect(notation._notationStaging[turtle]).toEqual(["begin repeat", ...passes(20)]);
+            expect(notation._notationDrumStaging[turtle]).toEqual(["begin repeat", ...drums]);
         });
 
         it("writes out every voice when one voice's forever loop changes", () => {
@@ -687,8 +695,8 @@ describe("Notation Class", () => {
 
             notation.collapseForeverLoops();
 
-            expect(notation._notationStaging["turtle1"]).toEqual(steady);
-            expect(notation._notationStaging["turtle2"]).toEqual(changing);
+            expect(notation._notationStaging["turtle1"]).toEqual(["begin repeat", ...steady]);
+            expect(notation._notationStaging["turtle2"]).toEqual(["begin repeat", ...changing]);
         });
 
         it("ignores a marker that is only the text of a print block", () => {
@@ -759,6 +767,7 @@ describe("Notation Class", () => {
 
             expect(notation._notationStaging[turtle]).toEqual([
                 "begin harmonics",
+                "begin repeat",
                 ...changing,
                 "end harmonics"
             ]);

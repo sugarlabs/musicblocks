@@ -2297,7 +2297,8 @@ describe("saveMxmlOutput - forever repeats", () => {
         const measures = measuresOf(doc);
 
         expect(measures).toHaveLength(5);
-        expect(doc.getElementsByTagName("repeat")).toHaveLength(0);
+        expect(barlinesOf(measures[0])).toEqual(["left:forward"]);
+        expect(barlinesOf(measures[4])).toEqual(["right:backward"]);
         expect(measures.map(stepsOf).flat()).toEqual(
             Array.from({ length: 20 }, (_, i) => (i % 2 ? "G" : "E"))
         );

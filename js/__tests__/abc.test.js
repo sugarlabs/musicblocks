@@ -1582,7 +1582,8 @@ describe("saveAbcOutput - forever repeats", () => {
             turtles: { ithTurtle: () => ({ singer: { keySignature: "C major" } }) }
         });
 
-        expect(result).not.toContain("|:");
+        expect(result).toContain("|:");
+        expect(result).toContain(":|");
         expect(result.split("G4").length - 1).toBe(10);
         expect(result.split("E4").length - 1).toBe(10);
     });
