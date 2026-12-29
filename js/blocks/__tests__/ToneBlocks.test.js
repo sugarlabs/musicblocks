@@ -277,6 +277,27 @@ describe("setupToneBlocks", () => {
             return block;
         };
 
+        it("validates recordings once per saved value and execution", () => {
+            const block = owner(instrument());
+            const frequency = jest.spyOn(global.Tone, "Frequency");
+            try {
+                logo._executionRequest = { multisampleSnapshots: new WeakMap() };
+                const read = () => getBlock("multisample").arg(logo, 0, 0);
+                read();
+                read();
+                expect(frequency).toHaveBeenCalledTimes(1);
+                block.value = instrument();
+                read();
+                expect(frequency).toHaveBeenCalledTimes(2);
+                logo._executionRequest = { multisampleSnapshots: new WeakMap() };
+                read();
+                expect(frequency).toHaveBeenCalledTimes(3);
+            } finally {
+                frequency.mockRestore();
+                delete logo._executionRequest;
+            }
+        });
+
         it("returns the owned supported value without deriving persistent runtime state", () => {
             const block = owner(instrument());
             expect(getBlock("multisample").arg(logo, 0, 0)).toBe(block.value);
@@ -937,6 +958,17 @@ describe("setupToneBlocks", () => {
     });
 
     describe("SetDefaultVoiceBlock", () => {
+        it("refuses a multisample without changing the default voice", () => {
+            const singer = activity.turtles.ithTurtle(0).singer;
+            singer.instrumentNames = ["flute"];
+            getBlock("setdefaultinstrument").flow([{ type: "multisample" }], logo, 0, 12);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                expect.stringContaining("Set Instrument"),
+                12
+            );
+            expect(logo.stopTurtle).toBe(true);
+            expect(singer.instrumentNames).toEqual(["flute"]);
+        });
         it("should error if argument is null", () => {
             const setDefVoice = getBlock("setdefaultinstrument");
             setDefVoice.flow([null], logo, 0, "setDefVoiceBlk");

@@ -550,11 +550,17 @@ let nextMultisampleId = 0;
  * Validates a complete instrument and copies its serializable recording metadata.
  * Roots use Tone's MIDI convention, independently of the legacy sample converter.
  * @param {object} instrument - Versioned multisample descriptor.
+ * @param {WeakMap} [snapshots] - One execution's validated descriptors. Edits replace the whole value.
  * @returns {object} Validated snapshot, including normalized scientific roots.
  */
-function validateMultisample(instrument) {
+function validateMultisample(instrument, snapshots) {
+    const cached = snapshots?.get(instrument);
+    if (cached) return cached;
     if (
         !instrument ||
+        Object.keys(instrument).some(
+            key => !["type", "version", "name", "samples"].includes(key)
+        ) ||
         instrument.type !== "multisample" ||
         instrument.version !== 1 ||
         typeof instrument.name !== "string" ||
@@ -571,6 +577,7 @@ function validateMultisample(instrument) {
     const samples = Array.from(instrument.samples, sample => {
         if (
             !sample ||
+            Object.keys(sample).some(key => !["name", "root", "data"].includes(key)) ||
             typeof sample.name !== "string" ||
             !sample.name.trim() ||
             typeof sample.root !== "string" ||
@@ -611,7 +618,9 @@ function validateMultisample(instrument) {
         return { name: sample.name, root, data: sample.data };
     });
 
-    return { type: "multisample", version: 1, name: instrument.name.trim(), samples };
+    const snapshot = { type: "multisample", version: 1, name: instrument.name.trim(), samples };
+    snapshots?.set(instrument, snapshot);
+    return snapshot;
 }
 
 /**
@@ -1066,6 +1075,9 @@ function Synth() {
     this.sampleLoader = new SampleLoader();
 
     const multisamples = new Map();
+    // A source can serve multiple destinations. Index each live preparation by
+    // destination so ordinary notes never scan the project's instrument banks.
+    const destinations = new Map();
     let multisampleNames = new WeakMap();
 
     let multisampleBytes = 0;
@@ -1073,14 +1085,12 @@ function Synth() {
     Object.defineProperty(this, "multisampleBytes", { get: () => multisampleBytes });
     const loadKey = (turtle, name) => JSON.stringify([String(turtle), name]);
     const multisampleOwner = (turtle, name) => {
-        const key = loadKey(turtle, name);
-        for (const source of multisamples.values()) {
-            const entry = source.loads.get(key);
-            if (entry?.isLive()) return entry;
-        }
-        return null;
+        if (!destinations.size) return null;
+        const entry = destinations.get(loadKey(turtle, name));
+        return entry?.isLive() ? entry : null;
     };
     const releaseAudio = entry => {
+        destinations.delete(loadKey(entry.turtle, entry.instrumentName));
         entry.roots = null;
         multisampleBytes -= entry.bytes;
         entry.bytes = 0;
@@ -1092,12 +1102,13 @@ function Synth() {
      * @param {object} instrument - Complete multisample descriptor.
      * @param {Function} isCurrent - Whether the saved owner and run remain current.
      * @param {Function} [onError] - Owning run's whole-run playback failure handler.
+     * @param {WeakMap} [snapshots] - Validated descriptors for this execution.
      * @returns {string} Session-only instrument handle.
      */
-    this.registerMultisample = (instrument, isCurrent = () => true, onError) => {
+    this.registerMultisample = (instrument, isCurrent = () => true, onError, snapshots) => {
         const existing = multisampleNames.get(instrument);
         if (existing) return existing;
-        const descriptor = validateMultisample(instrument);
+        const descriptor = validateMultisample(instrument, snapshots);
         let name;
         do {
             name = "multisample_" + ++nextMultisampleId;
@@ -1208,10 +1219,7 @@ function Synth() {
         const previous = source.loads.get(key);
         if (previous?.isLive()) return previous.promise;
         if (previous) this.releaseMultisample(turtle, instrumentName, sourceName);
-        if (
-            instruments[turtle]?.[instrumentName] ||
-            [...multisamples.values()].some(other => other.loads.has(key))
-        ) {
+        if (instruments[turtle]?.[instrumentName] || destinations.has(key)) {
             return Promise.reject(
                 new Error(_("Instrument destination is already in use:") + " " + instrumentName)
             );
@@ -1221,6 +1229,7 @@ function Synth() {
         const entry = {
             turtle,
             instrumentName,
+            sourceName,
             name: source.descriptor.name,
             onError: source.onError,
             roots: {},
@@ -1236,6 +1245,7 @@ function Synth() {
                 (!entry.sampler || instruments[turtle]?.[instrumentName] === entry.sampler)
         };
         source.loads.set(key, entry);
+        destinations.set(key, entry);
         entry.promise = new Promise((resolve, reject) => {
             let settled = false;
             const fail = error => {
@@ -1259,31 +1269,26 @@ function Synth() {
             entry.cancel = () => fail(new DOMException("Multisample load cancelled", "AbortError"));
 
             const prepare = async () => {
-                for (const sample of source.descriptor.samples) {
+                for (const [sampleIndex, sample] of source.descriptor.samples.entries()) {
+                    const recordingError = message => {
+                        const error = new Error(
+                            message + " " + source.descriptor.name + " / " + sample.name
+                        );
+                        error.sampleIndex = sampleIndex;
+                        return error;
+                    };
                     let audio;
                     try {
                         audio = await Tone.ToneAudioBuffer.load(sample.data);
                     } catch {
-                        throw new Error(
-                            _("Unable to decode recording:") +
-                                " " +
-                                source.descriptor.name +
-                                " / " +
-                                sample.name
-                        );
+                        throw recordingError(_("Unable to decode recording:"));
                     }
                     if (!entry.isLive()) {
                         entry.cancel?.();
                         return;
                     }
                     if (!audio || audio.length <= 0 || audio.numberOfChannels <= 0) {
-                        throw new Error(
-                            _("The recording contains no audio:") +
-                                " " +
-                                source.descriptor.name +
-                                " / " +
-                                sample.name
-                        );
+                        throw recordingError(_("The recording contains no audio:"));
                     }
                     const bytes = audio.length * audio.numberOfChannels * 4;
                     // Admission is synchronous so concurrent owners see the current total.
@@ -1291,12 +1296,8 @@ function Synth() {
                         entry.bytes + bytes > MULTISAMPLE_LIMITS.decodedBytes ||
                         multisampleBytes + bytes > MULTISAMPLE_LIMITS.combinedDecodedBytes
                     ) {
-                        throw new Error(
-                            _("Decoded multisample audio exceeds the memory limit:") +
-                                " " +
-                                source.descriptor.name +
-                                " / " +
-                                sample.name
+                        throw recordingError(
+                            _("Decoded multisample audio exceeds the memory limit:")
                         );
                     }
                     entry.bytes += bytes;
@@ -2606,11 +2607,8 @@ function Synth() {
 
     /** Internal implementation of createSynth, called after sample is ensured loaded. */
     this.___createSynth = (turtle, instrumentName, sourceName, params) => {
-        for (const [name, source] of multisamples) {
-            if (source.loads.has(loadKey(turtle, instrumentName))) {
-                this.releaseMultisample(turtle, instrumentName, name);
-            }
-        }
+        const previous = destinations.get(loadKey(turtle, instrumentName));
+        if (previous) this.releaseMultisample(turtle, instrumentName, previous.sourceName);
         // this._loadSample(sourceName); // Already loaded by __createSynth wrapper
         if (sourceName in this.samples.voice || sourceName in this.samples.drum) {
             if (!instruments[turtle][instrumentName]) {

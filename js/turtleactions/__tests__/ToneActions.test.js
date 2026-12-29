@@ -591,6 +591,23 @@ describe("setupToneActions", () => {
                 global.Singer.setSynthVolume = savedGlobals.setSynthVolume;
             });
 
+            it("applies nested volume clamps to an already prepared sampler and restores it", () => {
+                activity.logo.inTimbre = false;
+                const alias = "multisample_1";
+                activity.logo.synth.getPreparedMultisample = jest.fn(() => alias);
+                Singer.VolumeActions.setRelativeVolume(-50, 0, 10);
+                Singer.VolumeActions.setRelativeVolume(-100, 0, 11);
+                Singer.setSynthVolume.mockClear();
+                Singer.ToneActions.setTimbre(multisampleValue(), 0, 12);
+                expect(Singer.setSynthVolume).toHaveBeenCalledTimes(1);
+                expect(Singer.setSynthVolume).toHaveBeenCalledWith(activity.logo, 0, alias, 0);
+                listenerCallbacks["_settimbre_0_12"]();
+                listenerCallbacks["_articulation_0_11"]();
+                expect(Singer.setSynthVolume).toHaveBeenCalledWith(activity.logo, 0, alias, 25);
+                listenerCallbacks["_articulation_0_10"]();
+                expect(Singer.setSynthVolume).toHaveBeenCalledWith(activity.logo, 0, alias, 50);
+            });
+
             it("registers a newly loaded instrument with an active decrescendo and restores its base volume", () => {
                 const synthName = global.VOICENAMES.Piano[1];
                 Singer.VolumeActions.doCrescendo("decrescendo", 50, 0, 10);

@@ -7487,6 +7487,16 @@ describe("Multisample instruments", () => {
         jest.useRealTimers();
     });
 
+    test.each(["instrument", "sample"])("keeps unknown v1 %s fields opaque", level => {
+        const value = instrument();
+        const target = level === "instrument" ? value : value.samples[0];
+        target.metadata = { author: "Student" };
+        const original = JSON.stringify(value);
+        expect(() => synth.registerMultisample(value)).toThrow();
+        expect(JSON.stringify(value)).toBe(original);
+        expect(Tone.ToneAudioBuffer.load).not.toHaveBeenCalled();
+    });
+
     test("validates a snapshot without modifying the input or sharing recording objects", () => {
         const value = instrument();
         value.name = "  Cello  ";

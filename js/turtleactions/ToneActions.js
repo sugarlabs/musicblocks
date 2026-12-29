@@ -148,7 +148,10 @@ function setupToneActions(activity) {
                         tur.singer.justCounting?.length > 0
                     ) {
                         try {
-                            validateMultisample(instrument);
+                            validateMultisample(
+                                instrument,
+                                activity.logo._executionRequest?.multisampleSnapshots
+                            );
                         } catch (error) {
                             throw new Error(name + ": " + error.message);
                         }

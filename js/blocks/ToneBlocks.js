@@ -965,6 +965,11 @@ function setupToneBlocks(activity) {
             if (args[0] === null) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
             } else {
+                if (args[0]?.type === "multisample") {
+                    activity.errorMsg(_("Use Set Instrument for multisample instruments."), blk);
+                    logo.stopTurtle = true;
+                    return;
+                }
                 if (tur.singer.instrumentNames.length === 0) {
                     tur.singer.instrumentNames = [args[0]];
                 } else {
@@ -1023,7 +1028,7 @@ function setupToneBlocks(activity) {
         arg(logo, turtle, blk) {
             const block = activity.blocks.blockList[blk];
             try {
-                validateMultisample(block.value);
+                validateMultisample(block.value, logo._executionRequest?.multisampleSnapshots);
             } catch (error) {
                 activity.errorMsg(block.getMultisampleLabel() + ": " + error.message, blk);
                 logo.stopTurtle = true;
