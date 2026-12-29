@@ -2620,13 +2620,13 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
             gitDropdown.initializeBaselineIfMissing("guitar");
             expect(localStorage.getItem("mbGitLastSavedHash:guitar")).toBe(
-                gitDropdown._simpleHash("loaded guitar blocks")
+                gitDropdown._dirtyCheckHash("loaded guitar blocks")
             );
 
             mockActivity.prepareExport.mockReturnValue("edited guitar blocks");
             gitDropdown.initializeBaselineIfMissing("guitar");
             expect(localStorage.getItem("mbGitLastSavedHash:guitar")).toBe(
-                gitDropdown._simpleHash("loaded guitar blocks")
+                gitDropdown._dirtyCheckHash("loaded guitar blocks")
             );
             expect(gitDropdown._hasUnsavedChanges()).toBe(true);
 
@@ -2637,7 +2637,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             mockActivity.prepareExport.mockReturnValue("loaded drum blocks");
             gitDropdown.initializeBaselineIfMissing();
             expect(localStorage.getItem("mbGitLastSavedHash:drums")).toBe(
-                gitDropdown._simpleHash("loaded drum blocks")
+                gitDropdown._dirtyCheckHash("loaded drum blocks")
             );
         });
 
