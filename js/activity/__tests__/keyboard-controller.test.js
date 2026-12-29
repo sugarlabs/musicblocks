@@ -349,6 +349,27 @@ describe("KeyboardController", () => {
             expect(blocks.blockMoved).toHaveBeenCalledTimes(2);
         });
 
+        it("skips arrow keys while the block is being dragged", () => {
+            const activity = makeActivity();
+            const { blocks } = activity;
+            blocks.activeBlock = 0;
+            blocks.dragStartX = 10;
+            blocks.dragStartY = 20;
+            blocks.blockList[0]._dragPointerDown = true;
+            const controller = createController(activity);
+
+            for (const keyCode of [KEYCODE.UP, KEYCODE.DOWN, KEYCODE.LEFT, KEYCODE.RIGHT]) {
+                controller.__keyPressed(makeEvent({ keyCode }));
+            }
+            expect(blocks.moveStackRelative).not.toHaveBeenCalled();
+            expect(blocks.blockMoved).not.toHaveBeenCalled();
+            expect([blocks.dragStartX, blocks.dragStartY]).toEqual([10, 20]);
+
+            blocks.blockList[0]._dragPointerDown = false;
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.DOWN }));
+            expect(blocks.blockMoved).toHaveBeenCalledTimes(1);
+        });
+
         it("scrolls the stage container when there is no active block or palette", () => {
             const activity = makeActivity();
             activity.scrollBlockContainer = true;

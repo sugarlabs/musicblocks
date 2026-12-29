@@ -63,6 +63,9 @@ class KeyboardController {
 
         const blocks = this.activity.blocks;
         const blk = blocks.activeBlock;
+        // A mouse drag records its own move when it ends.
+        if (blocks.blockList[blk]._dragPointerDown) return;
+
         const { x, y } = blocks.blockList[blk].container;
 
         // blockMoved() records the move for undo from this start position.
