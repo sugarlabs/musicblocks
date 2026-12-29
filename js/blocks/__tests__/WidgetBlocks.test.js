@@ -86,6 +86,7 @@ class DummyValueBlock extends DummyFlowBlock {
 }
 
 global.FlowBlock = DummyFlowBlock;
+global.FlowClampBlock = DummyFlowBlock;
 global.StackClampBlock = DummyStackClampBlock;
 global.ValueBlock = DummyValueBlock;
 
@@ -331,6 +332,7 @@ const createMockLogo = () => {
     };
 };
 
+const { setupGraphicsBlocks } = require("../GraphicsBlocks");
 const { setupWidgetBlocks } = require("../WidgetBlocks");
 
 describe("setupWidgetBlocks", () => {
@@ -540,6 +542,106 @@ describe("setupWidgetBlocks", () => {
             expect(logo.tempo.init).toHaveBeenCalledWith(activity);
             // A BPM block after the Tempo block must not add a row to the widget.
             expect(logo.inTempo).toBe(false);
+        });
+    });
+
+    describe("MatrixBlock", () => {
+        beforeEach(() => {
+            logo.phraseMaker = {
+                clearBlocks: jest.fn(),
+                addRowBlock: jest.fn(),
+                init: jest.fn(),
+                addNotes: jest.fn(),
+                makeClickable: jest.fn()
+            };
+        });
+
+        const startMatrix = (turtle = 0, blk = 42) => {
+            getBlock("matrix").flow(["childBlk"], logo, turtle, blk);
+            return logo.setTurtleListener.mock.lastCall[2];
+        };
+
+        const collectPhrase = () => {
+            logo.phraseMaker.rowLabels.push("do");
+            logo.tupletRhythms.push(["individual", 1, 4]);
+        };
+
+        it("lets Forward move another turtle after the phrase is collected", () => {
+            setupGraphicsBlocks(activity);
+            activity.turtles.companionTurtle = t => t;
+            const other = activity.turtles.ithTurtle(1);
+            other.painter = { doForward: jest.fn() };
+            other.singer.inNoteBlock = [];
+            activity.blocks.blockList[7] = { name: "forward" };
+            logo.pitchBlocks = [];
+
+            const complete = startMatrix();
+            expect(logo.inMatrix).toBe(true);
+            collectPhrase();
+            complete();
+
+            expect(logo.phraseMaker.init).toHaveBeenCalledWith(activity, 0);
+            expect(logo.phraseMaker.addNotes).toHaveBeenCalledWith(1, 4);
+            expect(logo.phraseMaker.makeClickable).toHaveBeenCalled();
+            getBlock("forward").flow([50], logo, 1, 7);
+            expect(other.painter.doForward).toHaveBeenCalledWith(50);
+            expect(logo.phraseMaker.rowLabels).toEqual(["do"]);
+            expect(logo.inMatrix).toBe(false);
+        });
+
+        it.each(["empty", "pitch only", "rhythm only"])(
+            "stops collecting after a matrix error (%s)",
+            contents => {
+                const complete = startMatrix();
+                if (contents === "pitch only") logo.phraseMaker.rowLabels.push("do");
+                if (contents === "rhythm only") logo.tupletRhythms.push(["individual", 1, 4]);
+                complete();
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    "You must have at least one pitch block and one rhythm block in the matrix.",
+                    42
+                );
+                expect(logo.phraseMaker.init).not.toHaveBeenCalled();
+                expect(logo.inMatrix).toBe(false);
+            }
+        );
+
+        it("stops collecting even if opening Phrase Maker throws", () => {
+            const complete = startMatrix();
+            collectPhrase();
+            logo.phraseMaker.init.mockImplementation(() => {
+                throw new Error("Init failure");
+            });
+
+            expect(complete).toThrow("Init failure");
+            expect(logo.inMatrix).toBe(false);
+        });
+
+        it("keeps collecting for the newer matrix when the older one finishes first", () => {
+            const older = startMatrix(0, 42);
+            const newer = startMatrix(1, 43);
+            collectPhrase();
+            older();
+
+            expect(logo.inMatrix).toBe(true);
+            expect(logo.phraseMaker.blockNo).toBe(43);
+            expect(logo.phraseMaker.init).not.toHaveBeenCalled();
+            newer();
+            expect(logo.phraseMaker.init).toHaveBeenCalledWith(activity, 1);
+            expect(logo.inMatrix).toBe(false);
+        });
+
+        it("does not reopen the older matrix after the newer one finishes", () => {
+            const older = startMatrix(0, 42);
+            const newer = startMatrix(1, 43);
+            collectPhrase();
+            newer();
+            older();
+
+            expect(logo.phraseMaker.init).toHaveBeenCalledTimes(1);
+            expect(logo.phraseMaker.init).toHaveBeenCalledWith(activity, 1);
+            expect(logo.phraseMaker.blockNo).toBe(43);
+            expect(logo.inMatrix).toBe(false);
         });
     });
 

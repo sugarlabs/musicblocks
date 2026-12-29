@@ -2092,6 +2092,9 @@ function setupWidgetBlocks(activity) {
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = () => {
+                if (logo.phraseMaker.blockNo !== blk) return;
+
+                logo.inMatrix = false;
                 if (logo.tupletRhythms.length === 0 || logo.phraseMaker.rowLabels.length === 0) {
                     activity.errorMsg(
                         _(
@@ -2101,7 +2104,6 @@ function setupWidgetBlocks(activity) {
                     );
                 } else {
                     // Process queued up rhythms.
-                    logo.phraseMaker.blockNo = blk;
                     logo.phraseMaker.sorted = false;
                     logo.phraseMaker.init(activity, turtle);
 
