@@ -5477,11 +5477,16 @@ describe("Block Foundation", () => {
                 handlers.mousedown({ stageX: 125, stageY: 185 });
                 handlers.pressup({ stageX: 125, stageY: 185 });
 
+                // The block now sits somewhere else, so a start left over from the
+                // first press (120, 180) cannot be mistaken for the second one.
+                block.container.x = 300;
+                block.container.y = 400;
                 block.collapseButtonBitmap.getBounds().contains.mockReturnValue(false);
-                handlers.mousedown({ stageX: 150, stageY: 190 });
-                handlers.pressmove(moveEvent(190, 230));
+                handlers.mousedown({ stageX: 310, stageY: 410 });
+                handlers.pressmove(moveEvent(350, 450));
 
-                expect(mockBlocks.dragStartX).toBe(120);
+                expect(mockBlocks.dragStartX).toBe(300);
+                expect(mockBlocks.dragStartY).toBe(400);
                 expect(block.activity.trashcan.show).toHaveBeenCalledTimes(1);
             });
         });
