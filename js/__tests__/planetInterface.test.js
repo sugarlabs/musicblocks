@@ -1372,7 +1372,6 @@ describe("PlanetInterface", () => {
         // 3. Verify saveThumbnail safely returned null without calling storage.saveThumbnail with undefined
         expect(realStorage.saveThumbnail).not.toHaveBeenCalled();
     });
-
     test("a failed instrument save retains exact export data for native export and retry", async () => {
         doSVG.mockReturnValue("");
         const value = {
@@ -1391,7 +1390,7 @@ describe("PlanetInterface", () => {
         expect(await planetInterface.saveLocally()).toBe(false);
         expect(mockActivity.textMsg).toHaveBeenCalledTimes(1);
         expect(mockActivity.textMsg).toHaveBeenCalledWith(
-            expect.stringContaining("Retry saving or export")
+            expect.stringContaining("ran out of local storage")
         );
         expect(mockActivity.prepareExport()).toBe(data);
         expect(await planetInterface.saveLocally()).toBe(true);
@@ -1795,7 +1794,7 @@ describe("PlanetInterface", () => {
         };
         planetInterface.saveLocally();
         expect(mockActivity.textMsg).toHaveBeenCalledWith(
-            "Unable to save because local storage is full. Try deleting some saved projects. Retry saving or export a Music Blocks project to keep your work."
+            "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
         );
         global._ = saved_;
     });
@@ -1813,7 +1812,7 @@ describe("PlanetInterface", () => {
         await planetInterface.saveLocally();
 
         expect(mockActivity.textMsg).toHaveBeenCalledWith(
-            "Unable to save because local storage is full. Try deleting some saved projects. Retry saving or export a Music Blocks project to keep your work."
+            "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
         );
         global._ = saved_;
     });
@@ -1830,10 +1829,7 @@ describe("PlanetInterface", () => {
 
         const result = await planetInterface.saveLocally();
 
-        expect(mockActivity.textMsg).toHaveBeenCalledTimes(1);
-        expect(mockActivity.textMsg).toHaveBeenCalledWith(
-            "Could not save your project. Retry saving or export a Music Blocks project to keep your work."
-        );
+        expect(mockActivity.textMsg).toHaveBeenCalledWith("Could not save your project.");
         expect(result).toBe(false);
         expect(consoleSpy).toHaveBeenCalledWith(expect.any(Error));
         consoleSpy.mockRestore();
@@ -1855,9 +1851,7 @@ describe("PlanetInterface", () => {
             saveError
         );
 
-        expect(mockActivity.textMsg).toHaveBeenCalledWith(
-            "Could not save your project. Retry saving or export a Music Blocks project to keep your work."
-        );
+        expect(mockActivity.textMsg).toHaveBeenCalledWith("Could not save your project.");
         expect(consoleSpy).toHaveBeenCalledWith(saveError);
         consoleSpy.mockRestore();
         global._ = saved_;

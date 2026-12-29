@@ -201,6 +201,14 @@ class MultisampleEditor {
         if (!this.draft.name.trim()) problems.push(_("Enter an instrument name."));
         if (!this.draft.samples.length) problems.push(_("Add at least one recording."));
         const summary = problems.slice();
+        // Uploaded bytes are checked on ingestion and again before audition or Apply.
+        const counts = new Map();
+        const pitches = this.draft.samples.map(({ root }) => {
+            if (!root) return null;
+            const midi = Tone.Frequency(normalizeNoteAccidentals(root)).toMidi();
+            counts.set(midi, (counts.get(midi) || 0) + 1);
+            return midi;
+        });
         let missingRoots = 0;
         let rowErrors = 0;
         this.draft.samples.forEach((sample, index) => {
@@ -208,18 +216,7 @@ class MultisampleEditor {
             let message = row.pending
                 ? _("Reading recording…")
                 : row.error || (!sample.root ? _("Choose a root pitch.") : "");
-            if (
-                !row.error &&
-                !row.pending &&
-                sample.root &&
-                this.draft.samples.some(
-                    (other, i) =>
-                        i !== index &&
-                        other.root &&
-                        Tone.Frequency(normalizeNoteAccidentals(other.root)).toMidi() ===
-                            Tone.Frequency(normalizeNoteAccidentals(sample.root)).toMidi()
-                )
-            ) {
+            if (!message && counts.get(pitches[index]) > 1) {
                 message = _("Recordings must have different root pitches.");
             }
             row.problem.textContent = [message, row.notice].filter(Boolean).join(" ");
@@ -234,14 +231,6 @@ class MultisampleEditor {
                 else rowErrors++;
             }
         });
-        if (!problems.length) {
-            try {
-                validateMultisample(this.draft);
-            } catch (error) {
-                problems.push(error.message);
-                summary.push(error.message);
-            }
-        }
         this.problem = problems.join(" ");
         if (missingRoots)
             summary.push(_("Choose a root pitch for each recording.") + " (" + missingRoots + ")");
@@ -316,7 +305,10 @@ class MultisampleEditor {
             }
             select.value = sample.root;
             select.onchange = () => {
-                if (!this.canMutate()) return;
+                if (!this.canMutate()) {
+                    select.value = sample.root;
+                    return;
+                }
                 sample.root = select.value;
                 this.draftRevision++;
                 this.stop();
@@ -337,6 +329,13 @@ class MultisampleEditor {
         this.update();
     }
 
+    /** Warn before a run or export can change the workspace or start audio. */
+    preventRun() {
+        if (this.closed) return false;
+        this.activity.errorMsg(_("Finish or cancel instrument editing first."));
+        return true;
+    }
+
     canMutate() {
         return this.isCurrent() && (!this.busy || this.work?.audition) && !this.choice;
     }
@@ -354,8 +353,9 @@ class MultisampleEditor {
 
     recordingBytes(sample) {
         if (!sample.data) return 0;
-        const base64 = sample.data.split(",")[1];
-        return (base64.length / 4) * 3 - (base64.match(/=+$/)?.[0].length || 0);
+        const length = sample.data.length - sample.data.indexOf(",") - 1;
+        const padding = sample.data.endsWith("==") ? 2 : sample.data.endsWith("=") ? 1 : 0;
+        return (length / 4) * 3 - padding;
     }
 
     totalBytes() {
@@ -418,10 +418,8 @@ class MultisampleEditor {
                 );
                 continue;
             }
-            const error = this.uploadSizeError(file, total);
-            const row = { error, pending: !error };
+            const row = { error: "", pending: true };
             const sample = { name: file.name, root: "", data: "" };
-            if (!error) total += file.size;
             this.rows.push(row);
             this.draft.samples.push(sample);
             work.uploads.push({ row, sample, file });
@@ -430,13 +428,18 @@ class MultisampleEditor {
         this.notice = excess.join(" ");
         this.renderRows();
         for (const { row, sample, file } of work.uploads) {
-            if (!row.pending) continue;
+            row.error = this.uploadSizeError(file, total);
+            if (row.error) {
+                row.pending = false;
+                continue;
+            }
             this.busy = _("Reading recording…");
             this.update();
             try {
                 const data = await this.readRecording(file, work);
                 if (this.work !== work || !this.isCurrent()) return;
                 sample.data = data;
+                total += file.size;
             } catch (error) {
                 if (this.work !== work || !this.isCurrent()) return;
                 row.error = error.message;
@@ -625,7 +628,7 @@ class MultisampleEditor {
                 if (!Number.isFinite(duration) || duration <= 0)
                     throw new Error(_("Invalid preview pitch:") + " " + pitch);
                 sampler.toDestination();
-                synth.setVolume("multisample-editor", alias, 50);
+                synth._applyVolume("multisample-editor", alias, 50);
                 sampler.triggerAttack(pitch);
                 clearTimeout(work.timeout);
                 this.busy = _("Playing audition…");
@@ -673,7 +676,14 @@ class MultisampleEditor {
                 );
             return;
         }
-        const snapshot = validateMultisample(this.draft);
+        let snapshot;
+        try {
+            snapshot = validateMultisample(this.draft);
+        } catch (error) {
+            this.notice = error.message;
+            this.update();
+            return;
+        }
         if (this.owner && JSON.stringify(snapshot) === this.initial) {
             this.close();
             return;
@@ -717,10 +727,7 @@ class MultisampleEditor {
                 if (error.name !== "AbortError") this.notice = error.message;
                 this.update();
                 if (error.name !== "AbortError") {
-                    const index = this.draft.samples.findIndex(sample =>
-                        error.message.endsWith(" / " + sample.name)
-                    );
-                    this.rows[index]?.replace.focus();
+                    this.rows[error.sampleIndex]?.replace.focus();
                 }
             }
         } finally {
@@ -817,17 +824,21 @@ class MultisampleEditor {
             pubsub.on("finishedLoading", finished);
             pubsub.on("loadFailed", failed);
             try {
-                token = blocks.loadNewBlocks([
+                token = blocks.loadNewBlocks(
                     [
-                        0,
-                        "settimbre",
-                        100 - this.activity.blocksContainer.x,
-                        100 - this.activity.blocksContainer.y,
-                        [null, 1, null, 2]
+                        [
+                            0,
+                            "settimbre",
+                            100 - this.activity.blocksContainer.x,
+                            100 - this.activity.blocksContainer.y,
+                            [null, 1, null, 2]
+                        ],
+                        [1, ["multisample", { value: snapshot }], 0, 0, [0]],
+                        [2, "hidden", 0, 0, [0, null]]
                     ],
-                    [1, ["multisample", { value: snapshot }], 0, 0, [0]],
-                    [2, "hidden", 0, 0, [0, null]]
-                ]);
+                    false,
+                    { rollbackOnFailure: true }
+                );
                 created = blocks.blockList.slice(first, first + 3);
                 initialValue = created[1]?._multisampleRevision ? created[1].value : null;
                 if (earlyCompletion) finished(earlyCompletion);
@@ -840,6 +851,12 @@ class MultisampleEditor {
 
     handleKeyDown(event) {
         if (event.key === "Escape") {
+            if (this.choice) {
+                event.preventDefault();
+                event.stopPropagation();
+                this.choice.querySelector("button").click();
+                return;
+            }
             if (this.pickerOpen) {
                 this.pickerOpen = false;
                 event.stopPropagation();
@@ -872,6 +889,12 @@ class MultisampleEditor {
             this.choice.querySelector("button").focus();
             return;
         }
+        const controls = [
+            this.nameInput.closest(".multisample-content"),
+            this.previewPitch.closest(".multisample-preview"),
+            this.actions
+        ];
+        for (const control of controls) control.inert = true;
         this.choice = this.element("div", "", this.actions.parentElement);
         this.choice.className = "multisample-close-choice";
         this.choice.setAttribute("role", "alertdialog");
@@ -880,6 +903,7 @@ class MultisampleEditor {
         this.button(
             _("Keep editing"),
             () => {
+                for (const control of controls) control.inert = false;
                 this.choice.remove();
                 this.choice = null;
                 this.afterClose = null;

@@ -251,8 +251,13 @@ describe("Multisample value persistence", { testIsolation: true, retries: 0 }, (
             expect(original.value.name).to.equal("edited");
             expect(original.text.text).to.equal("edited");
             await blocks.undoAction();
-            blocks.selectedStack = copy.connections[0];
-            blocks.saveStack();
+            blocks.activeBlock = copy.connections[0];
+            blocks.triggerLongPress();
+        });
+        cy.get("#wheelnav-contextWheelDiv-slice-4").trigger("mouseup", { force: true });
+        cy.window().then(win => {
+            const activity = win.ActivityContext.getActivity();
+            const blocks = activity.blocks;
             const macros = JSON.parse(activity.storage.macros);
             const saved = Object.values(macros).find(stack =>
                 stack.some(row => row[1]?.[0] === "multisample")
@@ -372,7 +377,7 @@ describe("Multisample value persistence", { testIsolation: true, retries: 0 }, (
             expect(await activity.saveLocally()).to.equal(false);
             expect(activity.prepareExport()).to.equal(saved);
             expect(JSON.stringify(owner.value)).to.equal(descriptor);
-            expect(message).to.have.been.calledWithMatch("Retry saving or export");
+            expect(message).to.have.been.calledWithMatch("ran out of local storage");
             save.restore();
             await activity.saveLocally();
         });

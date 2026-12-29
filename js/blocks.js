@@ -5957,6 +5957,18 @@ class Blocks {
                         name = blockObjs[nameBlk][1][1]["value"];
                     }
                 }
+            } else if (
+                blockObjs[0][1] === "settimbre" &&
+                blockObjs[blockObjs[0][4][1]]?.[1]?.[0] === "multisample"
+            ) {
+                const descriptor = blockObjs[blockObjs[0][4][1]][1][1].value;
+                const label = typeof descriptor?.name === "string" ? descriptor.name.trim() : "";
+                const base = _("Multisample instrument") + (label ? " - " + label : "");
+                name = base;
+                let suffix = 2;
+                while (Object.hasOwn(this.activity.macroDict, name)) {
+                    name = base + " (" + suffix++ + ")";
+                }
             } else {
                 /** Look for "show", "turtleshell", or "customsample". */
                 for (let i = 0; i < blockObjs.length; i++) {
@@ -5984,7 +5996,22 @@ class Blocks {
                 }
             }
 
-            this.storage.macros = prepareMacroExports(name, blockObjs, this.activity.macroDict);
+            // Serialization mutates its dictionary. Publish the new entry only
+            // after storage accepts it, so quota failures cannot poison later saves.
+            const macros = this.activity.macroDict;
+            const candidate = { ...macros };
+            try {
+                this.storage.macros = prepareMacroExports(name, blockObjs, candidate);
+            } catch {
+                this.activity.errorMsg(
+                    _(
+                        "Could not save this stack. Free local storage or export the project to keep your work."
+                    )
+                );
+                return;
+            }
+            if (!Object.hasOwn(candidate, name)) return;
+            macros[name] = candidate[name];
             this.addToMyPalette(name);
             this.activity.palettes.updatePalettes("myblocks");
         };
@@ -6340,20 +6367,22 @@ class Blocks {
          * when the request eventually runs is still this one (issue #8855).
          * @param {*} blockObjs - Block Objects
          * @param {boolean} [merge=false] - Whether the blocks are merged into the current project
+         * @param {object} [options] - Stack creation options.
+         * @param {boolean} [options.rollbackOnFailure] - Discard partial blocks for an independent appended stack.
          * @public
          * @returns {number} this request's load token
          */
-        this.loadNewBlocks = (blockObjs, merge = false) => {
+        this.loadNewBlocks = (blockObjs, merge = false, { rollbackOnFailure = false } = {}) => {
             const loadToken = ++this._nextLoadToken;
 
             if (this._loadInProgress) {
-                this._loadQueue.push({ blockObjs, loadToken, merge });
+                this._loadQueue.push({ blockObjs, loadToken, merge, rollbackOnFailure });
                 return loadToken;
             }
 
             this._loadInProgress = true;
             this._activeLoadToken = loadToken;
-            this._loadNewBlocksNow(blockObjs, loadToken, merge);
+            this._loadNewBlocksNow(blockObjs, loadToken, merge, { rollbackOnFailure });
             return loadToken;
         };
 
@@ -6411,7 +6440,10 @@ class Blocks {
             if (this._loadQueue.length > 0) {
                 const next = this._loadQueue.shift();
                 this._loadInProgress = true;
-                this._loadNewBlocksNow(next.blockObjs, next.loadToken, next.merge, true);
+                this._loadNewBlocksNow(next.blockObjs, next.loadToken, next.merge, {
+                    queued: true,
+                    rollbackOnFailure: next.rollbackOnFailure
+                });
                 return;
             }
 
@@ -6468,10 +6500,32 @@ class Blocks {
          *   loadNewBlocks() (see there for why it's distinct from
          *   _activeLoadGeneration)
          * @param {boolean} merge - Whether the blocks are merged into the current project
-         * @param {boolean} [queued=false] - Whether the request waited in the load queue
+         * @param {object} [options] - Queue and rollback options for this request.
          * @returns {void}
          */
-        this._loadNewBlocksNow = (blockObjs, loadToken, merge, queued = false) => {
+        this._loadNewBlocksNow = (
+            blockObjs,
+            loadToken,
+            merge,
+            { queued = false, rollbackOnFailure = false } = {}
+        ) => {
+            const previousFailure = this._lastLoadFailed;
+            const failLoad = error => {
+                this.activity._suppressRefresh = false;
+                this._undoCustomChordRestore();
+                // Dispose this load's blocks before the next request can reuse their indices.
+                const first = this._activeLoadFirstBlock;
+                if (rollbackOnFailure && first !== null) {
+                    const generation = this._activeLoadGeneration++;
+                    for (let i = this.blockList.length - 1; i >= first; i--) {
+                        if (this.blockList[i]?._loadGeneration !== generation) continue;
+                        this.disposeBlock(i);
+                        if (i === this.blockList.length - 1) this.blockList.pop();
+                    }
+                }
+                this._lastLoadFailed = rollbackOnFailure ? previousFailure : true;
+                this._advanceLoadQueue(loadToken, error);
+            };
             /** Suppress intermediate canvas redraws during block loading. */
             this.activity._suppressRefresh = true;
             // Optimistically clear the previous attempt's failure flag; the
@@ -6526,7 +6580,7 @@ class Blocks {
                     }
                     // Nothing was loaded, so a waiting save would only store
                     // the cleared workspace over the project.
-                    this._lastLoadFailed = true;
+                    this._lastLoadFailed = rollbackOnFailure ? previousFailure : true;
                     const err = new Error(warning);
                     if (options.preserveSession) {
                         err.preserveSession = true;
@@ -7519,10 +7573,7 @@ class Blocks {
                             } catch (e) {
                                 // Blocks past this one belong to the next queued load.
                                 const endBlock = this.blockList.length;
-                                this.activity._suppressRefresh = false;
-                                this._lastLoadFailed = true;
-                                this._undoCustomChordRestore();
-                                this._advanceLoadQueue(loadToken, e);
+                                failLoad(e);
                                 pubsub.emit("loadFailed", {
                                     token: loadToken,
                                     firstBlock,
@@ -7548,10 +7599,7 @@ class Blocks {
             } catch (e) {
                 const firstBlock = this._activeLoadFirstBlock;
                 const endBlock = this.blockList.length;
-                this.activity._suppressRefresh = false;
-                this._lastLoadFailed = true;
-                this._undoCustomChordRestore();
-                this._advanceLoadQueue(loadToken, e);
+                failLoad(e);
                 // This catch only ever runs for the first, synchronous chunk,
                 // so for a direct call the throw below already reaches
                 // whatever try/catch called loadNewBlocks() (that recovery

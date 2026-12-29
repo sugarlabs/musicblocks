@@ -110,7 +110,7 @@ describe("Focused multisample authoring", () => {
             registerMultisample: jest.fn(() => "audition"),
             __createSynth: jest.fn().mockResolvedValue(sampler),
             getMultisampleDuration: () => 1,
-            setVolume: jest.fn(),
+            _applyVolume: jest.fn(),
             unregisterMultisample: jest.fn()
         };
         MultisampleEditor.open(activity);
@@ -374,6 +374,21 @@ describe("Focused multisample authoring", () => {
             expect(document.querySelector('[role="alertdialog"]')).toBeNull();
         });
 
+        test.each(["same.wav", "ba.wav"])(
+            "focuses the failed row even with overlapping filenames: %s",
+            async second => {
+                const session = open();
+                session.draft.samples[0].name = second === "same.wav" ? second : "a.wav";
+                session.draft.samples[1].name = second;
+                session.renderRows();
+                decode.mockResolvedValueOnce(pcm()).mockRejectedValueOnce(new Error("broken"));
+                await session.apply();
+                expect(document.activeElement).toBe(session.rows[1].replace);
+                expect(session.notice).toContain(second);
+                expect(synth.multisampleBytes).toBe(0);
+            }
+        );
+
         test("repeated auditions and disposal return timers, nodes and accounting to baseline", async () => {
             open();
             for (let i = 0; i < 10; i++) {
@@ -382,6 +397,7 @@ describe("Focused multisample authoring", () => {
                 expect(nodes[2 * i].dispose).toHaveBeenCalledTimes(1);
                 button("Stop").click();
                 expect(nodes[2 * i + 1].dispose).toHaveBeenCalledTimes(1);
+                expect(synth._requestedVolumes["multisample-editor"]).toBeUndefined();
                 expect(synth.multisampleBytes).toBe(0);
                 expect(jest.getTimerCount()).toBe(0);
             }
@@ -422,6 +438,41 @@ describe("Focused multisample authoring", () => {
         button("Undo removal").click();
         expect(button("Apply").disabled).toBe(true);
         expect(session.draft.samples[1].name).toBe("broken.wav");
+    });
+
+    test("typing never rescans the embedded WAV data", async () => {
+        MultisampleEditor.open(activity);
+        await upload();
+        const session = activity.multisampleEditor;
+        const { select } = session.rows[0];
+        select.value = "C4";
+        select.onchange();
+        const validate = jest.spyOn(global, "validateMultisample");
+        try {
+            session.nameInput.oninput();
+            session.previewPitch.oninput();
+            expect(validate).not.toHaveBeenCalled();
+            expect(session.applyButton.disabled).toBe(false);
+        } finally {
+            validate.mockRestore();
+        }
+    });
+
+    test("discard confirmation protects the displayed and saved root until Keep editing", async () => {
+        MultisampleEditor.open(activity);
+        await upload();
+        const session = activity.multisampleEditor;
+        const { select } = session.rows[0];
+        select.value = "C4";
+        select.onchange();
+        session.requestClose();
+        expect(select.closest(".multisample-content").inert).toBe(true);
+        select.value = "D4";
+        select.onchange();
+        button("Keep editing").click();
+        expect(select.closest(".multisample-content").inert).toBe(false);
+        expect(select.value).toBe("C4");
+        expect(session.draft.samples[0].root).toBe("C4");
     });
 
     test("opens an empty named draft and requires an explicit discard after editing", () => {
@@ -609,6 +660,21 @@ describe("Focused multisample authoring", () => {
         ).toContain("Root kept");
     });
 
+    test("failed uploads leave room for a later valid WAV in the same batch", async () => {
+        MultisampleEditor.open(activity);
+        const editor = activity.multisampleEditor;
+        const bytes = new Uint8Array(1000000);
+        const invalid = new File([bytes], "invalid.wav");
+        bytes.set(wav());
+        const valid = new File([bytes], "valid.wav");
+        await editor.addRecordings([...Array(7).fill(valid), invalid, valid]);
+        expect(editor.rows[7].error).toContain("WAV");
+        expect(editor.draft.samples[7].data).toBe("");
+        expect(editor.rows[8].error).toBe("");
+        expect(editor.draft.samples[8].data).toBe(editor.draft.samples[0].data);
+        expect(editor.totalBytes()).toBe(8000000);
+    });
+
     test("accepts exact original-byte boundaries in order and retains an over-budget placeholder", async () => {
         MultisampleEditor.open(activity);
         const session = activity.multisampleEditor;
@@ -752,6 +818,29 @@ describe("Focused multisample authoring", () => {
             }
         }
     );
+
+    test.each(["throw", "event"])("requests rollback and records no history on %s", async mode => {
+        global.pubsub = require("../../pubsub.js").pubsub;
+        const blocks = activity.blocks;
+        activity.blocksContainer = { x: 0, y: 0 };
+        blocks.actionHistory = [];
+        const error = new Error("load failed");
+        blocks.loadNewBlocks = jest.fn(() => {
+            if (mode === "throw") throw error;
+            return 7;
+        });
+        MultisampleEditor.open(activity);
+        const pending = activity.multisampleEditor.createStack(value());
+        if (mode === "event") {
+            global.pubsub.emit("loadFailed", { token: 6, error: new Error("unrelated") });
+            global.pubsub.emit("loadFailed", { token: 7, error });
+        }
+        await expect(pending).rejects.toBe(error);
+        expect(blocks.loadNewBlocks).toHaveBeenCalledWith(expect.any(Array), false, {
+            rollbackOnFailure: true
+        });
+        expect(blocks.actionHistory).toEqual([]);
+    });
 
     test("records creation once even when block loading completes synchronously", async () => {
         const { pubsub } = require("../../pubsub.js");
@@ -1108,9 +1197,11 @@ describe("Focused multisample authoring", () => {
         activity.blocks.blockList.push(owner);
         activity.logo.synth = {
             registerMultisample: () => "editor-alias",
-            __createSynth: jest
-                .fn()
-                .mockRejectedValue(new Error("Unable to decode recording: Original / same.wav")),
+            __createSynth: jest.fn().mockRejectedValue(
+                Object.assign(new Error("Unable to decode recording: Original / same.wav"), {
+                    sampleIndex: 0
+                })
+            ),
             unregisterMultisample: jest.fn()
         };
         MultisampleEditor.open(activity, owner);
@@ -1127,28 +1218,21 @@ describe("Focused multisample authoring", () => {
         );
     });
 
-    test("a decode error focuses the exact recording when filenames overlap", async () => {
-        const descriptor = value();
-        descriptor.samples = [
-            { ...descriptor.samples[0], name: "a.wav", root: "C3" },
-            { ...descriptor.samples[0], name: "ba.wav", root: "C4" }
-        ];
-        const owner = { blockIndex: 0, value: descriptor };
-        activity.blocks.blockList.push(owner);
-        activity.logo.synth = {
-            registerMultisample: () => "editor-alias",
-            __createSynth: jest
-                .fn()
-                .mockRejectedValue(new Error("Unable to decode recording: Original / ba.wav")),
-            unregisterMultisample: jest.fn()
-        };
-        MultisampleEditor.open(activity, owner);
-        const name = document.querySelector('input[name="multisample-name"]');
-        name.value = "Changed";
-        name.dispatchEvent(new Event("input"));
-        await button("Apply").onclick();
-        expect(document.activeElement).toBe(
-            document.querySelectorAll('button[aria-label^="Replace"]')[1]
+    test("Escape on a project-switch prompt keeps the draft and cancels the switch", () => {
+        MultisampleEditor.open(activity);
+        const editor = activity.multisampleEditor;
+        editor.nameInput.value = "Edited";
+        editor.nameInput.oninput();
+        const openProject = jest.fn();
+        editor.requestClose(openProject);
+        button("Keep editing").dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
         );
+        expect(editor.choice).toBeNull();
+        expect(editor.draft.name).toBe("Edited");
+        expect(document.activeElement).toBe(editor.nameInput);
+        editor.requestClose();
+        button("Discard changes").click();
+        expect(openProject).not.toHaveBeenCalled();
     });
 });
