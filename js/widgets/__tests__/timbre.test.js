@@ -2330,6 +2330,7 @@ describe("TimbreWidget", () => {
                 adjustDocks: jest.fn(),
                 adjustExpandableClampBlock: jest.fn(),
                 sendStackToTrash: jest.fn(),
+                runAfterLoad: jest.fn(callback => callback()),
                 loadNewBlocks: jest.fn(blockObjs => {
                     const blockOffset = mockBlocks.blockList.length;
                     for (const blockObj of blockObjs) {
@@ -4146,6 +4147,7 @@ describe("TimbreWidget with a real DOM", () => {
             adjustDocks: jest.fn(),
             adjustExpandableClampBlock: jest.fn(),
             sendStackToTrash: jest.fn(),
+            runAfterLoad: callback => callback(),
             loadNewBlocks: jest.fn(stack => {
                 const offset = blockList.length;
                 for (const [, spec, , , connections] of stack) {
@@ -4286,6 +4288,65 @@ describe("TimbreWidget with a real DOM", () => {
 
         expect(blockList[blockList[1].connections[2]].name).toBe("divide");
         expect(blockList[2].connections[2]).toBe(6);
+    });
+
+    test("moving the rate slider updates a vibrato whose rate is not yet a / b", async () => {
+        blockList.push(makeBlock("vibrato", undefined, [0, 2, 3, null, null])); // 1
+        blockList.push(makeBlock("number", 5, [1]), makeBlock("number", 0.25, [1])); // 2, 3
+        timbre.vibratoEffect = [1];
+        timbre.vibratoParams = [5, 4];
+        timbre._effects();
+        await pick("effectsName", "Vibrato");
+
+        slide("myRangeFx1", "12"); // 1/8
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        const divide = blockList[blockList[1].connections[2]];
+        expect(divide.name).toBe("divide");
+        expect(divide.connections.slice(1).map(blk => blockList[blk].value)).toEqual([1, 8]);
+        expect(instrumentsEffects[0].custom.vibratoRate).toBe(8);
+        expect(blockList.filter(block => block.name === "divide")).toHaveLength(1);
+    });
+
+    test("a rate edit survives blocks that are slow to load", async () => {
+        blockList.push(makeBlock("vibrato", undefined, [0, 2, 3, null, null])); // 1
+        blockList.push(makeBlock("number", 5, [1]), makeBlock("number", 0.25, [1])); // 2, 3
+        timbre.vibratoEffect = [1];
+        timbre.vibratoParams = [5, 4];
+        let finishLoad;
+        timbre.activity.blocks.runAfterLoad = callback => (finishLoad = callback);
+        timbre._effects();
+        await pick("effectsName", "Vibrato");
+
+        slide("myRangeFx1", "12"); // 1/8
+        await new Promise(resolve => setTimeout(resolve, 0));
+        // The loader sets each new block's own value as its artwork finishes.
+        blockList[5].value = 1;
+        blockList[6].value = 4;
+        finishLoad();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        const divide = blockList[blockList[1].connections[2]];
+        expect(divide.connections.slice(1).map(blk => blockList[blk].value)).toEqual([1, 8]);
+    });
+
+    test("a rate edit still converting leaves the effect opened after it alone", async () => {
+        blockList.push(makeBlock("vibrato", undefined, [0, 2, 3, null, null])); // 1
+        blockList.push(makeBlock("number", 5, [1]), makeBlock("number", 0.25, [1])); // 2, 3
+        blockList.push(makeBlock("chorus", undefined, [0, 5, 6, 7, null, null])); // 4
+        for (const value of [1, 2, 30]) blockList.push(makeBlock("number", value, [4])); // 5-7
+        timbre.vibratoEffect = [1];
+        timbre.vibratoParams = [5, 4];
+        timbre.chorusEffect = [4];
+        timbre.chorusParams = [1, 2, 30];
+        timbre._effects();
+        await pick("effectsName", "Vibrato");
+
+        slide("myRangeFx1", "12");
+        await pick("effectsName", "Chorus");
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect([5, 6, 7].map(blk => blockList[blk].value)).toEqual([1, 2, 30]);
     });
 
     test.each([1, 2])("reopening the panel keeps edited frequencies for %i filters", count => {
