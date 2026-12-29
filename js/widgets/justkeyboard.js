@@ -938,7 +938,7 @@ class JustKeyboardWidget {
         octDownBtn.id = "justLatticeOctaveDownBtn";
         octDownBtn.type = "button";
         octDownBtn.className = "just-lattice-btn";
-        octDownBtn.textContent = "−8va";
+        octDownBtn.textContent = _("−8va");
         octDownBtn.setAttribute("aria-label", _("Lower octave"));
         octDownBtn.addEventListener("click", () => {
             if (this.octaveShift > JustKeyboardWidget.MIN_OCTAVE_SHIFT) {
@@ -959,7 +959,7 @@ class JustKeyboardWidget {
         octUpBtn.id = "justLatticeOctaveUpBtn";
         octUpBtn.type = "button";
         octUpBtn.className = "just-lattice-btn";
-        octUpBtn.textContent = "+8va";
+        octUpBtn.textContent = _("+8va");
         octUpBtn.setAttribute("aria-label", _("Raise octave"));
         octUpBtn.addEventListener("click", () => {
             if (this.octaveShift < JustKeyboardWidget.MAX_OCTAVE_SHIFT) {
@@ -1287,7 +1287,7 @@ class JustKeyboardWidget {
 
                 btn.setAttribute(
                     "aria-label",
-                    `${cell.noteLabel}, ${cell.ratioText}, ${cell.intervalName}, ${centsText} (${devText}), ${cell.freqHz.toFixed(1)} Hz`
+                    `${cell.noteLabel}, ${cell.ratioText}, ${cell.intervalName}, ${centsText} (${devText}), ${cell.freqHz.toFixed(1)} ${_("Hz")}`
                 );
 
                 const ratioEl = document.createElement("span");
@@ -1431,7 +1431,7 @@ class JustKeyboardWidget {
             const strong = document.createElement("strong");
             strong.textContent = `${focusCell.noteLabel} (${focusCell.ratioText}) · ${focusCell.intervalName} `;
             const span = document.createElement("span");
-            span.textContent = `· ${focusCell.cents.toFixed(1)}¢ (${devSign}${focusCell.edoDeviationCents.toFixed(1)}¢ vs 12-EDO) · ${focusCell.freqHz.toFixed(2)} Hz`;
+            span.textContent = `· ${focusCell.cents.toFixed(1)}¢ (${devSign}${focusCell.edoDeviationCents.toFixed(1)}¢ ${_("vs 12-EDO")}) · ${focusCell.freqHz.toFixed(2)} ${_("Hz")}`;
             this._inspectorEl.append(strong, span);
             return;
         }
