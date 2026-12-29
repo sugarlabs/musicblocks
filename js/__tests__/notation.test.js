@@ -943,6 +943,15 @@ describe("Notation Class", () => {
             expect(pitches()).toEqual(["F4", "G♭4", "E♯4", "F♯4"]);
         });
 
+        it.each(["voice one", "one voice"])(
+            "does not use a pitch beyond %s as the next target",
+            marker => {
+                stage(["key", "E", "major", note("D4"), marker, note("D♯4")]);
+                notation.respellChromaticNotes();
+                expect(pitches()).toEqual(["D4", "D♯4"]);
+            }
+        );
+
         it("skips markup and tempo arguments when finding the next pitch", () => {
             stage([
                 "key",

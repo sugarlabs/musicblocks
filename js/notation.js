@@ -806,6 +806,13 @@ class Notation {
         };
         const ACCIDENTAL_SYMBOLS = { "-2": "𝄫", "-1": "♭", "0": "", "1": "♯", "2": "𝄪" };
         const SKIP_ARGS = { key: 2, tempo: 2, meter: 2, pickup: 1, markup: 1, markdown: 1 };
+        const VOICE_MARKERS = new Set([
+            "one voice",
+            "voice one",
+            "voice two",
+            "voice three",
+            "voice four"
+        ]);
 
         const parsePitch = (name, needOctave) => {
             if (typeof name !== "string") {
@@ -852,6 +859,11 @@ class Notation {
             let nextDifferentAfterNext = null;
             for (let i = staging.length - 1; i >= 0; i--) {
                 const entry = staging[i];
+                if (typeof entry === "string" && VOICE_MARKERS.has(entry)) {
+                    nextHeight = null;
+                    nextDifferentAfterNext = null;
+                    continue;
+                }
                 if (!Array.isArray(entry) || !Array.isArray(entry[0])) {
                     continue;
                 }
