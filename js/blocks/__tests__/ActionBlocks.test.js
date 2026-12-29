@@ -21,6 +21,7 @@
  */
 
 /* global NOACTIONERRORMSG, NOINPUTERRORMSG */
+const { Logo } = require("../../logo");
 const { setupActionBlocks } = jest.requireActual("../ActionBlocks");
 
 global._ = s => s;
@@ -163,6 +164,9 @@ describe("ActionBlocks", () => {
             runFromBlock: jest.fn(),
             runFromBlockNow: jest.fn(),
             runCalculation: jest.fn(),
+            constructListenerName: jest.fn((prefix, blk, turtle) =>
+                Logo.constructListenerName(prefix, blk, turtle)
+            ),
             setDispatchBlock: jest.fn(),
             setTurtleListener: jest.fn(),
             actions: {},
@@ -181,6 +185,37 @@ describe("ActionBlocks", () => {
     });
 
     const getBlock = name => activity.registeredBlocks[name];
+
+    const attachRealStageListeners = () => {
+        const stageListeners = new Map();
+        logo.turtles = activity.turtles;
+        logo.stage = {
+            addEventListener: jest.fn((name, fn) => {
+                if (!stageListeners.has(name)) {
+                    stageListeners.set(name, new Set());
+                }
+                stageListeners.get(name).add(fn);
+            }),
+            removeEventListener: jest.fn((name, fn) => {
+                const set = stageListeners.get(name);
+                if (set) {
+                    set.delete(fn);
+                    if (set.size === 0) {
+                        stageListeners.delete(name);
+                    }
+                }
+            }),
+            dispatchEvent: name => {
+                const set = stageListeners.get(name);
+                if (!set) return;
+                for (const fn of [...set]) {
+                    fn({});
+                }
+            }
+        };
+        logo.setTurtleListener = Logo.prototype.setTurtleListener.bind(logo);
+        return stageListeners;
+    };
 
     describe("Block Registration", () => {
         test("registers all 18 action blocks", () => {
@@ -658,6 +693,71 @@ describe("ActionBlocks", () => {
             block.flow([], logo, 0, 60, null, []);
             expect(logo.setTurtleListener).toHaveBeenCalled();
         });
+
+        test("assigns unique listeners and unwinds backward stack one visit at a time on recursive nameddoArg", () => {
+            const block = activity.registeredBlocks["nameddoArg"];
+            const actionBlk = 99;
+            activity.blocks.blockList[60] = {
+                privateData: "myAction",
+                argClampSlots: [],
+                connections: [null]
+            };
+            activity.blocks.blockList[61] = {
+                privateData: "myAction",
+                argClampSlots: [],
+                connections: [null]
+            };
+            activity.blocks.blockList[actionBlk] = { connections: [null, null, "next"] };
+            activity.blocks.blockList["next"] = {};
+            logo.actions["myAction"] = actionBlk;
+            activity.blocks.findBottomBlock = jest.fn(() => actionBlk);
+            activity.blocks.findTopBlock = jest.fn(() => actionBlk);
+            const tur = {
+                queue: [],
+                singer: { justCounting: [], backward: [1] },
+                parentFlowQueue: [],
+                endOfClampSignals: {},
+                listeners: {}
+            };
+            activity.turtles.ithTurtle = jest.fn(() => tur);
+            logo.notation = { notationLineBreak: jest.fn() };
+            const stageListeners = attachRealStageListeners();
+            const dispatchedNames = [];
+            logo.setDispatchBlock.mockImplementation((_blk, _turtle, name) => {
+                dispatchedNames.push(name);
+            });
+
+            // Outer call from blk 60, recursive call from blk 61 targeting the same actionBlk
+            block.flow([], logo, 0, 60, null, []);
+            block.flow([], logo, 0, 61, null, []);
+
+            expect(logo.constructListenerName).toHaveBeenCalledTimes(2);
+            expect(logo.constructListenerName).toHaveBeenNthCalledWith(1, "backward_action", 60, 0);
+            expect(logo.constructListenerName).toHaveBeenNthCalledWith(2, "backward_action", 61, 0);
+            expect(dispatchedNames).toHaveLength(2);
+            expect(dispatchedNames[0]).not.toBe(dispatchedNames[1]);
+            expect(dispatchedNames[0].startsWith("_backward_action_")).toBe(true);
+            expect(dispatchedNames[1].startsWith("_backward_action_")).toBe(true);
+            expect(tur.endOfClampSignals["next"]).toEqual(dispatchedNames);
+            expect(stageListeners.size).toBe(2);
+            expect(Object.keys(tur.listeners)).toHaveLength(2);
+            expect(tur.singer.backward).toEqual([1, actionBlk, actionBlk]);
+
+            // First shared-exit visit via production dispatcher ends only the inner call
+            Logo.dispatchClampSignals(tur.endOfClampSignals["next"], logo.stage, tur.listeners);
+            expect(tur.singer.backward).toEqual([1, actionBlk]);
+            expect(tur.endOfClampSignals["next"]).toEqual([dispatchedNames[0]]);
+            expect(stageListeners.size).toBe(1);
+            expect(stageListeners.has(dispatchedNames[0])).toBe(true);
+            expect(Object.keys(tur.listeners)).toEqual([dispatchedNames[0]]);
+
+            // Second shared-exit visit ends the outer call and cleans up completely
+            Logo.dispatchClampSignals(tur.endOfClampSignals["next"], logo.stage, tur.listeners);
+            expect(tur.singer.backward).toEqual([1]);
+            expect(tur.endOfClampSignals["next"]).toEqual([]);
+            expect(stageListeners.size).toBe(0);
+            expect(Object.keys(tur.listeners)).toHaveLength(0);
+        });
     });
 
     describe("NamedCalcArgBlock - arg", () => {
@@ -870,6 +970,128 @@ describe("ActionBlocks", () => {
             block.flow([], logo, 0, 100);
             expect(logo.notation.notationLineBreak).not.toHaveBeenCalled();
         });
+
+        test("assigns unique listeners and unwinds backward stack one visit at a time on recursive nameddo", () => {
+            const block = activity.registeredBlocks["nameddo"];
+            const actionBlk = 99;
+            activity.blocks.blockList[100] = { privateData: "myAction" };
+            activity.blocks.blockList[101] = { privateData: "myAction" };
+            activity.blocks.blockList[actionBlk] = { connections: [null, null, "next"] };
+            activity.blocks.blockList["next"] = {};
+            logo.actions["myAction"] = actionBlk;
+            activity.blocks.findBottomBlock = jest.fn(() => actionBlk);
+            activity.blocks.findTopBlock = jest.fn(() => actionBlk);
+            const tur = {
+                queue: [],
+                singer: { justCounting: [], backward: [1] },
+                parentFlowQueue: [],
+                endOfClampSignals: {},
+                listeners: {}
+            };
+            activity.turtles.ithTurtle = jest.fn(() => tur);
+            logo.notation = { notationLineBreak: jest.fn() };
+            const stageListeners = attachRealStageListeners();
+            const dispatchedNames = [];
+            logo.setDispatchBlock.mockImplementation((_blk, _turtle, name) => {
+                dispatchedNames.push(name);
+            });
+
+            // Outer call from blk 100, recursive call from blk 101 targeting the same actionBlk
+            block.flow([], logo, 0, 100);
+            block.flow([], logo, 0, 101);
+
+            expect(logo.constructListenerName).toHaveBeenCalledTimes(2);
+            expect(logo.constructListenerName).toHaveBeenNthCalledWith(
+                1,
+                "backward_action",
+                100,
+                0
+            );
+            expect(logo.constructListenerName).toHaveBeenNthCalledWith(
+                2,
+                "backward_action",
+                101,
+                0
+            );
+            expect(dispatchedNames).toHaveLength(2);
+            expect(dispatchedNames[0]).not.toBe(dispatchedNames[1]);
+            expect(dispatchedNames[0].startsWith("_backward_action_")).toBe(true);
+            expect(dispatchedNames[1].startsWith("_backward_action_")).toBe(true);
+            expect(tur.endOfClampSignals["next"]).toEqual(dispatchedNames);
+            expect(stageListeners.size).toBe(2);
+            expect(Object.keys(tur.listeners)).toHaveLength(2);
+            expect(tur.singer.backward).toEqual([1, actionBlk, actionBlk]);
+
+            // First shared-exit visit via production dispatcher ends only the inner call
+            Logo.dispatchClampSignals(tur.endOfClampSignals["next"], logo.stage, tur.listeners);
+            expect(tur.singer.backward).toEqual([1, actionBlk]);
+            expect(tur.endOfClampSignals["next"]).toEqual([dispatchedNames[0]]);
+            expect(stageListeners.size).toBe(1);
+            expect(stageListeners.has(dispatchedNames[0])).toBe(true);
+            expect(Object.keys(tur.listeners)).toEqual([dispatchedNames[0]]);
+
+            // Second shared-exit visit ends the outer call and cleans up completely
+            Logo.dispatchClampSignals(tur.endOfClampSignals["next"], logo.stage, tur.listeners);
+            expect(tur.singer.backward).toEqual([1]);
+            expect(tur.endOfClampSignals["next"]).toEqual([]);
+            expect(stageListeners.size).toBe(0);
+            expect(Object.keys(tur.listeners)).toHaveLength(0);
+        });
+
+        test.each([
+            ["nameddoArg", 60, blk => getBlock("nameddoArg").flow([], logo, 0, blk, null, [])],
+            ["nameddo", 100, blk => getBlock("nameddo").flow([], logo, 0, blk)]
+        ])(
+            "%s unregisters listeners after repeated loop iterations and guards duplicate dispatch",
+            (_name, blkId, invoke) => {
+                const actionBlk = 99;
+                activity.blocks.blockList[blkId] = {
+                    privateData: "myAction",
+                    argClampSlots: [],
+                    connections: [null]
+                };
+                activity.blocks.blockList[actionBlk] = { connections: [null, null, "next"] };
+                activity.blocks.blockList["next"] = {};
+                logo.actions["myAction"] = actionBlk;
+                activity.blocks.findBottomBlock = jest.fn(() => actionBlk);
+                activity.blocks.findTopBlock = jest.fn(() => actionBlk);
+                const tur = {
+                    queue: [],
+                    singer: { justCounting: [], backward: [1] },
+                    parentFlowQueue: [],
+                    endOfClampSignals: {},
+                    listeners: {}
+                };
+                activity.turtles.ithTurtle = jest.fn(() => tur);
+                logo.notation = { notationLineBreak: jest.fn() };
+                const stageListeners = attachRealStageListeners();
+                const dispatchedNames = [];
+                logo.setDispatchBlock.mockImplementation((_blk, _turtle, name) => {
+                    dispatchedNames.push(name);
+                });
+
+                for (let i = 0; i < 5; i++) {
+                    invoke(blkId);
+                    expect(stageListeners.size).toBe(1);
+                    expect(Object.keys(tur.listeners)).toHaveLength(1);
+
+                    const listenerName = dispatchedNames[i];
+                    const listener = tur.listeners[listenerName];
+                    logo.stage.dispatchEvent(listenerName);
+                    expect(stageListeners.size).toBe(0);
+                    expect(Object.keys(tur.listeners)).toHaveLength(0);
+                    expect(tur.singer.backward).toEqual([1]);
+
+                    // Re-invoking the cleaned-up listener must be a no-op
+                    tur.singer.backward.push(99);
+                    listener({});
+                    expect(tur.singer.backward).toEqual([1, 99]);
+                    tur.singer.backward.pop();
+                }
+
+                expect(new Set(dispatchedNames).size).toBe(5);
+            }
+        );
     });
     describe("NamedCalcBlock - arg (line 334-352)", () => {
         test("passes the received args to the action", () => {
