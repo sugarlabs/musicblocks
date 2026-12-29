@@ -950,6 +950,7 @@ describe("MathUtility", () => {
 
         test("returns stop value when amt is 1", () => {
             expect(MathUtility.doLerp(10, 20, 1)).toBe(20);
+            expect(MathUtility.doLerp(1, 1e-17, 1)).toBe(1e-17);
         });
 
         test("returns midpoint when amt is 0.5", () => {
@@ -979,6 +980,7 @@ describe("MathUtility", () => {
             expect(MathUtility.doMap(5, 0, 10, 0, 100)).toBe(50);
             expect(MathUtility.doMap(0, 0, 10, 100, 200)).toBe(100);
             expect(MathUtility.doMap(10, 0, 10, 100, 200)).toBe(200);
+            expect(MathUtility.doMap(0, 10, 0, 1, 1e-17)).toBe(1e-17);
         });
 
         test("handles negative and inverted ranges", () => {

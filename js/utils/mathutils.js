@@ -439,6 +439,8 @@ class MathUtility {
             MathUtility._isNumber(stop) &&
             MathUtility._isNumber(amt)
         ) {
+            if (amt === 0) return start;
+            if (amt === 1) return stop;
             return start + (stop - start) * amt;
         } else {
             throw new Error("NanError");
@@ -468,6 +470,8 @@ class MathUtility {
             if (inMin === inMax) {
                 throw new Error("DivByZeroError");
             }
+            if (val === inMin) return outMin;
+            if (val === inMax) return outMax;
             return outMin + ((val - inMin) / (inMax - inMin)) * (outMax - outMin);
         } else {
             throw new Error("NanError");
