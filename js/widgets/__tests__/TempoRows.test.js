@@ -101,6 +101,16 @@ describe("TempoRows", () => {
             expect(tempo.bodyTable.rows[3].cells[1].firstChild).toBe(tempo.tempoCanvases[1]);
         });
 
+        test("gives each BPM input an accessible name", () => {
+            tempo.BPMs = [100, 120];
+
+            tempo._makeRows(widgetWindow);
+
+            for (const input of tempo.BPMInputs) {
+                expect(input.getAttribute("aria-label")).toBe("beats per minute");
+            }
+        });
+
         test("puts the speed up, slow down and BPM input in each row", () => {
             tempo.BPMs = [100];
 

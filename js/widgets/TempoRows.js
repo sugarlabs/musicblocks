@@ -80,6 +80,7 @@ class TempoRows {
             )(i);
 
             this.BPMInputs[i] = widgetWindow.addInputButton(this.BPMs[i], r3.insertCell());
+            this.BPMInputs[i].setAttribute("aria-label", _("beats per minute"));
             this.BPMInputs[i].addEventListener("focus", () => {
                 this.activeBPMIndex = i;
             });
