@@ -20,7 +20,7 @@ SPEC.loader.exec_module(dashboard)
 
 def pull(number, *reviewers):
     return {
-        "number": number, "title": "Update tests", "url": "https://example.org",
+        "number": number, "title": "Update tests", "url": f"/pull/{number}",
         "author": {"login": "author"}, "createdAt": "2026-01-01T00:00:00Z",
         "isDraft": False, "mergeable": "MERGEABLE", "reviewDecision": "REVIEW_REQUIRED",
         "commits": {"nodes": []}, "latestReviews": {"nodes": []},
@@ -45,6 +45,11 @@ class ReviewerSummaryTest(unittest.TestCase):
         self.assertIn("| @sam | 2 |", body)
         self.assertIn("| @lee | 1 |", body)
         self.assertNotIn("| @owner | 1 |", body)
+
+    def test_excludes_requests_waiting_on_the_author(self):
+        blocked = dict(pull(1, {"login": "sam"}), mergeable="CONFLICTING")
+        body = self.render(blocked, pull(2, {"login": "sam"}))
+        self.assertIn("| @sam | 1 |", body)
 
     def test_no_extra_table_for_owners_teams_or_past_reviewers(self):
         past = pull(2)
