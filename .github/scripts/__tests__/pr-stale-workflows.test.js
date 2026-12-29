@@ -766,13 +766,31 @@ describe("stale.yml decision regressions", () => {
 
         const paginate = jest.fn().mockImplementation(async (method, params) => method(params));
 
+        const publish = jest.fn().mockResolvedValue({});
+        const readSnapshot = () =>
+            JSON.parse(Buffer.from(publish.mock.calls[0][0].content, "base64").toString());
         return {
-            spies: { addLabels, removeLabel, createComment, updatePull, listEvents },
+            spies: {
+                addLabels,
+                removeLabel,
+                createComment,
+                updatePull,
+                listEvents,
+                publish,
+                readSnapshot
+            },
             github: {
                 paginate,
                 rest: {
                     pulls: { list: pullsList, get: pullsGet, update: updatePull },
-                    repos: { getContent },
+                    repos: {
+                        getContent: jest.fn(params =>
+                            params.path === "pr-activity-snapshot.json"
+                                ? { data: { sha: "snapshot-sha" } }
+                                : getContent(params)
+                        ),
+                        createOrUpdateFileContents: publish
+                    },
                     issues: {
                         listEvents,
                         listEventsForTimeline,
@@ -1122,6 +1140,9 @@ describe("stale.yml decision regressions", () => {
 
     describe("historical PRs without push records", () => {
         const age = days => new Date(Date.now() - days * DAY_MS).toISOString();
+        const tracked = () => ({
+            512: { sha: "historical-head", pushedAt: age(90) }
+        });
         const commit = date => ({ data: { commit: { committer: { date } } } });
 
         beforeEach(() => {
@@ -1180,6 +1201,276 @@ describe("stale.yml decision regressions", () => {
                 expect(spies[method]).not.toHaveBeenCalled();
             }
         }
+
+        describe("dashboard activity snapshot", () => {
+            const entry = spies => spies.readSnapshot().pullRequests["512"];
+
+            it("writes one versioned snapshot to the state branch without modifying push history", async () => {
+                const { run, spies } = fixture({ state: tracked(), labeled: true });
+                await run();
+                expect(spies.publish).toHaveBeenCalledTimes(1);
+                expect(spies.publish).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        path: "pr-activity-snapshot.json",
+                        branch: "automation/pr-push-state",
+                        sha: "snapshot-sha"
+                    })
+                );
+                expect(spies.readSnapshot()).toMatchObject({
+                    schemaVersion: 1,
+                    repository: "sugarlabs/musicblocks",
+                    generatedAt: age(0),
+                    scanComplete: true,
+                    scanReason: null,
+                    policy: { staleDays: 60, graceDays: 3 }
+                });
+                expect(entry(spies)).toEqual({
+                    headSha: "historical-head",
+                    lastActivityAt: age(90),
+                    activitySource: "push_record",
+                    confidence: "verified",
+                    status: "closure_eligible",
+                    reason: "GRACE_EXPIRED",
+                    staleSince: age(5),
+                    warningAt: age(4),
+                    eligibleForClosure: true,
+                    action: { type: "close", outcome: "succeeded", reason: null }
+                });
+                expect(spies.updatePull).toHaveBeenCalledTimes(1);
+            });
+
+            it("creates a missing snapshot on a fork", async () => {
+                const { github, spies } = createStaleGithub({ prs: [], state: {} });
+                github.rest.repos.getContent
+                    .mockResolvedValueOnce({ data: { content: encodeJsonContent({}) } })
+                    .mockRejectedValueOnce({ status: 404 });
+                await runWorkflowScript("stale.yml", "Process stale pull requests", {
+                    github,
+                    context: { repo: { owner: "fork", repo: "test" } }
+                });
+                expect(spies.publish.mock.calls[0][0].sha).toBeUndefined();
+                expect(spies.readSnapshot()).toMatchObject({
+                    repository: "fork/test",
+                    scanComplete: true,
+                    pullRequests: {}
+                });
+            });
+
+            it("distinguishes an estimate from verified inactivity after grace", async () => {
+                const { run, spies } = fixture({ labeled: true });
+                await run();
+                expectNoChanges(spies);
+                expect(entry(spies)).toMatchObject({
+                    status: "stale",
+                    confidence: "estimated",
+                    activitySource: "head_commit",
+                    eligibleForClosure: false,
+                    action: { outcome: "skipped", reason: "AWAITING_VERIFICATION" }
+                });
+            });
+
+            it("reports the final tracked decision after a same-head update", async () => {
+                const { run, spies, github } = fixture({ labeled: true });
+                github.rest.repos.getContent
+                    .mockResolvedValueOnce({ data: { content: encodeJsonContent({}) } })
+                    .mockResolvedValueOnce({
+                        data: {
+                            content: encodeJsonContent({
+                                512: { sha: "historical-head", pushedAt: age(1) }
+                            })
+                        }
+                    });
+                await run();
+                expectNoChanges(spies);
+                expect(entry(spies)).toMatchObject({
+                    status: "active",
+                    lastActivityAt: age(1),
+                    confidence: "verified",
+                    eligibleForClosure: false
+                });
+            });
+
+            it("records grace without closing", async () => {
+                const { run, spies } = fixture({
+                    state: tracked(),
+                    labeled: true,
+                    warning: age(2)
+                });
+                await run();
+                expect(entry(spies)).toMatchObject({
+                    status: "grace_period",
+                    warningAt: age(2),
+                    eligibleForClosure: false
+                });
+                expectNoChanges(spies);
+            });
+
+            it("tracks successful warnings separately from labels", async () => {
+                const { run, spies } = fixture();
+                spies.createComment.mockResolvedValue({ data: { created_at: age(0) } });
+                await run();
+                expect(entry(spies)).toMatchObject({
+                    status: "stale",
+                    staleSince: age(5),
+                    warningAt: age(0),
+                    action: { type: "warn", outcome: "succeeded" }
+                });
+            });
+
+            it("identifies a human ready event as the source of fresh activity", async () => {
+                const { run, spies, pr } = fixture({ labeled: true });
+                spies.listEvents.mockResolvedValue([
+                    { event: "ready_for_review", actor: pr.user, created_at: age(1) }
+                ]);
+                await run();
+                expect(entry(spies)).toMatchObject({
+                    activitySource: "ready_for_review",
+                    lastActivityAt: age(1),
+                    status: "active",
+                    action: { type: "remove_label", outcome: "succeeded" }
+                });
+            });
+
+            it.each([
+                ["updatePull", "close", true],
+                ["addLabels", "add_label", false],
+                ["createComment", "warn", false]
+            ])("never reports a failed %s as successful", async (method, type, labeled) => {
+                const { run, spies } = fixture({ state: tracked(), labeled });
+                spies[method].mockRejectedValue(new Error("private API response"));
+                await run();
+                expect(entry(spies).action).toEqual({
+                    type,
+                    outcome: "failed",
+                    reason: "ACTION_API_ERROR"
+                });
+                expect(JSON.stringify(spies.readSnapshot())).not.toContain("private API response");
+            });
+
+            it("isolates activity lookup errors from other rows", async () => {
+                const { run, spies, github, pr, getCommit } = fixture();
+                getCommit.mockRejectedValue(new Error("503"));
+                github.rest.pulls.list.mockResolvedValue([
+                    pr,
+                    { ...pr, number: 513, draft: true },
+                    { ...pr, number: 514, user: { login: "helper[bot]", type: "Bot" } }
+                ]);
+                await run();
+                expect(spies.readSnapshot()).toMatchObject({
+                    scanComplete: true,
+                    pullRequests: {
+                        512: {
+                            status: "unknown",
+                            reason: "ACTIVITY_UNAVAILABLE",
+                            eligibleForClosure: null
+                        },
+                        513: { status: "exempt", reason: "DRAFT" },
+                        514: { status: "exempt", reason: "BOT_AUTHOR" }
+                    }
+                });
+            });
+
+            it.each(["PR_LIST_FAILED", "PUSH_STATE_UNAVAILABLE"])(
+                "marks %s as incomplete",
+                async reason => {
+                    const { run, spies, github } = fixture();
+                    const method =
+                        reason === "PR_LIST_FAILED"
+                            ? github.rest.pulls.list
+                            : github.rest.repos.getContent;
+                    method.mockRejectedValueOnce(new Error("503"));
+                    const { core } = await run();
+                    expect(core.setFailed).toHaveBeenCalled();
+                    expect(spies.readSnapshot()).toMatchObject({
+                        scanComplete: false,
+                        scanReason: reason,
+                        pullRequests: {}
+                    });
+                    expectNoChanges(spies);
+                }
+            );
+
+            it("flags a truncated scan when the operation limit stops enumeration", async () => {
+                const { run, spies, github, pr } = fixture();
+                const prs = Array.from({ length: 151 }, (_, index) => ({
+                    ...pr,
+                    number: index + 1
+                }));
+                github.rest.pulls.list.mockResolvedValue(prs);
+                github.rest.pulls.get.mockImplementation(async ({ pull_number: n }) => ({
+                    data: prs[n - 1]
+                }));
+                github.rest.issues.listEventsForTimeline.mockResolvedValue([
+                    { event: "labeled", label: { name: "stale" }, created_at: age(0) }
+                ]);
+                await run();
+                expect(spies.addLabels).toHaveBeenCalledTimes(75);
+                expect(spies.readSnapshot()).toMatchObject({
+                    scanComplete: false,
+                    scanReason: "OPERATION_LIMIT"
+                });
+            });
+
+            it("does not treat a missing tracker file as an empty history", async () => {
+                const { run, spies, github } = fixture();
+                github.rest.repos.getContent.mockRejectedValueOnce({ status: 404 });
+                const { core } = await run();
+                expect(core.setFailed).toHaveBeenCalled();
+                expect(spies.readSnapshot()).toMatchObject({
+                    scanComplete: false,
+                    scanReason: "PUSH_STATE_UNAVAILABLE"
+                });
+                expectNoChanges(spies);
+            });
+
+            it("does not overwrite a snapshot when its file lookup fails", async () => {
+                const { run, spies, github } = fixture();
+                github.rest.repos.getContent
+                    .mockResolvedValueOnce({ data: { content: encodeJsonContent({}) } })
+                    .mockResolvedValueOnce({ data: { content: encodeJsonContent({}) } })
+                    .mockRejectedValueOnce({ status: 403, message: "denied" });
+                const { core } = await run();
+                expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining("snapshot"));
+                expect(spies.publish).not.toHaveBeenCalled();
+            });
+
+            it("keeps a changed head out of the eligible list", async () => {
+                const { run, spies, github, pr } = fixture({ state: tracked(), labeled: true });
+                github.rest.pulls.get.mockResolvedValue({
+                    data: { ...pr, head: { sha: "new-head" } }
+                });
+                await run();
+                expectNoChanges(spies);
+                expect(entry(spies)).toMatchObject({
+                    status: "unknown",
+                    reason: "PR_CHANGED_OR_UNAVAILABLE",
+                    eligibleForClosure: null
+                });
+            });
+
+            it("recognizes the new warning and waits for verification after grace", async () => {
+                const { run, spies, github } = fixture({ labeled: true, warning: null });
+                await run();
+                const body = spies.createComment.mock.calls[0][0].body;
+                github.rest.issues.listComments.mockResolvedValue([
+                    { user: { login: "github-actions[bot]" }, body, created_at: age(4) }
+                ]);
+                spies.publish.mockClear();
+                await run();
+                expect(spies.createComment).toHaveBeenCalledTimes(1);
+                expect(spies.updatePull).not.toHaveBeenCalled();
+                expect(entry(spies).action.reason).toBe("AWAITING_VERIFICATION");
+            });
+
+            it("reports publication conflicts without replaying PR actions", async () => {
+                const { run, spies } = fixture();
+                spies.publish.mockRejectedValue({ status: 409, message: "conflict" });
+                const { core } = await run();
+                expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining("snapshot"));
+                expect(spies.addLabels).toHaveBeenCalledTimes(1);
+                expect(spies.publish).toHaveBeenCalledTimes(1);
+            });
+        });
 
         it("does not count time before the PR opened, even for a pre-tracking PR", async () => {
             const { run, spies, getCommit } = fixture({ created: age(59) });
@@ -1260,7 +1551,7 @@ describe("stale.yml decision regressions", () => {
         });
 
         it.each([2, 3])("checks the warning age before closing (%i days)", async days => {
-            const { run, spies } = fixture({ labeled: true, warning: age(days) });
+            const { run, spies } = fixture({ state: tracked(), labeled: true, warning: age(days) });
             await run();
             expect(spies.updatePull).toHaveBeenCalledTimes(days === 3 ? 1 : 0);
         });
@@ -1393,7 +1684,7 @@ describe("stale.yml decision regressions", () => {
         it.each(["ready", "push", "unavailable"])(
             "rechecks activity after the closure comment (%s)",
             async change => {
-                const { run, spies, github, pr } = fixture({ labeled: true });
+                const { run, spies, github, pr } = fixture({ state: tracked(), labeled: true });
                 spies.createComment.mockImplementationOnce(async () => {
                     if (change === "ready") {
                         spies.listEvents.mockResolvedValue([
@@ -1420,7 +1711,7 @@ describe("stale.yml decision regressions", () => {
         );
 
         it("does not repeat the grace-period notice when a deferred closure is retried", async () => {
-            const { run, spies, github } = fixture({ labeled: true });
+            const { run, spies, github } = fixture({ state: tracked(), labeled: true });
             spies.createComment.mockImplementationOnce(async ({ body }) => {
                 const comments = await github.rest.issues.listComments();
                 github.rest.issues.listComments.mockResolvedValue([
@@ -1437,7 +1728,7 @@ describe("stale.yml decision regressions", () => {
         });
 
         it("does not close if the label is removed while the closure comment is posted", async () => {
-            const { run, spies, github, pr } = fixture({ labeled: true });
+            const { run, spies, github, pr } = fixture({ state: tracked(), labeled: true });
             spies.createComment.mockImplementationOnce(async () => {
                 github.rest.pulls.get.mockResolvedValue({ data: { ...pr, labels: [] } });
             });

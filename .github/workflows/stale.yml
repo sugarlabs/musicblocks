@@ -6,7 +6,7 @@ on:
     workflow_dispatch:
 
 permissions:
-    contents: read
+    contents: write
     pull-requests: write
     issues: write
 
@@ -34,10 +34,13 @@ jobs:
                       const CLOSE_MS = CLOSE_DAYS * 86400000;
                       const CLOSURE_NOTICE =
                         "The stale grace period has ended. This PR may close after a final activity check.";
-                      const STALE_MESSAGE =
+                      const WARNING_PREFIX =
                         `This PR has had no qualifying human activity for ${STALE_DAYS} days. ` +
-                        `A human code push or moving it from Draft to Ready for Review resets the clock. ` +
+                        `A human code push or moving it from Draft to Ready for Review resets the clock. `;
+                      const LEGACY_WARNING = WARNING_PREFIX +
                         `It will be closed after ${CLOSE_DAYS} additional days without new activity.`;
+                      const STALE_MESSAGE = WARNING_PREFIX +
+                        `After ${CLOSE_DAYS} more days, closure requires verified inactivity.`;
 
                       function parseTime(value) {
                         if (typeof value !== "string" || value.length === 0) return null;
@@ -135,13 +138,99 @@ jobs:
                       const owner = context.repo.owner;
                       const repo = context.repo.repo;
                       let operations = 0;
+                      const snapshot = {
+                        schemaVersion: 1,
+                        repository: owner + "/" + repo,
+                        generatedAt: new Date().toISOString(),
+                        scanComplete: false,
+                        scanReason: "SCAN_INTERRUPTED",
+                        policy: { staleDays: STALE_DAYS, graceDays: CLOSE_DAYS },
+                        pullRequests: {}
+                      };
 
-                      async function mutate(description, fn) {
+                      // The scan processes one PR at a time. Never carry a decision across PRs.
+                      let row;
+                      const iso = ms => Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+
+                      function unknown(reason) {
+                        Object.assign(row, {
+                          lastActivityAt: null, activitySource: "unknown", confidence: "unknown",
+                          status: "unknown", reason, eligibleForClosure: null,
+                          action: { type: "none", outcome: "skipped", reason }
+                        });
+                      }
+
+                      function recordDecision(input, record, baseTime, confirming = false) {
+                        const decision = decideStaleAction(input);
+                        if (decision === "skip") {
+                          unknown(input.unrecordedHead ? "UNRECORDED_HEAD" : "LABEL_TIME_UNKNOWN");
+                          return decision;
+                        }
+                        const ready = input.lastPush > baseTime;
+                        const tracked = parseTime(record?.pushedAt) !== null;
+                        const estimated = !ready && !tracked;
+                        const source = ready ? "ready_for_review" : tracked ? "push_record" : "head_commit";
+                        const expired = decision === "close" && row.warningAt !== null;
+                        let status = "stale";
+                        let reason = "INACTIVITY_THRESHOLD";
+                        if (decision === "fresh" || decision === "remove-label") {
+                          status = "active";
+                          reason = ready ? "READY_FOR_REVIEW" : "RECENT_HUMAN_PUSH";
+                        } else if (decision === "grace" && row.warningAt) {
+                          status = "grace_period";
+                          reason = "IN_GRACE_PERIOD";
+                        } else if (expired && tracked) {
+                          status = "closure_eligible";
+                          reason = "GRACE_EXPIRED";
+                        }
+                        Object.assign(row, {
+                          lastActivityAt: iso(input.lastPush),
+                          activitySource: source,
+                          confidence: estimated ? "estimated" : "verified",
+                          status,
+                          reason: estimated ? "ESTIMATED_ACTIVITY" : reason,
+                          eligibleForClosure: expired && tracked,
+                          action: { type: "none", outcome: "skipped", reason: "NO_ACTION_NEEDED" }
+                        });
+                        // A commit date cannot prove the absence of a recent push. Re-read
+                        // state before deferring in case the tracker caught up during the scan.
+                        if (confirming && expired && !tracked) {
+                          row.action.reason = "AWAITING_VERIFICATION";
+                          return "skip";
+                        }
+                        return decision;
+                      }
+
+                      async function publishSnapshot() {
+                        const path = "pr-activity-snapshot.json";
+                        const branch = "automation/pr-push-state";
+                        let sha;
+                        try {
+                          const previous = await github.rest.repos.getContent({ owner, repo, path, ref: branch });
+                          sha = previous.data.sha;
+                          if (!sha) throw new Error("Missing snapshot file SHA");
+                        } catch (error) {
+                          if (error.status !== 404) throw error;
+                        }
+                        await github.rest.repos.createOrUpdateFileContents({
+                          owner, repo, path, branch, sha,
+                          message: "ci: refresh PR activity snapshot",
+                          content: Buffer.from(JSON.stringify(snapshot)).toString("base64")
+                        });
+                      }
+
+                      async function mutate(type, description, fn) {
                         if (operations >= MAX_OPERATIONS) {
+                          row.action = { type, outcome: "skipped", reason: "OPERATION_LIMIT" };
                           core.warning(`Operation limit reached: ${description}`);
                           return false;
                         }
-                        await fn();
+                        row.action = { type, outcome: "failed", reason: "ACTION_API_ERROR" };
+                        const response = await fn();
+                        row.action = { type, outcome: "succeeded", reason: null };
+                        if (type === "warn") {
+                          row.warningAt = iso(parseTime(response?.data?.created_at));
+                        }
                         operations++;
                         core.info(description);
                         return true;
@@ -185,18 +274,13 @@ jobs:
                       }
 
                       async function loadState() {
-                        try {
-                          const response = await github.rest.repos.getContent({
-                            owner,
-                            repo,
-                            path: "pr-push-state.json",
-                            ref: "automation/pr-push-state"
-                          });
-                          return decodeState(response.data);
-                        } catch (err) {
-                          if (err.status === 404) return {};
-                          throw err;
-                        }
+                        const response = await github.rest.repos.getContent({
+                          owner,
+                          repo,
+                          path: "pr-push-state.json",
+                          ref: "automation/pr-push-state"
+                        });
+                        return decodeState(response.data);
                       }
 
                       async function getStaleLabelTime(prNumber) {
@@ -231,7 +315,7 @@ jobs:
                           ) {
                             continue;
                           }
-                          if (!comment.body.includes(STALE_MESSAGE)) continue;
+                          if (!comment.body.includes(STALE_MESSAGE) && !comment.body.includes(LEGACY_WARNING)) continue;
                           const createdAt = parseTime(comment.created_at);
                           if (
                             Number.isFinite(staleSince) &&
@@ -247,13 +331,14 @@ jobs:
                       async function addStaleWarning(prNumber, staleSince) {
                         const warningSince = await getStaleWarningComment(prNumber, staleSince);
                         if (warningSince !== null) {
+                          row.warningAt = iso(warningSince);
                           core.info(
                             `Stale warning comment already exists on PR #${prNumber}; skipping comment.`
                           );
                           return true;
                         }
-                        return mutate(`Adding stale notice to PR #${prNumber}`, async () => {
-                          await github.rest.issues.createComment({
+                        return mutate("warn", `Adding stale notice to PR #${prNumber}`, async () => {
+                          return github.rest.issues.createComment({
                             owner,
                             repo,
                             issue_number: prNumber,
@@ -384,18 +469,21 @@ jobs:
                       }
 
                       async function confirmedDecision(pr, staleSince) {
+                        unknown("PR_CHANGED_OR_UNAVAILABLE");
                         const { currentPR, decision } = await checkCurrentPR(pr);
                         if (decision) return decision;
                         let latestState;
                         try {
                           latestState = await loadState();
                         } catch (err) {
+                          snapshot.scanReason = "PUSH_STATE_UNAVAILABLE";
                           core.setFailed(`Could not load push state: ${err.message}`);
                           return "stop";
                         }
                         const record = latestState[String(pr.number)];
                         const baseLatestPush = await resolvePushActivity(record, currentPR);
                         if (baseLatestPush === null) {
+                          unknown("ACTIVITY_UNAVAILABLE");
                           core.info(`Skipping PR #${pr.number}; push activity is unresolved.`);
                           return "skip";
                         }
@@ -405,6 +493,7 @@ jobs:
                           true
                         );
                         if (!resolvedPush.ok) {
+                          unknown("READY_EVENTS_UNAVAILABLE");
                           return "skip";
                         }
                         // Both the commit lookup and the ready event scan can race with edits.
@@ -413,13 +502,13 @@ jobs:
                         const latestPR = recheck.currentPR;
                         const refreshedHasStaleLabel = hasLabel(latestPR.labels, STALE_LABEL);
                         const unrecordedHead = hasUnrecordedHead(record, latestPR);
-                        return decideStaleAction({
+                        return recordDecision({
                           now: Date.now(),
                           lastPush: resolvedPush.lastPush,
                           hasStaleLabel: refreshedHasStaleLabel,
                           staleSince: refreshedHasStaleLabel ? staleSince : null,
                           unrecordedHead
-                        });
+                        }, record, baseLatestPush, true);
                       }
 
                       async function removeDraftStaleLabel(pr) {
@@ -445,7 +534,7 @@ jobs:
                         ) {
                           return;
                         }
-                        await mutate(`Removing stale label from draft PR #${pr.number}`, async () => {
+                        await mutate("remove_label", `Removing stale label from draft PR #${pr.number}`, async () => {
                           await github.rest.issues.removeLabel({
                             owner,
                             repo,
@@ -456,13 +545,15 @@ jobs:
                       }
 
                       async function processPR(pr, state) {
-                        if (isBotAuthor(pr)) {
-                          core.info(`Skipping bot-authored PR #${pr.number}.`);
-                          return;
-                        }
-                        if (pr.draft) {
-                          await removeDraftStaleLabel(pr);
-                          core.info(`Skipping draft PR #${pr.number}.`);
+                        const bot = isBotAuthor(pr);
+                        if (bot || pr.draft) {
+                          const reason = bot ? "BOT_AUTHOR" : "DRAFT";
+                          Object.assign(row, {
+                            status: "exempt", confidence: "verified", reason, eligibleForClosure: false
+                          });
+                          row.action.reason = reason;
+                          if (!bot) await removeDraftStaleLabel(pr);
+                          core.info(`Skipping PR #${pr.number}: ${reason}.`);
                           return;
                         }
 
@@ -471,11 +562,15 @@ jobs:
                         const record = state[String(pr.number)];
                         const lastPush = await resolvePushActivity(record, pr);
                         if (lastPush === null) {
+                          const created = parseTime(pr.created_at);
+                          unknown(created !== null && created >= PUSH_TRACKING_START
+                            ? "AWAITING_TRACKER" : "ACTIVITY_UNAVAILABLE");
                           core.info(`Skipping PR #${pr.number}; push activity is unresolved.`);
                           return;
                         }
                         const unrecordedHead = hasUnrecordedHead(record, pr);
                         if (unrecordedHead && !hasStaleLabel) {
+                          unknown("UNRECORDED_HEAD");
                           core.info(
                             `Skipping PR #${pr.number}; head SHA moved without a recorded push event.`
                           );
@@ -488,6 +583,7 @@ jobs:
                             (Number.isFinite(lastPush) && now - lastPush >= STALE_MS)
                         );
                         if (!resolvedPush.ok) {
+                          unknown("READY_EVENTS_UNAVAILABLE");
                           core.info(
                             `Skipping PR #${pr.number}; could not verify recent ready_for_review events.`
                           );
@@ -498,13 +594,15 @@ jobs:
                         const warningSince = hasStaleLabel
                           ? await getStaleWarningComment(pr.number, staleSince)
                           : null;
-                        const decision = decideStaleAction({
+                        row.staleSince = iso(staleSince);
+                        row.warningAt = iso(warningSince);
+                        const decision = recordDecision({
                           now,
                           lastPush: effectiveLastPush,
                           hasStaleLabel,
                           staleSince: warningSince || staleSince,
                           unrecordedHead
-                        });
+                        }, record, lastPush);
 
                         if (decision === "skip") {
                           if (unrecordedHead) {
@@ -535,7 +633,7 @@ jobs:
                             core.info(`Stale label is no longer present on PR #${pr.number}.`);
                             return;
                           }
-                          await mutate(`Removing stale label from PR #${pr.number}`, async () => {
+                          await mutate("remove_label", `Removing stale label from PR #${pr.number}`, async () => {
                             await github.rest.issues.removeLabel({
                               owner,
                               repo,
@@ -572,6 +670,7 @@ jobs:
                           }
 
                           if (operations > MAX_OPERATIONS - 2) {
+                            row.action = { type: "add_label", outcome: "skipped", reason: "OPERATION_LIMIT" };
                             core.warning(
                               `Operation limit reached before labeling PR #${pr.number}.`
                             );
@@ -579,6 +678,7 @@ jobs:
                           }
 
                           const labeled = await mutate(
+                            "add_label",
                             `Adding stale label to PR #${pr.number}`,
                             async () => {
                               await github.rest.issues.addLabels({
@@ -592,7 +692,9 @@ jobs:
                           if (!labeled) return;
 
                           const staleSince = await getStaleLabelTime(pr.number);
+                          row.staleSince = iso(staleSince);
                           if (!Number.isFinite(staleSince)) {
+                            row.reason = "LABEL_TIME_UNKNOWN";
                             core.warning(
                               `Could not find the new stale label event for PR #${pr.number}; ` +
                                 "skipping stale warning comment."
@@ -623,6 +725,7 @@ jobs:
                           !Number.isFinite(currentStaleSince) ||
                           currentStaleSince !== staleSince
                         ) {
+                          unknown("STALE_CYCLE_CHANGED");
                           core.info(
                             `Skipping closure for PR #${pr.number}; stale-label cycle changed.`
                           );
@@ -633,11 +736,13 @@ jobs:
                           currentStaleSince
                         );
                         if (currentWarningSince === null) {
+                          unknown("STALE_CYCLE_CHANGED");
                           core.info(
                             `Skipping closure for PR #${pr.number}; current-cycle warning is unavailable.`
                           );
                           return;
                         }
+                        row.warningAt = iso(currentWarningSince);
                         const closureCommentExists = await hasClosureComment(pr.number);
                         const latestDecision = await confirmedDecision(
                           pr,
@@ -652,6 +757,7 @@ jobs:
                         }
 
                         if (!closureCommentExists && operations > MAX_OPERATIONS - 2) {
+                          row.action = { type: "close", outcome: "skipped", reason: "OPERATION_LIMIT" };
                           core.warning(
                             `Operation limit reached before closing PR #${pr.number}.`
                           );
@@ -660,9 +766,10 @@ jobs:
 
                         if (!closureCommentExists) {
                           const commentAdded = await mutate(
+                            "close",
                             `Adding closure comment to PR #${pr.number}`,
                             async () => {
-                              await github.rest.issues.createComment({
+                              return github.rest.issues.createComment({
                                 owner,
                                 repo,
                                 issue_number: pr.number,
@@ -677,7 +784,7 @@ jobs:
                           if (recheck !== "close") return;
                         }
 
-                        await mutate(`Closing PR #${pr.number}`, async () => {
+                        await mutate("close", `Closing PR #${pr.number}`, async () => {
                           await github.rest.pulls.update({
                             owner,
                             repo,
@@ -697,6 +804,7 @@ jobs:
                             per_page: 100
                           });
                         } catch (error) {
+                          snapshot.scanReason = "PR_LIST_FAILED";
                           core.setFailed(`Failed to fetch open PRs: ${error.message}`);
                           return;
                         }
@@ -707,6 +815,7 @@ jobs:
                         try {
                           currentState = await loadState();
                         } catch (err) {
+                          snapshot.scanReason = "PUSH_STATE_UNAVAILABLE";
                           core.setFailed(`Could not load push state: ${err.message}`);
                           return;
                         }
@@ -714,17 +823,36 @@ jobs:
                         for (const pr of prs) {
                           if (operations >= MAX_OPERATIONS) {
                             core.warning("Maximum operation limit reached.");
-                            break;
+                            snapshot.scanReason = "OPERATION_LIMIT";
+                            return;
                           }
                           try {
+                            row = { headSha: pr.head?.sha || null, staleSince: null, warningAt: null };
+                            unknown("ACTIVITY_UNAVAILABLE");
+                            if (!row.headSha) {
+                              core.warning(`Missing head SHA for PR #${pr.number}; omitting snapshot entry.`);
+                              continue;
+                            }
+                            snapshot.pullRequests[pr.number] = row;
                             const result = await processPR(pr, currentState);
                             if (result === "stop") return;
                           } catch (error) {
+                            if (row.action.outcome !== "failed") unknown("ACTIVITY_API_ERROR");
                             core.error(`Failed to process PR #${pr.number}: ${error.message}`);
                           }
                         }
 
+                        snapshot.scanComplete = true;
+                        snapshot.scanReason = null;
                         core.info(`Finished. Operations used: ${operations}.`);
                       }
 
-                      await run();
+                      try {
+                        await run();
+                      } finally {
+                        try {
+                          await publishSnapshot();
+                        } catch (error) {
+                          core.setFailed("Could not publish PR activity snapshot: " + error.message);
+                        }
+                      }
