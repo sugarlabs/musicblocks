@@ -831,20 +831,36 @@ describe("Activity Toolbar Integration", () => {
             expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith(project);
         });
 
-        test("restoring a saved moment stops the program first", async () => {
+        const createRestoreUI = () => {
             const GitDropdownUI = require("../gitDropdown");
-            const ui = Object.assign(Object.create(GitDropdownUI.prototype), {
+            return Object.assign(Object.create(GitDropdownUI.prototype), {
                 activity,
+                _pendingRestoreId: 0,
                 _getRepoName: () => "repo",
                 _showToast: jest.fn(),
                 _isValidProjectData: () => true,
                 onSaveLocally: jest.fn(),
                 _projectKey: key => key
             });
+        };
+
+        test("restoring a saved moment stops the program first", async () => {
+            const ui = createRestoreUI();
 
             await ui._restoreCommit({ sha: "abc", message: "m", projectData: project });
 
             expectStopBeforeLoad();
+            expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith(project);
+        });
+
+        test("restoring a saved moment while nothing runs does not call stop", async () => {
+            activity.turtles.running.mockReturnValue(false);
+            const ui = createRestoreUI();
+
+            await ui._restoreCommit({ sha: "abc", message: "m", projectData: project });
+
+            expect(activity.toolbarController.hardStop).not.toHaveBeenCalled();
+            expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith(project);
         });
 
         const dropProjectFile = async () => {
