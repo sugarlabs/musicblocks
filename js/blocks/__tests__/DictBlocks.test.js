@@ -76,7 +76,8 @@ global.Turtle = {
         showDict: jest.fn(),
         getDict: jest.fn().mockReturnValue({ key: "value" }),
         getValue: jest.fn().mockReturnValue("value"),
-        setValue: jest.fn()
+        setValue: jest.fn(),
+        IsTurtleKey: jest.fn().mockReturnValue(false)
     }
 };
 
@@ -249,8 +250,7 @@ describe("setupDictBlocks", () => {
                 }
             },
             turtles: {
-                ithTurtle: jest.fn().mockReturnValue({ name: "turtle1" }),
-                companionTurtle: jest.fn(i => i)
+                ithTurtle: jest.fn().mockReturnValue({ name: "turtle1" })
             }
         };
 
@@ -262,7 +262,7 @@ describe("setupDictBlocks", () => {
             })
         };
 
-        turtle = 1;
+        turtle = "turtle1";
         blk = "block1";
     });
 
