@@ -463,7 +463,7 @@ function setupProgramBlocks(activity) {
                             throw new Error("not an object");
                         }
                         // Is the dictionary the same as a turtle name?
-                        const target = getTargetTurtle(activity.turtles, a, turtle);
+                        const target = getTargetTurtle(activity.turtles, a);
                         if (target !== null) {
                             // Copy any internal entries now.
                             const k = Object.keys(d);
@@ -587,7 +587,7 @@ function setupProgramBlocks(activity) {
                         throw new Error("not an object");
                     }
                     // Is the dictionary the same as a turtle name?
-                    const target = getTargetTurtle(activity.turtles, a, turtle);
+                    const target = getTargetTurtle(activity.turtles, a);
                     if (target !== null) {
                         // Copy any internal entries now.
                         const k = Object.keys(d);
@@ -768,7 +768,7 @@ function setupProgramBlocks(activity) {
                 logo.turtleDicts[turtle] = {};
             }
             // Is the dictionary the same as a turtle name?
-            const target = getTargetTurtle(activity.turtles, a, turtle);
+            const target = getTargetTurtle(activity.turtles, a);
             if (target === null) {
                 const dictData =
                     Object.prototype.hasOwnProperty.call(logo.turtleDicts[turtle], a) &&

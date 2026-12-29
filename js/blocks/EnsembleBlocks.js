@@ -24,27 +24,15 @@
  * The target-turtle name can be a string or an int. Makes sure there is a turtle by this name and then finds the associated start block.
  * @param   turtles instance
  * @param   {number|string} targetTurtle
- * @param   {number|null} self index of the calling turtle, which wins when names are shared
  * @returns {number|null}
  */
-function getTargetTurtle(turtles, targetTurtle, self = null) {
+function getTargetTurtle(turtles, targetTurtle) {
     if (!turtles || !turtles.turtleList || targetTurtle === null || targetTurtle === undefined) {
         return null;
     }
 
     // We'll compare the names as strings so convert to "string" if "number".
     targetTurtle = targetTurtle.toString();
-
-    // Every turtle is named "start" until it is renamed, so the caller's own name means itself.
-    // The hidden turtle that runs an "on every beat" action stands for the turtle it belongs to.
-    if (self !== null) {
-        // The caller's index is a string when the project runs step by step.
-        const own = turtles.companionTurtle(Number(self));
-        const turtle = turtles.ithTurtle(own);
-        if (turtle.name.toString() === targetTurtle) {
-            return turtle.inTrash ? null : own.toString();
-        }
-    }
 
     for (const i of Object.keys(turtles.turtleList)) {
         const turtle = turtles.ithTurtle(i);

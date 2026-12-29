@@ -18,10 +18,10 @@
 /* exported setupDictBlocks */
 
 function setupDictBlocks(activity) {
-    // The name of the turtle a block runs in. The hidden turtle that runs an "on every beat"
-    // action stands for the turtle it belongs to.
-    const ownName = turtle =>
-        activity.turtles.ithTurtle(activity.turtles.companionTurtle(Number(turtle))).name;
+    // The short Set value and Get value blocks mean the turtle that runs them. Its name can't tell
+    // which one that is, because every turtle is called "start" until it is renamed. The hidden
+    // turtle that runs an "on every beat" action stands for the turtle it belongs to.
+    const ownTurtle = turtle => activity.turtles.companionTurtle(Number(turtle));
 
     /**
      * Represents a block used to display the contents of a dictionary at the top of the screen.
@@ -378,8 +378,11 @@ function setupDictBlocks(activity) {
                 return 0;
             }
 
-            const a = ownName(turtle);
+            const a = activity.turtles.ithTurtle(turtle).name;
             const k = logo.parseArg(logo, turtle, cblk1, blk, receivedArg);
+            if (Turtle.DictActions.IsTurtleKey(String(k))) {
+                return Turtle.DictActions._GetDict(ownTurtle(turtle), turtle, String(k), blk);
+            }
 
             return Turtle.DictActions.getValue(a, k, turtle, blk);
         }
@@ -450,7 +453,13 @@ function setupDictBlocks(activity) {
                 return;
             }
 
-            Turtle.DictActions.setValue(ownName(turtle), ...args, turtle);
+            const key = String(args[0]);
+            if (Turtle.DictActions.IsTurtleKey(key)) {
+                Turtle.DictActions.SetDictValue(ownTurtle(turtle), turtle, key, args[1]);
+                return;
+            }
+
+            Turtle.DictActions.setValue(activity.turtles.ithTurtle(turtle).name, ...args, turtle);
         }
     }
 
