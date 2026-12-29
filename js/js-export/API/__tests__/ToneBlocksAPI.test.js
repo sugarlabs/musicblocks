@@ -173,4 +173,70 @@ describe("ToneBlocksAPI", () => {
         expect(mockFlow).toHaveBeenCalled();
         expect(result).toBe(toneBlocksAPI.ENDFLOWCOMMAND);
     });
+
+    test("evaluates ENDFLOWCOMMAND in finally when nested flow rejects after a null placeholder", async () => {
+        const listeners = [];
+        const dispatched = [];
+        JSInterface.validateArgs.mockImplementation((_name, args) => args);
+        toneBlocksAPI.runCommand = jest.fn(async command => {
+            if (command === "doDistortion") {
+                listeners.push("_distortion_outer");
+            } else if (command === "doVibrato") {
+                // Simulate ToneActions.doVibrato pushing a null placeholder on validation exit.
+                listeners.push(null);
+            }
+        });
+        Object.defineProperty(toneBlocksAPI, "ENDFLOWCOMMAND", {
+            get() {
+                return Promise.resolve().then(() => {
+                    const signal = listeners.pop();
+                    if (signal !== null && signal !== undefined) {
+                        dispatched.push(signal);
+                    }
+                });
+            },
+            configurable: true
+        });
+
+        await toneBlocksAPI.doDistortion(0.5, async () => {
+            await expect(
+                toneBlocksAPI.doVibrato(0, 5, async () => {
+                    throw new Error("callback failure");
+                })
+            ).rejects.toThrow("callback failure");
+        });
+
+        expect(listeners).toEqual([]);
+        expect(dispatched).toEqual(["_distortion_outer"]);
+        JSInterface.validateArgs.mockReset();
+    });
+
+    test("each clamp method still runs ENDFLOWCOMMAND when its callback rejects", async () => {
+        const invocations = [
+            ["setInstrument", ["piano"]],
+            ["doVibrato", [0.5, 2]],
+            ["doChorus", [1.2, 0.3, 0.7]],
+            ["doPhaser", [0.8, 2, 440]],
+            ["doTremolo", [4, 0.5]],
+            ["doDistortion", [0.8]],
+            ["doHarmonic", [3]]
+        ];
+        JSInterface.validateArgs.mockImplementation((_name, args) => args);
+
+        for (const [method, args] of invocations) {
+            const endFlowGetter = jest.fn(() => Promise.resolve("end"));
+            Object.defineProperty(toneBlocksAPI, "ENDFLOWCOMMAND", {
+                get: endFlowGetter,
+                configurable: true
+            });
+            await expect(
+                toneBlocksAPI[method](...args, async () => {
+                    throw new Error("boom");
+                })
+            ).rejects.toThrow("boom");
+            expect(endFlowGetter).toHaveBeenCalledTimes(1);
+        }
+
+        JSInterface.validateArgs.mockReset();
+    });
 });

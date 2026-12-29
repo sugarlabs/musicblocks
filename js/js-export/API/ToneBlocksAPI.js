@@ -28,6 +28,26 @@
  */
 class ToneBlocksAPI {
     /**
+     * Runs a tone effect command and executes its inner flow, always invoking
+     * ENDFLOWCOMMAND in a finally block so rejected callbacks never orphan a
+     * listener or null placeholder on mouse.MB.listeners.
+     * @param {string} command - ToneActions command name
+     * @param {Array} commandArgs - Arguments forwarded to runCommand
+     * @param {Function} flow - Flow function to execute while the command is active
+     * @returns {*} Resolved value of ENDFLOWCOMMAND
+     */
+    async _runClampCommand(command, commandArgs, flow) {
+        await this.runCommand(command, commandArgs);
+        let endFlow;
+        try {
+            await flow();
+        } finally {
+            endFlow = await this.ENDFLOWCOMMAND;
+        }
+        return endFlow;
+    }
+
+    /**
      * Sets the instrument/timbre for the current turtle.
      * @param {string} instrument - The name of the instrument to set
      * @param {Function} flow - Flow function to execute after setting the instrument
@@ -35,9 +55,11 @@ class ToneBlocksAPI {
      */
     async setInstrument(instrument, flow) {
         const args = JSInterface.validateArgs("setInstrument", [instrument, flow]);
-        await this.runCommand("setTimbre", [args[0], this.turIndex, MusicBlocks.BLK]);
-        await args[1]();
-        return this.ENDFLOWCOMMAND;
+        return this._runClampCommand(
+            "setTimbre",
+            [args[0], this.turIndex, MusicBlocks.BLK],
+            args[1]
+        );
     }
 
     /**
@@ -49,9 +71,7 @@ class ToneBlocksAPI {
      */
     async doVibrato(intensity, rate, flow) {
         const args = JSInterface.validateArgs("doVibrato", [intensity, rate, flow]);
-        await this.runCommand("doVibrato", [args[0], args[1], this.turIndex]);
-        await args[2]();
-        return this.ENDFLOWCOMMAND;
+        return this._runClampCommand("doVibrato", [args[0], args[1], this.turIndex], args[2]);
     }
 
     /**
@@ -69,9 +89,11 @@ class ToneBlocksAPI {
             chorusDepth,
             flow
         ]);
-        await this.runCommand("doChorus", [args[0], args[1], args[2], this.turIndex]);
-        await args[3]();
-        return this.ENDFLOWCOMMAND;
+        return this._runClampCommand(
+            "doChorus",
+            [args[0], args[1], args[2], this.turIndex],
+            args[3]
+        );
     }
 
     /**
@@ -84,9 +106,11 @@ class ToneBlocksAPI {
      */
     async doPhaser(rate, octaves, baseFrequency, flow) {
         const args = JSInterface.validateArgs("doPhaser", [rate, octaves, baseFrequency, flow]);
-        await this.runCommand("doPhaser", [args[0], args[1], args[2], this.turIndex]);
-        await args[3]();
-        return this.ENDFLOWCOMMAND;
+        return this._runClampCommand(
+            "doPhaser",
+            [args[0], args[1], args[2], this.turIndex],
+            args[3]
+        );
     }
 
     /**
@@ -98,9 +122,7 @@ class ToneBlocksAPI {
      */
     async doTremolo(frequency, depth, flow) {
         const args = JSInterface.validateArgs("doTremolo", [frequency, depth, flow]);
-        await this.runCommand("doTremolo", [args[0], args[1], this.turIndex]);
-        await args[2]();
-        return this.ENDFLOWCOMMAND;
+        return this._runClampCommand("doTremolo", [args[0], args[1], this.turIndex], args[2]);
     }
 
     /**
@@ -111,9 +133,7 @@ class ToneBlocksAPI {
      */
     async doDistortion(distortion, flow) {
         const args = JSInterface.validateArgs("doDistortion", [distortion, flow]);
-        await this.runCommand("doDistortion", [args[0], this.turIndex]);
-        await args[1]();
-        return this.ENDFLOWCOMMAND;
+        return this._runClampCommand("doDistortion", [args[0], this.turIndex], args[1]);
     }
 
     /**
@@ -124,9 +144,11 @@ class ToneBlocksAPI {
      */
     async doHarmonic(harmonic, flow) {
         const args = JSInterface.validateArgs("doHarmonic", [harmonic, flow]);
-        await this.runCommand("doHarmonic", [args[0], this.turIndex, MusicBlocks.BLK]);
-        await args[1]();
-        return this.ENDFLOWCOMMAND;
+        return this._runClampCommand(
+            "doHarmonic",
+            [args[0], this.turIndex, MusicBlocks.BLK],
+            args[1]
+        );
     }
 }
 if (typeof module !== "undefined" && module.exports) {
