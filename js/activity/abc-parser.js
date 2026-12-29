@@ -784,8 +784,9 @@ function _buildStartBlock(blockId, staff, title, instruction, voiceNumber, tempo
  *
  * @param {string} type - A bar type from _ABC_REPEAT_BARS.
  * @param {object} staffRecord - The localized staff record (mutated in place).
+ * @param {string|number} [startEnding] - The ending this bar opens, when it opens one.
  */
-function _handleRepeatBar(type, staffRecord) {
+function _handleRepeatBar(type, staffRecord, startEnding) {
     const next = staffRecord.baseBlocks.length;
     if (type !== "bar_left_repeat") {
         const start = staffRecord.repeatStart ?? staffRecord.repeatFrom;
@@ -796,9 +797,20 @@ function _handleRepeatBar(type, staffRecord) {
                 tempo:
                     staffRecord.repeatStart === null
                         ? staffRecord.repeatFromTempo
-                        : staffRecord.repeatStartTempo
+                        : staffRecord.repeatStartTempo,
+                // A first ending earlier in this repeat means the repeat cannot
+                // play one body twice: each pass ends with a different segment.
+                // Only two endings can be played this way; a third one falls back
+                // to the plain repeat so the workspace keeps its shape.
+                endings:
+                    staffRecord.endingStart !== null &&
+                    staffRecord.endingStart < next &&
+                    (startEnding === undefined || String(startEnding) === "2")
+                        ? { firstStart: staffRecord.endingStart, secondStart: next }
+                        : null
             });
         }
+        staffRecord.endingStart = null;
         staffRecord.repeatFrom = next;
         staffRecord.repeatFromTempo = staffRecord.currentTempo;
     }
@@ -1015,7 +1027,13 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
             if (_ABC_REPEAT_BARS.includes(element.type)) {
                 blockId = _closeSegment(actionBlock, blockId, voiceNumber, staffRecord);
                 actionBlock = [];
-                _handleRepeatBar(element.type, staffRecord);
+                _handleRepeatBar(element.type, staffRecord, element.startEnding);
+            } else if (element.startEnding !== undefined && actionBlock.length > 0) {
+                // The first ending starts its own segment, so the notes before it
+                // can play on both passes and the endings can swap.
+                blockId = _closeSegment(actionBlock, blockId, voiceNumber, staffRecord);
+                actionBlock = [];
+                staffRecord.endingStart = staffRecord.baseBlocks.length;
             }
         } else if (element.el_type === "clef") {
             octaveShift = clefShift(element);
@@ -1072,8 +1090,41 @@ function _finalizeStaffBlocks(staffRecord, blockId, finalBlock, importId) {
     );
     const stack = [];
     let next = 0;
-    for (const { start, end, tempo } of staffRecord.repeatArray) {
+    const repeatRecords = staffRecord.repeatArray;
+    for (let recordIdx = 0; recordIdx < repeatRecords.length; recordIdx++) {
+        const { start, end, tempo, endings } = repeatRecords[recordIdx];
         stack.push(...segments.slice(next, start));
+
+        // A repeat with a first and a second ending cannot play one body twice.
+        // Play the shared notes with the first ending, then with the second.
+        const rangeHasChanges = staffRecord.baseBlocks
+            .slice(start, end + 1)
+            .some(([blocks]) =>
+                blocks.some(block => block[1] === "setsynthvolume" || block[1] === "setbpm3")
+            );
+        const endingsEnd =
+            endings && recordIdx + 1 < repeatRecords.length
+                ? Math.min(repeatRecords[recordIdx + 1].start, segments.length)
+                : segments.length;
+        // A third ending starts another repeat record right where the second one
+        // starts, and that shape cannot be played this way.
+        if (endings && !rangeHasChanges && endingsEnd > endings.secondStart) {
+            const secondEnd = endingsEnd;
+            const common = segments.slice(start, endings.firstStart);
+            const firstEnding = segments.slice(endings.firstStart, end + 1);
+            const secondEnding = segments.slice(endings.secondStart, secondEnd);
+            // The shared notes play twice, so the second pass needs its own
+            // nameddo block: one block can only point at one following block.
+            const secondPass = common.map(nameddo => {
+                const copy = [blockId, nameddo[1], nameddo[2], nameddo[3], [null, null]];
+                staffRecord.repeatBlock.push(copy);
+                blockId += 1;
+                return copy;
+            });
+            stack.push(...common, ...firstEnding, ...secondPass, ...secondEnding);
+            next = secondEnd;
+            continue;
+        }
         const hasVolumeChange = staffRecord.baseBlocks
             .slice(start, end + 1)
             .some(([blocks]) => blocks.some(block => block[1] === "setsynthvolume"));
@@ -1174,8 +1225,7 @@ function _finalizeStaffBlocks(staffRecord, blockId, finalBlock, importId) {
  * Blocks. However, the following aspects need work:
  *
  * Hammers, pulls, and sliding offs grace notes (breaking the
- * conversion) Alternate endings (not failing but not showing
- * correctly) and DS al coda Bass voicing (failing)
+ * conversion) DS al coda Bass voicing (failing)
  *
  * @param {object} activityInstance - The activity instance.
  */
@@ -1228,6 +1278,7 @@ const setupActivityAbcParser = activityInstance => {
                             repeatArray: [],
                             repeatStart: null,
                             repeatFrom: 0,
+                            endingStart: null,
                             currentTempo: tempo,
                             repeatFromTempo: tempo,
                             repeatStartTempo: null,
