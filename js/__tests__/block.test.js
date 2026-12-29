@@ -5396,6 +5396,104 @@ describe("Block Foundation", () => {
             expect(block.activity.trashcan.show).not.toHaveBeenCalled();
         });
 
+        const makeButtonGestureBlock = () => {
+            mockBlocks.setTimeout = jest.fn(() => 1);
+            const { block, handlers } = makeDragEventBlock();
+            block.collapseButtonBitmap = {
+                getBounds: jest.fn().mockReturnValue({
+                    contains: jest.fn().mockReturnValue(true)
+                })
+            };
+            block.expandButtonBitmap = {
+                getBounds: jest.fn().mockReturnValue({
+                    contains: jest.fn().mockReturnValue(false)
+                })
+            };
+            mockBlocks.getLongPressStatus = jest.fn().mockReturnValue(false);
+            mockBlocks.unhighlight = jest.fn();
+            mockBlocks.adjustDocks = jest.fn();
+            mockBlocks.scheduleCheckBounds = jest.fn();
+            mockBlocks.dragGroup = [];
+            mockBlocks._cachedDragGroup = null;
+            mockBlocks.findDragGroup = jest.fn(() => {
+                mockBlocks.dragGroup = [0];
+            });
+            mockBlocks.moveBlockRelativeBatched = jest.fn((blk, dx, dy) => {
+                block.container.x += dx;
+                block.container.y += dy;
+            });
+            block.activity.refreshCanvas = jest.fn();
+            block.activity.trashcan.stopHighlightAnimation = jest.fn();
+            block.isValueBlock = jest.fn().mockReturnValue(false);
+            global.announceToScreenReader = jest.fn();
+            return { block, handlers };
+        };
+
+        it("records a button drag on release so undo restores the start position", () => {
+            const origHasMouse = window.hasMouse;
+            window.hasMouse = true;
+            try {
+                const { block, handlers } = makeButtonGestureBlock();
+                // blockMoved records dragStartX/Y as the move origin for
+                // undo history; capture it the same way here.
+                const undoStack = [];
+                mockBlocks.blockMoved = jest.fn(() => {
+                    undoStack.push({ x: mockBlocks.dragStartX, y: mockBlocks.dragStartY });
+                });
+
+                handlers.mousedown({ stageX: 125, stageY: 185, nativeEvent: { button: 0 } });
+                expect(block.original).toEqual({ x: 125, y: 185 });
+                expect(block.offset).toEqual({ x: -5, y: -5 });
+
+                handlers.pressmove({
+                    stageX: 165,
+                    stageY: 225,
+                    nativeEvent: { preventDefault: jest.fn() }
+                });
+                handlers.pressup({ stageX: 165, stageY: 225 });
+
+                expect(mockBlocks.blockMoved).toHaveBeenCalledWith(0);
+                expect(block.container.x).toBe(160);
+                expect(block.container.y).toBe(220);
+                expect(mockBlocks.dragStartX).toBeUndefined();
+                expect(mockBlocks.dragStartY).toBeUndefined();
+
+                const undoEntry = undoStack.pop();
+                block.container.x = undoEntry.x;
+                block.container.y = undoEntry.y;
+                expect(block.container.x).toBe(120);
+                expect(block.container.y).toBe(180);
+            } finally {
+                window.hasMouse = origHasMouse;
+            }
+        });
+
+        it("records nothing for a sub-threshold button gesture", () => {
+            const origHasMouse = window.hasMouse;
+            window.hasMouse = true;
+            try {
+                const { block, handlers } = makeButtonGestureBlock();
+                mockBlocks.blockMoved = jest.fn();
+
+                handlers.mousedown({ stageX: 125, stageY: 185, nativeEvent: { button: 0 } });
+                handlers.pressmove({
+                    stageX: 127,
+                    stageY: 186,
+                    nativeEvent: { preventDefault: jest.fn() }
+                });
+                handlers.pressup({ stageX: 127, stageY: 186 });
+
+                // No jump from a stale (0, 0) origin, and no move recorded.
+                expect(Math.abs(block.container.x - 120)).toBeLessThanOrEqual(2);
+                expect(Math.abs(block.container.y - 180)).toBeLessThanOrEqual(2);
+                expect(mockBlocks.blockMoved).not.toHaveBeenCalled();
+                expect(mockBlocks.dragStartX).toBeUndefined();
+                expect(mockBlocks.dragStartY).toBeUndefined();
+            } finally {
+                window.hasMouse = origHasMouse;
+            }
+        });
+
         it("clears dragStartX and dragStartY on _mouseoutCallback only when dragEnded is true", () => {
             const { block } = makeDragEventBlock();
             mockBlocks.dragStartX = 120;

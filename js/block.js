@@ -3739,6 +3739,21 @@ class Block {
                 that.blocks.longPressTimeout = setTimeout(onLongPress, LONGPRESSTIME);
             }
 
+            // Init drag state before the collapse/expand early return:
+            // pressmove can still drag from the button, and it measures
+            // movement from original/offset. Stale values (0,0 on a fresh
+            // block) would make a sub-threshold gesture jump the block
+            // and record a bogus move for undo.
+            moved = false;
+            that.original = {
+                x: event.stageX / that.activity.turtleBlocksScale,
+                y: event.stageY / that.activity.turtleBlocksScale
+            };
+            that.offset = {
+                x: Math.round(that.container.x - that.original.x),
+                y: Math.round(that.container.y - that.original.y)
+            };
+
             //hide the trash when block is being collapse or expand
             const hasColExpBtns = this.collapseButtonBitmap && this.expandButtonBitmap;
 
@@ -3778,20 +3793,10 @@ class Block {
                 }
             }
 
-            moved = false;
             suppressClickAfterDrag = false;
             getInput =
                 window.hasMouse ||
                 (typeof that.hasValueDrivenLabel === "function" && that.hasValueDrivenLabel());
-            that.original = {
-                x: event.stageX / that.activity.turtleBlocksScale,
-                y: event.stageY / that.activity.turtleBlocksScale
-            };
-
-            that.offset = {
-                x: Math.round(that.container.x - that.original.x),
-                y: Math.round(that.container.y - that.original.y)
-            };
 
             // Cache the drag group once on mousedown instead of
             // recomputing the tree traversal on every pressmove.
