@@ -651,7 +651,7 @@ describe("TrashController.renderTrashView", () => {
         }
     });
 
-    test("keeps Enter on a restore control away from the toolbar", () => {
+    test.each(["Enter", " "])("keeps %p on a restore control inside the panel", key => {
         const activity = makeActivity();
         activity.blocks.blockList.blk1 = makeBlock();
         activity.blocks.trashStacks = ["blk1"];
@@ -659,11 +659,18 @@ describe("TrashController.renderTrashView", () => {
         document.getElementById("trashList").addEventListener("keydown", toolbarKeydown);
 
         new TrashController(activity).renderTrashView();
-        const press = key =>
-            document
-                .getElementById("restoreLastIcon")
-                .dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true }));
-        press("Enter");
+        // Returns false when the button's own activation was cancelled.
+        const press = (key, repeat = false) =>
+            document.getElementById("restoreLastIcon").dispatchEvent(
+                new window.KeyboardEvent("keydown", {
+                    key,
+                    repeat,
+                    bubbles: true,
+                    cancelable: true
+                })
+            );
+        expect(press(key)).toBe(true);
+        expect(press(key, true)).toBe(false);
         expect(toolbarKeydown).not.toHaveBeenCalled();
 
         press("ArrowLeft");
@@ -752,12 +759,25 @@ describe("setupTrashController", () => {
         activity.blocks.blockList.blk1 = makeBlock();
         activity.blocks.trashStacks = ["blk1"];
         setupTrashController(activity);
+        const workspaceKeydown = jest.fn();
+        document.addEventListener("keydown", workspaceKeydown);
+        const press = repeat =>
+            document.getElementById("restoreIcon").dispatchEvent(
+                new window.KeyboardEvent("keydown", {
+                    key,
+                    repeat,
+                    bubbles: true,
+                    cancelable: true
+                })
+            );
 
-        document
-            .getElementById("restoreIcon")
-            .dispatchEvent(new window.KeyboardEvent("keydown", { key }));
+        expect(press(true)).toBe(false);
+        expect(document.getElementById("trashView")).toBeNull();
+        expect(press(false)).toBe(false);
+        document.removeEventListener("keydown", workspaceKeydown);
 
         expect(document.getElementById("trashView")).not.toBeNull();
+        expect(workspaceKeydown).not.toHaveBeenCalled();
     });
 
     test("stubs delegate to the underlying controller", () => {

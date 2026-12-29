@@ -32,9 +32,12 @@ class TrashController {
             });
             // The toolbar's key handling runs only the icon's onclick, not this listener.
             restoreIcon.addEventListener("keydown", event => {
-                if (!event.repeat && (event.key === "Enter" || event.key === " ")) {
-                    restoreIcon.click();
-                }
+                if (event.key !== "Enter" && event.key !== " ") return;
+                // Opening the panel replaces the toolbar's own handler while this
+                // event is running, so Space would go on to play the project.
+                event.preventDefault();
+                event.stopPropagation();
+                if (!event.repeat) restoreIcon.click();
             });
         }
     }
@@ -371,9 +374,13 @@ class TrashController {
         trashView.setAttribute("role", "dialog");
         trashView.setAttribute("aria-label", _("Restore"));
 
-        // The toolbar turns Enter into a click on its own focused icon.
+        // The toolbar turns Enter into a click on its own focused icon, and the
+        // workspace plays the project on Space.
         trashView.addEventListener("keydown", event => {
-            if (event.key === "Enter") event.stopPropagation();
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.stopPropagation();
+            // The key that opened the panel may still be held down.
+            if (event.repeat) event.preventDefault();
         });
 
         // Sticky restore controls
