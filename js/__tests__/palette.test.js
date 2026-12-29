@@ -1670,6 +1670,22 @@ describe("Palettes Class", () => {
             expect(mockActivity.blocks.redoActionHistory).toEqual([]);
         });
 
+        test("makeBlockFromSearch leaves the history alone during undo or redo", () => {
+            palettes.add("test");
+            const palette = palettes.dict.test;
+            const move = { type: "move", blockId: 0 };
+            mockActivity.blocks.blockList = [];
+            mockActivity.blocks.makeBlock = jest.fn(() => 3);
+            mockActivity.blocks.actionHistory = [move];
+            mockActivity.blocks.redoActionHistory = [move];
+            mockActivity.blocks.isUndoingOrRedoing = true;
+
+            palette.makeBlockFromSearch({ name: "box", defaults: ["box1"] }, "box", jest.fn());
+
+            expect(mockActivity.blocks.actionHistory).toEqual([move]);
+            expect(mockActivity.blocks.redoActionHistory).toEqual([move]);
+        });
+
         test("_makeBlockFromPalette handles null protoblk", () => {
             palettes.add("test");
             const palette = palettes.dict.test;
