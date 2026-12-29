@@ -1603,6 +1603,7 @@ class Painter {
                 : (SCROLL_CANVAS_SCALE - 1) * this.turtle.canvas.height;
             turtles.c1ctx.beginPath();
             turtles.c1ctx.clearRect(0, 0, clearWidth, clearHeight);
+            turtles._scrollBufferRestorePending = false;
         }
         this.turtle.penstrokes.image = this.turtle.canvas;
         this._scheduleCanvasUpdate();
@@ -1660,6 +1661,7 @@ class Painter {
      *
      * @param {number} viewWidth
      * @param {number} viewHeight
+     * @returns {boolean} true if the buffer is ready at the required size, false otherwise.
      */
     _ensureScrollBuffer(viewWidth, viewHeight) {
         const turtles = this.turtles;
@@ -1667,29 +1669,36 @@ class Painter {
         const requiredHeight = (SCROLL_CANVAS_SCALE - 1) * viewHeight;
 
         if (!turtles.canvas1) {
-            turtles.canvas1 = document.createElement("canvas");
+            const canvas = document.createElement("canvas");
             // Use 2x viewport instead of 3x to save ~40 MB of memory.
             // At 1920x1080: 2x = 3840x2160x4 = 33 MB vs 3x = 5760x3240x4 = 75 MB.
-            turtles.canvas1.width = requiredWidth;
-            turtles.canvas1.height = requiredHeight;
+            canvas.width = requiredWidth;
+            canvas.height = requiredHeight;
+            const ctx = canvas.getContext("2d");
+            if (!ctx) {
+                canvas.width = 0;
+                canvas.height = 0;
+                return false;
+            }
+            turtles.canvas1 = canvas;
+            turtles.c1ctx = ctx;
             this._centerScroll();
-            turtles.c1ctx = turtles.canvas1.getContext("2d");
             turtles.c1ctx.rect(0, 0, requiredWidth, requiredHeight);
             turtles.c1ctx.fillStyle = "#F9F9F9";
             turtles.c1ctx.fill();
-            return;
+            return true;
         }
 
         const oldWidth = turtles.canvas1.width;
         const oldHeight = turtles.canvas1.height;
         if (oldWidth >= requiredWidth && oldHeight >= requiredHeight) {
-            return;
+            return true;
         }
 
         const scratch = this._createScrollScratch(oldWidth, oldHeight);
         if (!scratch) {
             // Preserve the existing buffer instead of wiping it when no scratch context is available.
-            return;
+            return false;
         }
 
         const nextWidth = Math.max(oldWidth, requiredWidth);
@@ -1725,6 +1734,7 @@ class Painter {
             }
             turtles.gx += offsetX;
             turtles.gy += offsetY;
+            return true;
         } finally {
             this._releaseScrollScratch(scratch.canvas);
         }
@@ -1733,15 +1743,21 @@ class Painter {
     /**
      * Restores the visible region of the retained scroll buffer onto the current
      * viewport canvas after a resize clears overlayCanvas.
+     *
+     * @returns {boolean} true if the buffer was restored, false if skipped or growth failed.
      */
     restoreScrollBuffer() {
         const turtles = this.turtles;
         if (!turtles.canvas1 || !turtles.c1ctx) {
-            return;
+            return false;
         }
         const viewWidth = this.turtle.ctx.canvas.width;
         const viewHeight = this.turtle.ctx.canvas.height;
-        this._ensureScrollBuffer(viewWidth, viewHeight);
+        if (!this._ensureScrollBuffer(viewWidth, viewHeight)) {
+            turtles._scrollBufferRestorePending = true;
+            return false;
+        }
+        turtles._scrollBufferRestorePending = false;
 
         const readX = Math.trunc(turtles.gx);
         const readY = Math.trunc(turtles.gy);
@@ -1765,6 +1781,7 @@ class Painter {
             this.turtle.ctx.globalCompositeOperation = prevComposite;
             this.turtle.ctx.imageSmoothingEnabled = prevSmoothing;
         }
+        return true;
     }
 
     /**
@@ -1787,6 +1804,15 @@ class Painter {
         const turtles = this.turtles;
         const viewWidth = this.turtle.ctx.canvas.width;
         const viewHeight = this.turtle.ctx.canvas.height;
+        if (turtles._scrollBufferRestorePending) {
+            if (!this.restoreScrollBuffer()) {
+                return;
+            }
+        }
+        if (!this._ensureScrollBuffer(viewWidth, viewHeight)) {
+            return;
+        }
+
         const gifPenImgData = hasActiveGif
             ? (compositor.getPenImageData || compositor.getImageData).call(
                   compositor,
@@ -1796,7 +1822,6 @@ class Painter {
                   viewHeight
               )
             : null;
-        this._ensureScrollBuffer(viewWidth, viewHeight);
 
         // Truncate blit coordinates to integers (matching putImageData/getImageData
         // ToInt32 semantics) so repeated fractional scrolls stay pixel-crisp while

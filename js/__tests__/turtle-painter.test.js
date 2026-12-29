@@ -2300,12 +2300,84 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
         expect(mockTurtle.ctx.lineTo).toHaveBeenCalledWith(100, 100);
         expect(mockTurtle.ctx.stroke).toHaveBeenCalledTimes(1);
 
-        // Attempt resize with null scratch context (keep viewport intact check)
+        // Attempt resize with null scratch context: must abort before destructive
+        // write-back or recentering so retained buffer pixels and offsets stay intact.
+        bufferCtx.clearRect.mockClear();
+        bufferCtx.drawImage.mockClear();
+        mockTurtle.ctx.drawImage.mockClear();
         mockTurtle.ctx.canvas.width = 1920;
         mockTurtle.ctx.canvas.height = 1080;
         painter.doScrollXY(10, 0);
         expect(painter.turtles.canvas1.width).toBe(1600);
         expect(painter.turtles.canvas1.height).toBe(1200);
+        expect(painter.turtles.gx).toBe(380);
+        expect(painter.turtles.gy).toBe(280);
+        expect(bufferCtx.clearRect).not.toHaveBeenCalled();
+        expect(bufferCtx.drawImage).not.toHaveBeenCalled();
+        expect(mockTurtle.ctx.drawImage).not.toHaveBeenCalled();
+    });
+
+    test("doScrollXY aborts cleanly when initial scroll buffer context is null and retries later", () => {
+        const bufferCtx = {
+            globalCompositeOperation: "source-over",
+            rect: jest.fn(),
+            fill: jest.fn(),
+            clearRect: jest.fn(),
+            drawImage: jest.fn()
+        };
+        HTMLCanvasElement.prototype.getContext
+            .mockReturnValueOnce(null)
+            .mockReturnValueOnce(bufferCtx);
+
+        painter.turtles.gx = 0;
+        painter.turtles.gy = 0;
+        painter.doScrollXY(10, 20);
+        expect(painter.turtles.canvas1).toBeUndefined();
+        expect(painter.turtles.c1ctx).toBeUndefined();
+        expect(painter.turtles.gx).toBe(0);
+        expect(painter.turtles.gy).toBe(0);
+
+        painter.doScrollXY(10, 20);
+        expect(painter.turtles.canvas1).not.toBeNull();
+        expect(painter.turtles.c1ctx).toBe(bufferCtx);
+        expect(painter.turtles.gx).toBe(390);
+        expect(painter.turtles.gy).toBe(280);
+    });
+
+    test("restoreScrollBuffer keeps restoration pending when buffer growth fails", () => {
+        const bufferCtx = {
+            globalCompositeOperation: "source-over",
+            rect: jest.fn(),
+            fill: jest.fn(),
+            clearRect: jest.fn(),
+            drawImage: jest.fn()
+        };
+        const scratchCtx = {
+            clearRect: jest.fn(),
+            drawImage: jest.fn()
+        };
+        HTMLCanvasElement.prototype.getContext
+            .mockReturnValueOnce(bufferCtx)
+            .mockReturnValueOnce(null)
+            .mockReturnValueOnce(scratchCtx)
+            .mockReturnValueOnce(bufferCtx);
+
+        painter.doScrollXY(10, 20);
+        mockTurtle.ctx.canvas.width = 1920;
+        mockTurtle.ctx.canvas.height = 1080;
+        bufferCtx.clearRect.mockClear();
+        bufferCtx.drawImage.mockClear();
+        mockTurtle.ctx.drawImage.mockClear();
+
+        expect(painter.restoreScrollBuffer()).toBe(false);
+        expect(painter.turtles._scrollBufferRestorePending).toBe(true);
+        expect(mockTurtle.ctx.drawImage).not.toHaveBeenCalled();
+
+        // Subsequent scroll retries restore first and succeeds once scratch is available
+        painter.doScrollXY(10, 0);
+        expect(painter.turtles._scrollBufferRestorePending).toBe(false);
+        expect(painter.turtles.canvas1.width).toBe(3840);
+        expect(painter.turtles.canvas1.height).toBe(2160);
     });
 
     test("doClear clears exact canvas1 dimensions even when viewport shrinks below buffer", () => {
