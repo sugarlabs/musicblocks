@@ -3548,7 +3548,6 @@ class Block {
 
         let haveClick = false;
         let moved = false;
-        let colExpDragStart = null;
         let suppressClickAfterDrag = false;
         let locked = false;
         let getInput = window.hasMouse;
@@ -3724,7 +3723,6 @@ class Block {
             // Record original coordinates for undoing positional changes
             that.blocks.dragStartX = that.container.x;
             that.blocks.dragStartY = that.container.y;
-            colExpDragStart = null;
 
             const onLongPress = () => {
                 that.blocks.activeBlock = that.blockIndex;
@@ -3753,11 +3751,8 @@ class Block {
             }
 
             if (isColExpClick) {
-                // A click on the button records no move. A drag that starts here still needs
-                // the setup below, and gets its start back in pressmove once the pointer moves.
-                colExpDragStart = { x: that.container.x, y: that.container.y };
-                that.blocks.dragStartX = undefined;
-                that.blocks.dragStartY = undefined;
+                // Keep dragStartX/Y: a drag that starts on the button still needs its start to
+                // be recorded for undo. A click moves nothing, and pressup clears the values.
                 that.activity.trashcan.hide();
             } else {
                 // Always show the trash when there is a block selected,
@@ -3923,12 +3918,6 @@ class Block {
                 } else {
                     setTimeout(checkMoved, 200);
                 }
-            }
-
-            if (moved && colExpDragStart !== null) {
-                that.blocks.dragStartX = colExpDragStart.x;
-                that.blocks.dragStartY = colExpDragStart.y;
-                colExpDragStart = null;
             }
 
             const oldX = that.container.x;

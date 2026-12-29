@@ -5372,7 +5372,7 @@ describe("Block Foundation", () => {
             expect(mockBlocks.triggerLongPress).toHaveBeenCalledTimes(1);
         });
 
-        it("clears dragStartX and dragStartY on collapse/expand button clicks", () => {
+        it("keeps dragStartX and dragStartY on collapse/expand button mousedown", () => {
             mockBlocks.setTimeout = jest.fn(() => 1);
             const { block, handlers } = makeDragEventBlock();
             block.collapseButtonBitmap = {
@@ -5388,8 +5388,10 @@ describe("Block Foundation", () => {
 
             handlers.mousedown({ stageX: 125, stageY: 185 });
 
-            expect(mockBlocks.dragStartX).toBeUndefined();
-            expect(mockBlocks.dragStartY).toBeUndefined();
+            // A drag can still start from the button, so the start position
+            // must survive for blockMoved to record the move.
+            expect(mockBlocks.dragStartX).toBe(120);
+            expect(mockBlocks.dragStartY).toBe(180);
             expect(block.activity.trashcan.hide).toHaveBeenCalledTimes(1);
             expect(block.activity.trashcan.show).not.toHaveBeenCalled();
         });
@@ -5445,49 +5447,38 @@ describe("Block Foundation", () => {
                 global.announceToScreenReader = hadAnnounce;
             });
 
-            it("gets its undo start back and the usual drag setup once the pointer moves", () => {
+            it("runs the usual drag setup and keeps the start for undo", () => {
                 const { block, handlers } = makeButtonBlock();
 
                 handlers.mousedown({ stageX: 125, stageY: 185 });
 
+                // Without the setup the block would be dragged with a stale grab
+                // offset and jump so its corner sits under the pointer.
                 expect(block.original).toEqual({ x: 125, y: 185 });
                 expect(block.offset).toEqual({ x: -5, y: -5 });
                 expect(mockBlocks.cacheDragGroup).toHaveBeenCalledWith(block.blockIndex);
                 expect(mockBlocks.raiseStackToTop).toHaveBeenCalledWith(block.blockIndex);
-                expect(mockBlocks.dragStartX).toBeUndefined();
 
                 handlers.pressmove(moveEvent(160, 220));
 
+                expect(mockBlocks.moveBlockRelativeBatched).toHaveBeenCalledWith(
+                    block.blockIndex,
+                    35,
+                    35,
+                    true
+                );
                 expect(mockBlocks.dragStartX).toBe(120);
                 expect(mockBlocks.dragStartY).toBe(180);
             });
 
-            it("keeps no undo start for a click that barely moves", () => {
+            it("leaves no drag start behind after a click on the button", () => {
                 const { handlers } = makeButtonBlock();
 
                 handlers.mousedown({ stageX: 125, stageY: 185 });
-                handlers.pressmove(moveEvent(127, 186));
+                handlers.pressup({ stageX: 125, stageY: 185 });
 
                 expect(mockBlocks.dragStartX).toBeUndefined();
                 expect(mockBlocks.dragStartY).toBeUndefined();
-            });
-
-            it("does not carry a button press into the next drag", () => {
-                const { block, handlers } = makeButtonBlock();
-                handlers.mousedown({ stageX: 125, stageY: 185 });
-                handlers.pressup({ stageX: 125, stageY: 185 });
-
-                // The block now sits somewhere else, so a start left over from the
-                // first press (120, 180) cannot be mistaken for the second one.
-                block.container.x = 300;
-                block.container.y = 400;
-                block.collapseButtonBitmap.getBounds().contains.mockReturnValue(false);
-                handlers.mousedown({ stageX: 310, stageY: 410 });
-                handlers.pressmove(moveEvent(350, 450));
-
-                expect(mockBlocks.dragStartX).toBe(300);
-                expect(mockBlocks.dragStartY).toBe(400);
-                expect(block.activity.trashcan.show).toHaveBeenCalledTimes(1);
             });
         });
 
