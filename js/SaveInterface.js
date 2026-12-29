@@ -441,13 +441,13 @@ class SaveInterface {
     }
 
     hasUnsavedChanges() {
+        if (this._hasUnsavedSaveError) {
+            return true;
+        }
+
         const planet = this.getPlanetInterface();
         if (!planet || typeof planet.getTimeLastSaved !== "function") {
             return false;
-        }
-
-        if (this._hasUnsavedSaveError) {
-            return true;
         }
 
         const planetTimeLastSaved = planet.getTimeLastSaved();

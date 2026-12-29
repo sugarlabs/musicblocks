@@ -595,7 +595,17 @@ class ProjectManager {
     async _loadStart(that) {
         if (!that) that = this.activity;
 
-        const __afterLoad = async () => {
+        let expectedLoadToken;
+        const __afterLoad = async payload => {
+            if (
+                expectedLoadToken !== undefined &&
+                expectedLoadToken !== null &&
+                payload &&
+                payload.token !== undefined &&
+                payload.token !== expectedLoadToken
+            ) {
+                return;
+            }
             if (!that.turtles.running()) {
                 /* istanbul ignore next -- _loadStart's __afterLoad runs post-project-load in a browser-only path; inaccessible from Jest */
                 that.stage.update();
@@ -882,10 +892,12 @@ class ProjectManager {
             if (fallbackData) {
                 fallbackAttempted = true;
                 sessionSource = fallbackSource;
+                expectedLoadToken = undefined;
                 try {
                     that.sessionData = fallbackData;
                     const loadToken = tryParseAndLoad(fallbackData);
                     if (loadToken !== null) {
+                        expectedLoadToken = loadToken;
                         watchForDeferredLoadFailure(fallbackSource, loadToken);
                     }
                     return;
@@ -900,6 +912,7 @@ class ProjectManager {
             }
 
             sessionSource = null;
+            expectedLoadToken = undefined;
             that.errorMsg(_("Your saved project could not be loaded. Starting a new project."));
             // Start the new project in its own Planet slot, so saving it
             // doesn't overwrite the project that failed to load.
@@ -921,6 +934,7 @@ class ProjectManager {
             try {
                 const loadToken = tryParseAndLoad(that.sessionData);
                 if (loadToken !== null) {
+                    expectedLoadToken = loadToken;
                     watchForDeferredLoadFailure(sessionSource, loadToken);
                 }
             } catch (e) {

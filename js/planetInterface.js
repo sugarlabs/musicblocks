@@ -307,7 +307,8 @@ class PlanetInterface {
             if (
                 !projectStorage ||
                 projectStorage._lastSaveFailed ||
-                projectStorage._saveInProgress
+                projectStorage._saveInProgress ||
+                projectStorage._pendingWrites > 0
             ) {
                 return false;
             }
@@ -315,10 +316,12 @@ class PlanetInterface {
                 return false;
             }
             const currentId = projectStorage.getCurrentProjectID();
+            const projects =
+                projectStorage.baseData && projectStorage.baseData.Projects
+                    ? projectStorage.baseData.Projects
+                    : projectStorage.data && projectStorage.data.Projects;
             const currentRecord =
-                currentId !== undefined && projectStorage.data && projectStorage.data.Projects
-                    ? projectStorage.data.Projects[currentId]
-                    : undefined;
+                currentId !== undefined && projects ? projects[currentId] : undefined;
             if (!currentRecord) {
                 return false;
             }
@@ -464,6 +467,7 @@ class PlanetInterface {
                 }
                 return false;
             };
+            let projectId = currentProjectId;
             const markProjectSaved = result => {
                 if (result === false) {
                     markProjectSaveFailed();
@@ -474,7 +478,14 @@ class PlanetInterface {
                     if (rejectOnProjectSaveError) throw skippedError;
                     return false;
                 }
+                const activeProjectId =
+                    typeof projectStorage.getCurrentProjectID === "function"
+                        ? projectStorage.getCurrentProjectID()
+                        : undefined;
+                const targetsActiveProject =
+                    projectId === undefined || activeProjectId === projectId;
                 if (
+                    targetsActiveProject &&
                     this.activity &&
                     this.activity.save &&
                     typeof this.activity.save.markSaved === "function"
@@ -511,10 +522,6 @@ class PlanetInterface {
                 return result;
             };
             try {
-                let projectId =
-                    typeof projectStorage.getCurrentProjectID === "function"
-                        ? projectStorage.getCurrentProjectID()
-                        : undefined;
                 const saveProject = image => {
                     if (projectId !== undefined) {
                         return projectStorage.saveLocally(data, image, projectId);

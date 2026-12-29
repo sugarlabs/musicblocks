@@ -2763,6 +2763,33 @@ describe("beforeunload warning", () => {
         instance.markSaved();
         expect(instance.hasUnsavedChanges()).toBe(false);
     });
+
+    it("triggers beforeunload warning for recovered sessions even when Planet interface is missing", () => {
+        let savedHandler;
+
+        global.jQuery = jest.fn(() => ({
+            on: jest.fn((event, handler) => {
+                if (event === "beforeunload") {
+                    savedHandler = handler;
+                }
+            }),
+            trigger: jest.fn()
+        }));
+
+        const instance = new SaveInterface({
+            beginnerMode: false,
+            prepareExport: () => '[{"name":"recovered"}]'
+        });
+
+        expect(instance.hasUnsavedChanges()).toBe(false);
+
+        instance.markUnsaved();
+        expect(instance.hasUnsavedChanges()).toBe(true);
+
+        const preventDefault = jest.fn();
+        savedHandler({ preventDefault });
+        expect(preventDefault).toHaveBeenCalled();
+    });
 });
 
 describe("saveLilypond Methods", () => {

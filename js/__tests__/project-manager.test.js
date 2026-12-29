@@ -551,6 +551,10 @@ describe("_loadStart", () => {
             planetActivity.save = new SaveInterface(planetActivity);
             await new ProjectManager(planetActivity)._loadStart(planetActivity);
             expect(planetActivity.save.hasUnsavedChanges()).toBe(true);
+            // Unrelated queued load completion does not mark the pending Planet load clean.
+            pubsub.emit("finishedLoading", { token: 999 });
+            await Promise.resolve();
+            expect(planetActivity.save.hasUnsavedChanges()).toBe(true);
             pubsub.emit("finishedLoading", { token: 42 });
             await Promise.resolve();
             expect(planetActivity.save.hasUnsavedChanges()).toBe(false);

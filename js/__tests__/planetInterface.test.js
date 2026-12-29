@@ -2637,5 +2637,47 @@ describe("PlanetInterface", () => {
             planetInterface.closePlanet();
             expect(fireBeforeUnload()).toHaveBeenCalled();
         });
+
+        test("keeps loaded snapshot dirty when a storage write is still queued or baseData is unpersisted", async () => {
+            doSVG.mockReturnValue("");
+            const { storage, fireBeforeUnload, setExport, setCurrentProject } = setupWiredSave();
+
+            const remixData = '[{"name":"remix"}]';
+            storage.baseData = { Projects: { "proj-1": { ProjectData: '[{"name":"start"}]' } } };
+            storage._pendingWrites = 1;
+            setCurrentProject("proj-remix", remixData);
+            setExport(remixData);
+
+            planetInterface.loadProjectFromData(remixData, false);
+            global.pubsub.emit("finishedLoading");
+
+            expect(fireBeforeUnload()).toHaveBeenCalled();
+        });
+
+        test("does not mark project B clean when a pending save for project A settles after switching", async () => {
+            doSVG.mockReturnValue("");
+            const { storage, fireBeforeUnload, setExport, setCurrentProject } = setupWiredSave();
+
+            let resolveProjASave;
+            storage.saveLocally.mockImplementationOnce(
+                () =>
+                    new Promise(resolve => {
+                        resolveProjASave = resolve;
+                    })
+            );
+
+            const sharedExport = '[{"name":"same-blocks"}]';
+            setExport(sharedExport);
+            const saveProjAPromise = planetInterface.saveLocally();
+
+            // User switches to proj-2 whose copy is not persisted yet.
+            setCurrentProject("proj-2", undefined);
+            mockActivity.save.markUnsaved();
+
+            resolveProjASave();
+            await saveProjAPromise;
+
+            expect(fireBeforeUnload()).toHaveBeenCalled();
+        });
     });
 });
