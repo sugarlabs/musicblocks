@@ -214,7 +214,7 @@ describe("rubrics.js test suite", () => {
 
             const result = analyzeProject({
                 blocks: {
-                    blockList: [{ name: blockName, connections: ["parent", {}, {}] }]
+                    blockList: [{ name: blockName, connections: [0] }]
                 }
             });
 
