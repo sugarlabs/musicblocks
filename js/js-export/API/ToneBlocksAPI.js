@@ -125,8 +125,14 @@ class ToneBlocksAPI {
     async doPitchShift(shift, flow) {
         const args = JSInterface.validateArgs("doPitchShift", [shift, flow]);
         await this.runCommand("doPitchShift", [args[0], this.turIndex]);
-        await args[1]();
-        return this.ENDFLOWCOMMAND;
+        let endCommand;
+        try {
+            await args[1]();
+        } finally {
+            endCommand = this.ENDFLOWCOMMAND;
+            await endCommand;
+        }
+        return endCommand;
     }
 
     /**

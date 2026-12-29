@@ -1895,16 +1895,31 @@ class TimbrePanels {
                             const previousPitchShiftActive = Boolean(
                                 instEffects["pitchShiftActive"]
                             );
-                            const wasPitchShiftActive = Boolean(this.isActive["pitchshift"]);
-
-                            this.isActive["tremolo"] = false;
-                            this.isActive["chorus"] = false;
-                            this.isActive["vibrato"] = false;
-                            this.isActive["distortion"] = false;
-                            this.isActive["phaser"] = false;
-                            this.isActive["pitchshift"] = true;
-
-                            instEffects["pitchShiftActive"] = true;
+                            const previousActiveEffects = {
+                                tremolo: Boolean(this.isActive["tremolo"]),
+                                chorus: Boolean(this.isActive["chorus"]),
+                                vibrato: Boolean(this.isActive["vibrato"]),
+                                distortion: Boolean(this.isActive["distortion"]),
+                                phaser: Boolean(this.isActive["phaser"]),
+                                pitchshift: Boolean(this.isActive["pitchshift"])
+                            };
+                            const activatePitchShift = () => {
+                                this.isActive["tremolo"] = false;
+                                this.isActive["chorus"] = false;
+                                this.isActive["vibrato"] = false;
+                                this.isActive["distortion"] = false;
+                                this.isActive["phaser"] = false;
+                                this.isActive["pitchshift"] = true;
+                                instEffects["pitchShiftActive"] = true;
+                            };
+                            const restorePitchShiftActivation = () => {
+                                this.isActive["tremolo"] = previousActiveEffects.tremolo;
+                                this.isActive["chorus"] = previousActiveEffects.chorus;
+                                this.isActive["vibrato"] = previousActiveEffects.vibrato;
+                                this.isActive["distortion"] = previousActiveEffects.distortion;
+                                this.isActive["phaser"] = previousActiveEffects.phaser;
+                                this.isActive["pitchshift"] = previousActiveEffects.pitchshift;
+                            };
 
                             buildSliders([{ label: _("semitones") }]);
                             const wrapperFx0 = subDiv.querySelector("#wrapperFx0");
@@ -1918,6 +1933,7 @@ class TimbrePanels {
 
                             let pitchShiftIndex = 0;
                             if (this.pitchShiftEffect.length !== 0) {
+                                activatePitchShift();
                                 pitchShiftIndex = this.pitchShiftEffect.length - 1;
                                 const pitchShiftValue =
                                     this.pitchShiftParams[pitchShiftIndex] !== undefined
@@ -1932,8 +1948,9 @@ class TimbrePanels {
                                 this._update(pitchShiftIndex, pitchShiftValue, 0);
                             } else {
                                 const blocks = this.activity && this.activity.blocks;
+                                const ownerIndex = this.blockNo;
                                 const targetBlock =
-                                    blocks && blocks.blockList && blocks.blockList[this.blockNo];
+                                    blocks && blocks.blockList && blocks.blockList[ownerIndex];
                                 if (!targetBlock) {
                                     return;
                                 }
@@ -1955,7 +1972,7 @@ class TimbrePanels {
                                         pitchShiftIndex = this.pitchShiftEffect.length;
                                         this.pitchShiftEffect.push(startIndex);
                                         this.pitchShiftParams.push(12);
-                                        instEffects["pitchShiftActive"] = true;
+                                        activatePitchShift();
                                         instEffects["pitchShift"] = 12;
                                     },
                                     rollbackState: () => {
@@ -1971,9 +1988,8 @@ class TimbrePanels {
                                         const root = blocks.blockList[committedIndex];
                                         if (root) {
                                             if (
-                                                blocks.blockList[this.blockNo] &&
-                                                blocks.blockList[this.blockNo].connections[2] ===
-                                                    committedIndex
+                                                targetBlock &&
+                                                targetBlock.connections[2] === committedIndex
                                             ) {
                                                 targetBlock.connections[2] = topOfClamp;
                                                 if (
@@ -1981,7 +1997,7 @@ class TimbrePanels {
                                                     blocks.blockList[topOfClamp]
                                                 ) {
                                                     blocks.blockList[topOfClamp].connections[0] =
-                                                        this.blockNo;
+                                                        ownerIndex;
                                                 }
                                                 root.connections[0] = null;
                                                 if (root.connections[2] === topOfClamp) {
@@ -2023,11 +2039,12 @@ class TimbrePanels {
                                             instEffects["pitchShift"] = previousPitchShift;
                                             instEffects["pitchShiftActive"] =
                                                 previousPitchShiftActive;
+                                            restorePitchShiftActivation();
                                         } else {
                                             delete instEffects["pitchShift"];
                                             instEffects["pitchShiftActive"] =
                                                 previousPitchShiftActive;
-                                            this.isActive["pitchshift"] = wasPitchShiftActive;
+                                            restorePitchShiftActivation();
                                         }
                                         committedIndex = -1;
                                     },
@@ -2056,7 +2073,7 @@ class TimbrePanels {
                                 return;
                             }
 
-                            wrapperFx0.addEventListener("change", event => {
+                            wrapperFx0.addEventListener("change", async event => {
                                 if (!subDiv.contains(wrapperFx0)) {
                                     return;
                                 }
@@ -2067,9 +2084,28 @@ class TimbrePanels {
                                 }
                                 val = Math.max(-12, Math.min(12, val));
                                 val = Math.round(val * 100) / 100;
+                                const previousValue =
+                                    this.pitchShiftParams[pitchShiftIndex] !== undefined
+                                        ? this.pitchShiftParams[pitchShiftIndex]
+                                        : instEffects["pitchShift"] !== undefined
+                                          ? instEffects["pitchShift"]
+                                          : 12;
+                                const saved = await this._update(pitchShiftIndex, val, 0);
+                                if (!saved) {
+                                    const previousNumeric = parseFloat(previousValue);
+                                    const restoreValue = Number.isFinite(previousNumeric)
+                                        ? previousNumeric
+                                        : 12;
+                                    const restoreDisplay = String(roundEffectValue(restoreValue));
+                                    rangeFx0.value = restoreValue;
+                                    rangeFx0.setAttribute("aria-valuetext", restoreDisplay);
+                                    spanFx0.textContent = restoreDisplay;
+                                    return;
+                                }
                                 if (!instrumentsEffects[0][this.instrumentName]) {
                                     instrumentsEffects[0][this.instrumentName] = {};
                                 }
+                                const currentEffects = instrumentsEffects[0][this.instrumentName];
                                 this._recordUndo(
                                     "pitchshift",
                                     this.pitchShiftParams,
@@ -2078,11 +2114,9 @@ class TimbrePanels {
                                 rangeFx0.value = val;
                                 rangeFx0.setAttribute("aria-valuetext", String(val));
                                 spanFx0.textContent = val;
-                                instrumentsEffects[0][this.instrumentName]["pitchShiftActive"] =
-                                    true;
-                                instrumentsEffects[0][this.instrumentName]["pitchShift"] = val;
+                                currentEffects["pitchShiftActive"] = true;
+                                currentEffects["pitchShift"] = val;
                                 this.pitchShiftParams[pitchShiftIndex] = val;
-                                this._update(pitchShiftIndex, val, 0);
                                 this._playNote("G4", 1 / 8);
                             });
                         }

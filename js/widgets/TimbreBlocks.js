@@ -182,7 +182,7 @@ class TimbreBlocks {
      * used to update the parameters in the blocks contained in the timbre widget clamp.
      * @param {number} i - is the index into the parameter array. (For example, there can be multiple filter blocks associated with a timbre.)
      * @param {number} k - is the parameter to update (There can be multiple parameters per block.)
-     * @returns {void}
+     * @returns {Promise<boolean>}
      */
     async _update(i, value, k) {
         const updateParams = [];
@@ -261,7 +261,7 @@ class TimbreBlocks {
             if (replacementPromise) {
                 const resolvedIndex = await replacementPromise;
                 if (resolvedIndex === null || resolvedIndex === undefined) {
-                    return;
+                    return false;
                 }
                 updateParams[0] = resolvedIndex;
             } else if (!argBlockObj || argBlockObj.name !== "number") {
@@ -309,6 +309,12 @@ class TimbreBlocks {
                         }
                         return null;
                     }
+                    if (pitchShiftBlockObj.connections[1] !== argBlock) {
+                        if (typeof blocks.sendStackToTrash === "function") {
+                            blocks.sendStackToTrash(replacementBlock, false);
+                        }
+                        return null;
+                    }
                     const previousArg = pitchShiftBlockObj.connections[1];
                     pitchShiftBlockObj.connections[1] = n;
                     replacementBlock.connections[0] = pitchShiftBlock;
@@ -346,7 +352,7 @@ class TimbreBlocks {
                     }
                 }
                 if (n === null || n === undefined) {
-                    return;
+                    return false;
                 }
                 updateParams[0] = n;
             } else {
@@ -390,6 +396,7 @@ class TimbreBlocks {
             this.activity.refreshCanvas();
             this.activity.saveLocally();
         }
+        return true;
     }
 
     /**

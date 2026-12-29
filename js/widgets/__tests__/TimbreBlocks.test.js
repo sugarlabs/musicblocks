@@ -147,6 +147,88 @@ describe("TimbreBlocks", () => {
             expect(saveLocally).toHaveBeenCalled();
         });
 
+        test("keeps a pitch-shift argument that changed while replacement loading was pending", async () => {
+            const { PubSub } = require("../../pubsub.js");
+            const hadPubsub = Object.prototype.hasOwnProperty.call(global, "pubsub");
+            const previousPubsub = global.pubsub;
+            global.pubsub = new PubSub();
+
+            const pitchBlock = { name: "pitchshift", connections: [null, 2, null, null] };
+            const expressionBlock = { name: "plus", connections: [1, 3, 4] };
+            const droppedArg = {
+                name: "number",
+                connections: [1],
+                value: 9,
+                text: { text: "9" },
+                updateCache: jest.fn()
+            };
+            const blockList = [
+                { name: "widget", connections: [] },
+                pitchBlock,
+                expressionBlock,
+                { name: "number", connections: [2], value: 5 },
+                droppedArg
+            ];
+            const loadNewBlocks = jest.fn(blockDef => {
+                blockList.push({
+                    name: "number",
+                    connections: [null],
+                    value: blockDef[0][1][1].value,
+                    text: { text: "" },
+                    updateCache: jest.fn()
+                });
+                return 17;
+            });
+            const sendStackToTrash = jest.fn(block => {
+                block.trash = true;
+            });
+            const adjustDocks = jest.fn();
+            const refreshCanvas = jest.fn();
+            const saveLocally = jest.fn();
+            global.delayExecution = jest.fn(() => Promise.resolve());
+            const widget = {
+                blockNo: 0,
+                isActive: { pitchshift: true },
+                pitchShiftEffect: [1],
+                pitchShiftParams: [12],
+                activity: {
+                    blocks: {
+                        blockList,
+                        loadNewBlocks,
+                        sendStackToTrash,
+                        clampBlocksToCheck: [],
+                        adjustDocks
+                    },
+                    refreshCanvas,
+                    saveLocally
+                }
+            };
+
+            try {
+                const updatePromise = TimbreBlocks.prototype._update.call(widget, 0, "-7", 0);
+                expect(loadNewBlocks).toHaveBeenCalledTimes(1);
+
+                expressionBlock.connections[0] = null;
+                pitchBlock.connections[1] = 4;
+                global.pubsub.emit("finishedLoading", { token: 17, firstBlock: 5 });
+
+                await expect(updatePromise).resolves.toBe(false);
+                expect(blockList[5].trash).toBe(true);
+                expect(sendStackToTrash).toHaveBeenCalledWith(blockList[5], false);
+                expect(pitchBlock.connections[1]).toBe(4);
+                expect(droppedArg.connections[0]).toBe(1);
+                expect(adjustDocks).not.toHaveBeenCalled();
+                expect(refreshCanvas).not.toHaveBeenCalled();
+                expect(saveLocally).not.toHaveBeenCalled();
+            } finally {
+                if (hadPubsub) {
+                    global.pubsub = previousPubsub;
+                } else {
+                    delete global.pubsub;
+                }
+            }
+        });
+
         test("restores the selected pitch-shift block parameter during undo", () => {
             const range = document.createElement("input");
             range.id = "myRangeFx0";

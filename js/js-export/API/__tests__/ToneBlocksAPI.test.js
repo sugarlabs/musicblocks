@@ -173,6 +173,22 @@ describe("ToneBlocksAPI", () => {
         expect(result).toBe(toneBlocksAPI.ENDFLOWCOMMAND);
     });
 
+    test("doPitchShift cleans up when the flow callback rejects", async () => {
+        const error = new Error("flow failed");
+        const mockFlow = jest.fn().mockRejectedValue(error);
+        JSInterface.validateArgs.mockReturnValue([7, mockFlow]);
+        const getEndCommand = jest.fn(() => Promise.resolve("end"));
+        Object.defineProperty(toneBlocksAPI, "ENDFLOWCOMMAND", {
+            configurable: true,
+            get: getEndCommand
+        });
+
+        await expect(toneBlocksAPI.doPitchShift(7, mockFlow)).rejects.toBe(error);
+
+        expect(mockFlow).toHaveBeenCalledTimes(1);
+        expect(getEndCommand).toHaveBeenCalledTimes(1);
+    });
+
     test("doHarmonic calls runCommand with validated arguments", async () => {
         const mockFlow = jest.fn();
         JSInterface.validateArgs.mockReturnValue([3, mockFlow]);

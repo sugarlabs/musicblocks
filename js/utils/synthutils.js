@@ -612,12 +612,9 @@ const _restoreDryRoute = (synth, chainEntry, fallbackOutput) => {
     synth.connect(_routedOutput.get(synth) || fallbackOutput);
 };
 
-const _bypassActiveEffectChain = (synth, fallbackOutput, expectedChain = undefined) => {
+const _bypassActiveEffectChain = (synth, fallbackOutput) => {
     const activeChain = _activeEffectChain.get(synth);
     if (!activeChain) {
-        return;
-    }
-    if (expectedChain !== undefined && activeChain !== expectedChain) {
         return;
     }
     if (!synth || typeof synth.connect !== "function" || typeof synth.disconnect !== "function") {
@@ -635,16 +632,12 @@ const _scheduleBypassActiveEffectChain = (
     isCurrent,
     isAborted
 ) => {
-    const activeChain = _activeEffectChain.get(synth);
-    if (!activeChain) {
-        return;
-    }
     const delay = Math.max(0, Number(future) || 0) * 1000;
     const bypass = () => {
         if (typeof isCurrent === "function" && !isCurrent()) {
             return;
         }
-        _bypassActiveEffectChain(synth, fallbackOutput, activeChain);
+        _bypassActiveEffectChain(synth, fallbackOutput);
     };
     if (delay <= 0) {
         bypass();

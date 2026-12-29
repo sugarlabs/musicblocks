@@ -3624,6 +3624,129 @@ describe("Utility Functions (logic-only)", () => {
             }
         });
 
+        it("should bypass a shifted chain installed after a future dry note was scheduled", async () => {
+            jest.useFakeTimers();
+            const pitchNode = {
+                connect: jest.fn(),
+                disconnect: jest.fn(),
+                dispose: jest.fn()
+            };
+            const originalPitchShift = global.Tone.PitchShift;
+            const originalTimerManager = Synth._timerManager;
+            global.Tone.PitchShift = jest.fn(() => pitchNode);
+            Synth._timerManager = undefined;
+
+            const mockSynth = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                disconnect: jest.fn(),
+                connect: jest.fn(),
+                chain: jest.fn().mockReturnThis()
+            };
+            Synth.inTemperament = "equal";
+
+            try {
+                await _performNotes.call(Synth, mockSynth, "C4", 0.25, null, null, false, 2);
+                expect(mockSynth.disconnect).not.toHaveBeenCalled();
+
+                await _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    "C4",
+                    5,
+                    { doPitchShift: true, pitchShift: 7 },
+                    null,
+                    false,
+                    0
+                );
+                expect(mockSynth.chain).toHaveBeenCalledWith(pitchNode, Tone.Destination);
+                mockSynth.disconnect.mockClear();
+                mockSynth.connect.mockClear();
+
+                jest.advanceTimersByTime(1999);
+                expect(mockSynth.disconnect).not.toHaveBeenCalled();
+
+                jest.advanceTimersByTime(1);
+                expect(mockSynth.disconnect).toHaveBeenCalledWith(pitchNode);
+                expect(mockSynth.connect).toHaveBeenCalledWith(Tone.Destination);
+            } finally {
+                global.Tone.PitchShift = originalPitchShift;
+                Synth._timerManager = originalTimerManager;
+                jest.clearAllTimers();
+                jest.useRealTimers();
+            }
+        });
+
+        it("should bypass a replacement chain at the onset of a future dry note", async () => {
+            jest.useFakeTimers();
+            const firstPitchNode = {
+                connect: jest.fn(),
+                disconnect: jest.fn(),
+                dispose: jest.fn()
+            };
+            const replacementPitchNode = {
+                connect: jest.fn(),
+                disconnect: jest.fn(),
+                dispose: jest.fn()
+            };
+            const originalPitchShift = global.Tone.PitchShift;
+            const originalTimerManager = Synth._timerManager;
+            global.Tone.PitchShift = jest
+                .fn()
+                .mockReturnValueOnce(firstPitchNode)
+                .mockReturnValueOnce(replacementPitchNode);
+            Synth._timerManager = undefined;
+
+            const mockSynth = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                disconnect: jest.fn(),
+                connect: jest.fn(),
+                chain: jest.fn().mockReturnThis()
+            };
+            Synth.inTemperament = "equal";
+
+            try {
+                await _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    "C4",
+                    5,
+                    { doPitchShift: true, pitchShift: 7 },
+                    null,
+                    false,
+                    0
+                );
+                await _performNotes.call(Synth, mockSynth, "C4", 0.25, null, null, false, 2);
+                await _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    "C4",
+                    5,
+                    { doPitchShift: true, pitchShift: 3 },
+                    null,
+                    false,
+                    0
+                );
+                expect(mockSynth.chain).toHaveBeenLastCalledWith(
+                    replacementPitchNode,
+                    Tone.Destination
+                );
+                mockSynth.disconnect.mockClear();
+                mockSynth.connect.mockClear();
+
+                jest.advanceTimersByTime(2000);
+
+                expect(mockSynth.disconnect).toHaveBeenCalledWith(replacementPitchNode);
+                expect(mockSynth.connect).toHaveBeenCalledWith(Tone.Destination);
+            } finally {
+                global.Tone.PitchShift = originalPitchShift;
+                Synth._timerManager = originalTimerManager;
+                jest.clearAllTimers();
+                jest.useRealTimers();
+            }
+        });
+
         it("should keep a future-scheduled note's effect chain until its playback ends", async () => {
             jest.useFakeTimers();
 
