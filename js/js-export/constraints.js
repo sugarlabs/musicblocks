@@ -153,9 +153,9 @@ var __MB_methodArgConstraints = {
         {
             type: "number",
             constraints: {
-                min: 40,
-                max: 208,
-                integer: true
+                min: 0,
+                max: 100000,
+                integer: false
             }
         },
         {
@@ -171,9 +171,9 @@ var __MB_methodArgConstraints = {
         {
             type: "number",
             constraints: {
-                min: 40,
-                max: 208,
-                integer: true
+                min: 0,
+                max: 100000,
+                integer: false
             }
         },
         {
@@ -292,8 +292,8 @@ var __MB_methodArgConstraints = {
         {
             type: "number",
             constraints: {
-                min: -3,
-                max: 12,
+                min: -1000,
+                max: 1000,
                 integer: true
             }
         }
@@ -326,8 +326,8 @@ var __MB_methodArgConstraints = {
         {
             type: "number",
             constraints: {
-                min: -10,
-                max: 10,
+                min: -1000,
+                max: 1000,
                 integer: true
             }
         },
@@ -342,8 +342,8 @@ var __MB_methodArgConstraints = {
         {
             type: "number",
             constraints: {
-                min: -10,
-                max: 10,
+                min: -1000,
+                max: 1000,
                 integer: true
             }
         },
@@ -358,8 +358,8 @@ var __MB_methodArgConstraints = {
         {
             type: "number",
             constraints: {
-                min: -3,
-                max: 3,
+                min: -1000,
+                max: 1000,
                 integer: true
             }
         }
