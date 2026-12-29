@@ -8987,6 +8987,7 @@ class Blocks {
                 if (
                     ![
                         "nameddo",
+                        "namedcalc",
                         "namedcalcArg",
                         "nameddoArg",
                         "do",
@@ -9013,6 +9014,7 @@ class Blocks {
 
                     case "nameddoArg":
                     case "namedcalcArg":
+                    case "namedcalc":
                     case "nameddo":
                         blockValue = thisBlock.privateData;
                         break;
@@ -9840,6 +9842,7 @@ class Blocks {
             if (
                 myBlock.name === "action" &&
                 !skipActionConfirm &&
+                !this.isUndoingOrRedoing &&
                 this.hasConnectedActionCallers(myBlock)
             ) {
                 const savedDragStartX = this.dragStartX;

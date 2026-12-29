@@ -11540,12 +11540,58 @@ describe("sendStackToTrash – turtle container guard", () => {
             window.renderClearConfirmation = originalRenderClearConfirmation;
         });
 
-        it("opens confirmation without deleting an Action that has connected callers", () => {
+        it.each([
+            ["nameddo", [3, null]],
+            ["namedcalc", [3]]
+        ])(
+            "opens confirmation without deleting an Action that has a connected %s caller",
+            (callerName, callerConnections) => {
+                const actionBlock = {
+                    name: "action",
+                    connections: [null, 1, null],
+                    trash: false,
+                    container: { x: 400, y: 450 },
+                    hide: jest.fn()
+                };
+
+                const actionNameBlock = {
+                    name: "text",
+                    value: "myAction",
+                    connections: [0, null],
+                    trash: false
+                };
+
+                const callerBlock = {
+                    name: callerName,
+                    privateData: "myAction",
+                    connections: callerConnections,
+                    trash: false
+                };
+
+                const parentBlock = {
+                    name: "start",
+                    connections: [null, 2],
+                    trash: false
+                };
+
+                blocksInstance.blockList = [actionBlock, actionNameBlock, callerBlock, parentBlock];
+
+                blocksInstance.sendStackToTrash(actionBlock, true, undefined, false, true);
+
+                expect(window.renderClearConfirmation).toHaveBeenCalledTimes(1);
+                expect(blocksInstance.deleteActionBlock).not.toHaveBeenCalled();
+                expect(actionBlock.trash).toBe(false);
+                expect(mockActivity.textMsg).not.toHaveBeenCalled();
+            }
+        );
+
+        it("bypasses confirmation during undo/redo operations", () => {
             const actionBlock = {
                 name: "action",
+                blockIndex: 0,
                 connections: [null, 1, null],
                 trash: false,
-                container: { x: 400, y: 450 },
+                container: { x: 400, y: 450, uncache: jest.fn() },
                 hide: jest.fn()
             };
 
@@ -11553,30 +11599,37 @@ describe("sendStackToTrash – turtle container guard", () => {
                 name: "text",
                 value: "myAction",
                 connections: [0, null],
-                trash: false
+                trash: false,
+                hide: jest.fn()
             };
 
             const callerBlock = {
                 name: "nameddo",
                 privateData: "myAction",
                 connections: [3, null],
-                trash: false
+                trash: false,
+                hide: jest.fn()
             };
 
             const parentBlock = {
                 name: "start",
                 connections: [null, 2],
-                trash: false
+                trash: false,
+                hide: jest.fn()
             };
 
             blocksInstance.blockList = [actionBlock, actionNameBlock, callerBlock, parentBlock];
 
+            blocksInstance.captureStackPreview = jest.fn();
+            blocksInstance.isUndoingOrRedoing = true;
+
+            const initialHistory = [...blocksInstance.actionHistory];
+
             blocksInstance.sendStackToTrash(actionBlock, true, undefined, false, true);
 
-            expect(window.renderClearConfirmation).toHaveBeenCalledTimes(1);
-            expect(blocksInstance.deleteActionBlock).not.toHaveBeenCalled();
-            expect(actionBlock.trash).toBe(false);
-            expect(mockActivity.textMsg).not.toHaveBeenCalled();
+            expect(window.renderClearConfirmation).not.toHaveBeenCalled();
+            expect(blocksInstance.deleteActionBlock).toHaveBeenCalled();
+            expect(blocksInstance.actionHistory).toEqual(initialHistory);
         });
 
         it("bypasses confirmation when the user confirms deletion", () => {
