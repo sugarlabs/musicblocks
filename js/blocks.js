@@ -9120,7 +9120,9 @@ class Blocks {
                 below = last(owner.connections) ?? null;
             }
             const slot = owner.connections.length - 1;
-            if (below === null || owner.docks?.[slot]?.[2] !== "in") return null;
+            // Space and case blocks have their own dock types for the same end.
+            const flowBottom = ["in", "vspacein", "casein"];
+            if (below === null || !flowBottom.includes(owner.docks?.[slot]?.[2])) return null;
             return { block: below, parent: owner.blockIndex, slot };
         };
 

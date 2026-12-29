@@ -1614,34 +1614,44 @@ describe("Blocks Foundation", () => {
                     expect(below.connections[0]).toBe(3);
                 });
 
-                it("puts the top block of a stack deleted from its context menu back on top", async () => {
-                    blocks.blockList.forEach(block => {
-                        block.hasValueDrivenLabel = () => false;
-                        block.isClampBlock = () => false;
-                    });
-                    blocks.scheduleCheckBounds = jest.fn();
-                    // What Move to trash in the block's context menu does.
-                    const from = blocks.dockOf(parent);
-                    from.below = blocks.dockBelow(parent);
-                    expect(from.below).toEqual({ block: 1, parent: 0, slot: 1 });
-                    blocks.activeBlock = 0;
-                    blocks.extract(false);
-                    blocks.sendStackToTrash(parent, true, from, true);
-                    expect(root.connections[0]).toBeNull();
-
-                    for (let i = 0; i < 2; i++) {
-                        await blocks.undoAction();
-                        expect(parent.trash).toBe(false);
-                        expect(parent.connections[1]).toBe(1);
-                        expect(root.connections).toEqual([0, 2]);
-
-                        await blocks.redoAction();
-                        expect(parent.trash).toBe(true);
-                        expect(root.trash).toBe(false);
-                        expect(child.trash).toBe(false);
+                it.each([
+                    ["a flow block", "out", "in"],
+                    ["a Space block", "vspaceout", "vspacein"]
+                ])(
+                    "puts the top block of a stack deleted from its context menu back on top: %s",
+                    async (_, top, bottom) => {
+                        parent.docks = [
+                            [0, 0, top],
+                            [0, 40, bottom]
+                        ];
+                        blocks.blockList.forEach(block => {
+                            block.hasValueDrivenLabel = () => false;
+                            block.isClampBlock = () => false;
+                        });
+                        blocks.scheduleCheckBounds = jest.fn();
+                        // What Move to trash in the block's context menu does.
+                        const from = blocks.dockOf(parent);
+                        from.below = blocks.dockBelow(parent);
+                        expect(from.below).toEqual({ block: 1, parent: 0, slot: 1 });
+                        blocks.activeBlock = 0;
+                        blocks.extract(false);
+                        blocks.sendStackToTrash(parent, true, from, true);
                         expect(root.connections[0]).toBeNull();
+
+                        for (let i = 0; i < 2; i++) {
+                            await blocks.undoAction();
+                            expect(parent.trash).toBe(false);
+                            expect(parent.connections[1]).toBe(1);
+                            expect(root.connections).toEqual([0, 2]);
+
+                            await blocks.redoAction();
+                            expect(parent.trash).toBe(true);
+                            expect(root.trash).toBe(false);
+                            expect(child.trash).toBe(false);
+                            expect(root.connections[0]).toBeNull();
+                        }
                     }
-                });
+                );
 
                 it("stops a running program when a block is deleted from its context menu", () => {
                     blocks.blockList.forEach(block => {
