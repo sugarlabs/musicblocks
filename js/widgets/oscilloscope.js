@@ -45,15 +45,16 @@ class Oscilloscope {
     static analyserSize = 8192;
     static DRAW_TIMEOUT = 1000;
 
+    /** The oscilloscope that is using the widget window. */
+    static _current = null;
+
     constructor(activity) {
         this.activity = activity;
 
-        // Running the project again reuses the open window, so close the previous
+        // Running the project again reuses the open window, so stop the previous
         // oscilloscope first or its animation loop and listeners are never removed.
-        const openWindow = window.widgetWindows.openWindows["oscilloscope"];
-        if (openWindow && typeof openWindow.onclose === "function") {
-            openWindow.onclose();
-        }
+        if (Oscilloscope._current) Oscilloscope._current._release();
+        Oscilloscope._current = this;
 
         // RAF lifecycle control
         this._running = false;
@@ -236,7 +237,9 @@ class Oscilloscope {
         }
     }
 
-    close() {
+    /** Stops this oscilloscope but leaves its window open. */
+    _release() {
+        if (Oscilloscope._current === this) Oscilloscope._current = null;
         this._stopAnimation();
 
         document.removeEventListener("visibilitychange", this._handleVisibilityChange);
@@ -257,6 +260,10 @@ class Oscilloscope {
         this.pitchAnalysers = {};
         this._frozenWaveforms = {};
         this._connectedSynths = {};
+    }
+
+    close() {
+        this._release();
 
         if (this.widgetWindow) {
             announceToScreenReader(_("Oscilloscope closed"));

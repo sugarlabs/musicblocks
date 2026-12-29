@@ -238,22 +238,45 @@ describe("Oscilloscope", () => {
             expect(mockWidgetWindow.sendToCenter).toHaveBeenCalled();
         });
 
-        test("closes the previous oscilloscope when the project is run again", () => {
+        test("stops the previous oscilloscope when the project is run again", () => {
             const turtle = { inTrash: false, painter: { _canvasColor: "#ff0000" } };
             const first = createOscilloscope([turtle]);
-            window.widgetWindows.openWindows["oscilloscope"] = first.widgetWindow;
             expect(first._running).toBe(true);
             const removeListener = jest.spyOn(document, "removeEventListener");
 
             const second = createOscilloscope([turtle]);
 
             expect(first._running).toBe(false);
-            expect(first.widgetWindow).toBeNull();
             expect(removeListener).toHaveBeenCalledWith("keydown", first._keyHandler);
+            expect(removeListener).toHaveBeenCalledWith(
+                "visibilitychange",
+                first._handleVisibilityChange
+            );
+            expect(mockWidgetWindow.destroy).not.toHaveBeenCalled();
             expect(second._running).toBe(true);
 
             removeListener.mockRestore();
             second.close();
+        });
+
+        test("keeps the window maximized when the project is run again", () => {
+            document.body.innerHTML = '<div id="floatingWindows"></div>';
+            global.docById = id => document.getElementById(id);
+            global.makeKeyboardAccessible =
+                require("../../utils/dom-helpers").makeKeyboardAccessible;
+            require("../widgetWindows.js");
+            const turtle = { inTrash: false, painter: { _canvasColor: "#ff0000" } };
+            const openWindow = createOscilloscope([turtle]).widgetWindow;
+            openWindow._maximize();
+
+            const second = createOscilloscope([turtle]);
+
+            expect(second.widgetWindow).toBe(openWindow);
+            expect(openWindow.isMaximized()).toBe(true);
+            expect(openWindow.getWidgetFrame().isConnected).toBe(true);
+
+            second.close();
+            expect(openWindow.getWidgetFrame().isConnected).toBe(false);
         });
 
         test("filters out null turtles from divisions", () => {
