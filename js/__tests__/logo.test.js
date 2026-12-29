@@ -3049,7 +3049,10 @@ describe("Logo runLogoCommands", () => {
     });
 
     test("an active instrument editor blocks Play, selected stacks and Step before side effects", () => {
-        mockActivity.multisampleEditor = {};
+        const { MultisampleEditor } = require("../widgets/multisample");
+        mockActivity.multisampleEditor = Object.assign(Object.create(MultisampleEditor.prototype), {
+            activity: mockActivity
+        });
         logo.runFromBlock = jest.fn();
         logo.synth.releaseMultisamples = jest.fn();
         logo.runLogoCommands(null);
@@ -3235,6 +3238,87 @@ describe("Logo runLogoCommands", () => {
         await new Promise(resolve => setTimeout(resolve, 10));
         expect(logo.runFromBlockNow).toHaveBeenCalledTimes(1);
         expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, "0", 0, 0, "initial");
+    });
+
+    test.each(["ready", "stop", "failure"])(
+        "WAV startup follows bank preparation: %s",
+        async state => {
+            let resolve, reject;
+            logo.synth.registerMultisample = jest.fn(() => "bank");
+            logo.synth.loadSynth = jest.fn(
+                () =>
+                    new Promise((yes, no) => {
+                        resolve = yes;
+                        reject = no;
+                    })
+            );
+            logo.blockList = [
+                { name: "start", value: 0, trash: false, connections: [] },
+                { name: "multisample", value: {}, trash: false }
+            ];
+            logo.runFromBlock = jest.fn();
+            const startRecording = jest.fn(() => true);
+            logo.runLogoCommands(0, null, startRecording);
+            expect(startRecording).not.toHaveBeenCalled();
+            if (state === "stop") logo.doStopTurtles();
+            if (state === "failure") reject(new Error("bad recording"));
+            else resolve();
+            await new Promise(done => setTimeout(done, 0));
+            expect(startRecording).toHaveBeenCalledTimes(state === "ready" ? 1 : 0);
+            expect(logo.runFromBlock).toHaveBeenCalledTimes(state === "ready" ? 1 : 0);
+            if (state === "ready")
+                expect(startRecording.mock.invocationCallOrder[0]).toBeLessThan(
+                    logo.runFromBlock.mock.invocationCallOrder[0]
+                );
+        }
+    );
+
+    test.each(["trash", "replace"])(
+        "a selected bare stack cannot resume after %s",
+        async change => {
+            const selected = { name: "forward", trash: false, connections: [] };
+            logo.blockList = [selected, { name: "multisample", value: {}, trash: false }];
+            logo.synth.registerMultisample = jest.fn(() => "bank");
+            let finish;
+            logo.synth.loadSynth = jest.fn(
+                () =>
+                    new Promise(resolve => {
+                        finish = resolve;
+                    })
+            );
+            logo.runFromBlock = jest.fn();
+            logo.runLogoCommands(0);
+            if (change === "trash") {
+                logo.invalidateMultisampleRun(selected);
+                selected.trash = true;
+                expect(logo._executionRequest).toBeNull();
+            } else {
+                logo.blockList[0] = { ...selected };
+            }
+            finish();
+            await new Promise(done => setTimeout(done, 0));
+            expect(logo.runFromBlock).not.toHaveBeenCalled();
+            expect(logo._executionRequest).toBeNull();
+        }
+    );
+
+    test("limits concurrent preparations and never starts queued pairs after Stop", async () => {
+        const pending = [];
+        logo.synth.loadSynth = jest.fn(() => new Promise(resolve => pending.push(resolve)));
+        const request = {
+            participants: [{ index: 0 }, { index: 1 }],
+            owners: ["a", "b", "c"].map(alias => ({ alias }))
+        };
+        logo._executionRequest = request;
+        const done = logo._loadMultisamplePairs(request);
+        expect(pending).toHaveLength(4);
+        pending.shift()();
+        await Promise.resolve();
+        expect(logo.synth.loadSynth).toHaveBeenLastCalledWith(1, "b");
+        logo.doStopTurtles();
+        for (const resolve of pending) resolve();
+        await done;
+        expect(logo.synth.loadSynth).toHaveBeenCalledTimes(5);
     });
 
     test("prepares saved values before startup and resumes the original invocation once", async () => {
@@ -5256,6 +5340,19 @@ describe("Logo runFromBlockNow", () => {
             logo.runFromBlockNow(logo, 0, 0, 0, null);
 
             expect(logo.sounds).toHaveLength(1);
+        });
+
+        test("a standalone value that sets stopTurtle still releases prepared audio", () => {
+            timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(fn => {
+                fn();
+                return 11;
+            });
+            logo.synth = makeSynth();
+            logo._synthsInitialized = true;
+            logo._stopTurtle = true;
+            logo._executionRequest = { queuesReady: true };
+            logo._finishTurtle(logo, 0, 0);
+            expect(logo._synthsInitialized).toBe(false);
         });
 
         test("natural completion cleans up audio but preserves drawing", () => {

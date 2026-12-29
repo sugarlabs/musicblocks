@@ -2093,6 +2093,45 @@ describe("saveWAV & saveABC methods", () => {
         jest.restoreAllMocks();
     });
 
+    const runReady = (start, env, ready) => ready();
+
+    it.each(["saveMIDI", "saveAbc", "saveMxml", "saveLilypond", "saveLYFile", "saveWAV"])(
+        "%s refuses editing before changing export state",
+        method => {
+            const logo = { runLogoCommands: jest.fn(), synth: { setupRecorder: jest.fn() } };
+            const activity = { logo, errorMsg: jest.fn() };
+            const { MultisampleEditor } = require("../widgets/multisample");
+            activity.multisampleEditor = Object.assign(Object.create(MultisampleEditor.prototype), {
+                activity: activity
+            });
+            const cursor = document.body.style.cursor;
+            new SaveInterface(activity)[method](activity);
+            expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+            expect(logo.runLogoCommands).not.toHaveBeenCalled();
+            expect(logo.synth.setupRecorder).not.toHaveBeenCalled();
+            expect(
+                logo.runningMIDI ||
+                    logo.runningAbc ||
+                    logo.runningMxml ||
+                    logo.runningLilypond ||
+                    logo.recording
+            ).toBeFalsy();
+            expect(document.body.style.cursor).toBe(cursor);
+        }
+    );
+
+    it("waits for the run to become ready before capturing audio", () => {
+        const recorder = { start: jest.fn() };
+        const logo = { runLogoCommands: jest.fn(), synth: { setupRecorder: jest.fn(), recorder } };
+        const activity = { logo, textMsg: jest.fn() };
+        instance.saveWAV(activity);
+        expect(recorder.start).not.toHaveBeenCalled();
+        expect(activity.textMsg).not.toHaveBeenCalled();
+        logo.runLogoCommands.mock.calls[0][2]();
+        expect(recorder.start).toHaveBeenCalledTimes(1);
+        expect(activity.textMsg).toHaveBeenCalledTimes(1);
+    });
+
     it("should start audio recording and update UI", () => {
         const mockSetupRecorder = jest.fn();
         const mockStartRecording = jest.fn();
@@ -2105,7 +2144,7 @@ describe("saveWAV & saveABC methods", () => {
                     setupRecorder: mockSetupRecorder,
                     recorder: { start: mockStartRecording }
                 },
-                runLogoCommands: mockRunLogoCommands
+                runLogoCommands: mockRunLogoCommands.mockImplementationOnce(runReady)
             },
             textMsg: mockTextMsg
         };
@@ -2161,7 +2200,7 @@ describe("saveWAV & saveABC methods", () => {
                     setupRecorder: jest.fn(),
                     recorder: { start: jest.fn() }
                 },
-                runLogoCommands: jest.fn()
+                runLogoCommands: jest.fn(runReady)
             },
             textMsg: jest.fn()
         };
@@ -2178,7 +2217,7 @@ describe("saveWAV & saveABC methods", () => {
                     setupRecorder: jest.fn(),
                     recorder: { start: jest.fn() }
                 },
-                runLogoCommands: jest.fn()
+                runLogoCommands: jest.fn(runReady)
             },
             textMsg: jest.fn()
         };
@@ -2220,7 +2259,7 @@ describe("saveWAV & saveABC methods", () => {
                     abortRecorder: mockAbort,
                     recorder: { state: "recording" }
                 },
-                runLogoCommands: jest.fn()
+                runLogoCommands: jest.fn(runReady)
             },
             textMsg: jest.fn(),
             errorMsg: jest.fn()
@@ -2251,7 +2290,7 @@ describe("saveWAV & saveABC methods", () => {
                     },
                     abortRecorder: mockAbort
                 },
-                runLogoCommands: jest.fn()
+                runLogoCommands: jest.fn(runReady)
             },
             textMsg: jest.fn(),
             errorMsg: jest.fn()
@@ -2280,7 +2319,8 @@ describe("saveWAV & saveABC methods", () => {
                     },
                     abortRecorder: mockAbort
                 },
-                runLogoCommands: jest.fn(() => {
+                runLogoCommands: jest.fn((start, env, ready) => {
+                    ready();
                     expect(startCalled).toBe(true);
                     throw new Error("Execution failure");
                 })
@@ -2314,7 +2354,7 @@ describe("saveWAV & saveABC methods", () => {
                     }),
                     recorder: { state: "recording" }
                 },
-                runLogoCommands: jest.fn()
+                runLogoCommands: jest.fn(runReady)
             },
             textMsg: jest.fn(),
             errorMsg: jest.fn()

@@ -638,6 +638,7 @@ class SaveInterface {
      * @instance
      */
     saveMIDI(activity) {
+        if (activity.multisampleEditor?.preventRun()) return;
         // Suppress music and turtle output when generating
         activity.logo.runningMIDI = true;
         activity.logo.runLogoCommands();
@@ -1049,26 +1050,44 @@ class SaveInterface {
      * @instance
      */
     saveWAV(activity) {
-        document.body.style.cursor = "wait";
-        activity.logo.recording = true;
-        try {
-            activity.logo.synth.setupRecorder();
-            activity.logo.synth.recorder.start();
-            activity.logo.runLogoCommands();
-            if (activity.logo.recording) {
-                activity.textMsg(_("Your recording is in progress."));
-            }
-        } catch (e) {
+        if (activity.multisampleEditor?.preventRun() || activity.logo.recording) return;
+        const logo = activity.logo;
+        const fail = error => {
             document.body.style.cursor = "default";
-            activity.logo.recording = false;
+            logo.recording = false;
             try {
-                activity.logo.synth.abortRecorder();
+                logo.synth.abortRecorder();
             } catch (abortErr) {
                 if (typeof debugLog === "function") {
                     debugLog("Could not abort recorder after start failure:", abortErr);
                 }
             }
-            activity.errorMsg(`${_("Failed to generate audio.")} ${e.message}`);
+            activity.errorMsg(`${_("Failed to generate audio.")} ${error.message}`);
+            return false;
+        };
+
+        // A cold run can wait for multiple banks. Only its live request may
+        // start the recorder, immediately before transport and dispatch.
+        let dispatched = false;
+        const notify = () => activity.textMsg(_("Your recording is in progress."));
+        const startRecording = () => {
+            try {
+                logo.synth.setupRecorder();
+                logo.synth.recorder.start();
+                logo.recording = true;
+                document.body.style.cursor = "wait";
+                if (dispatched) notify();
+                return true;
+            } catch (error) {
+                return fail(error);
+            }
+        };
+        try {
+            logo.runLogoCommands(null, undefined, startRecording);
+            dispatched = true;
+            if (logo.recording) notify();
+        } catch (error) {
+            fail(error);
         }
     }
 
@@ -1116,11 +1135,16 @@ class SaveInterface {
      * @instance
      */
     saveAbc(activity) {
+        if (activity.multisampleEditor?.preventRun()) return;
         document.body.style.cursor = "wait";
 
         // Lazy-load abc module before using ABCHEADER
 
         _lazyRequire(["activity/abc"], () => {
+            if (activity.multisampleEditor?.preventRun()) {
+                document.body.style.cursor = "default";
+                return;
+            }
             // Check if we have buffered notation data (Issue #2330)
             if (activity.logo.recordingBuffer.hasData) {
                 // Use buffered data - restore it temporarily
@@ -1209,6 +1233,7 @@ class SaveInterface {
      * @instance
      */
     saveLilypond(activity) {
+        if (activity.multisampleEditor?.preventRun()) return;
         // Check if we have buffered notation data (Issue #2330)
         // If so, use it directly; otherwise run the program
         if (activity.logo.recordingBuffer.hasData) {
@@ -1293,6 +1318,7 @@ class SaveInterface {
      * @instance
      */
     saveLYFile(isPDF) {
+        if (this.activity.multisampleEditor?.preventRun()) return;
         if (isPDF === undefined) {
             isPDF = false;
         }
@@ -1315,6 +1341,7 @@ class SaveInterface {
         // Lazy-load lilypond module before using LILYPONDHEADER
 
         _lazyRequire(["activity/lilypond"], () => {
+            if (this.activity.multisampleEditor?.preventRun()) return;
             // Both values land inside double-quoted header strings.
             const mapLilypondObj = {
                 "My Music Blocks Creation": escapeLilypondString(projectTitle),
@@ -1571,6 +1598,7 @@ class SaveInterface {
      */
 
     saveMxml(filename) {
+        if (this.activity.multisampleEditor?.preventRun()) return;
         this.activity.logo.runningMxml = true;
         this.prepareFreshNotation(this.activity);
         this.activity.logo.runLogoCommands();

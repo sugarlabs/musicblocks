@@ -770,6 +770,7 @@ const getChartOptions = callback => {
 };
 
 const runAnalytics = activity => {
+    if (activity.multisampleEditor?.preventRun()) return;
     const logo = activity.logo;
     const turtles = activity.turtles;
     // Using lilypond output to run through code and get some stats.

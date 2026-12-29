@@ -2446,10 +2446,7 @@ class Logo {
      * @returns {void}
      */
     step() {
-        if (this.activity.multisampleEditor) {
-            this.activity.errorMsg(_("Finish or cancel instrument editing first."));
-            return;
-        }
+        if (this.activity.multisampleEditor?.preventRun()) return;
         const request = this._executionRequest;
         if (request && !request.queuesReady) {
             request.initialStep = true;
@@ -2510,13 +2507,11 @@ class Logo {
      *     null to discover all start blocks on the canvas automatically.
      * @param {*} env - Initial argument value forwarded to the first block as
      *     `receivedArg` (typically null for top-level runs).
+     * @param {Function} [startRecording] - Start WAV capture once this run is ready.
      * @returns {void}
      */
-    runLogoCommands(startHere, env) {
-        if (this.activity.multisampleEditor) {
-            this.activity.errorMsg(_("Finish or cancel instrument editing first."));
-            return;
-        }
+    runLogoCommands(startHere, env, startRecording) {
+        if (this.activity.multisampleEditor?.preventRun()) return;
         if (
             this._executionRequest?.owners.length &&
             (!this._executionRequest.started || this.turtles.running())
@@ -2543,6 +2538,10 @@ class Logo {
             (!previous || (previous.started && previous.owners.length === 0));
         const request = {
             owners: [],
+            multisampleSnapshots: new WeakMap(),
+            selectedBlock:
+                startHere === null || startHere === undefined ? null : this.blockList[startHere],
+            startRecording,
             preserveOtherTurtles,
             playback: preserveOtherTurtles ? previous?.playback : {}
         };
@@ -2557,6 +2556,7 @@ class Logo {
             request &&
             (!request.started || request.owners.length > 0) &&
             (!owner ||
+                request.selectedBlock === owner ||
                 request.owners.some(item => item.block === owner) ||
                 (["start", "drum"].includes(owner.name) &&
                     request.participants?.some(item => item.index === owner.value)))
@@ -2633,14 +2633,23 @@ class Logo {
             return;
         }
 
-        for (const block of this.blockList) {
+        this._registerMultisampleOwners(request);
+        if (request.owners.length === 0) {
+            this._startLogoCommands(startHere, env, request);
+            return;
+        }
+        this._prepareMultisampleRun(startHere, env, request);
+    }
+
+    _registerMultisampleOwners(request) {
+        for (const [index, block] of this.blockList.entries()) {
             if (!block || block.name !== "multisample" || block.trash) continue;
             try {
                 const value = block.value;
                 const isCurrent = () =>
                     this._executionRequest === request &&
                     this.synth._instrumentEpoch === request.epoch &&
-                    this.blockList.includes(block) &&
+                    this.blockList[index] === block &&
                     !block.trash &&
                     block.value === value &&
                     request.participants.every(
@@ -2648,20 +2657,24 @@ class Logo {
                             this.turtles.ithTurtle(item.index) === item.turtle &&
                             !item.turtle.inTrash
                     );
-                const alias = this.synth.registerMultisample(value, isCurrent, error => {
-                    if (!isCurrent()) return;
-                    this.doStopTurtles();
-                    this.deps.errorHandler(error.message);
-                });
+                const alias = this.synth.registerMultisample(
+                    value,
+                    isCurrent,
+                    error => {
+                        if (!isCurrent()) return;
+                        this.doStopTurtles();
+                        this.deps.errorHandler(error.message);
+                    },
+                    request.multisampleSnapshots
+                );
                 request.owners.push({ block, value, alias, isCurrent });
             } catch {
                 // Opaque values remain recoverable and fail only on actual use.
             }
         }
-        if (request.owners.length === 0) {
-            this._startLogoCommands(startHere, env, request);
-            return;
-        }
+    }
+
+    _prepareMultisampleRun(startHere, env, request) {
         if (request.preserveOtherTurtles) {
             request.preserveOtherTurtles = false;
             request.playback = {};
@@ -2689,10 +2702,7 @@ class Logo {
             .filter(index => index >= 0)
             .map(index => ({ index, turtle: this.turtles.ithTurtle(index) }))
             .filter(({ turtle }) => turtle && !turtle.inTrash);
-        const pairs = request.participants.flatMap(({ index }) =>
-            request.owners.map(owner => ({ turtle: index, owner }))
-        );
-        if (pairs.length === 0) {
+        if (!request.participants.length) {
             this._startLogoCommands(startHere, env, request);
             return;
         }
@@ -2700,7 +2710,7 @@ class Logo {
         this.deps.Singer.resetMasterVolume(this);
         this.prepSynths();
         this.onRunTurtle();
-        Promise.all(pairs.map(({ turtle, owner }) => this.synth.loadSynth(turtle, owner.alias)))
+        this._loadMultisamplePairs(request)
             .then(() => {
                 if (this._executionRequest !== request) return;
                 if (!request.owners.every(owner => owner.isCurrent())) {
@@ -2716,8 +2726,32 @@ class Logo {
             });
     }
 
+    // Each sampler decodes one recording at a time. Bound native work before
+    // PCM admission without allocating the full turtle/instrument product.
+    _loadMultisamplePairs(request) {
+        const { participants, owners } = request;
+        const total = participants.length * owners.length;
+        let next = 0;
+        const worker = async () => {
+            while (this._executionRequest === request && next < total) {
+                const pair = next++;
+                const turtle = participants[Math.floor(pair / owners.length)].index;
+                const owner = owners[pair % owners.length];
+                await this.synth.loadSynth(turtle, owner.alias);
+            }
+        };
+        return Promise.all(Array.from({ length: Math.min(4, total) }, worker));
+    }
+
     _startLogoCommands(startHere, env, request) {
         if (this._executionRequest !== request) return;
+        if (
+            request.selectedBlock &&
+            (request.selectedBlock.trash || this.blockList[startHere] !== request.selectedBlock)
+        ) {
+            this.doStopTurtles();
+            return;
+        }
         request.started = true;
 
         for (const arg in this.evalOnStartList) {
@@ -2775,6 +2809,10 @@ class Logo {
         // With no stack to run, there is no need to set up the synths or start the transport.
         if ((startHere !== null && startHere !== undefined) || startBlocks.length > 0) {
             this.prepSynths();
+            if (request.startRecording && !request.startRecording()) {
+                this.doStopTurtles();
+                return;
+            }
 
             if (this.synth.transport.isAvailable) {
                 this.synth.transport.start();
@@ -3095,7 +3133,7 @@ class Logo {
             );
         } else {
             Logo._resetNotationExportFlags(this);
-            const wasRecording = this.recording;
+            const wasRecording = this.recording || Boolean(request.startRecording);
             cleanupRecording();
             if (wasRecording) {
                 this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
@@ -4079,7 +4117,6 @@ class Logo {
         // yet. Hence the timeout.
         const __checkCompletionState = () => {
             if (
-                (logo.stopTurtle && !logo._startBlocksPending) ||
                 logo._executionRequest !== request ||
                 logo._exportNotationFinished ||
                 logo._exportSteps.length > 0
