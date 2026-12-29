@@ -767,10 +767,11 @@ class Notation {
 
     /**
      * Respells single chromatic notes outside the current key so their spelling
-     * resolves toward the next pitch: a pitch that rises keeps the letter of the
-     * scale note below it, and one that falls keeps the letter of the scale note
-     * above it. Only 12-EDO names are changed, and chords, drums, rests and notes
-     * that would need a triple accidental are left alone.
+     * resolves toward the next pitch when it is a half step away: a rising note
+     * keeps the letter of the scale note below it, and a falling note keeps the
+     * letter of the scale note above it. Only 12-EDO names are changed, and
+     * chords, drums, rests and notes that would need a triple accidental are
+     * left alone.
      *
      * @returns {void}
      */
@@ -968,7 +969,7 @@ class Notation {
                 let spelling = notes[0];
                 const nextPitch = nextHeights[i];
 
-                if (nextPitch !== null && nextPitch !== parsed.height) {
+                if (nextPitch !== null && Math.abs(nextPitch - parsed.height) === 1) {
                     let scale = scaleCache.get(keySignature);
                     if (scale === undefined) {
                         const scaleNames = buildScale(keySignature, 12)?.[0];

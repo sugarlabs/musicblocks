@@ -909,21 +909,38 @@ describe("Notation Class", () => {
             expect(pitches()).toEqual(["D###4", "D♯4"]);
         });
 
+        it("leaves chromatic notes more than a half step from the next pitch unchanged", () => {
+            stage([
+                "key",
+                "E",
+                "major",
+                note("D4"),
+                note("E4"),
+                "key",
+                "C",
+                "major",
+                note("F♯4"),
+                note("E4")
+            ]);
+            notation.respellChromaticNotes();
+            expect(pitches()).toEqual(["D4", "E4", "F♯4", "E4"]);
+        });
+
         it("uses the key in effect for each note", () => {
             stage([
                 "key",
                 "C",
                 "major",
                 note("F4"),
-                note("G4"),
+                note("F♯4"),
                 "key",
                 "G",
                 "major",
                 note("F4"),
-                note("G4")
+                note("F♯4")
             ]);
             notation.respellChromaticNotes();
-            expect(pitches()).toEqual(["F4", "G4", "E♯4", "G4"]);
+            expect(pitches()).toEqual(["F4", "G♭4", "E♯4", "F♯4"]);
         });
 
         it("skips markup and tempo arguments when finding the next pitch", () => {
