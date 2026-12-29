@@ -135,6 +135,7 @@
 
 /* Narrowly scoped hiding of editor-only elements */
 .play-only #palette,
+.play-only #palette.flex-palette,
 .play-only #Grid,
 .play-only #grid,
 .play-only #searchBar,
