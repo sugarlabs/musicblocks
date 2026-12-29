@@ -210,6 +210,98 @@ const INLINE_TUPLET_MARKERS = new Set([
     "swing"
 ]);
 
+const ABC_VOICE_MARKER_NUMBER = {
+    "voice one": 1,
+    "voice two": 2,
+    "voice three": 3,
+    "voice four": 4
+};
+const ABC_VOICE_MARKERS = new Set(Object.keys(ABC_VOICE_MARKER_NUMBER));
+const ABC_VOICE_NOTE_MARKERS = new Set([
+    "tie",
+    "begin slur",
+    "end slur",
+    "markup",
+    "markdown",
+    "begin articulation",
+    "end articulation",
+    "begin harmonics",
+    "end harmonics",
+    "begin crescendo",
+    "end crescendo",
+    "begin decrescendo",
+    "end decrescendo",
+    "swing"
+]);
+
+const abcEntryLength = entry => {
+    if (entry === "key" || entry === "meter" || entry === "tempo") return 3;
+    if (entry === "markup" || entry === "markdown" || entry === "pickup") return 2;
+    return 1;
+};
+
+// Formats a duration in sixteenths (matching the header's L:1/16) as an integer
+// or reduced fraction string for invisible alignment rests (e.g. 4 -> "4", 1.5 -> "3/2").
+const formatAbcLength = sixteenths => {
+    const scale = 1000;
+    let num = Math.round(sixteenths * scale);
+    let den = scale;
+    const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
+    const d = gcd(Math.abs(num), Math.abs(den));
+    num /= d;
+    den /= d;
+    if (den === 1) return num.toString();
+    if (num === 1) return `1/${den}`;
+    return `${num}/${den}`;
+};
+
+// Separates nested note passages (two or more voiced entries before "one voice")
+// so the outer note stays in the main voice while inner notes are emitted in side
+// voices aligned with invisible rests. Single-voice passages are left untouched.
+const splitNestedVoices = staging => {
+    const out = [];
+    let i = 0;
+    while (i < staging.length) {
+        if (!ABC_VOICE_MARKERS.has(staging[i])) {
+            const len = abcEntryLength(staging[i]);
+            out.push(...staging.slice(i, i + len));
+            i += len;
+            continue;
+        }
+
+        const start = i;
+        const voices = [];
+        const shared = [];
+        while (i < staging.length && staging[i] !== "one voice") {
+            const entry = staging[i];
+            if (ABC_VOICE_MARKERS.has(entry)) {
+                voices.push({ marker: entry, entries: [] });
+                i++;
+                continue;
+            }
+            const len = abcEntryLength(entry);
+            const target =
+                Array.isArray(entry) || ABC_VOICE_NOTE_MARKERS.has(entry)
+                    ? voices[voices.length - 1].entries
+                    : shared;
+            target.push(...staging.slice(i, i + len));
+            i += len;
+        }
+        const end = i < staging.length ? i + 1 : i;
+        i = end;
+
+        const voicesWithNotes = voices.filter(v => v.entries.some(Array.isArray));
+        if (voicesWithNotes.length > 1) {
+            out.push(...shared);
+            out.push({ type: "nestedVoices", voices: voicesWithNotes.slice(0, -1) });
+            out.push(...voicesWithNotes[voicesWithNotes.length - 1].entries);
+        } else {
+            out.push(...staging.slice(start, end));
+        }
+    }
+    return out;
+};
+
 const getTupletTime = count => 2 ** Math.floor(Math.log2(Math.max(2, count)));
 
 // A tuplet note is written as the value it rounds down to but sounds shorter, in the ratio its
@@ -293,7 +385,7 @@ class AbcExporter {
             plainNote[NOTATIONTUPLETVALUE] = null;
             return plainNote;
         });
-        this.staging = plainUnwritableTuplets(staged, ABC_MAX_TUPLET);
+        this.staging = splitNestedVoices(plainUnwritableTuplets(staged, ABC_MAX_TUPLET));
         // With nested forevers, only the innermost one ever repeats, and a
         // forever with no notes after it has nothing to repeat.
         let repeatStart = -1;
@@ -313,6 +405,7 @@ class AbcExporter {
         // Sixteenths written since the last meter, and how many of them make a
         // measure. The header opens in M:C, which is 4/4.
         this.sixteenths = 0;
+        this.totalSixteenths = 0;
         this.measureSixteenths = 16;
         this.articulationDepth = 0;
         this.harmonicsDepth = 0;
@@ -359,6 +452,7 @@ class AbcExporter {
         if (this.voiceStates) {
             this.voiceStates[this.activeVoice] = {
                 sixteenths: this.sixteenths,
+                totalSixteenths: this.totalSixteenths,
                 measureSixteenths: this.measureSixteenths,
                 pickupDuration: this.pickupDuration,
                 firstMeasure: this.firstMeasure,
@@ -367,6 +461,7 @@ class AbcExporter {
             this.activeVoice = n;
             const state = this.voiceStates[this.activeVoice] || {
                 sixteenths: 0,
+                totalSixteenths: 0,
                 measureSixteenths: this.measureSixteenths,
                 pickupDuration:
                     this.pickupOffset !== null ? this.pickupOffset : this.pickupDuration,
@@ -375,6 +470,7 @@ class AbcExporter {
                 pendingMeter: this.currentMeterField
             };
             this.sixteenths = state.sixteenths;
+            this.totalSixteenths = state.totalSixteenths || 0;
             this.measureSixteenths = state.measureSixteenths;
             this.pickupDuration = state.pickupDuration;
             this.firstMeasure = state.firstMeasure;
@@ -847,7 +943,9 @@ class AbcExporter {
                 convertDuration(entry[NOTATIONROUNDDOWN], entry[NOTATIONDOTCOUNT] || 0)
             );
             if (Array.isArray(entry[NOTATIONTUPLETVALUE])) {
-                this.sixteenths += tupletSixteenthsOf(entry);
+                const len = tupletSixteenthsOf(entry);
+                this.sixteenths += len;
+                this.totalSixteenths += len;
             }
         };
 
@@ -1056,7 +1154,9 @@ class AbcExporter {
                 }
 
                 this.parts.push(convertDuration(obj[NOTATIONDURATION], obj[NOTATIONDOTCOUNT]));
-                this.sixteenths += sixteenthsOf(obj[NOTATIONDURATION], obj[NOTATIONDOTCOUNT]);
+                const len = sixteenthsOf(obj[NOTATIONDURATION], obj[NOTATIONDOTCOUNT]);
+                this.sixteenths += len;
+                this.totalSixteenths += len;
             }
 
             if (obj[NOTATIONINSIDECHORD] > 0) {
@@ -1085,7 +1185,9 @@ class AbcExporter {
                 if (closesChord) {
                     this.parts.push("]");
                     this.parts.push(convertDuration(obj[NOTATIONDURATION], obj[NOTATIONDOTCOUNT]));
-                    this.sixteenths += sixteenthsOf(obj[NOTATIONDURATION], obj[NOTATIONDOTCOUNT]);
+                    const len = sixteenthsOf(obj[NOTATIONDURATION], obj[NOTATIONDOTCOUNT]);
+                    this.sixteenths += len;
+                    this.totalSixteenths += len;
                 } else if (restInChord) {
                     skipSpace = true;
                 }
@@ -1099,6 +1201,43 @@ class AbcExporter {
         return i;
     }
 
+    processNestedVoices(voices) {
+        const targetTotal = this.totalSixteenths;
+        const savedMainVoice = this.activeVoice;
+        const savedStaging = this.staging;
+
+        for (const { marker, entries } of voices) {
+            const voiceNum = ABC_VOICE_MARKER_NUMBER[marker];
+            if (this.activeVoice !== voiceNum) {
+                if (this.__onBarline() && this.sixteenths > 0) this.__pushBarLine();
+                this.__pushField(this.__voiceField(voiceNum));
+                this.__voiceChanged(voiceNum);
+            }
+
+            const gap = targetTotal - this.totalSixteenths;
+            if (gap > 1e-6) {
+                this.parts.push(`x${formatAbcLength(gap)} `);
+                this.sixteenths += gap;
+                this.totalSixteenths += gap;
+            }
+
+            this.staging = entries;
+            for (let j = 0; j < entries.length; j++) {
+                const entry = entries[j];
+                if (typeof entry === "string") {
+                    j = this.processStringMarker(entry, j);
+                } else if (Array.isArray(entry)) {
+                    j = this.processNoteArray(entry, j);
+                }
+            }
+        }
+
+        this.staging = savedStaging;
+        if (this.__onBarline() && this.sixteenths > 0) this.__pushBarLine();
+        this.__pushField(this.__voiceField(savedMainVoice));
+        this.__voiceChanged(savedMainVoice);
+    }
+
     process() {
         for (let i = 0; i < this.staging.length; i++) {
             const obj = this.staging[i];
@@ -1106,6 +1245,8 @@ class AbcExporter {
                 i = this.processStringMarker(obj, i);
             } else if (Array.isArray(obj)) {
                 i = this.processNoteArray(obj, i);
+            } else if (obj && obj.type === "nestedVoices") {
+                this.processNestedVoices(obj.voices);
             }
         }
         if (this.__onBarline() && this.sixteenths > 0) {

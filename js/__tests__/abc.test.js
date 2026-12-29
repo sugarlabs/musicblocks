@@ -2623,3 +2623,128 @@ describe("processABCNotes - tuplets with chords and inline markers", () => {
         expect(nonPitchNotes[3].endTriplet).toBeUndefined();
     });
 });
+
+describe("saveAbcOutput - nested note timing (#11926)", () => {
+    const note = (pitch, duration = 4) => [[pitch], duration, 0, null, null, -1, false];
+
+    const build = staging => ({
+        logo: {
+            notationOutput: "",
+            notationNotes: Object.fromEntries(Object.keys(staging).map(t => [t, ""])),
+            notation: { notationStaging: staging }
+        },
+        turtles: { ithTurtle: () => ({ singer: { keySignature: "C major" } }) }
+    });
+
+    const abcjs = require("abcjs");
+
+    it("keeps the outer note in the main voice and aligns the inner note with an invisible rest", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    note("C4"),
+                    "voice two",
+                    note("E4"),
+                    "voice one",
+                    note("G4"),
+                    "one voice",
+                    note("D4")
+                ]
+            })
+        );
+
+        expect(abc).toContain("C4 [V:t1v2]x4 E4 [V:t1]G4 D4 ");
+        expect(() => abcjs.parseOnly(abc)).not.toThrow();
+    });
+
+    it("aligns a second nested passage from the end of the previous inner voice note", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    note("C4"),
+                    "voice two",
+                    note("E4"),
+                    "voice one",
+                    note("G4"),
+                    "one voice",
+                    note("D4"),
+                    note("A4"),
+                    "voice two",
+                    note("F4"),
+                    "voice one",
+                    note("B4"),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("[V:t1v2]x4 E4 [V:t1]G4 D4 A4 |");
+        expect(abc).toContain("[V:t1v2]x8 | F4 [V:t1]B4");
+        expect(() => abcjs.parseOnly(abc)).not.toThrow();
+    });
+
+    it("aligns multiple inner voices in triple-nested notes", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    note("C4"),
+                    "voice three",
+                    note("E4"),
+                    "voice two",
+                    note("G4"),
+                    "voice one",
+                    note("c5"),
+                    "one voice",
+                    note("D4")
+                ]
+            })
+        );
+
+        expect(abc).toContain("[V:t1v3]x4 E4 ");
+        expect(abc).toContain("[V:t1v2]x4 G4 ");
+        expect(abc).toContain("[V:t1]c4 D4 ");
+        expect(() => abcjs.parseOnly(abc)).not.toThrow();
+    });
+
+    it("parses cleanly when a nested note is followed by a key change", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "voice two",
+                    note("E4"),
+                    "voice one",
+                    note("G4"),
+                    "one voice",
+                    "key",
+                    "G",
+                    "major",
+                    note("F♯4")
+                ]
+            })
+        );
+
+        expect(() => abcjs.parseOnly(abc)).not.toThrow();
+        expect(abc).toContain("[V:t1v2]E4 ");
+        expect(abc).toContain("[V:t1]G4 [K:G]F4 ");
+    });
+
+    it("keeps consecutive inner notes at the same depth in one voice without redundant tags", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    note("C4", 4),
+                    "voice two",
+                    note("D4", 8),
+                    "voice two",
+                    note("E4", 8),
+                    "voice one",
+                    note("G4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("C4 [V:t1v2]x4 D2 E2 [V:t1]G4 ");
+        expect(() => abcjs.parseOnly(abc)).not.toThrow();
+    });
+});
