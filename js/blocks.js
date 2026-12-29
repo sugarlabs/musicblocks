@@ -1911,6 +1911,22 @@ class Blocks {
         };
 
         /**
+         * Count the vspace blocks at the top of a note block's clamp.
+         * @param - note - the note block
+         * @private
+         * @returns {number}
+         */
+        this._countNoteVspaces = note => {
+            let count = 0;
+            let next = note.connections[2];
+            while (next !== null && this.blockList[next].name === "vspace") {
+                count += 1;
+                next = last(this.blockList[next].connections);
+            }
+            return count;
+        };
+
+        /**
          * Keep enough vspace blocks at the top of a note block's clamp
          * so that a tall note value does not cover the note's contents.
          * @param - blk - the note block, or an argument block inside its value
@@ -1930,12 +1946,7 @@ class Blocks {
             const value = note.connections[1];
             const wanted = Math.max(value === null ? 1 : this._getBlockSize(value) - 1, 1);
 
-            let count = 0;
-            let next = note.connections[2];
-            while (next !== null && this.blockList[next].name === "vspace") {
-                count += 1;
-                next = last(this.blockList[next].connections);
-            }
+            let count = this._countNoteVspaces(note);
 
             if (count === wanted) return;
 
@@ -1960,21 +1971,35 @@ class Blocks {
                 return;
             }
 
-            const addVspace = remaining => {
-                const vspace = this.blockList.length;
-                this._makeNewBlockWithConnections("vspace", vspace, [null, null], () => {
-                    const below = note.connections[2];
-                    this.blockList[vspace].connections = [blk, below];
-                    note.connections[2] = vspace;
-                    if (below !== null) this.blockList[below].connections[0] = vspace;
-                    if (remaining > 1) {
-                        addVspace(remaining - 1);
-                    } else {
-                        redraw();
-                    }
-                });
-            };
-            addVspace(wanted - count);
+            // The new block is only ready later, so the note may have
+            // changed by then: check again before inserting it.
+            const index = this.blockList.length;
+            this._makeNewBlockWithConnections("vspace", index, [null, null], () => {
+                const vspace = this.blockList[index];
+                const value = note.connections[1];
+                const needed = Math.max(value === null ? 1 : this._getBlockSize(value) - 1, 1);
+
+                if (
+                    this.blockList[blk] !== note ||
+                    note.trash ||
+                    note.collapsed ||
+                    this._countNoteVspaces(note) >= needed
+                ) {
+                    vspace.connections = [null, null];
+                    vspace.trash = true;
+                    vspace.hide();
+                    return;
+                }
+
+                const below = note.connections[2];
+                vspace.connections = [blk, below];
+                note.connections[2] = index;
+                if (below !== null) this.blockList[below].connections[0] = index;
+                redraw();
+
+                // Add another one if the note is still short.
+                this._adjustNoteVspaceBlocks(blk);
+            });
         };
 
         /**

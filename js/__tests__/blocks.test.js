@@ -11350,6 +11350,23 @@ describe("sendStackToTrash – turtle container guard", () => {
             expect(vspaces()).toBe(2);
         });
 
+        it("discards a vspace that is no longer needed when it arrives late", () => {
+            const pending = [];
+            blocks._makeNewBlockWithConnections = jest.fn((name, index, connections, done) => {
+                blocks.blockList[index] = block(name, connections);
+                pending.push(done);
+            });
+
+            blocks.blockList[1].size = 3;
+            blocks._adjustNoteVspaceBlocks(0);
+            blocks.blockList[1].size = 2;
+            blocks._adjustNoteVspaceBlocks(0);
+            pending.forEach(done => done());
+
+            expect(vspaces()).toBe(1);
+            expect(blocks.blockList[3].trash).toBe(true);
+        });
+
         it("removes the extra vspace when the note value shrinks", () => {
             blocks.blockList[1].size = 3;
             blocks._adjustNoteVspaceBlocks(0);
