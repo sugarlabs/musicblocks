@@ -3963,16 +3963,19 @@ describe("processNote notation and MIDI emission guards against non-positive dur
         ]);
     });
 
-    test("writes no drum for a note that Skip notes silences", () => {
+    test.each([
+        ["a drum", ["rest"]],
+        ["a chord and a drum", ["C", "C♯"]]
+    ])("writes one rest and no drum when Skip notes silences %s", (_, pitches) => {
         const blk = "skippedDrumNoteBlk";
         Object.assign(turtleMock.singer, {
             inNoteBlock: [blk],
-            notePitches: { [blk]: ["C", "C♯"] },
-            noteOctaves: { [blk]: [4, 4] },
-            noteCents: { [blk]: [0, 0] },
-            noteHertz: { [blk]: [0, 0] },
+            notePitches: { [blk]: pitches },
+            noteOctaves: { [blk]: pitches.map(() => 4) },
+            noteCents: { [blk]: pitches.map(() => 0) },
+            noteHertz: { [blk]: pitches.map(() => 0) },
             noteDrums: { [blk]: ["kick drum"] },
-            noteBeatValues: { [blk]: [1, 1] },
+            noteBeatValues: { [blk]: pitches.map(() => 1) },
             instrumentNames: ["piano"],
             oscList: { [blk]: [] },
             bpm: [90],
