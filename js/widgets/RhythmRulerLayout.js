@@ -70,13 +70,13 @@ class RhythmRulerLayout {
 
                 // Recover the note value before taking its reciprocal, as in _mergeRulers.
                 const magnitude = Math.abs(value);
-                const [cellDenominator, cellNumerator] = rationalToFraction(magnitude);
+                const tolerance = 8 * Number.EPSILON * magnitude;
+                const [cellDenominator, cellNumerator] = rationalToFraction(magnitude, tolerance);
                 // Accept round-off from ties and taps, but reject a merely nearby fraction.
                 if (
                     !Number.isSafeInteger(cellDenominator) ||
                     !Number.isSafeInteger(cellNumerator) ||
-                    Math.abs(cellDenominator / cellNumerator - magnitude) >
-                        8 * Number.EPSILON * magnitude
+                    Math.abs(cellDenominator / cellNumerator - magnitude) > tolerance
                 ) {
                     return null;
                 }

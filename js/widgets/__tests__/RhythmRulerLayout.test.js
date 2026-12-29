@@ -151,6 +151,16 @@ describe("RhythmRulerLayout", () => {
             });
         });
 
+        test("preserves the shared cycle when tying cells with a close convergent", () => {
+            const untied = [[2, 51, 61], [4]];
+            const tiedValue = 1 / (1 / 2 + 1 / 61 + 1 / 51);
+            const cycle = { numerator: 3335, denominator: 2, different: true };
+
+            expect(RhythmRulerLayout.sharedCycle(rulers(untied))).toEqual(cycle);
+            expect(RhythmRulerLayout.sharedCycle(rulers([[tiedValue], [4]]))).toEqual(cycle);
+            expect(RhythmRulerLayout.sharedCycle(rulers([[tiedValue + 1e-10], [4]]))).toBeNull();
+        });
+
         test("identifies equal durations even when their subdivisions differ", () => {
             expect(RhythmRulerLayout.sharedCycle(rulers([[2], [4, 4], [8, 8, 8, 8]]))).toEqual({
                 numerator: 1,
