@@ -90,7 +90,13 @@ describe("OfflineCommitManager", () => {
                 };
                 return ProjectStorage.prototype.reserveDraftReplay.apply(reserveStorage, args);
             }),
-            settleDraftReplay: ProjectStorage.prototype.settleDraftReplay,
+            settleDraftReplay: (...args) => {
+                const settleStorage = {
+                    ...storage,
+                    _enqueueWrite: async apply => apply((await storage.get()) ?? storage.data)
+                };
+                return ProjectStorage.prototype.settleDraftReplay.apply(settleStorage, args);
+            },
             releasePendingRepoCreation: jest.fn(
                 ProjectStorage.prototype.releasePendingRepoCreation
             ),
@@ -505,11 +511,11 @@ describe("OfflineCommitManager", () => {
             const draft = { id: "retry", status: "pending" };
             storage.data.Projects.p1.commitDrafts = [draft];
             storage.settleDraftReplay = jest.fn(storage.settleDraftReplay);
-            storage._commitToStorage.mockRejectedValueOnce(new Error("Storage write failed"));
             server.editProject
-                .mockImplementationOnce((repo, key, data, message, done) =>
-                    done({ success: false, error: "Request rejected" })
-                )
+                .mockImplementationOnce((repo, key, data, message, done) => {
+                    storage.set.mockRejectedValueOnce(new Error("Storage write failed"));
+                    done({ success: false, error: "Request rejected" });
+                })
                 .mockImplementationOnce((repo, key, data, message, done) =>
                     done({ success: true })
                 );

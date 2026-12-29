@@ -189,6 +189,33 @@ describe("ServerInterface - Git Endpoints & Integration", () => {
     );
 
     describe("editProject", () => {
+        test("does not dispatch a replay that expires while serializing its project data", async () => {
+            jest.useFakeTimers();
+            const originalFetch = global.fetch;
+            try {
+                const deadline = Date.now() + 20;
+                global.fetch = jest.fn();
+                const done = jest.fn();
+                const data = {
+                    toJSON() {
+                        jest.setSystemTime(deadline);
+                        return {};
+                    }
+                };
+
+                await server.editProject("repo", "key", data, "edit", done, deadline);
+
+                expect(global.fetch).not.toHaveBeenCalled();
+                expect(done).toHaveBeenCalledWith({
+                    success: false,
+                    error: "EDIT_REPLAY_EXPIRED"
+                });
+            } finally {
+                global.fetch = originalFetch;
+                jest.useRealTimers();
+            }
+        });
+
         test.each([
             [404, { success: false, error: "HTTP_404" }],
             [503, { success: false, error: "HTTP_503", uncertain: true }]

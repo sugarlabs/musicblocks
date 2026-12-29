@@ -259,19 +259,22 @@ class ServerInterface {
      */
     async _post(path, body, method = "POST", withTimeout = false) {
         const replayEdit = path === "/edit" && withTimeout;
-        const timeout =
-            typeof withTimeout === "number" ? withTimeout - Date.now() : this.RequestTimeout;
-        if (replayEdit && timeout <= 0) return { error: "EDIT_REPLAY_EXPIRED", uncertain: false };
-        const controller = withTimeout ? new AbortController() : null;
-        const timer = controller ? setTimeout(() => controller.abort(), timeout) : null;
+        let timer;
         try {
+            const serializedBody = JSON.stringify(body);
+            const timeout =
+                typeof withTimeout === "number" ? withTimeout - Date.now() : this.RequestTimeout;
+            if (replayEdit && timeout <= 0)
+                return { error: "EDIT_REPLAY_EXPIRED", uncertain: false };
+            const controller = withTimeout ? new AbortController() : null;
+            if (controller) timer = setTimeout(() => controller.abort(), timeout);
             const res = await fetch(this.BaseURL + path, {
                 method,
                 headers: {
                     "Content-Type": "application/json",
                     "Accept": "application/json"
                 },
-                body: JSON.stringify(body),
+                body: serializedBody,
                 ...(controller ? { signal: controller.signal } : {})
             });
             if (!res.ok) {

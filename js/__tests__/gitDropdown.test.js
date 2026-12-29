@@ -2849,9 +2849,13 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(doCommitSpy).not.toHaveBeenCalled();
         });
 
-        test.each([true, false])(
-            "keeps an uncertain edit locally only after confirmation: %s",
-            confirmed => {
+        test.each([
+            ["edit", true, { draftId: "draft", attemptId: "held" }],
+            ["edit", false, { draftId: "draft", attemptId: "held" }],
+            ["create", true, { repoName: "queued" }]
+        ])(
+            "keeps an uncertain %s locally only after confirmation: %s",
+            (kind, confirmed, request) => {
                 jest.spyOn(gitDropdown, "_getProjectGitData").mockReturnValue({
                     projectId: "song"
                 });
@@ -2862,9 +2866,8 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                         data: {
                             type: "MB_SYNC_RECOVERY_NEEDED",
                             projectId: "song",
-                            kind: "edit",
-                            draftId: "draft",
-                            attemptId: "held"
+                            kind,
+                            ...request
                         },
                         origin: window.location.origin,
                         source: mockIframe.contentWindow
@@ -2876,15 +2879,32 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                         expect.objectContaining({
                             type: "MB_KEEP_UNCONFIRMED_LOCAL",
                             projectId: "song",
-                            kind: "edit",
-                            draftId: "draft",
-                            attemptId: "held"
+                            kind,
+                            ...request
                         }),
                         window.location.origin
                     );
                 } else expect(send).not.toHaveBeenCalled();
             }
         );
+
+        test.each([true, false])("shows a recovery error only for the open project: %s", isOpen => {
+            jest.spyOn(gitDropdown, "_getProjectGitData").mockReturnValue({ projectId: "song" });
+            const toast = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            window.dispatchEvent(
+                new MessageEvent("message", {
+                    data: { type: "MB_SYNC_RECOVERY_FAILED", projectId: isOpen ? "song" : "other" },
+                    origin: window.location.origin,
+                    source: mockIframe.contentWindow
+                })
+            );
+            if (isOpen)
+                expect(toast).toHaveBeenCalledWith(
+                    "Could not keep the save locally. Please try again.",
+                    "error"
+                );
+            else expect(toast).not.toHaveBeenCalled();
+        });
 
         test.each([false, true])(
             "skips recovery when the current project differs: %s",

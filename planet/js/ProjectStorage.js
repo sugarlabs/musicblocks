@@ -538,18 +538,22 @@ class ProjectStorage {
 
     async settleDraftReplay(id, draftId, attempt, uncertain) {
         return this._enqueueWrite(async existing => {
-            this._mergeCommitDrafts(existing);
-            const draft = this.data.Projects[id]?.commitDrafts?.find(entry => entry.id === draftId);
-            if (draft?.replayAttempt?.id !== attempt.id) return;
-            const previous = draft.replayAttempt;
-            if (uncertain) draft.replayAttempt = { ...attempt, until: 0 };
-            else delete draft.replayAttempt;
-            try {
-                await this._commitToStorage(existing, false);
-            } catch (error) {
-                draft.replayAttempt = previous;
-                throw error;
+            const saved = existing?.Projects?.[id]?.commitDrafts?.find(
+                entry => entry.id === draftId && entry.status === "pending"
+            );
+            if (saved?.replayAttempt?.id === attempt.id) {
+                // Update the locked snapshot so settlement cannot overwrite a newer project save.
+                const previous = saved.replayAttempt;
+                if (uncertain) saved.replayAttempt = { ...previous, until: 0 };
+                else delete saved.replayAttempt;
+                try {
+                    await this.set(this.LocalStorageKey, existing, false);
+                } catch (error) {
+                    saved.replayAttempt = previous;
+                    throw error;
+                }
             }
+            this._mergeCommitDrafts(existing);
         });
     }
 
@@ -859,6 +863,23 @@ class ProjectStorage {
                         delete request.attempted;
                         delete request.startedAt;
                     }
+                }
+            }
+
+            if (baseProj && existingProj) {
+                if (proj.ProjectName === baseProj.ProjectName) {
+                    proj.ProjectName = existingProj.ProjectName;
+                    baseProj.ProjectName = existingProj.ProjectName;
+                }
+                const baseBinding = JSON.stringify(baseProj.GitRepoData);
+                const storedBinding = JSON.stringify(savedBinding);
+                if (
+                    storedBinding !== baseBinding &&
+                    JSON.stringify(proj.GitRepoData) === baseBinding
+                ) {
+                    proj.GitRepoData = savedBinding;
+                    baseProj.GitRepoData =
+                        storedBinding === undefined ? undefined : JSON.parse(storedBinding);
                 }
             }
 

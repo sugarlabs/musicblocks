@@ -146,6 +146,60 @@ describe("ProjectStorage", () => {
             ).resolves.toMatchObject({ attempted: true, returnedBinding: binding });
         });
 
+        it.each([false, true])(
+            "preserves another tab's project save when settling a replay attempt: %s",
+            async uncertain => {
+                const older = { repoName: "original", hashedKey: "old-key" };
+                const newer = { repoName: "replacement", hashedKey: "new-key" };
+                const draft = { id: "draft", status: "pending" };
+                await storage.set(storage.LocalStorageKey, {
+                    Projects: {
+                        song: { ProjectName: "Original", GitRepoData: older, commitDrafts: [draft] }
+                    }
+                });
+                await storage.restore();
+                const { attempt } = await storage.reserveDraftReplay(
+                    "song",
+                    draft.id,
+                    "original",
+                    "old-key",
+                    {
+                        id: "attempt",
+                        timeout: 1000
+                    }
+                );
+                const otherTab = new ProjectStorage(mockPlanet);
+                otherTab.LocalStorage = mockLocalforage;
+                await otherTab.restore();
+                otherTab.data.Projects.song.ProjectName = "Renamed in another tab";
+                await otherTab.addGitRepoData("song", newer.repoName, "", [], newer.hashedKey);
+
+                await storage.settleDraftReplay("song", draft.id, attempt, uncertain);
+
+                const saved = (await storage.get(storage.LocalStorageKey)).Projects.song;
+                expect(saved).toMatchObject({
+                    ProjectName: "Renamed in another tab",
+                    GitRepoData: newer
+                });
+                const replayAttempt = uncertain ? { id: "attempt", until: 0 } : undefined;
+                expect(saved.commitDrafts[0].replayAttempt).toEqual(replayAttempt);
+                expect(storage.data.Projects.song.commitDrafts[0].replayAttempt).toEqual(
+                    replayAttempt
+                );
+                expect(storage.data.Projects.song.GitRepoData).toMatchObject(newer);
+                await storage.save();
+                expect((await storage.get(storage.LocalStorageKey)).Projects.song).toMatchObject({
+                    ProjectName: "Renamed in another tab",
+                    GitRepoData: newer
+                });
+
+                await storage.renameProject("song", "Renamed here");
+                expect((await storage.get(storage.LocalStorageKey)).Projects.song.ProjectName).toBe(
+                    "Renamed here"
+                );
+            }
+        );
+
         it("keeps an uncertain edit as a local project before releasing later drafts", async () => {
             const draft = {
                 id: "held",
