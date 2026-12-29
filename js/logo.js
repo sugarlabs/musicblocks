@@ -375,6 +375,7 @@ class Logo {
         this._argValues = null;
 
         this.inputValues = {};
+        this.inputRequests = [];
         this.boxes = {};
         this.actions = {};
         this.returns = {};
@@ -1775,42 +1776,55 @@ class Logo {
 
     // ========================================================================
 
-    /**
-     * Clears the delay timeout after a successful input, and runs from
-     * next block.
-     *
-     * @param {Object} turtle
-     * @returns {void}
-     */
-    clearTurtleRun(turtle) {
+    /** Queues a prompt and shows it when it reaches the front of the queue. */
+    queueInput(turtle, input, label) {
         const tur = this.turtles.ithTurtle(turtle);
-
-        if (tur.delayTimeout !== null) {
-            this._timerManager.clearTimeout(tur.delayTimeout);
-            tur.delayTimeout = null;
-            this.runFromBlockNow(
-                this,
-                turtle,
-                tur.delayParameters["blk"],
-                tur.delayParameters["flow"],
-                tur.delayParameters["arg"]
-            );
-            tur.delayParameters = null;
-        } else if (tur._transportEventId !== null && this.synth.transport.isAvailable) {
-            this.synth.transport.clear(tur._transportEventId);
-            tur._transportEventId = null;
-            if (tur.delayParameters) {
-                tur._transportTime = this.synth.transport.seconds;
-                this.runFromBlockNow(
-                    this,
-                    turtle,
-                    tur.delayParameters["blk"],
-                    tur.delayParameters["flow"],
-                    tur.delayParameters["arg"]
-                );
-                tur.delayParameters = null;
+        if (tur._inputRequest || this.stopTurtle) return;
+        const request = { tur, input, label, generation: tur.runGeneration, resume: null };
+        tur._inputRequest = request;
+        tur.running = true;
+        input.addEventListener("keypress", event => {
+            if (
+                event.key !== "Enter" ||
+                this.inputRequests[0] !== request ||
+                tur.runGeneration !== request.generation ||
+                this.stopTurtle
+            ) {
+                return;
             }
+            const value = Number(input.value);
+            this.inputValues[turtle] = Number.isNaN(value) ? input.value : value;
+            this._removeInputRequest(request);
+            request.resume?.();
+        });
+        this.inputRequests.push(request);
+        if (this.inputRequests.length === 1) this._showInputRequest(request);
+    }
+
+    _showInputRequest({ tur, input, label }) {
+        label.replaceChildren(input);
+        label.classList.add("hasKeyboard");
+        if (tur.container) {
+            input.style.left = tur.container.x + "px";
+            input.style.top = tur.container.y + "px";
         }
+        input.focus();
+    }
+
+    _removeInputRequest(request) {
+        const index = this.inputRequests.indexOf(request);
+        if (index === -1) return;
+        this.inputRequests.splice(index, 1);
+        request.tur._inputRequest = null;
+        if (index !== 0) return;
+        request.input.remove();
+        request.label.classList.remove("hasKeyboard");
+        if (this.inputRequests.length > 0) this._showInputRequest(this.inputRequests[0]);
+    }
+
+    _cancelInputRequests() {
+        // Remove hidden prompts first so cancelling the visible one never opens another.
+        while (this.inputRequests.length) this._removeInputRequest(this.inputRequests.at(-1));
     }
 
     /**
@@ -2103,6 +2117,7 @@ class Logo {
     _invalidateTurtleRun(tur) {
         if (!tur) return;
         tur.runGeneration += 1;
+        if (tur._inputRequest) this._removeInputRequest(tur._inputRequest);
         if (tur.delayTimeout !== null) {
             this._timerManager.clearTimeout(tur.delayTimeout);
             tur.delayTimeout = null;
@@ -2243,6 +2258,7 @@ class Logo {
     doStopTurtles() {
         this._stopTurtle = true;
         this.runGeneration += 1;
+        if (this.inputRequests?.length) this._cancelInputRequests();
         if (this.synth && typeof this.synth.cancelPendingStarts === "function") {
             this.synth.cancelPendingStarts();
         }
@@ -2634,6 +2650,7 @@ class Logo {
                 targetTurtle = this.blockList[startHere].value;
             }
         }
+        if (targetTurtle === null && this.inputRequests?.length) this._cancelInputRequests();
         for (const turtle of Object.keys(this.turtles.turtleList)) {
             if (targetTurtle === null || Number(turtle) === Number(targetTurtle)) {
                 this.initTurtle(turtle);
@@ -2746,9 +2763,10 @@ class Logo {
 
         this.onRunTurtle();
 
-        // Mark all turtles as not running.
+        // A targeted run leaves other turtles' Input prompts waiting.
         for (const turtle of Object.keys(this.turtles.turtleList)) {
-            this.turtles.getTurtle(turtle).running = false;
+            const tur = this.turtles.getTurtle(turtle);
+            if (!tur._inputRequest) tur.running = false;
         }
 
         // Performance instrumentation: begin tracking
@@ -3119,6 +3137,13 @@ class Logo {
      * @returns {void}
      */
     runFromBlockNow(logo, turtle, blk, isflow, receivedArg, queueStart) {
+        if (logo.inputRequests?.length && blk !== null && blk !== undefined && !logo.stopTurtle) {
+            const tur = logo.turtles.ithTurtle(turtle);
+            if (tur?._inputRequest?.resume && !tur.calculating && !tur.singer.justCounting.length) {
+                tur.queue.push(Queue.obtain(blk, 1, null, receivedArg));
+                return;
+            }
+        }
         logo._runDepth = (logo._runDepth || 0) + 1;
         try {
             return this._runFromBlockNowLoop(logo, turtle, blk, isflow, receivedArg, queueStart);
@@ -3619,6 +3644,41 @@ class Logo {
                 }
             }
 
+            const input = tur._inputRequest;
+            if (blockName === "input" && input && !input.resume) {
+                input.resume = () => {
+                    if (logo.synth.transport.isAvailable) {
+                        tur._transportTime = logo.synth.transport.seconds;
+                    }
+                    if (nextBlock === null && tur.queue.length > queueStart) {
+                        // A listener may have queued work while a terminal Input was open.
+                        const entry = tur.queue.at(-1);
+                        nextBlock = entry.blk;
+                        passArg = entry.args;
+                        const fromEvent = entry.fromEvent;
+                        if (entry.count === 1) {
+                            tur.queue.pop();
+                            Queue.recycle(entry);
+                        } else {
+                            entry.count--;
+                        }
+                        if (fromEvent) tur.actionBoundaries.push(tur.queue.length);
+                    }
+                    if (nextBlock === null) logo._finishTurtle(logo, turtle, queueStart);
+                    else if (isflow) {
+                        logo.runFromBlockNow(logo, turtle, nextBlock, isflow, passArg, queueStart);
+                    } else {
+                        logo.runFromBlock(logo, turtle, nextBlock, isflow, passArg);
+                    }
+                };
+                if (logo.blocks.visible) logo.blocks.unhighlight(blk);
+                if (profilingEnabled) {
+                    Logo._recordBlockTiming(logo, blk, profilingStart);
+                    tracker.exitBlock();
+                }
+                return;
+            }
+
             if (nextBlock !== null && nextBlock !== undefined) {
                 if (parentBlk !== blk) {
                     // The wait block waits _waitTimes longer than other
@@ -3796,7 +3856,7 @@ class Logo {
         const comp = logo.turtles.getTurtle(turtle).companionTurtle;
         if (comp !== null && comp !== undefined) {
             const compTurtle = logo.turtles.getTurtle(comp);
-            compTurtle.running = false;
+            if (!compTurtle._inputRequest) compTurtle.running = false;
             compTurtle.everyBeatActive = false;
             compTurtle.everyBeatSyncPending = false;
             // Null tur.interval after cancel — mirrors fix at doStopTurtles

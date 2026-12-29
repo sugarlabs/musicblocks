@@ -133,7 +133,7 @@ class ToolbarController {
             const noBlocks = Object.keys(this.activity.logo.stepQueue).every(
                 key => this.activity.logo.stepQueue[key].length === 0
             );
-            if (noBlocks) {
+            if (noBlocks && !this.activity.logo.inputRequests?.length) {
                 this.activity.logo.doStopTurtles();
                 return "stopped";
             }

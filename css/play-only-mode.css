@@ -139,7 +139,7 @@
 .play-only #grid,
 .play-only #searchBar,
 .play-only #languageDiv,
-.play-only #labelDiv,
+.play-only #labelDiv:not(:has(> #inputPrompt)),
 .play-only #textLabel {
     display: none !important;
 }
