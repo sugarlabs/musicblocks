@@ -2642,6 +2642,16 @@ describe("saveAbcOutput - nested note timing (#11926)", () => {
         expect((tune.warnings || []).map(w => w.replace(/<[^>]*>/g, ""))).toEqual([]);
         return tune;
     };
+    const audioTracks = abc => {
+        const tune = expectCleanParse(abc);
+        return tune
+            .setUpAudio()
+            .tracks.map(track =>
+                track
+                    .filter(ev => ev.cmd === "note")
+                    .map(ev => ({ pitch: ev.pitch, start: ev.start }))
+            );
+    };
 
     it("keeps the outer note in the main voice and aligns the inner note with an invisible rest", () => {
         const abc = saveAbcOutput(
@@ -2659,7 +2669,14 @@ describe("saveAbcOutput - nested note timing (#11926)", () => {
         );
 
         expect(abc).toContain("C4 [V:t1v2]x4 E4 [V:t1]G4 D4 ");
-        expectCleanParse(abc);
+        expect(audioTracks(abc)).toEqual([
+            [
+                { pitch: 60, start: 0 },
+                { pitch: 67, start: 0.25 },
+                { pitch: 62, start: 0.5 }
+            ],
+            [{ pitch: 64, start: 0.25 }]
+        ]);
     });
 
     it("aligns a second nested passage from the end of the previous inner voice note", () => {
@@ -2981,6 +2998,43 @@ describe("saveAbcOutput - nested note timing (#11926)", () => {
         expectCleanParse(abc);
     });
 
+    it("preserves a pickup that follows the replayed initial meter", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "meter",
+                    3,
+                    4,
+                    "pickup",
+                    "4",
+                    note("C4", 4),
+                    "voice two",
+                    note("E4", 4),
+                    note("F4", 4),
+                    note("G4", 4),
+                    note("A4", 4),
+                    "voice one",
+                    note("B4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("[V:t1v2]\nM:3/4\nx4 | E4 F4 G4 | A4 [V:t1]B4 ");
+        expect(audioTracks(abc)).toEqual([
+            [
+                { pitch: 60, start: 0 },
+                { pitch: 71, start: 0.25 }
+            ],
+            [
+                { pitch: 64, start: 0.25 },
+                { pitch: 65, start: 0.5 },
+                { pitch: 67, start: 0.75 },
+                { pitch: 69, start: 1 }
+            ]
+        ]);
+    });
+
     it("aligns reused nested voices to the group's runtime start for interleaved depths", () => {
         const abc = saveAbcOutput(
             build({
@@ -3000,8 +3054,18 @@ describe("saveAbcOutput - nested note timing (#11926)", () => {
             })
         );
 
-        expect(abc).toContain("[V:t1v3]E2 [V:t1v2]G4 [V:t1v3]x2 F2 [V:t1v2]A4 [V:t1]C8 ");
-        expectCleanParse(abc);
+        expect(abc).toContain("[V:t1v3]E2 x2 F2 [V:t1v2]G4 A4 [V:t1]C8 ");
+        expect(audioTracks(abc)).toEqual([
+            [{ pitch: 60, start: 0 }],
+            [
+                { pitch: 64, start: 0 },
+                { pitch: 65, start: 0.25 }
+            ],
+            [
+                { pitch: 67, start: 0 },
+                { pitch: 69, start: 0.25 }
+            ]
+        ]);
     });
 
     it("allocates a new side voice when an interleaved deeper group overlaps its previous voice", () => {
@@ -3022,6 +3086,11 @@ describe("saveAbcOutput - nested note timing (#11926)", () => {
         );
 
         expect(abc).toContain("[V:t1v3]E4 [V:t1v2]G2 [V:t1v4]x2 F2 [V:t1]C8 ");
-        expectCleanParse(abc);
+        expect(audioTracks(abc)).toEqual([
+            [{ pitch: 60, start: 0 }],
+            [{ pitch: 64, start: 0 }],
+            [{ pitch: 67, start: 0 }],
+            [{ pitch: 65, start: 0.125 }]
+        ]);
     });
 });

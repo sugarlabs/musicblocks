@@ -259,6 +259,55 @@ const formatAbcLength = sixteenths => {
     return `${num}/${den}`;
 };
 
+// Computes the total duration in sixteenths emitted by a nested voice group's entries,
+// used to schedule interleaved depths before grouping emissions per voice.
+const entryGroupSixteenths = entries => {
+    let total = 0;
+    for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i];
+        if (typeof entry === "string") {
+            if (entry === "key" || entry === "meter" || entry === "tempo") i += 2;
+            else if (entry === "markup" || entry === "markdown" || entry === "pickup") i += 1;
+            continue;
+        }
+        if (!Array.isArray(entry)) continue;
+        const chordId = entry[NOTATIONINSIDECHORD];
+        const inChord = chordId > 0;
+        if (entry[NOTATIONTUPLETVALUE] !== null) {
+            const tuplet = entry[NOTATIONTUPLETVALUE];
+            let peek = i + 1;
+            while (peek < entries.length && typeof entries[peek] === "string") {
+                if (!INLINE_TUPLET_MARKERS.has(entries[peek])) break;
+                peek += entries[peek] === "markup" || entries[peek] === "markdown" ? 2 : 1;
+            }
+            const next = entries[peek];
+            const closes =
+                !inChord ||
+                !Array.isArray(next) ||
+                !isSameTuplet(next[NOTATIONTUPLETVALUE], tuplet) ||
+                next[NOTATIONINSIDECHORD] !== chordId;
+            if (
+                closes &&
+                entry[NOTATIONROUNDDOWN] !== null &&
+                entry[NOTATIONROUNDDOWN] !== undefined
+            ) {
+                total += tupletSixteenthsOf(entry);
+            }
+        } else {
+            const next = entries[i + 1];
+            const closes =
+                !inChord ||
+                !Array.isArray(next) ||
+                next[NOTATIONTUPLETVALUE] !== null ||
+                next[NOTATIONINSIDECHORD] !== chordId;
+            if (closes) {
+                total += sixteenthsOf(entry[NOTATIONDURATION], entry[NOTATIONDOTCOUNT]);
+            }
+        }
+    }
+    return total;
+};
+
 // Separates nested note passages (two or more voiced entries before "one voice")
 // so the outer note stays in the main voice while inner notes are emitted in side
 // voices aligned with invisible rests. Single-voice passages are left untouched.
@@ -846,6 +895,7 @@ class AbcExporter {
                     const meterField = `M:${num}/${den}\n`;
                     this.currentMeterField = meterField;
                     this.meterHistory.push({
+                        type: "meter",
                         atTotal: this.totalSixteenths,
                         field: meterField,
                         measureSixteenths: newMeasureSixteenths
@@ -902,6 +952,12 @@ class AbcExporter {
                     if (pickup16ths < this.measureSixteenths) {
                         this.pickupDuration = pickup16ths;
                         this.pickupOffset = pickup16ths;
+                        this.meterHistory.push({
+                            type: "pickup",
+                            atTotal: this.totalSixteenths,
+                            pickupDuration: pickup16ths
+                        });
+                        this.meterHistoryIndex = this.meterHistory.length;
                         if (this.voiceStates) {
                             for (const v of Object.keys(this.voiceStates)) {
                                 this.voiceStates[v].pickupDuration = pickup16ths;
@@ -1270,29 +1326,38 @@ class AbcExporter {
     __emitAlignmentRest(targetTotal) {
         const startIdx = this.meterHistoryIndex ?? 0;
         const changes = [];
-        let latestMissed = null;
+        let latestMissedMeter = null;
+        let missedPickup = null;
         let nextIdx = startIdx;
         for (let idx = startIdx; idx < this.meterHistory.length; idx++) {
             const m = this.meterHistory[idx];
             if (m.atTotal < this.totalSixteenths - 1e-6) {
-                latestMissed = m;
+                if (m.type === "pickup") {
+                    missedPickup = m.pickupDuration;
+                } else {
+                    latestMissedMeter = m;
+                    missedPickup = null;
+                }
                 nextIdx = idx + 1;
             } else if (m.atTotal <= targetTotal + 1e-6) {
                 changes.push({ change: m, idx });
             }
         }
         this.meterHistoryIndex = nextIdx;
-        if (
-            latestMissed !== null &&
-            (changes.length === 0 || changes[0].change.atTotal > this.totalSixteenths + 1e-6)
-        ) {
+        const hasBoundaryMeter =
+            changes.length > 0 &&
+            changes[0].change.type !== "pickup" &&
+            changes[0].change.atTotal <= this.totalSixteenths + 1e-6;
+        if (latestMissedMeter !== null && !hasBoundaryMeter) {
             if (this.sixteenths > 0) this.__pushBarLine();
-            this.__pushField(latestMissed.field, true);
-            this.measureSixteenths = latestMissed.measureSixteenths;
+            this.__pushField(latestMissedMeter.field, true);
+            this.measureSixteenths = latestMissedMeter.measureSixteenths;
             this.sixteenths = 0;
-            this.pickupDuration = null;
+            this.pickupDuration = missedPickup;
             this.pickupOffset = null;
             this.lastBarSixteenths = null;
+        } else if (missedPickup !== null && !hasBoundaryMeter) {
+            this.pickupDuration = missedPickup;
         }
         for (const { change, idx } of changes) {
             const segment = change.atTotal - this.totalSixteenths;
@@ -1302,13 +1367,17 @@ class AbcExporter {
                 this.sixteenths += num / den;
                 this.totalSixteenths += num / den;
             }
-            if (this.sixteenths > 0) this.__pushBarLine();
-            this.__pushField(change.field, true);
-            this.measureSixteenths = change.measureSixteenths;
-            this.sixteenths = 0;
-            this.pickupDuration = null;
-            this.pickupOffset = null;
-            this.lastBarSixteenths = null;
+            if (change.type === "pickup") {
+                this.pickupDuration = change.pickupDuration;
+            } else {
+                if (this.sixteenths > 0) this.__pushBarLine();
+                this.__pushField(change.field, true);
+                this.measureSixteenths = change.measureSixteenths;
+                this.sixteenths = 0;
+                this.pickupDuration = null;
+                this.pickupOffset = null;
+                this.lastBarSixteenths = null;
+            }
             this.meterHistoryIndex = idx + 1;
         }
         const remaining = targetTotal - this.totalSixteenths;
@@ -1332,6 +1401,7 @@ class AbcExporter {
         // runtime starts each group (truncating deeper offsets when a shallower
         // depth plays).
         const nestedNoteTime = [];
+        const plannedEnd = new Map();
 
         const voiceEndTotal = voiceNum => {
             if (voiceNum === this.activeVoice) return this.totalSixteenths;
@@ -1339,10 +1409,13 @@ class AbcExporter {
             return state ? state.totalSixteenths || 0 : 0;
         };
 
+        const plannedEndTotal = voiceNum =>
+            plannedEnd.has(voiceNum) ? plannedEnd.get(voiceNum) : voiceEndTotal(voiceNum);
+
         const allocateSideVoice = (marker, targetTotal) => {
             if (resolvedVoices.has(marker)) {
                 const cached = resolvedVoices.get(marker);
-                if (voiceEndTotal(cached) <= targetTotal + 1e-6) {
+                if (plannedEndTotal(cached) <= targetTotal + 1e-6) {
                     return cached;
                 }
             }
@@ -1350,7 +1423,7 @@ class AbcExporter {
             if (
                 preferred !== savedMainVoice &&
                 !usedInPassage.has(preferred) &&
-                voiceEndTotal(preferred) <= targetTotal + 1e-6
+                plannedEndTotal(preferred) <= targetTotal + 1e-6
             ) {
                 resolvedVoices.set(marker, preferred);
                 usedInPassage.add(preferred);
@@ -1362,7 +1435,7 @@ class AbcExporter {
                     candidate !== savedMainVoice &&
                     !usedInPassage.has(candidate) &&
                     !passageBaseNums.has(candidate) &&
-                    voiceEndTotal(candidate) <= targetTotal + 1e-6
+                    plannedEndTotal(candidate) <= targetTotal + 1e-6
                 ) {
                     resolvedVoices.set(marker, candidate);
                     usedInPassage.add(candidate);
@@ -1372,6 +1445,11 @@ class AbcExporter {
             }
         };
 
+        // Schedule all groups first using runtime depth timing, then group consecutive
+        // or interleaved groups belonging to the same side voice so abcjs never sees
+        // bouncing inline voice switches (e.g. v3 -> v2 -> v3 -> v2 -> main), which
+        // corrupt its continuation voice mapping.
+        const scheduled = [];
         for (let vIdx = 0; vIdx < voices.length; vIdx++) {
             const { marker, entries } = voices[vIdx];
             const depth = ABC_VOICE_MARKER_NUMBER[marker] - 1;
@@ -1380,6 +1458,31 @@ class AbcExporter {
                 .reduce((sum, time) => sum + (time ?? 0), 0);
             const targetTotal = passageStart + nestedStart;
             const voiceNum = allocateSideVoice(marker, targetTotal);
+            const duration = entryGroupSixteenths(entries);
+            const startTotal = Math.max(plannedEndTotal(voiceNum), targetTotal);
+            plannedEnd.set(voiceNum, startTotal + duration);
+            nestedNoteTime.length = depth + 1;
+            nestedNoteTime[depth] = (nestedNoteTime[depth] ?? 0) + duration;
+            scheduled.push({ voiceNum, targetTotal, vIdx, entries });
+        }
+
+        const hasInnerMeter = voices.some(v => v.entries.includes("meter"));
+        let emissionOrder = scheduled;
+        if (!hasInnerMeter) {
+            const byVoice = new Map();
+            for (const item of scheduled) {
+                if (!byVoice.has(item.voiceNum)) {
+                    byVoice.set(item.voiceNum, []);
+                }
+                byVoice.get(item.voiceNum).push(item);
+            }
+            emissionOrder = [];
+            for (const group of byVoice.values()) {
+                emissionOrder.push(...group);
+            }
+        }
+
+        for (const { voiceNum, targetTotal, vIdx, entries } of emissionOrder) {
             if (this.activeVoice !== voiceNum) {
                 const existingTotal = voiceEndTotal(voiceNum);
                 const needsAlignment = targetTotal - existingTotal > 1e-6;
@@ -1393,7 +1496,6 @@ class AbcExporter {
                 this.__emitAlignmentRest(targetTotal);
             }
 
-            const groupStart = this.totalSixteenths;
             this.staging = entries;
             this._currentRepeatContext = { topIndex, voiceIndex: vIdx };
             for (let j = 0; j < entries.length; j++) {
@@ -1404,9 +1506,6 @@ class AbcExporter {
                     j = this.processNoteArray(entry, j);
                 }
             }
-            nestedNoteTime.length = depth + 1;
-            nestedNoteTime[depth] =
-                (nestedNoteTime[depth] ?? 0) + (this.totalSixteenths - groupStart);
         }
 
         this.staging = savedStaging;
