@@ -2637,6 +2637,11 @@ describe("saveAbcOutput - nested note timing (#11926)", () => {
     });
 
     const abcjs = require("abcjs");
+    const expectCleanParse = abc => {
+        const [tune] = abcjs.parseOnly(abc);
+        expect((tune.warnings || []).map(w => w.replace(/<[^>]*>/g, ""))).toEqual([]);
+        return tune;
+    };
 
     it("keeps the outer note in the main voice and aligns the inner note with an invisible rest", () => {
         const abc = saveAbcOutput(
@@ -2654,7 +2659,7 @@ describe("saveAbcOutput - nested note timing (#11926)", () => {
         );
 
         expect(abc).toContain("C4 [V:t1v2]x4 E4 [V:t1]G4 D4 ");
-        expect(() => abcjs.parseOnly(abc)).not.toThrow();
+        expectCleanParse(abc);
     });
 
     it("aligns a second nested passage from the end of the previous inner voice note", () => {
@@ -2680,7 +2685,7 @@ describe("saveAbcOutput - nested note timing (#11926)", () => {
 
         expect(abc).toContain("[V:t1v2]x4 E4 [V:t1]G4 D4 A4 |");
         expect(abc).toContain("[V:t1v2]x8 | F4 [V:t1]B4");
-        expect(() => abcjs.parseOnly(abc)).not.toThrow();
+        expectCleanParse(abc);
     });
 
     it("aligns multiple inner voices in triple-nested notes", () => {
@@ -2703,7 +2708,7 @@ describe("saveAbcOutput - nested note timing (#11926)", () => {
         expect(abc).toContain("[V:t1v3]x4 E4 ");
         expect(abc).toContain("[V:t1v2]x4 G4 ");
         expect(abc).toContain("[V:t1]c4 D4 ");
-        expect(() => abcjs.parseOnly(abc)).not.toThrow();
+        expectCleanParse(abc);
     });
 
     it("parses cleanly when a nested note is followed by a key change", () => {
@@ -2723,7 +2728,7 @@ describe("saveAbcOutput - nested note timing (#11926)", () => {
             })
         );
 
-        expect(() => abcjs.parseOnly(abc)).not.toThrow();
+        expectCleanParse(abc);
         expect(abc).toContain("[V:t1v2]E4 ");
         expect(abc).toContain("[V:t1]G4 [K:G]F4 ");
     });
@@ -2745,7 +2750,7 @@ describe("saveAbcOutput - nested note timing (#11926)", () => {
         );
 
         expect(abc).toContain("C4 [V:t1v2]x4 D2 E2 [V:t1]G4 ");
-        expect(() => abcjs.parseOnly(abc)).not.toThrow();
+        expectCleanParse(abc);
     });
 
     it("formats triplet and very short alignment rests as exact rationals", () => {
@@ -2795,7 +2800,7 @@ describe("saveAbcOutput - nested note timing (#11926)", () => {
         );
 
         expect(abc).toContain("[V:t1v2]D2 [Q:1/4=60]E2 [V:t1]G4 ");
-        expect(() => abcjs.parseOnly(abc)).not.toThrow();
+        expectCleanParse(abc);
     });
 
     it("splits alignment rests at meter changes to preserve barline positions", () => {
@@ -2818,6 +2823,130 @@ describe("saveAbcOutput - nested note timing (#11926)", () => {
         );
 
         expect(abc).toContain("[V:t1v2]x8 | \nM:3/4\nx4 F4 [V:t1]G4 ");
-        expect(() => abcjs.parseOnly(abc)).not.toThrow();
+        expectCleanParse(abc);
+    });
+
+    it("preserves begin repeat bars inside nested passages without hoisting them", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "voice two",
+                    note("D4", 8),
+                    "begin repeat",
+                    note("E4", 8),
+                    "voice one",
+                    note("G4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("[V:t1v2]D2 |: E2 [V:t1]G4 :|");
+        expectCleanParse(abc);
+    });
+
+    it("emits a reused side voice's meter change at its actual position instead of before alignment rests", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "voice two",
+                    note("E4", 4),
+                    "voice one",
+                    note("C4", 4),
+                    "one voice",
+                    note("D4", 4),
+                    "meter",
+                    3,
+                    4,
+                    note("A4", 4),
+                    "voice two",
+                    note("F4", 4),
+                    "voice one",
+                    note("B4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("[V:t1v2]x4 | \nM:3/4\nx4 F4 [V:t1]B4 ");
+        expect(abc).not.toContain("[V:t1v2]\nM:3/4\n");
+        expectCleanParse(abc);
+    });
+
+    it("emits a reused side voice's meter change exactly once when it falls on the voice's previous end", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "voice two",
+                    note("E4", 4),
+                    "voice one",
+                    note("C4", 4),
+                    "one voice",
+                    "meter",
+                    3,
+                    4,
+                    note("A4", 4),
+                    "voice two",
+                    note("F4", 4),
+                    "voice one",
+                    note("B4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("[V:t1v2]| \nM:3/4\nx4 F4 [V:t1]B4 ");
+        expect((abc.match(/M:3\/4/g) || []).length).toBe(2);
+        expectCleanParse(abc);
+    });
+
+    it("allocates another side voice when the existing side voice extends past the next nested passage", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    note("C4", 4),
+                    "voice two",
+                    note("E4", 2),
+                    "voice one",
+                    note("G4", 4),
+                    "one voice",
+                    "voice two",
+                    note("F4", 4),
+                    "voice one",
+                    note("A4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("C4 [V:t1v2]x4 E8 [V:t1]G4 [V:t1v3]x8 F4 [V:t1]A4 ");
+        expectCleanParse(abc);
+    });
+
+    it("skips voice numbers reserved by other depths in the same passage when resolving an overlap", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    note("C4", 4),
+                    "voice two",
+                    note("E4", 2),
+                    "voice one",
+                    note("G4", 4),
+                    "one voice",
+                    "voice three",
+                    note("D4", 4),
+                    "voice two",
+                    note("F4", 4),
+                    "voice one",
+                    note("A4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("[V:t1v3]x8 D4 ");
+        expect(abc).toContain("[V:t1v4]x8 F4 ");
+        expect(abc).toContain("[V:t1]A4 ");
+        expectCleanParse(abc);
     });
 });

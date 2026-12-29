@@ -385,18 +385,35 @@ class AbcExporter {
         });
         this.staging = splitNestedVoices(plainUnwritableTuplets(staged, ABC_MAX_TUPLET));
         // With nested forevers, only the innermost one ever repeats, and a
-        // forever with no notes after it has nothing to repeat.
-        let repeatStart = -1;
-        for (let i = 0; i < this.staging.length; i++) {
-            const entry = this.staging[i];
-            if (entry === "begin repeat") repeatStart = i;
-            // What follows one of these is its text, or its key and mode, whatever it says.
-            if (entry === "key") i += 2;
-            if (entry === "markup" || entry === "markdown") i++;
-        }
-        this.repeatStart = this.staging.slice(repeatStart + 1).some(Array.isArray)
-            ? repeatStart
-            : -1;
+        // forever with no notes after it has nothing to repeat. Scan inside
+        // nested voice records too so moving "begin repeat" there doesn't drop it.
+        let repeatCandidate = null;
+        let hasNoteAfterRepeat = false;
+        const scanRepeat = (entries, makeRef) => {
+            for (let i = 0; i < entries.length; i++) {
+                const entry = entries[i];
+                if (entry === "begin repeat") {
+                    repeatCandidate = makeRef(i);
+                    hasNoteAfterRepeat = false;
+                } else if (Array.isArray(entry)) {
+                    hasNoteAfterRepeat = true;
+                } else if (entry && entry.type === "nestedVoices") {
+                    for (let vIdx = 0; vIdx < entry.voices.length; vIdx++) {
+                        scanRepeat(entry.voices[vIdx].entries, j => ({
+                            topIndex: i,
+                            voiceIndex: vIdx,
+                            entryIndex: j
+                        }));
+                    }
+                }
+                // What follows one of these is its text, or its key and mode, whatever it says.
+                if (entry === "key") i += 2;
+                if (entry === "markup" || entry === "markdown") i++;
+            }
+        };
+        scanRepeat(this.staging, i => ({ topIndex: i, voiceIndex: -1, entryIndex: -1 }));
+        this.repeatStart = hasNoteAfterRepeat ? repeatCandidate : null;
+        this._currentRepeatContext = { topIndex: -1, voiceIndex: -1 };
 
         this.parts = [];
         this.counter = 0;
@@ -419,6 +436,7 @@ class AbcExporter {
         this.lastBarSixteenths = null;
         this.currentMeterField = null;
         this.meterHistory = [];
+        this.meterHistoryIndex = 0;
 
         const { field: keyField, alterations: keyAlterations } = abcKeySignature(keySignature);
         this.keyField = keyField;
@@ -455,7 +473,8 @@ class AbcExporter {
                 measureSixteenths: this.measureSixteenths,
                 pickupDuration: this.pickupDuration,
                 firstMeasure: this.firstMeasure,
-                lastBarSixteenths: this.lastBarSixteenths
+                lastBarSixteenths: this.lastBarSixteenths,
+                meterHistoryIndex: this.meterHistoryIndex
             };
             this.activeVoice = n;
             const state = this.voiceStates[this.activeVoice] || {
@@ -466,18 +485,42 @@ class AbcExporter {
                     this.pickupOffset !== null ? this.pickupOffset : this.pickupDuration,
                 firstMeasure: true,
                 lastBarSixteenths: null,
-                pendingMeter: suppressPendingMeter ? null : this.currentMeterField
+                pendingMeter: suppressPendingMeter ? null : this.currentMeterField,
+                meterHistoryIndex: suppressPendingMeter ? 0 : this.meterHistory.length
             };
-            this.sixteenths = state.sixteenths;
-            this.totalSixteenths = state.totalSixteenths || 0;
-            this.measureSixteenths = state.measureSixteenths;
-            this.pickupDuration = state.pickupDuration;
-            this.firstMeasure = state.firstMeasure;
-            this.lastBarSixteenths = state.lastBarSixteenths;
-
-            if (state.pendingMeter && !suppressPendingMeter) {
-                this.__pushField(state.pendingMeter, true);
+            if (suppressPendingMeter) {
+                if (state.preMeter) {
+                    this.sixteenths = state.preMeter.sixteenths;
+                    this.measureSixteenths = state.preMeter.measureSixteenths;
+                    this.pickupDuration = state.preMeter.pickupDuration;
+                    this.lastBarSixteenths = state.preMeter.lastBarSixteenths;
+                    delete state.preMeter;
+                } else {
+                    this.sixteenths = state.sixteenths;
+                    this.measureSixteenths = state.measureSixteenths;
+                    this.pickupDuration = state.pickupDuration;
+                    this.lastBarSixteenths = state.lastBarSixteenths;
+                }
                 delete state.pendingMeter;
+                this.totalSixteenths = state.totalSixteenths || 0;
+                this.firstMeasure = state.firstMeasure;
+                this.meterHistoryIndex = state.meterHistoryIndex ?? 0;
+            } else {
+                this.sixteenths = state.sixteenths;
+                this.totalSixteenths = state.totalSixteenths || 0;
+                this.measureSixteenths = state.measureSixteenths;
+                this.pickupDuration = state.pickupDuration;
+                this.firstMeasure = state.firstMeasure;
+                this.lastBarSixteenths = state.lastBarSixteenths;
+                delete state.preMeter;
+
+                if (state.pendingMeter) {
+                    this.__pushField(state.pendingMeter, true);
+                    delete state.pendingMeter;
+                    this.meterHistoryIndex = this.meterHistory.length;
+                } else {
+                    this.meterHistoryIndex = state.meterHistoryIndex ?? this.meterHistory.length;
+                }
             }
         }
         this.pitchesInDoubt = new Set(Object.keys(this.accidentalsInForce));
@@ -724,8 +767,16 @@ class AbcExporter {
             case "begin slur":
                 this.queueSlur++;
                 break;
-            case "begin repeat":
-                if (i === this.repeatStart) {
+            case "begin repeat": {
+                const repeat = this.repeatStart;
+                const ctx = this._currentRepeatContext;
+                const isRepeatStart =
+                    repeat !== null &&
+                    ctx.voiceIndex === repeat.voiceIndex &&
+                    (ctx.voiceIndex === -1
+                        ? i === repeat.topIndex
+                        : ctx.topIndex === repeat.topIndex && i === repeat.entryIndex);
+                if (isRepeatStart) {
                     const at = this.prefixStart === null ? this.parts.length : this.prefixStart;
                     let replaced = false;
                     for (let p = at - 1; p >= 0 && p >= at - 2; p--) {
@@ -744,6 +795,7 @@ class AbcExporter {
                     this.lastBarSixteenths = this.sixteenths;
                 }
                 break;
+            }
             case "end slur":
                 if (this.queueSlur > 0) {
                     // No note since the slur began, so there is nothing to slur.
@@ -798,6 +850,7 @@ class AbcExporter {
                         field: meterField,
                         measureSixteenths: newMeasureSixteenths
                     });
+                    this.meterHistoryIndex = this.meterHistory.length;
 
                     // A meter arriving part way through a measure still closes it.
                     if (this.sixteenths > 0) this.__pushBarLine();
@@ -811,12 +864,21 @@ class AbcExporter {
 
                     if (this.voiceStates) {
                         for (const v of Object.keys(this.voiceStates)) {
-                            this.voiceStates[v].sixteenths = 0;
-                            this.voiceStates[v].measureSixteenths = newMeasureSixteenths;
-                            this.voiceStates[v].pickupDuration = null;
-                            this.voiceStates[v].lastBarSixteenths = null;
+                            const state = this.voiceStates[v];
+                            if (String(v) !== String(this.activeVoice) && !state.preMeter) {
+                                state.preMeter = {
+                                    sixteenths: state.sixteenths,
+                                    measureSixteenths: state.measureSixteenths,
+                                    pickupDuration: state.pickupDuration,
+                                    lastBarSixteenths: state.lastBarSixteenths
+                                };
+                            }
+                            state.sixteenths = 0;
+                            state.measureSixteenths = newMeasureSixteenths;
+                            state.pickupDuration = null;
+                            state.lastBarSixteenths = null;
                             if (String(v) !== String(this.activeVoice)) {
-                                this.voiceStates[v].pendingMeter = meterField;
+                                state.pendingMeter = meterField;
                             }
                         }
                     }
@@ -1205,14 +1267,32 @@ class AbcExporter {
         return i;
     }
 
-    __emitAlignmentRest(targetTotal, isNewVoice = false) {
-        const changes = this.meterHistory.filter(
-            m =>
-                (m.atTotal > this.totalSixteenths + 1e-6 ||
-                    (isNewVoice && Math.abs(m.atTotal - this.totalSixteenths) <= 1e-6)) &&
-                m.atTotal <= targetTotal + 1e-6
-        );
-        for (const change of changes) {
+    __emitAlignmentRest(targetTotal) {
+        const startIdx = this.meterHistoryIndex ?? 0;
+        const changes = [];
+        let latestMissed = null;
+        let nextIdx = startIdx;
+        for (let idx = startIdx; idx < this.meterHistory.length; idx++) {
+            const m = this.meterHistory[idx];
+            if (m.atTotal < this.totalSixteenths - 1e-6) {
+                latestMissed = m;
+                nextIdx = idx + 1;
+            } else if (m.atTotal <= targetTotal + 1e-6) {
+                changes.push({ change: m, idx });
+            }
+        }
+        this.meterHistoryIndex = nextIdx;
+        if (
+            latestMissed !== null &&
+            (changes.length === 0 || changes[0].change.atTotal > this.totalSixteenths + 1e-6)
+        ) {
+            if (this.sixteenths > 0) this.__pushBarLine();
+            this.__pushField(latestMissed.field, true);
+            this.measureSixteenths = latestMissed.measureSixteenths;
+            this.sixteenths = 0;
+            this.lastBarSixteenths = null;
+        }
+        for (const { change, idx } of changes) {
             const segment = change.atTotal - this.totalSixteenths;
             if (segment > 1e-6) {
                 const [num, den] = toRational(segment);
@@ -1225,6 +1305,7 @@ class AbcExporter {
             this.measureSixteenths = change.measureSixteenths;
             this.sixteenths = 0;
             this.lastBarSixteenths = null;
+            this.meterHistoryIndex = idx + 1;
         }
         const remaining = targetTotal - this.totalSixteenths;
         if (remaining > 1e-6) {
@@ -1235,26 +1316,60 @@ class AbcExporter {
         }
     }
 
-    processNestedVoices(voices) {
+    processNestedVoices(voices, topIndex) {
         const targetTotal = this.totalSixteenths;
         const savedMainVoice = this.activeVoice;
         const savedStaging = this.staging;
+        const savedRepeatContext = this._currentRepeatContext;
+        const passageBaseNums = new Set(voices.map(v => ABC_VOICE_MARKER_NUMBER[v.marker]));
+        const usedInPassage = new Set();
+        const resolvedVoices = new Map();
 
-        for (const { marker, entries } of voices) {
-            const voiceNum = ABC_VOICE_MARKER_NUMBER[marker];
-            const isNewVoice = !(voiceNum in this.voiceStates);
-            const hasMeterHistory = this.meterHistory.length > 0 && targetTotal > 1e-6;
+        const allocateSideVoice = marker => {
+            if (resolvedVoices.has(marker)) return resolvedVoices.get(marker);
+            const preferred = ABC_VOICE_MARKER_NUMBER[marker];
+            const preferredState = this.voiceStates[preferred];
+            const preferredEnd = preferredState ? preferredState.totalSixteenths || 0 : 0;
+            if (preferred !== savedMainVoice && preferredEnd <= targetTotal + 1e-6) {
+                resolvedVoices.set(marker, preferred);
+                usedInPassage.add(preferred);
+                return preferred;
+            }
+            let candidate = preferred + 1;
+            while (true) {
+                const candidateState = this.voiceStates[candidate];
+                const candidateEnd = candidateState ? candidateState.totalSixteenths || 0 : 0;
+                if (
+                    candidate !== savedMainVoice &&
+                    !usedInPassage.has(candidate) &&
+                    !passageBaseNums.has(candidate) &&
+                    candidateEnd <= targetTotal + 1e-6
+                ) {
+                    resolvedVoices.set(marker, candidate);
+                    usedInPassage.add(candidate);
+                    return candidate;
+                }
+                candidate += 1;
+            }
+        };
+
+        for (let vIdx = 0; vIdx < voices.length; vIdx++) {
+            const { marker, entries } = voices[vIdx];
+            const voiceNum = allocateSideVoice(marker);
             if (this.activeVoice !== voiceNum) {
+                const existingState = this.voiceStates[voiceNum];
+                const existingTotal = existingState ? existingState.totalSixteenths || 0 : 0;
+                const needsAlignment = targetTotal - existingTotal > 1e-6;
                 if (this.__onBarline() && this.sixteenths > 0) this.__pushBarLine();
                 this.__pushField(this.__voiceField(voiceNum));
-                this.__voiceChanged(voiceNum, isNewVoice && hasMeterHistory);
-            }
-
-            if (targetTotal - this.totalSixteenths > 1e-6) {
-                this.__emitAlignmentRest(targetTotal, isNewVoice);
+                this.__voiceChanged(voiceNum, needsAlignment);
+                if (needsAlignment) {
+                    this.__emitAlignmentRest(targetTotal);
+                }
             }
 
             this.staging = entries;
+            this._currentRepeatContext = { topIndex, voiceIndex: vIdx };
             for (let j = 0; j < entries.length; j++) {
                 const entry = entries[j];
                 if (typeof entry === "string") {
@@ -1266,6 +1381,7 @@ class AbcExporter {
         }
 
         this.staging = savedStaging;
+        this._currentRepeatContext = savedRepeatContext;
         if (this.__onBarline() && this.sixteenths > 0) this.__pushBarLine();
         this.__pushField(this.__voiceField(savedMainVoice));
         this.__voiceChanged(savedMainVoice);
@@ -1279,13 +1395,13 @@ class AbcExporter {
             } else if (Array.isArray(obj)) {
                 i = this.processNoteArray(obj, i);
             } else if (obj && obj.type === "nestedVoices") {
-                this.processNestedVoices(obj.voices);
+                this.processNestedVoices(obj.voices, i);
             }
         }
         if (this.__onBarline() && this.sixteenths > 0) {
             this.__pushBarLine();
         }
-        if (this.repeatStart !== -1) {
+        if (this.repeatStart !== null) {
             if (this.parts.length > 0 && this.parts[this.parts.length - 1] === "| ") {
                 this.parts[this.parts.length - 1] = ":|";
             } else {
