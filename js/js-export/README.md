@@ -301,6 +301,23 @@ more types or subtypes work on the `switch-case` block inside it.
     await action1(mouse);
     ```
 
+  * switch
+    ```
+    switch (value) {
+        case 1:
+            // statements
+            break;
+        default:
+            // statements
+    }
+    ```
+    A Case block runs only its own statements, so every case except the last has to end
+    in `break` (or `return`, `continue` or `throw`): a case that falls through into the
+    next one is not converted to blocks. Nor is a case with a `break` nested inside it, in
+    an `if` for example. In JavaScript that `break` only leaves the switch, but as a Stop
+    block it would end the loop around the Switch. A `break` inside a loop within the case
+    is fine.
+
   * setter
     ```
     mouse.SETTERNAME = <value>;
