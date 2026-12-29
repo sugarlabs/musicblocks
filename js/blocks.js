@@ -5809,6 +5809,14 @@ class Blocks {
                 return;
             }
 
+            const bpmChanges = [];
+            const setValue = (blockId, newValue) => {
+                const oldValue = this.blockList[blockId].value;
+                if (oldValue !== newValue) bpmChanges.push({ blockId, oldValue, newValue });
+                this.blockList[blockId].value = newValue;
+                this.updateBlockText(blockId);
+            };
+
             for (let i = 0; i < this.blockList.length; i++) {
                 if (!this.blockList[i] || this.blockList[i].trash) continue;
                 if (["setbpm3", "setmasterbpm2"].includes(this.blockList[i].name)) {
@@ -5839,13 +5847,20 @@ class Blocks {
                     const b2v = this.blockList[b2].value;
                     bnv = (bnv * b1v * c2v) / (b2v * c1v);
 
-                    this.blockList[bn].value = bnv;
-                    this.updateBlockText(bn);
-                    this.blockList[b1].value = c1v;
-                    this.updateBlockText(b1);
-                    this.blockList[b2].value = c2v;
-                    this.updateBlockText(b2);
+                    setValue(bn, bnv);
+                    setValue(b1, c1v);
+                    setValue(b2, c2v);
                 }
+            }
+
+            // These follow from the meter edit that was just recorded, so undo them with it.
+            const lastAction = this.actionHistory[this.actionHistory.length - 1];
+            if (
+                bpmChanges.length > 0 &&
+                lastAction?.type === "value_change" &&
+                [c1, c2].includes(lastAction.blockId)
+            ) {
+                lastAction.bpmChanges = bpmChanges;
             }
         };
 
@@ -9073,7 +9088,8 @@ class Blocks {
             customID,
             octave = undefined,
             renamedBoxIds = undefined,
-            fromValue = undefined
+            fromValue = undefined,
+            accidental = undefined
         ) => {
             const block = this.blockList[blockId];
             if (!block) {
@@ -9101,8 +9117,8 @@ class Blocks {
 
             block.value = value;
             // The pitch wheel opens on this accidental, so keep it in step with the value.
-            if (block.manualAccidental) {
-                block.manualAccidental = /[♯♭𝄪𝄫]$/u.exec(value)?.[0] ?? NATURAL;
+            if (accidental !== undefined) {
+                block.manualAccidental = accidental;
             }
             if (customID !== undefined) {
                 block.customID = customID;
@@ -9128,6 +9144,16 @@ class Blocks {
                     octaveBlock._updateAccessibleElement();
                 }
             }
+            if (["solfege", "eastindiansolfege", "notename"].includes(block.name)) {
+                // Closing the pitch wheel updates an open Phrase Maker, so undo does too.
+                const [, note, attr] = /^(.*?)([♯♭𝄪𝄫]?)$/u.exec(value);
+                this.activity.logo?.phraseMaker?.refreshRowForBlock?.(
+                    block.connections?.[0],
+                    note,
+                    attr,
+                    this.findPitchOctave(block.connections?.[0] ?? null)
+                );
+            }
             if (block.name === "media" && typeof block.loadThumbnail === "function") {
                 block.loadThumbnail(null);
             } else if (["audiofile", "loadFile"].includes(block.name)) {
@@ -9138,6 +9164,14 @@ class Blocks {
                 block._updateAccessibleElement();
             }
             this.activity.refreshCanvas();
+        };
+
+        const applyBpmChanges = (changes = [], key) => {
+            for (const change of changes) {
+                if (!this.blockList[change.blockId]) continue;
+                this.blockList[change.blockId].value = change[key];
+                this.updateBlockText(change.blockId);
+            }
         };
 
         /**
@@ -9547,8 +9581,10 @@ class Blocks {
                     action.oldCustomID,
                     action.oldOctave,
                     action.renamedBoxIds,
-                    action.newValue
+                    action.newValue,
+                    action.oldAccidental
                 );
+                applyBpmChanges(action.bpmChanges, "oldValue");
             }
 
             redoHistory.push(action);
@@ -9597,8 +9633,10 @@ class Blocks {
                     action.newCustomID,
                     action.newOctave,
                     action.renamedBoxIds,
-                    action.oldValue
+                    action.oldValue,
+                    action.newAccidental
                 );
+                applyBpmChanges(action.bpmChanges, "newValue");
             }
 
             history.push(action);

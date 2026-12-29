@@ -441,7 +441,7 @@ const recordWheelChange = () => {
     if (!block || block._capturedInitialValue === undefined) return;
 
     const oldOctave = block._capturedInitialOctave;
-    block._recordValueChange(
+    const action = block._recordValueChange(
         block._capturedInitialValue,
         block.value,
         block._capturedInitialText,
@@ -451,9 +451,14 @@ const recordWheelChange = () => {
         oldOctave,
         oldOctave === undefined ? undefined : block.blocks.findPitchOctave(block.connections[0])
     );
+    if (action) {
+        action.oldAccidental = block._capturedInitialAccidental;
+        action.newAccidental = block.manualAccidental;
+    }
     delete block._capturedInitialValue;
     delete block._capturedInitialText;
     delete block._capturedInitialOctave;
+    delete block._capturedInitialAccidental;
 };
 
 const hideWheelDiv = () => {
@@ -875,6 +880,7 @@ const piemenuPitches = (block, noteLabels, noteValues, accidentals, note, accide
     // or if a manual accidental/natural was explicitly selected (Issue #9003).
     const hasManualAccidental =
         block.manualAccidental !== undefined && block.manualAccidental !== null;
+    block._capturedInitialAccidental = block.manualAccidental;
     if (hasManualAccidental) {
         accidental = block.manualAccidental;
     }
@@ -955,19 +961,6 @@ const piemenuPitches = (block, noteLabels, noteValues, accidentals, note, accide
      */
     const __pitchPreview = async () => {
         try {
-            // Ensure audio context is initialized first
-            await setupAudioContext();
-
-            // Ensure synth is initialized before proceeding
-            if (!that.activity.logo.synth) {
-                that.activity.logo.synth = new Synth();
-            }
-
-            // Always ensure tone is initialized
-            if (!that.activity.logo.synth.tone) {
-                that.activity.logo.synth.newTone();
-            }
-
             const label = that._pitchWheel.navItems[that._pitchWheel.selectedNavItemIndex].title;
             const i = noteLabels.indexOf(label);
 
@@ -1027,6 +1020,19 @@ const piemenuPitches = (block, noteLabels, noteValues, accidentals, note, accide
             if (hasOctaveWheel && deltaOctave !== 0) {
                 that._octavesWheel.navigateWheel(8 - octave);
                 that.blocks.setPitchOctave(that.connections[0], octave);
+            }
+
+            // The menu can close while the audio starts, so the pitch is final before this.
+            await setupAudioContext();
+
+            // Ensure synth is initialized before proceeding
+            if (!that.activity.logo.synth) {
+                that.activity.logo.synth = new Synth();
+            }
+
+            // Always ensure tone is initialized
+            if (!that.activity.logo.synth.tone) {
+                that.activity.logo.synth.newTone();
             }
 
             const keySignature =
@@ -1285,19 +1291,10 @@ const piemenuPitches = (block, noteLabels, noteValues, accidentals, note, accide
         __selectionChangedAccidental();
     };
 
-    // Set up handlers for pitch preview.
-    const __previewWrapper = async () => {
-        await setupAudioContext();
-        if (!that.activity.logo.synth.tone) {
-            that.activity.logo.synth.newTone();
-        }
-        await __pitchPreview();
-    };
-
     for (let i = 0; i < noteValues.length; i++) {
         block._pitchWheel.navItems[i].navigateFunction = async () => {
             __selectionChangedSolfege();
-            await __previewWrapper();
+            await __pitchPreview();
         };
     }
 
@@ -1305,7 +1302,7 @@ const piemenuPitches = (block, noteLabels, noteValues, accidentals, note, accide
         for (let i = 0; i < accidentals.length; i++) {
             block._accidentalsWheel.navItems[i].navigateFunction = async () => {
                 __selectionChangedAccidental();
-                await __previewWrapper();
+                await __pitchPreview();
             };
         }
     }
@@ -1314,7 +1311,7 @@ const piemenuPitches = (block, noteLabels, noteValues, accidentals, note, accide
         for (let i = 0; i < 8; i++) {
             block._octavesWheel.navItems[i].navigateFunction = async () => {
                 __selectionChangedOctave();
-                await __previewWrapper();
+                await __pitchPreview();
             };
         }
     }
