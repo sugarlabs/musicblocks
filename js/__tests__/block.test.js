@@ -5372,7 +5372,7 @@ describe("Block Foundation", () => {
             expect(mockBlocks.triggerLongPress).toHaveBeenCalledTimes(1);
         });
 
-        it("clears dragStartX and dragStartY on collapse/expand button clicks", () => {
+        it("keeps dragStartX and dragStartY on collapse/expand button mousedown", () => {
             mockBlocks.setTimeout = jest.fn(() => 1);
             const { block, handlers } = makeDragEventBlock();
             block.collapseButtonBitmap = {
@@ -5388,8 +5388,10 @@ describe("Block Foundation", () => {
 
             handlers.mousedown({ stageX: 125, stageY: 185 });
 
-            expect(mockBlocks.dragStartX).toBeUndefined();
-            expect(mockBlocks.dragStartY).toBeUndefined();
+            // A drag can still start from the button, so the start
+            // position must survive for blockMoved to record the move.
+            expect(mockBlocks.dragStartX).toBe(120);
+            expect(mockBlocks.dragStartY).toBe(180);
             expect(block.activity.trashcan.hide).toHaveBeenCalledTimes(1);
             expect(block.activity.trashcan.show).not.toHaveBeenCalled();
         });
