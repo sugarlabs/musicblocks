@@ -54,7 +54,7 @@ query($owner: String!, $name: String!, $cursor: String) {
         files(first: 100) { totalCount nodes { path } }
         reviewThreads(first: 50) { nodes { comments(last: 1) { nodes { author { login __typename } createdAt } } } }
         reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { name } } } }
-        latestReviews(first: 20) { nodes { author { login __typename } state submittedAt } }
+        latestReviews(first: 20) { pageInfo { hasNextPage } nodes { author { login __typename } state submittedAt } }
         comments(last: 10) { nodes { author { login __typename } createdAt } }
         commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } } } }
       }
@@ -218,6 +218,13 @@ def evaluate(pr, rules, order):
     last_author_activity = max(author_times, default=ts(pr["createdAt"]))
     last_other = max(other_times, default=None)
 
+    # A request alone says nothing about whether a person submitted a review.
+    submitted = any(human(r) and r.get("submittedAt") and
+                    r["state"] in ("COMMENTED", "APPROVED", "CHANGES_REQUESTED")
+                    for r in reviews)
+    more = pr["latestReviews"].get("pageInfo", {}).get("hasNextPage")
+    review_status = "Reviewed" if submitted else ("Unknown" if more else "Needs review")
+
     changes_by = [r["author"]["login"] for r in reviews if r["state"] == "CHANGES_REQUESTED"]
     approved_by = [r["author"]["login"] for r in reviews if r["state"] == "APPROVED"]
 
@@ -260,7 +267,7 @@ def evaluate(pr, rules, order):
 
     return {
         "number": pr["number"], "title": " ".join(pr["title"].split()), "url": pr["url"], "author": author,
-        "route": route, "waiting": waiting, "areas": areas,
+        "review_status": review_status, "route": route, "waiting": waiting, "areas": areas,
         "bot": (pr["author"] or {}).get("__typename") == "Bot", "reviewers": reviewers, "hold": hold, "area_owners": area_owners, "requested": requested,
         "age": days(ts(pr["createdAt"])), "idle": days(last_author_activity), "kinds": kinds,
         "unassigned": route == "review" and not requested and not reviews,
@@ -286,10 +293,12 @@ def section(entries, open_=False, **kw):
     return details("Show list", table(entries, **kw), open_=open_)
 
 
-def table(entries, last_col="Age", last_key="age", mid_col="Waiting for", author=False):
+def table(entries, last_col="Age", last_key="age", mid_col="Waiting for", author=False, show_status=False):
     if not entries:
         return EMPTY
     cols = ["Pull request"] + (["Author"] if author else []) + [mid_col, last_col]
+    if show_status:
+        cols.insert(1, "Review status")
     head = "| " + " | ".join(cols) + " |\n|" + "---|" * (len(cols) - 1) + "---:|"
     rows = []
     ordered = sorted(entries, key=lambda e: -e[last_key])
@@ -300,7 +309,8 @@ def table(entries, last_col="Age", last_key="age", mid_col="Waiting for", author
         n = e[last_key]
         age = f"**{n}d**" if n >= 60 else f"{n}d"
         who = f" {e['author']} |" if author else ""
-        rows.append(f"| [#{e['number']}]({e['url']}) {title} |{who} {e['waiting']} | {age} |")
+        status = f" {e['review_status']} |" if show_status else ""
+        rows.append(f"| [#{e['number']}]({e['url']}) {title} |{status}{who} {e['waiting']} | {age} |")
     if len(ordered) > MAX_ROWS:
         rows.append(f"\n_and {len(ordered) - MAX_ROWS} more._")
     return "\n".join([head, *rows])
@@ -401,7 +411,7 @@ def render(prs, source_repo, rules, order):
         "",
         section(ready, open_=True),
         "",
-        heading("In review", len(review), "**Code owners, start here.** These PRs are waiting on you, not on their authors. A PR touching two areas is listed under both. Waiting is how many days you have had each one."),
+        heading("In review", len(review), "**Code owners, start here.** These PRs are waiting on you, not on their authors. A PR touching two areas is listed under both. Reviewed means a human submitted a review, including on an earlier revision. Waiting is how many days you have had each one."),
         "",
     ]
     load = Counter(u for e in review for u in e["reviewers"])
@@ -416,7 +426,7 @@ def render(prs, source_repo, rules, order):
         out += [f"**{unassigned}** with no reviewer requested.", ""]
     out += ["\n".join(owner_rows), "",
             subsections(review, lambda e: e["areas"], order, show_empty=True,
-                        last_col="Waiting", last_key="idle", mid_col="Requested")]
+                        last_col="Waiting", last_key="idle", mid_col="Requested", show_status=True)]
     unknown = sum(1 for pr in prs if pr["mergeable"] == "UNKNOWN")
     out += [
         "",
