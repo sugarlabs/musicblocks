@@ -128,7 +128,6 @@ describe("FlowBlocks integration", () => {
         singer: {
             backward: [],
             duplicateFactor: 1,
-            inDuplicate: false,
             justCounting: [],
             suppressOutput: false,
             runningFromEvent: false,
@@ -504,7 +503,6 @@ describe("FlowBlocks integration", () => {
 
             finishInner();
             expect(turtles[0].singer.duplicateFactor).toBe(outerFactor);
-            expect(turtles[0].singer.inDuplicate).toBe(true);
             expect(activity.blocks.blockList[1].connections[1]).toBeNull();
 
             finishOuter();
@@ -512,7 +510,6 @@ describe("FlowBlocks integration", () => {
             expect(activity.blocks.blockList[3].connections[0]).toBe(1);
             expect(logo.connectionStore[0]).toEqual({});
             expect(turtles[0].singer.duplicateFactor).toBe(1);
-            expect(turtles[0].singer.inDuplicate).toBe(false);
             expect(logo.connectionStoreLock).toBe(false);
         }
     );
@@ -1346,7 +1343,6 @@ describe("BackwardBlock integration with Logo", () => {
         const turtle = {
             singer: {
                 inNoteBlock: [],
-                inDuplicate: false,
                 backward: [],
                 suppressOutput: true,
                 justCounting: [],

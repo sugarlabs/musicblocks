@@ -156,7 +156,6 @@ function createTurtle() {
             noteDrums: {},
             embeddedGraphics: {},
             nestedNoteTime: [],
-            inDuplicate: false,
             backward: [],
             suppressOutput: true,
             justCounting: [],

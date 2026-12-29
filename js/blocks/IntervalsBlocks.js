@@ -842,7 +842,6 @@ function setupIntervalsBlocks(activity) {
             const factor = Math.floor(CHORDVALUES[i].length);
             const tur = activity.turtles.ithTurtle(turtle);
 
-            const previousInDuplicate = tur.singer.inDuplicate;
             const previousArpeggio = tur.singer.arpeggio;
             const previousArpeggioIndex = tur.singer.arpeggioIndex;
             const recursive = Object.prototype.hasOwnProperty.call(
@@ -875,10 +874,7 @@ function setupIntervalsBlocks(activity) {
                 return null;
             };
 
-            tur.singer.inDuplicate = true;
-
             const __listener = () => {
-                tur.singer.inDuplicate = previousInDuplicate;
                 tur.singer.duplicateFactor /= factor;
                 tur.singer.arpeggio = previousArpeggio;
                 tur.singer.arpeggioIndex = previousArpeggioIndex;
