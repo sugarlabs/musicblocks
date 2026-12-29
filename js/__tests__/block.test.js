@@ -5394,6 +5394,10 @@ describe("Block Foundation", () => {
             expect(mockBlocks.dragStartY).toBe(180);
             expect(block.activity.trashcan.hide).toHaveBeenCalledTimes(1);
             expect(block.activity.trashcan.show).not.toHaveBeenCalled();
+            // No early return: the button shares the normal drag setup.
+            expect(mockBlocks.raiseStackToTop).toHaveBeenCalledWith(0);
+            expect(mockBlocks.cacheDragGroup).toHaveBeenCalledWith(0);
+            expect(mockBlocks.invalidateTopBlockCache).toHaveBeenCalledTimes(1);
         });
 
         const makeButtonGestureBlock = () => {

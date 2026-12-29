@@ -3739,11 +3739,11 @@ class Block {
                 that.blocks.longPressTimeout = setTimeout(onLongPress, LONGPRESSTIME);
             }
 
-            // Init drag state before the collapse/expand early return:
-            // pressmove can still drag from the button, and it measures
-            // movement from original/offset. Stale values (0,0 on a fresh
-            // block) would make a sub-threshold gesture jump the block
-            // and record a bogus move for undo.
+            // Init drag state up front: pressmove can drag from the
+            // collapse/expand button too, and it measures movement from
+            // original/offset. Stale values (0,0 on a fresh block) would
+            // make a sub-threshold gesture jump the block and record a
+            // bogus move for undo.
             moved = false;
             that.original = {
                 x: event.stageX / that.activity.turtleBlocksScale,
@@ -3756,25 +3756,27 @@ class Block {
 
             //hide the trash when block is being collapse or expand
             const hasColExpBtns = this.collapseButtonBitmap && this.expandButtonBitmap;
+            let isColExpClick = false;
 
             if (hasColExpBtns) {
                 const localPoint = this.container.globalToLocal(event.stageX, event.stageY);
-                const isColExpClick =
+                isColExpClick =
                     this.collapseButtonBitmap.getBounds().contains(localPoint.x, localPoint.y) ||
                     this.expandButtonBitmap.getBounds().contains(localPoint.x, localPoint.y);
-
-                if (isColExpClick) {
-                    // Keep dragStartX/Y: pressmove can still drag the block
-                    // from here, and blockMoved needs the start position to
-                    // record the move for undo. A plain click records
-                    // nothing and pressup clears the values.
-                    that.activity.trashcan.hide();
-                    return;
-                }
             }
 
-            // Always show the trash when there is a block selected,
-            that.activity.trashcan.show();
+            if (isColExpClick) {
+                // Keep dragStartX/Y and fall through to the normal drag
+                // setup below (raiseStackToTop, cacheDragGroup, ...):
+                // pressmove can still drag the block from here, and
+                // blockMoved needs the start position to record the move
+                // for undo. A plain click records nothing and pressup
+                // clears the values.
+                that.activity.trashcan.hide();
+            } else {
+                // Always show the trash when there is a block selected,
+                that.activity.trashcan.show();
+            }
 
             // Raise entire stack to the top.
             that.blocks.raiseStackToTop(thisBlock);
