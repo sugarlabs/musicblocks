@@ -25,19 +25,6 @@
 const STORAGE_KEY = "mb_practice_levels";
 const JOURNAL_STORAGE_KEY = "mb_explorer_journal";
 
-const getInitialProgress = () => {
-    try {
-        const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
-        if (stored && typeof stored === "object" && !Array.isArray(stored)) {
-            return stored;
-        }
-    } catch (e) {
-        console.debug("Practice storage could not be read", e);
-    }
-
-    return {};
-};
-
 const emptyJournal = () => ({ version: 1, pages: {}, generalNotes: [] });
 
 const decodeJournal = raw => {
@@ -97,7 +84,8 @@ const normalizeGeneralNote = note => {
 };
 
 const PracticeManager = {
-    progress: getInitialProgress(),
+    progress: {},
+    _progressStorageRaw: undefined,
     journal: initialJournal.journal,
     _journalStorageRaw: initialJournal.raw,
     _journalSaveFailed: false,
@@ -115,9 +103,28 @@ const PracticeManager = {
         };
     },
 
+    refreshProgress() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (raw === this._progressStorageRaw) return;
+
+            const stored = raw === null ? {} : JSON.parse(raw);
+            if (!stored || typeof stored !== "object" || Array.isArray(stored)) return;
+
+            this.progress = stored;
+            this._progressStorageRaw = raw;
+        } catch (e) {
+            console.debug("Practice storage could not be read", e);
+        }
+    },
+
     save() {
         try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(this.progress));
+            // Leave unreadable data and changes since the last refresh intact.
+            if (localStorage.getItem(STORAGE_KEY) !== this._progressStorageRaw) return;
+            const raw = JSON.stringify(this.progress);
+            localStorage.setItem(STORAGE_KEY, raw);
+            this._progressStorageRaw = raw;
         } catch (e) {
             console.debug("Practice storage could not be saved", e);
         }
@@ -194,7 +201,8 @@ const PracticeManager = {
         return Array.isArray(this.progress.bigBadges) ? this.progress.bigBadges : [];
     },
 
-    awardLevelBadges(problem, badges) {
+    awardLevelBadges(problem, badges, { complete = false } = {}) {
+        this.refreshProgress();
         const record = this.getLevelRecord(problem.level);
         const newBadges = [];
 
@@ -205,18 +213,18 @@ const PracticeManager = {
             }
         });
 
-        this.progress[problem.level] = record;
-        this.save();
+        // The badge monitor runs even when the learner hasn't earned anything.
+        if (complete || newBadges.length) {
+            if (complete) record.complete = true;
+            this.progress[problem.level] = record;
+            this.save();
+        }
 
         return newBadges;
     },
 
     completeLevel(problem, badges, allProblems) {
-        const record = this.getLevelRecord(problem.level);
-        record.complete = true;
-        this.progress[problem.level] = record;
-
-        const newBadges = this.awardLevelBadges(problem, badges);
+        const newBadges = this.awardLevelBadges(problem, badges, { complete: true });
         const newBigBadges = this.awardBigBadges(problem, allProblems);
 
         return { newBadges, newBigBadges };
@@ -464,6 +472,7 @@ const PracticeManager = {
     awardBigBadges(problem, allProblems) {
         if (!problem.bigBadge || !problem.island) return [];
 
+        this.refreshProgress();
         const islandLevels = allProblems.filter(level => level.island === problem.island);
         const islandComplete = islandLevels.every(level => this.isLevelComplete(level.level));
 
@@ -479,6 +488,8 @@ const PracticeManager = {
         return [problem.bigBadge];
     }
 };
+
+PracticeManager.refreshProgress();
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = { PracticeManager };

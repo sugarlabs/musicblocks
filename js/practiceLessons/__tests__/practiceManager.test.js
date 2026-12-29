@@ -44,6 +44,7 @@ const badge = (id, criterion = "completePattern") => ({ id, label: id, criterion
 beforeEach(() => {
     localStorage.clear();
     PracticeManager.progress = {};
+    PracticeManager._progressStorageRaw = null;
     PracticeManager.journal = { version: 1, pages: {}, generalNotes: [] };
     PracticeManager._journalStorageRaw = null;
     PracticeManager._journalSaveFailed = false;
@@ -455,7 +456,7 @@ describe("PracticeManager save error tolerance", () => {
     });
 });
 
-describe("Explorer Journal across tabs", () => {
+describe("PracticeManager across tabs", () => {
     // Separate module instances model two open tabs sharing one localStorage.
     const openTab = () => {
         let manager;
@@ -464,6 +465,72 @@ describe("Explorer Journal across tabs", () => {
         });
         return manager;
     };
+
+    test("an idle badge monitor cannot undo another tab's completed lesson", () => {
+        const a = openTab();
+        const b = openTab();
+        const lesson = makeProblem(1);
+        a.completeLevel(lesson, [badge("first")], [lesson]);
+
+        const write = jest.spyOn(Storage.prototype, "setItem");
+        try {
+            b.awardLevelBadges(lesson, []);
+            expect(write).not.toHaveBeenCalled();
+        } finally {
+            write.mockRestore();
+        }
+
+        expect(openTab().getLevelRecord(1)).toEqual({ complete: true, badges: ["first"] });
+    });
+
+    test("completing different lessons across tabs awards the island badge", () => {
+        const a = openTab();
+        const b = openTab();
+        const lessons = [makeProblem(1), makeProblem(2, { bigBadge: BIG_BADGE })];
+        a.completeLevel(lessons[0], [], lessons);
+        const result = b.completeLevel(lessons[1], [], lessons);
+
+        expect(result.newBigBadges).toEqual([BIG_BADGE]);
+        const fresh = openTab();
+        expect(fresh.isLevelComplete(1)).toBe(true);
+        expect(fresh.isLevelComplete(2)).toBe(true);
+        expect(fresh.getBigBadges()).toEqual([BIG_BADGE.id]);
+    });
+
+    test("earning another badge preserves completion and only reports new badges", () => {
+        const a = openTab();
+        const b = openTab();
+        const lesson = makeProblem(1);
+        a.completeLevel(lesson, [badge("first")], [lesson]);
+
+        const awarded = b.awardLevelBadges(lesson, [badge("first"), badge("second")]);
+
+        expect(awarded).toEqual([badge("second")]);
+        expect(openTab().getLevelRecord(1)).toEqual({
+            complete: true,
+            badges: ["first", "second"]
+        });
+    });
+
+    test("a later completion does not restore progress cleared in another tab", () => {
+        const lessons = [makeProblem(1), makeProblem(2, { bigBadge: BIG_BADGE })];
+        openTab().completeLevel(lessons[0], [], lessons);
+        const stale = openTab();
+        localStorage.removeItem(STORAGE_KEY);
+        stale.completeLevel(lessons[1], [], lessons);
+
+        const fresh = openTab();
+        expect(fresh.isLevelComplete(1)).toBe(false);
+        expect(fresh.isLevelComplete(2)).toBe(true);
+        expect(fresh.getBigBadges()).toEqual([]);
+    });
+
+    test("a stale badge award leaves unreadable progress untouched", () => {
+        const tab = openTab();
+        localStorage.setItem(STORAGE_KEY, "{bad json");
+        tab.awardLevelBadges(makeProblem(1), [badge("first")]);
+        expect(localStorage.getItem(STORAGE_KEY)).toBe("{bad json");
+    });
 
     test("saving different general notes from already-open tabs preserves both", () => {
         const a = openTab();
