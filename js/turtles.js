@@ -1395,7 +1395,9 @@ Turtles.TurtlesView = class {
             }
             const cont = document.createElement("div");
             document.body.appendChild(cont);
-            cont.style.display = second ? "block" : "none";
+            // showContents() reveals only the buttons that exist when the loading screen goes away.
+            const loaded = docById("load-container")?.style.display === "none";
+            cont.style.display = second || loaded ? "block" : "none";
             cont.setAttribute("id", "buttoncontainerTOP");
             __makeCollapseButton();
             __makeExpandButton();

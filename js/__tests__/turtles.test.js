@@ -733,6 +733,43 @@ describe("aux toolbar collapse and expand", () => {
         delete global.window.widgetWindows;
     });
 
+    test.each([
+        ["hidden while the project is still loading", "", "none"],
+        ["visible once the loading screen is gone", "none", "block"]
+    ])("first build of the top buttons is %s", (_, loading, expected) => {
+        // showContents() hides the loading screen once, then shows only the buttons
+        // that already exist. A tab loaded in the background builds them afterwards.
+        const originalPlatformColor = global.platformColor;
+        const originalMakeKeyboardAccessible = global.makeKeyboardAccessible;
+        global.platformColor = { ruleColor: "#000" };
+        global.makeKeyboardAccessible = jest.fn();
+        global.Image = class extends originalImage {
+            constructor() {
+                super();
+                Object.defineProperty(this, "src", {
+                    configurable: true,
+                    set: () => {
+                        this.onload?.();
+                    }
+                });
+            }
+        };
+
+        try {
+            activityMock.toolbarHeight = 0;
+            document.body.innerHTML = `<div id="aux-toolbar"></div>
+                <div id="load-container" style="display: ${loading}"></div>`;
+            turtles._locked = false;
+
+            turtles.makeBackground();
+
+            expect(document.getElementById("buttoncontainerTOP").style.display).toBe(expected);
+        } finally {
+            global.platformColor = originalPlatformColor;
+            global.makeKeyboardAccessible = originalMakeKeyboardAccessible;
+        }
+    });
+
     test("collapse removes highlight classes from auxiliary toolbar button", () => {
         const btn = document.getElementById("toggleAuxBtn");
         btn.className = "blue darken-1";
