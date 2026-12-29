@@ -239,4 +239,58 @@ describe("ToneBlocksAPI", () => {
 
         JSInterface.validateArgs.mockReset();
     });
+
+    test("rejection cleanup pops and dispatches listener without cancelling a pending command timer", async () => {
+        const prevActivity = global.globalActivity;
+        const dispatched = [];
+        global.globalActivity = { stage: { dispatchEvent: sig => dispatched.push(sig) } };
+        JSInterface.validateArgs.mockImplementation((_name, args) => args);
+
+        let endFlowCalls = 0;
+        let timerCancelled = false;
+        let resolvePending;
+        const pendingCommand = new Promise(resolve => {
+            resolvePending = resolve;
+        });
+
+        toneBlocksAPI.listeners = ["_distortion_outer"];
+        toneBlocksAPI.runCommand = jest.fn(async command => {
+            if (command === "doVibrato") {
+                toneBlocksAPI.listeners.push("_vibrato_inner");
+            }
+        });
+        Object.defineProperty(toneBlocksAPI, "ENDFLOWCOMMAND", {
+            get() {
+                endFlowCalls++;
+                // Normal ENDFLOWCOMMAND cancels any pending shared timer before starting a new one.
+                timerCancelled = true;
+                return Promise.resolve().then(() => {
+                    const sig = toneBlocksAPI.listeners.pop();
+                    if (sig) dispatched.push(sig);
+                });
+            },
+            configurable: true
+        });
+
+        try {
+            await toneBlocksAPI.doDistortion(0.5, async () => {
+                await expect(
+                    toneBlocksAPI.doVibrato(10, 5, async () => {
+                        await Promise.all([pendingCommand, Promise.reject(new Error("boom"))]);
+                    })
+                ).rejects.toThrow("boom");
+                expect(endFlowCalls).toBe(0);
+                expect(timerCancelled).toBe(false);
+                resolvePending("done");
+                await expect(pendingCommand).resolves.toBe("done");
+            });
+
+            expect(endFlowCalls).toBe(1);
+            expect(toneBlocksAPI.listeners).toEqual([]);
+            expect(dispatched).toEqual(["_vibrato_inner", "_distortion_outer"]);
+        } finally {
+            global.globalActivity = prevActivity;
+            JSInterface.validateArgs.mockReset();
+        }
+    });
 });

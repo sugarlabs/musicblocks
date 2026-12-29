@@ -15,7 +15,7 @@
  * MA 02110-1335 USA.
  */
 
-/* global JSInterface, MusicBlocks */
+/* global JSInterface, MusicBlocks, globalActivity */
 
 /* exported ToneBlocksAPI */
 
@@ -28,9 +28,10 @@
  */
 class ToneBlocksAPI {
     /**
-     * Runs a tone effect command and executes its inner flow, always invoking
-     * ENDFLOWCOMMAND in a finally block so rejected callbacks never orphan a
-     * listener or null placeholder on mouse.MB.listeners.
+     * Runs a tone effect command and executes its inner flow. When the inner flow
+     * rejects, pops and dispatches its listener without invoking ENDFLOWCOMMAND's
+     * shared execution timer so pending concurrent commands (e.g. doWait) are
+     * not cancelled.
      * @param {string} command - ToneActions command name
      * @param {Array} commandArgs - Arguments forwarded to runCommand
      * @param {Function} flow - Flow function to execute while the command is active
@@ -38,13 +39,25 @@ class ToneBlocksAPI {
      */
     async _runClampCommand(command, commandArgs, flow) {
         await this.runCommand(command, commandArgs);
-        let endFlow;
         try {
             await flow();
-        } finally {
-            endFlow = await this.ENDFLOWCOMMAND;
+        } catch (error) {
+            if (Array.isArray(this.listeners)) {
+                const signal = this.listeners.pop();
+                if (
+                    signal !== null &&
+                    signal !== undefined &&
+                    typeof globalActivity !== "undefined" &&
+                    globalActivity?.stage?.dispatchEvent
+                ) {
+                    globalActivity.stage.dispatchEvent(signal);
+                }
+            } else {
+                await this.ENDFLOWCOMMAND;
+            }
+            throw error;
         }
-        return endFlow;
+        return this.ENDFLOWCOMMAND;
     }
 
     /**
