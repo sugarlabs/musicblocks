@@ -22,6 +22,7 @@
 
 const { makeKeyboardAccessible } = require("../utils/dom-helpers");
 const { openSvgAssetSelector } = require("../svgAssetSelector");
+const FocusCycleManager = require("../focus-cycle-manager");
 
 global.makeKeyboardAccessible = makeKeyboardAccessible;
 
@@ -222,13 +223,108 @@ describe("svgAssetSelector", () => {
         expect(items[1].getAttribute("aria-label")).toBe("Test Icon 2");
         expect(items[1].getAttribute("aria-pressed")).toBe("false");
 
-        items[0].click();
-        items[1].dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+        const applyBtn = document.querySelector(".svg-apply-btn");
+        const press = item =>
+            item.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+        expect(applyBtn.disabled).toBe(true);
+        press(items[0]);
+        expect(items[0].getAttribute("aria-pressed")).toBe("true");
+        expect(applyBtn.disabled).toBe(false);
 
+        press(items[1]);
         expect(items[1].classList.contains("selected")).toBe(true);
         expect(items[1].getAttribute("aria-pressed")).toBe("true");
         expect(items[0].getAttribute("aria-pressed")).toBe("false");
-        expect(document.querySelector(".svg-apply-btn").disabled).toBe(false);
+    });
+
+    it.each(["Enter", " "])("should keep %p away from the workspace shortcuts", async key => {
+        openSvgAssetSelector(jest.fn(), jest.fn());
+        await new Promise(process.nextTick);
+        const workspaceShortcut = jest.fn();
+        document.addEventListener("keydown", workspaceShortcut);
+        // Returns false when the browser's own handling was cancelled.
+        const press = (selector, repeat) =>
+            document
+                .querySelector(selector)
+                .dispatchEvent(
+                    new KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true })
+                );
+
+        // The buttons still need the browser to activate them.
+        expect(press(".svg-selector-close", false)).toBe(true);
+        expect(press(".svg-asset-item", true)).toBe(false);
+        document.removeEventListener("keydown", workspaceShortcut);
+
+        expect(workspaceShortcut).not.toHaveBeenCalled();
+    });
+
+    it("should wrap Tab inside the dialog while FocusCycleManager is active", async () => {
+        const focusCycleManager = new FocusCycleManager();
+        focusCycleManager.init();
+        try {
+            openSvgAssetSelector(jest.fn(), jest.fn());
+            await new Promise(process.nextTick);
+            const tab = (shiftKey = false) =>
+                document.activeElement.dispatchEvent(
+                    new KeyboardEvent("keydown", {
+                        key: "Tab",
+                        shiftKey,
+                        bubbles: true,
+                        cancelable: true
+                    })
+                );
+            const closeBtn = document.querySelector(".svg-selector-close");
+            const applyBtn = document.querySelector(".svg-apply-btn");
+
+            // Apply is disabled until an image is selected, so Cancel is last.
+            tab(true);
+            expect(document.activeElement).toBe(document.querySelector(".svg-cancel-btn"));
+            tab();
+            expect(document.activeElement).toBe(closeBtn);
+
+            document.querySelector(".svg-asset-item").click();
+            tab(true);
+            expect(document.activeElement).toBe(applyBtn);
+
+            // The upload panel hides the images and the footer.
+            document.getElementById("svgTabUpload").click();
+            closeBtn.focus();
+            tab(true);
+            expect(document.activeElement).toBe(document.querySelector(".svg-upload-btn"));
+
+            // Between the ends, the browser moves the focus.
+            document.getElementById("svgTabUpload").focus();
+            expect(tab()).toBe(true);
+
+            document.activeElement.blur();
+            tab();
+            expect(document.activeElement).toBe(closeBtn);
+        } finally {
+            focusCycleManager.dispose();
+        }
+    });
+
+    it("should give focus back when it closes, unless it has already moved on", async () => {
+        document.body.innerHTML = '<button id="opener"></button><input id="next" />';
+        const opener = document.getElementById("opener");
+        const next = document.getElementById("next");
+        const escape = () =>
+            document.activeElement.dispatchEvent(
+                new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+            );
+
+        opener.focus();
+        openSvgAssetSelector(jest.fn(), jest.fn());
+        await new Promise(process.nextTick);
+        expect(document.activeElement).not.toBe(opener);
+        escape();
+        expect(document.activeElement).toBe(opener);
+
+        openSvgAssetSelector(jest.fn(), jest.fn());
+        await new Promise(process.nextTick);
+        next.focus();
+        escape();
+        expect(document.activeElement).toBe(next);
     });
 
     it("should close on Escape before an open widget window sees the key", async () => {
