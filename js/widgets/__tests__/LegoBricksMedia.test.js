@@ -32,6 +32,7 @@ const METHODS = [
     "_stopWebcam",
     "_cleanupDragListeners",
     "_buildOffscreenCanvas",
+    "_refreshOffscreenCanvas",
     "_activateMediaDisplay",
     "_makeImageDraggable"
 ];

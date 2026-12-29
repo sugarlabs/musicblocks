@@ -182,6 +182,44 @@ describe("LegoBricksEyeDropper", () => {
             expect(ctx.getImageData).toHaveBeenCalledWith(50, 25, 1, 1);
         });
 
+        test("draws a static image once, however many points are sampled", () => {
+            const drawImage = jest.spyOn(ctx, "drawImage");
+            const createElement = jest.spyOn(document, "createElement");
+            for (let x = 20; x < 120; x += 10) {
+                widget._sampleColorAtPosition(x, 70);
+            }
+
+            expect(drawImage).toHaveBeenCalledTimes(1);
+            expect(createElement.mock.calls.filter(([tag]) => tag === "canvas")).toHaveLength(1);
+            expect(ctx.getImageData).toHaveBeenCalledTimes(10);
+        });
+
+        test("samples the new image after the old one is replaced", () => {
+            widget._sampleColorAtPosition(110, 70);
+            const next = document.createElement("img");
+            Object.defineProperty(next, "naturalWidth", { value: 400 });
+            Object.defineProperty(next, "naturalHeight", { value: 200 });
+            next.getBoundingClientRect = img.getBoundingClientRect;
+            img.replaceWith(next);
+
+            widget._sampleColorAtPosition(110, 70);
+            expect(widget._offscreenMediaElement).toBe(next);
+            expect(ctx.getImageData).toHaveBeenLastCalledWith(200, 100, 1, 1);
+        });
+
+        test("redraws a live video for every sample", () => {
+            const video = document.createElement("video");
+            Object.defineProperty(video, "videoWidth", { value: 100 });
+            Object.defineProperty(video, "videoHeight", { value: 50 });
+            video.getBoundingClientRect = img.getBoundingClientRect;
+            img.replaceWith(video);
+            const drawImage = jest.spyOn(ctx, "drawImage");
+
+            widget._sampleColorAtPosition(110, 70);
+            widget._sampleColorAtPosition(110, 70);
+            expect(drawImage).toHaveBeenCalledTimes(2);
+        });
+
         test("returns null outside the image", () => {
             expect(widget._sampleColorAtPosition(5, 70)).toBeNull();
             expect(widget._sampleColorAtPosition(110, 500)).toBeNull();
