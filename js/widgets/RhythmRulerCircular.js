@@ -167,12 +167,16 @@ class RhythmRulerCircular {
      * @private
      * @param {number} size - The (square) canvas size in pixels.
      * @param {number} rulerCount - Number of rulers (rings) to lay out.
-     * @returns {{innerHoleRadius: number, outerLimit: number, ringGap: number, ringThickness: number}}
+     * @returns {{innerHoleRadius: number, outerLimit: number, ringGap: number,
+     *     ringThickness: number, markerSize: number, markerStroke: number}}
      */
     _getRingGeometry(size, rulerCount) {
-        // Leave a hole in the center and space for labels.
         const innerHoleRadius = size * 0.1;
-        const outerLimit = size * 0.47;
+        // Reserve room above the rings for the triangle and its stroke.
+        const markerSize = Math.min(5, size * 0.08);
+        const markerStroke = Math.min(1, size * 0.025);
+        const markerHeadroom = 2 * (markerSize + markerStroke);
+        const outerLimit = Math.min(size * 0.47, size / 2 - markerHeadroom);
         const totalRingSpace = outerLimit - innerHoleRadius;
         const ringGap = Math.min(2, totalRingSpace / (2 * Math.max(1, rulerCount)));
         const ringThickness =
@@ -180,7 +184,7 @@ class RhythmRulerCircular {
                 ? (totalRingSpace - ringGap * (rulerCount - 1)) / rulerCount
                 : totalRingSpace;
 
-        return { innerHoleRadius, outerLimit, ringGap, ringThickness };
+        return { innerHoleRadius, outerLimit, ringGap, ringThickness, markerSize, markerStroke };
     }
 
     /**
@@ -228,10 +232,8 @@ class RhythmRulerCircular {
         const centerY = size / 2;
         const rulerCount = this.Rulers.length;
 
-        const { innerHoleRadius, outerLimit, ringGap, ringThickness } = this._getRingGeometry(
-            size,
-            rulerCount
-        );
+        const { innerHoleRadius, outerLimit, ringGap, ringThickness, markerSize, markerStroke } =
+            this._getRingGeometry(size, rulerCount);
 
         const colors = [platformColor.selectorBackground, platformColor.selectorSelected];
 
@@ -325,17 +327,17 @@ class RhythmRulerCircular {
         // Draw a "start here, plays clockwise" indicator at 12 o'clock.
         // A small triangle pointing clockwise (to the right) sits just above
         // the outer edge of the rings.
-        const indicatorY = centerY - outerLimit - 6;
-        const arrowSize = Math.max(6, size * 0.02);
+        const indicatorY = centerY - outerLimit - markerSize - markerStroke;
         ctx.beginPath();
-        ctx.moveTo(centerX - arrowSize, indicatorY - arrowSize);
-        ctx.lineTo(centerX + arrowSize, indicatorY);
-        ctx.lineTo(centerX - arrowSize, indicatorY + arrowSize);
+        ctx.moveTo(centerX - markerSize, indicatorY - markerSize);
+        ctx.lineTo(centerX + markerSize, indicatorY);
+        ctx.lineTo(centerX - markerSize, indicatorY + markerSize);
         ctx.closePath();
         ctx.fillStyle = platformColor.rulerHighlight || "#FFEB3B";
         ctx.fill();
         ctx.strokeStyle = platformColor.textColor || "#000000";
-        ctx.lineWidth = 1;
+        ctx.lineWidth = markerStroke;
+        ctx.lineJoin = "round";
         ctx.stroke();
     }
 

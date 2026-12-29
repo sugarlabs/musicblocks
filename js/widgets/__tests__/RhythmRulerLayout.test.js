@@ -193,26 +193,29 @@ describe("RhythmRulerLayout", () => {
 
         test("uses explicit units and hides a stale label when cycles become equal", () => {
             global._ = text => text;
-            const widget = Object.assign(new RhythmRulerLayout(), {
+            const widget = Object.assign(new RhythmRuler(), {
+                _circularView: true,
+                _circularCanvas: document.createElement("canvas"),
+                _drawCircularView: jest.fn(),
                 _sharedCycleLabel: document.createElement("p"),
                 Rulers: rulers([[3], [6]])
             });
 
-            widget._updateSharedCycleLabel();
+            widget._refreshCircularView();
             expect(widget._sharedCycleLabel.textContent).toBe(
                 "Rhythms realign every 1/3 of a whole note"
             );
             expect(widget._sharedCycleLabel.hidden).toBe(false);
 
             widget.Rulers = rulers([[4], [8]]);
-            widget._updateSharedCycleLabel();
+            widget._refreshCircularView();
             expect(widget._sharedCycleLabel.textContent).toBe("Rhythms realign every quarter note");
 
             widget.Rulers = rulers([
                 [4, 4, 4],
                 [4, 4, 4, 4]
             ]);
-            widget._updateSharedCycleLabel();
+            widget._refreshCircularView();
             expect(widget._sharedCycleLabel.textContent).toBe(
                 "Rhythms realign every 12 quarter notes"
             );
@@ -225,15 +228,16 @@ describe("RhythmRulerLayout", () => {
                 [1 / 1009],
                 [1 / 3]
             ]);
-            widget._updateSharedCycleLabel();
+            widget._refreshCircularView();
             expect(widget._sharedCycleLabel.textContent).toBe(
                 "Rhythms realign every 3060390900567000 whole notes"
             );
 
             widget.Rulers = rulers([[4], [8, 8]]);
-            widget._updateSharedCycleLabel();
+            widget._refreshCircularView();
             expect(widget._sharedCycleLabel.textContent).toBe("");
             expect(widget._sharedCycleLabel.hidden).toBe(true);
+            expect(widget._drawCircularView).toHaveBeenCalledTimes(5);
         });
 
         test("creates and updates the shared cycle label during init", () => {
