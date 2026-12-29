@@ -1671,7 +1671,8 @@ class Block {
                     label += attr;
                 }
             } else if (this.name === "drumname") {
-                label = getDrumName(this.value);
+                const drum = DRUMNAMES.find(entry => entry[1] === this.value);
+                label = drum?.[5] ?? getDrumName(this.value);
             } else if (this.name === "noisename") {
                 label = getNoiseName(this.value);
             } else if (this.name === "outputtools") {
@@ -4687,7 +4688,7 @@ class Block {
             const categoriesList = [];
             for (let i = 0; i < DRUMNAMES.length; i++) {
                 if (!EFFECTSNAMES.includes(DRUMNAMES[i][1])) {
-                    const label = _(DRUMNAMES[i][1]);
+                    const label = DRUMNAMES[i][5] ?? _(DRUMNAMES[i][1]);
                     if (getTextWidth(label, "bold 30pt Sans") > 400) {
                         drumLabels.push(label.slice(0, 8) + "...");
                     } else {
