@@ -140,6 +140,20 @@ describe("SessionStorageManager", () => {
         consoleSpy.mockRestore();
     });
 
+    test("loadSession rethrows errors when throwOnError is true", async () => {
+        jest.spyOn(sessionManager, "init").mockRejectedValue(new Error("Init failed"));
+        const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+        await expect(sessionManager.loadSession("key", { throwOnError: true })).rejects.toThrow(
+            "Init failed"
+        );
+        expect(consoleSpy).toHaveBeenCalledWith(
+            "[SessionStorageManager] Error loading session:",
+            expect.any(Error)
+        );
+        consoleSpy.mockRestore();
+    });
+
     test("loadSession returns null when store.get request triggers onerror", async () => {
         const db = await sessionManager.init();
         const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});

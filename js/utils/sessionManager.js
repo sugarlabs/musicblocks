@@ -96,9 +96,10 @@ class SessionStorageManager {
     /**
      * Loads the session data from IndexedDB.
      * @param {string} key - The session key to load.
+     * @param {{ throwOnError?: boolean }} [options] - Optional behavior flags.
      * @returns {Promise<{ key: string, data: string, timestamp: number } | null>}
      */
-    async loadSession(key) {
+    async loadSession(key, { throwOnError = false } = {}) {
         try {
             const db = await this.init();
             return await new Promise((resolve, reject) => {
@@ -121,6 +122,9 @@ class SessionStorageManager {
             });
         } catch (error) {
             console.error("[SessionStorageManager] Error loading session:", error);
+            if (throwOnError) {
+                throw error;
+            }
             // On failure, return null so the app can fallback to localStorage
             return null;
         }
