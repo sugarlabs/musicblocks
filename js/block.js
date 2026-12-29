@@ -218,6 +218,10 @@ const _getStatic = id => {
  * @class
  */
 class Block {
+    // Edits and undo replace whole descriptors. Cache only validity so labels
+    // still reflect the current language and do not retain previous recordings.
+    static multisampleValidity = new WeakMap();
+
     /**
      * Creates an instance of Block.
      * @param {object} protoblock - The protoblock object.
@@ -2687,12 +2691,17 @@ class Block {
         if (this.value?.version !== 1) {
             return _("Unsupported instrument") + ": " + name;
         }
-        try {
-            validateMultisample(this.value);
-            return name;
-        } catch (error) {
-            return _("Invalid instrument") + ": " + name;
+        if (!Block.multisampleValidity.has(this.value)) {
+            try {
+                validateMultisample(this.value);
+                Block.multisampleValidity.set(this.value, true);
+            } catch {
+                Block.multisampleValidity.set(this.value, false);
+            }
         }
+        return Block.multisampleValidity.get(this.value)
+            ? name
+            : _("Invalid instrument") + ": " + name;
     }
 
     /**

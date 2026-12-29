@@ -3932,7 +3932,18 @@ describe("Block Foundation", () => {
                 };
                 block.setMultisampleValue(value);
                 expect(el.getAttribute("aria-label")).toBe("Multisample instrument, value: Reeds");
+                block.getMultisampleLabel();
+                el.dispatchEvent(new Event("focus"));
+                expect(global.validateMultisample).toHaveBeenCalledTimes(1);
+                global.validateMultisample.mockImplementationOnce(() => {
+                    throw new Error("invalid");
+                });
+                block.setMultisampleValue({ ...value, samples: [] });
+                el.dispatchEvent(new Event("focus"));
+                expect(block.getMultisampleLabel()).toBe("Invalid instrument: Reeds");
+                expect(global.validateMultisample).toHaveBeenCalledTimes(2);
                 block.setMultisampleValue({ ...value, name: "Bells" });
+                expect(global.validateMultisample).toHaveBeenCalledTimes(3);
                 expect(el.getAttribute("aria-label")).toBe("Multisample instrument, value: Bells");
                 block.setMultisampleValue({ ...value, version: 2 });
                 expect(el.getAttribute("aria-label")).toContain("Unsupported instrument: Reeds");
