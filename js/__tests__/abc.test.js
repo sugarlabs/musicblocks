@@ -2747,4 +2747,77 @@ describe("saveAbcOutput - nested note timing (#11926)", () => {
         expect(abc).toContain("C4 [V:t1v2]x4 D2 E2 [V:t1]G4 ");
         expect(() => abcjs.parseOnly(abc)).not.toThrow();
     });
+
+    it("formats triplet and very short alignment rests as exact rationals", () => {
+        const triNote = pitch => [[pitch], 6, 0, [3, 2], 8, -1, false];
+        const tripletAbc = saveAbcOutput(
+            build({
+                0: [
+                    triNote("C4"),
+                    "voice two",
+                    note("E4", 4),
+                    "voice one",
+                    note("G4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(tripletAbc).toContain("[V:t1v2]x4/3 E4 ");
+        expect(tripletAbc).not.toContain("1333/1000");
+
+        const shortNote = [["C4"], 65536, 0, null, null, -1, false];
+        const shortAbc = saveAbcOutput(
+            build({
+                0: [shortNote, "voice two", note("E4", 4), "voice one", note("G4", 4), "one voice"]
+            })
+        );
+
+        expect(shortAbc).toContain("[V:t1v2]x1/4096 E4 ");
+        expect(shortAbc).not.toContain("x0 ");
+    });
+
+    it("keeps tempo and key markers at their original position inside nested passages", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "voice two",
+                    note("D4", 8),
+                    "tempo",
+                    60,
+                    "4",
+                    note("E4", 8),
+                    "voice one",
+                    note("G4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("[V:t1v2]D2 [Q:1/4=60]E2 [V:t1]G4 ");
+        expect(() => abcjs.parseOnly(abc)).not.toThrow();
+    });
+
+    it("splits alignment rests at meter changes to preserve barline positions", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    note("C4", 4),
+                    note("D4", 4),
+                    "meter",
+                    3,
+                    4,
+                    note("E4", 4),
+                    "voice two",
+                    note("F4", 4),
+                    "voice one",
+                    note("G4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("[V:t1v2]x8 | \nM:3/4\nx4 F4 [V:t1]G4 ");
+        expect(() => abcjs.parseOnly(abc)).not.toThrow();
+    });
 });

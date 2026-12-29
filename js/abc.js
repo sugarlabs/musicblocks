@@ -217,22 +217,6 @@ const ABC_VOICE_MARKER_NUMBER = {
     "voice four": 4
 };
 const ABC_VOICE_MARKERS = new Set(Object.keys(ABC_VOICE_MARKER_NUMBER));
-const ABC_VOICE_NOTE_MARKERS = new Set([
-    "tie",
-    "begin slur",
-    "end slur",
-    "markup",
-    "markdown",
-    "begin articulation",
-    "end articulation",
-    "begin harmonics",
-    "end harmonics",
-    "begin crescendo",
-    "end crescendo",
-    "begin decrescendo",
-    "end decrescendo",
-    "swing"
-]);
 
 const abcEntryLength = entry => {
     if (entry === "key" || entry === "meter" || entry === "tempo") return 3;
@@ -240,16 +224,36 @@ const abcEntryLength = entry => {
     return 1;
 };
 
+// Converts a positive floating-point duration to an exact reduced rational [num, den]
+// using continued fractions so triplet and very short delays are never rounded to thousandths.
+const toRational = (value, epsilon = 1e-10, maxDen = 1048576) => {
+    if (!Number.isFinite(value) || value <= 0) return [0, 1];
+    let h1 = 1;
+    let h2 = 0;
+    let k1 = 0;
+    let k2 = 1;
+    let b = value;
+    for (let i = 0; i < 64; i++) {
+        const a = Math.floor(b);
+        const h = a * h1 + h2;
+        const k = a * k1 + k2;
+        if (k > maxDen) break;
+        h2 = h1;
+        h1 = h;
+        k2 = k1;
+        k1 = k;
+        if (Math.abs(value - h1 / k1) <= epsilon * value) break;
+        const rem = b - a;
+        if (rem === 0) break;
+        b = 1 / rem;
+    }
+    return [h1, k1];
+};
+
 // Formats a duration in sixteenths (matching the header's L:1/16) as an integer
-// or reduced fraction string for invisible alignment rests (e.g. 4 -> "4", 1.5 -> "3/2").
+// or reduced fraction string for invisible alignment rests (e.g. 4 -> "4", 4/3 -> "4/3").
 const formatAbcLength = sixteenths => {
-    const scale = 1000;
-    let num = Math.round(sixteenths * scale);
-    let den = scale;
-    const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
-    const d = gcd(Math.abs(num), Math.abs(den));
-    num /= d;
-    den /= d;
+    const [num, den] = toRational(sixteenths);
     if (den === 1) return num.toString();
     if (num === 1) return `1/${den}`;
     return `${num}/${den}`;
@@ -271,7 +275,6 @@ const splitNestedVoices = staging => {
 
         const start = i;
         const voices = [];
-        const shared = [];
         while (i < staging.length && staging[i] !== "one voice") {
             const entry = staging[i];
             if (ABC_VOICE_MARKERS.has(entry)) {
@@ -280,11 +283,7 @@ const splitNestedVoices = staging => {
                 continue;
             }
             const len = abcEntryLength(entry);
-            const target =
-                Array.isArray(entry) || ABC_VOICE_NOTE_MARKERS.has(entry)
-                    ? voices[voices.length - 1].entries
-                    : shared;
-            target.push(...staging.slice(i, i + len));
+            voices[voices.length - 1].entries.push(...staging.slice(i, i + len));
             i += len;
         }
         const end = i < staging.length ? i + 1 : i;
@@ -292,7 +291,6 @@ const splitNestedVoices = staging => {
 
         const voicesWithNotes = voices.filter(v => v.entries.some(Array.isArray));
         if (voicesWithNotes.length > 1) {
-            out.push(...shared);
             out.push({ type: "nestedVoices", voices: voicesWithNotes.slice(0, -1) });
             out.push(...voicesWithNotes[voicesWithNotes.length - 1].entries);
         } else {
@@ -420,6 +418,7 @@ class AbcExporter {
         this.firstMeasure = true;
         this.lastBarSixteenths = null;
         this.currentMeterField = null;
+        this.meterHistory = [];
 
         const { field: keyField, alterations: keyAlterations } = abcKeySignature(keySignature);
         this.keyField = keyField;
@@ -448,7 +447,7 @@ class AbcExporter {
         return "[V:" + this.voiceId + (n === 0 ? "" : "v" + n) + "]";
     }
 
-    __voiceChanged(n = 0) {
+    __voiceChanged(n = 0, suppressPendingMeter = false) {
         if (this.voiceStates) {
             this.voiceStates[this.activeVoice] = {
                 sixteenths: this.sixteenths,
@@ -462,12 +461,12 @@ class AbcExporter {
             const state = this.voiceStates[this.activeVoice] || {
                 sixteenths: 0,
                 totalSixteenths: 0,
-                measureSixteenths: this.measureSixteenths,
+                measureSixteenths: suppressPendingMeter ? 16 : this.measureSixteenths,
                 pickupDuration:
                     this.pickupOffset !== null ? this.pickupOffset : this.pickupDuration,
                 firstMeasure: true,
                 lastBarSixteenths: null,
-                pendingMeter: this.currentMeterField
+                pendingMeter: suppressPendingMeter ? null : this.currentMeterField
             };
             this.sixteenths = state.sixteenths;
             this.totalSixteenths = state.totalSixteenths || 0;
@@ -476,7 +475,7 @@ class AbcExporter {
             this.firstMeasure = state.firstMeasure;
             this.lastBarSixteenths = state.lastBarSixteenths;
 
-            if (state.pendingMeter) {
+            if (state.pendingMeter && !suppressPendingMeter) {
                 this.__pushField(state.pendingMeter, true);
                 delete state.pendingMeter;
             }
@@ -794,6 +793,11 @@ class AbcExporter {
                     const newMeasureSixteenths = (num * 16) / den;
                     const meterField = `M:${num}/${den}\n`;
                     this.currentMeterField = meterField;
+                    this.meterHistory.push({
+                        atTotal: this.totalSixteenths,
+                        field: meterField,
+                        measureSixteenths: newMeasureSixteenths
+                    });
 
                     // A meter arriving part way through a measure still closes it.
                     if (this.sixteenths > 0) this.__pushBarLine();
@@ -1201,6 +1205,36 @@ class AbcExporter {
         return i;
     }
 
+    __emitAlignmentRest(targetTotal, isNewVoice = false) {
+        const changes = this.meterHistory.filter(
+            m =>
+                (m.atTotal > this.totalSixteenths + 1e-6 ||
+                    (isNewVoice && Math.abs(m.atTotal - this.totalSixteenths) <= 1e-6)) &&
+                m.atTotal <= targetTotal + 1e-6
+        );
+        for (const change of changes) {
+            const segment = change.atTotal - this.totalSixteenths;
+            if (segment > 1e-6) {
+                const [num, den] = toRational(segment);
+                this.parts.push(`x${formatAbcLength(segment)} `);
+                this.sixteenths += num / den;
+                this.totalSixteenths += num / den;
+            }
+            if (this.sixteenths > 0) this.__pushBarLine();
+            this.__pushField(change.field, true);
+            this.measureSixteenths = change.measureSixteenths;
+            this.sixteenths = 0;
+            this.lastBarSixteenths = null;
+        }
+        const remaining = targetTotal - this.totalSixteenths;
+        if (remaining > 1e-6) {
+            const [num, den] = toRational(remaining);
+            this.parts.push(`x${formatAbcLength(remaining)} `);
+            this.sixteenths += num / den;
+            this.totalSixteenths += num / den;
+        }
+    }
+
     processNestedVoices(voices) {
         const targetTotal = this.totalSixteenths;
         const savedMainVoice = this.activeVoice;
@@ -1208,17 +1242,16 @@ class AbcExporter {
 
         for (const { marker, entries } of voices) {
             const voiceNum = ABC_VOICE_MARKER_NUMBER[marker];
+            const isNewVoice = !(voiceNum in this.voiceStates);
+            const hasMeterHistory = this.meterHistory.length > 0 && targetTotal > 1e-6;
             if (this.activeVoice !== voiceNum) {
                 if (this.__onBarline() && this.sixteenths > 0) this.__pushBarLine();
                 this.__pushField(this.__voiceField(voiceNum));
-                this.__voiceChanged(voiceNum);
+                this.__voiceChanged(voiceNum, isNewVoice && hasMeterHistory);
             }
 
-            const gap = targetTotal - this.totalSixteenths;
-            if (gap > 1e-6) {
-                this.parts.push(`x${formatAbcLength(gap)} `);
-                this.sixteenths += gap;
-                this.totalSixteenths += gap;
+            if (targetTotal - this.totalSixteenths > 1e-6) {
+                this.__emitAlignmentRest(targetTotal, isNewVoice);
             }
 
             this.staging = entries;
