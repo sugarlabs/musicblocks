@@ -303,7 +303,7 @@ function setupDictActions(activity) {
             if (!(turtle in activity.logo.turtleDicts)) activity.logo.turtleDicts[turtle] = {};
 
             // Is the dictionary the same as a turtle name?
-            const target = getTargetTurtle(activity.turtles, dict, turtle);
+            const target = getTargetTurtle(activity.turtles, dict);
             if (target !== null) {
                 return Turtle.DictActions.SerializeDict(target, turtle);
             }
@@ -346,7 +346,7 @@ function setupDictActions(activity) {
             const keyName = String(key);
 
             // Is the dictionary the same as a turtle name?
-            const target = getTargetTurtle(activity.turtles, dict, turtle);
+            const target = getTargetTurtle(activity.turtles, dict);
             if (target !== null) {
                 if (Turtle.DictActions.IsTurtleKey(keyName)) {
                     Turtle.DictActions.SetDictValue(target, turtle, keyName, value);
@@ -394,7 +394,7 @@ function setupDictActions(activity) {
             const keyName = String(key);
 
             // Is the dictionary the same as a turtle name?
-            const target = getTargetTurtle(activity.turtles, dict, turtle);
+            const target = getTargetTurtle(activity.turtles, dict);
             if (target !== null) {
                 if (Turtle.DictActions.IsTurtleKey(keyName)) {
                     return Turtle.DictActions._GetDict(target, turtle, keyName, blk);
