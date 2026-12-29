@@ -3165,6 +3165,9 @@ class Singer {
                     courtesy.push(thisCourtesy);
                 }
 
+                // A note silenced by Skip notes plays no drums, so the exports get none.
+                const notationDrums = forceSilence ? [] : tur.singer.noteDrums[thisBlk];
+
                 // Process pitches
                 let noteObj, note;
                 if (tur.singer.notePitches[thisBlk].length > 0) {
@@ -3258,12 +3261,12 @@ class Singer {
                                             chordDrums.push(drum);
                                         }
                                     }
-                                } else if (tur.singer.noteDrums[thisBlk].length > 0) {
+                                } else if (notationDrums.length > 0) {
                                     if (!chordNotes.includes(notationNote)) {
                                         chordNotes.push(notationNote);
                                     }
 
-                                    for (const drum of tur.singer.noteDrums[thisBlk]) {
+                                    for (const drum of notationDrums) {
                                         if (!chordDrums.includes(drum)) {
                                             chordDrums.push(drum);
                                         }

@@ -3963,6 +3963,31 @@ describe("processNote notation and MIDI emission guards against non-positive dur
         ]);
     });
 
+    test("writes no drum for a note that Skip notes silences", () => {
+        const blk = "skippedDrumNoteBlk";
+        Object.assign(turtleMock.singer, {
+            inNoteBlock: [blk],
+            notePitches: { [blk]: ["rest"] },
+            noteOctaves: { [blk]: [4] },
+            noteCents: { [blk]: [0] },
+            noteHertz: { [blk]: [0] },
+            noteDrums: { [blk]: ["kick drum"] },
+            noteBeatValues: { [blk]: [1] },
+            instrumentNames: ["piano"],
+            oscList: { [blk]: [] },
+            bpm: [90],
+            skipFactor: 2
+        });
+
+        Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        turtleMock.singer.inNoteBlock = [blk];
+        Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+
+        const drums = activityMock.logo.updateNotation.mock.calls.map(call => call[4]);
+        expect(drums).toEqual([["kick drum"], []]);
+        expect(activityMock.logo.notationMIDI.mock.calls.map(call => call[1])).toEqual(drums);
+    });
+
     test("passes a hertz note to notationMIDI as its nearest note name", () => {
         const blk = "hertzNoteBlk";
         turtleMock.singer.inNoteBlock = [blk];
