@@ -32,6 +32,7 @@ global.SYNTHSVG = "<svg>SVGWIDTH XSCALE STOKEWIDTH</svg>";
 global.base64Encode = s => s;
 global.clampNumber = require("../../utils/utils-logic.js").clampNumber;
 global.platformColor = { selectorBackgroundHOVER: "#e0e0e0" };
+global.frequencyToPitch = () => ["B", 4, 4];
 global.DEFAULTVOICE = "electronic synth";
 
 const PitchStaircasePlayback = global.PitchStaircasePlayback;
@@ -79,6 +80,48 @@ describe("PitchStaircasePlayback", () => {
 
     afterEach(() => {
         jest.useRealTimers();
+    });
+
+    describe("editing during playback", () => {
+        beforeEach(() => {
+            psc._history = [];
+            psc._musicRatio1 = { value: "3" };
+            psc._musicRatio2 = { value: "2" };
+        });
+
+        test("adding a higher stair cancels queued scale notes until a fresh play", () => {
+            psc.playUpAndDown();
+            stepCellOf(0).click();
+
+            expect(psc.Stairs[0][2]).toBe(495);
+            expect(synth.stopSound).toHaveBeenCalledWith(0, DEFAULTVOICE, [330, 275, 220]);
+            expect(psc._isPlayingScale).toBe(false);
+            jest.runAllTimers();
+            expect(playedFrequencies()).toEqual([[220]]);
+            expect(psc._pscTable.querySelector(".active")).toBeNull();
+
+            psc.playUpAndDown();
+            jest.advanceTimersByTime(3000);
+            expect(playedFrequencies().slice(1)).toEqual([[220], [275], [330], [495]]);
+        });
+
+        test("editing a chord releases the original frequencies and resets the button", () => {
+            psc._playAll();
+            stepCellOf(0).click();
+
+            expect(synth.stopSound).toHaveBeenCalledWith(0, DEFAULTVOICE, [330, 275, 220]);
+            expect(psc._isPlayingAll).toBe(false);
+            expect(iconOf(psc._playAllButton)).toContain("play-chord.svg");
+        });
+
+        test("a rejected edit keeps the scale playing", () => {
+            psc._musicRatio1.value = "1000";
+            psc.playUpAndDown();
+            stepCellOf(0).click();
+            jest.advanceTimersByTime(1000);
+            expect(playedFrequencies()).toEqual([[220], [275]]);
+            expect(synth.stopSound).not.toHaveBeenCalled();
+        });
     });
 
     test("holds exactly the methods moved out of PitchStaircase", () => {
