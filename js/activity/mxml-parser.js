@@ -383,14 +383,20 @@ function _noteDuration(noteEl, divisions) {
     // with: PhotoScore writes a 3/4 bar's rest as <type>whole</type> over a
     // three-beat <duration> (musescore.org/en/node/51611, the same bug in
     // MuseScore's importer), and reading the type made every bar after it a
-    // beat late. Its <duration> is the length that counts.
+    // beat late. Its <duration> is the length that counts. Some scores leave out
+    // measure="yes", so a rest drawn as whole is read the same way, unless it is part of
+    // a tuplet.
     // An empty or non-numeric <duration> says nothing, so it doesn't outrank
     // <type> (Number("") is 0, not "missing").
     // A cue note is imported as a rest that holds its place in time, and
     // <duration> is what advances the position; its <type> only says how the
     // small cue is drawn.
     const measureRestLength = durationText?.trim() ? Number(durationText) : NaN;
-    const isMeasureRest = noteEl.querySelector(":scope > rest")?.getAttribute("measure") === "yes";
+    const restEl = noteEl.querySelector(":scope > rest");
+    const isMeasureRest =
+        restEl !== null &&
+        (restEl.getAttribute("measure") === "yes" ||
+            (typeName === "whole" && noteEl.querySelector(":scope > time-modification") === null));
     const isCue = noteEl.querySelector(":scope > cue") !== null;
     const durationWins =
         (isMeasureRest || isCue) &&
@@ -1934,16 +1940,55 @@ function _splitPartVoices(partEl) {
                     _text(child, "voice")?.trim() || String(sectionIndex + 1);
             }
         }
+        // Notes are played for the length _noteDuration reads, which a rounded <duration>
+        // can miss. Positions follow the played lengths, and a <backup>, which counts in
+        // <duration>s, returns to where the notes at that point are played.
         let cursor = 0;
+        let writtenCursor = 0;
+        const playedPositions = [{ written: 0, played: 0 }];
+        const advance = (written, played) => {
+            writtenCursor += written;
+            cursor += played;
+            playedPositions.push({ written: writtenCursor, played: cursor });
+        };
         let measureLength = 0;
         let implicitVoice = 1;
         let lastNoteStart = 0;
+        let lastVoice = null;
+        const voiceEnds = new Map();
+        // Two staves can use one voice number. When a section after a <backup> starts before
+        // the voice's last note ends, its notes and directions are played by a voice of their
+        // own, not after it. An eighth of a beat or less is a rounded length, not another
+        // staff.
+        let ownVoices = new Map();
+        let sectionDirections = [];
+        const addEvent = (voice, event) => {
+            if (!events.has(voice)) events.set(voice, []);
+            events.get(voice).push(event);
+        };
+        const endSection = () => {
+            for (const { voice, event } of sectionDirections) {
+                addEvent(ownVoices.get(voice) ?? voice, event);
+            }
+            sectionDirections = [];
+            ownVoices = new Map();
+        };
 
         let order = 0;
         for (const child of measure.children) {
             const eventOrder = order++;
             if (child.tagName === "backup") {
-                cursor -= (Number(_text(child, "duration")) || 0) / divisions;
+                endSection();
+                writtenCursor -= (Number(_text(child, "duration")) || 0) / divisions;
+                const from = playedPositions.reduce(
+                    (nearest, position) =>
+                        position.written <= writtenCursor + 1e-6 &&
+                        position.written >= nearest.written - 1e-6
+                            ? position
+                            : nearest,
+                    playedPositions[0]
+                );
+                cursor = from.played + writtenCursor - from.written;
                 implicitVoice++;
                 lastNoteStart = cursor;
             } else if (child.tagName === "attributes") {
@@ -1951,50 +1996,66 @@ function _splitPartVoices(partEl) {
                 if (Number(divisionsText) > 0) divisions = Number(divisionsText);
                 attributes.push({ note: child, position: cursor, order: eventOrder });
             } else if (child.tagName === "forward") {
-                cursor += (Number(_text(child, "duration")) || 0) / divisions;
+                const duration = (Number(_text(child, "duration")) || 0) / divisions;
+                advance(duration, duration);
                 measureLength = Math.max(measureLength, cursor);
             } else if (child.tagName === "direction") {
                 const voice =
                     _text(child, "voice")?.trim() ||
                     sectionVoices[implicitVoice - 1] ||
                     String(implicitVoice);
-                if (!events.has(voice)) events.set(voice, []);
-                events.get(voice).push({
-                    note: child,
-                    position: cursor,
-                    duration: 0,
-                    chord: false,
-                    order: eventOrder
+                sectionDirections.push({
+                    voice,
+                    event: {
+                        note: child,
+                        position: cursor,
+                        duration: 0,
+                        chord: false,
+                        order: eventOrder
+                    }
                 });
             } else if (child.tagName === "note") {
-                const voice =
-                    _text(child, "voice")?.trim() ||
-                    sectionVoices[implicitVoice - 1] ||
-                    String(implicitVoice);
                 const chord = child.querySelector(":scope > chord") !== null;
                 const grace = child.querySelector(":scope > grace") !== null;
                 const position = chord ? lastNoteStart : cursor;
-                const durationText = _text(child, "duration");
+                let voice =
+                    _text(child, "voice")?.trim() ||
+                    sectionVoices[implicitVoice - 1] ||
+                    String(implicitVoice);
+                if (!ownVoices.has(voice)) {
+                    const overlaps = voiceEnds.get(voice) > position + 1 / 8;
+                    ownVoices.set(voice, overlaps ? `${voice} (${implicitVoice})` : voice);
+                }
+                voice = chord && lastVoice !== null ? lastVoice : ownVoices.get(voice);
+                lastVoice = voice;
                 const fraction = _noteDuration(child, divisions);
-                const writtenDuration = Number(durationText);
-                const duration = grace
-                    ? 0
-                    : Number.isFinite(writtenDuration) && writtenDuration > 0
-                      ? writtenDuration / divisions
-                      : (fraction[0] / fraction[1]) * 4;
+                const duration = grace ? 0 : (fraction[0] / fraction[1]) * 4;
+                const writtenDuration = Number(_text(child, "duration"));
                 voices.add(voice);
-                if (!events.has(voice)) events.set(voice, []);
-                events
-                    .get(voice)
-                    .push({ note: child, position, duration, chord, divisions, order: eventOrder });
+                addEvent(voice, {
+                    note: child,
+                    position,
+                    duration,
+                    chord,
+                    divisions,
+                    order: eventOrder
+                });
                 if (!chord) {
                     lastNoteStart = position;
-                    cursor += duration;
+                    if (grace) continue;
+                    advance(
+                        Number.isFinite(writtenDuration) && writtenDuration > 0
+                            ? writtenDuration / divisions
+                            : duration,
+                        duration
+                    );
+                    voiceEnds.set(voice, cursor);
                     measureLength = Math.max(measureLength, cursor);
                 }
             }
         }
 
+        endSection();
         return { measure, events, attributes, measureLength };
     });
 
@@ -2017,8 +2078,10 @@ function _splitPartVoices(partEl) {
             }
 
             let position = 0;
-            const voiceEvents = [...attributes, ...(events.get(voice) || [])].sort(
-                (a, b) => a.position - b.position || a.order - b.order
+            const voiceEvents = [...attributes, ...(events.get(voice) || [])].sort((a, b) =>
+                Math.abs(a.position - b.position) > 1e-6
+                    ? a.position - b.position
+                    : a.order - b.order
             );
             for (const event of voiceEvents) {
                 if (event.position - position > 1e-10) {
@@ -2995,6 +3058,146 @@ function _scoreParts(doc) {
 }
 
 /**
+ * Measures how long each measure of a voice plays for, in quarter notes, reading it the
+ * way _processPart does.
+ * @param {Element} voicePart - a <part> element from _splitPartVoices
+ * @returns {Array<{measure: Element, length: number, isFlexible: boolean,
+ *     needsAlignment: boolean, closingBarline: Element|null, divisions: number}>}
+ *     isFlexible marks a pickup with nothing but a full-measure rest. closingBarline is the
+ *     barline that ends the measure, or null when there is none after the last note, and
+ *     divisions is the value in force where a rest would be added.
+ */
+function _measureLengths(voicePart) {
+    const measures = Array.from(voicePart.querySelectorAll(":scope > measure"));
+    // Once a voice has no more notes and no repeat to go back for, nothing can be late.
+    const lastNote = measures.findLastIndex(m => m.querySelector(":scope > note") !== null);
+    const lastRepeat = measures.findLastIndex(
+        m => m.querySelector(':scope > barline > repeat[direction="backward"]') !== null
+    );
+
+    let divisions = 1;
+    return measures.map((measure, index) => {
+        let length = 0;
+        let rests = 0;
+        let isTimed = false;
+        let closingBarline = null;
+        let closingDivisions = divisions;
+        for (const child of measure.children) {
+            if (child.tagName === "backup") break;
+            if (child.tagName === "attributes") {
+                const value = Number(_text(child, "divisions"));
+                if (value > 0) divisions = value;
+            } else if (child.tagName === "barline") {
+                // A repeat can also end in the middle of a measure.
+                const location = child.getAttribute("location");
+                if (closingBarline !== null || location === "left" || location === "middle") {
+                    continue;
+                }
+                closingBarline = child;
+                closingDivisions = divisions;
+            } else if (child.tagName === "forward") {
+                const beats = Number(_text(child, "duration")) / divisions;
+                if (!(beats > 0)) continue;
+                length += beats;
+                closingBarline = null;
+            } else if (
+                child.tagName === "note" &&
+                child.querySelector(":scope > chord, :scope > grace") === null
+            ) {
+                const [numerator, denominator] = _noteDuration(child, divisions);
+                length += (numerator * 4) / denominator;
+                closingBarline = null;
+                const rest = child.querySelector(":scope > rest");
+                const type = _text(child, "type");
+                // A rest written as a half or a quarter is that long, whatever the measure is.
+                const fillsMeasure =
+                    rest !== null &&
+                    (rest.getAttribute("measure") === "yes" || type === null || type === "whole");
+                if (fillsMeasure) rests++;
+                else isTimed = true;
+            }
+        }
+        const isPickup = index === 0 || measure.getAttribute("implicit") === "yes";
+        return {
+            measure,
+            length,
+            isFlexible: isPickup && !isTimed && rests < 2,
+            needsAlignment: index < lastNote || (lastNote !== -1 && index <= lastRepeat),
+            closingBarline,
+            divisions: closingBarline === null ? divisions : closingDivisions
+        };
+    });
+}
+
+/**
+ * Lines the voices up at every barline. A measure can hold less music in one part than
+ * in the others, such as when a rest was left out. Each voice is imported as its own
+ * chain of notes, so that part would play early from there on. The gap is filled with
+ * a <forward>, which is imported as a rest.
+ *
+ * A measure ends with its longest voice. In a pickup, a voice with only a full-measure
+ * rest doesn't count, because that can be written as four beats there. It is cut to the
+ * length of the others instead.
+ *
+ * @param {Array<Element>} voiceParts - every voice in the score, as <part> elements from
+ *     _splitPartVoices (changed in place)
+ */
+function _alignMeasures(voiceParts) {
+    const voices = voiceParts.map(part => ({ measures: _measureLengths(part), position: 0 }));
+    const measureCount = Math.max(...voices.map(({ measures }) => measures.length));
+
+    const hasRepeat = (i, direction) =>
+        voices.some(({ measures }) =>
+            measures[i]?.measure.querySelector(
+                `:scope > barline > repeat[direction="${direction}"]`
+            )
+        );
+
+    for (let i = 0; i < measureCount; i++) {
+        // Rounded <duration>s can put a voice slightly off. That is left alone until it adds
+        // up, so it doesn't fill the score with tiny rests. A repeat would add it up again on
+        // every pass, so the voices are lined up where one starts and ends.
+        const isRepeatEdge = hasRepeat(i, "backward") || hasRepeat(i + 1, "forward");
+        const tolerance = isRepeatEdge ? 1 / 1000 : 1 / 16;
+        const row = voices.filter(({ measures }) => i < measures.length);
+        const timed = row.filter(({ measures }) => !measures[i].isFlexible);
+        const end = Math.max(
+            ...(timed.length > 0 ? timed : row).map(
+                ({ measures, position }) => position + measures[i].length
+            )
+        );
+
+        for (const voice of row) {
+            const { measure, length, needsAlignment, closingBarline, divisions } =
+                voice.measures[i];
+            let gap = end - voice.position - length;
+            if (needsAlignment && Math.abs(gap) < tolerance) {
+                voice.position += length;
+                continue;
+            }
+            const start = voice.position;
+            voice.position = end;
+            if (!needsAlignment) continue;
+
+            if (gap < 0) {
+                measure
+                    .querySelectorAll(":scope > note, :scope > forward")
+                    .forEach(el => el.remove());
+                gap = end - start;
+                if (!(gap > 0)) continue;
+            }
+            const doc = measure.ownerDocument;
+            const forward = doc.createElementNS(measure.namespaceURI, "forward");
+            const duration = doc.createElementNS(measure.namespaceURI, "duration");
+            duration.textContent = String(gap * divisions);
+            forward.appendChild(duration);
+            // The closing barline can end a repeat, which has to include the rest.
+            measure.insertBefore(forward, closingBarline);
+        }
+    }
+}
+
+/**
  * Attaches parseMXML to the activity instance, mirroring how
  * js/activity/abc-parser.js attaches parseABC. See the file header for what
  * this PR covers and what's deferred to follow-ups.
@@ -3022,6 +3225,8 @@ const setupActivityMxmlParser = activityInstance => {
             "title";
         const tempoChanges = _tempoChanges(partEls);
         const tempoBpm = _initialTempo(tempoChanges);
+        const voiceParts = partEls.flatMap(_splitPartVoices);
+        _alignMeasures(voiceParts);
         const instrumentMap = _buildInstrumentMap(doc);
 
         let blockId = 0;
@@ -3029,26 +3234,24 @@ const setupActivityMxmlParser = activityInstance => {
         let voiceIndex = 0;
         let slurBlocksSoFar = 0;
         try {
-            for (const partEl of partEls) {
-                for (const voicePart of _splitPartVoices(partEl)) {
-                    const instrumentName = _pitchedInstrumentName(doc, voicePart);
-                    const { blocks, nextBlockId, slurBlockCount } = _buildPartBlocks(
-                        voicePart,
-                        blockId,
-                        title,
-                        `Voice ${++voiceIndex}`,
-                        tempoBpm,
-                        tempoChanges,
-                        instrumentMap,
-                        instrumentName,
-                        slurBlocksSoFar
-                    );
-                    // One argument per block would pass the engine's argument
-                    // limit for a very large part.
-                    for (const block of blocks) allBlocks.push(block);
-                    blockId = nextBlockId;
-                    slurBlocksSoFar += slurBlockCount;
-                }
+            for (const voicePart of voiceParts) {
+                const instrumentName = _pitchedInstrumentName(doc, voicePart);
+                const { blocks, nextBlockId, slurBlockCount } = _buildPartBlocks(
+                    voicePart,
+                    blockId,
+                    title,
+                    `Voice ${++voiceIndex}`,
+                    tempoBpm,
+                    tempoChanges,
+                    instrumentMap,
+                    instrumentName,
+                    slurBlocksSoFar
+                );
+                // One argument per block would pass the engine's argument
+                // limit for a very large part.
+                for (const block of blocks) allBlocks.push(block);
+                blockId = nextBlockId;
+                slurBlocksSoFar += slurBlockCount;
             }
         } catch (error) {
             if (!(error instanceof MxmlEndingExpansionError)) throw error;

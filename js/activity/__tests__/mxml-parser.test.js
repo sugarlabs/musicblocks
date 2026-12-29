@@ -2555,6 +2555,358 @@ describe("Timewise score layout", () => {
     });
 });
 
+describe("Parts with measures of different lengths", () => {
+    const NOTE = (step, duration = 1, type = "quarter") =>
+        `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>${duration}</duration><type>${type}</type></note>`;
+    const REST = duration => `<note><rest/><duration>${duration}</duration></note>`;
+    const FOUR = NOTE("C").repeat(4);
+    const score = (...parts) =>
+        `<score-partwise><part-list>${parts.map((_, i) => `<score-part id="P${i}"/>`).join("")}</part-list>${parts
+            .map(
+                (measures, i) =>
+                    `<part id="P${i}">${measures
+                        .map(
+                            (content, m) =>
+                                `<measure number="${m + 1}">${m === 0 ? "<attributes><divisions>1</divisions></attributes>" : ""}${content}</measure>`
+                        )
+                        .join("")}</part>`
+            )
+            .join("")}</score-partwise>`;
+
+    /** Every voice's notes as "name@start", start in quarter notes, playing its repeats. */
+    const playedNotes = blocks =>
+        blocks
+            .filter(block => blockName(block) === "start")
+            .map(start => {
+                const played = [];
+                let time = 0;
+                const play = id => {
+                    while (id !== null && id !== undefined) {
+                        const block = blocks[id];
+                        const connections = block[4];
+                        const name = blockName(block);
+                        if (name === "newnote") {
+                            const [numerator, denominator] = noteValueOf(blocks, block);
+                            const pitch = blocks.find(
+                                b => blockName(b) === "pitch" && b[4][0] === connections[2]
+                            );
+                            if (pitch) played.push(`${blocks[pitch[4][1]][1][1].value}@${time}`);
+                            time += (4 * numerator) / denominator;
+                        } else if (name === "repeat") {
+                            const times = blocks[connections[1]][1][1].value;
+                            for (let i = 0; i < times; i++) play(connections[2]);
+                        } else if (name === "settimbre") {
+                            play(connections[2]);
+                        }
+                        id = connections[connections.length - 1];
+                    }
+                };
+                play(start[4][1]);
+                return played;
+            });
+    const importScore = async (...parts) => {
+        const { blocks } = await parseAndCapture(score(...parts));
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+        return { blocks, played: playedNotes(blocks) };
+    };
+
+    it("starts the next measure together when one part's measure is short", async () => {
+        const { blocks, played } = await importScore(
+            [FOUR, NOTE("G")],
+            [NOTE("E").repeat(3), NOTE("G")]
+        );
+
+        expect(played[0]).toEqual(["C@0", "C@1", "C@2", "C@3", "G@4"]);
+        expect(played[1]).toEqual(["E@0", "E@1", "E@2", "G@4"]);
+        expect(blocks.filter(block => blockName(block) === "rest2")).toHaveLength(1);
+    });
+
+    it("keeps the time of a measure with nothing in it", async () => {
+        const { played } = await importScore([FOUR, FOUR, NOTE("G")], [FOUR, "", NOTE("G")]);
+
+        expect(played[0].at(-1)).toBe("G@8");
+        expect(played[1].at(-1)).toBe("G@8");
+    });
+
+    it("fills every voice of a short measure that has a backup", async () => {
+        const { played } = await importScore(
+            [FOUR, NOTE("G")],
+            [
+                "<note><pitch><step>E</step><octave>4</octave></pitch><duration>3</duration><voice>1</voice></note>" +
+                    "<backup><duration>3</duration></backup>" +
+                    "<note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice></note>",
+                "<note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice></note>" +
+                    "<backup><duration>1</duration></backup>" +
+                    "<note><pitch><step>B</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice></note>"
+            ]
+        );
+
+        expect(played[1]).toEqual(["E@0", "G@4"]);
+        expect(played[2]).toEqual(["A@0", "B@4"]);
+    });
+
+    it("uses each part's own divisions", async () => {
+        const { played } = await importScore(
+            [FOUR, NOTE("G")],
+            [`<attributes><divisions>6</divisions></attributes>${NOTE("E", 6)}`, NOTE("G", 6)]
+        );
+
+        expect(played[1]).toEqual(["E@0", "G@4"]);
+    });
+
+    it("fills a short measure inside its repeat", async () => {
+        const end = '<barline location="right"><repeat direction="backward"/></barline>';
+        const { played } = await importScore([FOUR + end], [NOTE("E").repeat(3) + end]);
+
+        expect(played[0].filter((_, i) => i % 4 === 0)).toEqual(["C@0", "C@4"]);
+        expect(played[1]).toEqual(["E@0", "E@1", "E@2", "E@4", "E@5", "E@6"]);
+    });
+
+    it("cuts a full-measure rest written longer than the pickup it is in", async () => {
+        const { blocks, played } = await importScore(
+            [NOTE("C"), FOUR],
+            [REST(4), NOTE("E").repeat(4)]
+        );
+
+        expect(played[0].slice(0, 2)).toEqual(["C@0", "C@1"]);
+        expect(played[1][0]).toBe("E@1");
+        expect(blocks.filter(block => blockName(block) === "pickup")).toHaveLength(2);
+    });
+
+    it("adds nothing when the parts already line up", async () => {
+        const { blocks } = await importScore([NOTE("C"), FOUR], [NOTE("E"), FOUR]);
+
+        expect(blocks.filter(block => blockName(block) === "rest2")).toEqual([]);
+    });
+
+    // A sixteenth-note quintuplet lasts a fifth of a beat, which divisions of 24 can only
+    // round to 5.
+    const QUINTUPLETS = (step, voice, count = 20) =>
+        `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>5</duration><voice>${voice}</voice><type>16th</type><time-modification><actual-notes>5</actual-notes><normal-notes>4</normal-notes></time-modification></note>`.repeat(
+            count
+        );
+    const DIVISIONS = value => `<attributes><divisions>${value}</divisions></attributes>`;
+
+    it("measures voices by the length their notes play for, not their rounded durations", async () => {
+        const { blocks, played } = await importScore(
+            [
+                DIVISIONS(24) +
+                    QUINTUPLETS("C", 1) +
+                    "<backup><duration>100</duration></backup>" +
+                    QUINTUPLETS("E", 2),
+                NOTE("G", 24)
+            ],
+            [FOUR, NOTE("G")]
+        );
+
+        expect(Number(played[0].at(-1).split("@")[1])).toBeCloseTo(4);
+        expect(played[2].at(-1)).toBe("G@4");
+        // The second voice has nothing in the last measure.
+        expect(blocks.filter(block => blockName(block) === "rest2")).toHaveLength(1);
+    });
+
+    it("leaves a gap too small to hear until it adds up", async () => {
+        const SHORT = DIVISIONS(32) + NOTE("E", 32).repeat(3) + REST(31);
+        const { blocks, played } = await importScore(
+            [FOUR, FOUR, FOUR, NOTE("G")],
+            [SHORT, SHORT, SHORT, NOTE("G", 32)]
+        );
+
+        const starts = played[1].map(note => Number(note.split("@")[1]));
+        expect(starts[3]).toBeCloseTo(4 - 1 / 32);
+        expect(starts[6]).toBeCloseTo(8);
+        expect(starts[9]).toBeCloseTo(12 - 1 / 32);
+        // The three rests in the score, and one that fills the first two gaps.
+        expect(blocks.filter(block => blockName(block) === "rest2")).toHaveLength(4);
+    });
+
+    it("keeps the rests of a part that counts a measure out while another is short", async () => {
+        const { played } = await importScore(
+            [NOTE("C"), NOTE("D")],
+            [REST(1).repeat(4), NOTE("G")]
+        );
+
+        expect(played[0]).toEqual(["C@0", "D@4"]);
+        expect(played[1]).toEqual(["G@4"]);
+    });
+
+    it("fills a measure before its repeat when a direction follows the barline", async () => {
+        const end = '<barline location="right"><repeat direction="backward"/></barline>';
+        const words = "<direction><direction-type><words>Fine</words></direction-type></direction>";
+        const { played } = await importScore(
+            [FOUR + end, NOTE("G")],
+            [NOTE("E").repeat(3) + end + words, NOTE("G")]
+        );
+
+        expect(played[1]).toEqual(["E@0", "E@1", "E@2", "E@4", "E@5", "E@6", "G@8"]);
+    });
+
+    it("leaves the notes of a voice where they are when another voice has rounded tuplets", async () => {
+        const { blocks, played } = await importScore(
+            [
+                DIVISIONS(24) +
+                    QUINTUPLETS("C", 1) +
+                    "<backup><duration>100</duration></backup>" +
+                    NOTE("E", 24).repeat(4),
+                NOTE("G", 24) + "<backup><duration>24</duration></backup>" + NOTE("B", 24)
+            ],
+            [FOUR, NOTE("G")]
+        );
+
+        expect(Number(played[0].at(-1).split("@")[1])).toBeCloseTo(4);
+        expect(played[1].at(-1)).toBe("B@4");
+        expect(played[2].at(-1)).toBe("G@4");
+        expect(blocks.filter(block => blockName(block) === "rest2")).toEqual([]);
+    });
+
+    it("plays two staves that share a voice number together", async () => {
+        const inVoice1 = notes => notes.replaceAll("<type>", "<voice>1</voice><type>");
+        const { played } = await importScore(
+            [
+                inVoice1(FOUR + "<backup><duration>4</duration></backup>" + NOTE("E").repeat(4)),
+                inVoice1(NOTE("D") + "<backup><duration>1</duration></backup>" + NOTE("B"))
+            ],
+            [FOUR, NOTE("G")]
+        );
+
+        expect(played).toEqual([
+            ["C@0", "C@1", "C@2", "C@3", "D@4"],
+            ["E@0", "E@1", "E@2", "E@3", "B@4"],
+            ["C@0", "C@1", "C@2", "C@3", "G@4"]
+        ]);
+    });
+
+    it("fills the end of a measure with a repeat in its middle, outside the repeat", async () => {
+        const middle = '<barline location="middle"><repeat direction="backward"/></barline>';
+        const { played } = await importScore(
+            [NOTE("C").repeat(2) + middle + NOTE("D").repeat(2), NOTE("A")],
+            [NOTE("E").repeat(2) + middle, NOTE("G")]
+        );
+
+        expect(played[0]).toEqual(["C@0", "C@1", "C@2", "C@3", "D@4", "D@5", "A@6"]);
+        expect(played[1]).toEqual(["E@0", "E@1", "E@2", "E@3", "G@6"]);
+    });
+
+    it("keeps a rest that is not a full-measure rest in a first measure", async () => {
+        const HALF_REST = "<note><rest/><duration>2</duration><type>half</type></note>";
+        const { played } = await importScore([NOTE("C"), NOTE("D")], [HALF_REST, NOTE("G")]);
+
+        expect(played[0]).toEqual(["C@0", "D@2"]);
+        expect(played[1]).toEqual(["G@2"]);
+    });
+
+    it("lines the parts up at a repeat even when the gap is small", async () => {
+        const start = '<barline location="left"><repeat direction="forward"/></barline>';
+        const end = '<barline location="right"><repeat direction="backward"/></barline>';
+        const SHORT = DIVISIONS(32) + NOTE("E", 32).repeat(3) + REST(31);
+        const { played } = await importScore(
+            [FOUR, start + FOUR + end, NOTE("G")],
+            [SHORT, start + SHORT + end, NOTE("G", 32)]
+        );
+
+        const starts = played[1].map(note => Number(note.split("@")[1]));
+        expect(starts).toEqual([0, 1, 2, 4, 5, 6, 8, 9, 10, 12]);
+        expect(played[0].at(-1)).toBe("G@12");
+    });
+
+    it("keeps a second staff's notes, ties and dynamics together when it shares a voice number", async () => {
+        const inVoice1 = notes => notes.replaceAll("<type>", "<voice>1</voice><type>");
+        const tie = type => NOTE("E").replace("<type>", `<tie type="${type}"/><type>`);
+        const { blocks, played } = await importScore([
+            // The first staff ends after one beat, before the second one's tie does.
+            inVoice1(
+                NOTE("C") +
+                    "<backup><duration>1</duration></backup>" +
+                    "<direction><direction-type><dynamics><ff/></dynamics></direction-type></direction>" +
+                    tie("start") +
+                    tie("stop") +
+                    NOTE("F")
+            ),
+            inVoice1(NOTE("D") + "<backup><duration>1</duration></backup>" + NOTE("B"))
+        ]);
+
+        expect(played).toEqual([
+            ["C@0", "D@3"],
+            ["E@0", "F@2", "B@3"]
+        ]);
+        const volume = blocks.findIndex(block => blockName(block) === "setsynthvolume");
+        const secondStart = blocks.findLastIndex(block => blockName(block) === "start");
+        expect(volume).toBeGreaterThan(secondStart);
+    });
+
+    it("keeps a full-measure rest whole while another part is short", async () => {
+        const { played } = await importScore(
+            [FOUR, NOTE("C").repeat(3), NOTE("D")],
+            [FOUR, REST(4), NOTE("G")]
+        );
+
+        expect(played[0].at(-1)).toBe("D@8");
+        expect(played[1].at(-1)).toBe("G@8");
+    });
+
+    it("reads a whole rest that fills a shorter measure by its duration", async () => {
+        const THREE = NOTE("C").repeat(3);
+        const { played } = await importScore(
+            [THREE, THREE, NOTE("D")],
+            [THREE, "<note><rest/><duration>3</duration><type>whole</type></note>", NOTE("G")]
+        );
+
+        expect(played[0].at(-1)).toBe("D@6");
+        expect(played[1].at(-1)).toBe("G@6");
+    });
+
+    it("reads a whole rest in a tuplet by its type", async () => {
+        const inTriplet = (content, duration) =>
+            `<note>${content}<duration>${duration}</duration><type>whole</type><time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification></note>`;
+        const pitch = step => `<pitch><step>${step}</step><octave>4</octave></pitch>`;
+        const { played } = await importScore(
+            [NOTE("C").repeat(8), NOTE("D")],
+            [
+                inTriplet(pitch("E"), 3) + inTriplet("<rest/>", 3) + inTriplet(pitch("F"), 2),
+                NOTE("G")
+            ]
+        );
+
+        expect(played[0].at(-1)).toBe("D@8");
+        expect(Number(played[1][1].split("@")[1])).toBeCloseTo(16 / 3);
+        expect(Number(played[1][2].split("@")[1])).toBeCloseTo(8);
+    });
+
+    it("goes back to where a note is played, not to its rounded position", async () => {
+        const { played } = await importScore([
+            // Back from beat 4 to beat 2, which is written as 50 / 24.
+            DIVISIONS(24) +
+                QUINTUPLETS("C", 1) +
+                "<backup><duration>50</duration></backup>" +
+                NOTE("E", 24).replace("<type>", "<voice>2</voice><type>"),
+            NOTE("G", 24)
+        ]);
+
+        expect(Number(played[1][0].split("@")[1])).toBeCloseTo(2);
+    });
+
+    it("cuts a rest to the length of an implicit measure", async () => {
+        const [first, second] = [
+            [FOUR, NOTE("C"), NOTE("D")],
+            [FOUR, REST(4), NOTE("G")]
+        ];
+        const { blocks } = await parseAndCapture(
+            score(first, second).replaceAll('number="2"', 'number="2" implicit="yes"')
+        );
+        const played = playedNotes(blocks);
+
+        expect(played[0].at(-1)).toBe("D@5");
+        expect(played[1].at(-1)).toBe("G@5");
+    });
+
+    it("adds no rests after a part's last note", async () => {
+        const { blocks } = await importScore([FOUR, FOUR], [NOTE("E"), ""]);
+
+        expect(blocks.filter(block => blockName(block) === "rest2")).toEqual([]);
+    });
+});
+
 describe("Test 14: Grace notes", () => {
     it("skips a grace note rather than importing it as a full-length note", async () => {
         // A grace note has a <type> (quarter here) but no <duration> -- it
