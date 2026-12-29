@@ -350,11 +350,8 @@ const _timeModification = noteEl => {
 /**
  * A note's length as a Music Blocks [numerator, denominator] fraction.
  *
- * Prefers <type> (+ a <dot/> count), the semantic note-value name real-world
- * MusicXML files carry, since it reads directly as a fraction with no rounding.
- * Falls back to <duration>/divisions (quarter-note-relative) when <type> is
- * absent, which is what this project's own exporter (js/mxml.js) relies on --
- * necessary for round-tripping a file this project wrote itself.
+ * <duration> counts divisions. The <divisions> value gives the count per quarter
+ * note. Use the written value as a fallback or when it gives the same length.
  *
  * A note with d dots lasts (2^(d+1) - 1) / (denominator * 2^d) of a whole note,
  * the same closed-form multiplier js/mxml.js's own exporter comments reference.
@@ -365,57 +362,35 @@ const _timeModification = noteEl => {
  * @returns {[number, number]} [numerator, denominator]
  */
 function _noteDuration(noteEl, divisions) {
-    const typeName = _text(noteEl, "type");
-    const durationText = _text(noteEl, "duration");
-    const hasValidDivisions = Number.isFinite(divisions) && divisions > 0;
-    // A whole-measure rest lasts the measure whatever <type> it is drawn
-    // with: PhotoScore writes a 3/4 bar's rest as <type>whole</type> over a
-    // three-beat <duration> (musescore.org/en/node/51611, the same bug in
-    // MuseScore's importer), and reading the type made every bar after it a
-    // beat late. Its <duration> is the length that counts.
-    // An empty or non-numeric <duration> says nothing, so it doesn't outrank
-    // <type> (Number("") is 0, not "missing").
-    // A cue note is imported as a rest that holds its place in time, and
-    // <duration> is what advances the position; its <type> only says how the
-    // small cue is drawn.
-    const measureRestLength = durationText?.trim() ? Number(durationText) : NaN;
-    const isMeasureRest = noteEl.querySelector(":scope > rest")?.getAttribute("measure") === "yes";
-    const isCue = noteEl.querySelector(":scope > cue") !== null;
-    const durationWins =
-        (isMeasureRest || isCue) &&
-        Number.isFinite(measureRestLength) &&
-        measureRestLength > 0 &&
-        hasValidDivisions;
+    const encodedDuration = [Number(_text(noteEl, "duration")), divisions * 4];
+    const hasEncodedDuration = _isUsableFraction(encodedDuration);
 
-    if (!durationWins && typeName !== null && typeName in _MXML_TYPE_DENOMINATOR) {
+    // Keep the encoded fraction for whole-measure rests and silent cues.
+    if (
+        hasEncodedDuration &&
+        noteEl.querySelector(':scope > cue, :scope > rest[measure="yes"]') !== null
+    ) {
+        return encodedDuration;
+    }
+
+    const typeName = _text(noteEl, "type");
+    if (typeName !== null && typeName in _MXML_TYPE_DENOMINATOR) {
         const dots = noteEl.querySelectorAll(":scope > dot").length;
         const denominator = _MXML_TYPE_DENOMINATOR[typeName];
-        // <type> is the note as written, so a tuplet note has to be shortened by
-        // its ratio. <duration> below needs no such adjustment, having it already.
+        // The encoded duration already incorporates the tuplet ratio.
         const [actual, normal] = _timeModification(noteEl);
-        const computedDuration = [(2 ** (dots + 1) - 1) * normal, denominator * 2 ** dots * actual];
+        const writtenDuration = [(2 ** (dots + 1) - 1) * normal, denominator * 2 ** dots * actual];
 
-        if (_isUsableFraction(computedDuration)) {
-            return computedDuration;
+        if (
+            _isUsableFraction(writtenDuration) &&
+            (!hasEncodedDuration ||
+                writtenDuration[0] / writtenDuration[1] === encodedDuration[0] / encodedDuration[1])
+        ) {
+            return writtenDuration;
         }
     }
 
-    if (durationText !== null && hasValidDivisions) {
-        // duration is in divisions; a quarter note is `divisions` divisions long.
-        const duration = Number(durationText);
-
-        if (durationText.trim() !== "" && Number.isFinite(duration) && duration > 0) {
-            const computedDuration = [duration, divisions * 4];
-
-            if (_isUsableFraction(computedDuration)) {
-                return computedDuration;
-            }
-        }
-    }
-
-    // Fall back rather than producing a zero, negative, underflowed, or
-    // non-finite-length block.
-    return [1, 4];
+    return hasEncodedDuration ? encodedDuration : [1, 4];
 }
 
 // Semitones above C of each step letter, for moving a spelled pitch by a
