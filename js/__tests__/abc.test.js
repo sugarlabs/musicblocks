@@ -1582,8 +1582,14 @@ describe("saveAbcOutput - forever repeats", () => {
             turtles: { ithTurtle: () => ({ singer: { keySignature: "C major" } }) }
         });
 
-        expect(result).toContain("|:");
-        expect(result).toContain(":|");
+        const openRepeat = result.indexOf("|:");
+        const closeRepeat = result.indexOf(":|");
+        const firstNote = Math.min(result.indexOf("E4"), result.indexOf("G4"));
+        const lastNote = Math.max(result.lastIndexOf("E4"), result.lastIndexOf("G4"));
+
+        expect(openRepeat).toBeGreaterThanOrEqual(0);
+        expect(openRepeat).toBeLessThan(firstNote);
+        expect(closeRepeat).toBeGreaterThan(lastNote);
         expect(result.split("G4").length - 1).toBe(10);
         expect(result.split("E4").length - 1).toBe(10);
     });
