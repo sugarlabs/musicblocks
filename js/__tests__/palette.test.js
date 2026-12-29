@@ -295,19 +295,11 @@ describe("Palettes Class", () => {
             }
         );
 
-        test("consumes Escape, closes search, and returns focus to the palette", () => {
-            const event = new KeyboardEvent("keydown", {
-                key: "Escape",
-                bubbles: true,
-                cancelable: true
-            });
+        test.each(["ArrowUp", "ArrowDown", "Enter"])("leaves %s to autocomplete", key => {
+            const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
             searchInput.dispatchEvent(event);
-
-            expect(event.defaultPrevented).toBe(true);
-            expect(documentKeydown).not.toHaveBeenCalled();
-            expect(mockActivity.hideSearchWidget).toHaveBeenCalledTimes(1);
-            expect(document.activeElement).toBe(paletteElement);
-            expect(palettes._navSection).toBe("search");
+            expect(event.defaultPrevented).toBe(false);
+            expect(mockActivity.hideSearchWidget).not.toHaveBeenCalled();
         });
     });
 
@@ -393,6 +385,7 @@ describe("Palettes Class", () => {
                 const handlers = {};
                 const row = {
                     insertCell: jest.fn(),
+                    classList: { add: jest.fn() },
                     dataset: {},
                     style: {},
                     addEventListener: jest.fn((event, handler) => {
@@ -431,6 +424,7 @@ describe("Palettes Class", () => {
                 const handlers = {};
                 const row = {
                     insertCell: jest.fn(),
+                    classList: { add: jest.fn() },
                     dataset: {},
                     style: {},
                     addEventListener: jest.fn((event, handler) => {
@@ -1514,6 +1508,7 @@ describe("Palettes Class", () => {
             });
             palettes.add("search");
             const palette = palettes.dict.search;
+            palette.menuContainer = paletteBody;
 
             palette._hideMenuItems();
 
@@ -2133,12 +2128,9 @@ describe("Palettes Class", () => {
 
             palette.showMenu(true);
 
-            expect(paletteItems.style.height).toBe("calc(100vh - 180px)");
-            expect(paletteItems.style.maxHeight).toBe("calc(100vh - 180px)");
-            expect(paletteItems.style.overflow).toBe("auto");
-            expect(paletteItems.style.overflowX).toBe("hidden");
-            expect(paletteItems.style.boxSizing).toBe("border-box");
-            expect(paletteItems.style.padding).toBe("8px");
+            expect(paletteItems.style.height).toBeUndefined();
+            expect(paletteItems.style.maxHeight).toBe("max(0px, calc(100dvh - 180px - 8px))");
+            expect(paletteBody.style.maxWidth).toBe("max(0px, calc(100vw - 180px - 8px))");
         });
 
         test("showMenu removes existing PaletteBody if present", () => {
@@ -3132,7 +3124,7 @@ describe("Palettes Class", () => {
 
     describe("_loadPaletteButtonHandler method", () => {
         test("search button opens search widget", () => {
-            const row = {};
+            const row = document.createElement("tr");
             const hideSpy = jest.spyOn(palettes, "_hideMenus");
             const showSpy = jest.spyOn(mockActivity, "showSearchWidget");
 

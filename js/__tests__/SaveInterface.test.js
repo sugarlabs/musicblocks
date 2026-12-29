@@ -526,6 +526,37 @@ describe("save HTML methods", () => {
         expect(html).not.toContain("window.onload = function()");
     });
 
+    it("preserves project text whitespace when copying visible HTML export code", () => {
+        const data = JSON.stringify([[0, ["text", { value: "Hello   world" }], 0, 0, [null]]]);
+        const si = new SaveInterface({
+            PlanetInterface: { getCurrentProjectName: () => "My Project" },
+            prepareExport: () => data
+        });
+        const page = new DOMParser().parseFromString(si.prepareHTML(), "text/html");
+        const codeBlock = page.getElementById("codeBlock");
+        // jsdom does not render text. Model the browser's whitespace collapse when visible.
+        Object.defineProperty(codeBlock, "innerText", {
+            get: () => (codeBlock.style.display === "none" ? data : data.replace(/ +/g, " "))
+        });
+
+        const writeText = jest.fn().mockResolvedValue(undefined);
+        const exportWindow = new EventTarget();
+        require("vm").runInNewContext(page.querySelector("script").textContent, {
+            window: exportWindow,
+            document: page,
+            navigator: { clipboard: { writeText } },
+            alert: jest.fn()
+        });
+
+        const copy = page.getElementById("copyCodeBtn");
+        exportWindow.dispatchEvent(new Event("load"));
+        copy.click();
+        page.getElementById("showhide").click();
+        copy.click();
+
+        expect(writeText.mock.calls).toEqual([[data], [data]]);
+    });
+
     it("should not expand $ replacement patterns from project data in prepareHTML", () => {
         const { unescapeHTML, extractProjectDataFromHTML } = require("../utils/utils");
         const data = JSON.stringify([

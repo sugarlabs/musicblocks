@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global _, $j, docByClass, STANDARDBLOCKHEIGHT */
+/* global _, $j, STANDARDBLOCKHEIGHT */
 
 /* exported setupSearchController, SearchController */
 
@@ -218,10 +218,10 @@ class SearchController {
      * Hides the main search widget.
      */
     hideSearchWidget() {
-        const obj = docByClass("ui-menu");
-        if (obj.length > 0) {
-            obj[0].style.visibility = "hidden";
-        }
+        const input = this.activity.searchWidget;
+        const search = window.jQuery?.(input);
+        if (search?.data?.("autocomplete-init")) search.autocomplete("close");
+        window.removeEventListener("resize", this._searchResizeListener);
 
         if (this._searchCloseListener) {
             this.activity.removeEventListener(document, "mousedown", this._searchCloseListener);
@@ -229,13 +229,20 @@ class SearchController {
         }
 
         if (this._searchEscapeListener) {
-            this.activity.removeEventListener(document, "keydown", this._searchEscapeListener);
+            this.activity.removeEventListener(
+                document,
+                "keydown",
+                this._searchEscapeListener,
+                true
+            );
             this._searchEscapeListener = null;
         }
 
-        this.activity.searchWidget.style.visibility = "hidden";
-        this.activity.searchWidget.idInput_custom = "";
+        input.style.visibility = "hidden";
+        if (input.parentElement) input.parentElement.hidden = true;
+        input.idInput_custom = "";
         this._hideSearchDragHandle();
+        this._restoreSearchFocus = null;
         const closeButton = document.getElementById("searchCloseButton");
         if (closeButton) {
             closeButton.style.display = "none";
@@ -247,77 +254,77 @@ class SearchController {
      */
     showSearchWidget() {
         const activity = this.activity;
-        activity.searchWidget.style.zIndex = 1001;
-        activity.searchWidget.style.border = "2px solid lightblue";
-        if (this.helpfulSearchDiv) {
-            this._hideHelpfulSearchWidget();
-        }
-        if (activity.searchWidget.style.visibility === "visible") {
+        const input = activity.searchWidget;
+        if (this.helpfulSearchDiv) this._hideHelpfulSearchWidget();
+        if (input.style.visibility === "visible") {
             this.hideSearchWidget();
-        } else {
-            const obj = docByClass("ui-menu");
-            if (obj.length > 0) {
-                obj[0].style.visibility = "visible";
-            }
-
-            if (activity.searchWidget) {
-                activity.searchWidget.value = null;
-                activity.searchWidget.style.visibility = "visible";
-                const searchPos = activity.palettes.getSearchPos();
-                activity.searchWidget.style.left = searchPos.x + "px";
-                activity.searchWidget.style.top = searchPos.y + "px";
-                this._addSearchDragHandle();
-                this._addSearchCloseButton();
-            }
-
-            this.searchBlockPosition = [100, 100];
-            this.prepSearchWidget();
-
-            const that = this;
-            const closeListener = e => {
-                const searchEl = document.getElementById("search");
-                const menuEl = document.getElementById("ui-id-1");
-                const dragHandleEl = document.getElementById("searchDragHandle");
-                const paletteRowEl = document.querySelector("#palette tbody tr");
-                const closeButtonEl = document.getElementById("searchCloseButton");
-
-                if (
-                    (searchEl && (e.target === searchEl || searchEl.contains(e.target))) ||
-                    (dragHandleEl &&
-                        (e.target === dragHandleEl || dragHandleEl.contains(e.target))) ||
-                    (closeButtonEl &&
-                        (e.target === closeButtonEl || closeButtonEl.contains(e.target))) ||
-                    (menuEl &&
-                        menuEl.style.display !== "none" &&
-                        (e.target === menuEl || menuEl.contains(e.target))) ||
-                    (paletteRowEl && paletteRowEl.contains(e.target))
-                ) {
-                    // do nothing when clicked inside search input, menu, drag handle, or palette row
-                } else {
-                    that.hideSearchWidget();
-                }
-            };
-
-            this._searchCloseListener = closeListener;
-            activity.addEventListener(document, "mousedown", closeListener);
-
-            const escapeListener = event => {
-                if (event.key === "Escape") {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    this.hideSearchWidget();
-                }
-            };
-
-            this._searchEscapeListener = escapeListener;
-            activity.addEventListener(document, "keydown", escapeListener);
-
-            setTimeout(() => {
-                activity.searchWidget.focus();
-                that.doSearch();
-                that._positionSearchDragHandle();
-            }, 500);
+            return;
         }
+
+        const bar = input.parentElement;
+        bar.hidden = false;
+        const row = document.querySelector("#palette [data-palette-name='search']");
+        const palette = document.getElementById("palette");
+        const opener = document.activeElement;
+        input.value = "";
+        input.style.visibility = "visible";
+        this._addSearchDragHandle();
+        this._addSearchCloseButton();
+
+        const bounds = palette?.getBoundingClientRect();
+        const anchor = row?.getBoundingClientRect();
+        const beside =
+            anchor?.width > 0 && bounds?.right > 0 && window.innerWidth - bounds.right >= 260;
+        const fallback = activity.palettes.getSearchPos();
+        this._positionSearchBar(
+            beside ? bounds.right + 8 : 12,
+            beside ? anchor.top : anchor?.bottom > 0 ? anchor.bottom + 8 : fallback.y
+        );
+
+        this.searchBlockPosition = [100, 100];
+        this.prepSearchWidget();
+        this.doSearch();
+        input.focus({ preventScroll: true });
+
+        this._restoreSearchFocus = () => {
+            this.hideSearchWidget();
+            if (opener && opener !== document.body) opener.focus({ preventScroll: true });
+            else if (row?.getBoundingClientRect().width) row.focus({ preventScroll: true });
+        };
+        this._searchCloseListener = event => {
+            if (!bar.contains(event.target) && !row?.contains(event.target)) {
+                this.hideSearchWidget();
+            }
+        };
+        this._searchEscapeListener = event => {
+            if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                this._restoreSearchFocus();
+            }
+        };
+        this._searchResizeListener = () => {
+            const rect = bar.getBoundingClientRect();
+            this._positionSearchBar(rect.left, rect.top);
+        };
+        activity.addEventListener(document, "mousedown", this._searchCloseListener);
+        activity.addEventListener(document, "keydown", this._searchEscapeListener, true);
+        window.addEventListener("resize", this._searchResizeListener);
+    }
+
+    _positionSearchBar(left, top) {
+        const bar = this.activity.searchWidget.parentElement;
+        const maximumLeft = Math.max(12, window.innerWidth - 252);
+        const maximumTop = Math.max(12, window.innerHeight - 112);
+        left = Math.max(12, Math.min(left, maximumLeft));
+        top = Math.max(12, Math.min(top, maximumTop));
+        bar.style.left = left + "px";
+        bar.style.top = top + "px";
+        bar.style.width = Math.min(360, window.innerWidth - left - 12) + "px";
+        bar.style.setProperty(
+            "--search-results-height",
+            Math.min(240, window.innerHeight - top - 64) + "px"
+        );
     }
 
     /**
@@ -331,6 +338,7 @@ class SearchController {
         }
 
         const $j = window.jQuery;
+        if (!$j) return;
         if (this.searchSuggestions.length === 0) {
             this.prepSearchWidget();
         }
@@ -351,7 +359,7 @@ class SearchController {
                     );
                 },
                 delay: 400,
-                appendTo: "body",
+                appendTo: "#searchBar",
                 select: (event, ui) => {
                     event.preventDefault();
                     if (that.searchUI.isEmptySearchResult(ui.item)) {
@@ -361,19 +369,12 @@ class SearchController {
                     activity.searchWidget.idInput_custom = ui.item.value;
                     activity.searchWidget.protoblk = ui.item.specialDict;
                     that.doSearch();
-                    if (event.key === "Enter") activity.searchWidget.style.visibility = "visible";
+                    activity.searchWidget.focus({ preventScroll: true });
                 },
                 focus: event => {
                     event.preventDefault();
                 }
             });
-
-            // Anchor the dropdown to the search input now that the widget
-            // exists — see window.fixSearchAutocompletePosition in
-            // js/utils/jquery-setup.js (issue #8069).
-            if (typeof window.fixSearchAutocompletePosition === "function") {
-                window.fixSearchAutocompletePosition();
-            }
 
             const instance = $search.autocomplete("instance");
             if (instance) {
@@ -492,22 +493,15 @@ class SearchController {
                         document.addEventListener("touchcancel", cancel, { once: true });
                     };
 
-                    li[0].addEventListener("mousedown", down, true);
-                    li[0].addEventListener("touchstart", down, {
-                        capture: true,
+                    img.addEventListener("mousedown", down);
+                    img.addEventListener("touchstart", down, {
                         passive: false
                     });
 
                     li.append(img);
                     that.searchUI.appendSuggestionLabel(li, item);
 
-                    return li.appendTo(
-                        ul.css({
-                            "z-index": 35000,
-                            "max-height": "200px",
-                            "overflow-y": "auto"
-                        })
-                    );
+                    return li.appendTo(ul);
                 };
             }
             $search.data("autocomplete-init", true);
@@ -547,6 +541,7 @@ class SearchController {
         }
 
         activity.searchWidget.value = "";
+        activity.searchWidget.idInput_custom = "";
         activity.update = true;
     }
 
@@ -565,102 +560,38 @@ class SearchController {
             closeButton.type = "button";
             closeButton.textContent = "×";
             closeButton.setAttribute("aria-label", _("Close search"));
-            closeButton.style.cssText =
-                "position:absolute;width:28px;height:28px;border:0;" +
-                "border-radius:50%;background:transparent;color:inherit;" +
-                "font-size:22px;line-height:28px;cursor:pointer;" +
-                "z-index:2002;display:flex;align-items:center;" +
-                "justify-content:center;padding:0;";
-
-            closeButton.addEventListener("click", () => {
-                this.hideSearchWidget();
-            });
-
-            document.body.appendChild(closeButton);
+            closeButton.addEventListener("click", () => this._restoreSearchFocus());
+            searchWidget.parentElement.appendChild(closeButton);
         }
 
         closeButton.style.display = "flex";
-        this._positionSearchCloseButton();
     }
 
-    /**
-     * Keeps the close button aligned with the right edge of #search.
-     */
-    _positionSearchCloseButton() {
-        const searchWidget = this.activity.searchWidget;
-        const closeButton = document.getElementById("searchCloseButton");
-
-        if (!searchWidget || !closeButton) return;
-        if (typeof searchWidget.getBoundingClientRect !== "function") return;
-
-        const rect = searchWidget.getBoundingClientRect();
-
-        closeButton.style.left = rect.right - 36 + "px";
-        closeButton.style.top = rect.top + (rect.height - 28) / 2 + "px";
-    }
-
-    /**
-     * Creates (once) and positions a drag handle for the classic #search
-     * input, so it can be dragged the same way helpfulSearchDiv can.
-     */
     _addSearchDragHandle() {
-        const activity = this.activity;
+        const bar = this.activity.searchWidget.parentElement;
         let handle = document.getElementById("searchDragHandle");
-
         if (!handle) {
             handle = document.createElement("div");
             handle.id = "searchDragHandle";
-            handle.style.cssText =
-                "position:absolute;width:16px;height:38px;cursor:grab;z-index:2001;" +
-                "display:flex;align-items:center;justify-content:center;" +
-                "color:rgba(150,150,150,0.8);font-size:18px;user-select:none;";
             handle.textContent = "⠿";
-            document.body.appendChild(handle);
+            handle.setAttribute("aria-hidden", "true");
+            bar.appendChild(handle);
 
-            let dragStartX, dragStartY, dragStartLeft, dragStartTop;
-
-            handle.addEventListener("pointerdown", e => {
-                dragStartX = e.clientX;
-                dragStartY = e.clientY;
-                dragStartLeft = parseInt(activity.searchWidget.style.left, 10) || 0;
-                dragStartTop = parseInt(activity.searchWidget.style.top, 10) || 0;
-                activity.searchWidget.style.transition = "none";
-                handle.setPointerCapture(e.pointerId);
-                handle.style.cursor = "grabbing";
+            let offsetX, offsetY;
+            handle.addEventListener("pointerdown", event => {
+                const rect = bar.getBoundingClientRect();
+                offsetX = event.clientX - rect.left;
+                offsetY = event.clientY - rect.top;
+                handle.setPointerCapture(event.pointerId);
+                event.preventDefault();
             });
-
-            handle.addEventListener("pointermove", e => {
-                if (!handle.hasPointerCapture(e.pointerId)) return;
-                const newLeft = dragStartLeft + e.clientX - dragStartX;
-                const newTop = dragStartTop + e.clientY - dragStartY;
-                activity.searchWidget.style.left = newLeft + "px";
-                activity.searchWidget.style.top = newTop + "px";
-                this._positionSearchDragHandle();
-                this._positionSearchCloseButton();
-            });
-
-            handle.addEventListener("pointerup", e => {
-                handle.releasePointerCapture(e.pointerId);
-                handle.style.cursor = "grab";
-                activity.searchWidget.style.transition = "";
+            handle.addEventListener("pointermove", event => {
+                if (!handle.hasPointerCapture(event.pointerId)) return;
+                this._positionSearchBar(event.clientX - offsetX, event.clientY - offsetY);
             });
         }
 
         handle.style.display = "flex";
-        this._positionSearchDragHandle();
-    }
-
-    /**
-     * Keeps the drag handle glued to the left edge of #search.
-     */
-    _positionSearchDragHandle() {
-        const activity = this.activity;
-        const handle = document.getElementById("searchDragHandle");
-        if (!handle || !activity.searchWidget) return;
-        if (typeof activity.searchWidget.getBoundingClientRect !== "function") return;
-        const rect = activity.searchWidget.getBoundingClientRect();
-        handle.style.left = rect.left + 4 + "px";
-        handle.style.top = rect.top + (rect.height - 38) / 2 + "px";
     }
 
     /**
