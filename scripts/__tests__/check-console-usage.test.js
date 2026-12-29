@@ -62,6 +62,26 @@ describe("check-console-usage", () => {
             expect(countInText("other.console.log('e'); other['console'].warn('f');")).toBe(0);
         });
 
+        it.each([
+            "const console = customLogger; console.log('a');",
+            "function f(console) { console.warn('a'); }",
+            "function f() { console.error('a'); var console; }",
+            "import console from 'custom-logger'; console.debug('a');",
+            "try {} catch (console) { console.log('a'); }",
+            "function f(window) { window.console.log('a'); }",
+            "function f(globalThis) { globalThis['console']?.warn('a'); }"
+        ])("ignores a shadowed console receiver in %s", source => {
+            expect(countInText(source)).toBe(0);
+        });
+
+        it("counts real global console calls outside shadowed scopes", () => {
+            expect(
+                countInText(
+                    "console.log('a'); { const console = customLogger; console.log('b'); globalThis.console.log('c'); } console.warn('d');"
+                )
+            ).toBe(3);
+        });
+
         it("does not count dynamic method names or references", () => {
             expect(
                 countInText("console[method]('a'); console['log']; console.log.call(console, 'a');")

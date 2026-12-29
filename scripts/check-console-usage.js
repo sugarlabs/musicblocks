@@ -28,17 +28,21 @@ function memberName(node) {
 }
 
 /**
- * Recognizes console and explicit global-object console references.
+ * Recognizes unshadowed console and explicit global-object console references.
  *
  * @param {Object} node - AST node.
+ * @param {Object} scope - Babel scope containing the call.
  * @returns {boolean} - Whether the expression refers to a supported console receiver.
  */
-function isConsole(node) {
-    if (node.type === "Identifier") return node.name === "console";
+function isConsole(node, scope) {
+    if (node.type === "Identifier") {
+        return node.name === "console" && !scope.getBinding(node.name);
+    }
     return (
         memberName(node) === "console" &&
         node.object.type === "Identifier" &&
-        GLOBAL_OBJECTS.has(node.object.name)
+        GLOBAL_OBJECTS.has(node.object.name) &&
+        !scope.getBinding(node.object.name)
     );
 }
 
@@ -58,13 +62,12 @@ function countInText(text, filename) {
         filename
     });
     let count = 0;
-    function visitCall({ node }) {
-        if (CONSOLE_METHODS.has(memberName(node.callee)) && isConsole(node.callee.object)) {
+    function visitCall({ node, scope }) {
+        if (CONSOLE_METHODS.has(memberName(node.callee)) && isConsole(node.callee.object, scope)) {
             count++;
         }
     }
     babel.traverse(ast, {
-        noScope: true,
         CallExpression: visitCall,
         OptionalCallExpression: visitCall
     });
