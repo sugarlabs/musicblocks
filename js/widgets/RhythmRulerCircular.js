@@ -40,10 +40,11 @@
  */
 class RhythmRulerCircular {
     /**
-     * Toggles between linear (table) and circular (canvas) views.
+     * Refreshes the shared cycle label and redraws the circular view when active.
      * @private
      */
     _refreshCircularView() {
+        this._updateSharedCycleLabel();
         if (this._circularView && this._circularCanvas) {
             this._drawCircularView();
         }

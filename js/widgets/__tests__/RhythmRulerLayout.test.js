@@ -30,6 +30,8 @@ const RhythmRulerLayout = global.RhythmRulerLayout;
 const METHODS = [
     "_createWidgetWindow",
     "_buildRulerTable",
+    "_createSharedCycleLabel",
+    "_updateSharedCycleLabel",
     "_noteWidth",
     "__setNoteValueDisplay",
     "_scale",
@@ -39,7 +41,7 @@ const METHODS = [
 ];
 
 describe("RhythmRulerLayout", () => {
-    test("holds exactly the methods moved out of RhythmRuler", () => {
+    test("holds the Rhythm Maker layout methods", () => {
         const names = Object.getOwnPropertyNames(RhythmRulerLayout.prototype).filter(
             name => name !== "constructor"
         );
@@ -55,6 +57,152 @@ describe("RhythmRulerLayout", () => {
                 false
             );
         }
+    });
+
+    describe("sharedCycle", () => {
+        beforeEach(() => {
+            global.MathUtility = require("../../utils/mathutils.js");
+            global.rationalToFraction = require("../../utils/utils-logic.js").rationalToFraction;
+        });
+
+        const rulers = values => values.map(row => [row, []]);
+
+        test.each([
+            [
+                "three against four",
+                [
+                    [4, 4, 4],
+                    [4, 4, 4, 4]
+                ],
+                3,
+                1
+            ],
+            [
+                "two against three",
+                [
+                    [4, 4],
+                    [4, 4, 4]
+                ],
+                3,
+                2
+            ],
+            [
+                "eighths against quarters",
+                [
+                    [8, 8, 8],
+                    [4, 4]
+                ],
+                3,
+                2
+            ],
+            [
+                "a quarter rest",
+                [
+                    [4, -4, 4],
+                    [4, 4, 4, 4]
+                ],
+                3,
+                1
+            ],
+            [
+                "three rulers",
+                [
+                    [4, 4],
+                    [4, 4, 4],
+                    [4, 4, 4, 4]
+                ],
+                3,
+                1
+            ],
+            [
+                "mixed values in one ruler",
+                [
+                    [8, 8, 4],
+                    [4, 4, 4]
+                ],
+                3,
+                2
+            ],
+            [
+                "eight subdivisions of one quarter",
+                [
+                    [32, 32, 32, 32, 32, 32, 32, 32, 4],
+                    [4, 4, 4]
+                ],
+                3,
+                2
+            ],
+            ["a tie of an eighth and a quarter", [[1 / (1 / 8 + 1 / 4)], [4, 4]], 3, 2],
+            ["a short tie", [[1 / (1 / 80 + 1 / 82)], [4]], 81, 4],
+            [
+                "a tap leaving three sixteenths",
+                [
+                    [16, 16 / 3, 4],
+                    [4, 4, 4]
+                ],
+                3,
+                2
+            ]
+        ])("finds the first alignment for %s", (_name, values, numerator, denominator) => {
+            expect(RhythmRulerLayout.sharedCycle(rulers(values))).toEqual({
+                numerator,
+                denominator,
+                different: true
+            });
+        });
+
+        test("identifies equal durations even when their subdivisions differ", () => {
+            expect(RhythmRulerLayout.sharedCycle(rulers([[2], [4, 4], [8, 8, 8, 8]]))).toEqual({
+                numerator: 1,
+                denominator: 2,
+                different: false
+            });
+        });
+
+        test.each([
+            ["no rulers", []],
+            ["a single ruler", [[4]]],
+            ["an empty ruler", [[4], [4, 4], []]],
+            ["an incomplete ruler", [[4], undefined]],
+            ["a zero note value", [[4], [0]]],
+            ["an infinite note value", [[4], [Infinity]]],
+            ["a nonnumeric note value", [[4], ["4"]]],
+            ["a merely nearby fraction", [[4], [4.00000001]]],
+            ["an unsafe note value", [[4], [Number.MAX_SAFE_INTEGER + 1]]],
+            ["an unsafe sum denominator", [[4], [100000007, 100000009]]],
+            [
+                "an unsafe shared numerator",
+                [
+                    [1, 999999999],
+                    [1, 1000000006]
+                ]
+            ]
+        ])("omits %s", (_name, values) => {
+            expect(RhythmRulerLayout.sharedCycle(rulers(values))).toBeNull();
+        });
+
+        test("uses explicit units and hides a stale label when cycles become equal", () => {
+            global._ = text => text;
+            const widget = Object.assign(new RhythmRulerLayout(), {
+                _sharedCycleLabel: document.createElement("p"),
+                Rulers: rulers([[3], [6]])
+            });
+
+            widget._updateSharedCycleLabel();
+            expect(widget._sharedCycleLabel.textContent).toBe(
+                "Rhythms realign every 1/3 of a whole note"
+            );
+            expect(widget._sharedCycleLabel.hidden).toBe(false);
+
+            widget.Rulers = rulers([[4], [8]]);
+            widget._updateSharedCycleLabel();
+            expect(widget._sharedCycleLabel.textContent).toBe("Rhythms realign every quarter note");
+
+            widget.Rulers = rulers([[4], [8, 8]]);
+            widget._updateSharedCycleLabel();
+            expect(widget._sharedCycleLabel.textContent).toBe("");
+            expect(widget._sharedCycleLabel.hidden).toBe(true);
+        });
     });
 
     describe("_noteWidth", () => {

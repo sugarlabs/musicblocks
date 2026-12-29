@@ -164,6 +164,58 @@ describe("Rhythm Ruler widget", () => {
         );
     });
 
+    it("hides the shared cycle when both rulers have the same duration", () => {
+        openRhythmRuler();
+        cy.get('[aria-label="rhythm maker"] .rhythm-ruler-shared-cycle').should("not.be.visible");
+    });
+
+    it("shows one shared cycle across edits, views, and reopening", () => {
+        loadFixtureProject("rhythm-maker-shared-cycle.tb");
+        const frame = '[aria-label="rhythm maker"]';
+        const firstRuler = `${frame} #rulerCellTable0 td`;
+        const label = `${frame} .rhythm-ruler-shared-cycle`;
+        const checkCycle = () => {
+            cy.get(label)
+                .should("have.length", 1)
+                .and("be.visible")
+                .and("have.text", "Rhythms realign every 12 quarter notes");
+        };
+
+        cy.get("#play").click();
+        cy.get(firstRuler).should("have.length", 3);
+        cy.get(`${frame} #rulerCellTable1 td`).should("have.length", 4);
+        checkCycle();
+
+        cy.get(firstRuler).first().click();
+        cy.get(firstRuler).should("have.length", 4);
+        checkCycle();
+        cy.get(`${frame} [aria-label="Undo"]`).click();
+        cy.get(firstRuler).should("have.length", 3);
+        checkCycle();
+
+        cy.get(`${frame} [aria-label="Circular view"]`).click();
+        checkCycle();
+        cy.get(`${frame} [aria-label="Circular view"]`).click();
+        checkCycle();
+
+        cy.get(firstRuler).first().click();
+        cy.get(`${frame} .wftButton.close`).click();
+        cy.get(label).should("not.exist");
+        cy.window().then(win =>
+            win.ActivityContext.getActivity().saveLocally({ rejectOnProjectSaveError: true })
+        );
+        cy.reload();
+        cy.waitForAppReady();
+        waitForRhythmRulerBlock();
+
+        cy.get("#play").click();
+        cy.get(firstRuler, { timeout: 30000 }).should("have.length", 4);
+        checkCycle();
+        cy.get(`${frame} [aria-label="Clear"]`).click();
+        cy.get(firstRuler).should("have.length", 3);
+        checkCycle();
+    });
+
     // 3. Per-ruler play buttons (headcol) — mode-aware
 
     it("renders per-ruler play buttons correctly for the active mode", () => {
