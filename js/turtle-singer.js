@@ -1437,7 +1437,7 @@ class Singer {
 
         if (semitones !== 0 && getTemperament(temperament)?.isEDO === false) {
             // Whole octaves go with the semitones, so that an octave up and twelve
-            // semitones down cancel before the octave is limited to 1 to 10.
+            // semitones down cancel before the octave is limited to 0 to 10.
             const edo = getCurrentEDO(temperament);
             const octaves = Math.trunc(steps / edo);
             const from = shift(steps - octaves * edo, true);

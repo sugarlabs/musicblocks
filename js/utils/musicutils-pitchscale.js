@@ -1444,7 +1444,7 @@ var transposeInRatioTable = (temperament, note, octave, semitones) => {
             // 1/3-comma meantone, whose table is up to 0.6 cents off 19 EDO.
             if (distance <= nearestDistance + 1) {
                 nearestDistance = distance;
-                nearest = [t.noteLabels[i], Math.min(10, Math.max(1, targetOctave + o))];
+                nearest = [t.noteLabels[i], Math.min(10, Math.max(0, targetOctave + o))];
             }
         }
     }
