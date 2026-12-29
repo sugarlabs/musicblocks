@@ -349,6 +349,24 @@ describe("KeyboardController", () => {
             expect(blocks.blockMoved).toHaveBeenCalledTimes(2);
         });
 
+        it("skips arrow keys while an undo or redo is running", () => {
+            const activity = makeActivity();
+            const { blocks } = activity;
+            blocks.activeBlock = 0;
+            blocks.isUndoingOrRedoing = true;
+            const controller = createController(activity);
+
+            for (const keyCode of [KEYCODE.UP, KEYCODE.DOWN, KEYCODE.LEFT, KEYCODE.RIGHT]) {
+                controller.__keyPressed(makeEvent({ keyCode }));
+            }
+            expect(blocks.moveStackRelative).not.toHaveBeenCalled();
+            expect(blocks.blockMoved).not.toHaveBeenCalled();
+
+            blocks.isUndoingOrRedoing = false;
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.DOWN }));
+            expect(blocks.blockMoved).toHaveBeenCalledTimes(1);
+        });
+
         it("skips arrow keys while the block is being dragged", () => {
             const activity = makeActivity();
             const { blocks } = activity;
