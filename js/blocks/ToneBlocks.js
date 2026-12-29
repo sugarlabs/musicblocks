@@ -520,8 +520,7 @@ function setupToneBlocks(activity) {
                 //.TRANS: shift the pitch of the sound up or down
                 name: _("pitch shift"),
                 args: 1,
-                defaults: [12],
-                argLabels: [_("semitones")]
+                defaults: [12]
             });
             this.makeMacro((x, y) => [
                 [0, "pitchshift", x, y, [null, 1, null, 2]],
