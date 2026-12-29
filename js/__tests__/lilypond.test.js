@@ -1200,7 +1200,7 @@ describe("saveLilypondOutput", () => {
         const result = saveLilypondOutput(activity);
         const expected =
             "% You can change the MIDI instruments below to anything on this list:\n" +
-            "% (http://lilypond.org/doc/v2.18/documentation/notation/midi-instruments)\n\n" +
+            "% (https://lilypond.org/doc/v2.18/Documentation/notation/midi-instruments)\n\n" +
             "\\score {\n" +
             " <<\n\n" +
             " >>" +
