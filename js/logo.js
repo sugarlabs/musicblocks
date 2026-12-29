@@ -1768,8 +1768,37 @@ class Logo {
     }
 
     /**
+     * Saves how the turtle that an "on every beat" action belongs to looks and where it is. The
+     * action runs on a hidden companion turtle, but its Set value blocks change that turtle.
+     *
+     * @param {number} turtle - Index of the active turtle.
+     * @returns {Function} Puts the saved state back.
+     */
+    _saveBeatOwner(turtle) {
+        const index = this.turtles.companionTurtle(Number(turtle));
+        if (index === Number(turtle)) return () => {};
+
+        const owner = this.turtles.ithTurtle(index);
+        const { painter, x, y, orientation } = owner;
+        const { color, value, chroma, canvasColor, canvasAlpha, stroke, font, penState } = painter;
+
+        return () => {
+            // Moving ends the line that the turtle is drawing, so do it only when needed.
+            if (owner.x !== x || owner.y !== y) {
+                painter.doPenUp();
+                painter.doSetXY(x, y);
+                painter.penState = penState;
+            }
+            painter.doSetHeading(orientation);
+            Object.assign(painter, { color, value, chroma, canvasColor, canvasAlpha, stroke });
+            if (painter.font !== font) painter.doSetFont(font);
+        };
+    }
+
+    /**
      * Runs a stack without writing it to the notation or the MIDI buffer, for
-     * blocks that only count or measure the notes in it.
+     * blocks that only count or measure the notes in it. The caller puts back
+     * the turtle itself.
      *
      * @param {number} turtle - Index of the active turtle.
      * @param {Function} run - Runs the stack.
@@ -1778,6 +1807,7 @@ class Logo {
     runWithoutNotation(turtle, run) {
         const staging = this.notation.setStagingAside(turtle);
         const midi = this._midiData[turtle];
+        const restoreBeatOwner = this._saveBeatOwner(turtle);
         // The stack can run while a graphics block's arguments are read.
         const { _keptValues: keptValues, _argValues: argValues } = this;
         this._midiData[turtle] = [];
@@ -1790,6 +1820,7 @@ class Logo {
             this._keptValues = keptValues;
             this._argValues = argValues;
             this.notation.restoreStaging(turtle, staging);
+            restoreBeatOwner();
             if (midi === undefined) {
                 delete this._midiData[turtle];
             } else {
