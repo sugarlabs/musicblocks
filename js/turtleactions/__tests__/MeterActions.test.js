@@ -139,6 +139,15 @@ describe("setupMeterActions", () => {
         expect(targetTurtle.singer.noteValuePerBeat).toBe(4);
     });
 
+    test.each([
+        [5, 6],
+        [7, 6],
+        [10, 12]
+    ])("getNotesPlayed returns a whole number after %i notes of value 1/%i", (count, value) => {
+        targetTurtle.singer.notesPlayed = [count, value];
+        expect(Singer.MeterActions.getNotesPlayed(1 / value, 0)).toBe(count);
+    });
+
     describe("default strong beats for various time signatures", () => {
         test.each([
             [4, 1 / 4, [1, 3]],
