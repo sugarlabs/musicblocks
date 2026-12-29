@@ -198,10 +198,66 @@ describe("RhythmRulerLayout", () => {
             widget._updateSharedCycleLabel();
             expect(widget._sharedCycleLabel.textContent).toBe("Rhythms realign every quarter note");
 
+            widget.Rulers = rulers([
+                [4, 4, 4],
+                [4, 4, 4, 4]
+            ]);
+            widget._updateSharedCycleLabel();
+            expect(widget._sharedCycleLabel.textContent).toBe(
+                "Rhythms realign every 12 quarter notes"
+            );
+
+            widget.Rulers = rulers([
+                [1 / 1000],
+                [1 / 1001],
+                [1 / 1003],
+                [1 / 1007],
+                [1 / 1009],
+                [1 / 3]
+            ]);
+            widget._updateSharedCycleLabel();
+            expect(widget._sharedCycleLabel.textContent).toBe(
+                "Rhythms realign every 3060390900567000 whole notes"
+            );
+
             widget.Rulers = rulers([[4], [8, 8]]);
             widget._updateSharedCycleLabel();
             expect(widget._sharedCycleLabel.textContent).toBe("");
             expect(widget._sharedCycleLabel.hidden).toBe(true);
+        });
+
+        test("creates and updates the shared cycle label during init", () => {
+            global._ = text => text;
+            expect(RhythmRuler.installModules()).toBe(true);
+            const body = document.createElement("div");
+            const existing = document.createElement("table");
+            body.appendChild(existing);
+            const widgetWindow = { getWidgetBody: () => body };
+            const activity = { textMsg: jest.fn() };
+            const widget = Object.assign(Object.create(RhythmRuler.prototype), {
+                widgetWindow,
+                Rulers: rulers([
+                    [4, 4, 4],
+                    [4, 4, 4, 4]
+                ]),
+                _resetPlaybackState: jest.fn(),
+                _createWidgetWindow: jest.fn(() => widgetWindow),
+                _buildRulerTable: jest.fn(),
+                _restoreDissectHistory: jest.fn()
+            });
+
+            widget.init(activity);
+
+            expect(widget._sharedCycleLabel).toBe(body.firstChild);
+            expect(widget._sharedCycleLabel.tagName).toBe("P");
+            expect(widget._sharedCycleLabel.className).toBe("rhythm-ruler-shared-cycle");
+            expect(widget._sharedCycleLabel.style.margin).toBe("4px 8px");
+            expect(widget._sharedCycleLabel.style.overflowWrap).toBe("anywhere");
+            expect(widget._sharedCycleLabel.hidden).toBe(false);
+            expect(widget._sharedCycleLabel.textContent).toBe(
+                "Rhythms realign every 12 quarter notes"
+            );
+            expect(activity.textMsg).toHaveBeenCalledWith("Click on the ruler to divide it.", 3000);
         });
     });
 
