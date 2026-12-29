@@ -67,6 +67,7 @@ describe("getLilypondHeader", () => {
         expect(result).toContain('\\version "2.18.2"');
         expect(result).toContain("Made with LilyPond and Music Blocks");
         expect(result).toContain("Creative Commons Attribution ShareAlike 3.0");
+        expect(result).toContain("(https://frescobaldi.org/download.html)");
     });
 });
 
@@ -1217,7 +1218,8 @@ describe("saveLilypondOutput", () => {
         activity.logo.notationOutput = "";
         const result = saveLilypondOutput(activity);
         expect(result).toContain(
-            "% You can change the MIDI instruments below to anything on this list:"
+            "% You can change the MIDI instruments below to anything on this list:\n" +
+                "% (https://lilypond.org/doc/v2.18/Documentation/notation/midi-instruments)\n"
         );
     });
 
