@@ -421,10 +421,24 @@ function MusicKeyboard(activity) {
     let selectedNotes = [];
 
     /**
-     * String of active note.
-     * @type {Array}
+     * Active pointer inputs and their associated key releases.
+     * @type {Map}
      */
-    let activeKey = null;
+    const activePointers = new Map();
+
+    const releasePointer = pointerId => {
+        const active = activePointers.get(pointerId);
+        if (!active) return;
+
+        activePointers.delete(pointerId);
+
+        // Keep the note active while another pointer holds the same key.
+        for (const pointer of activePointers.values()) {
+            if (pointer.element === active.element) return;
+        }
+
+        active.onEnd(active.element);
+    };
 
     /**
      * Array of row blocks.
@@ -633,30 +647,28 @@ function MusicKeyboard(activity) {
 
         element.addEventListener("pointerdown", function (e) {
             e.preventDefault(); // prevent ghost mouse events on touch screens
+
+            if (activePointers.has(e.pointerId)) return;
+
             element.setPointerCapture(e.pointerId); // keep events even if finger slides off
-            activeKey = element;
-            onStart(element);
+
+            const alreadyHeld = Array.from(activePointers.values()).some(
+                pointer => pointer.element === element
+            );
+
+            activePointers.set(e.pointerId, { element, onEnd });
+
+            if (!alreadyHeld) onStart(element);
         });
 
-        element.addEventListener("pointerup", function () {
-            if (activeKey === element) {
-                onEnd(element);
-                activeKey = null;
-            } else if (activeKey !== null) {
-                activeKey.dispatchEvent(new Event("pointerup"));
-            }
-        });
+        const finishPointer = e => {
+            releasePointer(e.pointerId);
+        };
 
-        // Clean up note state if the pointer is cancelled mid-press
-        // (e.g., an incoming phone call dismisses the touch).
-        element.addEventListener("pointercancel", function () {
-            if (activeKey === element) {
-                onEnd(element);
-                activeKey = null;
-            } else if (activeKey !== null) {
-                activeKey.dispatchEvent(new Event("pointerup"));
-            }
-        });
+        element.addEventListener("pointerup", finishPointer);
+        // Clean up note state if the pointer is cancelled mid-press.
+        element.addEventListener("pointercancel", finishPointer);
+        element.addEventListener("lostpointercapture", finishPointer);
     };
 
     /**
@@ -703,6 +715,12 @@ function MusicKeyboard(activity) {
          */
         widgetWindow.onclose = () => {
             let myNode;
+
+            // Finish all held pointer notes before removing the key elements.
+            for (const pointerId of activePointers.keys()) {
+                releasePointer(pointerId);
+            }
+
             // Finish any computer-key notes still held before the key handlers
             // and DOM nodes are torn down.
             if (typeof this._releaseActiveNotes === "function") this._releaseActiveNotes();
@@ -738,11 +756,6 @@ function MusicKeyboard(activity) {
 
             this.stopMetronome();
             this._clearWidgetTimers();
-
-            // Stop any active pointer/keyboard notes
-            if (activeKey !== null) {
-                activeKey.dispatchEvent(new Event("pointerup"));
-            }
 
             // Release any active synthesizer sounds when closing the widget
             if (this.displayLayout) {
