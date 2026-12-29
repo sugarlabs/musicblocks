@@ -237,44 +237,47 @@ class LocalPlanet {
         return candidate;
     }
 
-    _findBackupManifest(entries, zipHelper) {
-        const root = entries.find(entry => entry.name.toLowerCase() === "manifest.json");
-        if (root) {
-            return { manifest: JSON.parse(zipHelper.decodeUtf8(root.data)), prefix: "" };
-        }
+    _nestedBackupMetadata(entries, zipHelper) {
+        const manifests = new Set();
+        const projects = new Map();
+        const seen = new Set();
+        const duplicates = new Set();
+        for (const entry of entries) {
+            if (seen.has(entry.name)) duplicates.add(entry.name);
+            seen.add(entry.name);
+            if (!/\/manifest\.json$/i.test(entry.name) || entry.name.startsWith("__MACOSX/")) {
+                continue;
+            }
 
-        // Compressing an extracted backup folder puts its name before every file.
-        const files = entries.filter(
-            ({ name }) =>
-                /\.(tb|json)$/i.test(name) &&
-                !name.startsWith("__MACOSX/") &&
-                !/(^|\/)\._[^/]*$/.test(name)
-        );
-        const nested = files.find(({ name }) => /\/manifest\.json$/i.test(name));
-        if (!nested) return null;
+            let manifest;
+            try {
+                manifest = JSON.parse(zipHelper.decodeUtf8(entry.data));
+            } catch {
+                // A loose JSON file can also be named manifest.json.
+                continue;
+            }
+            if (
+                manifest?.format !== "musicblocks-planet-backup" ||
+                manifest.version !== 1 ||
+                !Array.isArray(manifest.projects)
+            ) {
+                continue;
+            }
 
-        let manifest;
-        try {
-            manifest = JSON.parse(zipHelper.decodeUtf8(nested.data));
-        } catch {
-            return null;
+            manifests.add(entry);
+            const prefix = entry.name.slice(0, entry.name.lastIndexOf("/") + 1);
+            for (const project of manifest.projects) {
+                if (typeof project?.ProjectName !== "string" || typeof project.file !== "string") {
+                    continue;
+                }
+                const path = prefix + project.file;
+                if (projects.has(path)) duplicates.add(path);
+                projects.set(path, project);
+            }
         }
-        if (
-            manifest?.format !== "musicblocks-planet-backup" ||
-            manifest.version !== 1 ||
-            !Array.isArray(manifest.projects)
-        ) {
-            return null;
-        }
-
-        // A manifest in a mixed archive must not hide unrelated projects.
-        const prefix = nested.name.slice(0, nested.name.lastIndexOf("/") + 1);
-        const paths = new Set();
-        for (const project of manifest.projects) {
-            if (typeof project?.file === "string") paths.add(prefix + project.file);
-        }
-        if (files.some(entry => entry !== nested && !paths.has(entry.name))) return null;
-        return { manifest, prefix };
+        // Ambiguous paths must still import each file independently.
+        for (const path of duplicates) projects.delete(path);
+        return { manifests, projects };
     }
 
     async _parseBackupFile(file) {
@@ -296,10 +299,16 @@ class LocalPlanet {
                 throw new Error("Unable to read ZIP backup");
             }
             const entries = await zipHelper.parseZip(bytes);
-            const backup = this._findBackupManifest(entries, zipHelper);
-            if (backup) {
-                const { manifest, prefix } = backup;
-                const entryMap = new Map(entries.map(entry => [entry.name, entry.data]));
+            const entryMap = new Map();
+            let manifestEntry = null;
+            for (const entry of entries) {
+                entryMap.set(entry.name, entry.data);
+                if (entry.name.toLowerCase() === "manifest.json") {
+                    manifestEntry = entry;
+                }
+            }
+            if (manifestEntry) {
+                const manifest = JSON.parse(zipHelper.decodeUtf8(manifestEntry.data));
                 if (manifest && typeof manifest === "object" && Array.isArray(manifest.projects)) {
                     manifest.projects = manifest.projects.map(proj => {
                         if (
@@ -307,10 +316,10 @@ class LocalPlanet {
                             typeof proj === "object" &&
                             proj.ProjectData === undefined &&
                             typeof proj.file === "string" &&
-                            entryMap.has(prefix + proj.file)
+                            entryMap.has(proj.file)
                         ) {
                             return Object.assign({}, proj, {
-                                ProjectData: zipHelper.decodeUtf8(entryMap.get(prefix + proj.file))
+                                ProjectData: zipHelper.decodeUtf8(entryMap.get(proj.file))
                             });
                         }
                         return proj;
@@ -318,8 +327,10 @@ class LocalPlanet {
                 }
                 return manifest;
             }
+            const nested = this._nestedBackupMetadata(entries, zipHelper);
             const projects = [];
             for (const entry of entries) {
+                if (nested.manifests.has(entry)) continue;
                 const normalizedPath = entry.name.replace(/\\/g, "/");
                 const baseName = normalizedPath.split("/").pop();
                 if (
@@ -332,9 +343,22 @@ class LocalPlanet {
                 if (!/\.(tb|json)$/i.test(baseName)) {
                     continue;
                 }
+                const project = nested.projects.get(entry.name);
+                const data = zipHelper.decodeUtf8(entry.data);
+                if (project) {
+                    // Non-string project data is stored inline with an empty .tb placeholder.
+                    projects.push({
+                        ...project,
+                        ProjectData:
+                            data === "" && project.ProjectData !== undefined
+                                ? project.ProjectData
+                                : data
+                    });
+                    continue;
+                }
                 projects.push({
                     ProjectName: baseName.replace(/\.(tb|json)$/i, ""),
-                    ProjectData: zipHelper.decodeUtf8(entry.data),
+                    ProjectData: data,
                     ProjectImage: null
                 });
             }

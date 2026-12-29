@@ -754,29 +754,75 @@ describe("LocalPlanet", () => {
             expect(backup.projects).toEqual([{ ...project, ProjectData: data }]);
         });
 
-        it("keeps loose projects alongside a separate backup folder", async () => {
-            const ZipHelper = require("../ZipHelper");
-            const manifest = {
-                format: "musicblocks-planet-backup",
-                version: 1,
-                projects: [{ file: "A.tb", ProjectName: "A" }]
+        const parseZip = async entries => {
+            const zip = require("../ZipHelper").createZip(entries);
+            return localPlanet._parseBackupFile({ arrayBuffer: async () => zip.buffer });
+        };
+
+        const backupManifest = projects =>
+            JSON.stringify({ format: "musicblocks-planet-backup", version: 1, projects });
+
+        it("uses the last root manifest when names differ only in case", async () => {
+            const project = { file: "A.tb", ProjectName: "Song" };
+            const backup = await parseZip([
+                { name: "MANIFEST.JSON", data: "invalid" },
+                { name: "manifest.json", data: backupManifest([project]) },
+                { name: "A.tb", data: "[[0]]" }
+            ]);
+            expect(backup.projects).toEqual([{ ...project, ProjectData: "[[0]]" }]);
+        });
+
+        it("restores the listed project and imports a loose sibling exactly once", async () => {
+            const project = {
+                file: "A.tb",
+                ProjectName: "Song",
+                ProjectImage: "data:image/png;base64,AAAA",
+                DateLastModified: 1700000000000
             };
-            const zip = ZipHelper.createZip([
-                { name: "Songs/manifest.json", data: JSON.stringify(manifest) },
+            const backup = await parseZip([
+                { name: "Songs/manifest.json", data: backupManifest([project]) },
                 { name: "Songs/A.tb", data: "[[0]]" },
                 { name: "B.tb", data: "[[1]]" }
             ]);
 
-            const backup = await localPlanet._parseBackupFile({
-                arrayBuffer: async () => zip.buffer
-            });
+            expect(backup.projects).toEqual([
+                { ...project, ProjectData: "[[0]]" },
+                { ProjectName: "B", ProjectData: "[[1]]", ProjectImage: null }
+            ]);
+        });
 
-            expect(backup.projects).toEqual(
-                expect.arrayContaining([
-                    expect.objectContaining({ ProjectData: "[[0]]" }),
-                    expect.objectContaining({ ProjectData: "[[1]]" })
-                ])
-            );
+        it("restores inline data for an empty placeholder without replacing real blocks", async () => {
+            const project = { file: "A.tb", ProjectName: "A", ProjectData: [[0]] };
+            const backup = await parseZip([
+                { name: "One/manifest.json", data: backupManifest([project]) },
+                { name: "One/A.tb", data: "" },
+                { name: "Two/manifest.json", data: backupManifest([project]) },
+                { name: "Two/A.tb", data: "[[1]]" }
+            ]);
+            expect(backup.projects).toEqual([project, { ...project, ProjectData: "[[1]]" }]);
+        });
+
+        it("keeps a loose file when its manifest record has no name", async () => {
+            const backup = await parseZip([
+                { name: "Songs/manifest.json", data: backupManifest([{ file: "A.tb" }]) },
+                { name: "Songs/A.tb", data: "[[0]]" }
+            ]);
+            expect(backup.projects).toEqual([
+                { ProjectName: "A", ProjectData: "[[0]]", ProjectImage: null }
+            ]);
+        });
+
+        it("keeps both loose files when a nested project path repeats", async () => {
+            const project = { file: "A.tb", ProjectName: "Song" };
+            const backup = await parseZip([
+                { name: "Songs/manifest.json", data: backupManifest([project]) },
+                { name: "Songs/A.tb", data: "[[0]]" },
+                { name: "Songs/A.tb", data: "[[1]]" }
+            ]);
+            expect(backup.projects).toEqual([
+                { ProjectName: "A", ProjectData: "[[0]]", ProjectImage: null },
+                { ProjectName: "A", ProjectData: "[[1]]", ProjectImage: null }
+            ]);
         });
 
         it.each(["not JSON", "[[1]]"])("ignores an unrelated folder manifest (%s)", async data => {
