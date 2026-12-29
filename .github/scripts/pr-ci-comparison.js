@@ -1239,7 +1239,8 @@ async function resolvePullRequest({ github, owner, repo, workflowRun }) {
             repo,
             pull_number: linked[0].number
         });
-        return res && res.data ? res.data : null;
+        const pr = res && res.data;
+        return pr && pr.state === "open" ? pr : null;
     }
 
     const headSha = workflowRun && workflowRun.head_sha;
@@ -1283,7 +1284,10 @@ async function resolvePullRequest({ github, owner, repo, workflowRun }) {
         repo,
         pull_number: matched.number
     });
-    return fullPr && fullPr.data ? fullPr.data : matched;
+    if (fullPr && fullPr.data) {
+        return fullPr.data.state === "open" ? fullPr.data : null;
+    }
+    return matched;
 }
 
 /**

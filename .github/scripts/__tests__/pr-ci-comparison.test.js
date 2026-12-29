@@ -83,6 +83,7 @@ function createMockContext(runOverrides = {}) {
 function createMockGithub({
     pr = {
         number: 420,
+        state: "open",
         base: { sha: "base000000000000000000000000000000000000" },
         head: { sha: "prhead1111111111111111111111111111111111" }
     },
@@ -1412,6 +1413,7 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             const github = createMockGithub({
                 pr: {
                     number: 420,
+                    state: "open",
                     base: { sha: "base000" },
                     head: { sha: "newer_sha_22222222222222222222222222222222" }
                 }
@@ -1425,6 +1427,52 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             expect(res).toEqual({ action: "skipped-stale-head", prNumber: 420 });
             expect(github.rest.issues.createComment).not.toHaveBeenCalled();
             expect(github.rest.issues.updateComment).not.toHaveBeenCalled();
+        });
+
+        test("skips commenting when a linked PR closes while CI is running", async () => {
+            const comments = [
+                {
+                    id: 51,
+                    user: { login: "github-actions[bot]" },
+                    body: `${COMPARISON_MARKER}\nold failure`
+                }
+            ];
+            const github = createMockGithub({
+                pr: {
+                    number: 420,
+                    state: "closed",
+                    base: { sha: "base000" },
+                    head: { sha: "prhead1111111111111111111111111111111111" }
+                },
+                comments
+            });
+            const core = createMockCore();
+
+            expect(
+                await handlePrCiComparison({
+                    github,
+                    context: createMockContext({
+                        conclusion: "failure",
+                        pull_requests: [{ number: 420 }]
+                    }),
+                    core
+                })
+            ).toEqual({ action: "no-pr-found" });
+
+            expect(
+                await handlePrCiComparison({
+                    github,
+                    context: createMockContext({
+                        conclusion: "success",
+                        pull_requests: [{ number: 420 }]
+                    }),
+                    core
+                })
+            ).toEqual({ action: "no-pr-found" });
+
+            expect(github.rest.issues.createComment).not.toHaveBeenCalled();
+            expect(github.rest.issues.updateComment).not.toHaveBeenCalled();
+            expect(github.rest.pulls.list).not.toHaveBeenCalled();
         });
 
         test("resolves fork PR by head.sha and uses merge commit first-parent baseline", async () => {
