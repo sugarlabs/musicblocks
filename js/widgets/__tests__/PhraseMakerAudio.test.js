@@ -219,6 +219,27 @@ describe("PhraseMakerAudio", () => {
             expect(mockPM._notesToPlay).toEqual([[["kick"], 0.25]]);
         });
 
+        test("keeps drum rows and custom notes when a custom temperament is active", () => {
+            mockPM._colBlocks = [{}];
+            mockPM.rowLabels = ["kick", "custom_note", "unknown_label"];
+            mockPM.rowArgs = [-1, 4, ""];
+            mockPM._deps.isCustomTemperament.mockReturnValue(true);
+            mockPM._deps.getTemperament.mockReturnValue({
+                n1: [0, "custom_note"]
+            });
+            mockPM._deps.getDrumName.mockImplementation(label =>
+                label === "kick" ? "kick_drum" : null
+            );
+            mockPM.activity.logo.synth.inTemperament = "custom";
+
+            const cell = { style: { backgroundColor: "black" }, getAttribute: () => "4" };
+            mockPM._rows = [{ cells: [cell] }, { cells: [cell] }, { cells: [cell] }];
+
+            PhraseMakerAudio.collectNotesToPlay(mockPM);
+
+            expect(mockPM._notesToPlay).toEqual([[["kick", "custom_note4"], 0.25]]);
+        });
+
         test("handles graphics blocks correctly", () => {
             mockPM._colBlocks = [{}];
             mockPM.rowLabels = ["forward"];

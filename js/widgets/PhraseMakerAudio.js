@@ -356,6 +356,9 @@ const PhraseMakerAudio = {
                         } else if (halftone(pm.rowLabels[j]) !== null) {
                             // push "halftone" + "octave"
                             note.push(halftone(pm.rowLabels[j]) + pm.rowArgs[j]);
+                        } else if (pm._deps.getDrumName(pm.rowLabels[j]) !== null) {
+                            // if drum push drum name (regardless of temperament)
+                            note.push(pm.rowLabels[j]);
                         } else {
                             if (
                                 pm._deps.isCustomTemperament(pm.activity.logo.synth.inTemperament)
