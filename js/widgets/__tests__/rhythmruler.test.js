@@ -71,7 +71,13 @@ global.platformColor = {
 global.DRUMNAMES = [];
 global.VOICENAMES = [];
 global.EFFECTSNAMES = [];
-global.getComputedStyle = jest.fn().mockReturnValue({ backgroundColor: "#303030" });
+global.getComputedStyle = jest.fn().mockReturnValue({
+    backgroundColor: "#303030",
+    paddingTop: "0px",
+    paddingRight: "0px",
+    paddingBottom: "0px",
+    paddingLeft: "0px"
+});
 global.ManagedTimer = ManagedTimer;
 global.clampNumber = require("../../utils/utils-logic.js").clampNumber;
 
@@ -2239,6 +2245,30 @@ describe("RhythmRuler _getDrumName safety and _saveMachine coverage", () => {
             expect(mockCtx.beginPath).toHaveBeenCalled();
             expect(mockCtx.arc).toHaveBeenCalled();
             expect(mockCtx.fill).toHaveBeenCalled();
+        });
+
+        test("resizes the canvas to fit below the visible shared-cycle label", () => {
+            const body = rhythmRuler.widgetWindow.getWidgetBody();
+            rhythmRuler._circularView = true;
+            global.document.createElement = jest.fn(() => mockCanvas);
+            rhythmRuler.widgetWindow.getWidgetBody.mockReturnValue(body);
+            rhythmRuler._toggleCircularView();
+            rhythmRuler._sharedCycleLabel = {
+                hidden: false,
+                getBoundingClientRect: () => ({ height: 32 })
+            };
+            body.clientHeight = 160;
+
+            getComputedStyle
+                .mockReturnValueOnce({
+                    paddingTop: "5px",
+                    paddingRight: "10px",
+                    paddingBottom: "5px",
+                    paddingLeft: "10px"
+                })
+                .mockReturnValueOnce({ marginTop: "4px", marginBottom: "4px" });
+            rhythmRuler.widgetWindow.onresize();
+            expect([mockCanvas.width, mockCanvas.height]).toEqual([90, 90]);
         });
 
         test("_refreshCircularView skips render when circular canvas is null", () => {

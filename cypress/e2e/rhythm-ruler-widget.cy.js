@@ -174,11 +174,11 @@ describe("Rhythm Ruler widget", () => {
         const frame = '[aria-label="rhythm maker"]';
         const firstRuler = `${frame} #rulerCellTable0 td`;
         const label = `${frame} .rhythm-ruler-shared-cycle`;
-        const checkCycle = () => {
+        const checkCycle = (quarterNotes = 12) => {
             cy.get(label)
                 .should("have.length", 1)
                 .and("be.visible")
-                .and("have.text", "Rhythms realign every 12 quarter notes");
+                .and("have.text", `Rhythms realign every ${quarterNotes} quarter notes`);
         };
 
         cy.get("#play").click();
@@ -214,6 +214,68 @@ describe("Rhythm Ruler widget", () => {
         cy.get(`${frame} [aria-label="Clear"]`).click();
         cy.get(firstRuler).should("have.length", 3);
         checkCycle();
+
+        cy.get(`${frame} .wftButton.close`).click();
+        cy.window().then(win => {
+            const { blockList } = win.ActivityContext.getActivity().blocks;
+            const rhythm = blockList.find(
+                block =>
+                    !block.trash &&
+                    block.name === "rhythm2" &&
+                    blockList[block.connections[1]].value === 3
+            );
+            const count = blockList[rhythm.connections[1]];
+            const point = count.container.localToGlobal(count.width / 2, count.height / 2);
+            const canvas = win.document.getElementById("myCanvas");
+            cy.get("#myCanvas").click(
+                point.x * (canvas.clientWidth / canvas.width),
+                point.y * (canvas.clientHeight / canvas.height)
+            );
+        });
+        cy.get("#numberLabel").should("be.visible").clear().type("5{enter}");
+        cy.window().then(win =>
+            win.ActivityContext.getActivity().saveLocally({ rejectOnProjectSaveError: true })
+        );
+        cy.reload();
+        cy.waitForAppReady();
+        waitForRhythmRulerBlock();
+        cy.get("#play").click();
+        cy.get(firstRuler, { timeout: 30000 }).should("have.length", 5);
+        checkCycle(20);
+    });
+
+    it("fits the circular canvas below the shared cycle at small viewport heights", () => {
+        loadFixtureProject("rhythm-maker-shared-cycle.tb");
+        const frame = '[aria-label="rhythm maker"]';
+        const toggle = `${frame} [aria-label="Circular view"]`;
+
+        cy.get("#play").click();
+        cy.get(`${frame} .rhythm-ruler-shared-cycle`).should("be.visible");
+        cy.get(toggle).click();
+        cy.viewport(320, 450);
+
+        const checkCanvasFits = () => {
+            cy.get(`${frame} .wfbWidget canvas`).should($canvas => {
+                const canvas = $canvas[0];
+                const body = canvas.parentElement;
+                const label = body.querySelector(".rhythm-ruler-shared-cycle");
+                const style = body.ownerDocument.defaultView.getComputedStyle(body);
+                const bounds = canvas.getBoundingClientRect();
+                const availableBottom =
+                    body.getBoundingClientRect().top +
+                    body.clientHeight -
+                    parseFloat(style.paddingBottom);
+
+                expect(bounds.width).to.be.greaterThan(0);
+                expect(bounds.height).to.equal(bounds.width);
+                expect(bounds.top).to.be.at.least(label.getBoundingClientRect().bottom);
+                expect(bounds.bottom).to.be.at.most(availableBottom);
+            });
+        };
+
+        checkCanvasFits();
+        cy.viewport(320, 280);
+        checkCanvasFits();
     });
 
     // 3. Per-ruler play buttons (headcol) — mode-aware
