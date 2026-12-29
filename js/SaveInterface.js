@@ -342,7 +342,7 @@ class SaveInterface {
             STR_SHOW +
             '";' +
             '  document.getElementById("copyCodeBtn").addEventListener("click", function() {' +
-            "    var text = codeBlock.textContent;" +
+            '    var text = document.getElementById("codeBlock").innerText;' +
             "    navigator.clipboard.writeText(text).then(function() {" +
             '      alert("' +
             _("Project code copied to clipboard!") +

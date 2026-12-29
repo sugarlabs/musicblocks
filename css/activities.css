@@ -349,7 +349,8 @@ body:not(.dark):not(.highcontrast) #helpfulSearchDiv {
 
 #searchBar {
     position: fixed;
-    z-index: 2000;
+    /* Keep autocomplete above focused widget windows. */
+    z-index: 35000;
     min-height: 48px;
 }
 
@@ -411,6 +412,8 @@ body:not(.dark):not(.highcontrast) #helpfulSearchDiv {
 }
 
 #searchBar > .ui-autocomplete.ui-menu {
+    position: absolute;
+    margin: 0;
     box-sizing: border-box;
     top: 52px !important;
     left: 0 !important;
@@ -3525,7 +3528,10 @@ table {
     flex-direction: row !important;
 }
 
-#palette.flex-palette > div {
+#palette.flex-palette > div:first-child {
+    display: flex;
+    flex-direction: column;
+    max-height: max(0px, calc(100dvh - var(--palette-top, 0px) - 8px));
     border-radius: 0 12px 12px 0;
     box-shadow: 0 3px 12px rgb(0 0 0 / 12%);
 }
@@ -3536,6 +3542,7 @@ table {
 }
 
 #palette.flex-palette > div > table:first-child {
+    flex: none;
     table-layout: fixed;
     border-collapse: separate;
     border-spacing: 0;
@@ -3574,9 +3581,19 @@ table {
     pointer-events: none;
 }
 
+#palette.flex-palette > div > table:last-child {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
 #palette.flex-palette > div > table:last-child > tbody {
     display: block;
+    min-height: 0;
     padding: 4px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
 }
 
 #palette.flex-palette .palette-category {
@@ -3612,7 +3629,8 @@ table {
 
 #PaletteBody {
     position: fixed;
-    display: block;
+    display: flex;
+    flex-direction: column;
     box-sizing: border-box;
     width: max-content;
     border-radius: 0 12px 12px 0;
@@ -3628,7 +3646,12 @@ table {
     display: block;
 }
 
+#PaletteBody > thead {
+    flex: none;
+}
+
 #PaletteBody_items {
+    min-height: 0;
     box-sizing: border-box;
     padding: 8px;
     overflow: auto;

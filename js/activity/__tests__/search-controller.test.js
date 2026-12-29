@@ -567,6 +567,92 @@ describe("SearchController.showSearchWidget", () => {
         jest.useRealTimers();
     });
 
+    test("treats a replacement Search row as the search toggle", () => {
+        document.body.replaceChildren();
+        const activity = makeActivity();
+        setupSearchController(activity);
+        const controller = activity.searchController;
+        const palette = document.createElement("div");
+        const row = document.createElement("button");
+        palette.id = "palette";
+        row.dataset.paletteName = "search";
+        palette.appendChild(row);
+        document.body.appendChild(palette);
+
+        try {
+            controller.showSearchWidget();
+            const replacement = row.cloneNode();
+            row.replaceWith(replacement);
+            controller._searchCloseListener({ target: replacement, preventDefault: jest.fn() });
+            expect(activity.searchWidget.style.visibility).toBe("visible");
+
+            controller.showSearchWidget();
+            expect(activity.searchWidget.parentElement.hidden).toBe(true);
+        } finally {
+            controller.hideSearchWidget();
+            document.body.replaceChildren();
+        }
+    });
+
+    test("closes search only when keyboard focus leaves the bar", () => {
+        document.body.replaceChildren();
+        const activity = makeActivity();
+        setupSearchController(activity);
+        const controller = activity.searchController;
+        const input = activity.searchWidget;
+        const outside = document.createElement("button");
+        document.body.appendChild(outside);
+        input.focus = HTMLElement.prototype.focus;
+
+        try {
+            controller.showSearchWidget();
+            expect(document.activeElement).toBe(input);
+            document.getElementById("searchCloseButton").focus();
+            expect(input.parentElement.hidden).toBe(false);
+
+            outside.focus();
+            expect(document.activeElement).toBe(outside);
+            expect(input.parentElement.hidden).toBe(true);
+            expect(input.style.visibility).toBe("hidden");
+            expect(controller._searchFocusOutListener).toBeNull();
+        } finally {
+            controller.hideSearchWidget();
+            document.body.replaceChildren();
+        }
+    });
+
+    test("returns focus to the palette toggle when the drawer opener is removed", () => {
+        document.body.replaceChildren();
+        const activity = makeActivity();
+        setupSearchController(activity);
+        const controller = activity.searchController;
+        const toggle = document.createElement("button");
+        const drawer = document.createElement("div");
+        const opener = document.createElement("button");
+        const palette = document.createElement("div");
+        palette.id = "palette";
+        toggle.id = "paletteToggle";
+        drawer.id = "PaletteBody";
+        drawer.appendChild(opener);
+        palette.appendChild(toggle);
+        document.body.append(palette, drawer);
+        activity.palettes.expandForKeyboardFocus = jest.fn();
+
+        try {
+            opener.focus();
+            activity.searchWidget.focus.mockImplementationOnce(() => drawer.remove());
+            controller.showSearchWidget();
+
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+
+            expect(document.activeElement).toBe(toggle);
+            expect(activity.palettes.expandForKeyboardFocus).not.toHaveBeenCalled();
+        } finally {
+            controller.hideSearchWidget();
+            document.body.replaceChildren();
+        }
+    });
+
     test("closes on Escape and removes its listener", () => {
         jest.useFakeTimers();
 
@@ -601,6 +687,89 @@ describe("SearchController.showSearchWidget", () => {
 
         removeEventListenerSpy.mockRestore();
         jest.useRealTimers();
+    });
+
+    test.each(["Escape", "close button"])(
+        "reveals the palette before returning focus through %s",
+        dismissal => {
+            document.body.replaceChildren();
+            const activity = makeActivity();
+            setupSearchController(activity);
+            const palette = document.createElement("div");
+            const opener = document.createElement("button");
+            palette.id = "palette";
+            opener.dataset.paletteName = "search";
+            palette.appendChild(opener);
+            document.body.appendChild(palette);
+            activity.palettes.expandForKeyboardFocus = jest.fn(() => {
+                palette.style.transform = "translateX(0)";
+            });
+
+            try {
+                opener.focus();
+                activity.searchController.showSearchWidget();
+                palette.style.transform = "translateX(-100%)";
+                const target = dismissal === "Escape" ? opener : opener.cloneNode();
+                if (target !== opener) opener.replaceWith(target);
+                const focus = jest.spyOn(target, "focus").mockImplementation(() => {
+                    expect(palette.style.transform).toBe("translateX(0)");
+                });
+
+                if (dismissal === "Escape") {
+                    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+                } else {
+                    document.getElementById("searchCloseButton").click();
+                }
+
+                expect(activity.palettes.expandForKeyboardFocus).toHaveBeenCalledTimes(1);
+                expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+                expect(activity.searchWidget.style.visibility).toBe("hidden");
+            } finally {
+                activity.searchController.hideSearchWidget();
+                document.body.replaceChildren();
+            }
+        }
+    );
+
+    test("cleans up listeners when focusing the input synchronously closes search", () => {
+        const activity = makeActivity();
+        setupSearchController(activity);
+        const controller = activity.searchController;
+        const removeWindowListener = jest.spyOn(window, "removeEventListener");
+
+        try {
+            activity.searchWidget.focus.mockImplementationOnce(() => controller.hideSearchWidget());
+            controller.showSearchWidget();
+
+            const [, , closeListener] = activity.addEventListener.mock.calls.find(
+                ([, type]) => type === "mousedown"
+            );
+            const [, , escapeListener] = activity.addEventListener.mock.calls.find(
+                ([, type]) => type === "keydown"
+            );
+            expect(activity.removeEventListener).toHaveBeenCalledWith(
+                document,
+                "mousedown",
+                closeListener
+            );
+            expect(activity.removeEventListener).toHaveBeenCalledWith(
+                document,
+                "keydown",
+                escapeListener,
+                true
+            );
+            expect(removeWindowListener).toHaveBeenCalledWith("resize", expect.any(Function));
+            expect(controller._searchResizeListener).toBeNull();
+
+            controller.showSearchWidget();
+            controller.hideSearchWidget();
+
+            const escape = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+            document.dispatchEvent(escape);
+            expect(escape.defaultPrevented).toBe(false);
+        } finally {
+            removeWindowListener.mockRestore();
+        }
     });
 
     test("keeps the widget open and does not prevent non-Escape keys", () => {
@@ -954,6 +1123,24 @@ describe("SearchController.doSearch - autocomplete initialization", () => {
         }
     });
 
+    test.each([{ key: "Tab" }, { key: "Tab", shiftKey: true }, { which: 9 }])(
+        "leaves Tab navigation alone when a result is active (%j)",
+        keys => {
+            const block = makeProtoBlock("drum", "drum beat");
+            const activity = makeActivity({ drum: block });
+            setupSearchController(activity);
+            activity.searchController.doSearch();
+            const event = { ...keys, preventDefault: jest.fn() };
+            const item = { label: "drum beat", value: "drum", specialDict: block };
+
+            expect($elem.getOpts().select(event, { item })).toBe(false);
+            expect(event.preventDefault).not.toHaveBeenCalled();
+            expect(
+                activity.palettes.dict["test-palette"].makeBlockFromSearch
+            ).not.toHaveBeenCalled();
+        }
+    );
+
     test("select callback does not place a block for the empty-state row", () => {
         const activity = makeActivity({ drum: makeProtoBlock("drum", "drum beat") });
         setupSearchController(activity);
@@ -996,24 +1183,49 @@ describe("SearchController.doSearch - autocomplete initialization", () => {
         expect(activity.palettes.dict["test-palette"].makeBlockFromSearch).toHaveBeenCalledTimes(1);
     });
 
-    test("select callback keeps search widget visible on Enter", () => {
+    test.each([
+        ["Enter", true],
+        ["pointer", false]
+    ])("selects a block with %s using the palette dismissal policy", (method, keepsSearchOpen) => {
+        document.body.replaceChildren();
+        const { Palettes } = require("../../palette");
         const block = makeProtoBlock("drum", "drum beat");
         const activity = makeActivity({ drum: block });
         setupSearchController(activity);
         const sc = activity.searchController;
-        sc.prepSearchWidget();
+        activity.hideSearchWidget = jest.fn(() => sc.hideSearchWidget());
+        const paletteName = block.palette.name;
+        Palettes.prototype.add.call({ activity, dict: activity.palettes.dict }, paletteName);
+        const palette = activity.palettes.dict[paletteName];
+        palette._makeBlockFromPalette = jest.fn((proto, name, callback) => callback(42));
 
-        activity.searchWidget.style.visibility = "visible";
+        try {
+            sc.showSearchWidget();
+            const escapeListener = sc._searchEscapeListener;
+            const event = { preventDefault: jest.fn(), key: method === "Enter" ? "Enter" : "" };
+            const ui = { item: { label: "drum beat", value: "drum", specialDict: block } };
+            $elem.getOpts().select(event, ui);
 
-        activity.searchWidget.idInput_custom = "";
-        activity.searchWidget.value = "";
-        sc.doSearch();
+            expect(palette._makeBlockFromPalette).toHaveBeenCalledTimes(1);
+            expect(activity.blocks.moveBlock).toHaveBeenCalledTimes(1);
+            expect(activity.searchWidget.value).toBe("");
+            expect(activity.searchWidget.parentElement.hidden).toBe(!keepsSearchOpen);
+            expect(activity.searchWidget.style.visibility).toBe(
+                keepsSearchOpen ? "visible" : "hidden"
+            );
+            expect(activity.hideSearchWidget).toHaveBeenCalledTimes(keepsSearchOpen ? 0 : 1);
 
-        const event = { preventDefault: jest.fn(), key: "Enter" };
-        const ui = { item: { label: "drum beat", value: "drum", specialDict: block } };
-        $elem.getOpts().select(event, ui);
-
-        expect(activity.searchWidget.style.visibility).toBe("visible");
+            if (keepsSearchOpen) {
+                expect(sc._searchEscapeListener).toBe(escapeListener);
+                activity.searchWidget.value = "next query";
+                sc.doSearch();
+                expect($elem.autocomplete).toHaveBeenCalledWith("search", "next query");
+                expect(palette._makeBlockFromPalette).toHaveBeenCalledTimes(1);
+            }
+        } finally {
+            sc.hideSearchWidget();
+            document.body.replaceChildren();
+        }
     });
 
     test("focus callback calls preventDefault", () => {

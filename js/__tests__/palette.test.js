@@ -202,6 +202,78 @@ describe("Palettes Class", () => {
             expect(palettes._activateCurrentNavItem).toHaveBeenCalledWith([]);
         });
 
+        test("restores automatic collapse without closing search or taking its focus", () => {
+            const paletteElement = document.createElement("div");
+            const toggle = document.createElement("button");
+            const search = document.createElement("input");
+            paletteElement.id = "palette";
+            toggle.id = "paletteToggle";
+            paletteElement.appendChild(toggle);
+            document.body.replaceChildren(paletteElement, search);
+            global.docById = id => document.getElementById(id);
+
+            palettes._setupPaletteKeyboardNav();
+            palettes.collapsed = true;
+            palettes._keyboardNavActive = true;
+            paletteElement.focus();
+            expect(palettes.collapsed).toBe(false);
+
+            search.focus();
+            expect(palettes.collapsed).toBe(true);
+            expect(toggle.getAttribute("aria-expanded")).toBe("false");
+            expect(document.activeElement).toBe(search);
+            expect(mockActivity.hideSearchWidget).not.toHaveBeenCalled();
+
+            palettes.toggleCollapse();
+            palettes.toggleCollapse();
+            expect(mockActivity.hideSearchWidget).toHaveBeenCalledTimes(1);
+            expect(document.activeElement).toBe(toggle);
+        });
+
+        test("keeps the temporary expansion while focus is in the drawer", () => {
+            const workspace = document.createElement("div");
+            const paletteElement = document.createElement("div");
+            const toggle = document.createElement("button");
+            const drawer = document.createElement("div");
+            const block = document.createElement("button");
+            const outside = document.createElement("button");
+            paletteElement.id = "palette";
+            toggle.id = "paletteToggle";
+            drawer.id = "PaletteBody";
+            paletteElement.appendChild(toggle);
+            drawer.appendChild(block);
+            workspace.append(paletteElement, drawer, outside);
+            document.body.replaceChildren(workspace);
+            global.docById = id => document.getElementById(id);
+
+            palettes._setupPaletteKeyboardNav();
+            palettes.collapsed = true;
+            palettes._keyboardNavActive = true;
+            paletteElement.focus();
+            block.focus();
+
+            expect(palettes.collapsed).toBe(false);
+            expect(drawer.isConnected).toBe(true);
+            expect(document.activeElement).toBe(block);
+
+            paletteElement.focus();
+            block.focus();
+            outside.focus();
+
+            expect(palettes.collapsed).toBe(true);
+            expect(drawer.isConnected).toBe(false);
+            expect(document.activeElement).toBe(outside);
+
+            workspace.appendChild(drawer);
+            paletteElement.focus();
+            block.focus();
+            palettes.toggleCollapse();
+
+            expect(drawer.isConnected).toBe(false);
+            expect(mockActivity.hideSearchWidget).toHaveBeenCalledTimes(1);
+            expect(document.activeElement).toBe(toggle);
+        });
+
         test("consumes Escape and exits palette keyboard navigation", () => {
             const paletteElement = document.createElement("div");
             paletteElement.id = "palette";
@@ -254,7 +326,7 @@ describe("Palettes Class", () => {
             document.body.replaceChildren();
         });
 
-        test.each(["ArrowLeft", "ArrowRight"])(
+        test.each(["ArrowLeft", "ArrowRight", "Enter"])(
             "leaves %s uncancelled without reaching document shortcuts",
             key => {
                 const event = new KeyboardEvent("keydown", {
@@ -295,7 +367,7 @@ describe("Palettes Class", () => {
             }
         );
 
-        test.each(["ArrowUp", "ArrowDown", "Enter"])("leaves %s to autocomplete", key => {
+        test.each(["ArrowUp", "ArrowDown"])("leaves %s to autocomplete", key => {
             const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
             searchInput.dispatchEvent(event);
             expect(event.defaultPrevented).toBe(false);
@@ -574,12 +646,13 @@ describe("Palettes Class", () => {
 
     describe("deltaY method", () => {
         test("adjusts palette top position", () => {
-            const paletteElement = { style: { top: "100px" } };
+            const paletteElement = { style: { top: "100px", setProperty: jest.fn() } };
             global.document.getElementById = jest.fn(() => paletteElement);
 
             palettes.deltaY(20);
 
             expect(paletteElement.style.top).toBe("120px");
+            expect(paletteElement.style.setProperty).toHaveBeenCalledWith("--palette-top", "120px");
         });
     });
 
@@ -2071,11 +2144,10 @@ describe("Palettes Class", () => {
             expect(palette._showMenuItems).toHaveBeenCalled();
         });
 
-        test("showMenu sizes the scrollable body from its rendered top", () => {
+        test("showMenu bounds the drawer by its viewport position", () => {
             const paletteItems = {
                 style: {},
-                classList: createClassListMock(),
-                getBoundingClientRect: jest.fn(() => ({ top: 180 }))
+                classList: createClassListMock()
             };
             const paletteBody = {
                 appendChild: jest.fn(),
@@ -2097,7 +2169,7 @@ describe("Palettes Class", () => {
                 childNodes: [{ style: {} }],
                 children: [{ offsetWidth: 180 }],
                 offsetLeft: 0,
-                offsetTop: 0,
+                offsetTop: 120,
                 style: {},
                 parentNode: paletteParent
             };
@@ -2129,7 +2201,8 @@ describe("Palettes Class", () => {
             palette.showMenu(true);
 
             expect(paletteItems.style.height).toBeUndefined();
-            expect(paletteItems.style.maxHeight).toBe("max(0px, calc(100dvh - 180px - 8px))");
+            expect(paletteItems.style.maxHeight).toBeUndefined();
+            expect(paletteBody.style.maxHeight).toBe("max(0px, calc(100dvh - 120px - 8px))");
             expect(paletteBody.style.maxWidth).toBe("max(0px, calc(100vw - 180px - 8px))");
         });
 
@@ -3043,6 +3116,39 @@ describe("Palettes Class", () => {
     });
 
     describe("makePalettes method", () => {
+        test("keeps the active category marked when its rows are rebuilt", () => {
+            const paletteElement = document.createElement("div");
+            const drawer = document.createElement("table");
+            paletteElement.id = "palette";
+            paletteElement.innerHTML =
+                "<div><table></table><table><thead></thead><tbody></tbody></table></div>";
+            drawer.id = "PaletteBody";
+            const workspace = document.createElement("div");
+            workspace.append(paletteElement, drawer);
+            document.body.replaceChildren(workspace);
+            global.docById = id => {
+                if (id === "palette") return paletteElement;
+                return id === "PaletteBody" && drawer.isConnected ? drawer : null;
+            };
+            palettes.add("rhythm");
+            palettes.dict.rhythm.menuContainer = drawer;
+
+            const musicGroup = MULTIPALETTES.findIndex(group => group.includes("rhythm"));
+            palettes.makePalettes(musicGroup);
+            const original = paletteElement.querySelector('[data-palette-name="rhythm"]');
+            expect(original.classList.contains("palette-category-open")).toBe(true);
+
+            palettes.makePalettes(musicGroup);
+            const replacement = paletteElement.querySelector('[data-palette-name="rhythm"]');
+            expect(replacement).not.toBe(original);
+            expect(replacement.classList.contains("palette-category-open")).toBe(true);
+
+            palettes._hideMenus();
+            expect(replacement.classList.contains("palette-category-open")).toBe(false);
+            palettes.makePalettes(musicGroup);
+            expect(paletteElement.querySelector(".palette-category-open")).toBeNull();
+        });
+
         test("skips beginner palettes and empty myblocks", () => {
             const originalMultiPalettes = global.MULTIPALETTES;
             const originalSkipPalettes = global.SKIPPALETTES;

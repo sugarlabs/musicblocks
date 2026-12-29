@@ -21,6 +21,7 @@ class SearchController {
         this.searchSuggestions = [];
         this._searchCache = Object.create(null);
         this._searchCloseListener = null;
+        this._searchFocusOutListener = null;
         this._searchEscapeListener = null;
         this.isHelpfulSearchWidgetOn = false;
         this.searchBlockPosition = [100, 100];
@@ -219,9 +220,15 @@ class SearchController {
      */
     hideSearchWidget() {
         const input = this.activity.searchWidget;
+        const bar = input.parentElement;
+        if (this._searchFocusOutListener) {
+            bar.removeEventListener("focusout", this._searchFocusOutListener);
+            this._searchFocusOutListener = null;
+        }
         const search = window.jQuery?.(input);
         if (search?.data?.("autocomplete-init")) search.autocomplete("close");
         window.removeEventListener("resize", this._searchResizeListener);
+        this._searchResizeListener = null;
 
         if (this._searchCloseListener) {
             this.activity.removeEventListener(document, "mousedown", this._searchCloseListener);
@@ -239,7 +246,7 @@ class SearchController {
         }
 
         input.style.visibility = "hidden";
-        if (input.parentElement) input.parentElement.hidden = true;
+        if (bar) bar.hidden = true;
         input.idInput_custom = "";
         this._hideSearchDragHandle();
         this._restoreSearchFocus = null;
@@ -263,9 +270,12 @@ class SearchController {
 
         const bar = input.parentElement;
         bar.hidden = false;
-        const row = document.querySelector("#palette [data-palette-name='search']");
+        const getSearchRow = () => document.querySelector("#palette [data-palette-name='search']");
+        const row = getSearchRow();
         const palette = document.getElementById("palette");
         const opener = document.activeElement;
+        const openedFromPalette = palette?.contains(opener);
+        const openedFromDrawer = document.getElementById("PaletteBody")?.contains(opener);
         input.value = "";
         input.style.visibility = "visible";
         this._addSearchDragHandle();
@@ -284,17 +294,35 @@ class SearchController {
         this.searchBlockPosition = [100, 100];
         this.prepSearchWidget();
         this.doSearch();
-        input.focus({ preventScroll: true });
 
         this._restoreSearchFocus = () => {
             this.hideSearchWidget();
-            if (opener && opener !== document.body) opener.focus({ preventScroll: true });
-            else if (row?.getBoundingClientRect().width) row.focus({ preventScroll: true });
+            const toggle = document.getElementById("paletteToggle");
+            let target = opener;
+            if (openedFromDrawer && !opener.isConnected) {
+                target = toggle;
+            } else if (openedFromPalette && !opener.isConnected) {
+                target = getSearchRow() || toggle;
+            } else if (!opener || opener === document.body) {
+                const currentRow = getSearchRow();
+                target = currentRow?.getBoundingClientRect().width ? currentRow : null;
+            }
+
+            if (target !== toggle && document.getElementById("palette")?.contains(target)) {
+                activity.palettes.expandForKeyboardFocus();
+            }
+            target?.focus({ preventScroll: true });
         };
         this._searchCloseListener = event => {
-            if (!bar.contains(event.target) && !row?.contains(event.target)) {
+            if (getSearchRow()?.contains(event.target)) {
+                // Let the row's click toggle search before moving focus back to the row.
+                event.preventDefault();
+            } else if (!bar.contains(event.target)) {
                 this.hideSearchWidget();
             }
+        };
+        this._searchFocusOutListener = event => {
+            if (!bar.contains(event.relatedTarget)) this.hideSearchWidget();
         };
         this._searchEscapeListener = event => {
             if (event.key === "Escape") {
@@ -310,6 +338,8 @@ class SearchController {
         activity.addEventListener(document, "mousedown", this._searchCloseListener);
         activity.addEventListener(document, "keydown", this._searchEscapeListener, true);
         window.addEventListener("resize", this._searchResizeListener);
+        bar.addEventListener("focusout", this._searchFocusOutListener);
+        input.focus({ preventScroll: true });
     }
 
     _positionSearchBar(left, top) {
@@ -330,7 +360,7 @@ class SearchController {
     /**
      * Sets up jQuery autocomplete on the main search input and executes a search.
      */
-    doSearch() {
+    doSearch({ keepSearchOpen = false } = {}) {
         const activity = this.activity;
         if (!activity.searchWidget) {
             console.debug("doSearch: searchWidget not yet initialized, skipping");
@@ -361,6 +391,8 @@ class SearchController {
                 delay: 400,
                 appendTo: "#searchBar",
                 select: (event, ui) => {
+                    // jQuery UI tries to select its active item on Tab as well as Enter.
+                    if (event.key === "Tab" || event.which === 9) return false;
                     event.preventDefault();
                     if (that.searchUI.isEmptySearchResult(ui.item)) {
                         return false;
@@ -368,8 +400,9 @@ class SearchController {
                     activity.searchWidget.value = ui.item.label;
                     activity.searchWidget.idInput_custom = ui.item.value;
                     activity.searchWidget.protoblk = ui.item.specialDict;
-                    that.doSearch();
-                    activity.searchWidget.focus({ preventScroll: true });
+                    const keepSearchOpen = event.key === "Enter" || event.which === 13;
+                    that.doSearch({ keepSearchOpen });
+                    if (keepSearchOpen) activity.searchWidget.focus({ preventScroll: true });
                 },
                 focus: event => {
                     event.preventDefault();
@@ -529,7 +562,8 @@ class SearchController {
                         100 + that.searchBlockPosition[0] - activity.blocksContainer.x,
                         that.searchBlockPosition[1] - activity.blocksContainer.y
                     );
-                }
+                },
+                { keepSearchOpen }
             );
 
             this.searchBlockPosition[0] += STANDARDBLOCKHEIGHT;
