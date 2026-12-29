@@ -1670,6 +1670,37 @@ describe("Palettes Class", () => {
             expect(mockActivity.blocks.redoActionHistory).toEqual([]);
         });
 
+        test("makeBlockFromSearch adds a macro to the undo history only once", () => {
+            palettes.add("test");
+            const palette = palettes.dict.test;
+            const { blocks } = mockActivity;
+            blocks.blockList = [];
+            blocks.loadNewBlocks = jest.fn(() => {
+                blocks.blockList.push({ container: { x: 500, y: 100 } });
+            });
+            blocks.findTopBlock = jest.fn(blk => blk);
+            blocks.actionHistory = [];
+            blocks.redoActionHistory = [{ type: "move", blockId: 0 }];
+            const originalBlockIsMacro = global.blockIsMacro;
+            const originalGetMacroExpansion = global.getMacroExpansion;
+            global.blockIsMacro = jest.fn(() => true);
+            global.getMacroExpansion = jest.fn(() => [[0, "crescendo", 100, 100, [null]]]);
+
+            try {
+                palette.makeBlockFromSearch(
+                    { name: "crescendo", defaults: [] },
+                    "crescendo",
+                    jest.fn()
+                );
+            } finally {
+                global.blockIsMacro = originalBlockIsMacro;
+                global.getMacroExpansion = originalGetMacroExpansion;
+            }
+
+            expect(blocks.actionHistory).toEqual([{ type: "restore", blockId: 0 }]);
+            expect(blocks.redoActionHistory).toEqual([]);
+        });
+
         test("makeBlockFromSearch leaves the history alone during undo or redo", () => {
             palettes.add("test");
             const palette = palettes.dict.test;
