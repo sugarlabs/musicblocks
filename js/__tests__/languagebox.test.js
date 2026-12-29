@@ -848,5 +848,52 @@ describe("LanguageBox Class", () => {
                 mockActivity.storage = originalStorage;
             }
         });
+
+        it("should repair conflicting kanaPreference when ja-kana is already set", () => {
+            localStorage.getItem.mockReturnValue("ja-kana");
+            mockActivity.storage.languagePreference = "ja-kana";
+            mockActivity.storage.kanaPreference = "kanji";
+            window._resetKanaCache = jest.fn();
+
+            try {
+                languageBox.kana_onclick();
+
+                expect(mockActivity.storage.kanaPreference).toBe("kana");
+                expect(mockActivity.storage.languagePreference).toBe("ja-kana");
+                expect(window._resetKanaCache).toHaveBeenCalledTimes(1);
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                    "Music Blocks is already set to this language."
+                );
+            } finally {
+                delete window._resetKanaCache;
+            }
+        });
+
+        it("should not write kanaPreference when ja-kana and kana already match", () => {
+            localStorage.getItem.mockReturnValue("ja-kana");
+            const originalStorage = mockActivity.storage;
+            const kanaSetter = jest.fn();
+            mockActivity.storage = {
+                languagePreference: "ja-kana",
+                get kanaPreference() {
+                    return "kana";
+                },
+                set kanaPreference(val) {
+                    kanaSetter(val);
+                }
+            };
+
+            try {
+                languageBox.kana_onclick();
+
+                expect(kanaSetter).not.toHaveBeenCalled();
+                expect(mockActivity.storage.languagePreference).toBe("ja-kana");
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                    "Music Blocks is already set to this language."
+                );
+            } finally {
+                mockActivity.storage = originalStorage;
+            }
+        });
     });
 });

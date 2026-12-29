@@ -89,10 +89,8 @@ class LanguageBox {
         } catch (e) {
             // Continue switching language even if preference cannot be read.
         }
-        const isSame =
-            savedLanguage === language ||
-            (savedLanguage === "ja" &&
-                (kana === "kana" ? previousKana === "kana" : previousKana !== "kana"));
+        const kanaMatches = kana === "kana" ? previousKana === "kana" : previousKana !== "kana";
+        const isSame = (savedLanguage === language || savedLanguage === "ja") && kanaMatches;
         if (!isSame) {
             // Guard against SecurityError if activity.storage points to restricted storage.
             try {
