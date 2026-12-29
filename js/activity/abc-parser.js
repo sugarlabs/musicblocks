@@ -990,6 +990,10 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
 
             for (const decoration of element.decoration || []) {
                 if (Object.prototype.hasOwnProperty.call(_ABC_DYNAMIC_VOLUMES, decoration)) {
+                    // End the temporary ramp before setting the new absolute volume.
+                    // Keep the logical hairpin open, but restart it from that new level.
+                    closeHairpinAcrossSlur();
+                    if (logicalHairpin) logicalHairpin.offset = 0;
                     blockId += _createAbcVolumeBlocks(
                         blockId,
                         _ABC_DYNAMIC_VOLUMES[decoration],

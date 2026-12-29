@@ -3325,6 +3325,65 @@ describe("ABC hairpins", () => {
         expect(volumeValues).toEqual([35, 80]);
     });
 
+    test.each([
+        ["!<(! C !f! D !<)! G |", "crescendo", [1, 1], 80, []],
+        ["!p! !<(! C D |\n!f! E F !<)! G |", "crescendo", [2, 2], 80, []],
+        ["!p! !<(! C D |\nE !f! F !<)! G |", "crescendo", [2, 1, 1], 80, [10]],
+        ["!f! !>(! C D |\nE !p! F !>)! G |", "decrescendo", [2, 1, 1], 35, [-10]],
+        ["!p! !<(! C !f!y D !<)! G |", "crescendo", [1, 1], 80, []]
+    ])("rebases the ramp in %s", async (body, type, noteCounts, level, offsets) => {
+        const blocks = await parseAndCapture(ABCJS.parseOnly(`X:1\nL:1/4\nK:C\n${body}\n`)[0]);
+        expectLoadable(blocks);
+
+        const clamps = blocksOfType(blocks, type);
+        const notes = blocksOfType(blocks, "newnote");
+        let start = 0;
+        expect(clamps).toHaveLength(noteCounts.length);
+        clamps.forEach((clamp, index) => {
+            const inside = insideClamp(blocks, clamp);
+            const end = start + noteCounts[index];
+            expect(inside.filter(b => blockName(b) === "newnote")).toEqual(notes.slice(start, end));
+            expect(inside.filter(b => blockName(b) === "setsynthvolume")).toHaveLength(0);
+            start = end;
+        });
+        expect(start).toBe(notes.length - 1);
+
+        // The explicit dynamic is outside the old ramp and immediately precedes the new one.
+        const dynamic = blocksOfType(blocks, "setsynthvolume").at(-1);
+        const restarted = clamps.at(-1);
+        expect(blocks[dynamic[4][2]][1][1].value).toBe(level);
+        expect(blocks[dynamic[4][3]][4][1]).toBe(restarted[0]);
+        expect(blocks[restarted[4][3]][4][1]).toBe(notes.at(-1)[0]);
+
+        const wrappers = blocksOfType(blocks, "setsynthvolume2");
+        const wrapperOffsets = wrappers.map(
+            wrapper => blocks[blocks[wrapper[4][2]][4][2]][1][1].value
+        );
+        expect(wrapperOffsets).toEqual(offsets);
+        // Any old continuation wrapper closes before the new absolute volume is set.
+        if (wrappers.length > 0) {
+            expect(blocks[wrappers.at(-1)[4][4]][4][1]).toBe(dynamic[0]);
+        }
+    });
+
+    test("retains a slur and rebases a hairpin crossing an explicit dynamic", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n!p! !<(! C (D !f! E) F !<)! G |\n")[0];
+        const blocks = await parseAndCapture(tune);
+        expectLoadable(blocks);
+
+        const [first, restarted, continuation] = blocksOfType(blocks, "crescendo");
+        const [firstSlur, secondSlur] = blocksOfType(blocks, "newslur");
+        const dynamic = blocksOfType(blocks, "setsynthvolume").at(-1);
+        const [wrapper] = blocksOfType(blocks, "setsynthvolume2");
+
+        expect(insideClamp(blocks, first)).toContain(firstSlur);
+        expect(insideClamp(blocks, secondSlur)).toContain(dynamic);
+        expect(insideClamp(blocks, secondSlur)).toContain(restarted);
+        expect(blocks[wrapper[4][3]]).toBe(continuation);
+        expect(blocks[blocks[wrapper[4][2]][4][2]][1][1].value).toBe(5);
+        expect(blocks[wrapper[4][4]][4][1]).toBe(blocksOfType(blocks, "newnote").at(-1)[0]);
+    });
+
     test("handles a hairpin start attached to a barline", async () => {
         const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\nC D !<(! | E F !<)! G |\n")[0];
         const blocks = await parseAndCapture(tune);
