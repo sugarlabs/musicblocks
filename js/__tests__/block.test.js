@@ -5394,6 +5394,98 @@ describe("Block Foundation", () => {
             expect(block.activity.trashcan.show).not.toHaveBeenCalled();
         });
 
+        describe("drag that starts on the collapse/expand button", () => {
+            let hadMouse;
+
+            const makeButtonBlock = () => {
+                mockBlocks.setTimeout = jest.fn(() => 1);
+                mockBlocks.getLongPressStatus = jest.fn().mockReturnValue(false);
+                mockBlocks.moveBlockRelativeBatched = jest.fn();
+                mockBlocks.moveAllBlocksExcept = jest.fn();
+                mockBlocks._lastEdgeScrollTime = 0;
+                mockBlocks.unhighlight = jest.fn();
+                mockBlocks.hideSnapIndicator = jest.fn();
+                mockBlocks._cachedDragGroup = null;
+                mockBlocks.findDragGroup = jest.fn();
+                mockBlocks.scheduleCheckBounds = jest.fn();
+                mockBlocks.dragGroup = [];
+                const { block, handlers } = makeDragEventBlock();
+                block.activity.trashcan.startHighlightAnimation = jest.fn();
+                block.activity.trashcan.stopHighlightAnimation = jest.fn();
+                block.collapseButtonBitmap = {
+                    getBounds: jest.fn().mockReturnValue({
+                        contains: jest.fn().mockReturnValue(true)
+                    })
+                };
+                block.expandButtonBitmap = {
+                    getBounds: jest.fn().mockReturnValue({
+                        contains: jest.fn().mockReturnValue(false)
+                    })
+                };
+                return { block, handlers };
+            };
+
+            const moveEvent = (x, y) => ({
+                stageX: x,
+                stageY: y,
+                nativeEvent: { preventDefault: jest.fn() }
+            });
+
+            let hadAnnounce;
+
+            beforeEach(() => {
+                hadMouse = window.hasMouse;
+                window.hasMouse = true;
+                hadAnnounce = global.announceToScreenReader;
+                global.announceToScreenReader = jest.fn();
+            });
+
+            afterEach(() => {
+                window.hasMouse = hadMouse;
+                global.announceToScreenReader = hadAnnounce;
+            });
+
+            it("gets its undo start back and the usual drag setup once the pointer moves", () => {
+                const { block, handlers } = makeButtonBlock();
+
+                handlers.mousedown({ stageX: 125, stageY: 185 });
+
+                expect(block.original).toEqual({ x: 125, y: 185 });
+                expect(block.offset).toEqual({ x: -5, y: -5 });
+                expect(mockBlocks.cacheDragGroup).toHaveBeenCalledWith(block.blockIndex);
+                expect(mockBlocks.raiseStackToTop).toHaveBeenCalledWith(block.blockIndex);
+                expect(mockBlocks.dragStartX).toBeUndefined();
+
+                handlers.pressmove(moveEvent(160, 220));
+
+                expect(mockBlocks.dragStartX).toBe(120);
+                expect(mockBlocks.dragStartY).toBe(180);
+            });
+
+            it("keeps no undo start for a click that barely moves", () => {
+                const { handlers } = makeButtonBlock();
+
+                handlers.mousedown({ stageX: 125, stageY: 185 });
+                handlers.pressmove(moveEvent(127, 186));
+
+                expect(mockBlocks.dragStartX).toBeUndefined();
+                expect(mockBlocks.dragStartY).toBeUndefined();
+            });
+
+            it("does not carry a button press into the next drag", () => {
+                const { block, handlers } = makeButtonBlock();
+                handlers.mousedown({ stageX: 125, stageY: 185 });
+                handlers.pressup({ stageX: 125, stageY: 185 });
+
+                block.collapseButtonBitmap.getBounds().contains.mockReturnValue(false);
+                handlers.mousedown({ stageX: 150, stageY: 190 });
+                handlers.pressmove(moveEvent(190, 230));
+
+                expect(mockBlocks.dragStartX).toBe(120);
+                expect(block.activity.trashcan.show).toHaveBeenCalledTimes(1);
+            });
+        });
+
         it("clears dragStartX and dragStartY on _mouseoutCallback only when dragEnded is true", () => {
             const { block } = makeDragEventBlock();
             mockBlocks.dragStartX = 120;
