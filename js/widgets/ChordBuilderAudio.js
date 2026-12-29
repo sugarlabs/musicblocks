@@ -18,7 +18,8 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-/* global ACCIDENTAL_SEMITONE_MAP, DEFAULTVOICE, ManagedTimer, NOTENAMES */
+/* global ACCIDENTAL_SEMITONE_MAP, DEFAULTVOICE, ManagedTimer, NOTENAMES, Tone,
+   normalizeNoteAccidentals */
 
 /**
  * @file ChordBuilderAudio.js
@@ -38,6 +39,7 @@ class ChordBuilderAudio {
         this.logo = deps.logo || (activity && activity.logo) || null;
         this.isPlaying = false;
         this.activeStep = -1;
+        this.liveVoices = new Set();
 
         /**
          * Timer manager for managing widget timeouts safely.
@@ -186,6 +188,49 @@ class ChordBuilderAudio {
         return true;
     }
 
+    playLiveChord(chord, octave, duration, onError) {
+        const pitches = this.assignOctaves(chord.notes, octave).map(normalizeNoteAccidentals);
+        let voice;
+        let disposeTimer;
+        const stop = () => {
+            if (!this.liveVoices.delete(stop)) return;
+            clearTimeout(disposeTimer);
+            voice?.dispose();
+        };
+        this.liveVoices.add(stop);
+        this.logo.synth
+            .startAudio()
+            .then(() => {
+                if (!this.liveVoices.has(stop)) return;
+                voice = new Tone.PolySynth(Tone.AMSynth).toDestination();
+                voice.set({ envelope: { attack: 0.02, release: 0.15 } });
+                if (duration === undefined) {
+                    voice.triggerAttack(pitches);
+                } else {
+                    voice.triggerAttackRelease(pitches, duration);
+                    disposeTimer = setTimeout(stop, (duration + 0.25) * 1000);
+                }
+            })
+            .catch(() => {
+                if (!this.liveVoices.has(stop)) return;
+                stop();
+                onError();
+            });
+        return () => {
+            if (!this.liveVoices.has(stop)) return;
+            if (!voice) {
+                stop();
+                return;
+            }
+            voice.triggerRelease(pitches);
+            disposeTimer = setTimeout(stop, 250);
+        };
+    }
+
+    stopLiveChords() {
+        for (const stop of this.liveVoices) stop();
+    }
+
     /**
      * Sequentially plays through a progression array of chords.
      *
@@ -252,14 +297,10 @@ class ChordBuilderAudio {
         this.isPlaying = false;
         this.activeStep = -1;
 
-        // The synth is shared with the workspace, so only stop it when
-        // this widget was actually playing; an idle edit must not stall
-        // a running project.
         if (
             wasPlaying &&
-            this.logo &&
-            this.logo.synth &&
-            typeof this.logo.synth.stop === "function"
+            !this.activity?.turtles?.running() &&
+            typeof this.logo?.synth?.stop === "function"
         ) {
             this.logo.synth.stop();
         }

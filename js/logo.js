@@ -2241,6 +2241,7 @@ class Logo {
      * @returns {void}
      */
     doStopTurtles() {
+        this.chordBuilderWidget?.stopLiveChords?.();
         this._stopTurtle = true;
         this.runGeneration += 1;
         if (this.synth && typeof this.synth.cancelPendingStarts === "function") {

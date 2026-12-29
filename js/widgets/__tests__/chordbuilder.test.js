@@ -40,8 +40,10 @@ describe("ChordBuilderWidget", () => {
 
         mockAudio = {
             playChord: jest.fn(),
+            playLiveChord: jest.fn(),
             playProgression: jest.fn(),
             stop: jest.fn(),
+            stopLiveChords: jest.fn(),
             isPlaying: false
         };
 
@@ -75,6 +77,62 @@ describe("ChordBuilderWidget", () => {
         widget = new ChordBuilderWidget(mockActivity, {
             ChordBuilderAudio: jest.fn().mockImplementation(() => mockAudio)
         });
+    });
+
+    it("shows live pads in progression order and resets held pads on stop and edits", () => {
+        const release = jest.fn();
+        mockAudio.playLiveChord.mockReturnValue(release);
+        widget.addChord(widget.diatonicChords[0]);
+        widget.addChord(widget.diatonicChords[4]);
+        const [play, sustain, , nextSustain] = widget.livePads.querySelectorAll("button");
+        expect(play.getAttribute("aria-label")).toBe("Play C (1)");
+        expect(nextSustain.getAttribute("aria-label")).toBe("Sustain G (2)");
+        play.click();
+        expect(mockAudio.playLiveChord).toHaveBeenCalledWith(
+            widget.progression[0],
+            4,
+            0.4,
+            expect.any(Function)
+        );
+        sustain.click();
+        expect(sustain.textContent).toBe("Release");
+        expect(mockAudio.playLiveChord).toHaveBeenLastCalledWith(
+            widget.progression[0],
+            4,
+            undefined,
+            expect.any(Function)
+        );
+        sustain.click();
+        expect(release).toHaveBeenCalledTimes(1);
+        expect(sustain.textContent).toBe("Sustain");
+
+        nextSustain.click();
+        mockAudio.stopLiveChords.mockClear();
+        widget.stopLiveChords();
+        expect(mockAudio.stopLiveChords).toHaveBeenCalledTimes(1);
+        expect(nextSustain.textContent).toBe("Sustain");
+
+        nextSustain.click();
+        widget.removeChord(1);
+        expect(nextSustain.textContent).toBe("Sustain");
+        expect(widget.livePads.querySelectorAll("button")).toHaveLength(2);
+        widget.clearProgression();
+        expect(widget.liveSection.hidden).toBe(true);
+    });
+
+    it("resets a pad after audio setup fails and lets the learner try again", () => {
+        mockAudio.playLiveChord.mockReturnValue(jest.fn());
+        widget.loadPreset("pop");
+        const sustain = widget.livePads.querySelectorAll("button")[1];
+        sustain.click();
+        expect(sustain.textContent).toBe("Release");
+
+        mockAudio.playLiveChord.mock.calls[0][3]();
+        expect(sustain.textContent).toBe("Sustain");
+        expect(mockActivity.errorMsg).toHaveBeenCalledWith("Could not play the chord.");
+
+        sustain.click();
+        expect(sustain.textContent).toBe("Release");
     });
 
     describe("Initialization", () => {
@@ -441,6 +499,18 @@ describe("ChordBuilderWidget", () => {
             expect(widget.progression[0].roman).toBe("ii");
             expect(widget.progression[1].roman).toBe("V");
             expect(widget.progression[2].roman).toBe("I");
+        });
+
+        it("replaces the live pads in a single render when switching presets", () => {
+            widget.loadPreset("pop");
+            const render = jest.spyOn(widget, "_renderBarGrid");
+            mockAudio.stopLiveChords.mockClear();
+
+            widget.loadPreset("jazz");
+
+            expect(render).toHaveBeenCalledTimes(1);
+            expect(mockAudio.stopLiveChords).toHaveBeenCalledTimes(1);
+            expect(widget.livePads.querySelectorAll("button")).toHaveLength(6);
         });
     });
 
