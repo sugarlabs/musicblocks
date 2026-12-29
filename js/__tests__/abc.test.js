@@ -2949,4 +2949,79 @@ describe("saveAbcOutput - nested note timing (#11926)", () => {
         expect(abc).toContain("[V:t1]A4 ");
         expectCleanParse(abc);
     });
+
+    it("clears pickup when replaying a meter change for a reused side voice", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "pickup",
+                    "4",
+                    "voice two",
+                    note("E4", 4),
+                    "voice one",
+                    note("C4", 4),
+                    "one voice",
+                    note("D4", 4),
+                    "meter",
+                    3,
+                    4,
+                    note("A4", 4),
+                    "voice two",
+                    note("F4", 4),
+                    note("G4", 4),
+                    note("A4", 4),
+                    "voice one",
+                    note("B4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("[V:t1v2]x4 | \nM:3/4\nx4 F4 G4 | A4 [V:t1]B4 ");
+        expectCleanParse(abc);
+    });
+
+    it("aligns reused nested voices to the group's runtime start for interleaved depths", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "voice three",
+                    note("E4", 8),
+                    "voice two",
+                    note("G4", 4),
+                    "voice three",
+                    note("F4", 8),
+                    "voice two",
+                    note("A4", 4),
+                    "voice one",
+                    note("C4", 2),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("[V:t1v3]E2 [V:t1v2]G4 [V:t1v3]x2 F2 [V:t1v2]A4 [V:t1]C8 ");
+        expectCleanParse(abc);
+    });
+
+    it("allocates a new side voice when an interleaved deeper group overlaps its previous voice", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "voice three",
+                    note("E4", 4),
+                    "voice two",
+                    note("G4", 8),
+                    "voice three",
+                    note("F4", 8),
+                    "voice one",
+                    note("C4", 2),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("[V:t1v3]E4 [V:t1v2]G2 [V:t1v4]x2 F2 [V:t1]C8 ");
+        expectCleanParse(abc);
+    });
 });

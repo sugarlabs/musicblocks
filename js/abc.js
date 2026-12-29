@@ -1290,6 +1290,8 @@ class AbcExporter {
             this.__pushField(latestMissed.field, true);
             this.measureSixteenths = latestMissed.measureSixteenths;
             this.sixteenths = 0;
+            this.pickupDuration = null;
+            this.pickupOffset = null;
             this.lastBarSixteenths = null;
         }
         for (const { change, idx } of changes) {
@@ -1304,6 +1306,8 @@ class AbcExporter {
             this.__pushField(change.field, true);
             this.measureSixteenths = change.measureSixteenths;
             this.sixteenths = 0;
+            this.pickupDuration = null;
+            this.pickupOffset = null;
             this.lastBarSixteenths = null;
             this.meterHistoryIndex = idx + 1;
         }
@@ -1317,33 +1321,48 @@ class AbcExporter {
     }
 
     processNestedVoices(voices, topIndex) {
-        const targetTotal = this.totalSixteenths;
+        const passageStart = this.totalSixteenths;
         const savedMainVoice = this.activeVoice;
         const savedStaging = this.staging;
         const savedRepeatContext = this._currentRepeatContext;
         const passageBaseNums = new Set(voices.map(v => ABC_VOICE_MARKER_NUMBER[v.marker]));
         const usedInPassage = new Set();
         const resolvedVoices = new Map();
+        // Mirrors Singer's nestedNoteTime so interleaved depths start where the
+        // runtime starts each group (truncating deeper offsets when a shallower
+        // depth plays).
+        const nestedNoteTime = [];
 
-        const allocateSideVoice = marker => {
-            if (resolvedVoices.has(marker)) return resolvedVoices.get(marker);
+        const voiceEndTotal = voiceNum => {
+            if (voiceNum === this.activeVoice) return this.totalSixteenths;
+            const state = this.voiceStates[voiceNum];
+            return state ? state.totalSixteenths || 0 : 0;
+        };
+
+        const allocateSideVoice = (marker, targetTotal) => {
+            if (resolvedVoices.has(marker)) {
+                const cached = resolvedVoices.get(marker);
+                if (voiceEndTotal(cached) <= targetTotal + 1e-6) {
+                    return cached;
+                }
+            }
             const preferred = ABC_VOICE_MARKER_NUMBER[marker];
-            const preferredState = this.voiceStates[preferred];
-            const preferredEnd = preferredState ? preferredState.totalSixteenths || 0 : 0;
-            if (preferred !== savedMainVoice && preferredEnd <= targetTotal + 1e-6) {
+            if (
+                preferred !== savedMainVoice &&
+                !usedInPassage.has(preferred) &&
+                voiceEndTotal(preferred) <= targetTotal + 1e-6
+            ) {
                 resolvedVoices.set(marker, preferred);
                 usedInPassage.add(preferred);
                 return preferred;
             }
             let candidate = preferred + 1;
             while (true) {
-                const candidateState = this.voiceStates[candidate];
-                const candidateEnd = candidateState ? candidateState.totalSixteenths || 0 : 0;
                 if (
                     candidate !== savedMainVoice &&
                     !usedInPassage.has(candidate) &&
                     !passageBaseNums.has(candidate) &&
-                    candidateEnd <= targetTotal + 1e-6
+                    voiceEndTotal(candidate) <= targetTotal + 1e-6
                 ) {
                     resolvedVoices.set(marker, candidate);
                     usedInPassage.add(candidate);
@@ -1355,10 +1374,14 @@ class AbcExporter {
 
         for (let vIdx = 0; vIdx < voices.length; vIdx++) {
             const { marker, entries } = voices[vIdx];
-            const voiceNum = allocateSideVoice(marker);
+            const depth = ABC_VOICE_MARKER_NUMBER[marker] - 1;
+            const nestedStart = nestedNoteTime
+                .slice(0, depth + 1)
+                .reduce((sum, time) => sum + (time ?? 0), 0);
+            const targetTotal = passageStart + nestedStart;
+            const voiceNum = allocateSideVoice(marker, targetTotal);
             if (this.activeVoice !== voiceNum) {
-                const existingState = this.voiceStates[voiceNum];
-                const existingTotal = existingState ? existingState.totalSixteenths || 0 : 0;
+                const existingTotal = voiceEndTotal(voiceNum);
                 const needsAlignment = targetTotal - existingTotal > 1e-6;
                 if (this.__onBarline() && this.sixteenths > 0) this.__pushBarLine();
                 this.__pushField(this.__voiceField(voiceNum));
@@ -1366,8 +1389,11 @@ class AbcExporter {
                 if (needsAlignment) {
                     this.__emitAlignmentRest(targetTotal);
                 }
+            } else if (targetTotal - this.totalSixteenths > 1e-6) {
+                this.__emitAlignmentRest(targetTotal);
             }
 
+            const groupStart = this.totalSixteenths;
             this.staging = entries;
             this._currentRepeatContext = { topIndex, voiceIndex: vIdx };
             for (let j = 0; j < entries.length; j++) {
@@ -1378,6 +1404,9 @@ class AbcExporter {
                     j = this.processNoteArray(entry, j);
                 }
             }
+            nestedNoteTime.length = depth + 1;
+            nestedNoteTime[depth] =
+                (nestedNoteTime[depth] ?? 0) + (this.totalSixteenths - groupStart);
         }
 
         this.staging = savedStaging;
