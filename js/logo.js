@@ -1972,11 +1972,12 @@ class Logo {
                 turtle.endOfClampSignals &&
                 Array.isArray(turtle.endOfClampSignals[popped.blk])
             ) {
-                while (turtle.endOfClampSignals[popped.blk].length > 0) {
-                    const signal = turtle.endOfClampSignals[popped.blk].pop();
-                    if (signal !== null && signal !== undefined && this.stage) {
-                        this.stage.dispatchEvent(signal);
-                    }
+                if (this.stage) {
+                    Logo.dispatchClampSignals(
+                        turtle.endOfClampSignals[popped.blk],
+                        this.stage,
+                        turtle.listeners
+                    );
                 }
             }
             if (typeof Queue !== "undefined" && typeof Queue.recycle === "function") {
@@ -3390,12 +3391,11 @@ class Logo {
                                     continue;
                                 }
                                 if (popped && popped.blk in tur.endOfClampSignals) {
-                                    while (tur.endOfClampSignals[popped.blk].length > 0) {
-                                        const signal = tur.endOfClampSignals[popped.blk].pop();
-                                        if (signal !== null && signal !== undefined) {
-                                            logo.stage.dispatchEvent(signal);
-                                        }
-                                    }
+                                    Logo.dispatchClampSignals(
+                                        tur.endOfClampSignals[popped.blk],
+                                        logo.stage,
+                                        tur.listeners
+                                    );
                                 }
                                 Queue.recycle(popped);
                             }
