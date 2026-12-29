@@ -209,12 +209,12 @@ describe("rubrics.js test suite", () => {
             expect(result[flowpIdx]).toBe(7.5);
         });
 
-        it("scores staccato and slur factor blocks under the tone palette", () => {
+        it.each(["staccatofactor", "slurfactor"])("scores %s under the tone palette", blockName => {
             const tonepIdx = PALS_INDEX_MAP.get("tonep");
 
             const result = analyzeProject({
                 blocks: {
-                    blockList: [{ name: "staccatofactor", connections: ["parent", {}, {}] }]
+                    blockList: [{ name: blockName, connections: ["parent", {}, {}] }]
                 }
             });
 
