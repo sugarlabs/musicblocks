@@ -122,6 +122,7 @@ describe("JSInterface._methodArgConstraints", () => {
     it.each([
         ["setBPM", [240, 0.25]],
         ["setBPM", [30, 0.25]],
+        ["setBPM", [92.5, 0.25]],
         ["setMasterBPM", [92.5, 0.25]],
         ["setMasterBPM", [480, 0.125]],
         ["setScalarTranspose", [14, async () => {}]],
@@ -131,6 +132,18 @@ describe("JSInterface._methodArgConstraints", () => {
         ["setRegister", [4]]
     ])("should keep the values the %s block accepts: %j", (methodName, args) => {
         expect(JSInterface.validateArgs(methodName, [...args])).toEqual(args);
+    });
+
+    it.each([
+        ["setBPM", 0, 100000, [0.25]],
+        ["setMasterBPM", 0, 100000, [0.25]],
+        ["setScalarTranspose", -1000, 1000, [async () => {}]],
+        ["setSemitoneTranspose", -1000, 1000, [async () => {}]],
+        ["playPitchNumber", -1000, 1000, []],
+        ["setRegister", -1000, 1000, []]
+    ])("should keep %s values at the limits %d and %d", (methodName, min, max, rest) => {
+        expect(JSInterface.validateArgs(methodName, [min, ...rest])).toEqual([min, ...rest]);
+        expect(JSInterface.validateArgs(methodName, [max, ...rest])).toEqual([max, ...rest]);
     });
 
     it("should validate onEveryNoteDo arguments", () => {
