@@ -1550,6 +1550,54 @@ describe("stale.yml decision regressions", () => {
             expectNoChanges(spies);
         });
 
+        it.each([undefined, "invalid"])(
+            "never closes after grace with only an estimated date (pushedAt=%s)",
+            async pushedAt => {
+                const { run, spies, getCommit } = fixture({
+                    labeled: true,
+                    state: { 512: { sha: "historical-head", pushedAt } }
+                });
+                await run();
+                expect(getCommit).toHaveBeenCalledTimes(2);
+                expectNoChanges(spies);
+            }
+        );
+
+        it("warns once but does not close on an estimate after the warning expires", async () => {
+            const { run, spies, github } = fixture({ labeled: true, warning: null });
+            await run();
+            expect(spies.createComment).toHaveBeenCalledTimes(1);
+            const { body } = spies.createComment.mock.calls[0][0];
+            expect(body).toContain("closure requires verified inactivity");
+            github.rest.issues.listComments.mockResolvedValue([
+                { user: { login: "github-actions[bot]" }, body, created_at: age(4) }
+            ]);
+            await run();
+            expect(spies.createComment).toHaveBeenCalledTimes(1);
+            expect(spies.updatePull).not.toHaveBeenCalled();
+        });
+
+        it("honors a verified old push that arrives during confirmation", async () => {
+            const { run, spies, github } = fixture({ labeled: true });
+            github.rest.repos.getContent
+                .mockResolvedValueOnce({ data: { content: encodeJsonContent({}) } })
+                .mockResolvedValue({ data: { content: encodeJsonContent(tracked()) } });
+            await run();
+            expect(spies.updatePull).toHaveBeenCalledTimes(1);
+        });
+
+        it("does not close if tracking disappears during the closure notice", async () => {
+            const { run, spies, github } = fixture({ labeled: true, state: tracked() });
+            spies.createComment.mockImplementationOnce(async () => {
+                github.rest.repos.getContent.mockResolvedValue({
+                    data: { content: encodeJsonContent({}) }
+                });
+            });
+            await run();
+            expect(spies.createComment).toHaveBeenCalledTimes(1);
+            expect(spies.updatePull).not.toHaveBeenCalled();
+        });
+
         it.each([2, 3])("checks the warning age before closing (%i days)", async days => {
             const { run, spies } = fixture({ state: tracked(), labeled: true, warning: age(days) });
             await run();

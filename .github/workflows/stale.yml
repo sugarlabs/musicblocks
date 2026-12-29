@@ -111,6 +111,9 @@ jobs:
                           if (lastPush > staleSince || now - lastPush < STALE_MS) return "remove-label";
                           if (input && input.unrecordedHead) return "skip";
                           if (now - staleSince < CLOSE_MS) return "grace";
+                          // The first scan can request confirmation. Only the refreshed
+                          // push record can authorize closing after an estimated warning.
+                          if (input.hasRecordedPush === false) return "await-verification";
                           return "close";
                         }
 
@@ -160,7 +163,7 @@ jobs:
                         });
                       }
 
-                      function recordDecision(input, record, baseTime, confirming = false) {
+                      function recordDecision(input, record, baseTime) {
                         const decision = decideStaleAction(input);
                         if (decision === "skip") {
                           unknown(input.unrecordedHead ? "UNRECORDED_HEAD" : "LABEL_TIME_UNKNOWN");
@@ -192,11 +195,8 @@ jobs:
                           eligibleForClosure: expired && tracked,
                           action: { type: "none", outcome: "skipped", reason: "NO_ACTION_NEEDED" }
                         });
-                        // A commit date cannot prove the absence of a recent push. Re-read
-                        // state before deferring in case the tracker caught up during the scan.
-                        if (confirming && expired && !tracked) {
+                        if (decision === "await-verification") {
                           row.action.reason = "AWAITING_VERIFICATION";
-                          return "skip";
                         }
                         return decision;
                       }
@@ -507,8 +507,9 @@ jobs:
                           lastPush: resolvedPush.lastPush,
                           hasStaleLabel: refreshedHasStaleLabel,
                           staleSince: refreshedHasStaleLabel ? staleSince : null,
+                          hasRecordedPush: parseTime(record?.pushedAt) !== null,
                           unrecordedHead
-                        }, record, baseLatestPush, true);
+                        }, record, baseLatestPush);
                       }
 
                       async function removeDraftStaleLabel(pr) {
@@ -650,7 +651,8 @@ jobs:
                             if (latestDecision === "stop") return "stop";
                             if (
                               latestDecision === "grace" ||
-                              latestDecision === "close"
+                              latestDecision === "close" ||
+                              latestDecision === "await-verification"
                             ) {
                               await addStaleWarning(pr.number, staleSince);
                             }
@@ -713,7 +715,8 @@ jobs:
                           if (latestDecision === "skip") return;
                           if (
                             latestDecision === "grace" ||
-                            latestDecision === "close"
+                            latestDecision === "close" ||
+                            latestDecision === "await-verification"
                           ) {
                             await addStaleWarning(pr.number, staleSince);
                           }
@@ -752,7 +755,7 @@ jobs:
                         if (latestDecision === "draft") return;
                         if (latestDecision === "skip") return;
                         if (latestDecision !== "close") {
-                          core.info(`PR #${pr.number} received newer human activity; not closing.`);
+                          core.info(`PR #${pr.number} is no longer eligible for closure (${latestDecision}).`);
                           return;
                         }
 
