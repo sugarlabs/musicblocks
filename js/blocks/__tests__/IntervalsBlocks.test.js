@@ -2133,8 +2133,9 @@ describe("MeasureInterval runtime integration (Logo + Singer + Painter + Actions
             addBlock("measureintervalsemitones", [null, 1]); // 0
             addBlock("abort", [0, null], null, () => {
                 protoBlocks.arpeggio.flow(["major", 3], logo, 0, 2);
+                expect(turtle.singer.duplicateFactor).toBe(2);
                 protoBlocks.arpeggio.flow(["major", 5], logo, 0, 4);
-                expect(turtle.singer.inDuplicate).toBe(true);
+                expect(turtle.singer.duplicateFactor).toBe(4);
                 throw new Error("Aborted nested arpeggios");
             }); // 1
             addBlock("arpeggio", [null, null, 3, outerExit]); // 2
@@ -2147,7 +2148,6 @@ describe("MeasureInterval runtime integration (Logo + Singer + Painter + Actions
             expect(() => protoBlocks.measureintervalsemitones.arg(logo, 0, 0)).toThrow(
                 "Aborted nested arpeggios"
             );
-            expect(turtle.singer.inDuplicate).toBe(false);
             expect(turtle.singer.arpeggio).toBe(originalArpeggio);
             expect(turtle.singer.duplicateFactor).toBe(1);
             expect(logo.connectionStore[0]).toEqual({});
