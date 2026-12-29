@@ -87,7 +87,6 @@ function createTurtle() {
             notesPlayed: [0, 1],
             pickup: 0,
             inNoteBlock: [],
-            inDuplicate: false,
             backward: [],
             suppressOutput: true,
             justCounting: []

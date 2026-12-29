@@ -505,7 +505,7 @@ function _calculate_pitch_number(noteName, octave, applyOffset = 0, temperament)
  * @returns {Array} An array containing [noteName, octave].
  */
 var parseNoteString = note => {
-    if (!note) return ["", NaN];
+    if (typeof note !== "string") return ["", NaN];
 
     // Regex to match note name and octave:
     // 1. Optional microtonal prefixes (^ or v)
@@ -638,7 +638,7 @@ var calcOctave = (currentOctave, arg, lastNotePlayed, currentNote, temperament) 
                     : typeof arg === "string" && arg.trim() !== ""
                       ? Number(arg)
                       : NaN;
-            return clampNumber(Math.floor(num), 1, 9, changedCurrent);
+            return num === 0 ? 0 : clampNumber(Math.floor(num), 1, 9, changedCurrent);
         }
     }
 };

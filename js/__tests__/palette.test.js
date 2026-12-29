@@ -465,6 +465,119 @@ describe("Palettes Class", () => {
         });
     });
 
+    describe("when localStorage access is denied", () => {
+        let originalLocalStorage;
+
+        const denyLocalStorage = () => {
+            Object.defineProperty(global, "localStorage", {
+                configurable: true,
+                get() {
+                    throw new DOMException("Access is denied", "SecurityError");
+                }
+            });
+        };
+
+        const denyKanaPreference = () => {
+            const storage = {};
+            Object.defineProperty(storage, "kanaPreference", {
+                configurable: true,
+                get() {
+                    throw new DOMException("Access is denied", "SecurityError");
+                }
+            });
+            Object.defineProperty(global, "localStorage", {
+                configurable: true,
+                value: storage
+            });
+        };
+
+        beforeEach(() => {
+            originalLocalStorage = Object.getOwnPropertyDescriptor(global, "localStorage");
+            palettes._loadPaletteButtonHandler = jest.fn();
+        });
+
+        afterEach(() => {
+            if (originalLocalStorage) {
+                Object.defineProperty(global, "localStorage", originalLocalStorage);
+            } else {
+                delete global.localStorage;
+            }
+        });
+
+        test("makeSearchButton falls back to 16px when localStorage throws", () => {
+            denyLocalStorage();
+            const listBody = document.createElement("tbody");
+
+            expect(() =>
+                palettes.makeSearchButton("search", document.createElement("img"), listBody)
+            ).not.toThrow();
+
+            const row = listBody.rows[0];
+            expect(row).toBeDefined();
+            expect(row.title).toBe("Search");
+            expect(row.cells[1].style.fontSize).toBe("16px");
+            expect(palettes._loadPaletteButtonHandler).toHaveBeenCalledWith("search", row);
+        });
+
+        test("makeButton falls back to 16px when localStorage throws", () => {
+            denyLocalStorage();
+            const listBody = document.createElement("tbody");
+
+            expect(() =>
+                palettes.makeButton("rhythm", document.createElement("img"), listBody)
+            ).not.toThrow();
+
+            const row = listBody.rows[0];
+            expect(row).toBeDefined();
+            expect(row.title).toBe("Rhythm");
+            expect(row.cells[1].style.fontSize).toBe("16px");
+            expect(palettes._loadPaletteButtonHandler).toHaveBeenCalledWith("rhythm", row);
+        });
+
+        test("makePalettes renders search and category buttons when localStorage throws", () => {
+            denyLocalStorage();
+            const originalDocById = global.docById;
+            const paletteEl = document.createElement("div");
+            const table = document.createElement("table");
+            const thead = document.createElement("thead");
+            const tbody = document.createElement("tbody");
+            const inner = document.createElement("div");
+            inner.appendChild(document.createElement("div"));
+            inner.appendChild(tbody);
+            table.appendChild(thead);
+            table.appendChild(inner);
+            paletteEl.appendChild(table);
+            global.docById = jest.fn(() => paletteEl);
+
+            try {
+                expect(() => palettes.makePalettes(0)).not.toThrow();
+                const renderedBody = inner.children[1];
+                expect(renderedBody.rows).toHaveLength(1 + MULTIPALETTES[0].length);
+                expect(renderedBody.rows[0].title).toBe("Search");
+                expect(renderedBody.rows[0].cells[1].style.fontSize).toBe("16px");
+                expect(renderedBody.rows[1].title).toBe("Rhythm");
+                expect(renderedBody.rows[1].cells[1].style.fontSize).toBe("16px");
+                expect(renderedBody.rows[2].title).toBe("Pitch");
+                expect(renderedBody.rows[2].cells[1].style.fontSize).toBe("16px");
+            } finally {
+                global.docById = originalDocById;
+            }
+        });
+
+        test("makeSearchButton and makeButton fall back to 16px when kanaPreference getter throws", () => {
+            denyKanaPreference();
+            const listBody = document.createElement("tbody");
+
+            expect(() => {
+                palettes.makeSearchButton("search", document.createElement("img"), listBody);
+                palettes.makeButton("rhythm", document.createElement("img"), listBody);
+            }).not.toThrow();
+
+            expect(listBody.rows[0].cells[1].style.fontSize).toBe("16px");
+            expect(listBody.rows[1].cells[1].style.fontSize).toBe("16px");
+        });
+    });
+
     describe("deltaY method", () => {
         test("adjusts palette top position", () => {
             const paletteElement = { style: { top: "100px" } };
@@ -1686,6 +1799,60 @@ describe("Palettes Class", () => {
 
             palette._makeBlockFromPalette({ name: "custom" }, "customblk", callback);
             expect(mockActivity.blocks.makeBlock).toHaveBeenCalledWith("customblk", "__NOARG__");
+        });
+
+        test("_makeBlockFromPalette skips single-block creation while loading and resumes once idle", () => {
+            palettes.add("test");
+            const palette = palettes.dict.test;
+            const callback = jest.fn();
+            let loading = true;
+            mockActivity.blocks.blockList = [];
+            mockActivity.blocks.isLoading = jest.fn(() => loading);
+            mockActivity.blocks.makeBlock = jest.fn(() => 0);
+            global.blockIsMacro = jest.fn(() => false);
+            palettes.pluginMacros = {};
+
+            const blocked = palette._makeBlockFromPalette({ name: "forward" }, "forward", callback);
+            expect(blocked).toBeNull();
+            expect(mockActivity.blocks.makeBlock).not.toHaveBeenCalled();
+            expect(callback).not.toHaveBeenCalled();
+
+            loading = false;
+            const created = palette._makeBlockFromPalette({ name: "forward" }, "forward", callback);
+            expect(created).toBe(0);
+            expect(mockActivity.blocks.makeBlock).toHaveBeenCalledWith("forward", "__NOARG__");
+            expect(callback).toHaveBeenCalledWith(0);
+        });
+
+        test("_makeBlockFromProtoblock skips non-macro creation while loading and resumes once idle", () => {
+            palettes.add("test");
+            const palette = palettes.dict.test;
+            const protoblk = { name: "box" };
+            let loading = true;
+
+            global.getMacroExpansion = jest.fn(() => null);
+            palettes.pluginMacros = {};
+            palette._makeBlockFromPalette = jest.fn(() => 0);
+            mockActivity.palettes = palettes;
+            mockActivity.blocks = {
+                blockList: [{ container: { x: 0, y: 0 } }],
+                isLoading: jest.fn(() => loading),
+                moveBlock: jest.fn(),
+                actionHistory: [],
+                redoActionHistory: [],
+                isUndoingOrRedoing: false,
+                dragStartX: 10,
+                dragStartY: 20
+            };
+
+            palette._makeBlockFromProtoblock(protoblk, true, "box", null, 10, 20);
+            expect(palette._makeBlockFromPalette).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.moveBlock).not.toHaveBeenCalled();
+
+            loading = false;
+            palette._makeBlockFromProtoblock(protoblk, true, "box", null, 10, 20);
+            expect(palette._makeBlockFromPalette).toHaveBeenCalledTimes(1);
+            expect(mockActivity.blocks.moveBlock).toHaveBeenCalledTimes(1);
         });
 
         test("_makeBlockFromProtoblock runs drag-group callback", () => {

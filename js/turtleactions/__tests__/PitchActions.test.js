@@ -868,11 +868,16 @@ describe("Tests for Singer.PitchActions setup", () => {
             return played;
         };
 
-        test("31 EDO keeps its own octave for C♭: a full custom scale on C ends B♯4 C♭4 C5", () => {
-            // 31 EDO puts C♭4 just below C5, so it belongs between B♯4 and C5.
-            const played = play("C custom", "equal31", [29, 30, 31]);
-            expect(played.map(([note, octave]) => note + octave).join(" ")).toBe("B♯4 C♭4 C5");
-        });
+        test.each([
+            [[-2, -1, 0], "B♯3 C♭4 C4"],
+            [[29, 30, 31], "B♯4 C♭5 C5"]
+        ])(
+            "31 EDO C custom degrees %j approach C through C♭ in the same octave",
+            (steps, expected) => {
+                const played = play("C custom", "equal31", steps);
+                expect(played.map(([note, octave]) => note + octave).join(" ")).toBe(expected);
+            }
+        );
 
         const degrees = Array.from({ length: 33 }, (_, i) => i - 16);
         test.each([
@@ -1070,6 +1075,30 @@ describe("Tests for Singer.PitchActions setup", () => {
         expect(exportedHertz).toBe(Number(exportedHertz.toFixed(2)));
 
         spyMark.mockRestore();
+    });
+
+    test("playHertz exports the frequency the note plays at", () => {
+        turtle.singer.notePitches = { 1: [] };
+        turtle.singer.noteOctaves = { 1: [] };
+        turtle.singer.noteCents = { 1: [] };
+        turtle.singer.noteHertz = { 1: [] };
+        turtle.singer.inNoteBlock = [1];
+        activity.logo.runningLilypond = true;
+        activity.logo.synth.inTemperament = "just intonation";
+
+        Singer.processPitch.mockImplementation(
+            (_activity, note, octave, cents, _turtle, _blk, hertz) => {
+                turtle.singer.notePitches[1].push(note);
+                turtle.singer.noteOctaves[1].push(octave);
+                turtle.singer.noteCents[1].push(cents);
+                turtle.singer.noteHertz[1].push(hertz);
+            }
+        );
+
+        const spyMark = jest.spyOn(activity.logo.notation, "notationMarkup");
+        Singer.PitchActions.playHertz(300, 0, blkId);
+
+        expect(spyMark).toHaveBeenCalledWith(0, 300);
     });
 
     test("playHertz notationMarkup occurs only when both inNoteBlock AND runningLilypond AND microtonal", () => {
@@ -1477,6 +1506,15 @@ describe("Tests for Singer.PitchActions setup", () => {
             expect(fakeMouse.MB.listeners).not.toContain("_transposition_ratio_0_undefined");
             dsp.mockRestore();
             Mouse.getMouseFromTurtle = originalGetMouse;
+        });
+        test("setRatioTranspose ignores zero, negative, non-finite, and non-number values", () => {
+            const tl = jest.spyOn(activity.logo, "setTurtleListener");
+            for (const bad of [0, -2, Infinity, -Infinity, NaN, null, "1.5"]) {
+                Singer.PitchActions.setRatioTranspose(bad, 0, blkId);
+            }
+            expect(turtle.singer.transpositionRatios).toEqual([]);
+            expect(tl).not.toHaveBeenCalled();
+            tl.mockRestore();
         });
     });
 
@@ -1951,6 +1989,63 @@ describe("Tests for Singer.PitchActions setup", () => {
             const octave = Singer.PitchActions.numToPitch(39, "octave", 0);
             expect(typeof pitch).toBe("string");
             expect(typeof octave).toBe("number");
+        });
+
+        // Number to pitch and Number to octave name the note Pitch Number plays.
+        const convert = number => [
+            Singer.PitchActions.numToPitch(number, "pitch", 0),
+            Singer.PitchActions.numToPitch(number, "octave", 0)
+        ];
+        const played = number => {
+            Singer.processPitch.mockClear();
+            Singer.PitchActions.playPitchNumber(number, 0, blkId);
+            return Singer.processPitch.mock.calls[0].slice(1, 3);
+        };
+        const setTemperament = temperament => {
+            activity.logo.synth.inTemperament = temperament;
+            activity.logo.synth.startingPitch = "C4";
+            turtle.singer.pitchNumberOffset = pitchToNumber("C", 4, "C major", temperament);
+        };
+
+        test.each([
+            "equal",
+            "equal19",
+            "equal31",
+            "just intonation",
+            "Pythagorean",
+            "1/3 comma meantone",
+            "1/4 comma meantone"
+        ])("names the note Pitch Number plays in %s", temperament => {
+            setTemperament(temperament);
+            expect(convert(0)).toEqual(["C", 4]);
+            for (const number of [-1, 1, 7, 12, 25]) {
+                expect(convert(number)).toEqual(played(number));
+            }
+        });
+
+        test("counts from the starting pitch of the temperament", () => {
+            setTemperament("just intonation");
+            activity.logo.synth.startingPitch = "C5";
+            expect(convert(0)).toEqual(["C", 5]);
+            expect(convert(7)).toEqual(["G", 5]);
+            expect(convert(7)).toEqual(played(7));
+        });
+
+        test("names the steps of an unevenly spaced custom temperament", () => {
+            TEMPERAMENT["uneven"] = {
+                0: [1, "C", 4],
+                1: [6 / 5, "E♭", 4],
+                2: [3 / 2, "G", 4],
+                pitchNumber: 3
+            };
+            try {
+                setTemperament("uneven");
+                expect(convert(1)).toEqual(["E♭", 4]);
+                expect(convert(5)).toEqual(["G", 5]);
+                expect(convert(-1)).toEqual(["G", 3]);
+            } finally {
+                delete TEMPERAMENT["uneven"];
+            }
         });
     });
 

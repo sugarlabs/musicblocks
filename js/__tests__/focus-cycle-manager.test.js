@@ -745,6 +745,53 @@ describe("FocusCycleManager module", () => {
 
             pressTab(true); // Shift+Tab skips leadingDisabled -> leaves controls to palette
             expect(manager._currentZone).toBe("palette");
+            manager.dispose();
+        });
+        test("a mousedown inside #labelDiv keeps focus on the input instead of the holder", () => {
+            mountChrome();
+            const holder = document.getElementById("canvasHolder");
+            holder.insertAdjacentHTML(
+                "beforeend",
+                '<div id="labelDiv"><input id="numberLabel" type="number" /></div>'
+            );
+            const input = document.getElementById("numberLabel");
+            input.focus();
+            const toolbarButton = document.getElementById("tb1");
+            toolbarButton.classList.add("toolbar-btn-focused");
+            const focusSpy = jest.spyOn(holder, "focus");
+
+            const manager = new FocusCycleManager();
+            manager.init();
+            manager._keyboardMode = true;
+            input.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+
+            expect(focusSpy).not.toHaveBeenCalled();
+            expect(document.activeElement).toBe(input);
+            expect(manager._keyboardMode).toBe(false);
+            expect(manager._currentZone).toBe("workspace");
+            expect(toolbarButton.classList.contains("toolbar-btn-focused")).toBe(false);
+            expect(paletteModel.resetKeyboardNavigation).toHaveBeenCalledWith({
+                closeMenus: true,
+                blur: true
+            });
+
+            manager.dispose();
+        });
+
+        test("a mousedown on other canvasHolder content still focuses the holder", () => {
+            mountChrome();
+            const holder = document.getElementById("canvasHolder");
+            holder.insertAdjacentHTML("beforeend", '<div id="otherChild"></div>');
+            const focusSpy = jest.spyOn(holder, "focus");
+
+            const manager = new FocusCycleManager();
+            manager.init();
+            document
+                .getElementById("otherChild")
+                .dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+
+            expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
+            expect(manager._currentZone).toBe("workspace");
 
             manager.dispose();
         });

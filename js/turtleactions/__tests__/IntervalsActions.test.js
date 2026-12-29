@@ -1339,8 +1339,28 @@ describe("setupIntervalsActions", () => {
 
     test("setRatioInterval treats a non-number argument as invalid input", () => {
         Singer.IntervalsActions.setRatioInterval("two", 0, "blk");
-        expect(activity.errorMsg).toHaveBeenCalledWith("NOINPUT", "blk");
+        expect(activity.errorMsg).toHaveBeenCalledWith("Not a number.", "blk");
         expect(turtle.singer.ratioIntervals).toContain(1);
+    });
+
+    test("setRatioInterval rejects zero, negative, and non-finite ratios with fallback 1", () => {
+        const cases = [
+            [0, "Ratio must be a number greater than 0"],
+            [-2, "Ratio must be a number greater than 0"],
+            [Infinity, "Not a number."],
+            [-Infinity, "Not a number."],
+            [NaN, "Not a number."]
+        ];
+        for (const [bad, expectedMsg] of cases) {
+            activity.errorMsg.mockClear();
+            let listener;
+            logo.setTurtleListener.mockImplementation((_, __, fn) => (listener = fn));
+            Singer.IntervalsActions.setRatioInterval(bad, 0, "blk");
+            expect(activity.errorMsg).toHaveBeenCalledWith(expectedMsg, "blk");
+            expect(turtle.singer.ratioIntervals).toEqual([1]);
+            listener();
+            expect(turtle.singer.ratioIntervals).toEqual([]);
+        }
     });
 
     test("setRatioInterval dispatches to setDispatchBlock when blk is registered", () => {

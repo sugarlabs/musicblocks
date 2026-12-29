@@ -51,6 +51,17 @@ describe("musicutils-pitchinfo", () => {
         expect(pitchinfo.getPitchInfo("C4")).toEqual({ name: "C", octave: 4, pitchNumber: 60 });
     });
 
+    it.each([-13, -1, 1.5, NaN, Infinity, -Infinity])(
+        "returns INVALIDPITCH info instead of throwing for invalid 1-arg pitch number %p",
+        invalidPitch => {
+            expect(pitchinfo.getPitchInfo(invalidPitch)).toEqual({
+                name: null,
+                octave: null,
+                pitchNumber: global.INVALIDPITCH
+            });
+        }
+    );
+
     it("still resolves pitch info for a turtle/type/note (4-arg legacy form)", () => {
         expect(pitchinfo.getPitchInfo({}, "alphabet", "C4", singerTur())).toBe("C");
         // Pitch number counts from the offset, which is C4 (39) by default.

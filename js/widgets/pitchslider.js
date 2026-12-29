@@ -50,6 +50,25 @@ class PitchSlider {
         );
     }
     /**
+     * Computes the acoustic beat rate |f2 - f1| in Hz between two frequencies.
+     *
+     * @param {number} f1 - Reference frequency in Hz.
+     * @param {number} f2 - Comparison frequency in Hz.
+     * @returns {number} Beat rate in Hz, or 0 for non-finite inputs.
+     */
+    static computeBeatRate(f1, f2) {
+        if (
+            typeof f1 !== "number" ||
+            typeof f2 !== "number" ||
+            !Number.isFinite(f1) ||
+            !Number.isFinite(f2)
+        ) {
+            return 0;
+        }
+        return Math.abs(f2 - f1);
+    }
+
+    /**
      * @constructor
      */
     constructor() {
@@ -59,6 +78,12 @@ class PitchSlider {
         this.isActive = false;
         this.activeSlider = null;
         this._keyHandler = null;
+        this.referenceFrequency = null;
+        this.isReferencePlaying = false;
+        this._refSineOsc = null;
+        this._liveSineOsc = null;
+        this._beatStatusLabel = null;
+        this._beatToggleBtn = null;
     }
 
     /**
@@ -87,7 +112,9 @@ class PitchSlider {
                 this.frequency = pendingFrequency;
             }
         }
+        this._stopReferenceMode();
         this.sliders = {};
+        this._refButtons = {};
         this.activeSlider = null;
         if (!this.frequencies || !this.frequencies.length) {
             if (this.frequency !== undefined && this.frequency !== null) {
@@ -106,6 +133,7 @@ class PitchSlider {
             const osc = new Tone.AMSynth().toDestination();
             oscillators.push(osc);
         }
+        this._oscillators = oscillators;
 
         this._cellScale = 1.0;
         if (this._keyHandler) {
@@ -124,6 +152,7 @@ class PitchSlider {
         activity.logo.pitchSlider = this;
 
         this.widgetWindow.onclose = () => {
+            this._stopReferenceMode();
             if (this._keyHandler) {
                 document.removeEventListener("keydown", this._keyHandler, true);
                 this._keyHandler = null;
@@ -132,6 +161,7 @@ class PitchSlider {
                 osc.triggerRelease();
                 osc.dispose();
             }
+            this._oscillators = null;
             this.isActive = false;
             this.frequency = null;
             activity.logo.pitchSlider = null;
@@ -183,12 +213,20 @@ class PitchSlider {
                     const min = parseFloat(slider.min);
                     const max = parseFloat(slider.max);
                     const currentValue = parseFloat(slider.value);
+                    const stepBase = this.initialFrequencies[sliderToUse] / 2;
 
                     const steps = event.shiftKey ? edo : 1;
 
                     if (event.key === "ArrowUp" || event.key === "ArrowRight") {
                         // Move up by a semitone or an octave if Shift is pressed
-                        slider.value = this._stepFrequency(currentValue, steps, semitone, min, max);
+                        slider.value = this._stepFrequency(
+                            currentValue,
+                            steps,
+                            semitone,
+                            min,
+                            max,
+                            stepBase
+                        );
                     } else if (event.key === "ArrowDown" || event.key === "ArrowLeft") {
                         // Move down by a semitone or an octave if Shift is pressed
                         slider.value = this._stepFrequency(
@@ -196,7 +234,8 @@ class PitchSlider {
                             -steps,
                             semitone,
                             min,
-                            max
+                            max,
+                            stepBase
                         );
                     }
 
@@ -219,10 +258,14 @@ class PitchSlider {
         const MakeToolbar = id => {
             const toolBarDiv = document.createElement("div");
             this.widgetWindow._toolbar.appendChild(toolBarDiv);
+            toolBarDiv.className = "pitchSliderColumn";
             toolBarDiv.style.float = "left";
 
-            const min = this.frequencies[id] / 2;
-            const max = this.frequencies[id] * 2;
+            // Semitone steps count from an octave below the starting pitch, even
+            // when the slider's own range is cut short by the supported limits.
+            const stepBase = this.initialFrequencies[id] / 2;
+            const min = Math.max(stepBase, PitchSlider.MIN_FREQUENCY);
+            const max = Math.min(this.initialFrequencies[id] * 2, PitchSlider.MAX_FREQUENCY);
             const slider = this.widgetWindow.addRangeSlider(
                 this.frequencies[id],
                 toolBarDiv,
@@ -236,24 +279,19 @@ class PitchSlider {
                 this.activeSlider = id;
             }
 
-            slider.addEventListener("pointerdown", () => {
+            const selectSlider = () => {
                 this.activeSlider = id;
                 if (typeof this.widgetWindow.takeFocus === "function") {
                     this.widgetWindow.takeFocus();
                 }
-            });
-            slider.addEventListener("mousedown", () => {
-                this.activeSlider = id;
-                if (typeof this.widgetWindow.takeFocus === "function") {
-                    this.widgetWindow.takeFocus();
+                if (this.isReferencePlaying) {
+                    this._updateBeatDisplay(id);
                 }
-            });
-            slider.addEventListener("focus", () => {
-                this.activeSlider = id;
-                if (typeof this.widgetWindow.takeFocus === "function") {
-                    this.widgetWindow.takeFocus();
-                }
-            });
+            };
+
+            slider.addEventListener("pointerdown", selectSlider);
+            slider.addEventListener("mousedown", selectSlider);
+            slider.addEventListener("focus", selectSlider);
 
             const freqLabel = document.createElement("div");
             freqLabel.className = "wfbtItem";
@@ -268,9 +306,21 @@ class PitchSlider {
                     Tone.now() + 0.05
                 );
                 freqLabel.textContent = parseFloat(this.frequencies[id].toFixed(2));
+                if (
+                    this.isReferencePlaying &&
+                    (this.activeSlider === null || this.activeSlider === id)
+                ) {
+                    this._updateBeatDisplay(id);
+                } else {
+                    this._updateReferenceButtons();
+                }
             };
 
             slider.oninput = () => {
+                if (this.isReferencePlaying) {
+                    changeFreq();
+                    return;
+                }
                 if (slider._fromKeyboard) {
                     changeFreq();
                     oscillators[id].triggerAttackRelease(this.frequencies[id], "4n");
@@ -290,9 +340,12 @@ class PitchSlider {
                 _("Move up"),
                 toolBarDiv
             ).onclick = () => {
-                slider.value = this._stepFrequency(slider.value, 1, semitone, min, max);
+                this.activeSlider = id;
+                slider.value = this._stepFrequency(slider.value, 1, semitone, min, max, stepBase);
                 changeFreq();
-                oscillators[id].triggerAttackRelease(this.frequencies[id], "4n");
+                if (!this.isReferencePlaying) {
+                    oscillators[id].triggerAttackRelease(this.frequencies[id], "4n");
+                }
             };
 
             this.widgetWindow.addButton(
@@ -301,9 +354,12 @@ class PitchSlider {
                 _("Move down"),
                 toolBarDiv
             ).onclick = () => {
-                slider.value = this._stepFrequency(slider.value, -1, semitone, min, max);
+                this.activeSlider = id;
+                slider.value = this._stepFrequency(slider.value, -1, semitone, min, max, stepBase);
                 changeFreq();
-                oscillators[id].triggerAttackRelease(this.frequencies[id], "4n");
+                if (!this.isReferencePlaying) {
+                    oscillators[id].triggerAttackRelease(this.frequencies[id], "4n");
+                }
             };
 
             this.widgetWindow.addButton(
@@ -321,19 +377,62 @@ class PitchSlider {
                 _("Reset"),
                 toolBarDiv
             ).onclick = () => {
+                this.activeSlider = id;
                 const initialFreq =
                     this.initialFrequencies && this.initialFrequencies[id] !== undefined
                         ? this.initialFrequencies[id]
                         : PitchSlider.DEFAULT_FREQUENCY;
                 slider.value = initialFreq;
                 changeFreq();
-                oscillators[id].triggerAttackRelease(this.frequencies[id], "4n");
+                if (!this.isReferencePlaying) {
+                    oscillators[id].triggerAttackRelease(this.frequencies[id], "4n");
+                }
             };
+
+            const refBtn = this.widgetWindow.addButton(
+                "play-button.svg",
+                PitchSlider.ICONSIZE,
+                this._getReferenceButtonTitle(id),
+                toolBarDiv
+            );
+            if (refBtn) {
+                if (typeof refBtn.setAttribute === "function") {
+                    refBtn.setAttribute("aria-pressed", "false");
+                }
+                refBtn.onclick = () => {
+                    if (!this.isReferencePlaying) {
+                        this.activeSlider = id;
+                    }
+                    this._toggleReferenceMode();
+                };
+                this._refButtons[id] = refBtn;
+            }
         };
 
         for (let i = 0; i < this.frequencies.length; i++) {
             MakeToolbar(String(i));
         }
+
+        const beatBar = document.createElement("div");
+        beatBar.className = "pitchSliderBeatBar";
+        beatBar.style.clear = "both";
+        beatBar.style.display = "flex";
+        beatBar.style.alignItems = "center";
+        beatBar.style.padding = "8px";
+        beatBar.style.width = "100%";
+        beatBar.style.boxSizing = "border-box";
+        const beatStatusLabel = document.createElement("span");
+        beatStatusLabel.className = "pitchSliderBeatLabel";
+        beatStatusLabel.style.color = "#ffffff";
+        beatStatusLabel.style.fontSize = "13px";
+        beatStatusLabel.style.whiteSpace = "nowrap";
+        if (typeof beatStatusLabel.setAttribute === "function") {
+            beatStatusLabel.setAttribute("aria-live", "polite");
+        }
+        beatStatusLabel.textContent = "";
+        beatBar.appendChild(beatStatusLabel);
+        this.widgetWindow._toolbar.appendChild(beatBar);
+        this._beatStatusLabel = beatStatusLabel;
 
         activity.textMsg(
             _("Use the up/down buttons or arrow keys to change pitch.") +
@@ -346,7 +445,7 @@ class PitchSlider {
 
     /**
      * Calculates semitone frequency step with bounds clamping.
-     * Snaps to the nearest exact semitone relative to `min` to prevent octave drift.
+     * Snaps to exact semitones relative to `base` to prevent octave drift.
      *
      * @private
      * @param {number|string} currentValue
@@ -354,14 +453,19 @@ class PitchSlider {
      * @param {number} semitone - frequency multiplier for one semitone
      * @param {number} min
      * @param {number} max
+     * @param {number} [base=min] - frequency that the semitone steps are counted from
      * @returns {number} Clamped frequency value
      */
-    _stepFrequency(currentValue, steps, semitone, min, max) {
+    _stepFrequency(currentValue, steps, semitone, min, max, base = min) {
         const val = parseFloat(currentValue);
-        // Find nearest integer step from the base frequency (min)
-        const currentStep = Math.round(Math.log(val / min) / Math.log(semitone));
+        // Between two notes, start from the one behind the direction of travel so
+        // no note is skipped. A value this close to a note counts as that note.
+        const tolerance = 0.05;
+        const position = Math.log(val / base) / Math.log(semitone);
+        const currentStep =
+            steps > 0 ? Math.floor(position + tolerance) : Math.ceil(position - tolerance);
         const newStep = currentStep + steps;
-        const target = min * Math.pow(semitone, newStep);
+        const target = base * Math.pow(semitone, newStep);
         return clampNumber(target, min, max);
     }
 
@@ -390,6 +494,192 @@ class PitchSlider {
         this._delta += 21;
 
         this.activity.blocks.loadNewBlocks(newStack);
+    }
+
+    /**
+     * Creates a pure sine synthesizer using Tone.js, falling back to AMSynth in minimal test mocks.
+     *
+     * @private
+     * @returns {Object} Tone synth instance routed to destination.
+     */
+    _createSineSynth() {
+        if (typeof Tone !== "undefined" && typeof Tone.Synth === "function") {
+            return new Tone.Synth({ oscillator: { type: "sine" } }).toDestination();
+        }
+        return new Tone.AMSynth().toDestination();
+    }
+
+    /**
+     * Returns the hover help title for a slider's reference-tone toggle button.
+     *
+     * @private
+     * @param {string} id - Slider index key.
+     * @returns {string} Localized tooltip string.
+     */
+    _getReferenceButtonTitle(id) {
+        if (this.isReferencePlaying) {
+            return _("pause reference tone");
+        }
+        const freq = Number(this.frequencies[id]);
+        const formatted = Number.isFinite(freq) ? parseFloat(freq.toFixed(2)) : "";
+        return _("reference tone %s").replace("%s", () => `${formatted} Hz`);
+    }
+
+    /**
+     * Updates all reference-tone toolbar buttons to reflect play/pause state and current Hz.
+     *
+     * @private
+     * @returns {void}
+     */
+    _updateReferenceButtons() {
+        if (!this._refButtons) {
+            return;
+        }
+        const iconSrc = this.isReferencePlaying
+            ? "header-icons/pause-button.svg"
+            : "header-icons/play-button.svg";
+        const pressed = this.isReferencePlaying ? "true" : "false";
+
+        for (const id of Object.keys(this._refButtons)) {
+            const btn = this._refButtons[id];
+            if (!btn) {
+                continue;
+            }
+            const title = this._getReferenceButtonTitle(id);
+            btn.tip = title;
+            btn.title = title;
+            if (typeof btn.setAttribute === "function") {
+                btn.setAttribute("aria-label", title);
+                btn.setAttribute("aria-pressed", pressed);
+            }
+            if (typeof btn.replaceChildren === "function") {
+                const img = document.createElement("img");
+                img.src = iconSrc;
+                img.title = title;
+                img.alt = title;
+                img.height = PitchSlider.ICONSIZE;
+                img.width = PitchSlider.ICONSIZE;
+                img.style.verticalAlign = "middle";
+                btn.replaceChildren(document.createTextNode("\u00a0\u00a0"), img);
+            }
+        }
+    }
+
+    /**
+     * Toggles reference-tone beat mode on or off.
+     *
+     * @private
+     * @returns {void}
+     */
+    _toggleReferenceMode() {
+        if (this.isReferencePlaying) {
+            this._stopReferenceMode();
+            return;
+        }
+
+        const id =
+            this.activeSlider !== null && this.frequencies[this.activeSlider] !== undefined
+                ? this.activeSlider
+                : "0";
+        const refFreq = Number(this.frequencies[id]);
+        if (!Number.isFinite(refFreq) || refFreq <= 0) {
+            return;
+        }
+
+        if (Array.isArray(this._oscillators)) {
+            for (const osc of this._oscillators) {
+                if (osc && typeof osc.triggerRelease === "function") {
+                    osc.triggerRelease();
+                }
+            }
+        }
+
+        this.referenceFrequency = refFreq;
+        try {
+            this._refSineOsc = this._createSineSynth();
+            this._liveSineOsc = this._createSineSynth();
+            this._refSineOsc.triggerAttack(refFreq);
+            this._liveSineOsc.triggerAttack(refFreq);
+        } catch (err) {
+            this._stopReferenceMode();
+            throw err;
+        }
+        this.isReferencePlaying = true;
+
+        this._updateReferenceButtons();
+        this._updateBeatDisplay(id);
+    }
+
+    /**
+     * Updates the live sine frequency and predicted beat-rate readout |f2 - f1|.
+     *
+     * @private
+     * @param {string} [sliderId] - Active slider key.
+     * @returns {void}
+     */
+    _updateBeatDisplay(sliderId) {
+        if (!this.isReferencePlaying || this.referenceFrequency === null) {
+            return;
+        }
+
+        const id =
+            sliderId !== undefined && this.frequencies[sliderId] !== undefined
+                ? sliderId
+                : this.activeSlider !== null && this.frequencies[this.activeSlider] !== undefined
+                  ? this.activeSlider
+                  : "0";
+        const liveFreq = Number(this.frequencies[id]);
+        if (!Number.isFinite(liveFreq)) {
+            return;
+        }
+
+        if (this._liveSineOsc && this._liveSineOsc.frequency) {
+            this._liveSineOsc.frequency.linearRampToValueAtTime(liveFreq, Tone.now() + 0.05);
+        }
+
+        const beatRate = PitchSlider.computeBeatRate(this.referenceFrequency, liveFreq);
+        if (this._beatStatusLabel) {
+            const formattedBeat = parseFloat(beatRate.toFixed(2));
+            const formattedRef = parseFloat(this.referenceFrequency.toFixed(2));
+            this._beatStatusLabel.textContent = _("Ref: %1 Hz | Beat: %2 Hz")
+                .replace("%1", () => String(formattedRef))
+                .replace("%2", () => String(formattedBeat));
+        }
+    }
+
+    /**
+     * Stops and disposes the two reference-mode sine tones.
+     *
+     * @private
+     * @returns {void}
+     */
+    _stopReferenceMode() {
+        for (const osc of [this._refSineOsc, this._liveSineOsc]) {
+            if (osc) {
+                try {
+                    if (typeof osc.triggerRelease === "function") {
+                        osc.triggerRelease();
+                    }
+                } finally {
+                    if (typeof osc.dispose === "function") {
+                        try {
+                            osc.dispose();
+                        } catch {
+                            // Ensure remaining oscillator cleanup continues.
+                        }
+                    }
+                }
+            }
+        }
+        this._refSineOsc = null;
+        this._liveSineOsc = null;
+        this.isReferencePlaying = false;
+        this.referenceFrequency = null;
+
+        this._updateReferenceButtons();
+        if (this._beatStatusLabel) {
+            this._beatStatusLabel.textContent = "";
+        }
     }
 }
 if (typeof module !== "undefined") {

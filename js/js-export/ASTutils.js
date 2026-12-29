@@ -147,6 +147,65 @@ class ASTUtils {
         return names;
     }
 
+    /**
+     * Finds the boxes that can't be a `var` in a single flow. A box is shared by every stack in
+     * the program, but a `var` is only visible in the action or mouse that declares it, so a box
+     * used in more than one stack, or read in a stack that never stores it, is exported through
+     * setBox/getBox instead.
+     *
+     * @static
+     * @param {Object[]} trees - every action and start stack tree, as built by JSGenerate
+     * @returns {void}
+     */
+    static setSharedBoxes(trees) {
+        const users = new Map();
+        const local = new Set();
+        trees.forEach((tree, index) => {
+            const used = new Set();
+            const walk = node => {
+                if (!Array.isArray(node)) return;
+                if (node[0] === "box" && typeof node[1] === "string") {
+                    used.add(node[1]);
+                } else if (
+                    // A box block, or an increment naming its box with text rather than a box block
+                    ["box", "increment", "incrementOne", "decrementOne"].includes(node[0]) &&
+                    Array.isArray(node[1]) &&
+                    typeof node[1][0] === "string"
+                ) {
+                    used.add(node[1][0]);
+                }
+                node.forEach(walk);
+            };
+            walk(tree);
+            const stored = ASTUtils.getBoxNames([tree]);
+            stored.forEach(name => used.add(name));
+            for (const name of used) {
+                if (!users.has(name)) users.set(name, new Set());
+                users.get(name).add(index);
+            }
+            stored.forEach(name => local.add(name));
+        });
+        ASTUtils._sharedBoxes = new Set(
+            [...users]
+                .filter(([name, stacks]) => stacks.size > 1 || !local.has(name))
+                .map(([n]) => n)
+        );
+    }
+
+    /**
+     * Whether a box is exported as a plain variable rather than through setBox/getBox.
+     *
+     * @static
+     * @param {*} name - box name
+     * @returns {Boolean}
+     */
+    static _isBoxVariable(name) {
+        return ASTUtils._isValidIdentifier(name) && !ASTUtils._sharedBoxes.has(name);
+    }
+
+    /** Boxes used across stacks in the program being generated; see setSharedBoxes. */
+    static _sharedBoxes = new Set();
+
     /** Action name → identifier for the program being generated; see setActionNames. */
     static _actionIdentifiers = new Map();
 
@@ -644,7 +703,8 @@ class ASTUtils {
         const { identifier, nameAst } = ASTUtils._getIncrementTargetAST(args[0]);
         const arg = ASTUtils._getArgsAST([args[1]])[0];
 
-        if (!identifier) {
+        if (!ASTUtils._isBoxVariable(identifier)) {
+            const boxNameAst = nameAst ?? { type: "Literal", value: identifier };
             const deltaAst = isIncrement
                 ? arg
                 : {
@@ -657,7 +717,10 @@ class ASTUtils {
                 type: "ExpressionStatement",
                 expression: {
                     type: "AwaitExpression",
-                    argument: ASTUtils._getMouseCallExpression("incrementBox", [nameAst, deltaAst])
+                    argument: ASTUtils._getMouseCallExpression("incrementBox", [
+                        boxNameAst,
+                        deltaAst
+                    ])
                 }
             };
         }
@@ -903,7 +966,7 @@ class ASTUtils {
                 return nameAst;
             }
             if (nameAst && nameAst.type === "Literal" && typeof nameAst.value === "string") {
-                if (ASTUtils._isValidIdentifier(nameAst.value)) {
+                if (ASTUtils._isBoxVariable(nameAst.value)) {
                     return {
                         type: "Identifier",
                         name: nameAst.value
@@ -1008,7 +1071,7 @@ class ASTUtils {
             } else if (Array.isArray(arg) && arg[0] === "box" && typeof arg[1] === "string") {
                 // A named box, tagged by JSGenerate. The "box" block itself
                 // arrives as ["box", [args]], so a string name can't be one.
-                if (ASTUtils._isValidIdentifier(arg[1])) {
+                if (ASTUtils._isBoxVariable(arg[1])) {
                     ASTs.push({
                         type: "Identifier",
                         name: arg[1]
@@ -1517,7 +1580,7 @@ class ASTUtils {
                 if (
                     nameAst &&
                     nameAst.type === "Literal" &&
-                    ASTUtils._isValidIdentifier(nameAst.value)
+                    ASTUtils._isBoxVariable(nameAst.value)
                 ) {
                     ASTs.push({
                         type: "VariableDeclaration",
@@ -1550,7 +1613,7 @@ class ASTUtils {
                 const instruction = flow[0].slice(0, splitIndex);
                 const idName = flow[0].slice(splitIndex + 1);
                 if (instruction === "storein2") {
-                    if (ASTUtils._isValidIdentifier(idName)) {
+                    if (ASTUtils._isBoxVariable(idName)) {
                         ASTs.push({
                             type: "VariableDeclaration",
                             kind: "var",

@@ -12,7 +12,8 @@
 /*
    global
 
-   _, hideOnClickOutside, toggleExpandable, updateCheckboxes, ClipboardJS, jQuery, createCardFragment
+   _, hideOnClickOutside, toggleExpandable, updateCheckboxes, ClipboardJS, jQuery, createCardFragment,
+   makeKeyboardAccessible
 */
 /*
    exported
@@ -65,9 +66,9 @@ class GlobalCard {
                             <a class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
                                 "Merge with current project"
                             )}" id="global-project-merge-{ID}"><i class="material-icons">merge_type</i></a> 
-                            <a class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${`${
-                                Planet.ProjectStorage.isLiked(this.id) ? "Unlike" : "Like"
-                            } project`}"><i class="material-icons" id="global-like-icon-{ID}"></i><span class="likes-count" id="global-project-likes-{ID}"></span></a>
+                            <a class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
+                                "Like project"
+                            )}" id="global-project-like-{ID}"><i class="material-icons" id="global-like-icon-{ID}"></i><span class="likes-count" id="global-project-likes-{ID}"></span></a>
 
                             <div class="global-share-container" id="global-share-{ID}">
                                 <a class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
@@ -77,8 +78,8 @@ class GlobalCard {
                                 <div class="card share-card" id="global-sharebox-{ID}" style="display:none;"> 
                                     <div class="card-content shareurltext"> 
                                             <div class="shareurltitle">${_("Share")}</div> 
-                                            <input type="text" name="shareurl" class="shareurlinput" data-originalurl="https://musicblocks.sugarlabs.org/index.html?repo={ID}"> 
-                                            <a class="copyshareurl tooltipped" data-clipboard-text="https://musicblocks.sugarlabs.org/index.html?repo={ID}&run=True" data-delay="50" data-tooltip="${_(
+                                            <input type="text" name="shareurl" class="shareurlinput" data-originalurl=""> 
+                                            <a class="copyshareurl tooltipped" data-clipboard-text="" data-delay="50" data-tooltip="${_(
                                                 "Copy link to clipboard"
                                             )}"><i class="material-icons" alt="Copy!">file_copy</i></a>
                                             <div class="shareurl-advanced" id="global-advanced-{ID}"> 
@@ -114,6 +115,34 @@ class GlobalCard {
         if (this.Planet?.SaveInterface?.showToast) {
             this.Planet.SaveInterface.showToast(message, isError);
         }
+    }
+
+    _getAppShareBaseUrl() {
+        let loc = window.location;
+        try {
+            if (window.parent && window.parent !== window && window.parent.location) {
+                loc = window.parent.location;
+            }
+        } catch (e) {
+            loc = window.location;
+        }
+
+        let pathname = loc.pathname || "/";
+        if (/\/planet\/index\.html$/i.test(pathname)) {
+            pathname = pathname.replace(/\/planet\/index\.html$/i, "/");
+        } else if (/\/planet\/?$/i.test(pathname)) {
+            pathname = pathname.replace(/\/planet\/?$/i, "/");
+        } else if (/\/index\.html$/i.test(pathname)) {
+            pathname = pathname.replace(/\/index\.html$/i, "/");
+        } else if (!pathname.endsWith("/")) {
+            pathname += "/";
+        }
+
+        return `${loc.origin}${pathname}index.html`;
+    }
+
+    _getProjectShareUrl() {
+        return `${this._getAppShareBaseUrl()}?repo=${encodeURIComponent(this.id)}`;
     }
 
     _positionShareCard(shareBox, trigger) {
@@ -335,6 +364,14 @@ class GlobalCard {
             }
         });
 
+        const shareUrl = this._getProjectShareUrl();
+        const shareInput = frag.querySelector(".shareurlinput");
+        const copyButtonForUrl = frag.querySelector(".copyshareurl");
+        if (shareInput) shareInput.setAttribute("data-originalurl", shareUrl);
+        if (copyButtonForUrl) {
+            copyButtonForUrl.setAttribute("data-clipboard-text", `${shareUrl}&run=True`);
+        }
+
         // set share checkbox listener
 
         frag.getElementById(`global-checkboxrun-${this.id}`).addEventListener("click", evt => {
@@ -370,6 +407,10 @@ class GlobalCard {
         frag.getElementById(likeIconId).textContent = Planet.ProjectStorage.isLiked(this.id)
             ? "favorite"
             : "favorite_border";
+        this._setLikeTooltip(
+            frag.getElementById(`global-project-like-${this.id}`),
+            Planet.ProjectStorage.isLiked(this.id)
+        );
 
         frag.getElementById(`global-like-icon-${this.id}`).addEventListener("click", evt => {
             this.like();
@@ -377,6 +418,10 @@ class GlobalCard {
 
         this._tooltipped = frag.querySelectorAll(".tooltipped");
         const copyButton = frag.querySelector(".copyshareurl");
+        if (typeof makeKeyboardAccessible === "function") {
+            makeKeyboardAccessible(frag.getElementById(`global-project-share-${this.id}`));
+            makeKeyboardAccessible(copyButton);
+        }
         this.element = frag.firstElementChild;
         if (previousElement) previousElement.replaceWith(frag);
         else document.getElementById("global-projects").appendChild(frag);
@@ -498,6 +543,7 @@ class GlobalCard {
                 const icon = document.getElementById(`global-like-icon-${id}`);
                 const liked = data.success ? like : !like;
                 if (icon) icon.textContent = liked ? "favorite" : "favorite_border";
+                this._refreshLikeTooltip(id, liked);
                 if (data.success && Number.isFinite(data.likes)) {
                     if (cache[id]) cache[id].ProjectLikes = data.likes;
                     if (currentLikes) currentLikes.textContent = data.likes.toString();
@@ -531,6 +577,21 @@ class GlobalCard {
         l.textContent = (parseInt(l.textContent) + incr).toString();
         const iconEl = document.getElementById(`global-like-icon-${this.id}`);
         if (iconEl) iconEl.textContent = text;
+        this._refreshLikeTooltip(this.id, like);
+    }
+
+    // The tooltip says what clicking the button will do next.
+    _setLikeTooltip(button, liked) {
+        if (!button) return;
+        button.setAttribute("data-tooltip", liked ? _("Unlike project") : _("Like project"));
+    }
+
+    // Materialize only reads data-tooltip when the tooltip is set up, so set it up again.
+    _refreshLikeTooltip(id, liked) {
+        const button = document.getElementById(`global-project-like-${id}`);
+        if (!button) return;
+        this._setLikeTooltip(button, liked);
+        if (typeof jQuery === "function") jQuery(button).tooltip({ delay: 50 });
     }
 
     init(id) {

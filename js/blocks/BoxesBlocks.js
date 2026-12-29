@@ -113,7 +113,14 @@ function setupBoxesBlocks(activity) {
                     // Look for a namedbox with this text value.
                     const name = normalizeBoxName(activity.blocks.blockList[cblk].value);
                     if (Object.prototype.hasOwnProperty.call(logo.boxes, name)) {
-                        logo.boxes[name] = logo.boxes[name] + i;
+                        const current = logo.boxes[name];
+                        const j = SOLFEGENAMES.indexOf(current);
+                        if (j !== -1 && Number.isInteger(i)) {
+                            const count = SOLFEGENAMES.length;
+                            logo.boxes[name] = SOLFEGENAMES[(((j + i) % count) + count) % count];
+                        } else {
+                            logo.boxes[name] = current + i;
+                        }
                         return;
                     }
                 }

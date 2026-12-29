@@ -945,26 +945,35 @@ const MusicKeyboardRendering = {
                         this.displayLayout[p].blockNumber
                     ]);
 
-                    if (this.displayLayout[p].blockNumber <= FAKEBLOCKNUMBER) {
-                        if (SOLFEGENAMES.includes(this.displayLayout[p].noteName)) {
-                            setKeyboardCellLabel(
-                                newel,
-                                i18nSolfege(this.displayLayout[p].noteName),
-                                this.displayLayout[p].noteOctave,
-                                myrowId < WHITEKEYS.length
-                                    ? String.fromCharCode(WHITEKEYS[myrowId])
-                                    : null
-                            );
-                        } else {
-                            setKeyboardCellLabel(
-                                newel,
-                                this.displayLayout[p].noteName,
-                                this.displayLayout[p].noteOctave,
-                                myrowId < WHITEKEYS.length
-                                    ? String.fromCharCode(WHITEKEYS[myrowId])
-                                    : null
-                            );
-                        }
+                    if (this.displayLayout[p].blockNumber >= FAKEBLOCKNUMBER) {
+                        // Padding keys still play from the computer keyboard,
+                        // so show their shortcut letter, as the black padding keys do.
+                        setKeyboardCellLabel(
+                            newel,
+                            "",
+                            "",
+                            myrowId < WHITEKEYS.length
+                                ? String.fromCharCode(WHITEKEYS[myrowId])
+                                : null
+                        );
+                    } else if (SOLFEGENAMES.includes(this.displayLayout[p].noteName)) {
+                        setKeyboardCellLabel(
+                            newel,
+                            i18nSolfege(this.displayLayout[p].noteName),
+                            this.displayLayout[p].noteOctave,
+                            myrowId < WHITEKEYS.length
+                                ? String.fromCharCode(WHITEKEYS[myrowId])
+                                : null
+                        );
+                    } else {
+                        setKeyboardCellLabel(
+                            newel,
+                            this.displayLayout[p].noteName,
+                            this.displayLayout[p].noteOctave,
+                            myrowId < WHITEKEYS.length
+                                ? String.fromCharCode(WHITEKEYS[myrowId])
+                                : null
+                        );
                     }
                     this.displayLayout[p].objId = "whiteRow" + myrowId.toString();
                     if (this.layout[p]) {

@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global _, MBDialog, MB_GIT_BACKEND_URL */
+/* global _, MBDialog, MB_GIT_BACKEND_URL, pubsub */
 /* exported GitDropdownUI */
 
 const gitStorage = {
@@ -77,6 +77,8 @@ class GitDropdownUI {
         // sha -> Promise of the parsed project at that saved moment
         this._commitDataCache = new Map();
         this._changeSummaryPromise = null;
+        this._pendingRestoreId = 0;
+        this._activeRestoreOwnerId = 0;
         // Only the newest moments get a "what changed" line, to keep fetches low
         this._MAX_CHANGE_SUMMARIES = 10;
         this._HIDDEN_BLOCKS = new Set(["hidden", "hiddennoflow", "vspace"]);
@@ -175,10 +177,26 @@ class GitDropdownUI {
 
     onSaveLocally(projectId = this._getProjectGitData()?.projectId) {
         if (!this._isOpenProject(projectId)) return;
+        if (this.activity?.blocks?.isLoading?.()) {
+            if (typeof this.activity.blocks.runAfterLoad === "function") {
+                this.activity.blocks.runAfterLoad(() => this.onSaveLocally(projectId));
+            }
+            return;
+        }
+        this._recordBaselineHash(projectId);
+    }
+
+    _recordBaselineHash(projectId, snapshotData = null) {
+        if ((snapshotData === null || !projectId) && !this._isOpenProject(projectId)) return;
         try {
-            const data = this.activity.prepareExport();
+            const data =
+                snapshotData !== null
+                    ? typeof snapshotData === "string"
+                        ? snapshotData
+                        : JSON.stringify(snapshotData)
+                    : this.activity.prepareExport();
             if (data) {
-                this._setLastSavedHash(this._simpleHash(data));
+                this._setLastSavedHash(this._dirtyCheckHash(data), projectId);
             }
         } catch (e) {
             // Dirty checking is best-effort.
@@ -270,8 +288,8 @@ class GitDropdownUI {
     _getLastSavedHash() {
         return gitStorage.getItem(this._projectKey("mbGitLastSavedHash")) || "";
     }
-    _setLastSavedHash(h) {
-        gitStorage.setItem(this._projectKey("mbGitLastSavedHash"), h);
+    _setLastSavedHash(h, projectId = this._getProjectGitData()?.projectId) {
+        gitStorage.setItem(this._projectKey("mbGitLastSavedHash", projectId), h);
     }
 
     // ─── Connectivity detection ───────────────────────────────────────────────
@@ -622,7 +640,7 @@ class GitDropdownUI {
             gitStorage.setItem("mbGitDisplayName", displayName);
             gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
             gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
-            this.onSaveLocally(projectId);
+            this._recordBaselineHash(projectId, projectData);
             if (this._isOpenProject(projectId)) {
                 this._syncMenuState(savedRepoName);
                 this._prefetchCommits(savedRepoName); // Refresh cache for this new repo
@@ -796,7 +814,7 @@ class GitDropdownUI {
                 throw new Error(err.message || `HTTP ${res.status}`);
             }
 
-            this.onSaveLocally(projectId);
+            this._recordBaselineHash(projectId, projectData);
             document
                 .getElementById("planet-iframe")
                 ?.contentWindow?.postMessage(
@@ -862,13 +880,15 @@ class GitDropdownUI {
             return false;
         }
 
+        const targetProjectId = projectId || gitStorage.getItem("mbGitCurrentProjectId") || null;
+
         planetIframe.contentWindow.postMessage(
             {
                 type: "MB_OFFLINE_COMMIT",
                 // Pass the project ID so Planet.js can find the right project in IndexedDB.
                 // This covers the case where the project was created online and the iframe
                 // has been re-initialised since then (CurrentProject would be null otherwise).
-                projectId: projectId || gitStorage.getItem("mbGitCurrentProjectId") || null,
+                projectId: targetProjectId,
                 repoName,
                 hashedKey,
                 projectData,
@@ -880,7 +900,7 @@ class GitDropdownUI {
         try {
             const result = await this._waitForMessage("MB_OFFLINE_COMMIT_RESULT");
             if (result.success) {
-                this.onSaveLocally(projectId);
+                this._recordBaselineHash(targetProjectId || undefined, projectData);
                 this._showToast(_("Saved offline ✔ — will sync when you reconnect."), "success");
                 return true;
             } else if (result.error === "OFFLINE_DRAFT_CAP_REACHED") {
@@ -1514,7 +1534,9 @@ class GitDropdownUI {
 
         const overlay = document.createElement("div");
         overlay.className = "mb-dialog-overlay mb-system-dialog";
-        overlay.style.cssText = `position:fixed;left:0;top:0;width:100vw;height:100vh;background:rgba(0,0,0,0.45);z-index:${zBase};`;
+        overlay.style.cssText =
+            `position:fixed;left:0;top:0;width:100vw;height:100vh;` +
+            `background-color:var(--color-overlay-backdrop);z-index:${zBase};`;
 
         const frame = document.createElement("div");
         frame.className = "windowFrame mb-system-dialog git-system-dialog";
@@ -1523,7 +1545,8 @@ class GitDropdownUI {
         frame.setAttribute("aria-label", title);
         frame.style.cssText =
             `position:fixed;min-width:320px;max-width:480px;z-index:${zBase + 1};` +
-            "background:var(--bg);border-color:var(--border);";
+            "background-color:var(--color-widget-frame-bg);" +
+            "border-color:var(--color-widget-frame-border);";
 
         const topBar = document.createElement("div");
         topBar.className = "wfTopBar";
@@ -1543,7 +1566,9 @@ class GitDropdownUI {
         body.className = "wfWinBody";
         const widget = document.createElement("div");
         widget.className = "wfbWidget git-system-widget";
-        widget.style.cssText = "padding:20px;display:flex;flex-direction:column;gap:16px;";
+        widget.style.cssText =
+            "padding:20px;display:flex;flex-direction:column;gap:16px;" +
+            "background-color:var(--color-panel-bg);color:var(--color-text-primary);";
         body.appendChild(widget);
 
         frame.appendChild(topBar);
@@ -1635,17 +1660,34 @@ class GitDropdownUI {
     }
 
     async _confirmTimeTravel(commitTarget, commitMessage) {
+        if (this.activity?.blocks?.isLoading?.()) {
+            this._showToast(_("Please wait for the project to finish loading…"), "info");
+            return;
+        }
         const isDirty = this._hasUnsavedChanges();
 
         if (!isDirty) {
-            await this._restoreCommit(commitTarget, commitMessage);
+            const expectedHash = this._currentWorkspaceHash();
+            await this._restoreCommit(commitTarget, commitMessage, { expectedHash });
             return;
         }
 
+        this._promptUnsavedGuard(commitTarget, commitMessage);
+    }
+
+    _promptUnsavedGuard(commitTarget, commitMessage) {
+        const shownHash = this._currentWorkspaceHash();
+        const commitProjectId = this._getProjectGitData()?.projectId;
+        const commitRepoName = this._getRepoName();
+        const commitHashedKey = this._getHashedKey();
         this._showUnsavedGuard(
             async () => {
-                const repoName = this._getRepoName();
-                if (repoName) {
+                let restoreOptions = {
+                    expectedHash: shownHash,
+                    projectId: commitProjectId,
+                    repoName: commitRepoName
+                };
+                if (commitRepoName) {
                     const defaultMsg = this._defaultCommitMessage();
                     const msg = await window.MBDialog.prompt({
                         title: _("Mark This Moment"),
@@ -1657,22 +1699,51 @@ class GitDropdownUI {
                         cancelText: _("Cancel")
                     });
                     if (msg === null) return;
+                    if (!this._isOpenProject(commitProjectId)) {
+                        this._showToast(
+                            _("Could not travel back to that version. Try again."),
+                            "error"
+                        );
+                        return;
+                    }
+                    if (this.activity?.blocks?.isLoading?.()) {
+                        this._showToast(
+                            _("Please wait for the project to finish loading…"),
+                            "info"
+                        );
+                        return;
+                    }
                     const saved = await this._doCommit(
-                        repoName,
-                        this._getHashedKey(),
+                        commitRepoName,
+                        commitHashedKey,
                         msg.trim() || defaultMsg
                     );
                     if (!saved) return;
+                    const baselineProjectId =
+                        commitProjectId || gitStorage.getItem("mbGitCurrentProjectId") || undefined;
+                    restoreOptions.expectedHash =
+                        gitStorage.getItem(
+                            this._projectKey("mbGitLastSavedHash", baselineProjectId)
+                        ) ||
+                        (commitProjectId ? "" : gitStorage.getItem("mbGitLastSavedHash") || "");
                 }
-                await this._restoreCommit(commitTarget, commitMessage);
+                await this._restoreCommit(commitTarget, commitMessage, restoreOptions);
             },
             async () => {
-                await this._restoreCommit(commitTarget, commitMessage);
+                await this._restoreCommit(commitTarget, commitMessage, {
+                    expectedHash: shownHash,
+                    projectId: commitProjectId,
+                    repoName: commitRepoName
+                });
             }
         );
     }
 
     async _clearChanges(commitTarget, commitMessage) {
+        if (this.activity?.blocks?.isLoading?.()) {
+            this._showToast(_("Please wait for the project to finish loading…"), "info");
+            return;
+        }
         const { frame, widget, cleanup } = this._buildSystemDialog(_("Undo Your Changes"));
         this._centerFrame(frame);
 
@@ -1707,10 +1778,19 @@ class GitDropdownUI {
 
         btnCancel.addEventListener("click", cleanup);
 
+        const shownHash = this._currentWorkspaceHash();
+        const commitProjectId = this._getProjectGitData()?.projectId;
+        const commitRepoName = this._getRepoName();
+        const commitHashedKey = this._getHashedKey();
+
         btnSave.addEventListener("click", async () => {
             cleanup();
-            const repoName = this._getRepoName();
-            if (repoName) {
+            let restoreOptions = {
+                expectedHash: shownHash,
+                projectId: commitProjectId,
+                repoName: commitRepoName
+            };
+            if (commitRepoName) {
                 const defaultMsg = this._defaultCommitMessage();
                 const userMsg = await window.MBDialog.prompt({
                     title: _("Mark This Moment"),
@@ -1720,19 +1800,39 @@ class GitDropdownUI {
                     cancelText: _("Cancel")
                 });
                 if (userMsg === null) return;
+                if (!this._isOpenProject(commitProjectId)) {
+                    this._showToast(
+                        _("Could not travel back to that version. Try again."),
+                        "error"
+                    );
+                    return;
+                }
+                if (this.activity?.blocks?.isLoading?.()) {
+                    this._showToast(_("Please wait for the project to finish loading…"), "info");
+                    return;
+                }
                 const saved = await this._doCommit(
-                    repoName,
-                    this._getHashedKey(),
+                    commitRepoName,
+                    commitHashedKey,
                     userMsg.trim() || defaultMsg
                 );
                 if (!saved) return;
+                const baselineProjectId =
+                    commitProjectId || gitStorage.getItem("mbGitCurrentProjectId") || undefined;
+                restoreOptions.expectedHash =
+                    gitStorage.getItem(this._projectKey("mbGitLastSavedHash", baselineProjectId)) ||
+                    (commitProjectId ? "" : gitStorage.getItem("mbGitLastSavedHash") || "");
             }
-            await this._restoreCommit(commitTarget, commitMessage);
+            await this._restoreCommit(commitTarget, commitMessage, restoreOptions);
         });
 
         btnDiscard.addEventListener("click", async () => {
             cleanup();
-            await this._restoreCommit(commitTarget, commitMessage);
+            await this._restoreCommit(commitTarget, commitMessage, {
+                expectedHash: shownHash,
+                projectId: commitProjectId,
+                repoName: commitRepoName
+            });
         });
 
         actions.appendChild(btnSave);
@@ -1871,8 +1971,15 @@ class GitDropdownUI {
         return true;
     }
 
-    async _restoreCommit(commitTarget, commitMessage) {
-        const repoName = this._getRepoName();
+    async _restoreCommit(commitTarget, commitMessage, options = {}) {
+        const hasProjectId = Object.prototype.hasOwnProperty.call(options, "projectId");
+        const { expectedHash = null, repoName = this._getRepoName() } = options;
+        const projectId = hasProjectId ? options.projectId : this._getProjectGitData()?.projectId;
+        if (!this._isOpenProject(projectId)) {
+            this._showToast(_("Could not travel back to that version. Try again."), "error");
+            return;
+        }
+        const restoreId = ++this._pendingRestoreId;
         let sha = null;
         let message = commitMessage;
         let projectData = null;
@@ -1924,6 +2031,8 @@ class GitDropdownUI {
                 }
             }
 
+            if (restoreId !== this._pendingRestoreId || !this._isOpenProject(projectId)) return;
+
             if (!projectData) throw new Error("Could not find project data for this saved moment.");
 
             const parsedProjectData =
@@ -1932,22 +2041,79 @@ class GitDropdownUI {
                 throw new Error("Could not find valid project data for this saved moment.");
             }
 
-            this.activity.sendAllToTrash(false, true);
-            this.activity.blocks.loadNewBlocks(parsedProjectData);
+            const hasUnapprovedChanges = () => {
+                if (!expectedHash) return false;
+                try {
+                    const currentData = this.activity.prepareExport();
+                    return (
+                        Boolean(currentData) &&
+                        !this._hashMatchesBaseline(currentData, expectedHash)
+                    );
+                } catch (e) {
+                    return false;
+                }
+            };
+            const startArgs = { restoreId, projectId, sha, draftId, message, parsedProjectData };
+            const waitForIdle = () => {
+                if (typeof this.activity.blocks.runAfterLoad !== "function") {
+                    this._showToast(_("Please wait for the project to finish loading…"), "info");
+                    return;
+                }
+                // Defer re-entry after a load failure so Blocks can start any
+                // queued load before we re-check isLoading() and start the restore.
+                const onWaitFailed = () => {
+                    if (restoreId !== this._pendingRestoreId || !this._isOpenProject(projectId)) {
+                        return;
+                    }
+                    setTimeout(startOrPrompt, 0);
+                };
+                this.activity.blocks.runAfterLoad(startOrPrompt, onWaitFailed);
+            };
+            const startOrPrompt = () => {
+                if (restoreId !== this._pendingRestoreId || !this._isOpenProject(projectId)) {
+                    return;
+                }
+                if (this.activity?.blocks?.isLoading?.()) {
+                    waitForIdle();
+                    return;
+                }
+                if (hasUnapprovedChanges()) {
+                    this._promptUnsavedGuard(commitTarget, commitMessage);
+                    return;
+                }
+                this._startRestoreLoad(startArgs);
+            };
+            startOrPrompt();
+        } catch (e) {
+            if (restoreId !== this._pendingRestoreId || !this._isOpenProject(projectId)) return;
+            console.error("[GitDropdownUI] restoreCommit error:", e);
+            this._showToast(_("Could not travel back to that version. Try again."), "error");
+        }
+    }
 
-            this.onSaveLocally();
+    _startRestoreLoad({ restoreId, projectId, sha, draftId, message, parsedProjectData }) {
+        // Claim ownership only once a validated replacement actually clears the workspace.
+        this._activeRestoreOwnerId = restoreId;
+
+        let settled = false;
+        const isCurrentRestore = () =>
+            !settled && restoreId === this._activeRestoreOwnerId && this._isOpenProject(projectId);
+        const finalizeRestore = () => {
+            if (!isCurrentRestore()) return;
+            settled = true;
+            this._recordBaselineHash(projectId);
 
             if (draftId) {
                 // Pending offline draft — track by draftId, clear any SHA
-                gitStorage.setItem(this._projectKey("mbGitCurrentDraftId"), draftId);
-                gitStorage.removeItem(this._projectKey("mbGitCurrentSha"));
+                gitStorage.setItem(this._projectKey("mbGitCurrentDraftId", projectId), draftId);
+                gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
             } else if (sha) {
                 // Live GitHub commit — track by SHA, clear any draftId
-                gitStorage.setItem(this._projectKey("mbGitCurrentSha"), sha);
-                gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId"));
+                gitStorage.setItem(this._projectKey("mbGitCurrentSha", projectId), sha);
+                gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
             } else {
-                gitStorage.removeItem(this._projectKey("mbGitCurrentSha"));
-                gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId"));
+                gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
+                gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
             }
 
             const displayLabel = /add (metadata|metaData|projectdata|projectData)\.json/i.test(
@@ -1959,9 +2125,81 @@ class GitDropdownUI {
                 _('Traveled back to: "%s"').replace(/%s/g, () => displayLabel) + " ✔",
                 "success"
             );
-        } catch (e) {
-            console.error("[GitDropdownUI] restoreCommit error:", e);
+        };
+        const failRestore = err => {
+            if (!isCurrentRestore()) return;
+            settled = true;
+            console.error("[GitDropdownUI] restoreCommit error:", err);
             this._showToast(_("Could not travel back to that version. Try again."), "error");
+        };
+
+        const hasPubsub =
+            typeof pubsub !== "undefined" &&
+            pubsub &&
+            typeof pubsub.on === "function" &&
+            typeof pubsub.off === "function";
+        let loadToken = null;
+        let syncFinishedToken = null;
+        let syncFailed = null;
+        let inLoadCall = true;
+        const stopWatching = () => {
+            if (hasPubsub) {
+                pubsub.off("finishedLoading", onSucceeded);
+                pubsub.off("loadFailed", onFailed);
+            }
+        };
+        const onSucceeded = payload => {
+            const token = payload?.token;
+            if (inLoadCall) {
+                syncFinishedToken = token;
+                return;
+            }
+            if (loadToken !== null && token !== loadToken) return;
+            stopWatching();
+            finalizeRestore();
+        };
+        const onFailed = payload => {
+            const token = payload?.token;
+            const error = payload?.error || new Error("loadNewBlocks failed");
+            if (inLoadCall) {
+                syncFailed = { token, error };
+                return;
+            }
+            if (loadToken !== null && token !== loadToken) return;
+            stopWatching();
+            failRestore(error);
+        };
+
+        this.activity.sendAllToTrash(false, true);
+        if (hasPubsub) {
+            pubsub.on("finishedLoading", onSucceeded);
+            pubsub.on("loadFailed", onFailed);
+        }
+        try {
+            loadToken = this.activity.blocks.loadNewBlocks(parsedProjectData);
+        } catch (e) {
+            stopWatching();
+            failRestore(e);
+            return;
+        } finally {
+            inLoadCall = false;
+        }
+
+        if (
+            syncFinishedToken !== null &&
+            (loadToken === undefined || syncFinishedToken === loadToken)
+        ) {
+            stopWatching();
+            finalizeRestore();
+        } else if (
+            syncFailed !== null &&
+            (loadToken === undefined || syncFailed.token === loadToken)
+        ) {
+            stopWatching();
+            failRestore(syncFailed.error);
+        } else if (loadToken === undefined) {
+            stopWatching();
+            finalizeRestore();
         }
     }
 
@@ -2217,16 +2455,68 @@ class GitDropdownUI {
         return parts.join(", ");
     }
 
+    _currentWorkspaceHash() {
+        try {
+            const data = this.activity.prepareExport();
+            return data ? this._dirtyCheckHash(data) : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    _hashMatchesBaseline(data, baselineHash) {
+        if (!baselineHash) return true;
+        const currentHash = baselineHash.startsWith("v2:")
+            ? this._dirtyCheckHash(data)
+            : this._simpleHash(data);
+        return currentHash === baselineHash;
+    }
+
     _hasUnsavedChanges() {
+        if (this.activity?.blocks?.isLoading?.()) return false;
         try {
             const currentData = this.activity.prepareExport();
             if (!currentData) return false;
-            const currentHash = this._simpleHash(currentData);
             const lastSavedHash = this._getLastSavedHash();
-            return lastSavedHash !== "" && currentHash !== lastSavedHash;
+            if (!lastSavedHash) return false;
+            return !this._hashMatchesBaseline(currentData, lastSavedHash);
         } catch (e) {
             return false;
         }
+    }
+
+    // Strips runtime mouse state from start/drum blocks (matching _summarizeProject)
+    // so deferred addTurtleGraphicProps() updates and running the project do not
+    // look like unsaved edits.
+    _dirtyCheckHash(data) {
+        try {
+            const parsed = JSON.parse(data);
+            if (Array.isArray(parsed)) {
+                const normalized = parsed.map(block => {
+                    if (
+                        !Array.isArray(block) ||
+                        !Array.isArray(block[1]) ||
+                        (block[1][0] !== "start" && block[1][0] !== "drum") ||
+                        !block[1][1] ||
+                        typeof block[1][1] !== "object" ||
+                        Array.isArray(block[1][1])
+                    ) {
+                        return block;
+                    }
+                    const kept = {};
+                    for (const key of Object.keys(block[1][1]).sort()) {
+                        if (!this._TURTLE_STATE.has(key)) {
+                            kept[key] = block[1][1][key];
+                        }
+                    }
+                    return [block[0], [block[1][0], kept], ...block.slice(2)];
+                });
+                return "v2:" + this._simpleHash(JSON.stringify(normalized));
+            }
+        } catch (e) {
+            // Fall back to hashing the raw string (e.g. non-JSON test fixtures).
+        }
+        return "v2:" + this._simpleHash(data);
     }
 
     // Lightweight djb2 hash for change detection only, not security.

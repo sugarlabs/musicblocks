@@ -119,8 +119,12 @@ The `ci` workflow runs on Node.js 22 for most checks:
 
 - `commitlint` checks all pull-request commits against the base commit.
 - `lint` runs ESLint and Prettier only on changed `.js` and `.mjs` files.
-- `build` installs dependencies and invokes `npm run build --if-present` on
-  Node.js 20 and 22.
+- `build` installs dependencies on Node.js 20 and 22, removes the checked-in
+  `dist/vendor.min.js`, and runs `npm run build`. Removing the bundle first
+  ensures the build regenerates it. The job fails if `dist/vendor.min.js`,
+  `dist/css/style.css`, `dist/css/keyboard.css`, or `dist/css/windows.css` is
+  missing or empty. It also runs `node --check dist/vendor.min.js` to check
+  the generated JavaScript syntax.
 
 ### Jest and coverage
 
@@ -180,7 +184,6 @@ items rather than claims that the workflows are currently failing.
 | Priority      | Observation                                                                                                 | Impact                                                                                             | Suggested next step                                                                                                                 |
 | ------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | High          | `lighthouse-ci.yml` executes pull-request code while requesting `pull-requests: write` and `issues: write`. | A code-executing workflow has more permission than the other read-only CI jobs.                    | Review whether comment publication can be isolated into a separate trusted job or reduced to the minimum required permissions.      |
-| Medium        | The build job runs `npm run build --if-present`, but `package.json` does not define a `build` script.       | The job installs dependencies but currently performs no real build or application smoke test.      | Add a supported build command, or rename/rework the job so its checks match its purpose.                                            |
 | Medium        | Lighthouse assertions are warning-only.                                                                     | Performance, accessibility, best-practice, and SEO regressions do not block CI.                    | Agree on stable thresholds and convert selected assertions to errors.                                                               |
 | Low           | Cypress currently runs in Chrome only.                                                                      | Firefox, Edge, and other browser-specific regressions are not covered.                             | Add another browser to the matrix if the additional CI time is acceptable.                                                          |
 | Low           | Codecov upload is optional for fork pull requests because repository secrets are unavailable there.         | Fork PRs are still gated by the coverage-delta check, but may not get a PR-vs-base Codecov report. | Keep the current behavior documented, or evaluate a tokenless/report-only upload strategy.                                          |

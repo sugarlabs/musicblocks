@@ -83,12 +83,14 @@ class TrashController {
     /**
      * Restores a specific block (and its drag group) from the trash by id.
      * @param {number} blockId
+     * @param {Array} [batch] - Defer docking until all parents are visible.
      */
-    restoreTrashById(blockId) {
+    restoreTrashById(blockId, batch) {
         const activity = this.activity;
         const blockIndex = activity.blocks.trashStacks.indexOf(blockId);
         if (blockIndex === -1) return; // Block not found in trash
 
+        const dock = activity.blocks.trashPositions?.[blockId]?.dock;
         activity.blocks.trashStacks.splice(blockIndex, 1); // Remove from trash
 
         for (const name in activity.palettes.dict) {
@@ -295,6 +297,29 @@ class TrashController {
         activity.textMsg(_("Item restored from the trash."), 3000);
 
         activity.refreshCanvas();
+
+        // Undo already docks its own restored stack.
+        if (dock && !activity.blocks.isUndoingOrRedoing) {
+            const entry = { blockId, dock };
+            if (batch) batch.push(entry);
+            else return this._reconnectRestored([entry]);
+        }
+    }
+
+    /**
+     * Restore All can encounter a child before its parent. Restore visibility
+     * first, then reconnect each complete stack, one at a time.
+     * @param {Array} entries - Restored roots with saved docks.
+     */
+    async _reconnectRestored(entries) {
+        const blocks = this.activity.blocks;
+        // Descendants were deleted first. Reconnect their parents first so
+        // Undo can remove the children without also trashing the parent.
+        for (const entry of entries.reverse()) {
+            blocks.actionHistory.push({ type: "restore", blockId: entry.blockId });
+            blocks.redoActionHistory = [];
+            await blocks.reconnectFromTrash(entry.blockId, entry.dock);
+        }
     }
 
     /**
@@ -370,9 +395,11 @@ class TrashController {
         restoreAllIconInner.textContent = "delete_sweep";
         restoreAllIcon.appendChild(restoreAllIconInner);
         restoreAllIcon.addEventListener("click", () => {
+            const batch = [];
             while (activity.blocks.trashStacks.length > 0) {
-                this.restoreTrashById(activity.blocks.trashStacks[0]);
+                this.restoreTrashById(activity.blocks.trashStacks[0], batch);
             }
+            this._reconnectRestored(batch);
             trashView.classList.add("hidden");
         });
         restoreLastIcon.setAttribute("aria-label", _("Restore last item"));
