@@ -5854,10 +5854,12 @@ class Blocks {
             }
 
             // These follow from the meter edit that was just recorded, so undo them with it.
+            // Rounding can change the tempo again when the menu closes without an edit.
             const lastAction = this.actionHistory[this.actionHistory.length - 1];
             if (
                 bpmChanges.length > 0 &&
                 lastAction?.type === "value_change" &&
+                !lastAction.bpmChanges &&
                 [c1, c2].includes(lastAction.blockId)
             ) {
                 lastAction.bpmChanges = bpmChanges;
@@ -9146,7 +9148,7 @@ class Blocks {
             }
             if (["solfege", "eastindiansolfege", "notename"].includes(block.name)) {
                 // Closing the pitch wheel updates an open Phrase Maker, so undo does too.
-                const [, note, attr] = /^(.*?)([♯♭𝄪𝄫]?)$/u.exec(value);
+                const [, note, attr] = /^(.*?)([♯♭𝄪𝄫]?)$/su.exec(value);
                 this.activity.logo?.phraseMaker?.refreshRowForBlock?.(
                     block.connections?.[0],
                     note,

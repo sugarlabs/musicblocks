@@ -10224,6 +10224,30 @@ describe("meter_block_changed", () => {
         expect(tempo()).toEqual({ bpm: 180, beat: [1, 8] });
     });
 
+    it("keeps the first tempo for undo when the menu is reopened without an edit", async () => {
+        buildMeterAndTempo([5, 4], "setbpm3", 90.1, [5, 3]);
+        const meterBeat = blocks.blockList[4];
+        meterBeat._labelChanged = jest.fn();
+        meterBeat.updateCache = jest.fn();
+        blocks.actionHistory.push({
+            type: "value_change",
+            blockId: 4,
+            oldValue: 3,
+            newValue: 4,
+            oldText: "3",
+            newText: "4"
+        });
+
+        blocks.meter_block_changed(0);
+        const { bpm } = tempo();
+        blocks.meter_block_changed(0);
+        // Rounding moves the tempo a little on the second close.
+        expect(tempo().bpm).not.toBe(bpm);
+
+        await blocks.undoAction();
+        expect(tempo()).toEqual({ bpm: 90.1, beat: [5, 3] });
+    });
+
     it("leaves the tempo alone when the meter beat is not a pair of numbers", () => {
         buildMeterAndTempo([3, 8], "setbpm3", 180, [1, 8]);
         blocks.blockList[3].name = "plus";
