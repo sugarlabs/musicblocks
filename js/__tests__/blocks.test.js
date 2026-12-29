@@ -2407,6 +2407,35 @@ describe("Blocks Foundation", () => {
             expect(blocks.isUndoingOrRedoing).toBe(false);
         });
 
+        it("restores the accidental the pitch wheel opens on", async () => {
+            global.NATURAL = "♮";
+            const blocks = new Blocks(mockActivity);
+            blocks.activity.refreshCanvas = jest.fn();
+            blocks.blockList[0] = {
+                name: "solfege",
+                value: "sol♯",
+                manualAccidental: "♯",
+                text: { text: "sol♯" },
+                updateCache: jest.fn(),
+                _labelChanged: jest.fn()
+            };
+            blocks.actionHistory.push({
+                type: "value_change",
+                blockId: 0,
+                oldValue: "sol",
+                newValue: "sol♯",
+                oldText: "sol",
+                newText: "sol♯"
+            });
+
+            await blocks.undoAction();
+            expect(blocks.blockList[0].value).toBe("sol");
+            expect(blocks.blockList[0].manualAccidental).toBe("♮");
+
+            await blocks.redoAction();
+            expect(blocks.blockList[0].manualAccidental).toBe("♯");
+        });
+
         it("should handle value_change undo when block has no label", async () => {
             const blocks = new Blocks(mockActivity);
             blocks.activity.refreshCanvas = jest.fn();

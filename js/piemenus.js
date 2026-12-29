@@ -431,9 +431,35 @@ const showWheelDiv = () => {
     return wheelDiv;
 };
 
+/**
+ * Records what the closing wheel changed on its block, as one undo step.
+ * Block._changeLabel() captured the value before it opened the wheel.
+ * @returns {void}
+ */
+const recordWheelChange = () => {
+    const block = activeWheelPositioning?.block;
+    if (!block || block._capturedInitialValue === undefined) return;
+
+    const oldOctave = block._capturedInitialOctave;
+    block._recordValueChange(
+        block._capturedInitialValue,
+        block.value,
+        block._capturedInitialText,
+        block.text ? block.text.text : null,
+        undefined,
+        undefined,
+        oldOctave,
+        oldOctave === undefined ? undefined : block.blocks.findPitchOctave(block.connections[0])
+    );
+    delete block._capturedInitialValue;
+    delete block._capturedInitialText;
+    delete block._capturedInitialOctave;
+};
+
 const hideWheelDiv = () => {
     const wheelDiv = docById("wheelDiv");
     if (!wheelDiv) return null;
+    recordWheelChange();
     wheelDiv.style.display = "none";
     disableWheelResizeHandling();
 
@@ -902,6 +928,7 @@ const piemenuPitches = (block, noteLabels, noteValues, accidentals, note, accide
     if (hasOctaveWheel) {
         // Use the octave associated with the block, if available.
         const pitchOctave = block.blocks.findPitchOctave(block.connections[0]);
+        block._capturedInitialOctave = pitchOctave;
 
         // Navigate to current octave.
         block._octavesWheel.navigateWheel(8 - pitchOctave);

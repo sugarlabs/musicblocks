@@ -2642,7 +2642,7 @@ class Block {
             action.oldCustomID = oldCustomID;
             action.newCustomID = newCustomID;
         }
-        if (this.name === "customNote" && octaveChanged) {
+        if (octaveChanged) {
             action.oldOctave = oldOctave;
             action.newOctave = newOctave;
         }
@@ -5376,7 +5376,7 @@ class Block {
             const requiresUpdate = isText && (parentName === "storein" || parentName === "action");
 
             if (!requiresUpdate) {
-                if (commitLabelEdit) {
+                if (closeInput) {
                     delete this._capturedInitialValue;
                     delete this._capturedInitialText;
                 }
@@ -5688,8 +5688,14 @@ class Block {
                 undefined,
                 renamedBoxIds
             );
-            delete this._capturedInitialValue;
-            delete this._capturedInitialText;
+            if (closeInput) {
+                delete this._capturedInitialValue;
+                delete this._capturedInitialText;
+            } else {
+                // The wheel is still open, so a value picked next is a new edit.
+                this._capturedInitialValue = this.value;
+                this._capturedInitialText = this.text ? this.text.text : null;
+            }
         }
         this._updateAccessibleElement();
     }

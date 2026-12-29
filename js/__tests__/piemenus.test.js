@@ -321,6 +321,38 @@ describe("piemenus behavioral tests", () => {
         expect(labelDiv.classList.remove).toHaveBeenCalledWith("hasKeyboard");
     });
 
+    test("closing the pitch wheel records the note and octave as one undo step", async () => {
+        const notes = ["C", "D", "E", "F", "G", "A", "B"];
+        mockBlock.blocks.blockList["mock-id"].name = "pitch";
+        mockBlock._recordValueChange = jest.fn();
+        mockBlock.value = "C";
+        mockBlock.text.text = "C";
+        mockBlock._capturedInitialValue = "C";
+        mockBlock._capturedInitialText = "C";
+        piemenuPitches(mockBlock, notes, notes, ["♯", "♭"], "C", "");
+
+        mockBlock._pitchWheel.selectedNavItemIndex = 2;
+        mockBlock._pitchWheel.navItems[2].title = "E";
+        mockBlock._accidentalsWheel.selectedNavItemIndex = 0;
+        mockBlock._accidentalsWheel.navItems[0].title = "♮";
+        mockBlock.blocks.findPitchOctave.mockReturnValue(6);
+        mockBlock._exitWheel.navItems[0].navigateFunction();
+
+        expect(mockBlock._recordValueChange).toHaveBeenCalledTimes(1);
+        expect(mockBlock._recordValueChange).toHaveBeenCalledWith(
+            "C",
+            "E",
+            "C",
+            "E",
+            undefined,
+            undefined,
+            4,
+            6
+        );
+        expect(mockBlock._capturedInitialValue).toBeUndefined();
+        mockBlock.blocks.findPitchOctave.mockReturnValue(4);
+    });
+
     test("pitch wrapping logic generic application (7 notes)", async () => {
         const noteLabels = ["C", "D", "E", "F", "G", "A", "B"];
         const noteValues = ["C", "D", "E", "F", "G", "A", "B"];
@@ -1548,6 +1580,25 @@ describe("piemenuVoices teardown on close", () => {
 
     afterEach(() => {
         document.body.innerHTML = "";
+    });
+
+    test("closing the wheel records the new instrument for undo", () => {
+        mockBlock._recordValueChange = jest.fn();
+        mockBlock.text.text = "guitar";
+        mockBlock._capturedInitialValue = "guitar";
+        mockBlock._capturedInitialText = "guitar";
+        openVoiceMenu();
+        mockBlock.value = "piano";
+        mockBlock.text.text = "piano";
+
+        mockBlock._exitWheel.navItems[0].navigateFunction();
+
+        expect(mockBlock._recordValueChange.mock.calls[0].slice(0, 4)).toEqual([
+            "guitar",
+            "piano",
+            "guitar",
+            "piano"
+        ]);
     });
 
     test("the exit button removes both wheels and clears the active block", () => {

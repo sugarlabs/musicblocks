@@ -9100,6 +9100,10 @@ class Blocks {
             }
 
             block.value = value;
+            // The pitch wheel opens on this accidental, so keep it in step with the value.
+            if (block.manualAccidental) {
+                block.manualAccidental = /[♯♭𝄪𝄫]$/u.exec(value)?.[0] ?? NATURAL;
+            }
             if (customID !== undefined) {
                 block.customID = customID;
             }
