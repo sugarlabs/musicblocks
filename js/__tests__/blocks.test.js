@@ -6304,6 +6304,26 @@ describe("Blocks Foundation", () => {
             );
         });
 
+        it.each(["absent", "undefined", "disabled"])(
+            "keeps saved chord data on a placeholder when the prototype is %s",
+            availability => {
+                const activity = makeActivity();
+                const blocks = makeBlocks(activity);
+                if (availability === "undefined") blocks.protoBlockDict.chordbuilder = undefined;
+                if (availability === "disabled") blocks.protoBlockDict.chordbuilder = null;
+                const entry = ["chordbuilder", { chordProgression: { degrees: [0, 4] } }];
+
+                blocks.loadNewBlocks([[0, entry, 100, 100, [null, null, null]]]);
+
+                expect(blocks.blockList[0]).toMatchObject({
+                    name: "nopOneArgBlock",
+                    privateData: "chordbuilder",
+                    unknownBlock: entry
+                });
+                expect(blocks.isLoading()).toBe(false);
+            }
+        );
+
         it("lists multiple distinct unsupported blocks in the notification", () => {
             const activity = makeActivity();
             const blocks = makeBlocks(activity, ["forward"]);
