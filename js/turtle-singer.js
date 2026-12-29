@@ -3272,8 +3272,12 @@ class Singer {
                                         }
                                     }
                                 } else {
-                                    // A frequency (cents or hertz) has no accidental to restate.
-                                    if (courtesy[i] && typeof notationNote !== "number") {
+                                    // A frequency (cents or hertz) or a rest has no accidental to restate.
+                                    if (
+                                        courtesy[i] &&
+                                        typeof notationNote !== "number" &&
+                                        notationNote !== "R"
+                                    ) {
                                         if (!chordNotes.includes(notationNote + "♮")) {
                                             chordNotes.push(notationNote + "♮");
                                         }
