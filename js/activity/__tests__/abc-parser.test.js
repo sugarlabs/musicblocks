@@ -3337,6 +3337,44 @@ describe("ABC hairpins", () => {
         ).toHaveLength(2);
     });
 
+    test.each([
+        ["<", "crescendo", "|:"],
+        [">", "decrescendo", ":|:"]
+    ])("keeps a %s start on a repeat bar", async (mark, type, bar) => {
+        const tune = ABCJS.parseOnly(
+            `X:1\nL:1/4\nK:C\nC D !${mark}(! ${bar} E F !${mark})! G :|\n`
+        )[0];
+        const blocks = await parseAndCapture(tune);
+        expectLoadable(blocks);
+        const clamps = blocksOfType(blocks, type);
+        expect(clamps).toHaveLength(1);
+        expect(insideClamp(blocks, clamps[0]).filter(b => blockName(b) === "newnote")).toEqual(
+            blocksOfType(blocks, "newnote").slice(2, 4)
+        );
+    });
+
+    test.each([
+        ["!p! !<(! C D |\nE F !<)! G |", "crescendo", 10],
+        ["!f! !>(! C D |\nE F !>)! G |", "decrescendo", -10],
+        ["(C !<(! D E) F !<)! G |", "crescendo", 10]
+    ])("scopes the continued ramp to the remaining notes in %s", async (body, type, offset) => {
+        const blocks = await parseAndCapture(ABCJS.parseOnly(`X:1\nL:1/4\nK:C\n${body}\n`)[0]);
+        expectLoadable(blocks);
+        const [first, continuation] = blocksOfType(blocks, type);
+        const [volume] = blocksOfType(blocks, "setsynthvolume2");
+        expect(volume).toBeDefined();
+        expect(volume[4][3]).toBe(continuation[0]);
+        expect(first[4][0]).not.toBe(volume[0]);
+        const sum = blocks[volume[4][2]];
+        expect(sum[1]).toBe("plus");
+        const current = blocks[sum[4][1]];
+        expect(current[1]).toBe("synthvolumefactor");
+        expect(blocks[current[4][1]][1]).toEqual(blocks[volume[4][1]][1]);
+        expect(blocks[sum[4][2]][1]).toEqual(["number", { value: offset }]);
+        expect(blocks[continuation[4][3]][4][1]).toBeNull();
+        expect(blocks[volume[4][4]][4][1]).toBe(blocksOfType(blocks, "newnote").at(-1)[0]);
+    });
+
     test("continues a hairpin across staff lines", async () => {
         const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n!<(! C D |\nE F !<)! G |\n")[0];
         const blocks = await parseAndCapture(tune);
