@@ -4950,24 +4950,31 @@ describe("PhraseMaker Pie Submenus, Export, and Grid Interactions", () => {
             const originalWidgetWindows = window.widgetWindows;
             const originalResetMatrix = global.PhraseMakerUI && global.PhraseMakerUI.resetMatrix;
             const widgetWindow = {
-                setBody: jest.fn(),
-                setTitle: jest.fn(),
-                setIcon: jest.fn(),
+                clear: jest.fn(),
                 show: jest.fn(),
-                hide: jest.fn(),
+                addButton: jest.fn(() => ({
+                    onclick: null,
+                    innerHTML: "",
+                    style: {},
+                    setAttribute: jest.fn()
+                })),
+                getWidgetBody: jest.fn(() => ({
+                    appendChild: jest.fn(),
+                    append: jest.fn()
+                })),
+                sendToCenter: jest.fn(),
                 destroy: jest.fn(),
-                setContent: jest.fn(),
-                isVisible: jest.fn(() => true),
-                onclose: null,
-                body: { appendChild: jest.fn(), innerHTML: "" }
+                onclose: null
             };
             window.widgetWindows = { windowFor: jest.fn(() => widgetWindow) };
             global.PhraseMakerUI = {
                 ...(global.PhraseMakerUI || {}),
                 resetMatrix: jest.fn(),
-                stylePhraseMaker: jest.fn()
+                stylePhraseMaker: jest.fn(),
+                calculateNoteWidth: jest.fn(() => 80)
             };
             const reopenActivity = {
+                beginnerMode: false,
                 turtles: {
                     ithTurtle: jest.fn(() => ({
                         singer: { beatsPerMeasure: 4, noteValuePerBeat: 4 }
@@ -4982,6 +4989,12 @@ describe("PhraseMaker Pie Submenus, Export, and Grid Interactions", () => {
                 }
             };
             phraseMaker.isInitial = false;
+            phraseMaker.sorted = true;
+            phraseMaker.rowLabels = [];
+            phraseMaker.rowArgs = [];
+            phraseMaker._ = jest.fn(label => label);
+            phraseMaker._mapNotesBlocks = jest.fn(() => []);
+            phraseMaker._lookForNoteBlocksOrRepeat = jest.fn();
             phraseMaker.makeTable = jest.fn();
             phraseMaker.stylePhraseMaker = jest.fn();
             phraseMaker.docById = jest.fn(() => ({
@@ -4995,8 +5008,6 @@ describe("PhraseMaker Pie Submenus, Export, and Grid Interactions", () => {
 
             try {
                 phraseMaker.init(reopenActivity, 0);
-            } catch (_e) {
-                // init() may hit unrelated DOM setup in minimal unit test mocks after resetting session state
             } finally {
                 window.widgetWindows = originalWidgetWindows;
                 if (global.PhraseMakerUI) {
@@ -5004,6 +5015,7 @@ describe("PhraseMaker Pie Submenus, Export, and Grid Interactions", () => {
                 }
             }
 
+            expect(widgetWindow.show).toHaveBeenCalled();
             expect(phraseMaker._isClosed).toBe(false);
             expect(phraseMaker._sessionId).toBeGreaterThan(closedSessionId);
 
@@ -5108,6 +5120,69 @@ describe("PhraseMaker Pie Submenus, Export, and Grid Interactions", () => {
             expect(phraseMaker._rhythmEditBaseline).toBeNull();
             expect(phraseMaker._syncMarkedBlocks).not.toHaveBeenCalled();
             expect(phraseMaker._restartGrid).not.toHaveBeenCalled();
+        });
+
+        test("canceling a second overlapping edit preserves an earlier completed edit", async () => {
+            const baselineRhythms = [
+                ["simple", 0, 4],
+                ["simple", 1, 4],
+                ["simple", 2, 4]
+            ];
+            phraseMaker.activity = { logo: { tupletRhythms: baselineRhythms } };
+            phraseMaker._colBlocks = [
+                [10, 0],
+                [11, 0],
+                [12, 0]
+            ];
+            phraseMaker._blockMapHelper = [["baseline"]];
+            phraseMaker._syncMarkedBlocks = jest.fn();
+            phraseMaker._restartGrid = jest.fn();
+
+            const resolvers = [];
+            phraseMaker._readjustNotesBlocks = jest.fn(
+                () =>
+                    new Promise(resolve => {
+                        resolvers.push(resolve);
+                    })
+            );
+
+            const edit1 = phraseMaker._deleteNotes(0);
+            const edit2 = phraseMaker._deleteNotes(0);
+
+            resolvers[0](true);
+            const res1 = await edit1;
+            const afterEdit1Rhythms = phraseMaker.activity.logo.tupletRhythms;
+
+            resolvers[1](false);
+            const res2 = await edit2;
+
+            expect(res1).toBe(true);
+            expect(res2).toBe(false);
+            expect(phraseMaker.activity.logo.tupletRhythms).toBe(afterEdit1Rhythms);
+            expect(phraseMaker._activeRhythmEdits).toBe(0);
+            expect(phraseMaker._rhythmEditBaseline).toBeNull();
+        });
+
+        test("rejected _readjustNotesBlocks releases edit tracking state", async () => {
+            const baselineRhythms = [
+                ["simple", 0, 4],
+                ["simple", 1, 4]
+            ];
+            phraseMaker.activity = { logo: { tupletRhythms: baselineRhythms } };
+            phraseMaker._colBlocks = [
+                [10, 0],
+                [11, 0]
+            ];
+            phraseMaker._blockMapHelper = [["baseline"]];
+            phraseMaker._readjustNotesBlocks = jest
+                .fn()
+                .mockRejectedValue(new Error("loadNewBlocks failed"));
+
+            await expect(phraseMaker._deleteNotes(0)).rejects.toThrow("loadNewBlocks failed");
+
+            expect(phraseMaker._activeRhythmEdits).toBe(0);
+            expect(phraseMaker._rhythmEditBaseline).toBeNull();
+            expect(phraseMaker.activity.logo.tupletRhythms).toBe(baselineRhythms);
         });
 
         test("prior-session edit stays canceled if widget closes and reopens mid-await", async () => {
