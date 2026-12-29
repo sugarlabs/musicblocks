@@ -233,14 +233,20 @@ class ProjectStorage {
                     DateLastModified: Date.now()
                 };
             }
-            this.data.Projects[id].GitRepoData = {
+            const project = this.data.Projects[id];
+            const pending = project.pendingRepoCreation;
+            if (
+                !hashedKey &&
+                project.RetiredRepoCreation?.repoName === repoName &&
+                pending?.repoName !== repoName
+            )
+                return false;
+            project.GitRepoData = {
                 repoName,
                 description: description || "",
                 tags: tags || [],
                 hashedKey: hashedKey || ""
             };
-            const project = this.data.Projects[id];
-            const pending = project.pendingRepoCreation;
             if (hashedKey && pending?.status === "pending") {
                 project.RetiredRepoCreation = { repoName: pending.repoName };
                 project.pendingRepoCreation = null;
@@ -393,7 +399,7 @@ class ProjectStorage {
                 const copyId = this._addRecoveredDraftCopy(
                     this.data.Projects,
                     draft,
-                    this._recoveredDraftSource(id, draft, 0),
+                    this._recoveredDraftSource(id, draft),
                     (project.ProjectName || this.defaultProjectName) + " - " + _("Recovered draft")
                 );
                 this.data.Projects[copyId].FallbackDraftProject = id;
@@ -462,7 +468,7 @@ class ProjectStorage {
             }
             const created = [];
             for (const draft of incompatible) {
-                const source = this._recoveredDraftSource(id, draft, 0);
+                const source = this._recoveredDraftSource(id, draft);
                 if (Object.values(projects).some(entry => entry?.RecoveredDraftSource === source))
                     continue;
                 created.push(
@@ -798,9 +804,12 @@ class ProjectStorage {
             const existingProj = existing.Projects[id];
             const baseProj = previousAdoptions.get(id) ?? baseline[id];
             if (existingProj?.BackupRecovery && !baseProj?.BackupRecovery) {
-                for (const [index, draft] of (proj.commitDrafts || []).entries()) {
+                const occurrences = new Map();
+                for (const draft of proj.commitDrafts || []) {
                     if (
                         draft?.status !== "pending" ||
+                        draft.data === null ||
+                        draft.data === undefined ||
                         existingProj.commitDrafts?.some(
                             d =>
                                 d.id === draft.id &&
@@ -808,7 +817,7 @@ class ProjectStorage {
                         )
                     )
                         continue;
-                    const source = this._recoveredDraftSource(id, draft, index);
+                    const source = this._recoveredDraftSource(id, draft, occurrences);
                     if (recoveredDraftSources.has(source)) continue;
                     this._addRecoveredDraftCopy(local, draft, source, proj.ProjectName);
                     recoveredDraftSources.add(source);
@@ -968,14 +977,20 @@ class ProjectStorage {
         return typeof draft.data === "string" ? draft.data : JSON.stringify(draft.data);
     }
 
-    _recoveredDraftSource(projectId, draft, index) {
+    _recoveredDraftSource(projectId, draft, occurrences) {
         const data = this._draftSnapshot(draft) ?? "";
         // Include a stable content fingerprint without storing the snapshot twice.
         let hash = 2166136261;
         for (let i = 0; i < data.length; i++) {
             hash = Math.imul(hash ^ data.charCodeAt(i), 16777619);
         }
-        return JSON.stringify([projectId, draft.id ?? index, data.length, hash >>> 0]);
+        if (typeof draft.id === "string" && draft.id)
+            return JSON.stringify([projectId, draft.id, data.length, hash >>> 0]);
+        // Count equal snapshots separately without depending on their positions in the queue.
+        const fingerprint = `${data.length}:${hash >>> 0}`;
+        const occurrence = occurrences?.get(fingerprint) ?? 0;
+        occurrences?.set(fingerprint, occurrence + 1);
+        return JSON.stringify([projectId, null, fingerprint, occurrence]);
     }
 
     _addRecoveredDraftCopy(projects, draft, source, name, modified) {
@@ -1047,7 +1062,8 @@ class ProjectStorage {
             const drafts = Array.isArray(project.commitDrafts) ? project.commitDrafts : [];
             project.commitDrafts = [];
             const ids = new Set();
-            for (const [index, draft] of drafts.entries()) {
+            const occurrences = new Map();
+            for (const draft of drafts) {
                 if (!draft || typeof draft !== "object" || Array.isArray(draft)) continue;
                 if (
                     !Number.isFinite(draft.timestamp) ||
@@ -1070,7 +1086,7 @@ class ProjectStorage {
                     continue;
                 }
                 if (draft.data === null || draft.data === undefined) continue;
-                const source = this._recoveredDraftSource(id, draft, index);
+                const source = this._recoveredDraftSource(id, draft, occurrences);
                 if (recoveredDraftSources.has(source)) continue;
                 const name = project.ProjectName || this.defaultProjectName;
                 this._addRecoveredDraftCopy(

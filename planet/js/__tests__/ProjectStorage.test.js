@@ -13,6 +13,7 @@ global.localStorage = {
 global.localforage = null; // Will be mocked per-test
 
 const ProjectStorage = require("../ProjectStorage");
+const OfflineCommitManager = require("../OfflineCommitManager");
 
 /**
  * Creates a mock localforage instance backed by a plain object.
@@ -901,6 +902,42 @@ describe("ProjectStorage", () => {
             });
         });
 
+        it.each([false, true])(
+            "preserves a binding published between offline queue writes: %s",
+            async publishBetweenWrites => {
+                await storage.set(storage.LocalStorageKey, { Projects: { song: {} } });
+                await storage.restore();
+                const otherTab = new ProjectStorage(mockPlanet);
+                otherTab.LocalStorage = mockLocalforage;
+                const addBinding = storage.addGitRepoData.bind(storage);
+                jest.spyOn(storage, "addGitRepoData").mockImplementationOnce(async (...args) => {
+                    if (publishBetweenWrites) {
+                        await otherTab.restore();
+                        await otherTab.addGitRepoData("song", "published", "", [], "confirmed");
+                    }
+                    return addBinding(...args);
+                });
+
+                const manager = { storage, _buildRepoName: () => "queued" };
+                await OfflineCommitManager.prototype.queueRepoCreation.call(manager, "song", {
+                    projectName: "Song"
+                });
+                const expected = publishBetweenWrites
+                    ? {
+                          GitRepoData: { repoName: "published", hashedKey: "confirmed" },
+                          pendingRepoCreation: null
+                      }
+                    : {
+                          GitRepoData: { repoName: "queued", hashedKey: "" },
+                          pendingRepoCreation: { repoName: "queued", status: "pending" }
+                      };
+                expect(storage.data.Projects.song).toMatchObject(expected);
+                expect((await storage.get(storage.LocalStorageKey)).Projects.song).toMatchObject(
+                    expected
+                );
+            }
+        );
+
         it("persists an uncommitted duplicate recovery copy before acknowledging it", async () => {
             const project = {
                 ProjectName: "Song",
@@ -1049,6 +1086,29 @@ describe("ProjectStorage", () => {
                     .map(copy => copy.ProjectData)
                     .sort()
             ).toEqual(["first", "other"]);
+        });
+
+        it("deduplicates recovered drafts without IDs after a stale tab shifts the queue", async () => {
+            const draft = { status: "pending", data: "snapshot" };
+            await storage.set(storage.LocalStorageKey, {
+                Projects: { song: { commitDrafts: [draft, { ...draft }] } }
+            });
+            const stale = new ProjectStorage(mockPlanet);
+            stale.LocalStorage = mockLocalforage;
+            await stale.restore();
+            stale.data.Projects.song.commitDrafts.unshift({ ...draft, data: "stale tab edit" });
+            await storage.set(storage.BackupStorageKey, await storage.get(storage.LocalStorageKey));
+            await storage.set(storage.LocalStorageKey, { Projects: null });
+            await storage.restore();
+            await stale.save();
+
+            const { song, ...copies } = (await storage.get(storage.LocalStorageKey)).Projects;
+            expect(song.commitDrafts).toEqual([]);
+            expect(
+                Object.values(copies)
+                    .map(copy => copy.ProjectData)
+                    .sort()
+            ).toEqual(["snapshot", "snapshot", "stale tab edit"]);
         });
 
         it("normalizes malformed history and preserves duplicate draft snapshots locally", async () => {
