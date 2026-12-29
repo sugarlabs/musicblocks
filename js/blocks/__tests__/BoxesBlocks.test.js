@@ -120,7 +120,7 @@ global._ = jest.fn(str => str);
 
 global.NOINPUTERRORMSG = "No input provided";
 global.NOBOXERRORMSG = "No box error";
-global.SOLFEGENAMES = ["do", "re", "mi", "fa", "so", "la", "ti", "do"];
+global.SOLFEGENAMES = ["do", "re", "mi", "fa", "sol", "la", "ti"];
 
 describe("setupBoxesBlocks", () => {
     let activity, logo;
@@ -176,11 +176,22 @@ describe("setupBoxesBlocks", () => {
             expect(activity.blocks.blockSetter).toHaveBeenCalledWith(logo, 200, "mi", "turtle0");
         });
 
-        test("increments solfege through a generic Box", () => {
+        test.each([
+            ["do", 1, "re"],
+            ["sol", 1, "la"],
+            ["ti", 2, "re"],
+            ["do", -1, "ti"],
+            ["ti", Number.MAX_SAFE_INTEGER, "mi"]
+        ])("increments generic Box %s by %s to %s", (value, step, expected) => {
             activity.blocks.blockList[200] = { name: "box", value: "pitch" };
             activity.blocks.blockSetter = jest.fn();
-            incrementBlock.flow(["do", 1], logo, "turtle0", blkId);
-            expect(activity.blocks.blockSetter).toHaveBeenCalledWith(logo, 200, "re", "turtle0");
+            incrementBlock.flow([value, step], logo, "turtle0", blkId);
+            expect(activity.blocks.blockSetter).toHaveBeenCalledWith(
+                logo,
+                200,
+                expected,
+                "turtle0"
+            );
         });
 
         test("keeps the existing fallback for fractional solfege increments", () => {

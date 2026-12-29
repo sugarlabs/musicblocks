@@ -126,7 +126,7 @@ function setupBoxesBlocks(activity) {
                     if (j !== -1 && Number.isInteger(i)) {
                         // Use modular arithmetic to correctly wrap solfege values
                         // in both the increment and decrement directions.
-                        j = (j + i) % SOLFEGENAMES.length;
+                        j = (j + (i % SOLFEGENAMES.length)) % SOLFEGENAMES.length;
                         if (j < 0) j += SOLFEGENAMES.length;
                         value = SOLFEGENAMES[j];
                     }
