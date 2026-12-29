@@ -237,6 +237,46 @@ class LocalPlanet {
         return candidate;
     }
 
+    _findBackupManifest(entries, zipHelper) {
+        const root = entries.find(entry => entry.name.toLowerCase() === "manifest.json");
+        if (root) {
+            return { manifest: JSON.parse(zipHelper.decodeUtf8(root.data)), prefix: "" };
+        }
+
+        // Compressing an extracted backup folder puts its name before every file.
+        const files = entries.filter(
+            ({ name }) =>
+                /\.(tb|json)$/i.test(name) &&
+                !name.startsWith("__MACOSX/") &&
+                !/(^|\/)\._[^/]*$/.test(name)
+        );
+        const nested = files.find(({ name }) => /\/manifest\.json$/i.test(name));
+        if (!nested) return null;
+
+        let manifest;
+        try {
+            manifest = JSON.parse(zipHelper.decodeUtf8(nested.data));
+        } catch {
+            return null;
+        }
+        if (
+            manifest?.format !== "musicblocks-planet-backup" ||
+            manifest.version !== 1 ||
+            !Array.isArray(manifest.projects)
+        ) {
+            return null;
+        }
+
+        // A manifest in a mixed archive must not hide unrelated projects.
+        const prefix = nested.name.slice(0, nested.name.lastIndexOf("/") + 1);
+        const paths = new Set();
+        for (const project of manifest.projects) {
+            if (typeof project?.file === "string") paths.add(prefix + project.file);
+        }
+        if (files.some(entry => entry !== nested && !paths.has(entry.name))) return null;
+        return { manifest, prefix };
+    }
+
     async _parseBackupFile(file) {
         const zipHelper = this._getZipHelper();
         let bytes = null;
@@ -256,16 +296,10 @@ class LocalPlanet {
                 throw new Error("Unable to read ZIP backup");
             }
             const entries = await zipHelper.parseZip(bytes);
-            const entryMap = new Map();
-            let manifestEntry = null;
-            for (const entry of entries) {
-                entryMap.set(entry.name, entry.data);
-                if (entry.name.toLowerCase() === "manifest.json") {
-                    manifestEntry = entry;
-                }
-            }
-            if (manifestEntry) {
-                const manifest = JSON.parse(zipHelper.decodeUtf8(manifestEntry.data));
+            const backup = this._findBackupManifest(entries, zipHelper);
+            if (backup) {
+                const { manifest, prefix } = backup;
+                const entryMap = new Map(entries.map(entry => [entry.name, entry.data]));
                 if (manifest && typeof manifest === "object" && Array.isArray(manifest.projects)) {
                     manifest.projects = manifest.projects.map(proj => {
                         if (
@@ -273,10 +307,10 @@ class LocalPlanet {
                             typeof proj === "object" &&
                             proj.ProjectData === undefined &&
                             typeof proj.file === "string" &&
-                            entryMap.has(proj.file)
+                            entryMap.has(prefix + proj.file)
                         ) {
                             return Object.assign({}, proj, {
-                                ProjectData: zipHelper.decodeUtf8(entryMap.get(proj.file))
+                                ProjectData: zipHelper.decodeUtf8(entryMap.get(prefix + proj.file))
                             });
                         }
                         return proj;

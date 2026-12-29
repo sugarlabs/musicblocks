@@ -727,6 +727,72 @@ describe("LocalPlanet", () => {
             expect(updateSpy).toHaveBeenCalledTimes(1);
         });
 
+        it("restores project metadata after re-zipping the backup folder", async () => {
+            const ZipHelper = require("../ZipHelper");
+            const project = {
+                file: "Starlight_ bells.tb",
+                ProjectName: "Starlight: bells",
+                ProjectImage: "data:image/png;base64,AAAA",
+                DateLastModified: 1700000000000
+            };
+            const manifest = {
+                format: "musicblocks-planet-backup",
+                version: 1,
+                projects: [project]
+            };
+            const data = '[[0,["start"],0,0,[]]]';
+            const zip = ZipHelper.createZip([
+                { name: "Songs/" + project.file, data },
+                { name: "Songs/manifest.json", data: JSON.stringify(manifest) },
+                { name: "__MACOSX/Songs/._manifest.json", data: "ignored" }
+            ]);
+
+            const backup = await localPlanet._parseBackupFile({
+                arrayBuffer: async () => zip.buffer
+            });
+
+            expect(backup.projects).toEqual([{ ...project, ProjectData: data }]);
+        });
+
+        it("keeps loose projects alongside a separate backup folder", async () => {
+            const ZipHelper = require("../ZipHelper");
+            const manifest = {
+                format: "musicblocks-planet-backup",
+                version: 1,
+                projects: [{ file: "A.tb", ProjectName: "A" }]
+            };
+            const zip = ZipHelper.createZip([
+                { name: "Songs/manifest.json", data: JSON.stringify(manifest) },
+                { name: "Songs/A.tb", data: "[[0]]" },
+                { name: "B.tb", data: "[[1]]" }
+            ]);
+
+            const backup = await localPlanet._parseBackupFile({
+                arrayBuffer: async () => zip.buffer
+            });
+
+            expect(backup.projects).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({ ProjectData: "[[0]]" }),
+                    expect.objectContaining({ ProjectData: "[[1]]" })
+                ])
+            );
+        });
+
+        it.each(["not JSON", "[[1]]"])("ignores an unrelated folder manifest (%s)", async data => {
+            const ZipHelper = require("../ZipHelper");
+            const zip = ZipHelper.createZip([
+                { name: "Songs/manifest.json", data },
+                { name: "Songs/A.tb", data: "[[0]]" }
+            ]);
+
+            const backup = await localPlanet._parseBackupFile({
+                arrayBuffer: async () => zip.buffer
+            });
+
+            expect(backup.projects.map(project => project.ProjectData)).toEqual([data, "[[0]]"]);
+        });
+
         it("imports a plain ZIP of .tb files without manifest.json", async () => {
             const ZipHelper = require("../ZipHelper");
             mockPlanet.SaveInterface = { showToast: jest.fn() };
