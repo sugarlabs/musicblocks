@@ -137,6 +137,33 @@ describe("svgAssetSelector", () => {
         expect(document.querySelectorAll("#svgAssetSelectorOverlay").length).toBe(1);
     });
 
+    it("should open only one picker when it is opened again while still loading", async () => {
+        const responses = [];
+        global.fetch = jest.fn(() => new Promise(resolve => responses.push(resolve)));
+        const data = { svgs: [{ name: "Test Icon 1", path: "assets/test1.svg" }] };
+        const uploads = [jest.fn(), jest.fn()];
+        openSvgAssetSelector(jest.fn(), uploads[0]);
+        openSvgAssetSelector(jest.fn(), uploads[1]);
+
+        // The latest one wins, whichever response comes back first.
+        responses[1]({ ok: true, json: () => Promise.resolve(data) });
+        await new Promise(process.nextTick);
+        responses[0]({ ok: true, json: () => Promise.resolve(data) });
+        await new Promise(process.nextTick);
+        expect(document.querySelectorAll("#svgAssetSelectorOverlay").length).toBe(1);
+
+        // A second picker would treat this one as outside itself and take the focus.
+        document.getElementById("svgTabUpload").focus();
+        const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+        expect(document.activeElement.dispatchEvent(tab)).toBe(true);
+        expect(document.activeElement.id).toBe("svgTabUpload");
+
+        document.getElementById("svgTabUpload").click();
+        document.querySelector(".svg-upload-btn").click();
+        expect(uploads[0]).not.toHaveBeenCalled();
+        expect(uploads[1]).toHaveBeenCalledTimes(1);
+    });
+
     it("should select item on grid click and enable apply button", async () => {
         openSvgAssetSelector(jest.fn(), jest.fn());
         await new Promise(process.nextTick);

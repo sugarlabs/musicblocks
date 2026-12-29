@@ -24,6 +24,9 @@
 
 // Built-in SVG assets are loaded dynamically from js/svgAssets.json
 
+// Counts the calls to openSvgAssetSelector, so that only the latest one opens.
+let svgAssetSelectorRequest = 0;
+
 /**
  * Opens the SVG asset selector modal.
  *
@@ -40,6 +43,7 @@ function openSvgAssetSelector(onSelectBuiltIn, onUploadFromDevice) {
     // Prevent duplicate modals
     const existing = document.getElementById("svgAssetSelectorOverlay");
     if (existing) existing.remove();
+    const request = ++svgAssetSelectorRequest;
 
     fetch("./js/svgAssets.json")
         .then(function (response) {
@@ -49,6 +53,8 @@ function openSvgAssetSelector(onSelectBuiltIn, onUploadFromDevice) {
             return response.json();
         })
         .then(function (data) {
+            // Opened again while this one was loading.
+            if (request !== svgAssetSelectorRequest) return;
             const BUILTIN_SVG_ASSETS = data.svgs;
 
             // ── Build DOM ────────────────────────────────────────────────
@@ -309,6 +315,7 @@ function openSvgAssetSelector(onSelectBuiltIn, onUploadFromDevice) {
         })
         .catch(function (error) {
             console.error("Failed to load SVG assets:", error);
+            if (request !== svgAssetSelectorRequest) return;
             // Fallback to upload from device if built-in fails to load
             if (typeof onUploadFromDevice === "function") {
                 onUploadFromDevice();
