@@ -549,6 +549,133 @@ describe("TimbrePanels", () => {
             expect(global.instrumentsEffects[0].custom.pitchShift).toBeUndefined();
             expect(global.instrumentsEffects[0].custom.pitchShiftActive).toBe(false);
         });
+        test("trashes the root, argument, and hidden blocks when pitch-shift creation is cancelled before commit", async () => {
+            const { PubSub } = require("../../pubsub.js");
+            const hadPubsub = Object.prototype.hasOwnProperty.call(global, "pubsub");
+            const previousPubsub = global.pubsub;
+            global.pubsub = new PubSub();
+            const harness = createBlockHarness({ topOfClamp: 1 });
+            const { blocks, blockList, loadNewBlocks } = harness;
+            blocks.loadNewBlocks = jest.fn(blockDef => {
+                loadNewBlocks(blockDef);
+                return 42;
+            });
+            timbre.activity = { blocks };
+            timbre._effects();
+
+            try {
+                const pitchRadio = document.querySelector('input[value="Pitch Shift"]');
+                pitchRadio.checked = true;
+                const promise = pitchRadio.onclick({ target: pitchRadio });
+
+                expect(blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+                expect(blockList).toHaveLength(5);
+                expect(blockList[4].name).toBe("hidden");
+
+                timbre._creatingBlock = false;
+                timbre._sessionId += 1;
+                global.pubsub.emit("finishedLoading", { token: 42, firstBlock: 2 });
+                await promise;
+
+                expect(timbre.pitchShiftEffect).toEqual([]);
+                expect(timbre.pitchShiftParams).toEqual([]);
+                expect(blockList[0].connections[2]).toBe(1);
+                expect(blockList[1].trash).toBeUndefined();
+                expect(blockList[2].trash).toBe(true);
+                expect(blockList[3].trash).toBe(true);
+                expect(blockList[4].trash).toBe(true);
+                expect(blockList[4].connections[0]).toBeNull();
+            } finally {
+                if (hadPubsub) {
+                    global.pubsub = previousPubsub;
+                } else {
+                    delete global.pubsub;
+                }
+            }
+        });
+
+        test("cleans up request-scoped partial pitch-shift blocks on load failure without trashing queued foreign blocks", async () => {
+            const { PubSub } = require("../../pubsub.js");
+            const hadPubsub = Object.prototype.hasOwnProperty.call(global, "pubsub");
+            const previousPubsub = global.pubsub;
+            global.pubsub = new PubSub();
+            const harness = createBlockHarness({ topOfClamp: 1 });
+            const { blocks, blockList, loadNewBlocks } = harness;
+            blocks.loadNewBlocks = jest.fn(blockDef => {
+                blockList.push({ name: "queuedForeign", connections: [0] });
+                loadNewBlocks(blockDef);
+                return 88;
+            });
+            timbre.activity = { blocks };
+            timbre._effects();
+
+            try {
+                const pitchRadio = document.querySelector('input[value="Pitch Shift"]');
+                pitchRadio.checked = true;
+                const promise = pitchRadio.onclick({ target: pitchRadio });
+
+                expect(blockList).toHaveLength(6);
+                global.pubsub.emit("loadFailed", { token: 88, firstBlock: 3, endBlock: 6 });
+                await promise;
+
+                expect(blockList[2].trash).toBeUndefined();
+                expect(blockList[2].connections).toEqual([0]);
+                expect(blockList[3].trash).toBe(true);
+                expect(blockList[4].trash).toBe(true);
+                expect(blockList[5].trash).toBe(true);
+                expect(blockList[0].connections[2]).toBe(1);
+                expect(blockList[1].trash).toBeUndefined();
+                expect(timbre.pitchShiftEffect).toEqual([]);
+                expect(timbre.pitchShiftParams).toEqual([]);
+            } finally {
+                if (hadPubsub) {
+                    global.pubsub = previousPubsub;
+                } else {
+                    delete global.pubsub;
+                }
+            }
+        });
+
+        test("trashes a partially allocated pitch-shift root when loadNewBlocks throws", async () => {
+            const { PubSub } = require("../../pubsub.js");
+            const hadPubsub = Object.prototype.hasOwnProperty.call(global, "pubsub");
+            const previousPubsub = global.pubsub;
+            global.pubsub = new PubSub();
+            const harness = createBlockHarness({ topOfClamp: 1 });
+            const { blocks, blockList } = harness;
+            blocks.loadNewBlocks = jest.fn(() => {
+                const start = blockList.length;
+                blockList.push({
+                    name: "pitchshift",
+                    connections: [null, start + 1, null, null]
+                });
+                blockList.push({ name: "number", connections: [start], value: 12 });
+                throw new Error("partial load failure");
+            });
+            timbre.activity = { blocks };
+            timbre._effects();
+
+            try {
+                const pitchRadio = document.querySelector('input[value="Pitch Shift"]');
+                pitchRadio.checked = true;
+                await expect(pitchRadio.onclick({ target: pitchRadio })).resolves.toBeUndefined();
+
+                expect(blockList).toHaveLength(4);
+                expect(blockList[2].trash).toBe(true);
+                expect(blockList[3].trash).toBe(true);
+                expect(blockList[0].connections[2]).toBe(1);
+                expect(blockList[1].trash).toBeUndefined();
+                expect(timbre.pitchShiftEffect).toEqual([]);
+                expect(timbre.pitchShiftParams).toEqual([]);
+            } finally {
+                if (hadPubsub) {
+                    global.pubsub = previousPubsub;
+                } else {
+                    delete global.pubsub;
+                }
+            }
+        });
+
         test("records and connects the block index reported when a queued load finishes", async () => {
             const { PubSub } = require("../../pubsub.js");
             const hadPubsub = Object.prototype.hasOwnProperty.call(global, "pubsub");

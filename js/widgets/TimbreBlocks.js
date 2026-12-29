@@ -35,18 +35,19 @@
  * @param {Array} blockDef - Block definitions to load.
  * @param {Object} [options]
  * @param {boolean} [options.waitForFallback=true] - Wait 500ms on the fallback path.
- * @returns {{ok: boolean, startIndex: number|null}|Promise<{ok: boolean, startIndex: number|null}>}
+ * @returns {{ok: boolean, startIndex: number|null, endIndex: number|null}|Promise<{ok: boolean, startIndex: number|null, endIndex: number|null}>}
  */
 const loadBlocksForStartIndex = (blocks, blockDef, { waitForFallback = true } = {}) => {
     const fallbackStart = blocks.blockList.length;
+    const fallbackEnd = fallbackStart + blockDef.length;
     const finishFallback = () => {
         if (!waitForFallback) {
-            return { ok: true, startIndex: fallbackStart };
+            return { ok: true, startIndex: fallbackStart, endIndex: fallbackEnd };
         }
         return (async () => {
             await Promise.resolve();
             await delayExecution(500);
-            return { ok: true, startIndex: fallbackStart };
+            return { ok: true, startIndex: fallbackStart, endIndex: fallbackEnd };
         })();
     };
     const hasPubsub =
@@ -87,11 +88,21 @@ const loadBlocksForStartIndex = (blocks, blockDef, { waitForFallback = true } = 
         if (!matchesToken(payload)) return;
         const startIndex =
             payload && typeof payload.firstBlock === "number" ? payload.firstBlock : fallbackStart;
-        settle({ ok: true, startIndex });
+        // loadNewBlocks appends one block per definition entry starting at firstBlock.
+        settle({ ok: true, startIndex, endIndex: startIndex + blockDef.length });
     }
     function onFailed(payload) {
         if (!matchesToken(payload)) return;
-        settle({ ok: false, startIndex: null });
+        if (payload && typeof payload.firstBlock === "number") {
+            const startIndex = payload.firstBlock;
+            const endIndex =
+                typeof payload.endBlock === "number" ? payload.endBlock : startIndex + 1;
+            if (endIndex > startIndex) {
+                settle({ ok: false, startIndex, endIndex });
+                return;
+            }
+        }
+        settle({ ok: false, startIndex: null, endIndex: null });
     }
 
     pubsub.on("finishedLoading", onFinished);
@@ -100,7 +111,14 @@ const loadBlocksForStartIndex = (blocks, blockDef, { waitForFallback = true } = 
     try {
         loadToken = blocks.loadNewBlocks(blockDef);
     } catch (e) {
-        settle({ ok: false, startIndex: null });
+        // A synchronous throw only happens for a direct (non-queued) request,
+        // so fallbackStart is this request's allocation start.
+        const endIndex = blocks.blockList.length;
+        if (endIndex > fallbackStart) {
+            settle({ ok: false, startIndex: fallbackStart, endIndex });
+        } else {
+            settle({ ok: false, startIndex: null, endIndex: null });
+        }
     }
 
     if (settled) {
@@ -257,18 +275,43 @@ class TimbreBlocks {
                     const result = await loadBlocksForStartIndex(blocks, [
                         [0, ["number", { value: initialValue }], 0, 0, [null]]
                     ]);
+                    const blockList = blocks.blockList;
                     if (!result.ok) {
+                        if (
+                            typeof result.startIndex === "number" &&
+                            typeof result.endIndex === "number" &&
+                            typeof blocks.sendStackToTrash === "function"
+                        ) {
+                            for (let idx = result.startIndex; idx < result.endIndex; idx++) {
+                                const allocated = blockList[idx];
+                                if (allocated && !allocated.trash) {
+                                    blocks.sendStackToTrash(allocated, false);
+                                }
+                            }
+                        }
                         return null;
                     }
                     const n = result.startIndex;
-                    const blockList = blocks.blockList;
                     const pitchShiftBlockObj = blockList[pitchShiftBlock];
-                    if (!pitchShiftBlockObj || !blockList[n]) {
+                    const replacementBlock = n !== null && n !== undefined ? blockList[n] : null;
+                    if (
+                        !pitchShiftBlockObj ||
+                        pitchShiftBlockObj.trash ||
+                        !replacementBlock ||
+                        replacementBlock.trash
+                    ) {
+                        if (
+                            replacementBlock &&
+                            !replacementBlock.trash &&
+                            typeof blocks.sendStackToTrash === "function"
+                        ) {
+                            blocks.sendStackToTrash(replacementBlock, false);
+                        }
                         return null;
                     }
                     const previousArg = pitchShiftBlockObj.connections[1];
                     pitchShiftBlockObj.connections[1] = n;
-                    blockList[n].connections[0] = pitchShiftBlock;
+                    replacementBlock.connections[0] = pitchShiftBlock;
                     if (
                         previousArg !== null &&
                         previousArg !== undefined &&
