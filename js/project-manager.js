@@ -1673,7 +1673,7 @@ class ProjectManager {
             }
         };
 
-        const loadImportedBlocks = (obj, errorOperation, rollbackProjectName) => {
+        const loadImportedBlocks = (obj, errorOperation) => {
             let loadToken = null;
             const belongsToThisLoad = payload =>
                 loadToken === null || !payload || payload.token === loadToken;
@@ -1690,7 +1690,6 @@ class ProjectManager {
             const onFailed = payload => {
                 if (!belongsToThisLoad(payload)) return;
                 stopWatching();
-                rollbackProjectName?.();
                 const error = (payload && payload.error) || new Error("loadNewBlocks failed");
                 ErrorHandler.capture(error, { operation: errorOperation });
                 that.errorMsg(_("Cannot load project from the file. Please check the file type."));
@@ -1724,7 +1723,6 @@ class ProjectManager {
                 });
             }
 
-            let previousLocalProject;
             if (that.planet) {
                 try {
                     await that.planet.saveLocally({ rejectOnProjectSaveError: true });
@@ -1735,8 +1733,8 @@ class ProjectManager {
                 }
                 that.planet.closePlanet();
             } else {
+                const previousLocalProject = that.storage.currentProject;
                 try {
-                    previousLocalProject = that.storage.currentProject;
                     await saveLocalSession();
                     await initialiseLocalImportedProject(file);
                 } catch (error) {
@@ -1748,11 +1746,6 @@ class ProjectManager {
                     return;
                 }
             }
-            const rollbackProjectName = () => {
-                if (previousLocalProject !== undefined) {
-                    that.storage.currentProject = previousLocalProject;
-                }
-            };
 
             const trashComplete = new Promise(resolve => {
                 const onTrash = () => {
@@ -1777,9 +1770,8 @@ class ProjectManager {
 
                 await Promise.all([trashComplete, initialization]);
 
-                loadImportedBlocks(obj, errorOperation, rollbackProjectName);
+                loadImportedBlocks(obj, errorOperation);
             } catch (error) {
-                rollbackProjectName();
                 that.stage.removeAllEventListeners("trashsignal");
                 ErrorHandler.capture(error, { operation: errorOperation });
                 that.errorMsg(_("Cannot load project from the file. Please check the file type."));

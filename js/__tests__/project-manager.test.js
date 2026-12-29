@@ -3638,7 +3638,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.loading).toBe(false);
     });
 
-    it("restores previous project name if a local import fails while loading blocks", async () => {
+    it("keeps previous saved session intact if a local import fails after clearing workspace", async () => {
         origFileReader = global.FileReader;
 
         class MockFR {
@@ -3663,7 +3663,10 @@ describe("_setupFileHandlers inner callbacks", () => {
             }),
             dispatchEvent: jest.fn(event => listeners[event]?.())
         };
-        const storage = { currentProject: "Original Project" };
+        const storage = {
+            "currentProject": "Original Project",
+            "SESSIONOriginal Project": "old project data"
+        };
         const sessionStorageManager = {
             loadSession: jest.fn(() => Promise.resolve(null))
         };
@@ -3679,6 +3682,7 @@ describe("_setupFileHandlers inner callbacks", () => {
             saveSessionAsync,
             sessionStorageManager
         });
+        activity.prepareExport = jest.fn(() => "[]");
         activity.sendAllToTrash = jest.fn(() => stage.dispatchEvent("trashsignal"));
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
@@ -3692,7 +3696,10 @@ describe("_setupFileHandlers inner callbacks", () => {
         global.pubsub.emit("loadFailed", { token: 99, error: new Error("bad block") });
         await jest.advanceTimersByTimeAsync(0);
 
-        expect(storage.currentProject).toBe("Original Project");
+        pm.saveLocally();
+
+        expect(storage.currentProject).toBe("broken-import");
+        expect(storage["SESSIONOriginal Project"]).toBe("old project data");
         expect(activity.loading).toBe(false);
     });
 
