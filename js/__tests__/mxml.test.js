@@ -2434,8 +2434,8 @@ describe("saveMxmlOutput - nested notes", () => {
     };
 
     // Each note in a measure as "pitch voice@start", the start in quarter notes, following
-    // <backup> and <forward> the way a reader does. A rest is "R" and a tied note ends in "~".
-    // A note of a chord starts with the note before it.
+    // <backup> and <forward> the way a reader does. A rest is "R", a drum hit is its instrument
+    // and a tied note ends in "~". A note of a chord starts with the note before it.
     const notesOf = measure => {
         const divisions = Number(measure.ownerDocument.querySelector("divisions").textContent);
         let position = 0,
@@ -2450,8 +2450,10 @@ describe("saveMxmlOutput - nested notes", () => {
             if (element.tagName !== "note") continue;
             const pitch = element.querySelector("rest")
                 ? "R"
-                : element.querySelector("step").textContent +
-                  element.querySelector("octave").textContent;
+                : element.querySelector("unpitched")
+                  ? element.querySelector("instrument").id
+                  : element.querySelector("step").textContent +
+                    element.querySelector("octave").textContent;
             const voice = element.querySelector("voice")?.textContent ?? "-";
             const tied = element.querySelector('tie[type="start"]') ? "~" : "";
             if (element.querySelector("chord")) {
@@ -2466,7 +2468,7 @@ describe("saveMxmlOutput - nested notes", () => {
         return notes;
     };
 
-    it("starts the notes inside a note at the same time as it", () => {
+    it("writes the notes inside a note one after another from its start", () => {
         // A half-note C5 holding quarter notes E4 and G4, then D5, as notation.js stages it.
         const measures = measuresOf([
             "voice two",
@@ -2480,7 +2482,120 @@ describe("saveMxmlOutput - nested notes", () => {
         ]);
 
         expect(measures).toHaveLength(1);
-        expect(notesOf(measures[0])).toEqual(["C5 1@0", "D5 1@2", "E4 2@0", "G4 3@0"]);
+        expect(notesOf(measures[0])).toEqual(["C5 1@0", "D5 1@2", "E4 2@0", "G4 2@1"]);
+    });
+
+    it("starts a nested note with the note it is in at every depth", () => {
+        // E4 is in C4, and F4 is in D4, which starts a quarter note later.
+        const measures = measuresOf([
+            "voice three",
+            note("E4", 8),
+            "voice two",
+            note("C4"),
+            "voice three",
+            note("F4", 8),
+            "voice two",
+            note("D4"),
+            "voice one",
+            note("G4", 2),
+            "one voice"
+        ]);
+
+        expect(notesOf(measures[0])).toEqual(["G4 1@0", "E4 2@0", "F4 2@1", "C4 3@0", "D4 3@1"]);
+    });
+
+    it("starts a nested note after a dotted note and a tuplet note", () => {
+        const measures = measuresOf([
+            "voice two",
+            note("C4", 8, 1),
+            "voice two",
+            [["D4"], 1, 0, [3, 4], 8],
+            "voice three",
+            note("F4", 16),
+            "voice two",
+            note("E4", 16),
+            "voice one",
+            note("G4", 2),
+            "one voice"
+        ]);
+
+        expect(notesOf(measures[0])).toEqual([
+            "G4 1@0",
+            "C4 2@0",
+            "D4 2@0.75",
+            "E4 2@1.083",
+            "F4 3@1.083"
+        ]);
+    });
+
+    it("gives a nested note its own voice while the one before it at its depth still plays", () => {
+        // C4 is held under D4 for two beats, and E4 starts with F4 on beat 2.
+        const measures = measuresOf([
+            "voice three",
+            note("C4", 2),
+            "voice two",
+            note("D4"),
+            "voice three",
+            note("E4"),
+            "voice two",
+            note("F4"),
+            "voice one",
+            note("G4", 2),
+            "one voice"
+        ]);
+
+        expect(notesOf(measures[0])).toEqual(["G4 1@0", "C4 2@0", "D4 3@0", "F4 3@1", "E4 4@1"]);
+    });
+
+    it("ties two notes inside a note", () => {
+        const measures = measuresOf([
+            "voice two",
+            note("E4", 8),
+            "tie",
+            "voice two",
+            note("E4", 8),
+            "voice one",
+            note("C5"),
+            "one voice"
+        ]);
+
+        expect(notesOf(measures[0])).toEqual(["C5 1@0", "E4 2@0~", "E4 2@0.5"]);
+        expect(measures[0].querySelectorAll('tie[type="stop"]')).toHaveLength(1);
+    });
+
+    it("writes a nested note that starts after the barline in the next measure", () => {
+        // A half note on beat 4 holding two quarter notes, split at the barline and tied.
+        const measures = measuresOf([
+            note("C4", 2, 1),
+            "voice two",
+            note("E4"),
+            "voice two",
+            note("F4"),
+            "voice one",
+            note("G4"),
+            "tie",
+            note("G4"),
+            "one voice"
+        ]);
+
+        expect(measures).toHaveLength(2);
+        expect(notesOf(measures[0])).toEqual(["C4 1@0", "G4 1@3~", "E4 2@3"]);
+        expect(notesOf(measures[1])).toEqual(["G4 1@0", "F4 2@0"]);
+    });
+
+    it("writes the drums inside a note one after another in the drum part", () => {
+        const hit = (drum, noteValue = 4) => [[], noteValue, 0, null, null, -1, false, [drum]];
+        const measures = measuresOf([
+            "voice two",
+            hit("snare drum"),
+            "voice two",
+            hit("snare drum"),
+            "voice one",
+            hit("kick drum", 2),
+            "one voice"
+        ]);
+
+        expect(notesOf(measures[0])).toEqual(["D1-X2 1@0", "D1-X1 2@0", "D1-X1 2@1"]);
     });
 
     it("goes on from the end of the outer note when a nested note is longer", () => {
