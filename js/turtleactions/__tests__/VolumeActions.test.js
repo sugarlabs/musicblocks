@@ -959,6 +959,51 @@ describe("setupVolumeActions", () => {
             expect(targetTurtle.listeners).toEqual({});
         });
 
+        test("set synth volume inside a clamp lasts until the clamp ends, however often it runs", () => {
+            for (let run = 0; run < 4; run++) {
+                relative(25);
+                expectVolumes({ default: [50, 62.5] });
+                Singer.VolumeActions.setSynthVolume("default", 60, 0, 2);
+                expectVolumes({ default: [50, 60] });
+
+                dispatch(targetTurtle.endOfClampSignals[3].pop());
+                expectVolumes({ default: [50] });
+                expect(synthVolumeSpy).toHaveBeenLastCalledWith(activity.logo, 0, "default", 50);
+            }
+        });
+
+        test("set synth volume inside a crescendo lasts until the crescendo ends", () => {
+            crescendo(5);
+            Singer.VolumeActions.setSynthVolume("default", 80, 0, 2);
+            expectVolumes({ default: [50, 80] });
+
+            dispatch(targetTurtle.endOfClampSignals[3].pop());
+            expectVolumes({ default: [50] });
+            expect(synthVolumeSpy).toHaveBeenLastCalledWith(activity.logo, 0, "default", 50);
+        });
+
+        test("set synth volume inside nested clamps leaves the outer clamp's volume alone", () => {
+            relative(20, 1);
+            relative(50, 2);
+            Singer.VolumeActions.setSynthVolume("default", 30, 0, 2);
+            expectVolumes({ default: [50, 60, 30] });
+
+            dispatch(targetTurtle.endOfClampSignals[4].pop());
+            expectVolumes({ default: [50, 60] });
+            dispatch(targetTurtle.endOfClampSignals[3].pop());
+            expectVolumes({ default: [50] });
+        });
+
+        test("set synth volume inside a clamp works the same for a synth not used before", () => {
+            relative(20);
+            Singer.VolumeActions.setSynthVolume("violin", 80, 0, 2);
+            expectVolumes({ default: [50, 60], violin: [50, 80] });
+
+            dispatch(targetTurtle.endOfClampSignals[3].pop());
+            expectVolumes({ default: [50], violin: [50] });
+            expect(synthVolumeSpy).toHaveBeenCalledWith(activity.logo, 0, "violin", 50);
+        });
+
         test("supports block number 0 and null/undefined block numbers without collisions", () => {
             activity.blocks.blockList[0] = { connections: [null, null, 3] };
             crescendo(10, 0);

@@ -1317,7 +1317,7 @@ class Logo {
         const tur = this.turtles.ithTurtle(turtle);
 
         let nextBlock = null;
-        if (!tur.singer.inDuplicate && tur.singer.backward.length > 0) {
+        if (tur.singer.backward.length > 0) {
             const c =
                 this.blockList[this.deps.utils.last(tur.singer.backward)].name === "backward"
                     ? 1
@@ -1419,26 +1419,51 @@ class Logo {
      * except the ones listed by index in butNotThese.
      *
      * @param {Object} tur - Turtle object
+     * @param {boolean} includeEventFlow - whether to flush an isolated flow run from an event
      * @returns {void}
      */
-    dispatchUnissuedSignals(tur) {
+    dispatchUnissuedSignals(tur, includeEventFlow = false) {
+        if (tur.singer.runningFromEvent && !includeEventFlow) {
+            return;
+        }
+
+        const measuring = tur.singer.justMeasuring?.length > 0;
+        const pending = [];
+        const dispatch = (signals, index) => {
+            Logo.dispatchClampSignal(signals[index], this.stage);
+            signals[index] = null;
+        };
+
         for (const b in tur.endOfClampSignals) {
-            const signalsLength = tur.endOfClampSignals[b].length;
+            const signals = tur.endOfClampSignals[b];
+            const signalsLength = signals.length;
             for (let i = 0; i < signalsLength; i++) {
                 if (
-                    tur.endOfClampSignals[b][i] !== null &&
-                    tur.endOfClampSignals[b][i] !== undefined
+                    signals[i] === null ||
+                    signals[i] === undefined ||
+                    tur.butNotThese[b]?.includes(i)
                 ) {
-                    if (
-                        tur.butNotThese[b] === null ||
-                        tur.butNotThese[b] === undefined ||
-                        tur.butNotThese[b].indexOf(i) === -1
-                    ) {
-                        if (!tur.singer.runningFromEvent) {
-                            Logo.dispatchClampSignal(tur.endOfClampSignals[b][i], this.stage);
-                            tur.endOfClampSignals[b][i] = null;
-                        }
-                    }
+                    continue;
+                }
+                if (measuring) {
+                    pending.push({ signals, index: i });
+                } else {
+                    dispatch(signals, i);
+                }
+            }
+        }
+
+        if (pending.length > 0) {
+            // Clamp listeners are registered on entry. Unwind the innermost first
+            // even when the exit block IDs are in a different order.
+            const order = new Map(Object.keys(tur.listeners).map((name, index) => [name, index]));
+            pending.sort(
+                (a, b) =>
+                    (order.get(b.signals[b.index]) ?? -1) - (order.get(a.signals[a.index]) ?? -1)
+            );
+            for (const { signals, index } of pending) {
+                if (signals[index] !== null && signals[index] !== undefined) {
+                    dispatch(signals, index);
                 }
             }
         }
@@ -1910,6 +1935,7 @@ class Logo {
             const queueLength = turtle.queue.length;
             for (let i = queueLength - 1; i > -1; i--) {
                 const queueEntry = turtle.queue[i];
+                if (queueEntry?.fromEvent) continue;
 
                 const blkName =
                     queueEntry.blk !== null &&
@@ -1950,21 +1976,29 @@ class Logo {
 
         if (parentLoopBlock === null || parentLoopBlock === undefined) {
             // Flush the child flow unless the top entry is a loop's post-loop continuation.
-            if (turtle.queue.length > 0) {
-                const tail = turtle.queue[turtle.queue.length - 1];
-                if (!this._isLoopOutflowEntry(tail)) {
-                    const popped = turtle.queue.pop();
-                    if (typeof Queue !== "undefined" && typeof Queue.recycle === "function") {
-                        Queue.recycle(popped);
-                    }
+            // Actions that On event queued above it are runs of their own, so skip them.
+            let tailIdx = turtle.queue.length - 1;
+            while (tailIdx > -1 && turtle.queue[tailIdx].fromEvent) {
+                tailIdx--;
+            }
+            if (tailIdx > -1 && !this._isLoopOutflowEntry(turtle.queue[tailIdx])) {
+                const [popped] = turtle.queue.splice(tailIdx, 1);
+                if (typeof Queue !== "undefined" && typeof Queue.recycle === "function") {
+                    Queue.recycle(popped);
                 }
             }
             return;
         }
 
         // Flush the loop entry and any downstream blocks in this loop to stop immediately.
+        // An action that On event queued is a run of its own, not part of the loop, so keep it.
+        const queuedEvents = [];
         while (turtle.queue.length > cut) {
             const popped = turtle.queue.pop();
+            if (popped?.fromEvent) {
+                queuedEvents.unshift(popped);
+                continue;
+            }
             if (
                 popped &&
                 popped.blk !== null &&
@@ -1972,11 +2006,13 @@ class Logo {
                 turtle.endOfClampSignals &&
                 Array.isArray(turtle.endOfClampSignals[popped.blk])
             ) {
-                Logo.dispatchClampSignals(
-                    turtle.endOfClampSignals[popped.blk],
-                    this.stage,
-                    turtle.listeners
-                );
+                if (this.stage) {
+                    Logo.dispatchClampSignals(
+                        turtle.endOfClampSignals[popped.blk],
+                        this.stage,
+                        turtle.listeners
+                    );
+                }
             }
             if (typeof Queue !== "undefined" && typeof Queue.recycle === "function") {
                 Queue.recycle(popped);
@@ -2028,6 +2064,8 @@ class Logo {
                 turtle.queue.push(queueBlock);
             }
         }
+
+        turtle.queue.push(...queuedEvents);
     }
 
     /**
@@ -2360,6 +2398,14 @@ class Logo {
                 turtle.painter._wrapStack = [];
             }
             if (turtle.singer) {
+                // Global Stop discards clamp exits. Restore timing from before the
+                // outermost active Dot or Multiply and release all pending frames.
+                const timing = turtle.singer.beatFactorValues;
+                if (timing?.length) {
+                    turtle.singer.beatFactor = timing[0].previous;
+                    turtle.singer.dotCount = timing[0].dotCount;
+                    timing.length = 0;
+                }
                 turtle.singer._unhighlightTimers = {};
                 turtle.singer.glide = [];
                 turtle.singer.glideOverride = 0;
