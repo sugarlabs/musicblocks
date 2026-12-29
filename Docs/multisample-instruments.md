@@ -29,8 +29,18 @@ The existing single-sample Sampler and its cents tuning remain separate.
    project effects. Editing the draft stops it.
 5. **Apply** checks and decodes every recording before publishing the complete
    instrument. New creation adds an independent Set Instrument stack containing
-   the saved instrument value. Add ordinary notes inside that stack. Activate the
+   the saved instrument value. If decoding fails, focus moves to **Replace…** on
+   the affected row, even when several recordings have the same filename.
+   Add ordinary notes inside that stack. Activate the
    value block to reopen its editor without running the stack.
+
+To reuse a stack, right-click or long-press **Set Instrument** with its multisample
+value attached and choose **Save stack**. Find the saved copy in My Blocks.
+Saving another instrument with the same name adds a numbered copy. If browser
+storage is full, the failed save leaves My Blocks unchanged. Export the project
+to keep a copy of the instrument.
+
+Use **Set Instrument** for playback. **Set Default Instrument** cannot accept this value.
 
 Replacement keeps the previous recording and root if upload fails or is cancelled.
 A successful replacement retains the root and asks you to check it. Remove changes
@@ -40,7 +50,9 @@ One recording is valid; zero is incomplete. Repeated names never merge instrumen
 Apply replaces one whole saved value. Undo/Redo restore complete edits; copies are
 independently editable. An unchanged edit closes without another history entry.
 Cancel, Close and Escape offer **Keep editing / Discard changes** for a dirty draft.
-A normal project switch offers the same choice. If the owner changes or is removed,
+A normal project switch offers the same choice. Pressing Escape in that prompt
+keeps the draft open and cancels the switch.
+If the owner changes or is removed,
 Apply is disabled: close and reopen it rather than overwriting a newer value.
 An unavoidable project replacement discards and announces unapplied edits.
 
@@ -81,7 +93,9 @@ Cold Play prepares supported, structurally valid saved instruments outside trash
 for every participating turtle **before** clocks, actions or notes start. This
 includes unused instruments: they add time and memory, and their decode, budget or
 timeout errors can block Play. Correct or remove/trash an unwanted candidate and
-retry. Values passed through boxes/actions use their prepared pair. A value or
+retry. A run prepares up to four turtle/instrument pairs at a time. The 30-second
+deadline begins when a pair starts preparation. Stop skips all queued pairs.
+Values passed through boxes/actions use their prepared pair. A value or
 turtle introduced during the score without preparation stops with an explicit
 error; it does not decode during the score. Silent notation/counting validate
 actual use without audio preparation. The first Step click is retained during
@@ -92,6 +106,10 @@ chords, volume, effects and pan. Startup preserves existing scheduling precision
 there is no new sample-accurate timing guarantee. Stop abandons work immediately
 and silently. Timeout is a visible failure. Retry does not wait for old decoding,
 and late results cannot play or overwrite fresh work.
+
+WAV export begins recording after preparation succeeds. Stopping during
+preparation or encountering a decode error cancels the export before recording
+starts.
 
 The PCM limits count admitted partial preparations, ready instruments and previews
 as `frames × channels × 4` bytes. They do **not** cap native decoder allocation,
@@ -148,6 +166,12 @@ identity/revision checks reject stale callbacks and equal-value replacements.
 [The editor](../js/widgets/multisample.js) owns detached drafts and one bounded
 audition, sharing Synth preparation. Apply releases audition before fresh checking.
 Block restoration/history and generic project serialization own saved snapshots.
+
+Widget capture replaces collection arrays before writing to them. Timbre settings
+and Phrase Maker's block map are edited in place, so capture clones those fields
+before collecting. When adding another in-place mutation, isolate the field in
+`_beginInstrumentCapture` and test that rejection restores the old contents.
+Keep audio nodes, DOM elements and event handlers out of deep copies.
 
 Use Node 20 (see `.nvmrc`) and the [testing guide](TESTING.md). There is no typecheck
 script in this browser JavaScript project. Run focused adjacent Jest, repository
