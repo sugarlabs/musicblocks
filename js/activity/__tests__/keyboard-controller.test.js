@@ -99,6 +99,7 @@ const makeActivity = (overrides = {}) => ({
     },
     blocks: {
         activeBlock: null,
+        blockList: [{ container: { x: 100, y: 50 } }],
         extract: jest.fn(),
         moveStackRelative: jest.fn(),
         blockMoved: jest.fn(),
@@ -270,7 +271,7 @@ describe("KeyboardController", () => {
     describe("arrow key navigation", () => {
         it("moves the active block up/down/left/right by half a block height", () => {
             const activity = makeActivity();
-            activity.blocks.activeBlock = { id: "block-1" };
+            activity.blocks.activeBlock = 0;
             const controller = createController(activity);
 
             controller.__keyPressed(makeEvent({ keyCode: KEYCODE.UP }));
@@ -303,6 +304,26 @@ describe("KeyboardController", () => {
 
             expect(activity.blocks.blockMoved).toHaveBeenCalledTimes(4);
             expect(activity.blocks.adjustDocks).toHaveBeenCalledTimes(4);
+        });
+
+        it("gives blockMoved the start position it needs to record the move for undo", () => {
+            const activity = makeActivity();
+            const { blocks } = activity;
+            blocks.activeBlock = 0;
+            blocks.moveStackRelative.mockImplementation((blk, dx, dy) => {
+                blocks.blockList[blk].container.x += dx;
+                blocks.blockList[blk].container.y += dy;
+            });
+            let start;
+            blocks.blockMoved.mockImplementation(() => {
+                start = [blocks.dragStartX, blocks.dragStartY];
+            });
+            const controller = createController(activity);
+
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.RIGHT }));
+
+            expect(blocks.blockList[0].container.x).toBe(110);
+            expect(start).toEqual([100, 50]);
         });
 
         it("scrolls the stage container when there is no active block or palette", () => {
@@ -689,7 +710,7 @@ describe("KeyboardController", () => {
 
         it("resets inTempoWidget and moves blocks when tempo widget is closed", () => {
             const activity = makeActivity();
-            activity.blocks.activeBlock = { id: "block-1" };
+            activity.blocks.activeBlock = 0;
             const controller = createController(activity);
 
             // First simulate tempo widget open

@@ -50,6 +50,25 @@ class KeyboardController {
     }
 
     /**
+     * Moves the active block and the stack below it, as one step in the undo history.
+     * @param {number} dx - Horizontal distance.
+     * @param {number} dy - Vertical distance.
+     * @returns {void}
+     */
+    _moveActiveBlock(dx, dy) {
+        const blocks = this.activity.blocks;
+        const blk = blocks.activeBlock;
+        const { x, y } = blocks.blockList[blk].container;
+
+        // blockMoved() records the move for undo from this start position.
+        blocks.dragStartX = x;
+        blocks.dragStartY = y;
+        blocks.moveStackRelative(blk, dx, dy);
+        blocks.blockMoved(blk);
+        blocks.adjustDocks(blk, true);
+    }
+
+    /**
      * Checks if any widget window is open safely.
      * @returns {boolean}
      */
@@ -418,13 +437,7 @@ class KeyboardController {
                         } else {
                             if (activity.blocks.activeBlock !== null) {
                                 activity.textMsg("UP ARROW " + _("Moving block up."));
-                                activity.blocks.moveStackRelative(
-                                    activity.blocks.activeBlock,
-                                    0,
-                                    -STANDARDBLOCKHEIGHT / 2
-                                );
-                                activity.blocks.blockMoved(activity.blocks.activeBlock);
-                                activity.blocks.adjustDocks(activity.blocks.activeBlock, true);
+                                this._moveActiveBlock(0, -STANDARDBLOCKHEIGHT / 2);
                             } else if (activePalette !== null) {
                                 activePalette.scrollEvent(STANDARDBLOCKHEIGHT, 1);
                             } else {
@@ -442,13 +455,7 @@ class KeyboardController {
                         } else {
                             if (activity.blocks.activeBlock !== null) {
                                 activity.textMsg(`DOWN ARROW ${_("Moving block down.")}`);
-                                activity.blocks.moveStackRelative(
-                                    activity.blocks.activeBlock,
-                                    0,
-                                    STANDARDBLOCKHEIGHT / 2
-                                );
-                                activity.blocks.blockMoved(activity.blocks.activeBlock);
-                                activity.blocks.adjustDocks(activity.blocks.activeBlock, true);
+                                this._moveActiveBlock(0, STANDARDBLOCKHEIGHT / 2);
                             } else if (activePalette !== null) {
                                 activePalette.scrollEvent(-STANDARDBLOCKHEIGHT, 1);
                             } else {
@@ -461,13 +468,7 @@ class KeyboardController {
                         if (!activity.inTempoWidget) {
                             if (activity.blocks.activeBlock !== null) {
                                 activity.textMsg(`LEFT ARROW ${_("Moving block left.")}`);
-                                activity.blocks.moveStackRelative(
-                                    activity.blocks.activeBlock,
-                                    -STANDARDBLOCKHEIGHT / 2,
-                                    0
-                                );
-                                activity.blocks.blockMoved(activity.blocks.activeBlock);
-                                activity.blocks.adjustDocks(activity.blocks.activeBlock, true);
+                                this._moveActiveBlock(-STANDARDBLOCKHEIGHT / 2, 0);
                             } else if (activity.scrollBlockContainer) {
                                 activity.blocksContainer.x += 20;
                             }
@@ -478,13 +479,7 @@ class KeyboardController {
                         if (!activity.inTempoWidget) {
                             if (activity.blocks.activeBlock !== null) {
                                 activity.textMsg(`RIGHT ARROW ${_("Moving block right.")}`);
-                                activity.blocks.moveStackRelative(
-                                    activity.blocks.activeBlock,
-                                    STANDARDBLOCKHEIGHT / 2,
-                                    0
-                                );
-                                activity.blocks.blockMoved(activity.blocks.activeBlock);
-                                activity.blocks.adjustDocks(activity.blocks.activeBlock, true);
+                                this._moveActiveBlock(STANDARDBLOCKHEIGHT / 2, 0);
                             } else if (activity.scrollBlockContainer) {
                                 activity.blocksContainer.x -= 20;
                             }
