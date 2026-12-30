@@ -8792,6 +8792,39 @@ describe("Blocks Foundation", () => {
             expect(blocks.blockList[0].connections).toEqual([null]);
         });
 
+        it.each([
+            [true, 1],
+            [false, 0]
+        ])(
+            "pulls out a block with a value-driven label and moves it aside only when snap is %s",
+            async (snap, moves) => {
+                blocks.blockList = [
+                    makeBlock(
+                        "setxy",
+                        [null, 1, null, null],
+                        ["out", "numberin", "numberin", "in"]
+                    ),
+                    { ...makeBlock("x", [0], ["numberout"]), hasValueDrivenLabel: () => true }
+                ];
+
+                await blocks._extractBlock(1, false, snap);
+
+                expect(blocks.blockList[0].connections).toEqual([null, null, null, null]);
+                expect(blocks.blockList[1].connections).toEqual([null]);
+                expect(blocks.moveStackRelative).toHaveBeenCalledTimes(moves);
+                expect(blocks.blockMoved).toHaveBeenCalledTimes(moves);
+            }
+        );
+
+        it("finds the block below a note through the hidden block at its end", () => {
+            const note = makeBlock("newnote", [null, null, 1], ["out", "anyin", "in"]);
+            const hidden = makeBlock("hidden", [0, 2], ["out", "in"]);
+            hidden.blockIndex = 1;
+            blocks.blockList = [note, hidden, makeBlock("forward", [1, null], ["out", "in"])];
+
+            expect(blocks.dockBelow(note)).toEqual({ block: 2, parent: 1, slot: 1 });
+        });
+
         it("still splices a flow block out of the middle of a stack", async () => {
             blocks.blockList = [
                 makeBlock("start", [null, 1], ["unavailable", "in"]),
