@@ -1232,8 +1232,9 @@ var DRUM_MIDI_MAP = {
     "clap": 39,
     "slap": 40,
     "raindrop": 88, // Custom mapping (not in GM), can use melodic notes
-    // Electronic kit. The kicks share the acoustic bass drum key, the snare, cymbal
-    // and triangle their acoustic namesakes, and the blip the shaker.
+    // Electronic kit, on the nearest General MIDI sound: the kicks share Bass Drum 1,
+    // the hi snare Acoustic Snare, the snare Electric Snare, the cymbal Crash Cymbal 1,
+    // the triangle Open Triangle and the blip the shaker.
     "electronic soft kick": 36, // Bass Drum 1
     "electronic hollow kick": 36, // Bass Drum 1
     "electronic snare": 40, // Electric Snare
