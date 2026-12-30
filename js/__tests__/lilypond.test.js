@@ -2436,3 +2436,32 @@ describe("processLilypondNotes - mixed-duration and equal-duration tuplets", () 
         expect(output).toBe("\\meter\n");
     });
 });
+
+describe("global scope compatibility", () => {
+    test("loads alongside musicutils-modecore.js without redeclaring isBuiltInMode", () => {
+        const fs = require("fs");
+        const path = require("path");
+        const vm = require("vm");
+
+        const modeCoreSource = fs.readFileSync(
+            path.join(__dirname, "..", "utils", "musicutils-modecore.js"),
+            "utf8"
+        );
+        const lilypondSource = fs.readFileSync(path.join(__dirname, "..", "lilypond.js"), "utf8");
+
+        const context = vm.createContext({
+            console,
+            setTimeout,
+            clearTimeout,
+            TextEncoder,
+            document: { createElement: () => ({}) },
+            btoa: str => Buffer.from(str, "binary").toString("base64")
+        });
+        context.window = context;
+
+        expect(() => {
+            vm.runInContext(modeCoreSource, context, { filename: "musicutils-modecore.js" });
+            vm.runInContext(lilypondSource, context, { filename: "lilypond.js" });
+        }).not.toThrow();
+    });
+});
