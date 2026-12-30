@@ -207,6 +207,44 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
         }
     });
 
+    test("positions jQuery opens and restores the cap after rapid reopening", () => {
+        jest.useFakeTimers();
+        const originalGet = document.getElementById;
+        const originalJ = global.$j;
+        const menu = { style: { display: "block", maxHeight: "" } };
+        const on = jest.fn();
+        global.$j = jest.fn(() => ({ off: () => ({ on }) }));
+        const position = jest.spyOn(gitDropdown, "_positionMenu").mockImplementation(() => {
+            menu.style.maxHeight = "168px";
+        });
+        document.getElementById = jest.fn(id => (id === "gitdropdown" ? menu : originalGet(id)));
+        try {
+            gitDropdown._bindButtons();
+            const open = on.mock.calls[0][1];
+            setTimeout(() => {
+                menu.style.maxHeight = "";
+            }, 225);
+            jest.advanceTimersByTime(100);
+            open();
+            jest.advanceTimersByTime(0);
+            expect(menu.style.maxHeight).toBe("168px");
+            jest.advanceTimersByTime(225);
+            expect(menu.style.maxHeight).toBe("168px");
+            expect(position).toHaveBeenCalledTimes(2);
+            open();
+            jest.advanceTimersByTime(0);
+            menu.style.display = "none";
+            position.mockClear();
+            jest.advanceTimersByTime(225);
+            expect(position).not.toHaveBeenCalled();
+        } finally {
+            global.$j = originalJ;
+            document.getElementById = originalGet;
+            position.mockRestore();
+            jest.useRealTimers();
+        }
+    });
+
     // ── 1. Toolbar State & Dynamic Tooltips ──────────────────────────────────
     describe("Toolbar Button & Tooltip Sync", () => {
         test("displays 'Start tracking my project' and create item when project is untracked", () => {
