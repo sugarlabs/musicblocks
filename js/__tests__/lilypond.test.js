@@ -1029,6 +1029,63 @@ describe("saveLilypondOutput", () => {
         };
     });
 
+    test("should collapse a forever loop whose written passes are all the same", () => {
+        const notation = new Notation(activity);
+        const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+        notation._notationStaging = {
+            0: ["begin forever", ...Array.from({ length: 20 }, () => note("G4"))]
+        };
+        notation._notationDrumStaging = {};
+        activity.logo.notation = notation;
+
+        const result = saveLilypondOutput(activity);
+
+        expect(result).toContain('\\bar ".|:" g\'4 \\bar ":|." ');
+        expect(result.split("g'4").length - 1).toBe(1);
+    });
+
+    test("should write out a forever loop whose passes change", () => {
+        const notation = new Notation(activity);
+        const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+        notation._notationStaging = {
+            0: ["begin forever", ...Array.from({ length: 20 }, (_, i) => note(i % 2 ? "G4" : "E4"))]
+        };
+        notation._notationDrumStaging = {};
+        activity.logo.notation = notation;
+
+        const result = saveLilypondOutput(activity);
+        const openingRepeat = result.indexOf('\\bar ".|:"');
+        const closingRepeat = result.indexOf('\\bar ":|."');
+        const firstNote = Math.min(result.indexOf("g'4"), result.indexOf("e'4"));
+        const lastNote = Math.max(result.lastIndexOf("g'4"), result.lastIndexOf("e'4"));
+
+        expect(openingRepeat).toBeGreaterThanOrEqual(0);
+        expect(openingRepeat).toBeLessThan(firstNote);
+        expect(closingRepeat).toBeGreaterThan(lastNote);
+        expect(result.split("g'4").length - 1).toBe(10);
+        expect(result.split("e'4").length - 1).toBe(10);
+    });
+
+    test("ignores print text that looks like a repeat marker", () => {
+        const notation = new Notation(activity);
+        const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+        notation._notationStaging = {
+            0: [
+                "begin forever",
+                "markup",
+                "begin repeat",
+                ...Array.from({ length: 20 }, (_, i) => note(i % 2 ? "G4" : "E4"))
+            ]
+        };
+        notation._notationDrumStaging = {};
+        activity.logo.notation = notation;
+
+        const result = saveLilypondOutput(activity);
+
+        expect(result).toContain('\\bar ".|:"');
+        expect(result).toContain('\\bar ":|."');
+    });
+
     test("should generate LilyPond output correctly", () => {
         const result = saveLilypondOutput(activity);
         expect(result).toContain(

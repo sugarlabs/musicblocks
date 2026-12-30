@@ -990,18 +990,18 @@ describe("FlowBlocks integration", () => {
     });
 
     test.each(["runningLilypond", "runningAbc", "runningMxml"])(
-        "ForeverBlock notates a single pass as a repeat when %s",
+        "ForeverBlock writes out the passes and marks the loop when %s",
         flag => {
             const block = getBlock("forever");
             const turtle = activity.turtles.ithTurtle(0);
             turtle.singer.suppressOutput = true;
             turtle.queue = [new Queue(50, 1, 40, null)];
             logo[flag] = true;
-            logo.notation = { notationBeginRepeat: jest.fn() };
+            logo.notation = { notationBeginForever: jest.fn() };
 
             // Nothing after a forever ever runs, so its pending flow is dropped.
-            expect(block.flow([35], logo, 0)).toEqual([35, 1]);
-            expect(logo.notation.notationBeginRepeat).toHaveBeenCalledWith(0);
+            expect(block.flow([35], logo, 0)).toEqual([35, 20]);
+            expect(logo.notation.notationBeginForever).toHaveBeenCalledWith(0);
             expect(turtle.queue).toEqual([]);
         }
     );
@@ -1011,10 +1011,10 @@ describe("FlowBlocks integration", () => {
         const turtle = activity.turtles.ithTurtle(0);
         turtle.singer.suppressOutput = true;
         logo.runningMIDI = true;
-        logo.notation = { notationBeginRepeat: jest.fn() };
+        logo.notation = { notationBeginForever: jest.fn() };
 
         expect(block.flow([37], logo, 0)).toEqual([37, 20]);
-        expect(logo.notation.notationBeginRepeat).not.toHaveBeenCalled();
+        expect(logo.notation.notationBeginForever).not.toHaveBeenCalled();
     });
 
     test("ForeverBlock does not notate a repeat while counting notes", () => {
@@ -1023,10 +1023,10 @@ describe("FlowBlocks integration", () => {
         turtle.singer.suppressOutput = true;
         turtle.singer.justCounting = [true];
         logo.runningLilypond = true;
-        logo.notation = { notationBeginRepeat: jest.fn() };
+        logo.notation = { notationBeginForever: jest.fn() };
 
         expect(block.flow([36], logo, 0)).toEqual([36, 20]);
-        expect(logo.notation.notationBeginRepeat).not.toHaveBeenCalled();
+        expect(logo.notation.notationBeginForever).not.toHaveBeenCalled();
     });
 
     describe("ForeverBlock with a Stop block during a Lilypond export", () => {
@@ -1040,13 +1040,13 @@ describe("FlowBlocks integration", () => {
             turtle.singer.suppressOutput = true;
             turtle.queue = [queued];
             logo.runningLilypond = true;
-            logo.notation = { notationBeginRepeat: jest.fn() };
+            logo.notation = { notationBeginForever: jest.fn() };
             logo.actions = {};
         });
 
         const expectUnrolled = () => {
             expect(block.flow([60], logo, 0)).toEqual([60, 20]);
-            expect(logo.notation.notationBeginRepeat).not.toHaveBeenCalled();
+            expect(logo.notation.notationBeginForever).not.toHaveBeenCalled();
             expect(turtle.queue).toEqual([queued]);
         };
 
@@ -1088,8 +1088,8 @@ describe("FlowBlocks integration", () => {
                 80: { name: "break", connections: [null, null] }
             };
             logo.actions = { chorus: 70, ending: 80 };
-            expect(block.flow([60], logo, 0)).toEqual([60, 1]);
-            expect(logo.notation.notationBeginRepeat).toHaveBeenCalledWith(0);
+            expect(block.flow([60], logo, 0)).toEqual([60, 20]);
+            expect(logo.notation.notationBeginForever).toHaveBeenCalledWith(0);
         });
 
         test("repeats a loop whose Stop only exits a nested loop", () => {
@@ -1102,8 +1102,8 @@ describe("FlowBlocks integration", () => {
                 70: { name: "break", connections: [null, null] }
             };
             logo.actions = { chorus: 70 };
-            expect(block.flow([60], logo, 0)).toEqual([60, 1]);
-            expect(logo.notation.notationBeginRepeat).toHaveBeenCalledWith(0);
+            expect(block.flow([60], logo, 0)).toEqual([60, 20]);
+            expect(logo.notation.notationBeginForever).toHaveBeenCalledWith(0);
         });
 
         test("unrolls a loop whose nested loop count calls an action with a Stop", () => {
