@@ -107,6 +107,16 @@ global.DEFAULTBLOCKSCALE = 1.0;
 global.STANDARDBLOCKHEIGHT = 20;
 global.DEFAULTACCIDENTAL = "natural";
 global.DEFAULTDRUM = "snare";
+global.DRUMNAMES = [
+    [
+        "electronic hollow kick",
+        "electronic hollow kick",
+        "images/synth.svg",
+        "bd",
+        "electronic",
+        "hollow kick"
+    ]
+];
 global.DEFAULTEFFECT = "none";
 global.DEFAULTFILTER = "none";
 global.DEFAULTFILTERTYPE = "lowpass";
@@ -2520,6 +2530,175 @@ describe("Blocks Foundation", () => {
             expect(blocks.activity.refreshCanvas).not.toHaveBeenCalled();
         });
 
+        it("undoes and redoes a colliding storein rename without renaming existing blocks", async () => {
+            const Block = require("../block");
+            const blocks = new Blocks(mockActivity);
+            blocks.activity.refreshCanvas = jest.fn();
+            blocks.newStorein2Block = jest.fn();
+            blocks.newNamedboxBlock = jest.fn();
+            blocks.activity.palettes = {
+                hide: jest.fn(),
+                updatePalettes: jest.fn(),
+                show: jest.fn()
+            };
+
+            const origGetTextWidth = global.getTextWidth;
+            const origDocById = global.docById;
+            global.getTextWidth = jest.fn().mockReturnValue(10);
+            global.docById = jest.fn().mockReturnValue({ style: {} });
+
+            try {
+                const makeTextBlock = (blockIndex, parentIndex, value) => ({
+                    name: "text",
+                    blockIndex,
+                    connections: [parentIndex],
+                    value,
+                    label: { value, style: {} },
+                    labelattr: null,
+                    text: { text: value },
+                    container: {
+                        setChildIndex: jest.fn(),
+                        children: { length: 1 },
+                        updateCache: jest.fn()
+                    },
+                    updateCache: jest.fn(),
+                    hasWideLabel: () => false,
+                    _updateAccessibleElement: jest.fn(),
+                    trash: false,
+                    blocks,
+                    activity: blocks.activity
+                });
+
+                const storeinA = { name: "storein", connections: [null, 1] };
+                const nameA = makeTextBlock(1, 0, "a");
+                nameA._labelChanged = Block.prototype._labelChanged;
+                nameA._recordValueChange = Block.prototype._recordValueChange;
+
+                const storeinB = { name: "storein", connections: [null, 3] };
+                const nameB = makeTextBlock(3, 2, "b");
+
+                const boxB = { name: "box", connections: [null, 5] };
+                const boxBText = makeTextBlock(5, 4, "b");
+
+                const boxA = { name: "box", connections: [null, 7] };
+                const boxAText = makeTextBlock(7, 6, "a");
+
+                blocks.blockList = [
+                    storeinA,
+                    nameA,
+                    storeinB,
+                    nameB,
+                    boxB,
+                    boxBText,
+                    boxA,
+                    boxAText
+                ];
+
+                // Rename first storein from "a" to "b" (collides with existing "b" blocks).
+                nameA.label = { value: "b", style: {} };
+                nameA._labelChanged(true, false);
+
+                expect([nameA.value, nameB.value, boxBText.value, boxAText.value]).toEqual([
+                    "b",
+                    "b",
+                    "b",
+                    "b"
+                ]);
+
+                // Undo must only revert the blocks changed by the rename (indices 1 and 7).
+                await blocks.undoAction();
+                expect([nameA.value, nameB.value, boxBText.value, boxAText.value]).toEqual([
+                    "a",
+                    "b",
+                    "b",
+                    "a"
+                ]);
+
+                // Redo re-applies the rename to those same blocks.
+                await blocks.redoAction();
+                expect([nameA.value, nameB.value, boxBText.value, boxAText.value]).toEqual([
+                    "b",
+                    "b",
+                    "b",
+                    "b"
+                ]);
+            } finally {
+                global.getTextWidth = origGetTextWidth;
+                global.docById = origDocById;
+            }
+        });
+
+        it("restricts renameBox helpers to targetIds and returns renamed block indices", () => {
+            const blocks = new Blocks(mockActivity);
+            const makeBoxText = value => ({
+                name: "text",
+                connections: [0],
+                value,
+                text: { text: value },
+                container: { updateCache: jest.fn() },
+                trash: false
+            });
+            const makeNamed = (name, privateData) => ({
+                name,
+                privateData,
+                overrideName: privateData,
+                regenerateArtwork: jest.fn(),
+                container: { updateCache: jest.fn() },
+                trash: false
+            });
+
+            blocks.blockList = [
+                { name: "box" },
+                makeBoxText("a"),
+                makeBoxText("a"),
+                { name: "storein" },
+                {
+                    name: "text",
+                    connections: [3],
+                    value: "a",
+                    text: { text: "a" },
+                    container: { updateCache: jest.fn() },
+                    trash: false
+                },
+                {
+                    name: "text",
+                    connections: [3],
+                    value: "a",
+                    text: { text: "a" },
+                    container: { updateCache: jest.fn() },
+                    trash: false
+                },
+                makeNamed("storein2", "a"),
+                makeNamed("storein2", "a"),
+                makeNamed("namedbox", "a"),
+                makeNamed("namedbox", "a")
+            ];
+
+            expect(blocks.renameBoxes("a", "b", [1])).toEqual([1]);
+            expect([blocks.blockList[1].value, blocks.blockList[2].value]).toEqual(["b", "a"]);
+
+            expect(blocks.renameStoreinBoxes("a", "b", [4])).toEqual([4]);
+            expect([blocks.blockList[4].value, blocks.blockList[5].value]).toEqual(["b", "a"]);
+
+            expect(blocks.renameStorein2Boxes("a", "b", [6])).toEqual([6]);
+            expect([blocks.blockList[6].privateData, blocks.blockList[7].privateData]).toEqual([
+                "b",
+                "a"
+            ]);
+
+            expect(blocks.renameNamedboxes("a", "b", [8])).toEqual([8]);
+            expect([blocks.blockList[8].privateData, blocks.blockList[9].privateData]).toEqual([
+                "b",
+                "a"
+            ]);
+
+            // Targeted undo must still revert blocks that were renamed to the default "box" name.
+            blocks.blockList[1].value = "box";
+            blocks.blockList[1].text.text = "box";
+            expect(blocks.renameBoxes("box", "a", [1])).toEqual([1]);
+            expect(blocks.blockList[1].value).toBe("a");
+        });
+
         it("restores customID and value on undoAction and redoAction for customNote edits", async () => {
             const blocks = new Blocks(mockActivity);
             const mockCustomBlock = {
@@ -2994,6 +3173,17 @@ describe("Blocks Foundation", () => {
                     { value: ["mysound", "", "do", 4, 25] }
                 ]);
                 expect(pasted[2][1]).toEqual(["audiofile", { value: ["mysound", sound] }]);
+            });
+
+            it("does not paste a stack while blocks are loading", () => {
+                blocks.selectedStack = 0;
+                blocks.selectedBlocksObj = [[0, "forward", 0, 0, [null, null, null]]];
+                blocks._loadInProgress = true;
+                blocks.loadNewBlocks = jest.fn();
+
+                blocks.pasteStack();
+
+                expect(blocks.loadNewBlocks).not.toHaveBeenCalled();
             });
 
             it("saves a sampler instrument to My Blocks with its sound and tuning", () => {
@@ -3822,6 +4012,7 @@ describe("Blocks Foundation", () => {
                 blocks.updateBlockPositions = jest.fn();
                 blocks._rebuildSpatialGrid = jest.fn();
                 blocks._cleanupStacks = jest.fn();
+                blocks.adjustDocks = jest.fn();
                 const finished = jest.fn();
                 global.pubsub.on("finishedLoading", finished);
 
@@ -5883,6 +6074,70 @@ describe("Blocks Foundation", () => {
             expect(mockActivity.refreshCanvas).toHaveBeenCalled();
         });
 
+        it("re-runs adjustDocks after collapse before runAfterLoad", async () => {
+            const blocks = new Blocks(mockActivity);
+            const order = [];
+            blocks._loadCounter = 1;
+            blocks._loadInProgress = true;
+            blocks._adjustTheseDocks = [0, 3];
+            blocks.blockList = [{ collapseToggle: jest.fn(() => order.push("collapse")) }];
+            blocks.blocksToCollapse = [0];
+            blocks._findDrumURLs = jest.fn();
+            blocks.updateBlockPositions = jest.fn();
+            blocks._rebuildSpatialGrid = jest.fn();
+            blocks._cleanupStacks = jest.fn(() => order.push("cleanupStacks"));
+            blocks.adjustDocks = jest.fn((blk, reset) => order.push(["adjustDocks", blk, reset]));
+            blocks.runAfterLoad(() => order.push("runAfterLoad"));
+
+            await blocks.cleanupAfterLoad();
+
+            expect(order).toEqual([
+                "cleanupStacks",
+                "collapse",
+                ["adjustDocks", 0, true],
+                ["adjustDocks", 3, true],
+                "runAfterLoad"
+            ]);
+        });
+
+        it("emits finishedLoading for the active token before starting a queued load", async () => {
+            const { PubSub } = require("../pubsub");
+            const savedPubsub = global.pubsub;
+            global.pubsub = new PubSub();
+            const loadContainer = document.createElement("div");
+            loadContainer.id = "load-container";
+            document.body.appendChild(loadContainer);
+            try {
+                const blocks = new Blocks(mockActivity);
+                const events = [];
+                blocks._loadCounter = 1;
+                blocks._loadInProgress = true;
+                blocks._activeLoadToken = 10;
+                blocks._loadQueue = [{ blockObjs: [], loadToken: 11, merge: true }];
+                blocks._findDrumURLs = jest.fn();
+                blocks.updateBlockPositions = jest.fn();
+                blocks._rebuildSpatialGrid = jest.fn();
+                blocks._cleanupStacks = jest.fn();
+                blocks.adjustDocks = jest.fn();
+                blocks._loadNewBlocksNow = jest.fn((_objs, token) => {
+                    events.push(["startQueued", token]);
+                });
+                global.pubsub.on("finishedLoading", payload => {
+                    events.push(["finishedLoading", payload.token]);
+                });
+
+                await blocks.cleanupAfterLoad();
+
+                expect(events).toEqual([
+                    ["finishedLoading", 10],
+                    ["startQueued", 11]
+                ]);
+            } finally {
+                loadContainer.remove();
+                global.pubsub = savedPubsub;
+            }
+        });
+
         it("resets _suppressRefresh even if cleanupAfterLoad body throws", async () => {
             const blocks = new Blocks(mockActivity);
             blocks._loadCounter = 1;
@@ -6014,6 +6269,7 @@ describe("Blocks Foundation", () => {
             b.updateBlockPositions = jest.fn();
             b._rebuildSpatialGrid = jest.fn();
             b._cleanupStacks = jest.fn();
+            b.adjustDocks = jest.fn();
             b.newNameddoBlock = jest.fn(() => false);
             b.newStorein2Block = jest.fn();
             b.newNamedboxBlock = jest.fn();
@@ -6164,6 +6420,7 @@ describe("Blocks Foundation", () => {
             b.updateBlockPositions = jest.fn();
             b._rebuildSpatialGrid = jest.fn();
             b._cleanupStacks = jest.fn();
+            b.adjustDocks = jest.fn();
             b.newNameddoBlock = jest.fn(() => false);
             b.newStorein2Block = jest.fn();
             b.newNamedboxBlock = jest.fn();
@@ -8620,6 +8877,10 @@ describe("Blocks Foundation", () => {
             blocks.updateBlockText(1);
 
             expect(wideBlock.text.text).toBe(longLabel);
+            wideBlock.value = "electronic hollow kick";
+            blocks.updateBlockText(0);
+            expect(wideBlock.text.text).toBe("hollow kick");
+            expect(wideBlock.value).toBe("electronic hollow kick");
             expect(normalBlock.text.text.endsWith("...")).toBe(true);
             expect(normalBlock.text.text.length).toBeLessThan(longLabel.length);
         });

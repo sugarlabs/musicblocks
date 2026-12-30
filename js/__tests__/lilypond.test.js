@@ -531,6 +531,67 @@ describe("processLilypondNotes", () => {
         expect(logo.notationNotes[turtle]).not.toContain("\\bar");
     });
 
+    test("should not treat markdown text reading 'begin repeat' as a repeat marker", () => {
+        logo.notation.notationStaging[turtle] = [
+            [["C4"], 4, 0, null, 0, -1, false],
+            "markdown",
+            "begin repeat",
+            [["D4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toBe("\\meter\nc'4 _\\markup { \"begin repeat\" } d'4 ");
+    });
+
+    test("should not treat markup text reading 'begin repeat' as a repeat marker", () => {
+        logo.notation.notationStaging[turtle] = [
+            [["C4"], 4, 0, null, 0, -1, false],
+            "markup",
+            "begin repeat",
+            [["D4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).not.toContain("\\bar");
+    });
+
+    test("should keep a real opening repeat bar when later markdown text reads 'begin repeat'", () => {
+        logo.notation.notationStaging[turtle] = [
+            "begin repeat",
+            [["C4"], 4, 0, null, 0, -1, false],
+            "markdown",
+            "begin repeat",
+            [["D4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toBe(
+            '\\meter\n\\bar ".|:" c\'4 _\\markup { "begin repeat" } d\'4 \\bar ":|." '
+        );
+    });
+
+    test("should skip key and mode arguments when scanning for 'begin repeat'", () => {
+        logo.notation.notationStaging[turtle] = [
+            "key",
+            "C",
+            "begin repeat",
+            [["C4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).not.toContain("\\bar");
+    });
+
+    test("should not let markdown text reading 'key' swallow a following 'begin repeat'", () => {
+        logo.notation.notationStaging[turtle] = [
+            [["C4"], 4, 0, null, 0, -1, false],
+            "markdown",
+            "key",
+            "begin repeat",
+            [["D4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toBe(
+            '\\meter\nc\'4 _\\markup { "key" } \\bar ".|:" d\'4 \\bar ":|." '
+        );
+    });
+
     test("should keep a crescendo that spans a tuplet inside the tuplet", () => {
         logo.notation.notationStaging[turtle] = [
             "begin crescendo",

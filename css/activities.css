@@ -358,7 +358,9 @@ body:not(.dark):not(.highcontrast) #helpfulSearchDiv {
     border-radius: 24px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
     font-size: 18px;
-    transition: all 0.2s ease;
+    transition:
+        border-color 0.2s ease,
+        box-shadow 0.2s ease;
     margin-left: 8px;
 }
 #searchDragHandle {
@@ -745,6 +747,12 @@ div.back:active {
 
 .canvasHolder.hide {
     display: none;
+}
+
+/* A landscape canvas must not widen the mobile viewport during a portrait resize. */
+#canvasContainer,
+#myCanvas {
+    max-width: 100vw;
 }
 
 nav {

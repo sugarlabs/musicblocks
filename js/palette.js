@@ -2508,6 +2508,9 @@ class Palette {
             callback(lastBlock);
             return lastBlock;
         } else {
+            if (this.activity.blocks.isLoading?.()) {
+                return null;
+            }
             const newBlock = paletteBlockButtonPush(this.activity.blocks, newBlk, arg);
             callback(newBlock);
             return newBlock;
@@ -2821,6 +2824,9 @@ class Palette {
                     }
                 });
             } else {
+                if (this.activity.blocks.isLoading?.()) {
+                    return;
+                }
                 newBlock = this._makeBlockFromPalette(protoblk, blkname, __myCallback);
                 // Ensure that the newly created block is not under
                 // the palette.
