@@ -177,15 +177,9 @@ class ProjectStorage {
     }
 
     async renameProject(id, name) {
-        const renamed = await this._enqueueWrite(async existing => {
-            this._mergeCommitDrafts(existing);
-            const project = this.data.Projects[id];
-            if (!project) return false;
-            project.ProjectName = name;
-            await this._commitToStorage(existing);
-            return true;
-        });
-        if (renamed && this.Planet && typeof this.Planet._postGitState === "function") {
+        this.data.Projects[id].ProjectName = name;
+        await this.save();
+        if (this.Planet && typeof this.Planet._postGitState === "function") {
             this.Planet._postGitState(id);
         }
     }
@@ -279,151 +273,6 @@ class ProjectStorage {
         await this.save();
     }
 
-    /** Check the saved project and reserve a creation before sending its data. */
-    async preparePendingRepoCreation(id, pending, canSend) {
-        return this._enqueueWrite(async existing => {
-            const project = this.data?.Projects?.[id];
-            const saved = existing?.Projects?.[id];
-            if (
-                project?.pendingRepoCreation !== pending ||
-                (existing && !saved) ||
-                (saved?.pendingRepoCreation &&
-                    saved.pendingRepoCreation.repoName !== pending.repoName)
-            )
-                return null;
-
-            const binding = saved?.GitRepoData?.hashedKey ? saved.GitRepoData : project.GitRepoData;
-            if (binding?.hashedKey) {
-                if (saved?.GitRepoData === binding && !saved.pendingRepoCreation) {
-                    this._mergeCommitDrafts(existing);
-                    project.GitRepoData = binding;
-                    project.pendingRepoCreation = null;
-                } else {
-                    await this._saveRepoConfirmation(id, existing, project, pending, binding);
-                }
-                return { binding };
-            }
-            if (saved && !saved.pendingRepoCreation) return null;
-            const attempted = saved ? saved.pendingRepoCreation?.attempted : pending.attempted;
-            if (attempted)
-                return {
-                    attempted: true,
-                    startedAt: saved?.pendingRepoCreation?.startedAt ?? pending.startedAt,
-                    returnedBinding:
-                        saved?.pendingRepoCreation?.returnedBinding || pending.returnedBinding
-                };
-            const projectData = saved?.ProjectData ?? project.ProjectData;
-            if (!projectData || !canSend()) return null;
-
-            this._mergeCommitDrafts(existing);
-            pending.attempted = true;
-            pending.startedAt = Date.now();
-            try {
-                if (saved) {
-                    saved.pendingRepoCreation = {
-                        ...saved.pendingRepoCreation,
-                        attempted: true,
-                        startedAt: pending.startedAt
-                    };
-                    await this.set(this.LocalStorageKey, existing, false);
-                } else {
-                    await this._commitToStorage(existing, false);
-                }
-            } catch (error) {
-                delete pending.attempted;
-                delete pending.startedAt;
-                throw error;
-            }
-            return { projectData };
-        });
-    }
-
-    /** Release a reservation only when the client knows the request was never sent. */
-    async releasePendingRepoCreation(id, pending) {
-        return this._enqueueWrite(async existing => {
-            const saved = existing?.Projects?.[id];
-            if (
-                this.data?.Projects?.[id]?.pendingRepoCreation !== pending ||
-                (existing && saved?.pendingRepoCreation?.repoName !== pending.repoName)
-            )
-                return;
-            this._mergeCommitDrafts(existing);
-            delete pending.attempted;
-            delete pending.startedAt;
-            await this._commitToStorage(existing, false);
-        });
-    }
-
-    async savePendingRepoBinding(id, pending, binding) {
-        return this._enqueueWrite(async existing => {
-            const saved = existing?.Projects?.[id];
-            if (
-                this.data.Projects[id]?.pendingRepoCreation !== pending ||
-                (existing &&
-                    (saved?.pendingRepoCreation?.repoName !== pending.repoName ||
-                        saved.GitRepoData?.hashedKey))
-            )
-                return;
-            this._mergeCommitDrafts(existing);
-            pending.returnedBinding = binding;
-            await this._commitToStorage(existing, false);
-        });
-    }
-
-    /** Confirm only the still-pending request, including against writes from another tab. */
-    async confirmPendingRepoCreation(id, pending, binding) {
-        return this._enqueueWrite(async existing => {
-            const project = this.data?.Projects?.[id];
-            const saved = existing?.Projects?.[id];
-            const canConfirm = candidate =>
-                candidate?.pendingRepoCreation?.repoName === pending.repoName &&
-                !candidate.GitRepoData?.hashedKey &&
-                (!candidate.GitRepoData?.repoName ||
-                    candidate.GitRepoData.repoName === pending.repoName);
-            if (
-                project?.pendingRepoCreation !== pending ||
-                !canConfirm(project) ||
-                (existing && !canConfirm(saved))
-            )
-                return false;
-
-            await this._saveRepoConfirmation(id, existing, project, pending, binding);
-            return true;
-        });
-    }
-
-    async _saveRepoConfirmation(id, existing, project, pending, binding) {
-        this._mergeCommitDrafts(existing);
-        const previousBinding = project.GitRepoData;
-        project.GitRepoData = binding;
-        project.pendingRepoCreation = null;
-        try {
-            await this._commitToStorage(existing);
-        } catch (error) {
-            // The write can succeed even if set() fails to read it back.
-            const verified = await this.get(this.LocalStorageKey).catch(() => null);
-            const saved = verified?.Projects?.[id];
-            if (
-                !saved?.pendingRepoCreation &&
-                saved?.GitRepoData?.repoName === binding.repoName &&
-                saved.GitRepoData.hashedKey === binding.hashedKey
-            ) {
-                this.baseData = verified;
-                this.TimeLastSaved = Date.now();
-                if (this._openRecoveryCopy) {
-                    if (verified.Projects[this._openRecoveryCopy]) this._notifyOpenRecoveryCopy();
-                    else await this._persistOpenRecoveryCopy(verified);
-                }
-                return;
-            }
-            if (project.GitRepoData === binding && project.pendingRepoCreation === null) {
-                project.GitRepoData = previousBinding;
-                project.pendingRepoCreation = pending;
-            }
-            throw error;
-        }
-    }
-
     /**
      * Returns how many drafts for a project currently have status 'pending'.
      * Used by OfflineCommitManager to enforce the 5-draft cap.
@@ -454,7 +303,6 @@ class ProjectStorage {
             }
 
             this._mergeCommitDrafts(existing);
-            if (!this.data.Projects[id]) return false;
 
             const pendingCount = this.getPendingDraftCount(id);
             if (pendingCount >= 5) {
@@ -506,135 +354,8 @@ class ProjectStorage {
         const draft = (this.data.Projects[id].commitDrafts || []).find(d => d.id === draftId);
         if (!draft) return;
         draft.status = status;
-        if (status === "synced") delete draft.replayAttempt;
         if (sha) draft.sha = sha;
         await this.save();
-    }
-
-    async reserveDraftReplay(id, draftId, repo, key, { id: attemptId, timeout }) {
-        // Ordinary saves use this same lock. Without it, a save can erase the reservation.
-        if (typeof navigator === "undefined" || typeof navigator.locks?.request !== "function")
-            return { error: "SYNC_UNAVAILABLE" };
-
-        const reserve = (library, attempt) => {
-            const project = library?.Projects?.[id];
-            if (project?.GitRepoData?.repoName !== repo || project?.GitRepoData?.hashedKey !== key)
-                return null;
-            const draft = project.commitDrafts?.find(
-                entry => entry.id === draftId && entry.status === "pending"
-            );
-            if (!draft) return null;
-            if (draft.replayAttempt) return { attempt: draft.replayAttempt, started: false };
-            draft.replayAttempt = attempt;
-            return { attempt, started: attempt.until !== 0 };
-        };
-
-        return this._enqueueWrite(async existing => {
-            const project = this.data.Projects[id];
-            if (project?.GitRepoData?.repoName !== repo || project?.GitRepoData?.hashedKey !== key)
-                return null;
-            this._mergeCommitDrafts(existing);
-            // Persist a recovered workspace before marking any new upload as started.
-            await this._persistOpenRecoveryCopy(existing);
-            const attempt = { id: attemptId, until: timeout === 0 ? 0 : Date.now() + timeout };
-            const result = reserve(existing, attempt);
-            if (result?.attempt === attempt) {
-                await this.set(this.LocalStorageKey, existing, false);
-                this._mergeCommitDrafts(existing);
-            }
-            return result;
-        });
-    }
-
-    async settleDraftReplay(id, draftId, attempt, uncertain) {
-        return this._enqueueWrite(async existing => {
-            const saved = existing?.Projects?.[id]?.commitDrafts?.find(
-                entry => entry.id === draftId && entry.status === "pending"
-            );
-            if (saved?.replayAttempt?.id === attempt.id) {
-                // Update the locked snapshot so settlement cannot overwrite a newer project save.
-                const previous = saved.replayAttempt;
-                if (uncertain) saved.replayAttempt = { ...previous, until: 0 };
-                else delete saved.replayAttempt;
-                try {
-                    await this.set(this.LocalStorageKey, existing, false);
-                } catch (error) {
-                    saved.replayAttempt = previous;
-                    throw error;
-                }
-            }
-            this._mergeCommitDrafts(existing);
-        });
-    }
-
-    async keepUnconfirmedLocal(id, request) {
-        return this._enqueueWrite(async existing => {
-            this._mergeCommitDrafts(existing);
-            const project = this.data.Projects[id];
-            if (!project) return false;
-            if (request.kind === "create") {
-                const pending = project.pendingRepoCreation;
-                if (
-                    !pending?.attempted ||
-                    pending.repoName !== request.repoName ||
-                    pending.returnedBinding ||
-                    project.GitRepoData?.hashedKey
-                )
-                    return false;
-                const binding = project.GitRepoData;
-                project.pendingRepoCreation = null;
-                project.GitRepoData = null;
-                try {
-                    await this._commitToStorage(existing, false);
-                } catch (error) {
-                    project.pendingRepoCreation = pending;
-                    project.GitRepoData = binding;
-                    throw error;
-                }
-            } else {
-                const drafts = project.commitDrafts || [];
-                const draft = drafts.find(
-                    entry => entry.id === request.draftId && entry.status === "pending"
-                );
-                if (
-                    !draft?.replayAttempt ||
-                    draft.replayAttempt.id !== request.attemptId ||
-                    draft.replayAttempt.until > Date.now()
-                )
-                    return false;
-                const data =
-                    typeof draft.data === "string" ? draft.data : JSON.stringify(draft.data);
-                const copyId = this._recoverLocalProject(project, data, null);
-                project.commitDrafts = drafts.filter(entry => entry !== draft);
-                try {
-                    await this._commitToStorage(existing, false);
-                } catch (error) {
-                    delete this.data.Projects[copyId];
-                    project.commitDrafts = drafts;
-                    throw error;
-                }
-            }
-            return true;
-        });
-    }
-
-    _recoverLocalProject(project, data, image) {
-        let id = this.generateID();
-        while (Object.hasOwn(this.data.Projects, id)) id += "_";
-        this.data.Projects[id] = {
-            ProjectName:
-                (project.ProjectName || this.defaultProjectName) + " - " + _("Recovered copy"),
-            RecoveredLocalCopy: true,
-            ProjectData: data,
-            ProjectImage: image,
-            PublishedData: null,
-            GitRepoData: null,
-            commitDrafts: [],
-            cachedCommits: [],
-            pendingRepoCreation: null,
-            DateLastModified: Date.now()
-        };
-        return id;
     }
 
     /**
@@ -755,10 +476,9 @@ class ProjectStorage {
 
     // Ancillary Functions
 
-    async set(key, obj, verify = true) {
+    async set(key, obj) {
         const jsonobj = JSON.stringify(obj);
         await this.LocalStorage.setItem(key, jsonobj);
-        if (!verify) return;
         const savedjsonobj = await this.LocalStorage.getItem(key);
 
         //  prevent unnecessary crashing
@@ -795,119 +515,13 @@ class ProjectStorage {
     _mergeCommitDrafts(existing) {
         if (!existing || !existing.Projects) return;
 
-        for (const [id, saved] of Object.entries(existing.Projects)) {
-            if (
-                saved?.RecoveredLocalCopy &&
-                !Object.hasOwn(this.data.Projects, id) &&
-                !Object.hasOwn(this.baseData?.Projects || {}, id)
-            ) {
-                this.data.Projects[id] = saved;
-                const baseline = (this.baseData ??= { Projects: {} });
-                baseline.Projects[id] = JSON.parse(JSON.stringify(saved));
-            }
-        }
-
         for (const [id, proj] of Object.entries(this.data.Projects || {})) {
             const existingProj = existing.Projects[id];
             const baseProj = this.baseData?.Projects?.[id];
-            if (baseProj && !Object.hasOwn(existing.Projects, id)) {
-                delete this.data.Projects[id];
-                if (this.data.CurrentProject === id) {
-                    const copyId = this._recoverLocalProject(
-                        proj,
-                        proj.ProjectData,
-                        proj.ProjectImage
-                    );
-                    this.data.CurrentProject = copyId;
-                    this._openRecoveryCopy = copyId;
-                }
-                continue;
-            }
-
-            if (
-                baseProj &&
-                existingProj &&
-                proj.ProjectData === baseProj.ProjectData &&
-                proj.DateLastModified === baseProj.DateLastModified
-            ) {
-                proj.ProjectData = existingProj.ProjectData;
-                baseProj.ProjectData = existingProj.ProjectData;
-                proj.DateLastModified = existingProj.DateLastModified;
-                baseProj.DateLastModified = existingProj.DateLastModified;
-            }
-
-            const pending = proj.pendingRepoCreation;
-            const basePending = baseProj?.pendingRepoCreation;
-            const savedPending = existingProj?.pendingRepoCreation;
-            const savedBinding = existingProj?.GitRepoData;
-            let adoptedBinding = false;
-            if (
-                pending &&
-                existingProj &&
-                !savedPending &&
-                basePending &&
-                JSON.stringify(pending) === JSON.stringify(basePending)
-            ) {
-                proj.pendingRepoCreation = null;
-                if (JSON.stringify(proj.GitRepoData) === JSON.stringify(baseProj.GitRepoData)) {
-                    proj.GitRepoData = savedBinding ?? null;
-                    adoptedBinding = true;
-                }
-            } else if (
-                pending &&
-                !proj.GitRepoData?.hashedKey &&
-                savedBinding?.hashedKey &&
-                (!savedPending || savedPending.repoName === pending.repoName)
-            ) {
-                proj.GitRepoData = savedBinding;
-                adoptedBinding = true;
-                proj.pendingRepoCreation = savedPending || null;
-            } else if (pending && savedPending && pending.repoName === savedPending.repoName) {
-                const requests = [pending];
-                if (basePending?.repoName === pending.repoName) requests.push(basePending);
-                for (const request of requests) {
-                    if (savedPending.attempted) {
-                        request.attempted = true;
-                        request.startedAt = savedPending.startedAt;
-                        if (savedPending.returnedBinding)
-                            request.returnedBinding = JSON.parse(
-                                JSON.stringify(savedPending.returnedBinding)
-                            );
-                    } else {
-                        delete request.attempted;
-                        delete request.startedAt;
-                    }
-                }
-            }
-
-            if (baseProj && existingProj) {
-                if (proj.ProjectName === baseProj.ProjectName) {
-                    proj.ProjectName = existingProj.ProjectName;
-                    baseProj.ProjectName = existingProj.ProjectName;
-                }
-                const baseBinding = JSON.stringify(baseProj.GitRepoData);
-                const storedBinding = JSON.stringify(savedBinding);
-                if (
-                    storedBinding !== baseBinding &&
-                    JSON.stringify(proj.GitRepoData) === baseBinding
-                ) {
-                    proj.GitRepoData = savedBinding;
-                    adoptedBinding = true;
-                }
-                if (adoptedBinding) {
-                    const binding = proj.GitRepoData;
-                    baseProj.GitRepoData = binding && JSON.parse(JSON.stringify(binding));
-                }
-            }
 
             if (existingProj && existingProj.commitDrafts) {
                 const merged = new Map();
                 const baseDrafts = baseProj?.commitDrafts || [];
-                // The merge may return without writing. Remember imported drafts
-                // so their later removal is not mistaken for a local-only draft.
-                const imported = existingProj.commitDrafts.filter(
-                    draft => !baseDrafts.some(base => base.id === draft.id)
-                );
                 const localDrafts = proj.commitDrafts || [];
 
                 existingProj.commitDrafts.forEach(remoteDraft => {
@@ -934,11 +548,6 @@ class ProjectStorage {
                     ) {
                         merged.set(localDraft.id, remoteDraft);
                     } else {
-                        if (remoteDraft && localDraft.status === "pending") {
-                            if (remoteDraft.replayAttempt)
-                                localDraft.replayAttempt = remoteDraft.replayAttempt;
-                            else if (inBase) delete localDraft.replayAttempt;
-                        }
                         merged.set(localDraft.id, localDraft);
                     }
                 });
@@ -946,16 +555,11 @@ class ProjectStorage {
                 proj.commitDrafts = Array.from(merged.values()).sort(
                     (a, b) => a.timestamp - b.timestamp
                 );
-                if (imported.length) {
-                    const baseline = (this.baseData ??= { Projects: {} });
-                    const project = (baseline.Projects[id] ??= {});
-                    project.commitDrafts = [...baseDrafts, ...JSON.parse(JSON.stringify(imported))];
-                }
             }
         }
     }
 
-    async _commitToStorage(existing, verify = true) {
+    async _commitToStorage(existing) {
         // Write backup of current persisted data before overwriting primary.
         // Best-effort: if the backup slot hits quota, do not block saving
         // the primary library or locking out startup recovery.
@@ -968,36 +572,9 @@ class ProjectStorage {
         }
 
         const writtenData = JSON.parse(JSON.stringify(this.data));
-        await this.set(this.LocalStorageKey, writtenData, verify);
+        await this.set(this.LocalStorageKey, writtenData);
         this.baseData = writtenData;
         this.TimeLastSaved = Date.now();
-        this._notifyOpenRecoveryCopy();
-    }
-
-    async _persistOpenRecoveryCopy(existing) {
-        const copyId = this._openRecoveryCopy;
-        const project = copyId && this.data.Projects[copyId];
-        if (!project || !existing?.Projects) return;
-
-        const copy = JSON.parse(JSON.stringify(project));
-        existing.Projects[copyId] = copy;
-        if (this.data.CurrentProject === copyId) existing.CurrentProject = copyId;
-        await this.set(this.LocalStorageKey, existing, false);
-        const baseline = (this.baseData ??= { Projects: {} });
-        baseline.Projects[copyId] = copy;
-        this._notifyOpenRecoveryCopy();
-    }
-
-    _notifyOpenRecoveryCopy() {
-        const copyId = this._openRecoveryCopy;
-        this._openRecoveryCopy = null;
-        if (copyId && this.data.CurrentProject === copyId) {
-            this.Planet?._postGitState?.(copyId);
-            window.parent?.postMessage(
-                { type: "MB_LOCAL_RECOVERY_COPY", projectId: copyId },
-                window.location.origin
-            );
-        }
     }
 
     _enqueueWrite(fn) {
@@ -1006,9 +583,7 @@ class ProjectStorage {
                 this._saveInProgress = true;
                 try {
                     const existing = await this.get(this.LocalStorageKey);
-                    const result = await fn(existing);
-                    await this._persistOpenRecoveryCopy(existing);
-                    return result;
+                    return await fn(existing);
                 } finally {
                     this._saveInProgress = false;
                 }

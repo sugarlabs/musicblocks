@@ -185,13 +185,7 @@ class LocalPlanet {
         if (typeof Planet._postGitState === "function") {
             Planet._postGitState(id);
         }
-        const project = this.ProjectTable[id];
-        Planet.loadProjectFromData(project.ProjectData);
-        if (
-            project.pendingRepoCreation?.status === "pending" ||
-            project.commitDrafts?.some(draft => draft?.status === "pending")
-        )
-            Planet.OfflineCommitManager?.triggerSync();
+        Planet.loadProjectFromData(this.ProjectTable[id].ProjectData);
     }
 
     async mergeProject(id) {

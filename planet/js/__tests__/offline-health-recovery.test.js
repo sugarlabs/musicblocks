@@ -43,15 +43,6 @@ test("retries a pending draft after HTTP 503 changes to HTTP 200", async () => {
             }
         },
         dataLoaded: Promise.resolve(),
-        get: jest.fn(async () => null),
-        reserveDraftReplay: jest.fn(async (id, draftId, repo, key, attempt) => ({
-            attempt: { id: attempt.id, until: Date.now() + attempt.timeout },
-            started: true
-        })),
-        addCommitDraft: jest.fn(async (id, value) => {
-            storage.data.Projects[id].commitDrafts.push(value);
-            return true;
-        }),
         updateDraftStatus: jest.fn(async (id, draftId) => {
             storage.data.Projects[id].commitDrafts.find(item => item.id === draftId).status =
                 "synced";

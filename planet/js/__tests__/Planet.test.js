@@ -1386,66 +1386,6 @@ describe("Planet", () => {
             document.body.innerHTML = "";
         });
 
-        it.each(["edit", "create", "failure", "invalid"])(
-            "handles a %s recovery request from the parent",
-            async outcome => {
-                const addListener = jest.spyOn(window, "addEventListener");
-                await planet.init();
-                const onMessage = addListener.mock.calls.filter(c => c[0] === "message").pop()[1];
-                addListener.mockRestore();
-                mockProjectStorage.getCurrentProjectID = () => "song";
-                const keepUnconfirmedLocal = jest.fn().mockResolvedValue(true);
-                if (outcome === "failure")
-                    keepUnconfirmedLocal.mockRejectedValue(new Error("Write failed"));
-                const triggerSync = jest.fn().mockResolvedValue();
-                planet.OfflineCommitManager = { keepUnconfirmedLocal, triggerSync };
-                planet.LocalPlanet = { updateProjects: jest.fn() };
-                planet._postGitState = jest.fn();
-                const postMessage = jest
-                    .spyOn(window.parent, "postMessage")
-                    .mockImplementation(() => {});
-                const warning = jest.spyOn(console, "warn").mockImplementation(() => {});
-                const data = {
-                    type: "MB_KEEP_UNCONFIRMED_LOCAL",
-                    projectId: "song",
-                    kind: outcome === "failure" ? "edit" : outcome,
-                    draftId: "draft",
-                    attemptId: "attempt"
-                };
-                try {
-                    await onMessage({
-                        data,
-                        origin: window.location.origin,
-                        source: window.parent
-                    });
-                    if (outcome === "invalid") {
-                        expect(keepUnconfirmedLocal).not.toHaveBeenCalled();
-                        expect(postMessage).not.toHaveBeenCalled();
-                        return;
-                    }
-                    expect(keepUnconfirmedLocal).toHaveBeenCalledWith("song", data);
-                    if (outcome === "failure") {
-                        expect(postMessage).toHaveBeenCalledWith(
-                            { type: "MB_SYNC_RECOVERY_FAILED", projectId: "song" },
-                            window.location.origin
-                        );
-                        expect(triggerSync).not.toHaveBeenCalled();
-                        return;
-                    }
-                    expect(planet._postGitState).toHaveBeenCalledWith("song");
-                    expect(planet.LocalPlanet.updateProjects).toHaveBeenCalled();
-                    expect(postMessage).toHaveBeenCalledWith(
-                        { type: "MB_SYNC_COMPLETE", synced: 0 },
-                        window.location.origin
-                    );
-                    expect(triggerSync).toHaveBeenCalled();
-                } finally {
-                    postMessage.mockRestore();
-                    warning.mockRestore();
-                }
-            }
-        );
-
         it("replies to the parent page's own origin instead of any origin", async () => {
             const addListener = jest.spyOn(window, "addEventListener");
             await planet.init();

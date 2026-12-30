@@ -376,15 +376,6 @@ describe("LocalPlanet", () => {
             expect(mockPlanet.loadProjectFromData).toHaveBeenCalledWith("data1");
         });
 
-        it("rechecks deferred sync after opening a project with pending drafts", async () => {
-            localPlanet.ProjectTable = mockPlanet.ProjectStorage.data.Projects;
-            mockPlanet.OfflineCommitManager = { triggerSync: jest.fn() };
-            localPlanet.ProjectTable.testProj1.commitDrafts = [{ status: "pending" }];
-            await localPlanet.openProject("testProj1");
-            expect(mockPlanet.loadProjectFromData).toHaveBeenCalledWith("data1");
-            expect(mockPlanet.OfflineCommitManager.triggerSync).toHaveBeenCalledTimes(1);
-        });
-
         it("should still load the project when persisting the selection fails", async () => {
             localPlanet.ProjectTable = mockPlanet.ProjectStorage.data.Projects;
             mockPlanet.ProjectStorage.setCurrentProjectID.mockRejectedValueOnce(
