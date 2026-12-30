@@ -68,10 +68,6 @@
     "js/widgets/help.js": {
         "icon": 1
     },
-    "js/widgets/jseditor.js": {
-        "Add breakpoint to line": 1,
-        "Remove debugger from line": 1
-    },
     "js/widgets/modewidget.js": {
         "-EDO)": 1
     },
