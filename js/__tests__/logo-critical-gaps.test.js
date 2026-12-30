@@ -124,7 +124,6 @@ function makeTurtle(extra = {}) {
     const singerBase = {
         synthVolume: {},
         backward: [],
-        inDuplicate: false,
         notesPlayed: [5, 1],
         pickup: 0,
         noteValuePerBeat: 1,

@@ -370,12 +370,18 @@ function setupVolumeActions(activity) {
             }
 
             if (tur.singer.synthVolume[synth] === undefined) {
-                tur.singer.synthVolume[synth] = [DEFAULTVOLUME];
-                tur.singer.crescendoInitialVolume[synth] = [DEFAULTVOLUME];
+                Singer.VolumeActions.initSynthVolume(synth, DEFAULTVOLUME, turtle);
             }
 
             volume = clampNumber(volume, 0, 100);
-            tur.singer.synthVolume[synth].push(volume);
+            const volumes = tur.singer.synthVolume[synth];
+            if (tur.singer.volumeClamps.length > 0) {
+                // The last entry belongs to the innermost volume clamp, which pops one entry
+                // when it ends. Pushing another would leave the clamp's own volume behind.
+                volumes[volumes.length - 1] = volume;
+            } else {
+                volumes.push(volume);
+            }
             if (!tur.singer.suppressOutput) {
                 Singer.setSynthVolume(activity.logo, turtle, synth, volume);
                 if (firstConnection === null && lastConnection === null) {
