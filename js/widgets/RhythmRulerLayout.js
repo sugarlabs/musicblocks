@@ -73,6 +73,7 @@ class RhythmRulerLayout {
          * @private
          */
         this.widgetWindow = widgetWindow;
+        this._cellPress?.cancel();
         widgetWindow.clear();
         widgetWindow.show();
 
@@ -83,6 +84,7 @@ class RhythmRulerLayout {
          * @private
          */
         widgetWindow.onclose = () => {
+            this._cellPress?.cancel();
             if (this._keyHandler) {
                 document.removeEventListener("keydown", this._keyHandler, true);
                 this._keyHandler = null;

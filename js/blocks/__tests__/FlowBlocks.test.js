@@ -128,7 +128,6 @@ describe("FlowBlocks integration", () => {
         singer: {
             backward: [],
             duplicateFactor: 1,
-            inDuplicate: false,
             justCounting: [],
             suppressOutput: false,
             runningFromEvent: false,
@@ -504,7 +503,6 @@ describe("FlowBlocks integration", () => {
 
             finishInner();
             expect(turtles[0].singer.duplicateFactor).toBe(outerFactor);
-            expect(turtles[0].singer.inDuplicate).toBe(true);
             expect(activity.blocks.blockList[1].connections[1]).toBeNull();
 
             finishOuter();
@@ -512,7 +510,6 @@ describe("FlowBlocks integration", () => {
             expect(activity.blocks.blockList[3].connections[0]).toBe(1);
             expect(logo.connectionStore[0]).toEqual({});
             expect(turtles[0].singer.duplicateFactor).toBe(1);
-            expect(turtles[0].singer.inDuplicate).toBe(false);
             expect(logo.connectionStoreLock).toBe(false);
         }
     );
@@ -534,6 +531,77 @@ describe("FlowBlocks integration", () => {
 
         expect(() => listener()).toThrow();
         expect(logo.connectionStoreLock).toBe(false);
+    });
+
+    describe("DuplicateBlock stateful child queueing (#1309)", () => {
+        test("queues stateful children (steppitch, incrementOne) individually with count = factor and disconnects siblings", () => {
+            const duplicate = getBlock("duplicatenotes");
+            activity.blocks.blockList = {
+                0: { name: "duplicatenotes", connections: [null, null, 1, null] },
+                1: { name: "steppitch", connections: [0, null, 2] },
+                2: { name: "incrementOne", connections: [1, null, null] }
+            };
+            activity.blocks.findBottomBlock.mockReturnValue(2);
+
+            duplicate.flow([3, 1], logo, 0, 0, []);
+
+            const tur = activity.turtles.ithTurtle(0);
+            expect(tur.queue.map(({ blk, count }) => [blk, count])).toEqual([
+                [2, 3],
+                [1, 3]
+            ]);
+            expect(tur.singer.duplicateFactor).toBe(3);
+            expect(activity.blocks.blockList[1].connections[2]).toBeNull();
+            expect(activity.blocks.blockList[2].connections[0]).toBeNull();
+
+            const listener = logo.setTurtleListener.mock.calls.pop()[2];
+            listener();
+
+            expect(activity.blocks.blockList[1].connections[2]).toBe(2);
+            expect(activity.blocks.blockList[2].connections[0]).toBe(1);
+            expect(logo.connectionStore[0]).toEqual({});
+            expect(tur.singer.duplicateFactor).toBe(1);
+            expect(logo.connectionStoreLock).toBe(false);
+        });
+
+        test("DuplicateFactorBlock.arg() reflects active single and nested DuplicateBlock factors", () => {
+            const duplicate = getBlock("duplicatenotes");
+            const factorBlock = getBlock("duplicatefactor");
+            const factorBlkId = 10;
+
+            activity.blocks.blockList = {
+                0: { name: "duplicatenotes", connections: [null, null, 2, null] },
+                2: { name: "duplicatenotes", connections: [0, null, 3, null] },
+                3: { name: "note", connections: [2, null] },
+                [factorBlkId]: {
+                    protoblock: factorBlock,
+                    connections: [null],
+                    value: undefined
+                }
+            };
+            activity.blocks.findBottomBlock.mockImplementation(startBlk => startBlk);
+
+            expect(factorBlock.arg(logo, 0, factorBlkId)).toBe(1);
+
+            duplicate.flow([2, 2], logo, 0, 0, []);
+            const finishOuter = logo.setTurtleListener.mock.calls.pop()[2];
+            expect(factorBlock.arg(logo, 0, factorBlkId)).toBe(2);
+            expect(Object.keys(logo.connectionStore[0])).toEqual(["0"]);
+
+            duplicate.flow([3, 3], logo, 0, 2, []);
+            const finishInner = logo.setTurtleListener.mock.calls.pop()[2];
+            expect(factorBlock.arg(logo, 0, factorBlkId)).toBe(6);
+            expect(Object.keys(logo.connectionStore[0]).sort()).toEqual(["0", "2"]);
+
+            finishInner();
+            expect(factorBlock.arg(logo, 0, factorBlkId)).toBe(2);
+            expect(Object.keys(logo.connectionStore[0])).toEqual(["0"]);
+
+            finishOuter();
+            expect(factorBlock.arg(logo, 0, factorBlkId)).toBe(1);
+            expect(logo.connectionStore[0]).toEqual({});
+            expect(logo.connectionStoreLock).toBe(false);
+        });
     });
 
     test("DefaultCaseBlock validates switch context", () => {
@@ -1346,7 +1414,6 @@ describe("BackwardBlock integration with Logo", () => {
         const turtle = {
             singer: {
                 inNoteBlock: [],
-                inDuplicate: false,
                 backward: [],
                 suppressOutput: true,
                 justCounting: [],

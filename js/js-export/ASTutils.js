@@ -233,6 +233,12 @@ class ASTUtils {
     }
 
     /**
+     * Names of blocks the exporter has no mapping for when skipUnsupportedBlocks is enabled.
+     * Reset by JSGenerate.generateCode before each run.
+     */
+    static skippedBlocks = new Set();
+
+    /**
      * Records which actions have a Stop block directly in their own stack (not inside a
      * loop or other clamp). In Music Blocks such a Stop also ends the loop the action was
      * called from (Logo.doBreak), so these actions report it to their callers: the action
@@ -452,15 +458,16 @@ class ASTUtils {
      * @param {[*]} ifFlow - tree of flow statements for if condition
      * @param {[*]} [elseFlow] - tree of flow statements for else condition
      * @param {Number} iteratorNum - iterator index number
+     * @param {Object} [options] - generation options
      * @returns {Object} Abstract Syntax Tree of if/if-else block
      */
-    static _getIfAST(args, ifFlow, elseFlow, iteratorNum) {
+    static _getIfAST(args, ifFlow, elseFlow, iteratorNum, options = {}) {
         const AST = {
             type: "IfStatement",
             test: ASTUtils._getArgsAST(args)[0],
             consequent: {
                 type: "BlockStatement",
-                body: ASTUtils._getBlockAST(ifFlow, iteratorNum)
+                body: ASTUtils._getBlockAST(ifFlow, iteratorNum, options)
             },
             alternate: null
         };
@@ -468,7 +475,7 @@ class ASTUtils {
         if (elseFlow !== undefined) {
             AST["alternate"] = {
                 type: "BlockStatement",
-                body: ASTUtils._getBlockAST(elseFlow, iteratorNum)
+                body: ASTUtils._getBlockAST(elseFlow, iteratorNum, options)
             };
         }
 
@@ -482,16 +489,17 @@ class ASTUtils {
      * @param {[*]} args - tree of arguments (for repeat limit)
      * @param {[*]} flow - tree of flow statements
      * @param {Number} iteratorNum - iterator index number
+     * @param {Object} [options] - generation options
      * @returns {Object} Abstract Syntax Tree of for-loop
      */
-    static _getForLoopAST(args, flow, iteratorNum) {
+    static _getForLoopAST(args, flow, iteratorNum, options = {}) {
         if (iteratorNum === undefined) iteratorNum = 0;
 
         // Repeat works out its count once, as MathUtility.doRepeatCount(n),
         // but `i < n` re-evaluates n every pass and runs Math.ceil(n) times.
         // Only a non-negative integer literal can stay as it is (a negative
         // one prints as a unary minus, which doesn't convert back to Repeat).
-        const body = ASTUtils._getBlockAST(flow, iteratorNum + 1);
+        const body = ASTUtils._getBlockAST(flow, iteratorNum + 1, options);
         let limit = ASTUtils._getArgsAST(args)[0];
 
         // A box or action can have any valid name, including the one the
@@ -584,15 +592,16 @@ class ASTUtils {
      * @param {[*]} args - tree of arguments (for test condition)
      * @param {[*]} flow - tree of flow statements
      * @param {Number} iteratorNum - iterator index number
+     * @param {Object} [options] - generation options
      * @returns {Object} Abstract Syntax Tree of while-loop
      */
-    static _getWhileLoopAST(args, flow, iteratorNum) {
+    static _getWhileLoopAST(args, flow, iteratorNum, options = {}) {
         return {
             type: "WhileStatement",
             test: ASTUtils._getArgsAST(args)[0],
             body: {
                 type: "BlockStatement",
-                body: ASTUtils._getBlockAST(flow, iteratorNum)
+                body: ASTUtils._getBlockAST(flow, iteratorNum, options)
             }
         };
     }
@@ -604,9 +613,10 @@ class ASTUtils {
      * @param {[*]} args - tree of arguments (for test condition)
      * @param {[*]} flow - tree of flow statements
      * @param {Number} iteratorNum - iterator index number
+     * @param {Object} [options] - generation options
      * @returns {Object} Abstract Syntax Tree of do-while-loop
      */
-    static _getDoWhileLoopAST(args, flow, iteratorNum) {
+    static _getDoWhileLoopAST(args, flow, iteratorNum, options = {}) {
         // The `until` block repeats while its condition is FALSE, so it maps to
         // `do { ... } while (!condition)`. Emit the negated condition, collapsing
         // an existing `!x` back to `x` to avoid a double negation.
@@ -624,7 +634,7 @@ class ASTUtils {
             type: "DoWhileStatement",
             body: {
                 type: "BlockStatement",
-                body: ASTUtils._getBlockAST(flow, iteratorNum)
+                body: ASTUtils._getBlockAST(flow, iteratorNum, options)
             },
             test
         };
@@ -1115,9 +1125,10 @@ class ASTUtils {
      * @param {[*]} args - tree of arguments
      * @param {[*]} flows - tree of flow statements
      * @param {Number} iteratorNum - iterator index number
+     * @param {Object} [options] - generation options
      * @returns {Object} - Abstract Syntax Tree of method call
      */
-    static _getMethodCallClampAST(methodName, args, flows, iteratorNum) {
+    static _getMethodCallClampAST(methodName, args, flows, iteratorNum, options = {}) {
         const AST = ASTUtils._getMethodCallAST(methodName, args);
 
         AST["expression"]["argument"]["arguments"].push({
@@ -1125,7 +1136,7 @@ class ASTUtils {
             params: [],
             body: {
                 type: "BlockStatement",
-                body: ASTUtils._getBlockAST(flows, iteratorNum)
+                body: ASTUtils._getBlockAST(flows, iteratorNum, options)
             },
             async: true,
             expression: false
@@ -1471,41 +1482,50 @@ class ASTUtils {
      * @static
      * @param {[*]} flows - tree of flow statements
      * @param {Number} iterMax - highest iterator number in block
+     * @param {Object} [options] - generation options
+     * @param {Boolean} [options.skipUnsupportedBlocks=false] - skip unmapped blocks instead of throwing
      * @returns {[Object]} list of Abstract Syntax Trees
      * @throws {String} INVALID BLOCK Error
      */
-    static _getBlockAST(flows, iterMax) {
+    static _getBlockAST(flows, iterMax, options = {}) {
         if (flows === undefined || flows === null) return [];
+        const skipUnsupportedBlocks = Boolean(options?.skipUnsupportedBlocks);
 
         const ASTs = [];
         for (const flow of flows) {
             if (flow[0] === "if") {
-                ASTs.push(ASTUtils._getIfAST(flow[1], flow[2], undefined, iterMax));
+                ASTs.push(ASTUtils._getIfAST(flow[1], flow[2], undefined, iterMax, options));
             } else if (flow[0] === "ifthenelse") {
-                ASTs.push(ASTUtils._getIfAST(flow[1], flow[2], flow[3], iterMax));
+                ASTs.push(ASTUtils._getIfAST(flow[1], flow[2], flow[3], iterMax, options));
             } else if (flow[0] === "repeat") {
                 ASTs.push(
                     ASTUtils._getStoppableLoopAST(
-                        ASTUtils._inLoop(() => ASTUtils._getForLoopAST(flow[1], flow[2], iterMax))
+                        ASTUtils._inLoop(() =>
+                            ASTUtils._getForLoopAST(flow[1], flow[2], iterMax, options)
+                        )
                     )
                 );
             } else if (flow[0] === "while") {
                 ASTs.push(
                     ASTUtils._getStoppableLoopAST(
-                        ASTUtils._inLoop(() => ASTUtils._getWhileLoopAST(flow[1], flow[2], iterMax))
+                        ASTUtils._inLoop(() =>
+                            ASTUtils._getWhileLoopAST(flow[1], flow[2], iterMax, options)
+                        )
                     )
                 );
             } else if (flow[0] === "forever") {
                 ASTs.push(
                     ASTUtils._getStoppableLoopAST(
-                        ASTUtils._inLoop(() => ASTUtils._getWhileLoopAST([1000], flow[2], iterMax))
+                        ASTUtils._inLoop(() =>
+                            ASTUtils._getWhileLoopAST([1000], flow[2], iterMax, options)
+                        )
                     )
                 );
             } else if (flow[0] === "until") {
                 ASTs.push(
                     ASTUtils._getStoppableLoopAST(
                         ASTUtils._inLoop(() =>
-                            ASTUtils._getDoWhileLoopAST(flow[1], flow[2], iterMax)
+                            ASTUtils._getDoWhileLoopAST(flow[1], flow[2], iterMax, options)
                         )
                     )
                 );
@@ -1536,7 +1556,7 @@ class ASTUtils {
                 ASTs.push({
                     type: "SwitchStatement",
                     discriminant: ASTUtils._getArgsAST(flow[1])[0],
-                    cases: ASTUtils._getBlockAST(cases, iterMax)
+                    cases: ASTUtils._getBlockAST(cases, iterMax, options)
                 });
             } else if (flow[0] === "case") {
                 const AST = {
@@ -1550,7 +1570,7 @@ class ASTUtils {
                     ]
                 };
 
-                const flowASTs = ASTUtils._getBlockAST(flow[2], iterMax);
+                const flowASTs = ASTUtils._getBlockAST(flow[2], iterMax, options);
                 for (const i in flowASTs) {
                     AST["consequent"].splice(i, 0, flowASTs[i]);
                 }
@@ -1561,7 +1581,7 @@ class ASTUtils {
                     type: "SwitchCase",
                     test: null,
                     consequent: [
-                        ...ASTUtils._getBlockAST(flow[2], iterMax),
+                        ...ASTUtils._getBlockAST(flow[2], iterMax, options),
                         {
                             type: "BreakStatement",
                             label: null
@@ -1647,6 +1667,16 @@ class ASTUtils {
                     ASTs.push(ASTUtils._getActionCallAST(idName, flow[1]));
                 } else if (instruction === "nameddoArg") {
                     ASTs.push(ASTUtils._getActionCallAST(idName, flow[1]));
+                } else if (skipUnsupportedBlocks) {
+                    ASTUtils.skippedBlocks.add(String(flow[0]));
+                    if (Array.isArray(flow[2])) {
+                        ASTs.push(...ASTUtils._getBlockAST(flow[2], iterMax, options));
+                    }
+                    if (Array.isArray(flow[3])) {
+                        ASTs.push(...ASTUtils._getBlockAST(flow[3], iterMax, options));
+                    }
+                } else {
+                    throw `CANNOT PROCESS "${flow[0]}" BLOCK`;
                 }
             } else {
                 if (JSInterface.isSetter(flow[0])) {
@@ -1654,10 +1684,27 @@ class ASTUtils {
                 } else if (JSInterface.isMethod(flow[0])) {
                     if (JSInterface.isClampBlock(flow[0])) {
                         // has inner flow
-                        ASTs.push(ASTUtils._getMethodCallClampAST(...flow, iterMax));
+                        ASTs.push(
+                            ASTUtils._getMethodCallClampAST(
+                                flow[0],
+                                flow[1],
+                                flow[2],
+                                iterMax,
+                                options
+                            )
+                        );
                     } else {
                         // no inner flow
                         ASTs.push(ASTUtils._getMethodCallAST(...flow));
+                    }
+                } else if (skipUnsupportedBlocks) {
+                    // Opt-in partial export: skip the unmapped block and preserve any inner clamp flows.
+                    ASTUtils.skippedBlocks.add(String(flow[0]));
+                    if (Array.isArray(flow[2])) {
+                        ASTs.push(...ASTUtils._getBlockAST(flow[2], iterMax, options));
+                    }
+                    if (Array.isArray(flow[3])) {
+                        ASTs.push(...ASTUtils._getBlockAST(flow[3], iterMax, options));
                     }
                 } else {
                     throw `CANNOT PROCESS "${flow[0]}" BLOCK`;
@@ -1674,12 +1721,13 @@ class ASTUtils {
      * @static
      * @param {String} methodName - method name
      * @param {[*]} tree - stacks tree for the mouse
+     * @param {Object} [options] - generation options
      * @returns {Object} mouse Abstract Syntax Tree for the tree
      */
-    static getMethodAST(methodName, tree) {
+    static getMethodAST(methodName, tree, options = {}) {
         const AST = ASTUtils._getMethodDefAST(methodName);
 
-        const ASTs = ASTUtils._getBlockAST(tree);
+        const ASTs = ASTUtils._getBlockAST(tree, undefined, options);
         for (const i in ASTs) {
             AST["declarations"][0]["init"]["body"]["body"].splice(i, 0, ASTs[i]);
         }
@@ -1705,12 +1753,13 @@ class ASTUtils {
      *
      * @static
      * @param {[*]} tree - stacks tree for the mouse
+     * @param {Object} [options] - generation options
      * @returns {Object} mouse Abstract Syntax Tree for the tree
      */
-    static getMouseAST(tree) {
+    static getMouseAST(tree, options = {}) {
         const AST = deepClone(ASTUtils._mouseAST);
 
-        const ASTs = ASTUtils._getBlockAST(tree);
+        const ASTs = ASTUtils._getBlockAST(tree, undefined, options);
         for (const i in ASTs) {
             AST["expression"]["arguments"][0]["body"]["body"].splice(i, 0, ASTs[i]);
         }
