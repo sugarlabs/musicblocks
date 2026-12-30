@@ -566,7 +566,7 @@ describe("setupWidgetBlocks", () => {
             logo.tupletRhythms.push(["individual", 1, 4]);
         };
 
-        it("lets Forward move another turtle after the phrase is collected", () => {
+        const setupForward = () => {
             setupGraphicsBlocks(activity);
             activity.turtles.companionTurtle = t => t;
             const other = activity.turtles.ithTurtle(1);
@@ -574,7 +574,11 @@ describe("setupWidgetBlocks", () => {
             other.singer.inNoteBlock = [];
             activity.blocks.blockList[7] = { name: "forward" };
             logo.pitchBlocks = [];
+            return other.painter.doForward;
+        };
 
+        it("lets Forward move another turtle after the phrase is collected", () => {
+            const doForward = setupForward();
             const complete = startMatrix();
             expect(logo.inMatrix).toBe(true);
             collectPhrase();
@@ -584,7 +588,7 @@ describe("setupWidgetBlocks", () => {
             expect(logo.phraseMaker.addNotes).toHaveBeenCalledWith(1, 4);
             expect(logo.phraseMaker.makeClickable).toHaveBeenCalled();
             getBlock("forward").flow([50], logo, 1, 7);
-            expect(other.painter.doForward).toHaveBeenCalledWith(50);
+            expect(doForward).toHaveBeenCalledWith(50);
             expect(logo.phraseMaker.rowLabels).toEqual(["do"]);
             expect(logo.inMatrix).toBe(false);
         });
@@ -617,30 +621,57 @@ describe("setupWidgetBlocks", () => {
             expect(logo.inMatrix).toBe(false);
         });
 
-        it("keeps collecting for the newer matrix when the older one finishes first", () => {
+        it.each([42, 43])("keeps collecting for block %i when the older run ends first", blk => {
             const older = startMatrix(0, 42);
-            const newer = startMatrix(1, 43);
+            const newer = startMatrix(1, blk);
             collectPhrase();
             older();
 
             expect(logo.inMatrix).toBe(true);
-            expect(logo.phraseMaker.blockNo).toBe(43);
+            expect(logo.phraseMaker.blockNo).toBe(blk);
             expect(logo.phraseMaker.init).not.toHaveBeenCalled();
             newer();
             expect(logo.phraseMaker.init).toHaveBeenCalledWith(activity, 1);
             expect(logo.inMatrix).toBe(false);
         });
 
-        it("does not reopen the older matrix after the newer one finishes", () => {
+        it.each([42, 43])("opens block %i only once when the newer run ends first", blk => {
             const older = startMatrix(0, 42);
-            const newer = startMatrix(1, 43);
+            const newer = startMatrix(1, blk);
             collectPhrase();
             newer();
             older();
 
             expect(logo.phraseMaker.init).toHaveBeenCalledTimes(1);
             expect(logo.phraseMaker.init).toHaveBeenCalledWith(activity, 1);
-            expect(logo.phraseMaker.blockNo).toBe(43);
+            expect(logo.phraseMaker.blockNo).toBe(blk);
+            expect(logo.inMatrix).toBe(false);
+        });
+
+        it("records Forward until the newer run of the same matrix finishes", () => {
+            const doForward = setupForward();
+            const older = startMatrix(0, 42);
+            const newer = startMatrix(1, 42);
+            collectPhrase();
+            older();
+
+            getBlock("forward").flow([50], logo, 1, 7);
+            expect(doForward).not.toHaveBeenCalled();
+            expect(logo.phraseMaker.rowLabels).toEqual(["do", "forward"]);
+            newer();
+            getBlock("forward").flow([25], logo, 1, 7);
+            expect(doForward).toHaveBeenCalledWith(25);
+        });
+
+        it("reports an empty matrix only once when two turtles run the same block", () => {
+            const older = startMatrix(0, 42);
+            const newer = startMatrix(1, 42);
+            older();
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+
+            newer();
+            expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+            expect(logo.phraseMaker.init).not.toHaveBeenCalled();
             expect(logo.inMatrix).toBe(false);
         });
     });
