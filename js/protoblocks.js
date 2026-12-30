@@ -92,12 +92,26 @@ class ProtoBlock {
         if (this.staticLabels.length === 0) {
             return;
         }
-        const c = new createjs.Container();
-        const text = new createjs.Text(this.staticLabels[0], this.fontSize + "px Sans", "#000000");
-        c.addChild(text);
-        const b = c.getBounds();
-        this.textWidth = b.width;
-        this.extraWidth += Math.max(b.width - 30, 0);
+
+        const measureLabel = (label, fontSize) => {
+            const container = new createjs.Container();
+            const text = new createjs.Text(label, fontSize + "px Sans", "#000000");
+            container.addChild(text);
+            return container.getBounds().width;
+        };
+
+        const nameWidth = measureLabel(this.staticLabels[0], this.fontSize);
+        this.textWidth = nameWidth;
+
+        // Argument labels are rendered at a smaller font size and share
+        // horizontal space with the block name.
+        const widestArgLabel = this.staticLabels
+            .slice(1)
+            .reduce((width, label) => Math.max(width, measureLabel(label, this.fontSize / 1.5)), 0);
+
+        const requiredExtraWidth = Math.max(nameWidth + widestArgLabel - 30, 0);
+
+        this.extraWidth += requiredExtraWidth;
     }
 
     /**

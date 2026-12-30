@@ -19,10 +19,17 @@
 
 const ProtoBlock = require("../protoblocks");
 global.createjs = {
-    Container: jest.fn(() => ({
-        addChild: jest.fn(),
-        getBounds: jest.fn(() => ({ width: 50 }))
-    })),
+    Container: jest.fn(() => {
+        let child;
+        return {
+            addChild: jest.fn(item => {
+                child = item;
+            }),
+            getBounds: jest.fn(() => ({
+                width: child?.text === "Example Label" ? 50 : (child?.text?.length || 0) * 5
+            }))
+        };
+    }),
     Text: jest.fn((text, font, color) => ({ text, font, color }))
 };
 
@@ -84,6 +91,21 @@ describe("ProtoBlock", () => {
         block.adjustWidthToLabel();
         expect(block.textWidth).toBe(50);
         expect(block.extraWidth).toBeGreaterThan(0);
+    });
+
+    test("adjustWidthToLabel should account for long argument labels", () => {
+        block.staticLabels = ["note"];
+        block.fontSize = 30;
+
+        block.adjustWidthToLabel();
+        const nameOnlyWidth = block.extraWidth;
+
+        block.extraWidth = 0;
+        block.staticLabels = ["note", "a very long translated argument label"];
+
+        block.adjustWidthToLabel();
+
+        expect(block.extraWidth).toBeGreaterThan(nameOnlyWidth);
     });
 
     test("zeroArgBlock should set correct properties", () => {
