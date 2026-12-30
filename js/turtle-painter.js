@@ -112,6 +112,7 @@ class Painter {
         this._canvasColor = "#ff0031";
         this._canvasAlpha = 1.0;
         this._fillState = false;
+        this._fillPath = [];
         this._hollowState = false;
         this._penDown = true;
         this.wrap = null;
@@ -366,12 +367,12 @@ class Painter {
             let dx = step * Math.sin(capAngleRadians);
             let dy = -step * Math.cos(capAngleRadians);
 
-            this.turtle.ctx.moveTo(ox + dx, oy + dy);
+            this._moveTo(ox + dx, oy + dy);
             const oxScaled = (ox + dx) * turtlesScale;
             const oyScaled = (oy + dy) * turtlesScale;
             this._svgOutput += '<path d="M ' + oxScaled + "," + oyScaled + " ";
 
-            this.turtle.ctx.lineTo(nx + dx, ny + dy);
+            this._lineTo(nx + dx, ny + dy);
             let nxScaled = (nx + dx) * turtlesScale;
             let nyScaled = (ny + dy) * turtlesScale;
             this._svgOutput += nxScaled + "," + nyScaled + " ";
@@ -389,7 +390,7 @@ class Painter {
             const steps = Math.max(Math.floor(savedStroke), 1);
             this._svgArc(steps, cx, cy, step, sa, ea, false, true);
 
-            this.turtle.ctx.lineTo(ox + dx, oy + dy);
+            this._lineTo(ox + dx, oy + dy);
             nxScaled = (ox + dx) * turtlesScale;
             nyScaled = (oy + dy) * turtlesScale;
             this._svgOutput += nxScaled + "," + nyScaled + " ";
@@ -410,7 +411,7 @@ class Painter {
             this.closeSVG();
 
             this.turtle.ctx.stroke();
-            this.turtle.ctx.closePath();
+            this._closePath();
 
             // Restore stroke
             this.stroke = savedStroke;
@@ -420,7 +421,7 @@ class Painter {
             if (this.turtle.ctx.lineCap !== "round") {
                 this.turtle.ctx.lineCap = "round";
             }
-            this.turtle.ctx.moveTo(nx, ny);
+            this._moveTo(nx, ny);
         } else if (this._penDown) {
             const capAngleRadians = (this.turtle.orientation * Math.PI) / 180.0;
 
@@ -429,7 +430,7 @@ class Painter {
                     this.turtle.ctx.lineCap = "butt";
                 }
                 if (linePart === "first") {
-                    this.turtle.ctx.beginPath();
+                    this._beginPath();
                     this.turtle.ctx.arc(
                         ox,
                         oy,
@@ -441,13 +442,13 @@ class Painter {
                     this.turtle.ctx.fill();
                 }
 
-                this.turtle.ctx.beginPath();
-                this.turtle.ctx.moveTo(ox, oy);
-                this.turtle.ctx.lineTo(nx, ny);
+                this._beginPath();
+                this._moveTo(ox, oy);
+                this._lineTo(nx, ny);
                 this.turtle.ctx.stroke();
 
                 if (linePart === "last") {
-                    this.turtle.ctx.beginPath();
+                    this._beginPath();
                     this.turtle.ctx.arc(
                         nx,
                         ny,
@@ -459,7 +460,7 @@ class Painter {
                     this.turtle.ctx.fill();
                 }
             } else {
-                this.turtle.ctx.lineTo(nx, ny);
+                this._lineTo(nx, ny);
             }
 
             if (!this._svgPath) {
@@ -473,10 +474,10 @@ class Painter {
             this._svgOutput += nxScaled + "," + nyScaled + " ";
             if (!linePart) this.turtle.ctx.stroke();
             if (!this._fillState) {
-                this.turtle.ctx.closePath();
+                this._closePath();
             }
         } else {
-            this.turtle.ctx.moveTo(nx, ny);
+            this._moveTo(nx, ny);
         }
 
         this.turtle.penstrokes.image = this.turtle.canvas;
@@ -522,7 +523,7 @@ class Painter {
             const ny = cy + radius * Math.sin(angle);
             this._svgOutput += nx * turtlesScale + "," + ny * turtlesScale + " ";
             if (drawOnCanvas) {
-                this.turtle.ctx.lineTo(nx, ny);
+                this._lineTo(nx, ny);
             }
         }
     }
@@ -554,7 +555,7 @@ class Painter {
             const ny = mt3 * y0 + 3 * mt2 * t * cy1 + 3 * mt * t2 * cy2 + t3 * y1;
             this._svgOutput += nx * turtlesScale + "," + ny * turtlesScale + " ";
             if (drawOnCanvas) {
-                this.turtle.ctx.lineTo(nx, ny);
+                this._lineTo(nx, ny);
             }
         }
     }
@@ -637,11 +638,11 @@ class Painter {
 
             let oxScaled, oyScaled;
             if (anticlockwise) {
-                this.turtle.ctx.moveTo(ox + dx, oy + dy);
+                this._moveTo(ox + dx, oy + dy);
                 oxScaled = (ox + dx) * turtlesScale;
                 oyScaled = (oy + dy) * turtlesScale;
             } else {
-                this.turtle.ctx.moveTo(ox - dx, oy - dy);
+                this._moveTo(ox - dx, oy - dy);
                 oxScaled = (ox - dx) * turtlesScale;
                 oyScaled = (oy - dy) * turtlesScale;
             }
@@ -676,7 +677,7 @@ class Painter {
             this.closeSVG();
 
             this.turtle.ctx.stroke();
-            this.turtle.ctx.closePath();
+            this._closePath();
 
             // Restore stroke
             this.stroke = savedStroke;
@@ -686,7 +687,7 @@ class Painter {
             if (this.turtle.ctx.lineCap !== "round") {
                 this.turtle.ctx.lineCap = "round";
             }
-            this.turtle.ctx.moveTo(nx, ny);
+            this._moveTo(nx, ny);
         } else if (this._penDown) {
             if (!this._svgPath) {
                 this._svgPath = true;
@@ -707,10 +708,10 @@ class Painter {
 
             this.turtle.ctx.stroke();
             if (!this._fillState) {
-                this.turtle.ctx.closePath();
+                this._closePath();
             }
         } else {
-            this.turtle.ctx.moveTo(nx, ny);
+            this._moveTo(nx, ny);
         }
 
         // Update turtle position on screen
@@ -734,6 +735,7 @@ class Painter {
      */
     _doArcPart(angle, radius) {
         this._processColor();
+        this._resumeFill();
 
         if (!this._fillState) {
             if (this.turtle.ctx.lineWidth !== this.stroke) {
@@ -742,8 +744,8 @@ class Painter {
             if (this.turtle.ctx.lineCap !== "round") {
                 this.turtle.ctx.lineCap = "round";
             }
-            this.turtle.ctx.beginPath();
-            this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
+            this._beginPath();
+            this._moveTo(this.turtle.container.x, this.turtle.container.y);
         }
 
         let adeg = Number(angle);
@@ -817,6 +819,69 @@ class Painter {
     }
 
     /**
+     * Starts a new canvas path. All mice share one canvas context, so note who the path is for.
+     */
+    _beginPath() {
+        this.turtle.ctx.beginPath();
+        this.turtles.pathPainter = this;
+        this._fillPath = [];
+    }
+
+    /**
+     * Moves the canvas path to a point, and keeps the point while a fill is open.
+     *
+     * @param x - x coordinate on the canvas
+     * @param y - y coordinate on the canvas
+     */
+    _moveTo(x, y) {
+        this.turtle.ctx.moveTo(x, y);
+        if (this._fillState) {
+            this._fillPath.push(["moveTo", x, y]);
+        }
+    }
+
+    /**
+     * Adds a line to the canvas path, and keeps the point while a fill is open.
+     *
+     * @param x - x coordinate on the canvas
+     * @param y - y coordinate on the canvas
+     */
+    _lineTo(x, y) {
+        this.turtle.ctx.lineTo(x, y);
+        if (this._fillState) {
+            this._fillPath.push(["lineTo", x, y]);
+        }
+    }
+
+    /**
+     * Closes the canvas path.
+     */
+    _closePath() {
+        this.turtle.ctx.closePath();
+        if (this._fillState) {
+            this._fillPath.push(["closePath"]);
+        }
+    }
+
+    /**
+     * Puts the path of an open fill back if another mouse has drawn in the meantime.
+     */
+    _resumeFill() {
+        const ctx = this.turtle.ctx;
+        if (!this._fillState || this.turtles.pathPainter === this) {
+            return;
+        }
+
+        ctx.beginPath();
+        for (const [method, ...point] of this._fillPath) {
+            ctx[method](...point);
+        }
+        ctx.lineWidth = this.stroke;
+        ctx.lineCap = "round";
+        this.turtles.pathPainter = this;
+    }
+
+    /**
      * Closes SVG by changing SVG output to the canvas.
      */
     closeSVG() {
@@ -861,6 +926,7 @@ class Painter {
         }
 
         this._processColor();
+        this._resumeFill();
 
         if (!this._fillState) {
             if (this.turtle.ctx.lineWidth !== this.stroke) {
@@ -869,8 +935,8 @@ class Painter {
             if (this.turtle.ctx.lineCap !== "round") {
                 this.turtle.ctx.lineCap = "round";
             }
-            this.turtle.ctx.beginPath();
-            this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
+            this._beginPath();
+            this._moveTo(this.turtle.container.x, this.turtle.container.y);
         }
 
         const turtles = this.turtles;
@@ -911,7 +977,7 @@ class Painter {
                 this.turtle.container.y = startSy;
                 this.turtle.x = turtles.screenX2turtleX(startSx);
                 this.turtle.y = turtles.screenY2turtleY(startSy);
-                this.turtle.ctx.moveTo(startSx, startSy);
+                this._moveTo(startSx, startSy);
                 this.closeSVG();
             }
         }
@@ -991,7 +1057,7 @@ class Painter {
                             this.turtle.container.y = sy;
                             this.turtle.x = turtles.screenX2turtleX(sx);
                             this.turtle.y = turtles.screenY2turtleY(sy);
-                            this.turtle.ctx.moveTo(sx, sy);
+                            this._moveTo(sx, sy);
                             this.closeSVG();
                         }
 
@@ -1012,8 +1078,8 @@ class Painter {
 
                         // Start a new path for each segment; otherwise every stroke() redraws
                         // all the earlier segments and the loop slows down quadratically.
-                        this.turtle.ctx.beginPath();
-                        this.turtle.ctx.moveTo(sx, sy);
+                        this._beginPath();
+                        this._moveTo(sx, sy);
 
                         ox = turtles.screenX2turtleX(sx);
                         oy = turtles.screenY2turtleY(sy);
@@ -1034,7 +1100,7 @@ class Painter {
                         this._move(ox, oy, nx, ny, true);
                         sx = this.turtle.container.x;
                         sy = this.turtle.container.y;
-                        this.turtle.ctx.moveTo(sx, sy);
+                        this._moveTo(sx, sy);
 
                         remaining -= segSteps;
                     }
@@ -1094,6 +1160,7 @@ class Painter {
         }
 
         this._processColor();
+        this._resumeFill();
 
         if (!this._fillState) {
             if (this.turtle.ctx.lineWidth !== this.stroke) {
@@ -1102,8 +1169,8 @@ class Painter {
             if (this.turtle.ctx.lineCap !== "round") {
                 this.turtle.ctx.lineCap = "round";
             }
-            this.turtle.ctx.beginPath();
-            this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
+            this._beginPath();
+            this._moveTo(this.turtle.container.x, this.turtle.container.y);
         }
 
         // Get old turtle point
@@ -1323,8 +1390,8 @@ class Painter {
             this._svgPath = true;
             this._svgOutput += '<path d="M ' + dxScaled + "," + dyScaled + " ";
 
-            this.turtle.ctx.beginPath();
-            this.turtle.ctx.moveTo(dx, dy);
+            this._beginPath();
+            this._moveTo(dx, dy);
 
             const nstepsCurve1 = this._estimateBezierSteps(
                 dx,
@@ -1393,7 +1460,7 @@ class Painter {
             this.closeSVG();
 
             this.turtle.ctx.stroke();
-            this.turtle.ctx.closePath();
+            this._closePath();
 
             // Restore stroke
             this.stroke = savedStroke;
@@ -1403,7 +1470,7 @@ class Painter {
             if (this.turtle.ctx.lineCap !== "round") {
                 this.turtle.ctx.lineCap = "round";
             }
-            this.turtle.ctx.moveTo(fx, fy);
+            this._moveTo(fx, fy);
             this.turtle.x = x2;
             this.turtle.y = y2;
 
@@ -1411,6 +1478,7 @@ class Painter {
             this._svgPath = false;
         } else if (this._penDown) {
             this._processColor();
+            this._resumeFill();
             if (this.turtle.ctx.lineWidth !== this.stroke) {
                 this.turtle.ctx.lineWidth = this.stroke;
             }
@@ -1444,8 +1512,8 @@ class Painter {
             // Start a new path like forward and arc do, or the stroke below
             // also paints the previous block's line again in this colour.
             if (!this._fillState) {
-                this.turtle.ctx.beginPath();
-                this.turtle.ctx.moveTo(ix, iy);
+                this._beginPath();
+                this._moveTo(ix, iy);
             }
 
             const nstepsCurve = this._estimateBezierSteps(ix, iy, cx1, cy1, cx2, cy2, fx, fy);
@@ -1458,7 +1526,7 @@ class Painter {
             // draw it
             this.turtle.ctx.stroke();
             if (!this._fillState) {
-                this.turtle.ctx.closePath();
+                this._closePath();
             }
         } else {
             this.turtle.x = x2;
@@ -1588,7 +1656,7 @@ class Painter {
         this._svgOutput = "";
         this._svgPath = false;
         this.turtle.penstrokes.image = null;
-        this.turtle.ctx.beginPath();
+        this._beginPath();
         this.turtle.ctx.clearRect(0, 0, this.turtle.canvas.width, this.turtle.canvas.height);
         if (turtles.c1ctx) {
             turtles.c1ctx.beginPath();
@@ -1726,6 +1794,9 @@ class Painter {
                 this.turtle.ctx.closePath();
             }
         }
+
+        // The open path now belongs to no mouse
+        turtles.pathPainter = null;
 
         this._scheduleCanvasUpdate();
     }
@@ -1877,7 +1948,7 @@ class Painter {
     doStartFill() {
         /// Start tracking points here
         this.closeSVG();
-        this.turtle.ctx.beginPath();
+        this._beginPath();
         this._fillState = true;
     }
 
@@ -1885,9 +1956,11 @@ class Painter {
      * Ends fill path.
      */
     doEndFill() {
+        this._processColor();
+        this._resumeFill();
         // Redraw the points with fill enabled
         this.turtle.ctx.fill();
-        this.turtle.ctx.closePath();
+        this._closePath();
         this.closeSVG();
         this._fillState = false;
     }
