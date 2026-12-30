@@ -2672,14 +2672,17 @@ function _processPart(
                     repeat.bodyEndVolume = currentVolume;
                 }
                 if (direction === "backward") {
-                    // Only a repeat with a first ending has later endings to start.
-                    laterEndingVolume = repeat.bodyEndVolume;
                     if (repeat.firstEndingStartIndex !== null && tieDuration !== null) {
                         flushTie();
                     }
                     const parsedTimes = Number(repeatEl.getAttribute("times"));
                     const times =
                         Number.isSafeInteger(parsedTimes) && parsedTimes > 0 ? parsedTimes : 2;
+                    // Expanded endings skip ending 1 on the last pass; a kept Repeat block does not.
+                    laterEndingVolume =
+                        times >= 2 && times <= _MAX_FLATTENED_ENDING_REPETITIONS
+                            ? repeat.bodyEndVolume
+                            : undefined;
                     const startIndex = repeat.startIndex ?? lastRepeatEnd + 1;
                     const endIndex = noteStartIds.length - 1;
                     if (endIndex >= startIndex) {

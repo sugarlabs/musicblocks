@@ -3590,6 +3590,31 @@ describe("Test 17: Repeats", () => {
         expect(volumes.filter(volume => volume.startsWith("H"))).toEqual(["H80", "H80", "H80"]);
     });
 
+    it.each([16, 17])(
+        "restores the outer repeat's volume after an inner repeat played %i times",
+        async times => {
+            const xml = repeatedScore([
+                [dynamic("p"), "A", ""],
+                [BARLINE_FORWARD, "B", ""],
+                [BARLINE_FORWARD, "C", ""],
+                [
+                    firstEnding + dynamic("f"),
+                    "E",
+                    `<barline location="right"><ending number="1" type="stop"/><repeat direction="backward" times="${times}"/></barline>`
+                ],
+                [
+                    '<barline location="left"><ending number="2" type="start"/></barline>',
+                    "F",
+                    '<barline location="right"><ending number="2" type="stop"/><repeat direction="backward"/></barline>'
+                ]
+            ]);
+            const { blocks } = await parseAndCapture(xml);
+
+            const volumes = playbackVolumes(blocks);
+            expect(volumes.filter(volume => volume.startsWith("B"))).toEqual(["B35", "B35"]);
+        }
+    );
+
     it("starts a second ending at the default volume when the repeat body has no dynamic", async () => {
         const xml = repeatedScore([
             [BARLINE_FORWARD, "A", ""],
