@@ -177,6 +177,7 @@ class ProjectStorage {
     }
 
     async renameProject(id, name) {
+        if (!this.data?.Projects?.[id]) return;
         this.data.Projects[id].ProjectName = name;
         await this.save();
         if (this.Planet && typeof this.Planet._postGitState === "function") {
@@ -185,6 +186,7 @@ class ProjectStorage {
     }
 
     async addPublishedData(id, data) {
+        if (!this.data?.Projects?.[id]) return;
         this.data.Projects[id].PublishedData = data;
         await this.save();
     }
