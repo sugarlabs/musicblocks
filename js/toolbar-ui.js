@@ -122,10 +122,13 @@ class ToolbarUI {
     init(activity) {
         this.activity = activity;
 
-        const projectName = this.activity.planet.getCurrentProjectName();
         const element = document.querySelector(".project-name");
-        if (element) {
-            element.textContent = projectName;
+        if (
+            element &&
+            this.activity.planet &&
+            typeof this.activity.planet.getCurrentProjectName === "function"
+        ) {
+            element.textContent = this.activity.planet.getCurrentProjectName();
         }
 
         let strings;
