@@ -494,30 +494,27 @@ describe("OfflineCommitManager", () => {
         expect(postedMessages.some(message => message.type === "MB_SYNC_COMPLETE")).toBe(false);
     });
 
-    test.each(["retry", "reject"])(
-        "applies a later synced receipt after an older %s receipt even in reverse key order",
-        async outcome => {
-            await new Promise(resolve => setTimeout(resolve, 0));
-            const draft = {
-                id: "a",
-                status: "pending",
-                attemptId: "first",
-                reconcileBeforeRetry: true
-            };
-            storage.data.Projects.p1.commitDrafts = [draft];
-            const synced = { id: "a", attemptId: "second", outcome: "synced", sha: "saved-sha" };
-            const retry = { id: "a", attemptId: "first", outcome };
-            localStorage.setItem(manager._receiptKey("p1", synced), JSON.stringify(synced));
-            localStorage.setItem(manager._receiptKey("p1", retry), JSON.stringify(retry));
-            localStorage.setItem(manager._replayKey("p1", draft), synced.attemptId);
+    test("applies a later synced receipt after an older retry even in reverse key order", async () => {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        const draft = {
+            id: "a",
+            status: "pending",
+            attemptId: "first",
+            reconcileBeforeRetry: true
+        };
+        storage.data.Projects.p1.commitDrafts = [draft];
+        const synced = { id: "a", attemptId: "second", outcome: "synced", sha: "saved-sha" };
+        const retry = { id: "a", attemptId: "first", outcome: "retry" };
+        localStorage.setItem(manager._receiptKey("p1", synced), JSON.stringify(synced));
+        localStorage.setItem(manager._receiptKey("p1", retry), JSON.stringify(retry));
+        localStorage.setItem(manager._replayKey("p1", draft), synced.attemptId);
 
-            await manager._flushSaveStatus("p1");
+        await manager._flushSaveStatus("p1");
 
-            expect(draft).toMatchObject({ status: "synced", sha: "saved-sha" });
-            expect(localStorage.getItem(manager._receiptKey("p1", synced))).toBeNull();
-            expect(localStorage.getItem(manager._receiptKey("p1", retry))).toBeNull();
-        }
-    );
+        expect(draft).toMatchObject({ status: "synced", sha: "saved-sha" });
+        expect(localStorage.getItem(manager._receiptKey("p1", synced))).toBeNull();
+        expect(localStorage.getItem(manager._receiptKey("p1", retry))).toBeNull();
+    });
 
     test("acknowledges a confirmed upload while the outcome write is still pending", async () => {
         let finishWrite;
@@ -843,6 +840,38 @@ describe("OfflineCommitManager", () => {
         });
         expect(server.editProject.mock.calls.map(call => call[2])).toEqual(["first", "second"]);
         expect(project.commitDrafts.find(draft => draft.id === "c").status).toBe("pending");
+    });
+
+    test("a foreground save rescans older merged drafts before uploading", async () => {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        const project = storage.data.Projects.p1;
+        project.commitDrafts = [{ id: "b", data: "B", status: "pending", timestamp: 2 }];
+        const order = manager.reserveSave();
+        storage.save.mockImplementationOnce(async () => {
+            project.commitDrafts.push(
+                { id: "a", data: "A", status: "pending", timestamp: 1 },
+                { id: "d", data: "D", status: "pending", timestamp: order + 1 }
+            );
+        });
+        const writes = [];
+        server.editProject.mockImplementation((_repo, _key, data, _message, done) => {
+            writes.push(data);
+            done({ success: true });
+        });
+        jest.spyOn(manager, "refreshCache").mockResolvedValue();
+        const commit = () =>
+            manager.dispatchOnline("p1", "C", "new save", order, async () => {
+                writes.push("C");
+                return { success: true };
+            });
+        const fallback = jest.fn();
+
+        await expect(
+            manager.commitAfterPending("p1", "repo", "key", commit, order, fallback)
+        ).resolves.toMatchObject({ success: true });
+        expect(fallback).not.toHaveBeenCalled();
+        expect(writes).toEqual(["A", "B", "C"]);
+        expect(project.commitDrafts.find(draft => draft.id === "d").status).toBe("pending");
     });
 
     test.each([true, false])(
@@ -1624,26 +1653,73 @@ describe("OfflineCommitManager", () => {
             }
         });
 
-        test("keeps a rejected older draft ahead of a newer save", async () => {
-            await manager.saveDraft("p1", "A", "older");
-            server.editProject.mockImplementationOnce((repo, key, data, msg, cb) =>
-                cb({ success: false, status: 400 })
-            );
-            const commit = jest.fn();
-            const order = manager.reserveSave();
-            const keepLocal = jest.fn(() => manager.saveDraft("p1", "B", "newer", order));
-            await expect(
-                manager.commitAfterPending("p1", "repo", "key", commit, order, keepLocal)
-            ).resolves.toMatchObject({ saved: true });
-            expect(commit).not.toHaveBeenCalled();
-            expect(keepLocal).toHaveBeenCalledWith(expect.objectContaining({ status: 400 }));
-            expect(storage.data.Projects.p1.commitDrafts.map(draft => draft.data)).toEqual([
-                "A",
-                "B"
-            ]);
-            expect(storage.data.Projects.p1.commitDrafts[0].reconcileBeforeRetry).toBeUndefined();
-            expect(Object.keys(storage.data.Projects)).toEqual(["p1"]);
-        });
+        test.each([false, true])(
+            "preserves a rejected snapshot before sending a corrected save (storage retry: %s)",
+            async failFirstCopy => {
+                await new Promise(resolve => setTimeout(resolve, 0));
+                const store = new ProjectStorage({});
+                const records = new Map();
+                let failCopy = failFirstCopy;
+                store.LocalStorage = {
+                    getItem: async key => records.get(key) ?? null,
+                    setItem: async (key, value) => {
+                        if (
+                            failCopy &&
+                            key === store.LocalStorageKey &&
+                            value.includes("rejected-save:")
+                        ) {
+                            failCopy = false;
+                            throw new Error("disk full");
+                        }
+                        records.set(key, value);
+                    }
+                };
+                store.data = {
+                    Projects: {
+                        p1: {
+                            ProjectName: "Song",
+                            GitRepoData: { repoName: "repo", hashedKey: "key" },
+                            commitDrafts: []
+                        }
+                    }
+                };
+                await store.save();
+                manager.storage = store;
+                await manager.saveDraft("p1", "A", "rejected");
+                const writes = [];
+                server.editProject.mockImplementationOnce((_repo, _key, data, _message, done) => {
+                    writes.push(data);
+                    done({ success: false, status: 400 });
+                });
+                jest.spyOn(manager, "refreshCache").mockResolvedValue();
+                const saveCorrected = () => {
+                    const order = manager.reserveSave();
+                    const commit = () =>
+                        manager.dispatchOnline("p1", "B", "corrected", order, async () => {
+                            writes.push("B");
+                            return { success: true };
+                        });
+                    return manager.commitAfterPending("p1", "repo", "key", commit, order);
+                };
+                if (failFirstCopy) {
+                    await expect(saveCorrected()).rejects.toThrow("disk full");
+                    expect(writes).toEqual(["A"]);
+                }
+                await expect(saveCorrected()).resolves.toMatchObject({ success: true });
+                expect(writes).toEqual(["A", "B"]);
+                for (const key of [store.LocalStorageKey, store.BackupStorageKey]) {
+                    const { p1, ...copies } = (await store.get(key)).Projects;
+                    expect(p1.commitDrafts.some(draft => draft.data === "A")).toBe(false);
+                    expect(Object.values(copies)).toEqual([
+                        expect.objectContaining({
+                            ProjectName: "Song - Rejected save",
+                            ProjectData: "A",
+                            GitRepoData: null
+                        })
+                    ]);
+                }
+            }
+        );
 
         test.each(["mbGitFinishedIntent:", "mbGitReplay:"])(
             "holds replay when its preflight write fails: %s",

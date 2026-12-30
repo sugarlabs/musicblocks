@@ -661,7 +661,26 @@ class ProjectStorage {
             );
         });
         if (index < 0) return;
-        if (outcome.outcome === "remove") {
+        if (outcome.outcome === "reject") {
+            const project = library.Projects[outcome.projectId];
+            const draft = drafts[index];
+            const copyId = "rejected-save:" + outcome.projectId + ":" + draft.id;
+            // The primary and backup can apply the same receipt independently.
+            library.Projects[copyId] ??= {
+                ProjectName:
+                    (project.ProjectName || this.defaultProjectName) + " - " + _("Rejected save"),
+                ProjectData:
+                    typeof draft.data === "string" ? draft.data : JSON.stringify(draft.data),
+                ProjectImage: null,
+                PublishedData: null,
+                GitRepoData: null,
+                commitDrafts: [],
+                cachedCommits: [],
+                pendingRepoCreation: null,
+                DateLastModified: draft.timestamp
+            };
+        }
+        if (outcome.outcome === "remove" || outcome.outcome === "reject") {
             drafts.splice(index, 1);
             return;
         }
@@ -784,7 +803,8 @@ class ProjectStorage {
                 }
             }
             this._mergeCommitDrafts(existing);
-            if (outcome?.outcome === "remove") this._applyDraftOutcome(this.data, outcome);
+            if (outcome?.outcome === "remove" || outcome?.outcome === "reject")
+                this._applyDraftOutcome(this.data, outcome);
             return this._commitToStorage(existing, outcome);
         });
     }

@@ -542,8 +542,6 @@ class OfflineCommitManager {
                         : { id: raw, outcome: "remove" };
                     if (receipt.projectId !== undefined && receipt.projectId !== projectId)
                         continue;
-                    // A legacy HTTP 400 receipt confirms rejection before the write.
-                    if (receipt.outcome === "reject") receipt.outcome = "retry";
                     receipts.set(this._receiptKey(projectId, receipt), { key, raw, receipt });
                 } catch (_) {
                     // A malformed receipt cannot confirm an upload.
@@ -569,7 +567,8 @@ class OfflineCommitManager {
         let backup;
         for (const { key, raw, receipt } of orderedReceipts) {
             const drafts = this.storage.data?.Projects?.[projectId]?.commitDrafts;
-            if (!receipt?.id || !["remove", "synced", "retry"].includes(receipt.outcome)) continue;
+            if (!receipt?.id || !["remove", "reject", "synced", "retry"].includes(receipt.outcome))
+                continue;
             const draft = drafts?.find(
                 d =>
                     d.id === receipt.id &&
@@ -620,7 +619,9 @@ class OfflineCommitManager {
                 }
                 continue;
             }
-            if (draft) {
+            if (draft && receipt.outcome === "reject") {
+                receipt.historyChanged = true;
+            } else if (draft) {
                 if (receipt.outcome === "remove") drafts.splice(drafts.indexOf(draft), 1);
                 else {
                     delete draft.reconcileBeforeRetry;
@@ -641,6 +642,7 @@ class OfflineCommitManager {
                 replayKey: this._replayKey(projectId, receipt),
                 journaled: Boolean(key && raw)
             });
+            if (receipt.outcome === "reject") this._draftOrders.delete(receipt.id);
             this._pendingStatusWrites.delete(projectId);
             if (receipt.outcome === "retry" || backupWritten !== false) {
                 this._clearReplay(projectId, receipt);
@@ -868,6 +870,7 @@ class OfflineCommitManager {
 
     async _persistOutcome(projectId, draft, outcome, online = false, confirmed = false) {
         const receipt = this._makeReceipt(projectId, draft, outcome);
+        if (outcome === "reject") receipt.historyChanged = true;
         this._pendingStatusWrites.set(projectId, receipt);
         const key = this._receiptKey(projectId, receipt);
         let journaled = false;
@@ -941,6 +944,22 @@ class OfflineCommitManager {
         }
     }
 
+    // Preflight storage writes can merge in older drafts from another tab.
+    _includeMergedEarlierDrafts(projectId, pending, order, repoName) {
+        const previousSize = pending.size;
+        const project = this.storage.data?.Projects?.[projectId];
+        for (const draft of project?.commitDrafts || []) {
+            if (
+                draft.status === "pending" &&
+                !draft.reconcileBeforeRetry &&
+                (!draft.repoName || draft.repoName === repoName) &&
+                (this._draftOrders.get(draft.id) ?? draft.timestamp) < order
+            )
+                pending.add(draft.id);
+        }
+        return pending.size > previousSize;
+    }
+
     async commitAfterPending(
         projectId,
         repoName,
@@ -958,7 +977,7 @@ class OfflineCommitManager {
                 if (!destinationMatches()) {
                     return { success: false, error: "SAVE_REPOSITORY_CHANGED" };
                 }
-                if (pending.size > 0) {
+                while (pending.size > 0) {
                     let result;
                     try {
                         result = await this._syncPending(
@@ -975,16 +994,25 @@ class OfflineCommitManager {
                     if (result.synced > 0) {
                         this._notifyEditor({ type: "MB_SYNC_COMPLETE", synced: result.synced });
                     }
-                    if (!result.success) {
-                        if (!destinationMatches() || result.error === "SAVE_REPOSITORY_CHANGED") {
-                            return { success: false, error: "SAVE_REPOSITORY_CHANGED" };
-                        }
-                        const error = new Error(result.error || "Pending saves could not sync");
-                        if (result.uncertain) error.uncertain = true;
-                        error.status = result.status;
-                        if (fallback) return fallback(error);
-                        throw error;
-                    }
+                    if (result.success) break;
+                    if (!destinationMatches() || result.error === "SAVE_REPOSITORY_CHANGED")
+                        return { success: false, error: "SAVE_REPOSITORY_CHANGED" };
+                    if (
+                        result.error === "EARLIER_SAVE_PENDING" &&
+                        this._includeMergedEarlierDrafts(
+                            projectId,
+                            pending,
+                            order,
+                            repoName ||
+                                this.storage.data?.Projects?.[projectId]?.GitRepoData?.repoName
+                        )
+                    )
+                        continue;
+                    const error = new Error(result.error || "Pending saves could not sync");
+                    if (result.uncertain) error.uncertain = true;
+                    error.status = result.status;
+                    if (fallback) return fallback(error);
+                    throw error;
                 }
                 return destinationMatches()
                     ? commit()
@@ -1021,18 +1049,15 @@ class OfflineCommitManager {
                 if (result.error !== "EARLIER_SAVE_PENDING" || !destinationMatches())
                     return synced ? { ...result, synced } : result;
 
-                // A storage merge can reveal older work after the pass chose its drafts.
-                const previousSize = pending.size;
-                for (const draft of project.commitDrafts || []) {
-                    if (
-                        draft.status === "pending" &&
-                        !draft.reconcileBeforeRetry &&
-                        (!draft.repoName || draft.repoName === (repoName || expectedRepo)) &&
-                        (this._draftOrders.get(draft.id) ?? draft.timestamp) < order
+                if (
+                    !this._includeMergedEarlierDrafts(
+                        projectId,
+                        pending,
+                        order,
+                        repoName || expectedRepo
                     )
-                        pending.add(draft.id);
-                }
-                if (pending.size === previousSize) return { ...result, synced };
+                )
+                    return { ...result, synced };
             }
         } catch (error) {
             if (synced > 0) this._notifyEditor({ type: "MB_SYNC_COMPLETE", synced });
@@ -1200,6 +1225,13 @@ class OfflineCommitManager {
 
                 if (!result || !result.success) {
                     if (result && !result.uncertain && !reconcile) {
+                        if (result.status === 400) {
+                            // Keep the refused snapshot locally before allowing newer saves.
+                            await this._persistOutcome(projectId, draft, "reject");
+                            this._draftOrders.delete(draft.id);
+                            this._notifyEditor({ type: "MB_HISTORY_CHANGED", projectId });
+                            continue;
+                        }
                         delete draft.reconcileBeforeRetry;
                         await this._persistOutcome(projectId, draft, "retry");
                     }
