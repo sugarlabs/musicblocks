@@ -501,6 +501,39 @@ describe("ModeWidget", () => {
         }
     });
 
+    test("useTurtle with the same turtle does not change the user's blocks", () => {
+        // A Set key block whose mode the user changed to dorian in the workspace.
+        const notename = { name: "notename", value: "C", text: { text: "C" }, connections: [] };
+        const modename = {
+            name: "modename",
+            value: "dorian",
+            text: { text: "dorian" },
+            updateCache: jest.fn(),
+            connections: [2]
+        };
+        const setkey = { name: "setkey2", connections: [null, 0, 1] };
+        notename.updateCache = jest.fn();
+        mockActivity.blocks.blockList = [notename, modename, setkey];
+        mockActivity.logo.modeBlock = 1;
+        modeWidget._turtle.singer.keySignature = "C dorian";
+        global.keySignatureToMode.mockImplementation(ks => String(ks).split(" "));
+
+        try {
+            modeWidget.useTurtle(modeWidget._turtle);
+
+            // The widget follows the Set key block that just ran...
+            expect(modeWidget._modeBlock).toBe(1);
+            // ...but leaves the blocks as the user set them.
+            expect(modename.value).toBe("dorian");
+            expect(notename.value).toBe("C");
+            expect(modename.updateCache).not.toHaveBeenCalled();
+            expect(notename.updateCache).not.toHaveBeenCalled();
+        } finally {
+            global.keySignatureToMode.mockReset();
+            global.keySignatureToMode.mockReturnValue(["C", "ionian"]);
+        }
+    });
+
     test("should fall back to turtle 0 when no turtle is passed in", () => {
         const widget = new ModeWidget(mockActivity);
 

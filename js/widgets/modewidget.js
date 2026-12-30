@@ -997,10 +997,13 @@ class ModeWidget {
             this._setMode();
             return;
         }
-        // Same turtle: its key may have changed. Refresh the tonic and the mode
-        // label from the current selection, keeping edits and Undo history.
+        // Same turtle: its key may have changed. Follow the Set key block that
+        // just ran, and refresh the tonic and the label only. Writing the
+        // widget's selection back here would overwrite edits the user made to
+        // the blocks (for example major changed to dorian).
+        this._modeBlock = this.logo.modeBlock;
         this._syncPitchFromKey();
-        this._setModeName();
+        this._setModeName(false);
     }
 
     _setMode() {
@@ -1456,14 +1459,19 @@ class ModeWidget {
         return null;
     }
 
-    _setModeName() {
+    /**
+     * Show the mode name for the current selection and, by default, write it
+     * into the Set key block the widget edits.
+     * @param {boolean} [writeBlocks=true] - false only refreshes the label.
+     */
+    _setModeName(writeBlocks = true) {
         const currentMode = this._calculateMode();
         const currentKey = keySignatureToMode(this._turtle.singer.keySignature)[0];
         const matchedMode = this._findModeNameForPattern(currentMode);
 
         if (matchedMode) {
             this._selectedModeName = matchedMode;
-            if (this._modeBlock !== null) {
+            if (writeBlocks && this._modeBlock !== null) {
                 const modeBlock = this.blocks.blockList[this._modeBlock];
                 if (modeBlock && modeBlock.name === "modename") {
                     modeBlock.value = matchedMode;
