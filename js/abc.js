@@ -1099,8 +1099,8 @@ const processABCNotes = function (
  * @returns {string} The generated ABC notation output.
  */
 const saveAbcOutput = function (activity) {
-    activity.logo.notation?.respellChromaticNotes?.();
     activity.logo.notation?.collapseForeverLoops?.();
+    activity.logo.notation?.respellChromaticNotes?.();
     const outputParts = [getABCHeader(activity.planet?.getCurrentProjectName?.())];
     const roundedFrequencyWarnings = [];
     let atLineStart = true;

@@ -1106,6 +1106,34 @@ describe("saveLilypondOutput", () => {
         }
     });
 
+    test("collapses an identical forever loop before respelling renames the passes", () => {
+        const previousBuildScale = global.buildScale;
+        global.buildScale = require("../utils/musicutils-buildscale").buildScale;
+        try {
+            const notation = new Notation(activity);
+            const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+            const passes = Array.from({ length: 20 }, () => [
+                note("D4"),
+                note("G4"),
+                note("D♯4")
+            ]).flat();
+            notation._notationStaging = {
+                0: ["key", "C", "major", note("C4"), "begin forever", ...passes]
+            };
+            notation._notationDrumStaging = {};
+            activity.logo.notation = notation;
+
+            const result = saveLilypondOutput(activity);
+
+            expect(result).toContain('\\bar ".|:"');
+            expect(result).toContain('\\bar ":|."');
+            expect(result.match(/g'4/g)).toHaveLength(1);
+            expect(result).not.toContain("ees'4");
+        } finally {
+            global.buildScale = previousBuildScale;
+        }
+    });
+
     test("should generate LilyPond output correctly", () => {
         const result = saveLilypondOutput(activity);
         expect(result).toContain(

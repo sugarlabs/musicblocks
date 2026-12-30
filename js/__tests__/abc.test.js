@@ -508,6 +508,37 @@ describe("saveAbcOutput - chromatic pitch spelling", () => {
             global.buildScale = previousBuildScale;
         }
     });
+
+    it("collapses an identical forever loop before respelling renames the passes", () => {
+        const previousBuildScale = global.buildScale;
+        global.buildScale = require("../utils/musicutils-buildscale").buildScale;
+        try {
+            const note = pitch => [[pitch], 4, 0, null, null, -1, false];
+            const passes = Array.from({ length: 20 }, () => [
+                note("D4"),
+                note("G4"),
+                note("D♯4")
+            ]).flat();
+            const activity = {
+                logo: {
+                    notationOutput: "",
+                    notationNotes: { 0: "" },
+                    notation: new Notation({}),
+                    synth: { inTemperament: "equal" }
+                },
+                turtles: { ithTurtle: () => ({ singer: { keySignature: "C major" } }) }
+            };
+            activity.logo.notation.notationStaging = {
+                0: ["key", "C", "major", note("C4"), "begin forever", ...passes]
+            };
+            const result = saveAbcOutput(activity);
+            expect(result).toContain("|: ");
+            expect(result.match(/G4/g)).toHaveLength(1);
+            expect(result).not.toContain("_E4");
+        } finally {
+            global.buildScale = previousBuildScale;
+        }
+    });
 });
 
 describe("saveAbcOutput", () => {
