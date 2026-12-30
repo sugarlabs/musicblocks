@@ -111,15 +111,28 @@ describe("TempoRows", () => {
             }
         });
 
-        test.each(["ja", "ja-JP"])("names the BPM input with the unit in %s", language => {
+        const nameInJapanese = (language, translate) => {
             const originalI18next = window.i18next;
+            const originalTranslate = global._;
             window.i18next = { language };
+            global._ = translate;
             tempo.BPMs = [100];
 
             tempo._makeRows(widgetWindow);
             window.i18next = originalI18next;
+            global._ = originalTranslate;
 
-            expect(tempo.BPMInputs[0].getAttribute("aria-label")).toBe("beats per minute2");
+            return tempo.BPMInputs[0].getAttribute("aria-label");
+        };
+
+        test.each(["ja", "ja-JP"])("names the BPM input with the unit in %s", language => {
+            const translate = key => (key === "beats per minute2" ? "１分当たりの拍の数" : key);
+
+            expect(nameInJapanese(language, translate)).toBe("１分当たりの拍の数");
+        });
+
+        test("falls back to a readable name when Japanese is not loaded", () => {
+            expect(nameInJapanese("ja", key => key)).toBe("beats per minute");
         });
 
         test("puts the speed up, slow down and BPM input in each row", () => {
