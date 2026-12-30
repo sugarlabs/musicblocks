@@ -4050,6 +4050,107 @@ describe("Blocks Foundation", () => {
             expect(blocks.blockList).toEqual([]);
         });
 
+        it.each([
+            ["data that is not a list", { 0: "start" }],
+            ["a row that is not a list", [[0, "start", 0, 0, [null, null, null]], 7]],
+            ["a block without a connections list", [[0, "start", 0, 0, 5]]],
+            ["a connection to a missing block", [[0, "start", 0, 0, [null, 5, null]]]],
+            ["a block connected to itself", [[0, "forward", 0, 0, [null, null, 0]]]],
+            ["a clamp with too few connections", [[0, "vibrato", 0, 0, [null]]]],
+            [
+                "a broken row after the playback queue",
+                [
+                    [0, "start", 0, 0, [null, null, null]],
+                    [1, 2, [0, "penup"]],
+                    [2, "forward"]
+                ]
+            ]
+        ])("isLoadable refuses %s, as the loader does", (_label, data) => {
+            expect(Blocks.isLoadable(data)).toBe(false);
+
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            blocks.loadNewBlocks(data);
+            expect(mockActivity.errorMsg).toHaveBeenCalled();
+            expect(blocks.blockList).toEqual([]);
+        });
+
+        it.each([
+            ["an action", "action", [null, null], [null, null, null]],
+            ["a hat", "hat", [null], [null, null]]
+        ])(
+            "isLoadable refuses %s with a cut-off connections list, but not an empty slot",
+            (_label, name, cutOff, empty) => {
+                expect(Blocks.isLoadable([[0, name, 0, 0, cutOff]])).toBe(false);
+                expect(Blocks.isLoadable([[0, name, 0, 0, empty]])).toBe(true);
+            }
+        );
+
+        it.each([[null], [{}], [[]]])("isLoadable refuses a block named %j", name => {
+            expect(Blocks.isLoadable([[0, name, 0, 0, [null, null]]])).toBe(false);
+        });
+
+        it("isLoadable accepts a block saved as an indexed object, as the loader does", () => {
+            const block = { 0: "number", 1: { value: 5 } };
+            expect(Blocks.isLoadable([[0, block, 0, 0, [null]]])).toBe(true);
+        });
+
+        it("loads a collapsible block whose saved options are null", () => {
+            const project = [[0, ["start", null], 0, 0, [null, null, null]]];
+            expect(Blocks.isLoadable(project)).toBe(true);
+
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            blocks.protoBlockDict = {
+                start: { hasCapability: name => name === "collapsible", dockTypes: [] }
+            };
+            blocks._makeNewBlockWithConnections = jest.fn();
+            mockActivity._suppressRefresh = true;
+            mockActivity.errorMsg.mockClear();
+            blocks.loadNewBlocks(project);
+
+            expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+            expect(blocks._makeNewBlockWithConnections).toHaveBeenCalledTimes(1);
+            expect(blocks._makeNewBlockWithConnections.mock.calls[0][0]).toBe("start");
+        });
+
+        it.each(["nameddo", "namedcalc", "nameddoArg", "namedcalcArg", "outputtools"])(
+            "isLoadable refuses a %s block without its saved value",
+            name => {
+                const project = block => [[0, block, 0, 0, [null, null]]];
+                expect(Blocks.isLoadable(project([name]))).toBe(false);
+                expect(Blocks.isLoadable(project([name, null]))).toBe(false);
+                expect(Blocks.isLoadable(project([name, { value: "jump" }]))).toBe(true);
+                expect(Blocks.isLoadable(project(name))).toBe(true);
+            }
+        );
+
+        it.each(["action", "hat"])("isLoadable refuses a %s whose name has no value", name => {
+            const project = label => [
+                [0, name, 0, 0, [null, 1, null, null]],
+                [1, label, 0, 0, [0]]
+            ];
+            expect(Blocks.isLoadable(project(["text"]))).toBe(false);
+            expect(Blocks.isLoadable(project(["text", null]))).toBe(false);
+            expect(Blocks.isLoadable(project(["text", { value: "jump" }]))).toBe(true);
+            expect(Blocks.isLoadable(project(["text", "jump"]))).toBe(true);
+            expect(Blocks.isLoadable(project(["number", 5]))).toBe(true);
+        });
+
+        it("isLoadable accepts an empty project and trailing legacy rows, and changes nothing", () => {
+            const legacy = [
+                [0, "start", 0, 0, [null, 1, null]],
+                [1, "penup", 0, 0, [0, null]],
+                [2, 2, [0, "penup"]],
+                [3, ["_saved_font_scale", 1], 0, 0, null]
+            ];
+            const copy = JSON.parse(JSON.stringify(legacy));
+
+            expect(Blocks.isLoadable([])).toBe(true);
+            expect(Blocks.isLoadable(legacy)).toBe(true);
+            expect(legacy).toEqual(copy);
+        });
+
         it("detects multi-block parent-dock cycles in Blocks.hasCycle and loadNewBlocks", () => {
             const parentCycle = [
                 [0, "start", 0, 0, [1, null]],

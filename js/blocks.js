@@ -185,6 +185,14 @@ const CLAMP_REPAIR_BLOCKS = new Set([
     "vibrato"
 ]);
 const LEGACY_NOTE_BLOCKS = new Set(["note", "slur", "staccato", "swing"]);
+/** Blocks whose saved value the loader reads without checking that it is there. */
+const SAVED_VALUE_BLOCKS = new Set([
+    "nameddo",
+    "namedcalc",
+    "nameddoArg",
+    "namedcalcArg",
+    "outputtools"
+]);
 
 const getBlockNameFromRow = blkData => {
     if (!Array.isArray(blkData)) {
@@ -235,8 +243,8 @@ class Blocks {
     }
 
     /**
-     * Checks for legacy block rows that `_loadNewBlocksNow()` unconditionally aborts on
-     * due to truncated connection arrays.
+     * Checks for block rows that `_loadNewBlocksNow()` cannot load due to
+     * truncated connection arrays.
      *
      * @param {Array} blockObjs - Retained block tuples with array connections.
      * @returns {{ blockIndex: number, blockData: Array, name: string }|null}
@@ -258,8 +266,44 @@ class Blocks {
             if (LEGACY_NOTE_BLOCKS.has(name) && connections.length < 3) {
                 return { blockIndex: b, blockData: blkData, name };
             }
+            // The loader reads an action's name (1) and the flow inside it (2),
+            // and an old hat block's name.
+            if (
+                (name === "action" && connections.length < 3) ||
+                (name === "hat" && connections.length < 2)
+            ) {
+                return { blockIndex: b, blockData: blkData, name };
+            }
         }
         return null;
+    }
+
+    /**
+     * Checks for block rows that `_loadNewBlocksNow()` cannot load because they
+     * have no name, or no saved value where the loader needs one. Expects rows
+     * with complete connection arrays that are in range.
+     *
+     * @param {Array} blockObjs - Retained block tuples with array connections.
+     * @returns {boolean} True if there is such a row.
+     */
+    static hasUnnamedRecord(blockObjs) {
+        const lacksValue = block =>
+            Array.isArray(block) && (block[1] === null || block[1] === undefined);
+        return blockObjs.some(({ 1: block, 4: connections }) => {
+            // A name is a string, or the first item of a list or an indexed object.
+            if (
+                typeof block === "object" &&
+                !(Array.isArray(block) ? block.length > 0 : block?.[1] !== undefined)
+            ) {
+                return true;
+            }
+            const name = Array.isArray(block) ? block[0] : block;
+            if (name === "action" || name === "hat") {
+                // An action is named by the block in its first slot.
+                return connections[1] !== null && lacksValue(blockObjs[connections[1]][1]);
+            }
+            return SAVED_VALUE_BLOCKS.has(name) && lacksValue(block);
+        });
     }
 
     /**
@@ -362,6 +406,47 @@ class Blocks {
             }
         }
         return null;
+    }
+
+    /**
+     * Checks whether `loadNewBlocks()` would accept a parsed project, so that
+     * callers can check it before they clear the workspace. Trailing playback
+     * queue and legacy metadata rows are ignored, as the loader removes them.
+     *
+     * @param {*} data - Parsed project payload.
+     * @returns {boolean} True if the loader would accept the project.
+     */
+    static isLoadable(data) {
+        if (!Array.isArray(data) || !data.every(Array.isArray)) {
+            return false;
+        }
+        if (data.length === 0) {
+            return true;
+        }
+
+        let end = data.findIndex(Blocks.isPlaybackQueueEntry);
+        if (end === -1) {
+            end = data.length;
+        } else if (
+            !data
+                .slice(end)
+                .every(row => Blocks.isPlaybackQueueEntry(row) || Blocks.isLegacyMetadataEntry(row))
+        ) {
+            return false;
+        }
+        while (end > 0 && Blocks.isLegacyMetadataEntry(data[end - 1])) {
+            end--;
+        }
+
+        const blockObjs = data.slice(0, end);
+        return (
+            blockObjs.length > 0 &&
+            blockObjs.every(row => Array.isArray(row[4])) &&
+            Blocks.findIncompleteLegacyRecord(blockObjs) === null &&
+            Blocks.findOutOfRangeConnection(blockObjs, { ignoreRepairedParents: true }) === null &&
+            !Blocks.hasUnnamedRecord(blockObjs) &&
+            !Blocks.hasCycle(blockObjs, { ignoreRepairedParents: true })
+        );
     }
 
     /**
@@ -6878,6 +6963,7 @@ class Blocks {
                             typeof blkData[1] === "object" &&
                             blkData[1].length > 1 &&
                             typeof blkData[1][1] === "object" &&
+                            blkData[1][1] !== null &&
                             "collapsed" in blkData[1][1]
                         ) {
                             if (blkData[1][1]["collapsed"]) {
