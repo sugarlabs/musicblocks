@@ -3601,6 +3601,7 @@ class Logo {
             let nextBlock = null;
             let parentBlk = null;
             let passArg = null;
+            let queuedAnswer;
 
             // Nested Do calls that end together leave several boundaries at the
             // same depth, so drop every boundary that has finished.
@@ -3636,7 +3637,7 @@ class Logo {
                 nextBlock = lastQueue.blk;
                 parentBlk = lastQueue.parentBlk;
                 passArg = lastQueue.args;
-                const queuedAnswer = lastQueue.inputAnswer;
+                queuedAnswer = lastQueue.inputAnswer;
                 const fromEvent = lastQueue.fromEvent === true;
 
                 if (lastQueue.count === 1) {
@@ -3651,7 +3652,6 @@ class Logo {
                 if (fromEvent) {
                     tur.actionBoundaries.push(tur.queue.length);
                 }
-                if (queuedAnswer !== undefined) tur._inputAnswer = queuedAnswer;
             }
 
             if (Array.isArray(tur.loopFrames)) {
@@ -3688,6 +3688,7 @@ class Logo {
             const input = tur._inputRequest;
             if (blockName === "input" && input && !input.resume) {
                 input.resume = answer => {
+                    answer = queuedAnswer ?? answer;
                     if (logo.synth.transport.isAvailable) {
                         tur._transportTime = logo.synth.transport.seconds;
                     }
@@ -3729,6 +3730,7 @@ class Logo {
                 return;
             }
 
+            if (queuedAnswer !== undefined) tur._inputAnswer = queuedAnswer;
             if (nextBlock !== null && nextBlock !== undefined) {
                 if (parentBlk !== blk) {
                     // The wait block waits _waitTimes longer than other

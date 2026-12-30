@@ -5617,6 +5617,25 @@ describe("Logo Input queue", () => {
         }
     );
 
+    test("keeps a queued continuation's answer when a terminal Input selects it", () => {
+        activity.blocks.stackList = [0];
+        logo.blockList[1].connections = [null, null];
+        logo.blockList[4].connections = [null, 1];
+        logo.runFromBlock(logo, 0, 4, 0, null);
+        jest.advanceTimersByTime(30);
+
+        logo.runFromBlock(logo, 0, 2, 0, null, "earlier");
+        jest.advanceTimersByTime(30);
+        submit(label.firstElementChild, "second");
+        jest.advanceTimersByTime(30);
+        expect(label.firstElementChild.placeholder).toBe("First answer");
+        submit(label.firstElementChild, "third");
+        jest.advanceTimersByTime(30);
+
+        expect(print.mock.calls).toEqual([[0, "earlier"]]);
+        expect(logo.inputValues[0]).toBe("third");
+    });
+
     test.each([
         ["", 0],
         ["   ", 0],
