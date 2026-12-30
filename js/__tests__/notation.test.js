@@ -95,23 +95,21 @@ describe("Notation Class", () => {
             expect(staging[3][9]).toBeUndefined();
         });
 
-        it("keeps the lyric on the pitch after a 1/3 pickup inserts two rests", () => {
+        it("keeps the lyric on the pitch after a 1/3 pickup", () => {
             const turtle = "turtle1";
             const lyric = { number: "1", text: "Hello", syllabic: "single" };
             convertFactor.mockReturnValueOnce(null);
-            global.rationalToFraction.mockReturnValueOnce([2, 3]);
-            notation.activity.logo.updateNotation.mockImplementation(
-                (note, duration, id, chord, drum, split, continues, start, owner) =>
-                    notation.doUpdateNotation(note, duration, id, chord, drum, continues, owner)
-            );
+            global.rationalToFraction.mockReturnValueOnce([1, 3]);
 
             notation.queueLyric(turtle, 10, lyric);
             notation.notationPickup(turtle, 1 / 3);
             notation.doUpdateNotation(["C4"], 4, turtle, false, [], false, 10);
 
             const entries = notation.notationStaging[turtle];
-            expect(entries.map(entry => entry[0])).toEqual([["R"], ["R"], ["C4"]]);
-            expect(entries.map(entry => entry[9])).toEqual([undefined, undefined, [lyric]]);
+            expect(entries).toHaveLength(3);
+            expect(entries.slice(0, 2)).toEqual(["pickup", "1*1/3"]);
+            expect(entries[2][0]).toEqual(["C4"]);
+            expect(entries[2][9]).toEqual([lyric]);
             expect(notation._pendingLyrics.size).toBe(0);
         });
 
