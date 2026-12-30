@@ -553,15 +553,21 @@ class Publisher {
         const Planet = this.Planet;
 
         if (data.success) {
-            Planet.ProjectStorage.addPublishedData(id, published);
-            Planet.ProjectStorage.renameProject(id, name);
+            const showShareLink = this.IsShareLink;
+            const metadataSave = Planet.ProjectStorage.addPublishedData(id, published);
+            const rename = Planet.ProjectStorage.renameProject(id, name);
             this.hideProgressBar();
             this.close();
-            Planet.LocalPlanet.updateProjects();
             Planet.GlobalPlanet.refreshProjects();
 
-            if (this.IsShareLink)
-                document.getElementById("sharebox-" + id).style.display = "initial";
+            Promise.allSettled([metadataSave, rename]).then(results => {
+                for (const result of results) {
+                    if (result.status === "rejected") console.error(result.reason);
+                }
+                Planet.LocalPlanet.updateProjects();
+                const shareBox = showShareLink && document.getElementById("sharebox-" + id);
+                if (shareBox) shareBox.style.display = "initial";
+            });
         } else {
             this.throwError(_("Server Error") + " (" + data.error + ") - " + _("Try Again"));
             this.hideProgressBar();

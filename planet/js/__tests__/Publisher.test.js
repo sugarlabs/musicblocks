@@ -90,8 +90,8 @@ describe("Publisher", () => {
             ProjectStorage: {
                 encodeTB: jest.fn(data => "encoded:" + data),
                 getDefaultCreatorName: jest.fn().mockReturnValue("Test User"),
-                addPublishedData: jest.fn(),
-                renameProject: jest.fn()
+                addPublishedData: jest.fn().mockResolvedValue(undefined),
+                renameProject: jest.fn().mockResolvedValue(undefined)
             },
             ServerInterface: {
                 addProject: jest.fn()
@@ -653,8 +653,13 @@ describe("Publisher", () => {
     });
 
     describe("afterPublishProject", () => {
-        it("should update storage and refresh on success", () => {
+        it("refreshes local cards after the queued rename", async () => {
             publisher.close = jest.fn();
+            let finishRename;
+            const rename = new Promise(resolve => {
+                finishRename = resolve;
+            });
+            mockPlanet.ProjectStorage.renameProject.mockReturnValueOnce(rename);
             publisher.afterPublishProject({ success: true }, "proj-1", "New Name", {
                 ProjectDescription: "desc",
                 ProjectTags: ["1"]
@@ -669,8 +674,29 @@ describe("Publisher", () => {
                 "New Name"
             );
             expect(publisher.close).toHaveBeenCalled();
-            expect(mockPlanet.LocalPlanet.updateProjects).toHaveBeenCalled();
             expect(mockPlanet.GlobalPlanet.refreshProjects).toHaveBeenCalled();
+            expect(mockPlanet.LocalPlanet.updateProjects).not.toHaveBeenCalled();
+
+            finishRename();
+            await Promise.allSettled([rename]);
+            expect(mockPlanet.LocalPlanet.updateProjects).toHaveBeenCalledTimes(1);
+        });
+
+        it("refreshes the cards even if the local title write fails", async () => {
+            publisher.close = jest.fn();
+            const error = new Error("Rename failed");
+            const log = jest.spyOn(console, "error").mockImplementation(() => {});
+            const rename = Promise.reject(error);
+            mockPlanet.ProjectStorage.renameProject.mockReturnValueOnce(rename);
+
+            publisher.afterPublishProject({ success: true }, "proj-1", "New Name", {});
+
+            expect(publisher.close).toHaveBeenCalled();
+            expect(mockPlanet.GlobalPlanet.refreshProjects).toHaveBeenCalled();
+            await Promise.allSettled([rename]);
+            expect(log).toHaveBeenCalledWith(error);
+            expect(mockPlanet.LocalPlanet.updateProjects).toHaveBeenCalledTimes(1);
+            log.mockRestore();
         });
 
         it("should show error on failure", () => {
@@ -686,13 +712,16 @@ describe("Publisher", () => {
             spy.mockRestore();
         });
 
-        it("should show share box when IsShareLink is true", () => {
+        it("shows the share box after refreshing the local cards", async () => {
             document.body.innerHTML += '<div id="sharebox-proj-1" style="display:none;"></div>';
             publisher.close = jest.fn();
             publisher.IsShareLink = true;
+            const rename = Promise.resolve();
+            mockPlanet.ProjectStorage.renameProject.mockReturnValueOnce(rename);
 
             publisher.afterPublishProject({ success: true }, "proj-1", "Name", {});
 
+            await Promise.allSettled([rename]);
             expect(document.getElementById("sharebox-proj-1").style.display).toBe("initial");
         });
     });
