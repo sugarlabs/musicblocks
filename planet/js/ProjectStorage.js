@@ -290,6 +290,7 @@ class ProjectStorage {
             const project = this.data?.Projects?.[id];
             const saved = existing?.Projects[id];
             if (
+                !pending ||
                 project?.pendingRepoCreation !== pending ||
                 (existing && this.baseData?.Projects?.[id] && !saved) ||
                 saved?.RetiredRepoCreation?.repoName === pending.repoName ||
@@ -610,6 +611,12 @@ class ProjectStorage {
         if (!this.data || !this.data.Projects) return;
 
         const deletedCurrentProject = this.data.CurrentProject === id;
+        const source = this.data.Projects[id]?.RecoveredDraftSource;
+        if (typeof source === "string") {
+            this.data.DiscardedRecoveredDraftSources = [
+                ...new Set([...this._discardedRecoveredDraftSources(this.data), source])
+            ];
+        }
         delete this.data.Projects[id];
 
         if (deletedCurrentProject) {
@@ -730,6 +737,7 @@ class ProjectStorage {
         // Reconcile recovered copies across tabs. If startup repair failed, also
         // preserve ordinary projects and edits saved by the tab that repaired it.
         const local = this.data.Projects;
+        const savedProjects = { ...existing.Projects };
         const baseline = this.baseData?.Projects || {};
         const previousAdoptions = new Map(this._adoptedCopies);
         let cardsChanged = false;
@@ -747,11 +755,83 @@ class ProjectStorage {
         const storedDraftSources = new Set(
             Object.values(existing.Projects).map(project => project?.RecoveredDraftSource)
         );
+        const discardedDraftSources = new Set([
+            ...this._discardedRecoveredDraftSources(this.data),
+            ...this._discardedRecoveredDraftSources(existing)
+        ]);
+        if (discardedDraftSources.size)
+            this.data.DiscardedRecoveredDraftSources = [...discardedDraftSources];
+        const recoveredDraftSources = new Set([
+            ...storedDraftSources,
+            ...discardedDraftSources,
+            ...Object.values(local).map(project => project?.RecoveredDraftSource)
+        ]);
+        const recoverStaleDrafts = (id, project, currentDrafts) => {
+            const occurrences = new Map();
+            return (project.commitDrafts || []).filter(draft => {
+                if (
+                    draft?.status !== "pending" ||
+                    draft.data === null ||
+                    draft.data === undefined ||
+                    currentDrafts?.some(
+                        d =>
+                            d.id === draft.id &&
+                            this._draftSnapshot(d) === this._draftSnapshot(draft)
+                    )
+                )
+                    return true;
+                const source = this._recoveredDraftSource(id, draft, occurrences);
+                if (!recoveredDraftSources.has(source)) {
+                    this._addRecoveredDraftCopy(local, draft, source, project.ProjectName);
+                    recoveredDraftSources.add(source);
+                    cardsChanged = true;
+                }
+                return false;
+            });
+        };
         for (const id of recoveredIds) {
-            const saved = existing.Projects[id];
+            let saved = savedProjects[id];
             const adopted = this._adoptedCopies.has(id)
                 ? this._adoptedCopies.get(id)
                 : baseline[id];
+            const project = local[id];
+            if (saved && project && this.recoveryWritePending && this._unpersistedCopies.has(id)) {
+                // A stale pre-recovery write may have a different workspace.
+                if (
+                    project.ProjectData !== null &&
+                    project.ProjectData !== undefined &&
+                    JSON.stringify(project.ProjectData) === JSON.stringify(adopted?.ProjectData) &&
+                    JSON.stringify(project.ProjectData) !== JSON.stringify(saved.ProjectData)
+                ) {
+                    const snapshot = { id: "backup-workspace", data: project.ProjectData };
+                    const source = this._recoveredDraftSource(id, snapshot);
+                    if (!recoveredDraftSources.has(source)) {
+                        const name = project.ProjectName || this.defaultProjectName;
+                        this._addRecoveredDraftCopy(
+                            local,
+                            snapshot,
+                            source,
+                            name + " - " + _("Recovered draft"),
+                            project.DateLastModified
+                        );
+                        recoveredDraftSources.add(source);
+                        cardsChanged = true;
+                    }
+                }
+                if (project.BackupRecovery && !saved.BackupRecovery) {
+                    saved = { ...saved, BackupRecovery: true };
+                    if (Array.isArray(saved.commitDrafts))
+                        saved.commitDrafts = recoverStaleDrafts(id, saved, project.commitDrafts);
+                    const retired = project.RetiredRepoCreation;
+                    if (retired && !saved.RetiredRepoCreation) saved.RetiredRepoCreation = retired;
+                    if (retired && retired.repoName === saved.pendingRepoCreation?.repoName) {
+                        saved.pendingRepoCreation = null;
+                        if (!saved.GitRepoData?.hashedKey)
+                            saved.GitRepoData = project.GitRepoData ?? null;
+                    }
+                    savedProjects[id] = saved;
+                }
+            }
             if (
                 !this.recoveryWritePending &&
                 !saved?.RecoveredFromDraft &&
@@ -779,7 +859,11 @@ class ProjectStorage {
             }
             if (!saved) {
                 const source = local[id]?.RecoveredDraftSource;
-                if (this._unpersistedCopies.has(id) && (!source || !storedDraftSources.has(source)))
+                if (
+                    this._unpersistedCopies.has(id) &&
+                    (!source ||
+                        (!storedDraftSources.has(source) && !discardedDraftSources.has(source)))
+                )
                     continue;
                 this._adoptedCopies.set(id, undefined);
                 delete local[id];
@@ -797,32 +881,12 @@ class ProjectStorage {
             }
         }
 
-        const recoveredDraftSources = new Set(
-            Object.values(local).map(project => project?.RecoveredDraftSource)
-        );
         for (const [id, proj] of Object.entries(local)) {
-            const existingProj = existing.Projects[id];
+            const existingProj = savedProjects[id];
             const baseProj = previousAdoptions.get(id) ?? baseline[id];
             if (existingProj?.BackupRecovery && !baseProj?.BackupRecovery) {
-                const occurrences = new Map();
-                for (const draft of proj.commitDrafts || []) {
-                    if (
-                        draft?.status !== "pending" ||
-                        draft.data === null ||
-                        draft.data === undefined ||
-                        existingProj.commitDrafts?.some(
-                            d =>
-                                d.id === draft.id &&
-                                this._draftSnapshot(d) === this._draftSnapshot(draft)
-                        )
-                    )
-                        continue;
-                    const source = this._recoveredDraftSource(id, draft, occurrences);
-                    if (recoveredDraftSources.has(source)) continue;
-                    this._addRecoveredDraftCopy(local, draft, source, proj.ProjectName);
-                    recoveredDraftSources.add(source);
-                    cardsChanged = true;
-                }
+                if (Array.isArray(proj.commitDrafts))
+                    proj.commitDrafts = recoverStaleDrafts(id, proj, existingProj.commitDrafts);
                 proj.BackupRecovery = true;
             }
             const pending = proj.pendingRepoCreation;
@@ -838,10 +902,16 @@ class ProjectStorage {
                 proj.ProjectData = existingProj.ProjectData;
                 proj.DateLastModified = existingProj.DateLastModified;
             }
+            const savedBinding = existingProj?.GitRepoData;
+            const confirmedRequest =
+                savedBinding?.hashedKey &&
+                !existingProj.pendingRepoCreation &&
+                (savedBinding.creationRequest ?? savedBinding.repoName);
             if (
                 (pending?.status === "pending" || pending?.status === "confirmed") &&
-                existingProj?.RetiredRepoCreation?.repoName === pending.repoName &&
-                existingProj?.RetiredRepoCreation
+                pending.repoName &&
+                (existingProj?.RetiredRepoCreation?.repoName === pending.repoName ||
+                    confirmedRequest === pending.repoName)
             ) {
                 proj.pendingRepoCreation = existingProj.pendingRepoCreation;
                 proj.GitRepoData = existingProj.GitRepoData;
@@ -1004,13 +1074,19 @@ class ProjectStorage {
         return id;
     }
 
+    _discardedRecoveredDraftSources(library) {
+        const sources = library?.DiscardedRecoveredDraftSources;
+        return Array.isArray(sources) ? sources.filter(source => typeof source === "string") : [];
+    }
+
     // Keep the existing missing-primary reconnect path. A structurally invalid
     // primary is a new recovery path, so don't start uploads from its older backup.
     _recoverProjects(library, resumeQueue) {
         const projects = library.Projects;
-        const recoveredDraftSources = new Set(
-            Object.values(projects).map(project => project?.RecoveredDraftSource)
-        );
+        const recoveredDraftSources = new Set([
+            ...this._discardedRecoveredDraftSources(library),
+            ...Object.values(projects).map(project => project?.RecoveredDraftSource)
+        ]);
         for (const [id, project] of Object.entries(projects)) {
             if (!project || typeof project !== "object" || Array.isArray(project)) {
                 delete projects[id];
