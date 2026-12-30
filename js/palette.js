@@ -586,6 +586,9 @@ class Palettes {
         this._navTypeIndex = 0;
         this._navBlockIndex = 0;
         this._navPaletteBlockIndex = 0;
+        if (this.activePalette !== null) {
+            this.lastActivePalette = this.activePalette;
+        }
         this.activePalette = null;
         this._clearPendingMenuOpen();
         this._clearKeyboardFocus();
@@ -1939,6 +1942,7 @@ class Palette {
     }
 
     hideMenu() {
+        this.palettes._cancelPlacement?.();
         docById("palette").childNodes[0].style.borderRight =
             `1px solid ${platformColor.selectorSelected}`;
         if (this._outsideClickListener) {
@@ -2114,6 +2118,227 @@ class Palette {
         }
     }
 
+    _selectForPlacement(protoblk, preview, img) {
+        const blocks = this.activity.blocks;
+        const type = protoblk.dockTypes?.[0];
+        if (!type || blocks.isLoading()) return false;
+        const { canvas, stage, blocksContainer } = this.activity;
+        const overlay = document.createElement("div");
+        overlay.dataset.tapPlacement = "true";
+        Object.assign(overlay.style, {
+            position: "fixed",
+            inset: "0",
+            zIndex: "1100",
+            pointerEvents: "none"
+        });
+        const previewLabel = _(preview.staticLabels?.[0] || preview.name || preview.blkname);
+        const outline = img.style.outline;
+        const row = img.closest("tr");
+        const previousFocus = document.activeElement;
+        const focusOrigin = previousFocus === document.body ? row : previousFocus;
+        img.style.outline = "3px solid #2563eb";
+        row?.setAttribute("aria-pressed", "true");
+        const cancel = () => {
+            const restoreFocus = overlay.contains(document.activeElement);
+            overlay.remove();
+            img.style.outline = outline;
+            row?.removeAttribute("aria-pressed");
+            document.removeEventListener("pointerdown", outside, true);
+            document.removeEventListener("keydown", escape, true);
+            window.removeEventListener("resize", cancel);
+            window.removeEventListener("scroll", cancel, true);
+            stage?.removeEventListener("drawend", refresh);
+            this.palettes._cancelPlacement = null;
+            if (restoreFocus && focusOrigin?.isConnected)
+                focusOrigin.focus({ preventScroll: true });
+        };
+        const outside = event => {
+            if (event.target !== canvas && !overlay.contains(event.target)) cancel();
+        };
+        const escape = event => {
+            if (event.key !== "Escape") return;
+            if (overlay.contains(event.target)) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            cancel();
+        };
+        this.palettes._cancelPlacement = cancel;
+        const render = () => {
+            const hadFocus = overlay.contains(document.activeElement);
+            overlay.replaceChildren();
+            const rect = canvas.getBoundingClientRect();
+            const controls = ["palette", "PaletteBody", "toolbars", "compactModeToggle"]
+                .map(docById)
+                .filter(Boolean)
+                .map(panel => panel.getBoundingClientRect());
+            const scale = blocks.blockScale / DEFAULTBLOCKSCALE;
+            const screenScaleX = rect.width / canvas.width;
+            const screenScaleY = rect.height / canvas.height;
+            const acceptedRects = [];
+            const anchorX = Number.isFinite(this.activity.stageX)
+                ? rect.left + this.activity.stageX * screenScaleX
+                : rect.left + rect.width / 2;
+            const anchorY = Number.isFinite(this.activity.stageY)
+                ? rect.top + this.activity.stageY * screenScaleY
+                : rect.top + rect.height / 2;
+            const placements = blocks.blockDragController
+                .getEmptyDockTargets(type)
+                .map(target => {
+                    const block = blocks.blockList[target.targetBlock];
+                    const dock = block.docks[target.connectionIndex];
+                    const point = block.container.localToGlobal(
+                        dock[0] - preview.docks[0][0] * scale,
+                        dock[1] - preview.docks[0][1] * scale
+                    );
+                    const left = rect.left + point.x * screenScaleX;
+                    const top = rect.top + point.y * screenScaleY;
+                    return {
+                        target,
+                        block,
+                        left,
+                        top,
+                        distance: (left - anchorX) ** 2 + (top - anchorY) ** 2
+                    };
+                })
+                .filter(
+                    ({ left, top }) =>
+                        left >= rect.left &&
+                        left < rect.right &&
+                        top >= rect.top &&
+                        top < rect.bottom
+                )
+                .sort((a, b) => a.distance - b.distance);
+            for (const { target, block, left, top } of placements) {
+                if (acceptedRects.length === 8) break;
+                const button = document.createElement("button");
+                button.type = "button";
+                button.setAttribute(
+                    "aria-label",
+                    _("Place") +
+                        " " +
+                        previewLabel +
+                        " — " +
+                        _(block.protoblock?.staticLabels?.[0] || block.name)
+                );
+                Object.assign(button.style, {
+                    position: "absolute",
+                    left: left + "px",
+                    top: top + "px",
+                    minWidth: "64px",
+                    minHeight: "48px",
+                    padding: "4px",
+                    border: "3px dashed #0f766e",
+                    borderRadius: "10px",
+                    background: "rgba(204, 251, 241, 0.85)",
+                    cursor: "pointer",
+                    pointerEvents: "auto",
+                    touchAction: "manipulation"
+                });
+                const ghost = img.cloneNode();
+                ghost.style.cssText = "display:block;opacity:0.55;pointer-events:none";
+                button.appendChild(ghost);
+                overlay.appendChild(button);
+                const buttonRect = button.getBoundingClientRect();
+                const intersects = other =>
+                    buttonRect.left < other.right &&
+                    buttonRect.right > other.left &&
+                    buttonRect.top < other.bottom &&
+                    buttonRect.bottom > other.top;
+                if (
+                    buttonRect.left < rect.left ||
+                    buttonRect.right > rect.right ||
+                    buttonRect.top < rect.top ||
+                    buttonRect.bottom > rect.bottom ||
+                    controls.some(intersects) ||
+                    acceptedRects.some(intersects)
+                ) {
+                    button.remove();
+                    continue;
+                }
+                acceptedRects.push(buttonRect);
+                button.onclick = event => {
+                    event.stopPropagation();
+                    cancel();
+                    if (blocks.isLoading()) {
+                        this.activity.textMsg(_("Please wait for blocks to finish loading."));
+                        return;
+                    }
+                    if (
+                        !blocks.blockDragController
+                            .getEmptyDockTargets(type, target.targetBlock)
+                            .some(candidate => candidate.connectionIndex === target.connectionIndex)
+                    ) {
+                        this.activity.textMsg(_("The selected connection is no longer available."));
+                        return;
+                    }
+                    this.hideMenu();
+                    this._makeBlockFromProtoblock(
+                        protoblk,
+                        true,
+                        preview.modname,
+                        null,
+                        0,
+                        0,
+                        newBlock => this._placeAtDock(newBlock, target)
+                    );
+                };
+            }
+            if (hadFocus) overlay.firstElementChild?.focus({ preventScroll: true });
+        };
+        const workspacePosition = () =>
+            `${blocksContainer?.x},${blocksContainer?.y},${blocks.blockScale}`;
+        let position = workspacePosition();
+        const refresh = () => {
+            const nextPosition = workspacePosition();
+            if (position !== nextPosition) {
+                position = nextPosition;
+                render();
+            }
+        };
+
+        document.body.appendChild(overlay);
+        render();
+        if (!overlay.childElementCount) {
+            cancel();
+            return false;
+        }
+        document.addEventListener("pointerdown", outside, true);
+        document.addEventListener("keydown", escape, true);
+        window.addEventListener("resize", cancel);
+        window.addEventListener("scroll", cancel, true);
+        stage?.addEventListener("drawend", refresh);
+        overlay.firstElementChild.focus({ preventScroll: true });
+        return true;
+    }
+
+    _placeAtDock(newBlock, target) {
+        const blocks = this.activity.blocks;
+        const source = blocks.blockList[newBlock];
+        if (!source || source.trash) return;
+        const valid = blocks.blockDragController.getEmptyDockTargets(
+            source.docks[0][2],
+            target.targetBlock
+        );
+        if (
+            !valid.some(
+                candidate =>
+                    candidate.targetBlock === target.targetBlock &&
+                    candidate.connectionIndex === target.connectionIndex
+            )
+        ) {
+            this.activity.textMsg(_("The selected connection is no longer available."));
+            return;
+        }
+        const destination = blocks.blockList[target.targetBlock];
+        const dock = destination.docks[target.connectionIndex];
+        const dx = destination.container.x + dock[0] - source.container.x - source.docks[0][0];
+        const dy = destination.container.y + dock[1] - source.container.y - source.docks[0][1];
+        blocks.moveStackRelative(newBlock, dx, dy);
+        blocks.blockMoved(newBlock, false, { ...target, requireEmpty: true });
+        blocks.checkBounds();
+    }
+
     _showMenuItems() {
         this.model.update();
         const paletteList = docById("PaletteBody_items");
@@ -2155,6 +2380,13 @@ class Palette {
             img.ondragstart = () => false;
 
             const down = event => {
+                if (event.button > 0 || (event.touches && event.touches.length !== 1)) return;
+                this.palettes._cancelPlacement?.();
+                const first = event.touches?.[0] || event;
+                const touchId = event.touches ? first.identifier : null;
+                const startX = first.pageX ?? first.clientX;
+                const startY = first.pageY ?? first.clientY;
+                let dragged = false;
                 // (1) prepare to moving: make absolute and on top by z-index
                 const posit = img.style.position;
                 const zInd = img.style.zIndex;
@@ -2179,17 +2411,17 @@ class Palette {
                 let ticking = false;
                 let lastX, lastY;
                 const onMouseMove = e => {
+                    const point =
+                        touchId === null
+                            ? e
+                            : Array.from(e.touches || []).find(
+                                  touch => touch.identifier === touchId
+                              );
+                    if (!point) return;
                     e.preventDefault();
-                    if (e.type === "touchstart" || e.type === "touchmove") {
-                        const touch = e.touches && e.touches[0];
-                        if (touch) {
-                            lastX = touch.pageX !== undefined ? touch.pageX : touch.clientX;
-                            lastY = touch.pageY !== undefined ? touch.pageY : touch.clientY;
-                        }
-                    } else {
-                        lastX = e.pageX;
-                        lastY = e.pageY;
-                    }
+                    lastX = point.pageX ?? point.clientX;
+                    lastY = point.pageY ?? point.clientY;
+                    dragged ||= Math.hypot(lastX - startX, lastY - startY) > 8;
                     if (!ticking) {
                         ticking = true;
                         rAFId = window.requestAnimationFrame(() => {
@@ -2200,12 +2432,22 @@ class Palette {
                 };
                 onMouseMove(event);
 
-                document.addEventListener("touchmove", onMouseMove, { passive: false });
-                document.addEventListener("mousemove", onMouseMove);
+                if (touchId === null) {
+                    document.addEventListener("mousemove", onMouseMove);
+                } else {
+                    document.addEventListener("touchmove", onMouseMove, { passive: false });
+                }
 
                 const that = this;
                 let cancel;
                 const up = (event, cancelled = false) => {
+                    if (
+                        touchId !== null &&
+                        !Array.from(event.changedTouches || []).some(
+                            touch => touch.identifier === touchId
+                        )
+                    )
+                        return;
                     document.body.style.cursor = "default";
                     document.removeEventListener("mousemove", onMouseMove);
                     document.removeEventListener("touchmove", onMouseMove);
@@ -2229,6 +2471,14 @@ class Palette {
                     itemCell.appendChild(img);
 
                     if (cancelled) return;
+                    if (
+                        !dragged &&
+                        document.body.classList.contains("compact-edit") &&
+                        event.type === "touchend" &&
+                        event.isTrusted &&
+                        this._selectForPlacement(protoListScope[blk], b, img)
+                    )
+                        return;
 
                     // if (!x || !y) return;
 
@@ -2243,7 +2493,7 @@ class Palette {
                             that.activity.blocksContainer.y
                     );
                 };
-                cancel = () => up(null, true);
+                cancel = event => up(event, true);
 
                 document.addEventListener("mouseup", up);
                 document.addEventListener("touchend", up);
@@ -2517,7 +2767,7 @@ class Palette {
         }
     }
 
-    _makeBlockFromProtoblock(protoblk, moved, blkname, event, saveX, saveY) {
+    _makeBlockFromProtoblock(protoblk, moved, blkname, event, saveX, saveY, onCreated = null) {
         // Prevent block creation from triggering a 'move' undo action
         // by clearing the palette block's drag start coordinates
         this.activity.blocks.dragStartX = undefined;
@@ -2529,8 +2779,16 @@ class Palette {
             this.palettes._keyboardPlaceRequested = false;
         }
 
-        let newBlock;
+        const blocks = this.activity.blocks;
+        const finishCreation = blockId => {
+            if (blocks.actionHistory && !blocks.isUndoingOrRedoing) {
+                blocks.actionHistory.push({ type: "restore", blockId });
+                blocks.redoActionHistory = [];
+            }
+            if (onCreated) blocks.runAfterLoad(() => onCreated(blockId));
+        };
         const __myCallback = newBlock => {
+            if (onCreated) return;
             // Move the drag group under the cursor.
             this.activity.blocks.findDragGroup(newBlock);
             for (const blockId of this.activity.blocks.dragGroup) {
@@ -2724,17 +2982,7 @@ class Palette {
 
                     initializeStatusMatrix(topBlk);
 
-                    // Add block creation to the undo history
-                    if (
-                        this.activity.blocks.actionHistory &&
-                        !this.activity.blocks.isUndoingOrRedoing
-                    ) {
-                        this.activity.blocks.actionHistory.push({
-                            type: "restore",
-                            blockId: topBlk
-                        });
-                        this.activity.blocks.redoActionHistory = [];
-                    }
+                    finishCreation(topBlk);
                 });
             } else if (this.name === "myblocks") {
                 // If we are on the myblocks palette, it is a macro.
@@ -2767,14 +3015,14 @@ class Palette {
                         }
                     }
 
-                    newBlock = [
+                    const entry = [
                         this.activity.macroDict[macroName][b][0],
                         newValue,
                         this.activity.macroDict[macroName][b][2],
                         this.activity.macroDict[macroName][b][3],
                         this.activity.macroDict[macroName][b][4]
                     ];
-                    obj.push(newBlock);
+                    obj.push(entry);
                 }
 
                 // Set the position of the top block in the stack
@@ -2811,23 +3059,11 @@ class Palette {
                         }
                     }, 500);
 
-                    // Add block creation to the undo history
-                    if (
-                        this.activity.blocks.actionHistory &&
-                        !this.activity.blocks.isUndoingOrRedoing
-                    ) {
-                        this.activity.blocks.actionHistory.push({
-                            type: "restore",
-                            blockId: topBlk
-                        });
-                        this.activity.blocks.redoActionHistory = [];
-                    }
+                    finishCreation(topBlk);
                 });
             } else {
-                if (this.activity.blocks.isLoading?.()) {
-                    return;
-                }
-                newBlock = this._makeBlockFromPalette(protoblk, blkname, __myCallback);
+                if (blocks.isLoading?.()) return;
+                const newBlock = this._makeBlockFromPalette(protoblk, blkname, __myCallback);
                 // Ensure that the newly created block is not under
                 // the palette.
                 if (
@@ -2842,17 +3078,7 @@ class Palette {
                     );
                 }
 
-                // Add block creation to the undo history
-                if (
-                    this.activity.blocks.actionHistory &&
-                    !this.activity.blocks.isUndoingOrRedoing
-                ) {
-                    this.activity.blocks.actionHistory.push({
-                        type: "restore",
-                        blockId: newBlock
-                    });
-                    this.activity.blocks.redoActionHistory = [];
-                }
+                finishCreation(newBlock);
             }
         }
     }
