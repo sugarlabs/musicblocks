@@ -201,8 +201,10 @@ describe("LegoBricksEyeDropper", () => {
             Object.defineProperty(next, "naturalHeight", { value: 200 });
             next.getBoundingClientRect = img.getBoundingClientRect;
             img.replaceWith(next);
+            const drawImage = jest.spyOn(ctx, "drawImage");
 
             widget._sampleColorAtPosition(110, 70);
+            expect(drawImage).toHaveBeenLastCalledWith(next, 0, 0, 400, 200);
             expect(widget._offscreenMediaElement).toBe(next);
             expect(ctx.getImageData).toHaveBeenLastCalledWith(200, 100, 1, 1);
         });
@@ -218,6 +220,20 @@ describe("LegoBricksEyeDropper", () => {
             widget._sampleColorAtPosition(110, 70);
             widget._sampleColorAtPosition(110, 70);
             expect(drawImage).toHaveBeenCalledTimes(2);
+        });
+
+        test("returns null when a video frame cannot be drawn", () => {
+            const video = document.createElement("video");
+            Object.defineProperty(video, "videoWidth", { value: 100 });
+            Object.defineProperty(video, "videoHeight", { value: 50 });
+            img.replaceWith(video);
+            jest.spyOn(console, "error").mockImplementation(() => {});
+            jest.spyOn(ctx, "drawImage").mockImplementation(() => {
+                throw new Error("InvalidStateError");
+            });
+
+            expect(widget._sampleColorAtPosition(110, 70)).toBeNull();
+            expect(ctx.getImageData).not.toHaveBeenCalled();
         });
 
         test("returns null outside the image", () => {
