@@ -4549,6 +4549,22 @@ describe("Test 18: Transposing parts are imported at sounding pitch", () => {
         ]);
     });
 
+    it("keeps whole alterations beyond the accidental table at the sounding pitch", async () => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                SIMPLE_NOTE("F", 4, "quarter", "<alter>-2</alter>") +
+                    SIMPLE_NOTE("F", 4, "quarter", "<alter>-1</alter>") +
+                    SIMPLE_NOTE("D", 4, "quarter", "<alter>3</alter>"),
+                "<divisions>8</divisions>" + BB_CLARINET
+            )
+        );
+        expect(pitches(blocks)).toEqual([
+            { name: "E(-300¢)", octave: 4 },
+            { name: "E𝄫", octave: 4 },
+            { name: "C(+300¢)", octave: 4 }
+        ]);
+    });
+
     it("does not transpose a <step> that only matches an inherited object key", async () => {
         const { blocks } = await parseAndCapture(
             scorePartwise(

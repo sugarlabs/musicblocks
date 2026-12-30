@@ -484,21 +484,19 @@ function _pitchToNoteName(pitchEl, interval = null) {
         octave = Math.floor(steps / 7);
         normalizedAlter += semitones - (octave * 12 + LETTER_SEMITONES[step]) + interval.chromatic;
     }
-    if (Number.isFinite(normalizedAlter) && !Number.isInteger(normalizedAlter)) {
+    const suffix = _MXML_ALTER_SUFFIX[normalizedAlter];
+    const cents = normalizedAlter * 100;
+    if (suffix === undefined && Number.isFinite(cents)) {
         // Custom pitch uses signed decimal cents. Including them in the name
         // also keeps distinct alterations separate in the chord and tie checks.
-        const cents = (normalizedAlter * 100).toLocaleString("en-US", {
+        const signedCents = cents.toLocaleString("en-US", {
             signDisplay: "always",
             useGrouping: false,
             maximumSignificantDigits: 15
         });
-        return { name: `${step}(${cents}¢)`, octave, custom: true };
+        return { name: `${step}(${signedCents}¢)`, octave, custom: true };
     }
-    const suffix =
-        Number.isInteger(normalizedAlter) && normalizedAlter in _MXML_ALTER_SUFFIX
-            ? _MXML_ALTER_SUFFIX[normalizedAlter]
-            : "";
-    return { name: step + suffix, octave };
+    return { name: step + (suffix ?? ""), octave };
 }
 
 // General MIDI kit pieces that REVERSE_DRUM_MIDI_MAP leaves out, each paired
