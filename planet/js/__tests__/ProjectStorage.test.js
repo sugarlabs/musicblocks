@@ -286,6 +286,51 @@ describe("ProjectStorage", () => {
             const primaryAfterRestore = await storage.get(storage.LocalStorageKey);
             expect(primaryAfterRestore).toEqual(backupData);
         });
+
+        it.each([
+            ["null Projects", { Projects: null }],
+            ["array Projects", { Projects: [] }],
+            ["string Projects", { Projects: "invalid" }],
+            ["missing Projects", { LikedProjects: {} }],
+            ["array root", []],
+            ["primitive root", 123]
+        ])("should restore from backup when primary has %s", async (_label, invalidPrimary) => {
+            const warnSpy = jest.spyOn(console, "warn").mockImplementation();
+            const errorSpy = jest.spyOn(console, "error").mockImplementation();
+
+            const backupData = {
+                Projects: { 999: { ProjectName: "Safe Song" } },
+                LikedProjects: {},
+                ReportedProjects: {}
+            };
+            await storage.set(storage.BackupStorageKey, backupData);
+            await storage.set(storage.LocalStorageKey, invalidPrimary);
+
+            await storage.restore();
+
+            expect(storage.data).toEqual(backupData);
+            expect(await storage.get(storage.LocalStorageKey)).toEqual(backupData);
+            expect(errorSpy).toHaveBeenCalledWith(
+                "[ProjectStorage] Primary data has invalid structure, attempting backup restore."
+            );
+            expect(warnSpy).toHaveBeenCalledWith(
+                "[ProjectStorage] Restored from backup successfully."
+            );
+        });
+
+        it("should set data to null when both primary and backup have invalid structure", async () => {
+            const errorSpy = jest.spyOn(console, "error").mockImplementation();
+
+            await storage.set(storage.LocalStorageKey, { Projects: null });
+            await storage.set(storage.BackupStorageKey, { Projects: [] });
+
+            await storage.restore();
+
+            expect(storage.data).toBeNull();
+            expect(errorSpy).toHaveBeenCalledWith(
+                "[ProjectStorage] Backup data has invalid structure."
+            );
+        });
     });
 
     describe("port()", () => {
@@ -1720,6 +1765,27 @@ describe("ProjectStorage", () => {
             expect(backup).not.toBeNull();
 
             // Data should be recovered
+            expect(storage.data.Projects["xyz"].ProjectName).toBe("Precious Project");
+        });
+
+        it("should not overwrite healthy backup when primary has null Projects", async () => {
+            jest.spyOn(console, "warn").mockImplementation();
+            jest.spyOn(console, "error").mockImplementation();
+
+            const backupData = {
+                Projects: { xyz: { ProjectName: "Precious Project" } },
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "student"
+            };
+            await storage.set(storage.BackupStorageKey, backupData);
+            await storage.set(storage.LocalStorageKey, { Projects: null });
+
+            await storage.restore();
+            await storage.initialiseStorage();
+
+            const backup = await storage.get(storage.BackupStorageKey);
+            expect(backup.Projects["xyz"].ProjectName).toBe("Precious Project");
             expect(storage.data.Projects["xyz"].ProjectName).toBe("Precious Project");
         });
     });

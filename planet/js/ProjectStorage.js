@@ -606,6 +606,17 @@ class ProjectStorage {
         });
     }
 
+    _isValidStorageData(data) {
+        return (
+            data !== null &&
+            typeof data === "object" &&
+            !Array.isArray(data) &&
+            data.Projects !== null &&
+            typeof data.Projects === "object" &&
+            !Array.isArray(data.Projects)
+        );
+    }
+
     async restore() {
         let currentData = await this.get(this.LocalStorageKey);
 
@@ -616,16 +627,29 @@ class ProjectStorage {
             this.data = null;
         }
 
+        if (this.data !== null && this.data !== undefined && !this._isValidStorageData(this.data)) {
+            console.error(
+                "[ProjectStorage] Primary data has invalid structure, attempting backup restore."
+            );
+            this.data = null;
+        }
+
         // If primary data is missing or corrupted, attempt recovery from backup.
         if (this.data === null || this.data === undefined) {
             try {
                 const backupData = await this.get(this.BackupStorageKey);
                 if (backupData !== null && backupData !== undefined) {
-                    this.data =
+                    const parsedBackup =
                         typeof backupData === "string" ? JSON.parse(backupData) : backupData;
-                    console.warn("[ProjectStorage] Restored from backup successfully.");
-                    // Re-persist recovered data as primary.
-                    await this.set(this.LocalStorageKey, this.data);
+                    if (this._isValidStorageData(parsedBackup)) {
+                        this.data = parsedBackup;
+                        console.warn("[ProjectStorage] Restored from backup successfully.");
+                        // Re-persist recovered data as primary.
+                        await this.set(this.LocalStorageKey, this.data);
+                    } else {
+                        console.error("[ProjectStorage] Backup data has invalid structure.");
+                        this.data = null;
+                    }
                 }
             } catch (backupError) {
                 console.error("[ProjectStorage] Backup restore also failed:", backupError);
