@@ -911,9 +911,10 @@ var MOVABLE_TONIC_DEGREE = {
  * Convert a step pattern from its native EDO to steps in the given EDO.
  *
  * Uses cumulative positions (not per-interval rounding) so the total interval
- * sum is preserved as closely as possible. Each step is at least 1 so stepping
- * never gets stuck on a repeated note. When the pattern's steps already sum to
- * the requested EDO this is the identity.
+ * sum matches the target EDO. When mapping a large pattern onto a smaller EDO,
+ * some degrees collapse to the same pitch; those zero-length steps are omitted
+ * rather than widened, so the pattern does not run past the octave. When the
+ * pattern's steps already sum to the requested EDO this is the identity.
  * @function
  * @param {Array} pattern - The source step pattern (e.g. major [2, 2, 1, 2, 2, 2, 1]).
  * @param {number} edo - Number of steps per octave.
@@ -930,12 +931,12 @@ var scalePatternToEDO = (pattern, edo) => {
     for (let i = 0; i < pattern.length; i++) {
         cumSrc += pattern[i];
         const newCumPos = Math.round((cumSrc * edo) / srcSum);
-        let step = newCumPos - cumDst;
+        const step = newCumPos - cumDst;
         // When EDO < scale degrees (e.g. 5-EDO major), cumulative rounding
-        // can produce 0-length intervals. Ensure minimum step of 1 so that
-        // stepping never gets stuck on a repeated note.
+        // can produce 0-length intervals. Skip collapsed degrees so the
+        // pattern still sums to one octave instead of overshooting it.
         if (step < 1) {
-            step = 1;
+            continue;
         }
         result.push(step);
         cumDst += step;
