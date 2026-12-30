@@ -172,6 +172,21 @@ describe("sw.js fetch handler", () => {
         expect(response.body).toBe("cached page");
     });
 
+    it("opens a shared project link offline with the cached page", async () => {
+        const sw = load({
+            cached: { "/index.html": "cached page" },
+            network: async () => {
+                throw new TypeError("offline");
+            }
+        });
+
+        const response = await sw.dispatch(
+            request("/?id=123&run=true", { mode: "navigate", destination: "document" })
+        );
+
+        expect(response.body).toBe("cached page");
+    });
+
     it("answers 503 when offline with nothing cached", async () => {
         const sw = load({
             network: async () => {

@@ -110,8 +110,8 @@ function isAppShellNavigation(request) {
 
     // Only the app's own page: the service worker's directory (/ on
     // musicblocks.sugarlabs.org, /musicblocks/ on GitHub Pages) and its
-    // index.html. Not other documents, such as planet/index.html.
-    if (url.search) return false;
+    // index.html, with any query (?id=... opens a project). Not other documents,
+    // such as planet/index.html.
     const root = new URL(".", self.location).pathname;
     return url.pathname === root || url.pathname.toLowerCase() === root + "index.html";
 }
