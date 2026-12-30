@@ -201,7 +201,9 @@ describe("HelpWidget", () => {
             const activity = createMockActivity();
             new HelpWidget(activity, false);
 
-            expect(announceToScreenReader).toHaveBeenCalledWith("Help opened");
+            expect(announceToScreenReader).toHaveBeenCalledWith("Help opened", {
+                source: "help-tour"
+            });
         });
 
         test("sets widgetWindow reference", () => {
@@ -235,7 +237,10 @@ describe("HelpWidget", () => {
 
             mockWidgetWindow.onclose();
 
-            expect(announceToScreenReader).toHaveBeenCalledWith("Help closed");
+            expect(announceToScreenReader).toHaveBeenCalledWith("Help closed", {
+                interrupt: true,
+                source: "help-tour"
+            });
         });
 
         test("onclose calls widgetWindow.destroy", () => {
@@ -1002,7 +1007,10 @@ describe("HelpWidget", () => {
             // the hint silently overwrite "Help closed" before it's read.
             const announceOrder = announceToScreenReader.mock.invocationCallOrder[0];
             const textMsgOrder = activity.textMsg.mock.invocationCallOrder[0];
-            expect(announceToScreenReader).toHaveBeenCalledWith("Help closed");
+            expect(announceToScreenReader).toHaveBeenCalledWith("Help closed", {
+                interrupt: true,
+                source: "help-tour"
+            });
             expect(activity.textMsg).toHaveBeenCalledWith(
                 "Start by dragging a block from the left panel and connect it to the Start block."
             );
@@ -2143,13 +2151,15 @@ describe("Take a tour element highlighting", () => {
 
         help._showPage(1); // Play (2/8)
         expect(global.announceToScreenReader).toHaveBeenCalledWith("2/8: Play, highlighted", {
-            interrupt: true
+            interrupt: true,
+            source: "help-tour"
         });
 
         global.announceToScreenReader.mockClear();
         help._showPage(7); // About (8/8, no target)
         expect(global.announceToScreenReader).toHaveBeenCalledWith("8/8: About", {
-            interrupt: true
+            interrupt: true,
+            source: "help-tour"
         });
     });
 
@@ -2232,7 +2242,8 @@ describe("Take a tour element highlighting", () => {
         help._showPage(1); // Play (hidden)
         expect(play.classList.contains("help-tour-highlighted")).toBe(false);
         expect(global.announceToScreenReader).toHaveBeenCalledWith("2/8: Play", {
-            interrupt: true
+            interrupt: true,
+            source: "help-tour"
         });
 
         help._showPage(3); // Run slowly (hidden inside collapsed aux-toolbar)

@@ -69,10 +69,26 @@
         document.querySelectorAll(`.${DIALOG_CLASS}`).forEach(el => el.remove());
     };
 
+    const getCanvasTop = () => {
+        const value =
+            typeof getComputedStyle === "function" && document.documentElement
+                ? parseFloat(
+                      getComputedStyle(document.documentElement).getPropertyValue(
+                          "--toolbar-total-height"
+                      )
+                  )
+                : NaN;
+        return Number.isFinite(value) && value > 0 ? value : 64;
+    };
+
     const centerDialog = frame => {
         const rect = frame.getBoundingClientRect();
+        const canvasTop = getCanvasTop();
         const left = Math.max((window.innerWidth - rect.width) / 2, 8);
-        const top = Math.max((window.innerHeight - rect.height) / 2, 72);
+        const top = Math.max(
+            canvasTop + (window.innerHeight - canvasTop - rect.height) / 2,
+            canvasTop + 8
+        );
         frame.style.left = `${left}px`;
         frame.style.top = `${top}px`;
     };
@@ -295,10 +311,11 @@
 
                 const x = clientX - dragDx;
                 const y = clientY - dragDy;
+                const canvasTop = getCanvasTop();
                 const maxLeft = Math.max(window.innerWidth - frame.offsetWidth, 8);
-                const maxTop = Math.max(window.innerHeight - frame.offsetHeight, 64);
+                const maxTop = Math.max(window.innerHeight - frame.offsetHeight, canvasTop);
                 frame.style.left = `${clampNumber(x, 8, maxLeft)}px`;
-                frame.style.top = `${clampNumber(y, 64, maxTop)}px`;
+                frame.style.top = `${clampNumber(y, canvasTop, maxTop)}px`;
                 dragRafId = null;
             });
         };
