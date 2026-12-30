@@ -1274,8 +1274,8 @@ describe("Fill and hollow state", () => {
             path = [];
             filled = null;
             ctx.beginPath.mockImplementation(() => (path = []));
-            ctx.moveTo.mockImplementation((x, y) => path.push([x, y]));
-            ctx.lineTo.mockImplementation((x, y) => path.push([x, y]));
+            ctx.moveTo.mockImplementation((x, y) => path.push(["moveTo", x, y]));
+            ctx.lineTo.mockImplementation((x, y) => path.push(["lineTo", x, y]));
             ctx.fill.mockImplementation(() => (filled = path.slice()));
         });
 
@@ -1315,13 +1315,13 @@ describe("Fill and hollow state", () => {
             other.doSetXY(300, 300);
             painter.doEndFill();
             expect(filled).toEqual([
-                [10, 0],
-                [10, 10]
+                ["lineTo", 10, 0],
+                ["lineTo", 10, 10]
             ]);
             other.doEndFill();
             expect(filled).toEqual([
-                [300, 0],
-                [300, 300]
+                ["lineTo", 300, 0],
+                ["lineTo", 300, 300]
             ]);
         });
 
@@ -1331,6 +1331,15 @@ describe("Fill and hollow state", () => {
             other.stroke = 30;
             other.doSetXY(300, 200);
             painter.doSetXY(10, 0);
+            expect(mockTurtle.ctx.lineWidth).toBe(7);
+        });
+
+        test("goes on with its own pen size when the other mouse only sets its pen size", () => {
+            painter.doSetPensize(7);
+            painter.doStartFill();
+            painter.doSetXY(10, 0);
+            other.doSetPensize(30);
+            painter.doSetXY(10, 10);
             expect(mockTurtle.ctx.lineWidth).toBe(7);
         });
     });

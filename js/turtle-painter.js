@@ -1922,6 +1922,10 @@ class Painter {
 
         this.closeSVG();
         this.stroke = size;
+        if (this.turtles.pathPainter !== this) {
+            // The width below also hits another mouse's open fill, so have it resume
+            this.turtles.pathPainter = null;
+        }
         if (this.turtle.ctx.lineWidth !== this.stroke) {
             this.turtle.ctx.lineWidth = this.stroke;
         }
