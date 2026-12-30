@@ -106,6 +106,9 @@ function setupProgramBlocks(activity) {
                 return;
             }
 
+            // A response that arrives after a stop or a restart is stale.
+            const generation = logo.runGeneration;
+
             fetch(url)
                 .then(response => {
                     if (!response.ok) {
@@ -115,6 +118,7 @@ function setupProgramBlocks(activity) {
                     return response.text();
                 })
                 .then(responseText => {
+                    if (logo.runGeneration !== generation) return;
                     try {
                         const data = JSON.parse(responseText);
                         if (!Array.isArray(data)) {
@@ -122,7 +126,8 @@ function setupProgramBlocks(activity) {
                         }
                         logo.turtleHeaps[name] = data;
                         // The Heap blocks read the heap of the turtle, not the named one.
-                        logo.turtleHeaps[turtle] = data;
+                        // Copy it, as the name may be the index of another turtle.
+                        logo.turtleHeaps[turtle] = name === String(turtle) ? data : data.slice();
                     } catch (e) {
                         activity.errorMsg(`${_("Error parsing JSON data:")} ${e}`, blk);
                         ensureHeap();
@@ -130,7 +135,7 @@ function setupProgramBlocks(activity) {
                 })
                 .catch(error => {
                     console.error("Fetch error:", error);
-                    ensureHeap();
+                    if (logo.runGeneration === generation) ensureHeap();
                 });
         }
     }
