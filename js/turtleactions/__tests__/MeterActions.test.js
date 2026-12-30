@@ -636,10 +636,11 @@ describe("setupMeterActions", () => {
 
     describe("the tempo and key the every-beat action plays in", () => {
         let companionTurtle;
+        let listener;
 
-        const beat = () => {
+        const setUp = () => {
             Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
-            activity.logo.setTurtleListener.mock.calls[0][2]();
+            listener = activity.logo.setTurtleListener.mock.calls[0][2];
         };
 
         beforeEach(() => {
@@ -650,7 +651,8 @@ describe("setupMeterActions", () => {
                 keySignature: "G major",
                 movable: true
             });
-            // logo.initTurtle() resets the companion to the defaults.
+            // logo.initTurtle() resets the companion to the defaults. runFromBlockNow does
+            // not mark it running, so every beat takes the runFromBlockNow path.
             companionTurtle = {
                 id: 1,
                 running: false,
@@ -665,24 +667,44 @@ describe("setupMeterActions", () => {
             );
         });
 
-        it("gives the companion its mouse's tempo, key and movable Do before it runs the action", () => {
-            beat();
+        it("starts the action with its mouse's tempo, key and movable Do", () => {
+            const atStart = [];
+            activity.logo.runFromBlockNow.mockImplementation(() => {
+                const { bpm, keySignature, movable } = companionTurtle.singer;
+                atStart.push({ bpm: [...bpm], keySignature, movable });
+            });
+            setUp();
 
-            expect(companionTurtle.singer.bpm).toEqual([180]);
-            expect(companionTurtle.singer.keySignature).toBe("G major");
-            expect(companionTurtle.singer.movable).toBe(true);
-            expect(activity.logo.runFromBlockNow).toHaveBeenCalled();
+            listener();
+
+            expect(atStart).toEqual([{ bpm: [180], keySignature: "G major", movable: true }]);
         });
 
-        it("leaves a companion that is still playing the last beat as it is", () => {
-            companionTurtle.running = true;
-            companionTurtle.singer.bpm = [120];
+        it("keeps a key and tempo the action set for itself when the next beat comes", () => {
+            setUp();
+            listener();
+            // The action, still playing, sets its own key and enters a Beats per minute 60.
+            companionTurtle.singer.keySignature = "D major";
+            companionTurtle.singer.bpm.push(60);
 
-            beat();
+            listener();
 
-            expect(companionTurtle.singer.bpm).toEqual([120]);
-            expect(companionTurtle.singer.keySignature).toBe("C major");
-            expect(companionTurtle.queue).toHaveLength(1);
+            expect(companionTurtle.singer.keySignature).toBe("D major");
+            expect(companionTurtle.singer.bpm).toEqual([180, 60]);
+        });
+
+        it("puts a new tempo of the mouse under the action's own tempo", () => {
+            setUp();
+            listener();
+            companionTurtle.singer.bpm.push(60);
+            targetTurtle.singer.bpm.push(200);
+
+            listener();
+            expect(companionTurtle.singer.bpm).toEqual([200, 60]);
+
+            // The action's Beats per minute block ends and pops its own tempo.
+            companionTurtle.singer.bpm.pop();
+            expect(companionTurtle.singer.bpm).toEqual([200]);
         });
     });
 

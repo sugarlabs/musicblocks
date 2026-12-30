@@ -90,6 +90,37 @@ function setupMeterActions(activity) {
         return (60 / bpm) * (4 / noteValuePerBeat) * 1000;
     }
 
+    /**
+     * The companion that runs an every-beat action starts with the default tempo, key and
+     * movable Do, so give it its mouse's. Each one is copied only when the mouse's value
+     * has changed since the last beat, so a key or tempo the action sets for itself stays
+     * while its mouse's does not change, and a beat that comes while an action is still
+     * playing does not undo it. The mouse's tempo goes under any Beats per minute blocks
+     * of the action, which pop their own tempo when they end.
+     * @param {Object} turOrg - the mouse that runs On every beat do
+     * @param {Object} tur - its companion
+     * @returns {void}
+     */
+    function _followOwnerSettings(turOrg, tur) {
+        const copied = tur.everyBeatOwnerSettings ?? {};
+        const now = {
+            bpm: turOrg.singer.bpm.length > 0 ? last(turOrg.singer.bpm) : null,
+            keySignature: turOrg.singer.keySignature,
+            movable: turOrg.singer.movable
+        };
+        if (now.bpm !== copied.bpm) {
+            const own = tur.singer.bpm.slice(typeof copied.bpm === "number" ? 1 : 0);
+            tur.singer.bpm = now.bpm === null ? own : [now.bpm, ...own];
+        }
+        if (now.keySignature !== copied.keySignature) {
+            tur.singer.keySignature = now.keySignature;
+        }
+        if (now.movable !== copied.movable) {
+            tur.singer.movable = now.movable;
+        }
+        tur.everyBeatOwnerSettings = now;
+    }
+
     function _isValidBeatDelay(delayMs) {
         return Number.isFinite(delayMs) && delayMs >= 1 && delayMs <= MAX_TIMER_DELAY_MS;
     }
@@ -445,18 +476,12 @@ function setupMeterActions(activity) {
             const turOrg = activity.turtles.ithTurtle(orgTurtle);
 
             const __listener = () => {
+                _followOwnerSettings(turOrg, tur);
                 if (tur.running) {
                     const queueBlock = new Queue(activity.logo.actions[action], 1, blk);
                     tur.parentFlowQueue.push(blk);
                     tur.queue.push(queueBlock);
                 } else {
-                    // The companion was reset to the defaults, so give it the tempo,
-                    // key and movable Do its mouse has now, or the action plays at the
-                    // master tempo in C major. Only the current tempo is copied: the
-                    // companion is not inside the mouse's Beats per minute blocks.
-                    tur.singer.bpm = turOrg.singer.bpm.length > 0 ? [last(turOrg.singer.bpm)] : [];
-                    tur.singer.keySignature = turOrg.singer.keySignature;
-                    tur.singer.movable = turOrg.singer.movable;
                     // Run the stack if the turtle has stopped running
                     activity.logo.runFromBlockNow(
                         activity.logo,
@@ -484,6 +509,7 @@ function setupMeterActions(activity) {
             tur.everyBeatLastTickAt = undefined;
             tur.everyBeatProgress = 0;
             tur.everyBeatSyncPending = false;
+            tur.everyBeatOwnerSettings = undefined;
             tur.everyBeatActive = true;
             tur.everyBeatEventName = eventName;
             activity.stage.dispatchEvent(eventName);
