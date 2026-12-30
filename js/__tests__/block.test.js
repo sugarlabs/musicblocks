@@ -3313,6 +3313,69 @@ describe("Block Foundation", () => {
         });
     });
 
+    describe("electronic drum labels", () => {
+        let block;
+        let savedGlobals;
+
+        beforeEach(() => {
+            const names = ["DRUMNAMES", "EFFECTSNAMES", "getDrumName", "piemenuVoices"];
+            savedGlobals = Object.fromEntries(names.map(name => [name, global[name]]));
+            const kicks = ["soft kick", "hollow kick"].map(label => {
+                const id = `electronic ${label}`;
+                return [id, id, "", "bd", "electronic", label];
+            });
+            global.DRUMNAMES = [...kicks, ["snare drum", "snare drum", "", "sn", "drum"]];
+            global.EFFECTSNAMES = [];
+            global.getDrumName = jest.fn(value => value);
+            global.piemenuVoices = jest.fn();
+            mockBlocks.activity.canvas = { offsetLeft: 0, offsetTop: 0 };
+            mockBlocks.activity.blocksContainer = { y: 0 };
+            mockBlocks.blockScale = 1;
+            mockBlocks.cleanupAfterLoad = jest.fn();
+            block = new Block({ ...mockProtoBlock, name: "drumname" }, mockBlocks);
+            block.value = "electronic hollow kick";
+            block.container = new global.createjs.Container();
+            block.text = { text: "" };
+        });
+
+        afterEach(() => {
+            Object.assign(global, savedGlobals);
+        });
+
+        it("renders the compact label on the block while retaining the drum ID", () => {
+            block.hasValueDrivenLabel = () => true;
+            block.hasWideLabel = () => true;
+            block._positionText = jest.fn();
+
+            block._finishImageLoad();
+
+            expect(block.text.text).toBe("hollow kick");
+            expect(block.value).toBe("electronic hollow kick");
+
+            block.value = "snare drum";
+            block._finishImageLoad();
+            expect(block.text.text).toBe("snare drum");
+        });
+
+        it("passes distinct compact labels and the original IDs to the picker", () => {
+            global.getTextWidth
+                .mockReturnValueOnce(70)
+                .mockReturnValueOnce(90)
+                .mockReturnValueOnce(95);
+            block._usePiemenu = () => true;
+
+            block._changeLabel();
+
+            expect(global.piemenuVoices).toHaveBeenCalledWith(
+                block,
+                ["soft kick", "hollow kick", "snare drum"],
+                ["electronic soft kick", "electronic hollow kick", "snare drum"],
+                [0, 0, 1],
+                "electronic hollow kick"
+            );
+        });
+    });
+
     describe("Coverage for slice migration in block.js", () => {
         let block;
         let mockBlocksForRename;

@@ -745,10 +745,14 @@ Turtles.TurtlesModel = class {
     }
 
     /**
-     * @returns number of turtles
-     * (excluding turtles in the trash and companion turtles)
+     * The turtles a user can address as mice, in list order: every turtle
+     * except those in the trash and the companion turtles that play another
+     * mouse's "on every beat" action. Mouse count and nth mouse name both
+     * read this list, so the nth name always exists for n up to the count.
+     *
+     * @returns {Object[]} countable turtles
      */
-    turtleCount() {
+    getCountableTurtles() {
         const totalTurtles = this.getTurtleCount();
         const firstClaimer = new Int32Array(totalTurtles).fill(-1);
 
@@ -759,14 +763,22 @@ Turtles.TurtlesModel = class {
             }
         }
 
-        let count = 0;
+        const countable = [];
         for (let t = 0; t < totalTurtles; t++) {
             const comp = firstClaimer[t] !== -1 ? firstClaimer[t] : t;
             if (comp === t && !this.getTurtle(t).inTrash) {
-                count += 1;
+                countable.push(this.getTurtle(t));
             }
         }
-        return count;
+        return countable;
+    }
+
+    /**
+     * @returns number of turtles
+     * (excluding turtles in the trash and companion turtles)
+     */
+    turtleCount() {
+        return this.getCountableTurtles().length;
     }
 };
 
@@ -1395,7 +1407,9 @@ Turtles.TurtlesView = class {
             }
             const cont = document.createElement("div");
             document.body.appendChild(cont);
-            cont.style.display = second ? "block" : "none";
+            // showContents() reveals only the buttons that exist when the loading screen goes away.
+            const loaded = docById("load-container")?.style.display === "none";
+            cont.style.display = second || loaded ? "block" : "none";
             cont.setAttribute("id", "buttoncontainerTOP");
             __makeCollapseButton();
             __makeExpandButton();

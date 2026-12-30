@@ -1049,9 +1049,8 @@ function setupEnsembleBlocks(activity) {
         }
 
         flow(args, logo, turtle, blk, receivedArg) {
-            const cblk = activity.blocks.blockList[blk].connections[1];
-            const turtleName = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
-            // parseArg has already reported the empty slot.
+            // The interpreter already evaluated the input. Repeating it can pop twice.
+            const turtleName = args[0];
             if (turtleName === null) return;
 
             if (getTargetTurtle(activity.turtles, turtleName) === null) {
@@ -1273,8 +1272,11 @@ function setupEnsembleBlocks(activity) {
             let a = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
             if (typeof a === "number") {
                 a = Math.floor(a) - 1; // Internally, we count from 0
-                if (a >= 0 && a < activity.turtles.getTurtleCount()) {
-                    return activity.turtles.getTurtle(a).name;
+                // Enumerate the same mice mouse count counts, so a trashed
+                // or companion turtle neither takes a slot nor is returned.
+                const countable = activity.turtles.getCountableTurtles();
+                if (a >= 0 && a < countable.length) {
+                    return countable[a].name;
                 } else {
                     if (_THIS_IS_MUSIC_BLOCKS_) {
                         activity.errorMsg(_("Cannot find mouse"));
