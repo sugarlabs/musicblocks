@@ -66,7 +66,7 @@ class HelpWidget {
         this._prepareWidgetWindow(widgetWindow);
         widgetWindow.show();
         this._syncMobileFrameBounds();
-        announceToScreenReader(_("Help opened"));
+        announceToScreenReader(_("Help opened"), { source: "help-tour" });
         widgetWindow.onclose = () => {
             this.isOpen = false;
             this._markWelcomeTourSeen();
@@ -79,7 +79,7 @@ class HelpWidget {
                 document.removeEventListener("keydown", this._keydownHandler);
                 this._keydownHandler = null;
             }
-            announceToScreenReader(_("Help closed"));
+            announceToScreenReader(_("Help closed"), { interrupt: true, source: "help-tour" });
             widgetWindow.destroy();
             // Trigger the hint only if they were on the first page of the tour
             if (
@@ -780,10 +780,10 @@ class HelpWidget {
         if (typeof announceToScreenReader === "function") {
             const label = highlightedTarget
                 ? // TRANS: Announced by screen readers on a Take a Tour slide when a UI control is highlighted. Example: "4/37: Play, highlighted"
-                  _("%s: %s, highlighted").replace("%s", pageCount).replace("%s", title)
+                  _("%1: %2, highlighted").replace("%1", pageCount).replace("%2", title)
                 : // TRANS: Announced by screen readers on a Take a Tour slide without a highlighted control. Example: "1/37: Welcome to Music Blocks"
-                  _("%s: %s").replace("%s", pageCount).replace("%s", title);
-            announceToScreenReader(label, { interrupt: true });
+                  _("%1: %2").replace("%1", pageCount).replace("%2", title);
+            announceToScreenReader(label, { interrupt: true, source: "help-tour" });
         }
 
         this.widgetWindow.takeFocus();

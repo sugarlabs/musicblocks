@@ -2608,7 +2608,8 @@ class Block {
         oldCustomID = undefined,
         newCustomID = undefined,
         oldOctave = undefined,
-        newOctave = undefined
+        newOctave = undefined,
+        renamedBoxIds = undefined
     ) {
         const valuesMatch =
             oldValue === newValue ||
@@ -2649,6 +2650,9 @@ class Block {
         if (this.name === "customNote" && octaveChanged) {
             action.oldOctave = oldOctave;
             action.newOctave = newOctave;
+        }
+        if (renamedBoxIds !== undefined) {
+            action.renamedBoxIds = renamedBoxIds;
         }
         this.blocks.actionHistory.push(action);
         this.blocks.redoActionHistory = [];
@@ -5644,6 +5648,7 @@ class Block {
         this.container.setChildIndex(this.text, this.container.children.length - 1);
         this.updateCache();
 
+        let renamedBoxIds;
         if (this.name === "text" && c !== null) {
             const cblock = this.blocks.blockList[c];
             switch (cblock.name) {
@@ -5714,10 +5719,15 @@ class Block {
                         }
 
                         // Rename both box <- name and namedbox blocks.
-                        this.blocks.renameBoxes(oldValue, newValue);
-                        this.blocks.renameNamedboxes(oldValue, newValue);
-                        this.blocks.renameStoreinBoxes(oldValue, newValue);
-                        this.blocks.renameStorein2Boxes(oldValue, newValue);
+                        const collect = result => (Array.isArray(result) ? result : []);
+                        renamedBoxIds = [
+                            ...new Set([
+                                ...collect(this.blocks.renameBoxes(oldValue, newValue)),
+                                ...collect(this.blocks.renameNamedboxes(oldValue, newValue)),
+                                ...collect(this.blocks.renameStoreinBoxes(oldValue, newValue)),
+                                ...collect(this.blocks.renameStorein2Boxes(oldValue, newValue))
+                            ])
+                        ];
 
                         this.blocks.palettes.hide();
                         this.blocks.palettes.updatePalettes("boxes");
@@ -5755,7 +5765,12 @@ class Block {
                 oldValue,
                 this.value,
                 oldText,
-                this.text ? this.text.text : null
+                this.text ? this.text.text : null,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                renamedBoxIds
             );
             delete this._capturedInitialValue;
             delete this._capturedInitialText;

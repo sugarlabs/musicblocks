@@ -14,7 +14,7 @@
 
    docById, platformColor, last, debugLog, Singer, wheelnav, slicePath, getNote,
    noteToFrequency, i18nSolfege, convertFromSolfege, normalizeNoteAccidentals,
-   FIXEDSOLFEGE1, DEFAULTVOICE, PREVIEWVOLUME
+   FIXEDSOLFEGE1, DEFAULTVOICE, PREVIEWVOLUME, LETTER_SEMITONES
 */
 /*
    Global locations
@@ -109,7 +109,6 @@ const MusicKeyboardEditing = {
         // Semitones for the pitch rows Add Note can create: C1 to B8.
         const LOWESTSTEP = 1 * 12;
         const HIGHESTSTEP = 8 * 12 + 11;
-        const LETTERSTEPS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
         const ACCIDENTALSTEPS = { "♯": 1, "#": 1, "♭": -1, "b": -1, "𝄪": 2, "𝄫": -2 };
 
         /**
@@ -121,7 +120,7 @@ const MusicKeyboardEditing = {
          */
         const semitoneStep = (noteName, octave) => {
             const name = convertFromSolfege(String(noteName));
-            let step = LETTERSTEPS[name.charAt(0)];
+            let step = LETTER_SEMITONES[name.charAt(0)];
             if (step === undefined) {
                 return NaN;
             }
