@@ -634,6 +634,58 @@ describe("setupMeterActions", () => {
         );
     });
 
+    describe("the tempo and key the every-beat action plays in", () => {
+        let companionTurtle;
+
+        const beat = () => {
+            Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+            activity.logo.setTurtleListener.mock.calls[0][2]();
+        };
+
+        beforeEach(() => {
+            targetTurtle.companionTurtle = 1;
+            // A mouse at 180 bpm (inside a Beats per minute block) in G major with movable Do.
+            Object.assign(targetTurtle.singer, {
+                bpm: [100, 180],
+                keySignature: "G major",
+                movable: true
+            });
+            // logo.initTurtle() resets the companion to the defaults.
+            companionTurtle = {
+                id: 1,
+                running: false,
+                singer: { bpm: [], keySignature: "C major", movable: false },
+                queue: [],
+                parentFlowQueue: [],
+                unhighlightQueue: [],
+                parameterQueue: []
+            };
+            activity.turtles.ithTurtle.mockImplementation(id =>
+                id === 0 ? targetTurtle : companionTurtle
+            );
+        });
+
+        it("gives the companion its mouse's tempo, key and movable Do before it runs the action", () => {
+            beat();
+
+            expect(companionTurtle.singer.bpm).toEqual([180]);
+            expect(companionTurtle.singer.keySignature).toBe("G major");
+            expect(companionTurtle.singer.movable).toBe(true);
+            expect(activity.logo.runFromBlockNow).toHaveBeenCalled();
+        });
+
+        it("leaves a companion that is still playing the last beat as it is", () => {
+            companionTurtle.running = true;
+            companionTurtle.singer.bpm = [120];
+
+            beat();
+
+            expect(companionTurtle.singer.bpm).toEqual([120]);
+            expect(companionTurtle.singer.keySignature).toBe("C major");
+            expect(companionTurtle.queue).toHaveLength(1);
+        });
+    });
+
     it("should clear existing interval when setting up a new one", () => {
         targetTurtle.companionTurtle = 1;
 

@@ -442,6 +442,7 @@ function setupMeterActions(activity) {
 
             // Get the companion turtle object
             const tur = activity.turtles.ithTurtle(turtle);
+            const turOrg = activity.turtles.ithTurtle(orgTurtle);
 
             const __listener = () => {
                 if (tur.running) {
@@ -449,6 +450,13 @@ function setupMeterActions(activity) {
                     tur.parentFlowQueue.push(blk);
                     tur.queue.push(queueBlock);
                 } else {
+                    // The companion was reset to the defaults, so give it the tempo,
+                    // key and movable Do its mouse has now, or the action plays at the
+                    // master tempo in C major. Only the current tempo is copied: the
+                    // companion is not inside the mouse's Beats per minute blocks.
+                    tur.singer.bpm = turOrg.singer.bpm.length > 0 ? [last(turOrg.singer.bpm)] : [];
+                    tur.singer.keySignature = turOrg.singer.keySignature;
+                    tur.singer.movable = turOrg.singer.movable;
                     // Run the stack if the turtle has stopped running
                     activity.logo.runFromBlockNow(
                         activity.logo,
@@ -479,7 +487,6 @@ function setupMeterActions(activity) {
             tur.everyBeatActive = true;
             tur.everyBeatEventName = eventName;
             activity.stage.dispatchEvent(eventName);
-            const turOrg = activity.turtles.ithTurtle(orgTurtle);
             _scheduleBeatInterval(turOrg, tur, eventName);
         }
 
