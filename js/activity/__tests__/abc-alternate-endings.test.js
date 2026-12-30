@@ -279,6 +279,42 @@ describe("ABC alternate endings", () => {
         expectLoadable(blocks);
     });
 
+    test("a repeat bar closing the second ending does not repeat it", async () => {
+        // `|: C D |1 E F :|2 G A :|` ends the volta group with a repeat bar. It
+        // closes the second ending rather than repeating it, so G A plays once.
+        const blocks = await importTune(tune("|: C D |1 E F :|2 G A :|"));
+        const notes = actionNotes(blocks);
+
+        expect(playOrder(blocks)).toEqual([
+            "V: 1 Line 1",
+            "V: 1 Line 2",
+            "V: 1 Line 1",
+            "V: 1 Line 3"
+        ]);
+        expect(notes.get("V: 1 Line 1")).toEqual(["C", "D"]);
+        expect(notes.get("V: 1 Line 2")).toEqual(["E", "F"]);
+        expect(notes.get("V: 1 Line 3")).toEqual(["G", "A"]);
+        expect(blocks.filter(block => typeOf(block) === "repeat")).toHaveLength(0);
+        expectLoadable(blocks);
+    });
+
+    test("a double repeat bar closing the second ending does not repeat it", async () => {
+        // `::` ends one repeat and starts the next, and here nothing follows it, so
+        // it closes the second ending the same way a plain `:|` does.
+        const blocks = await importTune(tune("|: C D |1 E F :|2 G A ::"));
+        const notes = actionNotes(blocks);
+
+        expect(playOrder(blocks)).toEqual([
+            "V: 1 Line 1",
+            "V: 1 Line 2",
+            "V: 1 Line 1",
+            "V: 1 Line 3"
+        ]);
+        expect(notes.get("V: 1 Line 3")).toEqual(["G", "A"]);
+        expect(blocks.filter(block => typeOf(block) === "repeat")).toHaveLength(0);
+        expectLoadable(blocks);
+    });
+
     test("an empty second ending before another repeat still ends its own repeat", async () => {
         const blocks = await importTune(tune("|: C D |1 E F :|2 |] |: G A :|"));
         const notes = actionNotes(blocks);

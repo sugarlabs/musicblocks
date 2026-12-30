@@ -809,6 +809,7 @@ function _handleRepeatBar(type, staffRecord, startEnding) {
                 (startEnding === undefined || String(startEnding) === "2")
                     ? staffRecord.endingStart
                     : null;
+            const previous = staffRecord.repeatArray[staffRecord.repeatArray.length - 1];
             staffRecord.repeatArray.push({
                 start,
                 end: next - 1,
@@ -821,6 +822,19 @@ function _handleRepeatBar(type, staffRecord, startEnding) {
                 // may sit before this bar, and a `:|3` carries it on the bar, so
                 // the repeat reads the pending marker as well as its own.
                 thirdEnding: staffRecord.thirdEndingPending === true || String(startEnding) === "3",
+                // A `:|` with no `|:` in front of it closes the second ending of
+                // the repeat before it instead of starting a repeat of its own, so
+                // `|: C D |1 E F :|2 G A :|` plays the second ending once. A third
+                // ending can still arrive on a later line and needs this range as
+                // the plain repeat it falls back to, so the record is kept and
+                // _finalizeStaffBlocks decides once the whole group is known.
+                closesSecondEnding:
+                    staffRecord.repeatStart === null &&
+                    previous !== undefined &&
+                    previous.endings !== null &&
+                    previous.endings !== undefined &&
+                    previous.thirdEnding !== true &&
+                    previous.endings.secondStart === start,
                 endings:
                     firstEnding === null
                         ? null
@@ -1158,16 +1172,44 @@ function _finalizeStaffBlocks(staffRecord, blockId, finalBlock, importId) {
     const stack = [];
     let next = 0;
     const repeatRecords = staffRecord.repeatArray;
+    // A record marked as closing a second ending folds into the second ending of
+    // the record before it when that one still alternates its endings, so the
+    // ending plays once. When it does not, the record plays as the plain repeat it
+    // was, which is what a third ending later in the group needs.
+    const mergedEnding = new Set();
+    for (let idx = 1; idx < repeatRecords.length; idx++) {
+        const record = repeatRecords[idx];
+        const previous = repeatRecords[idx - 1];
+        if (
+            record.closesSecondEnding === true &&
+            previous.thirdEnding !== true &&
+            previous.endings &&
+            previous.endings.secondStart === record.start
+        ) {
+            mergedEnding.add(idx);
+        }
+    }
+    // Set when the record just played took the second ending of the next one into
+    // its own pass, so that record has nothing left to play.
+    let mergedEndingPlayed = false;
     for (let recordIdx = 0; recordIdx < repeatRecords.length; recordIdx++) {
         const { start, end, tempo, endings } = repeatRecords[recordIdx];
+        if (mergedEndingPlayed) {
+            mergedEndingPlayed = false;
+            continue;
+        }
         stack.push(...segments.slice(next, start));
 
         // A repeat with a first ending cannot play one body twice: the shared notes
         // play once with each ending. Where the second ending ends is where the next
         // repeat record starts, or the end of the staff when nothing follows.
+        let nextRecordIdx = recordIdx + 1;
+        while (nextRecordIdx < repeatRecords.length && mergedEnding.has(nextRecordIdx)) {
+            nextRecordIdx += 1;
+        }
         const endingsEnd =
-            recordIdx + 1 < repeatRecords.length
-                ? Math.min(repeatRecords[recordIdx + 1].start, segments.length)
+            nextRecordIdx < repeatRecords.length
+                ? Math.min(repeatRecords[nextRecordIdx].start, segments.length)
                 : segments.length;
         // An empty second ending ("|: C D |1 E F :|2 |]") has no segment of its
         // own, so it ends where it starts. A third ending keeps the plain repeat,
@@ -1215,6 +1257,7 @@ function _finalizeStaffBlocks(staffRecord, blockId, finalBlock, importId) {
             });
             stack.push(...common, ...firstEnding, ...secondPass, ...secondEnding);
             next = endingsEnd;
+            mergedEndingPlayed = mergedEnding.has(recordIdx + 1);
             continue;
         }
 
