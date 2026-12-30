@@ -247,6 +247,10 @@ class TrashController {
                             const nameBlock = activity.blocks.blockList[me.connections[1]];
                             if (nameBlock?.name === "text" && nameBlock.value === oldName) {
                                 nameBlock.value = uniqueName;
+                                // The editor reopens with the input it kept, if any.
+                                if (nameBlock.label) {
+                                    nameBlock.label.value = uniqueName;
+                                }
                                 nameBlock.text.text =
                                     uniqueName.length > 8
                                         ? uniqueName.slice(0, 7) + "..."

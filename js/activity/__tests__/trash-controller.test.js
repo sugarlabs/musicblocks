@@ -526,6 +526,8 @@ describe("TrashController.restoreTrashById", () => {
             ...makeBlock({ name: "text", connections: ["loose"] }),
             value: "chorus",
             text: { text: "chorus" },
+            // The name was typed in, so the block kept its input.
+            label: { value: "chorus" },
             container: { updateCache: jest.fn() }
         };
         Object.assign(activity.blocks.blockList, { loose, looseName });
@@ -541,6 +543,7 @@ describe("TrashController.restoreTrashById", () => {
         expect(loose.trash).toBe(false);
         expect(looseName.value).toBe("chorus1");
         expect(looseName.text.text).toBe("chorus1");
+        expect(looseName.label.value).toBe("chorus1");
         expect(looseName.container.updateCache).toHaveBeenCalled();
     });
 
