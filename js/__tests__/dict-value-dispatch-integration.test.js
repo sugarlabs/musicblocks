@@ -411,6 +411,18 @@ describe("Logo dispatch drives the real Turtle.DictActions.setValue/getValue", (
                 expect(sizes()).toEqual([5, 20, 5]);
             });
 
+            // Mouse 1 can run the block itself too, or its companion runs it.
+            test.each([1, 2, "2"])("set value leaves a mouse in the trash alone (%p)", self => {
+                mice[1].inTrash = mice[2].inTrash = true;
+
+                dictBlocks.setDict2.flow(["pen size", 20], logo, self, 0);
+                dictBlocks.setDict2.flow(["x", 100], logo, self, 0);
+
+                expect(sizes()).toEqual([5, 5, 5]);
+                expect(mice.map(mouse => mouse.container.x)).toEqual([0, 0, 0]);
+                expect(mice[1].ctx.stroke).not.toHaveBeenCalled();
+            });
+
             describe("that counts notes", () => {
                 let run;
 
@@ -456,17 +468,39 @@ describe("Logo dispatch drives the real Turtle.DictActions.setValue/getValue", (
                 test.each(["noteCounter", "numberOfNotes"])(
                     "%s moves the mouse the action belongs to back without drawing",
                     counter => {
-                        run([["x", 100]]);
-                        const { painter } = mice[1];
-                        jest.spyOn(painter, "doPenUp");
+                        const { container, ctx, painter } = mice[1];
+                        // The mouse is in the middle of drawing a line.
+                        painter.doSetXY(50, 0);
+                        const { svgOutput } = painter;
+                        ctx.stroke.mockClear();
+                        run([
+                            ["x", 100],
+                            ["y", 100]
+                        ]);
 
                         RealSinger[counter](logo, 2, 0);
 
-                        expect(mice[1].container).toMatchObject({ x: 0, y: 0 });
-                        expect(painter.doPenUp).toHaveBeenCalledTimes(1);
+                        expect(container).toMatchObject({ x: 50, y: 0 });
+                        expect(ctx.stroke).not.toHaveBeenCalled();
+                        expect(painter.svgOutput).toBe(svgOutput);
                         expect(painter.penState).toBe(true);
                     }
                 );
+
+                test("an error while counting puts the pen back down", () => {
+                    const { painter } = mice[1];
+                    let penState;
+
+                    expect(() =>
+                        logo.runWithoutNotation(2, () => {
+                            penState = painter.penState;
+                            throw new Error("stopped");
+                        })
+                    ).toThrow("stopped");
+
+                    expect(penState).toBe(false);
+                    expect(painter.penState).toBe(true);
+                });
             });
         });
     });

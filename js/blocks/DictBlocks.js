@@ -455,7 +455,11 @@ function setupDictBlocks(activity) {
 
             const key = String(args[0]);
             if (Turtle.DictActions.IsTurtleKey(key)) {
-                Turtle.DictActions.SetDictValue(ownTurtle(turtle), turtle, key, args[1]);
+                const own = ownTurtle(turtle);
+                // A beat action that is already running goes on after its turtle is trashed.
+                if (!activity.turtles.ithTurtle(own).inTrash) {
+                    Turtle.DictActions.SetDictValue(own, turtle, key, args[1]);
+                }
                 return;
             }
 

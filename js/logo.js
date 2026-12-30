@@ -1768,8 +1768,9 @@ class Logo {
     }
 
     /**
-     * Saves how the turtle that an "on every beat" action belongs to looks and where it is. The
-     * action runs on a hidden companion turtle, but its Set value blocks change that turtle.
+     * Saves how the turtle that an "on every beat" action belongs to looks and where it is, and
+     * lifts its pen. The action runs on a hidden companion turtle, but its Set value blocks change
+     * that turtle, and a line drawn while counting could not be taken back.
      *
      * @param {number} turtle - Index of the active turtle.
      * @returns {Function} Puts the saved state back.
@@ -1782,13 +1783,13 @@ class Logo {
         const { painter, x, y, orientation } = owner;
         const { color, value, chroma, canvasColor, canvasAlpha, stroke, font, penState } = painter;
 
+        // Unlike doPenUp(), this doesn't end the line that the turtle is drawing.
+        painter.penState = false;
+
         return () => {
-            // Moving ends the line that the turtle is drawing, so do it only when needed.
-            if (owner.x !== x || owner.y !== y) {
-                painter.doPenUp();
-                painter.doSetXY(x, y);
-                painter.penState = penState;
-            }
+            painter.penState = false;
+            if (owner.x !== x || owner.y !== y) painter.doSetXY(x, y);
+            painter.penState = penState;
             painter.doSetHeading(orientation);
             Object.assign(painter, { color, value, chroma, canvasColor, canvasAlpha, stroke });
             if (painter.font !== font) painter.doSetFont(font);
