@@ -23,6 +23,9 @@ const path = require("path");
 const zlib = require("zlib");
 
 const COMPARISON_MARKER = "<!-- pr-ci-comparison:v1 -->";
+const RECHECK_NOTE_START = "<!-- recheck-note:start -->";
+const RECHECK_NOTE_END = "<!-- recheck-note:end -->";
+const HOLD_OFF_PREFIX = "> **Hold off on rebasing:**";
 const TRUSTED_BOT_AUTHOR = "github-actions[bot]";
 const MANIFEST_ARTIFACT_NAME = "jest-failure-manifest";
 const MANIFEST_ARTIFACT_PREFIX = "failure-manifest-";
@@ -1051,7 +1054,8 @@ function formatFailureComment({
     diff,
     prManifest,
     failedJobs,
-    prJobsUnavailable = false
+    prJobsUnavailable = false,
+    rebaseAdvice = null
 }) {
     const prSha = (prRun && prRun.head_sha ? prRun.head_sha : "").slice(0, 7) || "unknown";
     const runRef =
@@ -1131,6 +1135,7 @@ function formatFailureComment({
 
         lines.push(
             verdict,
+            ...(rebaseAdvice ? ["", rebaseAdvice] : []),
             "",
             `| ${existingCol} | ${newCol} | ${fixedCol} | Inconclusive |`,
             "| :---: | :---: | :---: | :---: |",
@@ -1646,6 +1651,61 @@ async function upsertComparisonComment({ github, owner, repo, prNumber, existing
 }
 
 /**
+ * Tells the author whether rebasing can help when every failure already exists on master. The PR
+ * may have been tested on an older master, so this looks at the latest one.
+ *
+ * @param {Object} diff - Result of compareManifests.
+ * @param {Object|null} latestManifest - Manifest of the latest finished master run.
+ * @returns {string|null} Markdown advice, or null when rebasing is not the question.
+ */
+function getRebaseAdvice(diff, latestManifest) {
+    const isOnlyShared =
+        diff.existing.length > 0 &&
+        diff.newFailures.length === 0 &&
+        !diff.existing.some(item => item.errorChanged);
+    if (!isOnlyShared || !latestManifest) {
+        return null;
+    }
+    const failing = new Set(latestManifest.failures.map(getItemKey));
+    const passed = new Set(latestManifest.passedHashes || []);
+    const keys = diff.existing.map(getItemKey);
+    if (keys.some(key => failing.has(key))) {
+        return `${HOLD_OFF_PREFIX} this is broken on \`master\`, not by this PR. This comment will be updated when \`master\` is fixed.`;
+    }
+    return keys.every(key => passed.has(hashId(key)))
+        ? "> **Please rebase:** these tests already pass on the latest `master`."
+        : null;
+}
+
+/**
+ * Adds or replaces the recheck note at the top of the bot comment and keeps the comparison below.
+ *
+ * @param {string|null} body - Current comment, if the PR has one.
+ * @param {string} note - New note.
+ * @returns {string} Updated comment.
+ */
+function updateRecheckNote(body, note) {
+    const block = `${RECHECK_NOTE_START}\n${note}\n${RECHECK_NOTE_END}`;
+    if (!body) {
+        return `${COMPARISON_MARKER}\n### CI Recheck\n\n${block}`;
+    }
+    const start = body.indexOf(RECHECK_NOTE_START);
+    const end = body.indexOf(RECHECK_NOTE_END);
+    const rest =
+        start !== -1 && end > start
+            ? body.slice(0, start) + body.slice(end + RECHECK_NOTE_END.length)
+            : body;
+    const kept = rest
+        .replace(COMPARISON_MARKER, "")
+        .split("\n")
+        // The note replaces the earlier advice.
+        .filter(line => !line.startsWith(HOLD_OFF_PREFIX))
+        .join("\n")
+        .trim();
+    return truncateComment(`${COMPARISON_MARKER}\n${block}\n\n${kept}`);
+}
+
+/**
  * Main handler invoked by `.github/workflows/pr-ci-comparison.yml`.
  *
  * @param {Object} params - `actions/github-script` context objects.
@@ -1777,6 +1837,18 @@ async function handlePrCiComparison({ github, context, core }) {
         }
     }
 
+    let rebaseAdvice = null;
+    if (diff && masterBaseline.matchType === "pr-base" && diff.existing.length > 0) {
+        const latest = await findBaselineMaster({
+            github,
+            owner,
+            repo,
+            workflowId: workflowRun.workflow_id,
+            baseSha: null
+        }).catch(() => null);
+        rebaseAdvice = getRebaseAdvice(diff, latest && latest.manifest);
+    }
+
     const effectivePr = testedBaseSha
         ? { ...pr, base: { ...(pr.base || {}), sha: testedBaseSha } }
         : pr;
@@ -1787,7 +1859,8 @@ async function handlePrCiComparison({ github, context, core }) {
         diff,
         prManifest,
         failedJobs: prJobs.failedJobs,
-        prJobsUnavailable: Boolean(prJobs.jobsUnavailable)
+        prJobsUnavailable: Boolean(prJobs.jobsUnavailable),
+        rebaseAdvice
     });
 
     const op = await upsertComparisonComment({
@@ -1864,8 +1937,13 @@ module.exports = {
     extractFileFromZipBuffer,
     appendJobLevelFailures,
     compareManifests,
+    formatFailureSection,
     formatFailureComment,
     formatSuccessComment,
+    getItemKey,
+    getRebaseAdvice,
+    updateRecheckNote,
+    upsertComparisonComment,
     resolvePullRequest,
     fetchRunJobs,
     downloadManifestForRun,
