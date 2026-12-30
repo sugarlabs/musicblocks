@@ -28,6 +28,7 @@ first marker, and files no rule matches, count as "Other".
 
 import argparse
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -40,6 +41,7 @@ STALE_DAYS = 90
 TITLE_MAX = 72
 AREA_MARKER = "# Area:"  # comment line in CODEOWNERS that names the area of the rules below it
 HOLD_LABELS = ["String Freeze", "Code Freeze"]      # approved but deliberately not merged yet; shown in their own section
+BODY_LIMIT = 65_536
 MAX_ROWS = 120  # full rows per table; show only links for the remaining PRs
 
 QUERY = """
@@ -448,6 +450,27 @@ def render(prs, source_repo, rules, order):
 ISSUE_TITLE = "Pull request dashboard"
 
 
+def fit_issue(body, source_repo, issue_repo):
+    """Use GitHub's short PR references before falling back to the run summary."""
+    if len(body) <= BODY_LIMIT:
+        return body
+    prefix = "" if source_repo == issue_repo else source_repo
+    link = rf"\[#(\d+)\]\(https://github.com/{re.escape(source_repo)}/pull/\1\)"
+    compact = re.sub(link, lambda m: prefix + "#" + m.group(1), body)
+    if len(compact) <= BODY_LIMIT:
+        return compact
+
+    summary = os.getenv("GITHUB_STEP_SUMMARY")
+    run_id = os.getenv("GITHUB_RUN_ID")
+    repo = os.getenv("GITHUB_REPOSITORY")
+    if not (summary and run_id and repo):
+        raise ValueError("Dashboard exceeds the issue limit and no run summary is available")
+    with open(summary, "a", encoding="utf-8") as f:
+        f.write(body + "\n")
+    url = f"https://github.com/{repo}/actions/runs/{run_id}"
+    return compact.split("\n## ", 1)[0] + f"\n[View the full dashboard]({url})"
+
+
 def find_issue(repo):
     """The open issue this workflow owns: created by the Actions bot, exact title."""
     found = json.loads(gh("api", f"repos/{repo}/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100"))
@@ -468,6 +491,7 @@ def main():
     if a.dry_run:
         print(body)
         return
+    body = fit_issue(body, a.source_repo, a.issue_repo)
     number = find_issue(a.issue_repo)
     if number is None:
         url = gh("issue", "create", "--repo", a.issue_repo, "--title", ISSUE_TITLE, "--body-file", "-", stdin=body)

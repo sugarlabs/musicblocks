@@ -9,7 +9,9 @@
 
 import importlib.util
 import pathlib
+import tempfile
 import unittest
+from unittest import mock
 
 
 SCRIPT = pathlib.Path(__file__).with_name("pr-dashboard.py")
@@ -40,3 +42,35 @@ class TableOverflowTest(unittest.TestCase):
         count = dashboard.MAX_ROWS + 1
         body = dashboard.table(entries(count), last_key="idle")
         self.assertTrue(body.endswith(f"1 more: [#{count}](/pull/{count})"))
+
+
+class IssueSizeTest(unittest.TestCase):
+    def test_overlapping_blockers_keep_all_links_in_both_groups(self):
+        prs = entries(400)
+        for pr in prs:
+            pr["url"] = f"https://github.com/sugarlabs/musicblocks/pull/{pr['number']}"
+            pr["title"] = "Fix failing CI checks and merge conflicts"
+            pr["waiting"] = "merge conflict and CI failing"
+        body = dashboard.subsections(prs, lambda e: ["conflicts", "ci"], ["conflicts", "ci"])
+        repo = "sugarlabs/musicblocks"
+        self.assertGreater(len(body), dashboard.BODY_LIMIT)
+        compact = dashboard.fit_issue(body, repo, repo)
+        self.assertLessEqual(len(compact), dashboard.BODY_LIMIT)
+        self.assertEqual(compact.count("280 more: #280,"), 2)
+        self.assertEqual(compact.count("| #400 Fix"), 2)
+
+    def test_large_cross_repo_report_keeps_source_repo(self):
+        body = "[#3](https://github.com/org/source/pull/3)"
+        with mock.patch.object(dashboard, "BODY_LIMIT", 20):
+            self.assertEqual(dashboard.fit_issue(body, "org/source", "org/dashboard"), "org/source#3")
+
+    def test_oversized_report_links_to_complete_run_summary(self):
+        body = "Overview\n## In review\n" + "x" * dashboard.BODY_LIMIT
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "summary.md"
+            env = {"GITHUB_STEP_SUMMARY": str(path), "GITHUB_RUN_ID": "42", "GITHUB_REPOSITORY": "org/repo"}
+            with mock.patch.dict(dashboard.os.environ, env):
+                result = dashboard.fit_issue(body, "org/repo", "org/repo")
+            self.assertIn("github.com/org/repo/actions/runs/42", result)
+            self.assertLessEqual(len(result), dashboard.BODY_LIMIT)
+            self.assertEqual(path.read_text(), body + "\n")
