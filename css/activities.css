@@ -960,6 +960,10 @@ body.highcontrast .toolbar-pill-group > li > a.toolbar-btn-focused {
     font-size: 26px !important;
 }
 
+body:not(.dark):not(.highcontrast) #play .material-icons {
+    color: var(--color-text-primary) !important;
+}
+
 /* Play button prominence */
 #play .material-icons {
     font-size: 30px !important;
