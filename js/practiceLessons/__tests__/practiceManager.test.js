@@ -46,6 +46,7 @@ beforeEach(() => {
     PracticeManager.progress = {};
     PracticeManager._progressStorageRaw = null;
     PracticeManager._progressSavePending = false;
+    PracticeManager._pendingLevelBadges = new Map();
     PracticeManager.journal = { version: 1, pages: {}, generalNotes: [] };
     PracticeManager._journalStorageRaw = null;
     PracticeManager._journalSaveFailed = false;
@@ -548,6 +549,7 @@ describe("PracticeManager across tabs", () => {
             read.mockRestore();
         }
 
+        expect(tab.awardLevelBadges(lesson, [badge("first")])).toEqual([badge("first")]);
         expect(tab.awardLevelBadges(lesson, [badge("first")])).toEqual([]);
         const fresh = openTab();
         expect(fresh.getLevelRecord(1)).toEqual({ complete: true, badges: ["first"] });
@@ -576,11 +578,46 @@ describe("PracticeManager across tabs", () => {
         try {
             const awarded = tab.awardLevelBadges(lesson, [badge("first")]);
             expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
-            expect(tab.awardLevelBadges(lesson, [])).toEqual([]);
+            expect(tab.awardLevelBadges(lesson, [])).toEqual([badge("first")]);
             expect(tab.awardLevelBadges(lesson, [badge("first")])).toEqual([]);
             expect(write).toHaveBeenCalledTimes(2);
             expect(awarded).toEqual([]);
             expect(openTab().getLevelBadges(1)).toEqual(["first"]);
+        } finally {
+            write.mockRestore();
+        }
+    });
+
+    test("a retry reports pending and newly earned badges together without duplicates", () => {
+        const tab = openTab();
+        const lesson = makeProblem(1);
+        const first = badge("first");
+        const second = badge("second");
+        const write = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new Error("QuotaExceededError");
+        });
+        try {
+            expect(tab.awardLevelBadges(lesson, [first])).toEqual([]);
+            expect(tab.awardLevelBadges(lesson, [first])).toEqual([]);
+        } finally {
+            write.mockRestore();
+        }
+
+        expect(tab.awardLevelBadges(lesson, [first, second])).toEqual([first, second]);
+        expect(tab.awardLevelBadges(lesson, [first, second])).toEqual([]);
+    });
+
+    test("a retry in another lesson does not announce the first lesson's badge there", () => {
+        const tab = openTab();
+        const write = jest.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+            throw new Error("QuotaExceededError");
+        });
+        try {
+            tab.awardLevelBadges(makeProblem(1), [badge("first")]);
+            expect(tab.awardLevelBadges(makeProblem(2), [])).toEqual([]);
+            expect(tab.awardLevelBadges(makeProblem(1), [])).toEqual([badge("first")]);
+            expect(tab.awardLevelBadges(makeProblem(1), [])).toEqual([]);
+            expect(write).toHaveBeenCalledTimes(2);
         } finally {
             write.mockRestore();
         }
@@ -596,9 +633,10 @@ describe("PracticeManager across tabs", () => {
         try {
             tab.awardLevelBadges(lesson, [badge("first")]);
             localStorage.removeItem(STORAGE_KEY);
-            tab.awardLevelBadges(lesson, []);
+            expect(tab.awardLevelBadges(lesson, [])).toEqual([]);
             expect(write).toHaveBeenCalledTimes(1);
             expect(tab.isLevelComplete(1)).toBe(false);
+            expect(tab.awardLevelBadges(lesson, [badge("other")])).toEqual([badge("other")]);
         } finally {
             write.mockRestore();
         }
@@ -611,7 +649,7 @@ describe("PracticeManager across tabs", () => {
         const read = jest.spyOn(Storage.prototype, "getItem").mockReturnValueOnce(null);
         try {
             expect(tab.awardLevelBadges(makeProblem(1), [badge("first")])).toEqual([]);
-            tab.awardLevelBadges(makeProblem(1), []);
+            expect(tab.awardLevelBadges(makeProblem(1), [])).toEqual([]);
             expect(openTab().progress).toEqual({ 2: true });
         } finally {
             read.mockRestore();

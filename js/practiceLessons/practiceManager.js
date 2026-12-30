@@ -87,6 +87,7 @@ const PracticeManager = {
     progress: {},
     _progressStorageRaw: undefined,
     _progressSavePending: false,
+    _pendingLevelBadges: new Map(),
     journal: initialJournal.journal,
     _journalStorageRaw: initialJournal.raw,
     _journalSaveFailed: false,
@@ -120,6 +121,7 @@ const PracticeManager = {
             } else {
                 // A change to a known baseline, including a reset, supersedes stale retries.
                 this._progressSavePending = false;
+                this._pendingLevelBadges.clear();
             }
             this._progressStorageRaw = raw;
         } catch (e) {
@@ -240,15 +242,23 @@ const PracticeManager = {
             }
         });
 
-        // The badge monitor runs even when the learner hasn't earned anything.
-        if (complete || newBadges.length) {
+        const changed = complete || newBadges.length > 0;
+        if (changed) {
             if (complete) record.complete = true;
             this.progress[problem.level] = record;
-        } else if (!this._progressSavePending) {
+        }
+
+        // A retry can run after the learner switches lessons. Announce each
+        // discovery only in its own lesson, once the write has succeeded.
+        const pending = this._pendingLevelBadges.get(problem.level) || [];
+        const awards = pending.concat(newBadges);
+        if ((changed || this._progressSavePending) && !this.save()) {
+            if (newBadges.length) this._pendingLevelBadges.set(problem.level, awards);
             return [];
         }
 
-        return this.save() ? newBadges : [];
+        this._pendingLevelBadges.delete(problem.level);
+        return awards;
     },
 
     completeLevel(problem, badges, allProblems) {
