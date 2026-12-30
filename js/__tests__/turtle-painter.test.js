@@ -1688,6 +1688,7 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
         painter.doBezier(100, 100);
         const ownColor = strokedWith;
 
+        strokedWith = null;
         ctx.strokeStyle = "#0000ff"; // another mouse drew in blue
         painter.doStartHollowLine();
         painter.doBezier(200, 50);
