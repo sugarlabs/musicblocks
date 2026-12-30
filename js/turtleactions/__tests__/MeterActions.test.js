@@ -1296,10 +1296,11 @@ describe("setupMeterActions", () => {
             targetTurtle.listeners[eventName]();
             // Logo pops actions from the end of tur.queue, so pop order is
             // execution order: first registered runs first.
-            expect([targetTurtle.queue.pop().action, targetTurtle.queue.pop().action]).toEqual([
-                "actionA",
-                "actionB"
-            ]);
+            const queued = [targetTurtle.queue.pop(), targetTurtle.queue.pop()];
+            expect(queued.map(entry => entry.action)).toEqual(["actionA", "actionB"]);
+            // Marked as event runs, so a return in the first action
+            // does not drop the second same-beat action.
+            expect(queued.every(entry => entry.fromEvent)).toBe(true);
             expect(targetTurtle.parentFlowQueue).toEqual([12, 11]);
         });
 
@@ -1339,22 +1340,27 @@ describe("setupMeterActions", () => {
                 "actionB"
             ]);
 
-            // On later beats both run, in registration order, whether the
-            // companion turtle is idle or already running.
+            // On later beats both run, in registration order. When the
+            // companion is idle only the first action starts a run; the
+            // second is queued behind it (marked fromEvent, so a return
+            // in the first action cannot drop it) and the same run
+            // consumes it next, so multi-block actions cannot overlap.
             activity.logo.runFromBlockNow.mockClear();
+            targetTurtle.queue = [];
             targetTurtle.listeners["__everybeat_1__"]();
             expect(activity.logo.runFromBlockNow.mock.calls.map(call => call[2])).toEqual([
-                "actionA",
-                "actionB"
+                "actionA"
             ]);
+            expect(targetTurtle.queue).toHaveLength(1);
+            expect(targetTurtle.queue[0].action).toBe("actionB");
+            expect(targetTurtle.queue[0].fromEvent).toBe(true);
 
             targetTurtle.running = true;
             targetTurtle.queue = [];
             targetTurtle.listeners["__everybeat_1__"]();
-            expect([targetTurtle.queue.pop().action, targetTurtle.queue.pop().action]).toEqual([
-                "actionA",
-                "actionB"
-            ]);
+            const queued = [targetTurtle.queue.pop(), targetTurtle.queue.pop()];
+            expect(queued.map(entry => entry.action)).toEqual(["actionA", "actionB"]);
+            expect(queued.every(entry => entry.fromEvent)).toBe(true);
         });
     });
 

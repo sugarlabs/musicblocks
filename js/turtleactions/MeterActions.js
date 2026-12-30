@@ -150,6 +150,16 @@ function setupMeterActions(activity) {
         }
     }
 
+    // Queue a beat action as an event run of its own: Logo keeps
+    // fromEvent entries when an earlier action returns, instead of
+    // flushing them with that action's queue.
+    function _queueBeatAction(tur, action, blk) {
+        const queueBlock = new Queue(activity.logo.actions[action], 1, blk);
+        queueBlock.fromEvent = true;
+        tur.parentFlowQueue.push(blk);
+        tur.queue.push(queueBlock);
+    }
+
     /**
      * Registers a beat listener without dropping listeners from other blocks.
      *
@@ -182,12 +192,21 @@ function setupMeterActions(activity) {
             // Actions run in registration order. Queueing listeners push
             // onto tur.queue, which Logo pops from the end, so they must
             // queue in reverse for the first registered action to run
-            // first. An on-every-beat listener instead starts the idle
-            // companion turtle itself, so it runs in registration order
-            // then; while the companion is running it queues like the
-            // others and needs the reverse order too.
-            const ordered = startsWhenIdle && !tur.running ? entries : [...entries].reverse();
-            for (const entry of ordered) {
+            // first. When an on-every-beat batch finds the companion
+            // idle, queue every action after the first (in reverse, as
+            // above) and start only the first: one interpreter run then
+            // consumes the whole batch in order, so multi-block actions
+            // finish one at a time instead of overlapping. The queued
+            // entries are marked fromEvent, so a return in an earlier
+            // action does not drop the rest of the batch.
+            if (startsWhenIdle && !tur.running && entries.length > 0) {
+                for (const entry of entries.slice(1).reverse()) {
+                    entry.listener(true);
+                }
+                entries[0].listener();
+                return;
+            }
+            for (const entry of [...entries].reverse()) {
                 entry.listener();
             }
         };
@@ -490,9 +509,7 @@ function setupMeterActions(activity) {
             const tur = activity.turtles.ithTurtle(turtle);
 
             const __listener = () => {
-                const queueBlock = new Queue(activity.logo.actions[action], 1, blk);
-                tur.parentFlowQueue.push(blk);
-                tur.queue.push(queueBlock);
+                _queueBeatAction(tur, action, blk);
             };
 
             const turtleID = tur.id;
@@ -522,12 +539,10 @@ function setupMeterActions(activity) {
             const tur = activity.turtles.ithTurtle(turtle);
             const turOrg = activity.turtles.ithTurtle(orgTurtle);
 
-            const __listener = () => {
+            const __listener = (queueOnly = false) => {
                 _followOwnerSettings(turOrg, tur);
-                if (tur.running) {
-                    const queueBlock = new Queue(activity.logo.actions[action], 1, blk);
-                    tur.parentFlowQueue.push(blk);
-                    tur.queue.push(queueBlock);
+                if (tur.running || queueOnly) {
+                    _queueBeatAction(tur, action, blk);
                 } else {
                     // Run the stack if the turtle has stopped running
                     activity.logo.runFromBlockNow(
@@ -570,9 +585,7 @@ function setupMeterActions(activity) {
 
             // Set up a listener for this turtle/onbeat combo.
             const __listener = () => {
-                const queueBlock = new Queue(activity.logo.actions[action], 1, blk);
-                tur.parentFlowQueue.push(blk);
-                tur.queue.push(queueBlock);
+                _queueBeatAction(tur, action, blk);
             };
 
             const turtleID = tur.id;
@@ -596,9 +609,7 @@ function setupMeterActions(activity) {
 
             // Set up a listener for this turtle/offbeat combo
             const __listener = () => {
-                const queueBlock = new Queue(activity.logo.actions[action], 1, blk);
-                tur.parentFlowQueue.push(blk);
-                tur.queue.push(queueBlock);
+                _queueBeatAction(tur, action, blk);
             };
 
             const turtleID = tur.id;
