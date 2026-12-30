@@ -139,7 +139,8 @@ const compareCandidates = (left, right) => {
  * @param {string} selector - One selector.
  * @returns {string[]}
  */
-const idTokens = selector => (selector.match(/#[A-Za-z0-9_-]+/g) || []).map(token => token.slice(1));
+const idTokens = selector =>
+    (selector.match(/#[A-Za-z0-9_-]+/g) || []).map(token => token.slice(1));
 
 /**
  * Whether one selector picks out the palette inside a body with the given
