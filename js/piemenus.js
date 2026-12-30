@@ -843,6 +843,13 @@ const piemenuPitches = (block, noteLabels, noteValues, accidentals, note, accide
         scale.push(scale.shift());
     }
 
+    // 31 EDO spells a double accidental with two signs; the wheel has it as one.
+    scale.forEach((name, j) => {
+        scale[j] = name
+            .replace(/^(.)♯♯$/, "$1" + DOUBLESHARP)
+            .replace(/^(.)♭♭$/, "$1" + DOUBLEFLAT);
+    });
+
     // Auto-selection of sharps and flats in fixed solfege handles the
     // case of opening the pie-menu, not whilst in the pie-menu.
     // Skip auto-selection if user already has a non-natural accidental (Issue #4886)
@@ -1128,7 +1135,7 @@ const piemenuPitches = (block, noteLabels, noteValues, accidentals, note, accide
                 }
                 if (scaleIdx === -1) {
                     // A note name the key gives a sharp or flat, such as F in G major.
-                    scaleIdx = NOTENAMES.indexOf(that.value);
+                    scaleIdx = scale.findIndex(name => name[0] === that.value);
                 }
                 if (scaleIdx !== -1) {
                     if (

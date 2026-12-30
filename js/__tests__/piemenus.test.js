@@ -573,6 +573,44 @@ describe("piemenus behavioral tests", () => {
             }
         });
 
+        test.each([
+            // 17 EDO spells the note G♭, so F stays natural, as when the menu opens on it
+            [17, "G", "F", "F", 2],
+            // 31 EDO spells it F♯♯, which the wheel shows as F𝄪
+            [31, "G", "F", "F𝄪", 0],
+            [31, "F", "B", "B𝄫", 4]
+        ])("in %i EDO, %s major gives %s as %s", async (edo, key, note, value, accidentalIndex) => {
+            const { buildScale } = require("../utils/musicutils-buildscale");
+            global.buildScale = keySignature => buildScale(keySignature, edo);
+            mockBlock.activity.KeySignatureEnv = [key, "major", false];
+            mockBlock.name = "notename";
+            const notes = ["B", "A", "G", "F", "E", "D", "C"];
+            const i = notes.indexOf(note);
+
+            // Opening the menu on the note
+            mockBlock.value = note;
+            piemenuPitches(mockBlock, notes, notes, accidentals, note, "");
+            expect(mockBlock.value).toBe(value);
+            expect(mockBlock._accidentalsWheel.navigateWheel).toHaveBeenLastCalledWith(
+                accidentalIndex
+            );
+
+            // Turning to it from another note
+            mockBlock.value = "C";
+            piemenuPitches(mockBlock, notes, notes, accidentals, "C", "♮");
+            mockBlock._pitchWheel.selectedNavItemIndex = i;
+            await mockBlock._pitchWheel.navItems[i].navigateFunction();
+            expect(mockBlock.value).toBe(value);
+            expect(mockBlock._accidentalsWheel.navigateWheel).toHaveBeenLastCalledWith(
+                accidentalIndex
+            );
+
+            // Closing the menu keeps it
+            mockBlock._accidentalsWheel.selectedNavItemIndex = accidentalIndex;
+            mockBlock._exitWheel.navItems[0].navigateFunction();
+            expect(mockBlock.value).toBe(value);
+        });
+
         test("scaledegree2 preserves manual accidental when re-clicking same degree and resets on degree change", async () => {
             mockBlock.activity.KeySignatureEnv = ["C", "major", false];
             mockBlock.name = "scaledegree2";
