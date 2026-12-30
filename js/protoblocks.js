@@ -94,10 +94,14 @@ class ProtoBlock {
         }
 
         const measureLabel = (label, fontSize) => {
+            if (!label) {
+                return 0;
+            }
+
             const container = new createjs.Container();
             const text = new createjs.Text(label, fontSize + "px Sans", "#000000");
             container.addChild(text);
-            return container.getBounds().width;
+            return container.getBounds()?.width ?? 0;
         };
 
         const nameWidth = measureLabel(this.staticLabels[0], this.fontSize);

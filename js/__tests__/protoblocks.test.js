@@ -25,9 +25,15 @@ global.createjs = {
             addChild: jest.fn(item => {
                 child = item;
             }),
-            getBounds: jest.fn(() => ({
-                width: child?.text === "Example Label" ? 50 : (child?.text?.length || 0) * 5
-            }))
+            getBounds: jest.fn(() => {
+                if (!child?.text) {
+                    return null;
+                }
+
+                return {
+                    width: child.text === "Example Label" ? 50 : child.text.length * 5
+                };
+            })
         };
     }),
     Text: jest.fn((text, font, color) => ({ text, font, color }))
@@ -106,6 +112,28 @@ describe("ProtoBlock", () => {
         block.adjustWidthToLabel();
 
         expect(block.extraWidth).toBeGreaterThan(nameOnlyWidth);
+    });
+
+    test("FlowClampBlock should handle empty flow labels when measuring width", () => {
+        const clamp = new ProtoBlock.FlowClampBlock("note");
+
+        clamp.formBlock({
+            name: "note",
+            args: 1,
+            argLabels: ["value"],
+            flows: {
+                type: "flow",
+                labels: [""]
+            }
+        });
+
+        clamp.fontSize = 30;
+        clamp.extraWidth = 0;
+
+        expect(clamp.staticLabels).toEqual(["note", "value", ""]);
+        expect(() => clamp.adjustWidthToLabel()).not.toThrow();
+        expect(Number.isFinite(clamp.extraWidth)).toBe(true);
+        expect(clamp.extraWidth).toBeGreaterThan(0);
     });
 
     test("zeroArgBlock should set correct properties", () => {
