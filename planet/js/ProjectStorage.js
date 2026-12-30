@@ -177,9 +177,15 @@ class ProjectStorage {
     }
 
     async renameProject(id, name) {
-        this.data.Projects[id].ProjectName = name;
-        await this.save();
-        if (this.Planet && typeof this.Planet._postGitState === "function") {
+        const renamed = await this._enqueueWrite(async existing => {
+            this._mergeCommitDrafts(existing);
+            const project = this.data.Projects[id];
+            if (!project) return false;
+            project.ProjectName = name;
+            await this._commitToStorage(existing);
+            return true;
+        });
+        if (renamed && this.Planet && typeof this.Planet._postGitState === "function") {
             this.Planet._postGitState(id);
         }
     }
@@ -404,6 +410,10 @@ class ProjectStorage {
             ) {
                 this.baseData = verified;
                 this.TimeLastSaved = Date.now();
+                if (this._openRecoveryCopy) {
+                    if (verified.Projects[this._openRecoveryCopy]) this._notifyOpenRecoveryCopy();
+                    else await this._persistOpenRecoveryCopy(verified);
+                }
                 return;
             }
             if (project.GitRepoData === binding && project.pendingRepoCreation === null) {
@@ -830,6 +840,7 @@ class ProjectStorage {
             const basePending = baseProj?.pendingRepoCreation;
             const savedPending = existingProj?.pendingRepoCreation;
             const savedBinding = existingProj?.GitRepoData;
+            let adoptedBinding = false;
             if (
                 pending &&
                 existingProj &&
@@ -838,8 +849,10 @@ class ProjectStorage {
                 JSON.stringify(pending) === JSON.stringify(basePending)
             ) {
                 proj.pendingRepoCreation = null;
-                if (JSON.stringify(proj.GitRepoData) === JSON.stringify(baseProj.GitRepoData))
+                if (JSON.stringify(proj.GitRepoData) === JSON.stringify(baseProj.GitRepoData)) {
                     proj.GitRepoData = savedBinding ?? null;
+                    adoptedBinding = true;
+                }
             } else if (
                 pending &&
                 !proj.GitRepoData?.hashedKey &&
@@ -847,6 +860,7 @@ class ProjectStorage {
                 (!savedPending || savedPending.repoName === pending.repoName)
             ) {
                 proj.GitRepoData = savedBinding;
+                adoptedBinding = true;
                 proj.pendingRepoCreation = savedPending || null;
             } else if (pending && savedPending && pending.repoName === savedPending.repoName) {
                 const requests = [pending];
@@ -878,8 +892,11 @@ class ProjectStorage {
                     JSON.stringify(proj.GitRepoData) === baseBinding
                 ) {
                     proj.GitRepoData = savedBinding;
-                    baseProj.GitRepoData =
-                        storedBinding === undefined ? undefined : JSON.parse(storedBinding);
+                    adoptedBinding = true;
+                }
+                if (adoptedBinding) {
+                    const binding = proj.GitRepoData;
+                    baseProj.GitRepoData = binding && JSON.parse(JSON.stringify(binding));
                 }
             }
 
