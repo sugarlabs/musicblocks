@@ -380,6 +380,29 @@ describe("ProgramBlocks", () => {
         );
     });
 
+    describe("heap to and from App", () => {
+        test("saves the values held in the turtle's heap", () => {
+            const mockHttp = { open: jest.fn(), send: jest.fn(), setRequestHeader: jest.fn() };
+            global.XMLHttpRequest.mockImplementation(() => mockHttp);
+            logo.turtleHeaps[0] = [1, 2, 3];
+
+            getBlock("saveHeapToApp").flow(["appName", "http://test.com"], logo, 0, 1);
+
+            expect(mockHttp.send).toHaveBeenCalledWith("[1,2,3]");
+        });
+
+        test("loads into the turtle's heap", async () => {
+            global.fetch = jest.fn(() =>
+                Promise.resolve({ ok: true, text: () => Promise.resolve("[4,5]") })
+            );
+
+            getBlock("loadHeapFromApp").flow(["appName", "http://test.com"], logo, 0, 1);
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            expect(logo.turtleHeaps[0]).toEqual([4, 5]);
+        });
+    });
+
     describe("SaveHeapToAppBlock", () => {
         test("handles null arguments", () => {
             const block = getBlock("saveHeapToApp");

@@ -121,6 +121,8 @@ function setupProgramBlocks(activity) {
                             throw new Error("is not array");
                         }
                         logo.turtleHeaps[name] = data;
+                        // The Heap blocks read the heap of the turtle, not the named one.
+                        logo.turtleHeaps[turtle] = data;
                     } catch (e) {
                         activity.errorMsg(`${_("Error parsing JSON data:")} ${e}`, blk);
                         ensureHeap();
@@ -198,8 +200,12 @@ function setupProgramBlocks(activity) {
                 return;
             }
 
-            if (Object.prototype.hasOwnProperty.call(logo.turtleHeaps, name)) {
-                const data = JSON.stringify(logo.turtleHeaps[name]);
+            // Prefer the heap the Heap blocks of this turtle work on.
+            const key = Object.prototype.hasOwnProperty.call(logo.turtleHeaps, turtle)
+                ? turtle
+                : name;
+            if (Object.prototype.hasOwnProperty.call(logo.turtleHeaps, key)) {
+                const data = JSON.stringify(logo.turtleHeaps[key]);
                 if (!isSafeUrl(url)) {
                     activity.errorMsg(_("Invalid URL"), blk);
                     return;
