@@ -114,13 +114,46 @@ describe("PitchStaircasePlayback", () => {
             expect(iconOf(psc._playAllButton)).toContain("play-chord.svg");
         });
 
-        test("a rejected edit keeps the scale playing", () => {
+        test("an out-of-range frequency keeps the scale playing", () => {
             psc._musicRatio1.value = "1000";
             psc.playUpAndDown();
             stepCellOf(0).click();
             jest.advanceTimersByTime(1000);
             expect(playedFrequencies()).toEqual([[220], [275]]);
             expect(synth.stopSound).not.toHaveBeenCalled();
+        });
+
+        test.each(["scale", "chord"])("an imprecise ratio keeps the %s playing", mode => {
+            const stairs = psc.Stairs.map(stair => stair.slice());
+            psc.activity.textMsg = jest.fn();
+            // Almost 1:1 keeps the frequency in range, but the numerator exceeds MAX_SAFE_INTEGER.
+            psc._musicRatio1.value = "9007199254740992";
+            psc._musicRatio2.value = "9007199254740991";
+            if (mode === "scale") {
+                psc.playUpAndDown();
+            } else {
+                psc._playAll();
+            }
+            stepCellOf(2).click();
+
+            expect(psc.activity.textMsg).toHaveBeenCalledWith(
+                "Ratio exceeds maximum supported precision.",
+                3000
+            );
+            expect(psc.Stairs).toEqual(stairs);
+            expect(psc._history).toEqual([]);
+            expect(synth.stopSound).not.toHaveBeenCalled();
+            if (mode === "scale") {
+                jest.advanceTimersByTime(1000);
+                expect(playedFrequencies()).toEqual([[220], [275]]);
+            } else {
+                jest.advanceTimersByTime(999);
+                expect(psc._isPlayingAll).toBe(true);
+                expect(stepCellOf(2).classList.contains("active")).toBe(true);
+                jest.advanceTimersByTime(1);
+                expect(psc._isPlayingAll).toBe(false);
+                expect(iconOf(psc._playAllButton)).toContain("play-chord.svg");
+            }
         });
     });
 
