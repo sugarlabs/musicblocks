@@ -350,9 +350,7 @@ describe("ABC alternate endings", () => {
     test("a repeat with endings of its own is not folded into the second ending", async () => {
         // Folding this record away would leave its endings hanging off a linked
         // block and make the playback walk cycle.
-        const blocks = await importTune(
-            tune("|: C D |1 E F :|2 G A || B c |1 d e :|2 f g :|")
-        );
+        const blocks = await importTune(tune("|: C D |1 E F :|2 G A || B c |1 d e :|2 f g :|"));
 
         expect(playOrder(blocks)).toEqual([
             "V: 1 Line 1",
