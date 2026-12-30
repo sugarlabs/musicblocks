@@ -7,7 +7,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global cy, describe, beforeEach, it, expect */
+/* global cy, describe, it, expect */
 const languageTrigger = "#languageSelectIcon";
 const languageMenu = "#languagedropdown";
 
@@ -32,26 +32,26 @@ const waitForDropdownSettled = () => {
         });
 };
 
-describe("Language dropdown viewport", () => {
-    beforeEach(() => {
-        cy.viewport(375, 667);
-        cy.visit("http://127.0.0.1:3000", {
-            onBeforeLoad(win) {
-                win.localStorage.clear();
-            }
-        });
-        cy.waitForAppReady();
-        cy.get(".windowFrame .wftButton.close").click({
-            multiple: true,
-            force: true
-        });
-        cy.get("#toggleAuxBtn").click();
-        cy.get("#aux-toolbar").should("be.visible");
+const setupAtViewport = (width, height) => {
+    cy.viewport(width, height);
+    cy.visit("http://127.0.0.1:3000", {
+        onBeforeLoad(win) {
+            win.localStorage.clear();
+        }
     });
+    cy.waitForAppReady();
+    cy.get(".windowFrame .wftButton.close").click({
+        multiple: true,
+        force: true
+    });
+    cy.get("#toggleAuxBtn").click();
+    cy.get("#aux-toolbar").should("be.visible");
+};
 
+describe("Language dropdown viewport", () => {
     [320, 375, 529, 760, 768, 1024].forEach(width => {
         it(`keeps Language menu items reachable at ${width}px`, () => {
-            cy.viewport(width, 667);
+            setupAtViewport(width, 667);
             cy.get(languageTrigger).scrollIntoView().click();
 
             waitForDropdownSettled();
@@ -71,7 +71,7 @@ describe("Language dropdown viewport", () => {
     });
 
     it("caps height and scrolls to the last language on a short viewport (375x320)", () => {
-        cy.viewport(375, 320);
+        setupAtViewport(375, 320);
         cy.get(languageTrigger).scrollIntoView().click();
 
         waitForDropdownSettled();
