@@ -1580,6 +1580,24 @@ function Synth() {
     };
 
     /**
+     * Tells when the samples that are downloading or being decoded are ready to play.
+     * @function
+     * @memberof Synth
+     * @returns {Promise<void>|null} - A promise that resolves when they have all loaded or
+     *     failed, or null if none is loading.
+     */
+    this.samplesLoading = () => {
+        const pending = [
+            ...Object.values(this.sampleLoader._pendingLoads),
+            ...[...this._sampleBuffers.values()].map(entry => entry.promise).filter(Boolean)
+        ];
+        // A sample is decoded after its download, so check again.
+        return pending.length > 0
+            ? Promise.allSettled(pending).then(() => this.samplesLoading())
+            : null;
+    };
+
+    /**
      * Array to store samples that need to be loaded at start.
      * @type {Array}
      * @memberof Synth

@@ -79,6 +79,12 @@ const _performanceRequestedInURL = () => {
  * sharply with more tied pieces, so the limit is kept low.
  */
 const MAX_NOTATION_BARLINES = 1000;
+
+/**
+ * Longest time, in milliseconds, that a run waits for instrument samples to load, so a
+ * download that never ends can't keep the project from playing.
+ */
+const MAX_SAMPLE_WAIT = 30000;
 const LOOP_BLOCK_NAMES = ["forever", "repeat", "while", "until"];
 
 /**
@@ -461,6 +467,8 @@ class Logo {
         this._exportNotationFinished = false;
         // Set while status or oscilloscope blocks run ahead of the start blocks.
         this._startBlocksPending = false;
+        // Set while a run waits for instrument samples to load.
+        this._waitingForSamples = false;
         this.recording = false;
 
         // Buffer for recording musical output (Issue #2330)
@@ -2273,6 +2281,7 @@ class Logo {
             this.synth.cancelPendingStarts();
         }
         this.turtles.markAllAsStopped();
+        if (this._waitingForSamples) this._endSampleWait();
         this._cancelSpeech();
 
         // Cancel all pending timers to prevent zombie graphics and sounds.
@@ -2811,7 +2820,7 @@ class Logo {
             tur._backwardClampBoundaries = [];
 
             tur.running = true;
-            this.runFromBlock(this, turtle, startHere, 0, env);
+            this._startStack(turtle, startHere, env);
         } else if (startBlocks.length > 0) {
             let delayStart = 0;
             const startBlocksLength = startBlocks.length;
@@ -2898,7 +2907,7 @@ class Logo {
                                     showedStopButton = true;
                                 }
                                 tur.running = true;
-                                this.runFromBlock(this, turtle, startBlocks[b], 0, env);
+                                this._startStack(turtle, startBlocks[b], env);
                             }
                         }
                     }
@@ -2925,6 +2934,55 @@ class Logo {
         }
 
         this.deps.refreshCanvas();
+    }
+
+    /**
+     * Starts running a stack, once the instrument samples that are still loading are ready.
+     * Notes played before their sample is ready would all wait for it and then sound at the
+     * same moment. The turtle counts as running while it waits, so Stop works as usual.
+     *
+     * @param {number} turtle - Index of the turtle.
+     * @param {number} blk - Index of the first block.
+     * @param {*} env - Argument passed to the first block.
+     * @returns {void}
+     */
+    _startStack(turtle, blk, env) {
+        // Exports are silent, and in step mode the user sets the pace.
+        const loading =
+            !this._exportingNotation &&
+            this.turtleDelay !== TURTLESTEP &&
+            typeof this.synth.samplesLoading === "function"
+                ? this.synth.samplesLoading()
+                : null;
+        if (loading === null) {
+            this.runFromBlock(this, turtle, blk, 0, env);
+            return;
+        }
+
+        const tur = this.turtles.ithTurtle(turtle);
+        const generation = tur.runGeneration;
+        let timeout = null;
+        const start = () => {
+            // Stop clears running, and a new run of this turtle changes its generation.
+            if (timeout === null || !tur.running || tur.runGeneration !== generation) return;
+
+            this._timerManager.clearTimeout(timeout);
+            timeout = null;
+            if (this._waitingForSamples) this._endSampleWait();
+            this.time = new Date().getTime();
+            this.runFromBlock(this, turtle, blk, 0, env);
+        };
+
+        this._waitingForSamples = true;
+        this.deps.textMsg(_("Loading sounds..."));
+        timeout = this._timerManager.setTimeout(start, MAX_SAMPLE_WAIT);
+        loading.then(start);
+    }
+
+    // Hides the loading message shown by _startStack().
+    _endSampleWait() {
+        this._waitingForSamples = false;
+        this.deps.messageHandler.hide();
     }
 
     static _resetNotationExportFlags(logo) {

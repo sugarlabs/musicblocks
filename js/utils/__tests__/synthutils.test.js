@@ -6455,6 +6455,65 @@ describe("Use-after-dispose race in Synth.trigger async path", () => {
             }
         });
 
+        test("samplesLoading resolves once every sample is downloaded and decoded", async () => {
+            const originalRequirejs = global.requirejs;
+            const originalFromUrl = Tone.ToneAudioBuffer.fromUrl;
+            try {
+                synth.loadSamples();
+                synth.samples.voice["violin"] = null;
+                window.VIOLIN_SAMPLE = () => "mock_violin_data";
+                let finishDownload;
+                let finishDecoding;
+                global.requirejs = jest.fn((deps, cb) => (finishDownload = cb));
+                Tone.ToneAudioBuffer.fromUrl = jest.fn(
+                    () => new Promise(resolve => (finishDecoding = resolve))
+                );
+                const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+                expect(synth.samplesLoading()).toBeNull();
+
+                synth.sampleLoader
+                    .loadSampleAsync("violin")
+                    .then(() => synth._decodeSample("violin"));
+                const loaded = jest.fn();
+                synth.samplesLoading().then(loaded);
+                await flush();
+                expect(loaded).not.toHaveBeenCalled();
+
+                finishDownload();
+                await flush();
+                expect(finishDecoding).toBeDefined();
+                expect(loaded).not.toHaveBeenCalled();
+
+                finishDecoding({ get: () => ({}) });
+                await flush();
+                expect(loaded).toHaveBeenCalledTimes(1);
+                expect(synth.samplesLoading()).toBeNull();
+            } finally {
+                global.requirejs = originalRequirejs;
+                Tone.ToneAudioBuffer.fromUrl = originalFromUrl;
+            }
+        });
+
+        test("samplesLoading resolves when a download fails", async () => {
+            const originalRequirejs = global.requirejs;
+            const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+            try {
+                synth.loadSamples();
+                synth.samples.voice["violin"] = null;
+                let failDownload;
+                global.requirejs = jest.fn((deps, cb, errback) => (failDownload = errback));
+                synth.sampleLoader.loadSampleAsync("violin").catch(() => {});
+
+                const loading = synth.samplesLoading();
+                failDownload("network");
+
+                await expect(loading).resolves.toBeNull();
+            } finally {
+                global.requirejs = originalRequirejs;
+                consoleSpy.mockRestore();
+            }
+        });
+
         test("preloadProjectSamples scans and preloads instruments from block lists", async () => {
             synth.sampleLoader.loadSampleAsync = jest.fn().mockImplementation(name => {
                 if (name === "failing_sample")
