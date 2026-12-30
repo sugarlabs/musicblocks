@@ -838,9 +838,11 @@ function _handleRepeatBar(type, staffRecord, startEnding) {
         staffRecord.repeatFromTempo = staffRecord.currentTempo;
     } else {
         // A repeat that opens here forgets any ending seen before it, including
-        // a second ending written on a line of its own.
+        // a second ending written on a line of its own and a third ending that
+        // belonged to the repeat before it.
         staffRecord.endingStart = null;
         staffRecord.secondEndingStart = null;
+        staffRecord.thirdEndingPending = false;
     }
     staffRecord.repeatStart = type === "bar_right_repeat" ? null : next;
     staffRecord.repeatStartTempo = staffRecord.currentTempo;

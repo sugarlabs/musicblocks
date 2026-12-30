@@ -309,6 +309,30 @@ describe("ABC alternate endings", () => {
         expectLoadable(blocks);
     });
 
+    test("a third ending does not fall back the repeat that follows it", async () => {
+        // The `|3` belongs to the repeat that closes before it. The repeat after
+        // it has two endings of its own, and those still alternate.
+        const blocks = await importTune(
+            tune("|: C D |1 E F :|2 G A |3 B c |] |: d e |1 f g :|2 a b |]")
+        );
+        const notes = actionNotes(blocks);
+
+        expect(playOrder(blocks)).toEqual([
+            "repeat(V: 1 Line 1)",
+            "V: 1 Line 3",
+            "V: 1 Line 4",
+            "V: 1 Line 5",
+            "V: 1 Line 6",
+            "V: 1 Line 5",
+            "V: 1 Line 7"
+        ]);
+        expect(notes.get("V: 1 Line 5")).toEqual(["D", "E"]);
+        expect(notes.get("V: 1 Line 6")).toEqual(["F", "G"]);
+        expect(notes.get("V: 1 Line 7")).toEqual(["A", "B"]);
+        expect(blocks.filter(block => typeOf(block) === "repeat")).toHaveLength(1);
+        expectLoadable(blocks);
+    });
+
     test("a third ending before the repeat bar keeps the plain repeat", async () => {
         // `|3` sits inside the repeat, so it is seen before the `:|` that closes
         // it. It still has to mark that repeat, not the one before.
