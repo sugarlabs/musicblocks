@@ -1438,6 +1438,11 @@
     margin: 14px 0 0;
 }
 
+body:not(.dark):not(.highcontrast)
+    :is(.journal-section-title, .journal-fab-add, #back-to-levels, #back-to-journal-index) {
+    color: color-mix(in srgb, var(--color-brand-primary) 70%, var(--color-text-primary));
+}
+
 .journal-section-title {
     margin: 0 0 8px;
     color: var(--color-brand-primary);
