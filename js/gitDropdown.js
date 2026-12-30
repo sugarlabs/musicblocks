@@ -442,7 +442,13 @@ class GitDropdownUI {
         if (!trigger?.getBoundingClientRect || !menu?.getBoundingClientRect) return;
 
         const triggerRect = trigger.getBoundingClientRect();
-        menu.style.maxWidth = `${Math.max(0, window.innerWidth - 16)}px`;
+        const availableWidth = Math.max(0, window.innerWidth - 16);
+        menu.style.maxWidth = `${availableWidth}px`;
+        if (availableWidth < 200) {
+            menu.style.setProperty("min-width", `${availableWidth}px`, "important");
+        } else {
+            menu.style.removeProperty("min-width");
+        }
         const menuRect = menu.getBoundingClientRect();
         const left = Math.max(
             8,

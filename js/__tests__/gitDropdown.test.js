@@ -166,6 +166,13 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(menu.style.maxHeight).toBe("168px");
             expect(menu.style.getPropertyPriority("max-height")).toBe("important");
             expect(menu.style.overflowY).toBe("auto");
+            window.innerWidth = 200;
+            gitDropdown._positionMenu();
+            expect(menu.style.minWidth).toBe("184px");
+            expect(menu.style.getPropertyPriority("min-width")).toBe("important");
+            window.innerWidth = 320;
+            gitDropdown._positionMenu();
+            expect(menu.style.minWidth).toBe("");
         } finally {
             document.getElementById = originalGet;
             window.innerWidth = width;
