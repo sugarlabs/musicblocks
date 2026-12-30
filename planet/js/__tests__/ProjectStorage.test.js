@@ -1592,6 +1592,10 @@ describe("ProjectStorage", () => {
             storage.Planet = { _postGitState: jest.fn() };
 
             await expect(storage.renameProject("missing-id", "New Name")).resolves.toBeUndefined();
+            const inherited = { absent: { ProjectName: "original" } };
+            storage.data = { Projects: Object.create(inherited) };
+            await expect(storage.renameProject("absent", "New Name")).resolves.toBeUndefined();
+            expect(inherited.absent.ProjectName).toBe("original");
             storage.data = {};
             await expect(storage.renameProject("proj1", "New Name")).resolves.toBeUndefined();
             storage.data = null;
@@ -1615,6 +1619,10 @@ describe("ProjectStorage", () => {
             await expect(
                 storage.addPublishedData("missing-id", { foo: 1 })
             ).resolves.toBeUndefined();
+            const inherited = { absent: { ProjectName: "original" } };
+            storage.data = { Projects: Object.create(inherited) };
+            await expect(storage.addPublishedData("absent", { foo: 1 })).resolves.toBeUndefined();
+            expect(inherited.absent.PublishedData).toBeUndefined();
             storage.data = {};
             await expect(storage.addPublishedData("proj1", { foo: 1 })).resolves.toBeUndefined();
             storage.data = null;
