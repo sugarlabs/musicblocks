@@ -49,6 +49,26 @@ const RUN_LINK = "https://github.com/sugarlabs/musicblocks/actions/runs/42";
 const hasShellTools = ["bash", "jq"].every(tool => spawnSync(tool, ["--version"]).status === 0);
 const describeShell = hasShellTools || process.env.CI ? describe : describe.skip;
 
+// Windows may require Developer Mode or elevation to create a file symlink.
+function canTestSymlinks() {
+    if (process.platform !== "win32" || process.env.CI || !hasShellTools) return true;
+
+    const probeDir = fs.mkdtempSync(path.join(os.tmpdir(), "lighthouse-symlink-"));
+    try {
+        const target = path.join(probeDir, "target");
+        fs.writeFileSync(target, "");
+        fs.symlinkSync(target, path.join(probeDir, "link"), "file");
+        return true;
+    } catch (error) {
+        if (error.code === "EPERM" || error.code === "EACCES") return false;
+        throw error;
+    } finally {
+        fs.rmSync(probeDir, { recursive: true, force: true });
+    }
+}
+
+const testSymlinks = canTestSymlinks() ? test : test.skip;
+
 describeShell("lighthouse-ci.yml report steps", () => {
     let dir;
 
@@ -60,7 +80,9 @@ describeShell("lighthouse-ci.yml report steps", () => {
             /\$\{\{ steps\.parse\.outputs\.(\w+) \}\}/g,
             (match, key) => outputs[key] || ""
         );
-        const result = spawnSync("bash", ["-e", "-c", script], {
+        // A script file keeps jq's escapes intact when Node launches Git Bash on Windows.
+        fs.writeFileSync(path.join(dir, "test-step.sh"), script);
+        const result = spawnSync("bash", ["-e", "test-step.sh"], {
             cwd: dir,
             encoding: "utf8",
             env: {
@@ -245,14 +267,14 @@ describeShell("lighthouse-ci.yml report steps", () => {
         expect(outputs.PERF_SCORE).toBe("N/A");
     });
 
-    test("ignores symlinks to reports and the link map", () => {
+    testSymlinks("ignores symlinks to reports and the link map", () => {
         writeReport(0, 0.8);
         writeLinks();
         for (const name of ["lhr-0.json", "links.json"]) {
             const file = path.join(dir, ".lighthouseci", name);
             const target = path.join(dir, name);
             fs.renameSync(file, target);
-            fs.symlinkSync(target, file);
+            fs.symlinkSync(target, file, "file");
         }
 
         const { outputs } = runStep("Parse Lighthouse Results");
@@ -311,7 +333,6 @@ describeShell("lighthouse-ci.yml report steps", () => {
         }
         fs.mkdirSync(path.join(reports, "lhr-2.json"));
         fs.writeFileSync(path.join(reports, "lhr-2.json", ".hidden"), "hidden");
-        fs.symlinkSync(path.join(reports, "unrelated.txt"), path.join(reports, "lhr-3.html"));
 
         const { status, outputs } = runStep("Stage Lighthouse Reports");
 
@@ -320,6 +341,17 @@ describeShell("lighthouse-ci.yml report steps", () => {
         const upload = findStep("Upload Lighthouse Reports");
         expect(upload).toContain("path: ${{ steps.stage.outputs.REPORT_PATH }}");
         expect(upload).not.toContain("include-hidden-files: true");
+    });
+
+    testSymlinks("does not follow symlinks when staging reports", () => {
+        const reports = path.join(dir, ".lighthouseci");
+        writeReport(0, 0.8);
+        fs.symlinkSync(path.join(reports, "lhr-0.json"), path.join(reports, "lhr-1.json"), "file");
+
+        const { status, outputs } = runStep("Stage Lighthouse Reports");
+
+        expect(status).toBe(0);
+        expect(fs.readdirSync(outputs.REPORT_PATH)).toEqual(["lhr-0.json"]);
     });
 
     test("gives each parsed score the matching status", () => {
