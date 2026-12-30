@@ -67,6 +67,15 @@ describe("musicutils-pitch", () => {
         expect(pitch.numberToPitchSharp(-1, "equal19")).toEqual(["A♭", 0]);
     });
 
+    test.each([
+        [440, "equal", 4],
+        ["A4", "equal", 4],
+        [440, "just intonation", 4],
+        [261.63, "equal", 3]
+    ])("the current octave for B after %p in %s is %i", (played, temperament, octave) => {
+        expect(pitch.calcOctave(4, "current", [played, 4], "B", temperament)).toBe(octave);
+    });
+
     describe("numberToPitchSharp constant-time calculations", () => {
         it("accurately computes boundary pitch and octave transitions across positive and negative ranges", () => {
             // C0 boundary: i = -9 is C0, i = -10 is B-1

@@ -937,6 +937,23 @@ class Singer {
     }
 
     /**
+     * Returns how many cents above its place in the temperament's table, which is rooted on C,
+     * the synth plays a note. It is 0 unless Set temperament starts a ratio temperament elsewhere.
+     *
+     * @static
+     * @param {Object} synth - logo.synth
+     * @param {String} note - note name
+     * @param {Number} octave
+     * @param {String} keySignature
+     * @returns {Number} cents
+     */
+    static startingPitchCents(synth, note, octave, keySignature) {
+        const played = getCachedPitchToFrequency(note, octave, 0, keySignature, synth);
+        const table = pitchToFrequency(note, octave, 0, keySignature, synth.inTemperament);
+        return 1200 * Math.log2(played / table);
+    }
+
+    /**
      * Moves a pitch by a number of steps of the current temperament.
      *
      * getNote returns the fraction of a transposition as cents of a semitone, but a

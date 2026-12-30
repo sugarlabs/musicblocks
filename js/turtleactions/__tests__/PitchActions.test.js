@@ -59,6 +59,7 @@ global.Singer = {
     semitonesFromA4: require("../../turtle-singer").semitonesFromA4,
     processPitch: jest.fn(),
     addScalarTransposition: jest.fn().mockReturnValue(["C", 4]),
+    startingPitchCents: jest.fn().mockReturnValue(0),
     calculateInvert: jest.fn().mockReturnValue(2)
 };
 
@@ -393,6 +394,22 @@ describe("Tests for Singer.PitchActions setup", () => {
 
             // 396 Hz is 17.6 cents above the 12-EDO G4.
             expect(Singer.processPitch.mock.calls[0][3]).toBeCloseTo(0, 5);
+        });
+
+        test("a step from G4 has no cents left over when just intonation starts on D4", () => {
+            activity.logo.synth.inTemperament = "just intonation";
+            activity.logo.synth.startingPitch = "D4";
+            // The synth tunes G4 to 391.11 Hz there, not to the table's 396 Hz.
+            const played = 391.11;
+            Singer.startingPitchCents.mockReturnValueOnce(1200 * Math.log2(played / 396));
+            turtle.singer.lastNotePlayed = [played];
+            turtle.singer.inNoteBlock = [1];
+            Singer.processPitch.mockClear();
+
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+
+            // frequencyToPitch rounds to a tenth of a cent.
+            expect(Math.abs(Singer.processPitch.mock.calls[0][3])).toBeLessThan(0.06);
         });
 
         test("in the Arpeggio widget, steps from the row before instead of G4", () => {

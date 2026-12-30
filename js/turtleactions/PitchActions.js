@@ -180,7 +180,14 @@ function setupPitchActions(activity) {
                 );
                 pitchName = lastNotePlayed[0];
                 octave = lastNotePlayed[1];
-                cents = lastNotePlayed[2];
+                cents =
+                    lastNotePlayed[2] -
+                    Singer.startingPitchCents(
+                        activity.logo.synth,
+                        pitchName,
+                        octave,
+                        tur.singer.keySignature
+                    );
             } else {
                 const noteObj = noteToObj(lastNotePlayed[0]);
                 pitchName = noteObj[0];
