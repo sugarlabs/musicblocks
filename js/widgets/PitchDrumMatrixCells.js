@@ -53,6 +53,14 @@ class PitchDrumMatrixCells {
         let table;
         let cellRow;
         let cell;
+        // The grid is a single Tab stop; the arrow keys move between its cells.
+        let tabStop = null;
+        const moves = {
+            ArrowUp: [-1, 0],
+            ArrowDown: [1, 0],
+            ArrowLeft: [0, -1],
+            ArrowRight: [0, 1]
+        };
         for (let i = 0; i < pdmTable.rows.length - 1; i++) {
             table = this._pdmCellTables[i];
             cellRow = table.rows[0];
@@ -69,6 +77,32 @@ class PitchDrumMatrixCells {
                     } else {
                         currCell.style.backgroundColor = "black";
                         this._setCellPitchDrum(rowcol[1], rowcol[0], true);
+                    }
+                };
+
+                cell.tabIndex = tabStop ? -1 : 0;
+                tabStop = tabStop || cell;
+                cell.onfocus = e => {
+                    tabStop.tabIndex = -1;
+                    tabStop = e.currentTarget;
+                    tabStop.tabIndex = 0;
+                };
+                cell.onkeydown = e => {
+                    const move = moves[e.key];
+                    if (!move && e.key !== "Enter" && e.key !== " ") {
+                        return;
+                    }
+                    // Keep these keys from also reaching the workspace shortcuts.
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (move) {
+                        const nextTable = this._pdmCellTables[i + move[0]];
+                        const nextCell = nextTable && nextTable.rows[0].cells[j + move[1]];
+                        if (nextCell) {
+                            nextCell.focus();
+                        }
+                    } else if (!e.repeat) {
+                        e.currentTarget.click();
                     }
                 };
             }

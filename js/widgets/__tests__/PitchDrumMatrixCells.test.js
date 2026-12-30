@@ -224,4 +224,84 @@ describe("PitchDrumMatrixCells", () => {
             [21, 30, 0]
         ]);
     });
+
+    describe("keyboard", () => {
+        const cellAt = (row, col) => document.getElementById(row + "," + col);
+        const press = (key, options) => {
+            const event = new KeyboardEvent("keydown", {
+                key,
+                bubbles: true,
+                cancelable: true,
+                ...options
+            });
+            document.activeElement.dispatchEvent(event);
+            return event;
+        };
+        const tabStops = () =>
+            [...pdm._pdmTable.querySelectorAll('td[tabindex="0"]')].map(cell => cell.id);
+
+        beforeEach(() => {
+            grid([20, 21]);
+        });
+
+        test("the grid is one Tab stop that follows the focused cell", () => {
+            expect(tabStops()).toEqual(["0,0"]);
+            expect(cellAt(1, 1).tabIndex).toBe(-1);
+
+            cellAt(1, 1).focus();
+
+            expect(document.activeElement).toBe(cellAt(1, 1));
+            expect(tabStops()).toEqual(["1,1"]);
+        });
+
+        test("the arrow keys move focus between cells and stop at the edges", () => {
+            cellAt(0, 0).focus();
+
+            const steps = [
+                ["ArrowUp", "0,0"],
+                ["ArrowLeft", "0,0"],
+                ["ArrowRight", "0,1"],
+                ["ArrowRight", "0,1"],
+                ["ArrowDown", "1,1"],
+                ["ArrowDown", "1,1"],
+                ["ArrowLeft", "1,0"],
+                ["ArrowUp", "0,0"]
+            ];
+            for (const [key, id] of steps) {
+                expect(press(key).defaultPrevented).toBe(true);
+                expect(document.activeElement.id).toBe(id);
+                expect(tabStops()).toEqual([id]);
+            }
+            expect(selected()).toEqual(["00", "00"]);
+        });
+
+        test.each(["Enter", " "])("%j toggles the mapping of the focused cell", key => {
+            cellAt(1, 0).focus();
+
+            expect(press(key).defaultPrevented).toBe(true);
+            expect(selected()).toEqual(["00", "10"]);
+            expect(pdm._blockMap).toEqual([[21, 30, 0]]);
+
+            press(key, { repeat: true });
+            expect(selected()).toEqual(["00", "10"]);
+
+            press(key);
+            expect(selected()).toEqual(["00", "00"]);
+            expect(pdm._blockMap).toEqual([]);
+        });
+
+        test("keeps grid keys from the workspace shortcuts and lets others through", () => {
+            const onDocumentKey = jest.fn();
+            document.addEventListener("keydown", onDocumentKey);
+            cellAt(0, 0).focus();
+
+            press("ArrowDown");
+            press(" ");
+            expect(onDocumentKey).not.toHaveBeenCalled();
+
+            expect(press("Tab").defaultPrevented).toBe(false);
+            expect(onDocumentKey).toHaveBeenCalledTimes(1);
+            document.removeEventListener("keydown", onDocumentKey);
+        });
+    });
 });

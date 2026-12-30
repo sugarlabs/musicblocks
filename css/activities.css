@@ -2037,6 +2037,13 @@ table {
     overflow-y: auto;
 }
 
+/* Inset so the scrolling grid doesn't clip it; fixed colors match the cells in every theme. */
+#pdmTable td[tabindex]:focus-visible {
+    outline: 3px solid black !important;
+    outline-offset: -3px;
+    box-shadow: inset 0 0 0 6px white;
+}
+
 #mkbDiv {
     position: absolute;
     top: 0px;
