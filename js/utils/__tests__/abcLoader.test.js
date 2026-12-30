@@ -131,8 +131,11 @@ describe("ensureABCJS", () => {
         existingScript.src = "lib/abc.min.js";
         document.head.appendChild(existingScript);
 
+        const addEventListenerSpy = jest.spyOn(existingScript, "addEventListener");
         const removeEventListenerSpy = jest.spyOn(existingScript, "removeEventListener");
         const promise = ensureABCJS();
+        const onLoad = addEventListenerSpy.mock.calls.find(call => call[0] === "load")[1];
+        const onError = addEventListenerSpy.mock.calls.find(call => call[0] === "error")[1];
         const errorEvent = new Event("error");
 
         existingScript.dispatchEvent(errorEvent);
@@ -140,9 +143,10 @@ describe("ensureABCJS", () => {
         await expect(promise).rejects.toBe(errorEvent);
         expect(existingScript.getAttribute("data-error")).toBe("true");
         expect(document.querySelector('script[src="lib/abc.min.js"]')).toBeNull();
-        expect(removeEventListenerSpy).toHaveBeenCalledWith("load", expect.any(Function));
-        expect(removeEventListenerSpy).toHaveBeenCalledWith("error", expect.any(Function));
+        expect(removeEventListenerSpy).toHaveBeenCalledWith("load", onLoad);
+        expect(removeEventListenerSpy).toHaveBeenCalledWith("error", onError);
 
+        addEventListenerSpy.mockRestore();
         removeEventListenerSpy.mockRestore();
     });
 
@@ -195,16 +199,20 @@ describe("ensureABCJS", () => {
         existingScript.src = "lib/abc.min.js";
         document.head.appendChild(existingScript);
 
+        const addEventListenerSpy = jest.spyOn(existingScript, "addEventListener");
         const removeEventListenerSpy = jest.spyOn(existingScript, "removeEventListener");
         const promise = ensureABCJS();
+        const onLoad = addEventListenerSpy.mock.calls.find(call => call[0] === "load")[1];
+        const onError = addEventListenerSpy.mock.calls.find(call => call[0] === "error")[1];
 
         existingScript.dispatchEvent(new Event("load"));
 
         await expect(promise).resolves.toBeUndefined();
         expect(existingScript.getAttribute("data-loaded")).toBe("true");
-        expect(removeEventListenerSpy).toHaveBeenCalledWith("load", expect.any(Function));
-        expect(removeEventListenerSpy).toHaveBeenCalledWith("error", expect.any(Function));
+        expect(removeEventListenerSpy).toHaveBeenCalledWith("load", onLoad);
+        expect(removeEventListenerSpy).toHaveBeenCalledWith("error", onError);
 
+        addEventListenerSpy.mockRestore();
         removeEventListenerSpy.mockRestore();
     });
 
