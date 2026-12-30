@@ -1,4 +1,12 @@
+#!/usr/bin/env python3
 """Regression tests for the In review dashboard tables."""
+
+# Copyright (c) 2026 Sugar Labs
+#
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU Affero General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or (at your
+# option) any later version.
 import runpy
 import unittest
 from pathlib import Path
