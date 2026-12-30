@@ -3,6 +3,20 @@
     color: #8bc34a; /* Materialize light-green fallback */
 }
 
+/* Light mode, including the default before a theme is saved */
+body:not(.dark):not(.highcontrast) #localtitle {
+    color: #48751c !important; /* Override Materialize's light-green-text utility. */
+}
+
+body:not(.dark):not(.highcontrast) #local-projects .card-action .project-icon {
+    color: #b45309;
+}
+
+body:not(.dark):not(.highcontrast) #local-projects .card-action .project-icon:hover,
+body:not(.dark):not(.highcontrast) #local-projects .card-action .project-icon:focus-visible {
+    color: #843d07;
+}
+
 /* Dark Mode */
 .dark {
     background-color: #303030;
