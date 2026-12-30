@@ -185,7 +185,7 @@ const sevenLetterNames = solfege => {
     return step === 7 ? names : null;
 };
 
-const isBuiltInMode = mode =>
+const isBuiltInLilypondMode = mode =>
     [...Object.values(PITCH_COLLECTIONS), PITCH_COLLECTION_ALIASES].some(modes =>
         Object.prototype.hasOwnProperty.call(modes, mode)
     );
@@ -607,7 +607,7 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                                 // A saved mode can have any name, such as "my mode 1", which
                                 // Lilypond can't read, or "my_mode" next to "my mode", so its
                                 // steps go in the key itself.
-                                if (isBuiltInMode(mode)) {
+                                if (isBuiltInLilypondMode(mode)) {
                                     const name = mode.replace(/ /g, "_");
                                     lilypond.freygish += "\n" + name + " = " + scale + "\n";
                                     scale = "\\" + name;
