@@ -384,7 +384,8 @@ function setupVolumeActions(activity) {
             }
             if (!tur.singer.suppressOutput) {
                 Singer.setSynthVolume(activity.logo, turtle, synth, volume);
-                if (firstConnection === null && lastConnection === null) {
+                // Preview a lone block only. The JavaScript API passes no block.
+                if (blk !== undefined && firstConnection === null && lastConnection === null) {
                     activity.logo._timerManager.setGuardedTimeout(
                         () => {
                             activity.logo.synth.trigger(
