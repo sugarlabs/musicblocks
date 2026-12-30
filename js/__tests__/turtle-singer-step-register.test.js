@@ -39,6 +39,7 @@ global.Mouse = { getMouseFromTurtle: () => null };
 const Singer = require("../turtle-singer");
 global.Singer = Singer;
 const setupPitchActions = require("../turtleactions/PitchActions");
+const setupRhythmActions = require("../turtleactions/RhythmActions");
 
 const NOTE = "note";
 
@@ -55,7 +56,10 @@ const setup = (temperament = "equal") => {
         turtles: { ithTurtle: () => turtle, turtleList: [turtle] },
         blocks: {
             visible: false,
-            blockList: { [NOTE]: { name: "newnote", connections: [null, null] } }
+            blockList: {
+                [NOTE]: { name: "newnote", connections: [null, null] },
+                sine: { name: "sine", connections: [null, null] }
+            }
         },
         stage: { dispatchEvent: jest.fn() },
         errorMsg: jest.fn()
@@ -70,6 +74,7 @@ const setup = (temperament = "equal") => {
         specialArgs: []
     };
     setupPitchActions(activity);
+    setupRhythmActions(activity);
 
     const { singer } = turtle;
     // Plays one note holding the given pitches and returns the first, which is what the next
@@ -99,8 +104,10 @@ const setup = (temperament = "equal") => {
     const pitch = (name, octave) => () =>
         Singer.PitchActions.playPitch(name, octave, 0, 0, "pitch");
     const step = value => () => Singer.PitchActions.stepPitch(value, 0, "step");
+    const synth = hertz => () => Singer.PitchActions.playSynthFrequency(hertz, 0, "sine");
+    const rest = () => Singer.RhythmActions.playRest(0);
 
-    return { singer, activity, playNote, pitch, step };
+    return { singer, activity, playNote, pitch, step, synth, rest };
 };
 
 describe("Scalar Step after Set Register", () => {
@@ -156,6 +163,24 @@ describe("Scalar Step after Set Register", () => {
 
         // The step keeps going from C4, now played an octave up.
         expect(played).toEqual(["C4", "D5", "E5"]);
+    });
+
+    test("steps from a synth block's frequency, which the register doesn't move", () => {
+        const { singer, playNote, pitch, step, synth } = setup();
+        singer.register = 1;
+
+        const played = [playNote(synth(440), pitch("C", 4)), playNote(step(1))];
+
+        expect(played).toEqual(["A4", "B5"]);
+    });
+
+    test("steps from the first pitch of a note that starts with a rest", () => {
+        const { singer, playNote, pitch, step, rest } = setup();
+        singer.register = 1;
+
+        playNote(rest, pitch("C", 4));
+
+        expect(playNote(step(1))).toBe("D5");
     });
 
     test.each([

@@ -503,6 +503,9 @@ function setupPitchActions(activity) {
                     activity.blocks.blockList[blk].name
                 );
 
+                // The register doesn't move a synth block's frequency.
+                tur.singer.noteRegister[last(tur.singer.inNoteBlock)] ??= 0;
+
                 // We keep track of pitch and octave for notation purposes.
                 tur.singer.notePitches[last(tur.singer.inNoteBlock)].push(obj[0]);
                 tur.singer.noteOctaves[last(tur.singer.inNoteBlock)].push(obj[1]);
