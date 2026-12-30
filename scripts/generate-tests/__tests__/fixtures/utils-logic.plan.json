@@ -569,7 +569,7 @@
       "isGenerator": false,
       "returns": 3,
       "throws": 0,
-      "branches": 16
+      "branches": 18
     },
     {
       "name": "rationalToFraction",
@@ -1004,7 +1004,7 @@
     }
   ],
   "totals": {
-    "branches": 223,
+    "branches": 225,
     "returns": 113,
     "throws": 0
   }
