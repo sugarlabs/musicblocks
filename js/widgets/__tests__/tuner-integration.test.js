@@ -323,6 +323,36 @@ describe("Tuner with the real Synth", () => {
         expect(segments[5].getAttribute("fill")).toBe("#00FF00");
     });
 
+    test("translates the cents, octave and semitone readouts", async () => {
+        const originalTranslate = global._;
+        const words = { "%s cents": "%s cêntimos", "octave": "oitava", "semitones": "semitons" };
+        global._ = text => words[text] || text;
+        const showFrequency = async frequency => {
+            tuner.audioInput.analyser.getValue = jest
+                .fn()
+                .mockReturnValue(bufferForFrequency(frequency));
+            await new Promise(resolve => setTimeout(resolve, 5));
+        };
+
+        try {
+            await tuner.startTuner();
+            const centsText = document.getElementById("centsText");
+
+            await showFrequency(440);
+            expect(centsText.textContent).toMatch(/^[+-]?[0-9]+ cêntimos$/);
+
+            document.querySelector('div[title="Target pitch"]').onclick();
+            await showFrequency(880);
+            expect(centsText.textContent).toBe("+1 oitava");
+            await showFrequency(493.88);
+            expect(centsText.textContent).toBe("+2 semitons");
+            await showFrequency(445);
+            expect(centsText.textContent).toMatch(/^\+[0-9]+ cêntimos$/);
+        } finally {
+            global._ = originalTranslate;
+        }
+    });
+
     test("startTuner and updatePitch in target pitch mode with mode switching and pie menu", async () => {
         await tuner.startTuner();
 
