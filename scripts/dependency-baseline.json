@@ -1,7 +1,7 @@
 {
-    "modules_total": 280,
-    "dependencies_total": 1981,
-    "file_edges_total": 988,
+    "modules_total": 281,
+    "dependencies_total": 1993,
+    "file_edges_total": 993,
     "real_duplicate_symbols": {
         "isInt": ["utils/musicutils.js", "utils/utils-logic.js"]
     },
@@ -84,6 +84,7 @@
             "widgets/LegoBricksVisualization.js",
             "widgets/MusicKeyboardEditing.js",
             "widgets/MusicKeyboardInput.js",
+            "widgets/MusicKeyboardLayout.js",
             "widgets/MusicKeyboardPlayback.js",
             "widgets/MusicKeyboardRendering.js",
             "widgets/PitchDrumMatrixCells.js",
@@ -380,6 +381,8 @@
         ["widgets/MusicKeyboardEditing.js", "utils/musicutils-buildscale.js"],
         ["widgets/MusicKeyboardEditing.js", "utils/musicutils.js"],
         ["widgets/MusicKeyboardInput.js", "utils/musicutils.js"],
+        ["widgets/MusicKeyboardLayout.js", "utils/musicutils-buildscale.js"],
+        ["widgets/MusicKeyboardLayout.js", "utils/musicutils.js"],
         ["widgets/MusicKeyboardPlayback.js", "utils/musicutils.js"],
         ["widgets/MusicKeyboardRendering.js", "utils/musicutils.js"],
         ["widgets/PitchDrumMatrixCells.js", "turtle-singer.js"],
@@ -459,6 +462,7 @@
         ["widgets/musickeyboard.js", "utils/utils.js"],
         ["widgets/musickeyboard.js", "widgets/MusicKeyboardEditing.js"],
         ["widgets/musickeyboard.js", "widgets/MusicKeyboardInput.js"],
+        ["widgets/musickeyboard.js", "widgets/MusicKeyboardLayout.js"],
         ["widgets/musickeyboard.js", "widgets/MusicKeyboardPlayback.js"],
         ["widgets/musickeyboard.js", "widgets/MusicKeyboardRendering.js"],
         ["widgets/oscilloscope.js", "artwork.js"],
