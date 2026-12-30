@@ -1004,7 +1004,6 @@ describe("GraphicsBlocks", () => {
             return {
                 singer: {
                     inNoteBlock: [],
-                    inDuplicate: false,
                     backward: [],
                     suppressOutput: false,
                     justCounting: [],
@@ -1220,7 +1219,6 @@ describe("GraphicsBlocks", () => {
                     },
                     singer: {
                         inNoteBlock: [],
-                        inDuplicate: false,
                         backward: [],
                         suppressOutput: false,
                         justCounting: [],

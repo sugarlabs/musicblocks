@@ -1440,4 +1440,38 @@ describe("setupNumberBlocks", () => {
             expect(result).toEqual(Number(6.789).toFixed(2));
         });
     });
+
+    describe("disconnected pitch note slot", () => {
+        const setupPitchChild = (blkId, noteConn) => {
+            activity.blocks.blockList[blkId] = {
+                connections: ["pitch_blk", "c1", "c2"]
+            };
+            activity.blocks.blockList["pitch_blk"] = {
+                name: "pitch",
+                connections: [null, noteConn]
+            };
+            activity.blocks.blockList["c1"] = { value: "1" };
+            activity.blocks.blockList["c2"] = { value: "2" };
+            logo.parseArg = jest.fn(() => 1);
+        };
+
+        it.each([
+            ["multiply", null, 30],
+            ["multiply", "missing_note", 30],
+            ["minus", null, -1],
+            ["minus", "missing_note", -1],
+            ["plus", null, 11],
+            ["plus", "missing_note", 11]
+        ])("%s handles %s note slot without throwing", (blockName, noteConn, expected) => {
+            setupPitchChild(500, noteConn);
+            const spy = jest.spyOn(global, "calcOctave");
+            try {
+                expect(createdBlocks[blockName].arg(logo, 0, 500, null)).toBe(expected);
+                expect(spy).toHaveBeenCalledWith(4, "1", "C", "sol");
+                expect(spy).toHaveBeenCalledWith(4, "2", "C", "sol");
+            } finally {
+                spy.mockRestore();
+            }
+        });
+    });
 });
