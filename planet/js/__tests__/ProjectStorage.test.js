@@ -138,6 +138,27 @@ describe("ProjectStorage", () => {
             expect(storage.data.Projects.song.ProjectName).toBe("Renamed");
         });
 
+        it("confirms a creation after a save replaces the request object", async () => {
+            const request = storage.data.Projects.song.pendingRepoCreation;
+            const otherTab = new ProjectStorage(mockPlanet);
+            otherTab.LocalStorage = mockLocalforage;
+            await otherTab.restore();
+            otherTab.data.Projects.song.ProjectName = "Renamed";
+            await otherTab.save();
+            await storage.save();
+            expect(storage.data.Projects.song.pendingRepoCreation).not.toBe(request);
+
+            await expect(
+                storage.confirmPendingRepoCreation("song", request, created)
+            ).resolves.toEqual({ ...created, creationRequest: "queued" });
+            const { song } = (await storage.get(storage.LocalStorageKey)).Projects;
+            expect(song).toMatchObject({
+                ProjectName: "Renamed",
+                pendingRepoCreation: null,
+                GitRepoData: created
+            });
+        });
+
         it("returns the matching repository when a recovery copy already adopted it", async () => {
             const request = storage.data.Projects.song.pendingRepoCreation;
             const binding = { ...created, creationRequest: request.repoName };
@@ -247,7 +268,10 @@ describe("ProjectStorage", () => {
             storage.data = { Projects: { r: { ProjectData: "work", RecoveredFromDraft: true } } };
             storage.baseData = JSON.parse(JSON.stringify(storage.data));
             storage.recoveryWritePending = true;
-            storage._unpersistedCopies.add("r");
+            storage._unpersistedCopies.set(
+                "r",
+                storage._recoveredCopyContent(storage.data.Projects.r)
+            );
             await storage.set(storage.LocalStorageKey, { Projects: {} });
             await storage.save();
             expect((await storage.get(storage.LocalStorageKey)).Projects.r.ProjectData).toBe(
@@ -855,6 +879,214 @@ describe("ProjectStorage", () => {
             expect(Object.values(copies).map(copy => copy.ProjectData)).toEqual(["new snapshot"]);
         });
 
+        it("reserves a stored recovery project's ID before allocating a new copy", async () => {
+            const draft = { id: "draft", status: "pending", data: "stale snapshot" };
+            await storage.set(storage.LocalStorageKey, {
+                Projects: { song: { commitDrafts: [draft] } }
+            });
+            await storage.restore();
+            await storage.set(storage.LocalStorageKey, {
+                Projects: {
+                    song: { BackupRecovery: true, commitDrafts: [] },
+                    copy: { RecoveredFromDraft: true, ProjectData: "stored snapshot" }
+                }
+            });
+            jest.spyOn(storage, "generateID").mockReturnValue("copy");
+
+            await storage.save();
+
+            const { song, copy, copy_ } = (await storage.get(storage.LocalStorageKey)).Projects;
+            expect(song.commitDrafts).toEqual([]);
+            expect(copy.ProjectData).toBe("stored snapshot");
+            expect(copy_.ProjectData).toBe("stale snapshot");
+        });
+
+        it.each(["reconnect", "recovery"])(
+            "retries a failed local-copy write on %s without restoring its draft to the queue",
+            async retry => {
+                const draft = { id: "draft", status: "pending", data: "stale snapshot" };
+                await storage.set(storage.LocalStorageKey, {
+                    Projects: { song: { commitDrafts: [draft] } }
+                });
+                await storage.restore();
+                await storage.set(storage.LocalStorageKey, {
+                    Projects: { song: { BackupRecovery: true, commitDrafts: [] } }
+                });
+                const set = storage.set.bind(storage);
+                const write = jest.spyOn(storage, "set").mockImplementation(async (key, value) => {
+                    if (key === storage.LocalStorageKey) throw new Error("disk full");
+                    return set(key, value);
+                });
+
+                await expect(storage.recoverIncompatibleDrafts("song")).rejects.toThrow(
+                    "disk full"
+                );
+                expect(storage.hasUnpersistedRecoveredCopies).toBe(true);
+                expect(storage.data.Projects.song.commitDrafts).toEqual([]);
+                write.mockRestore();
+
+                const syncPending = jest.fn();
+                if (retry === "reconnect") {
+                    await OfflineCommitManager.prototype._onOnline.call({
+                        storage,
+                        syncPending,
+                        _hasPendingRepo: () => false
+                    });
+                } else {
+                    await storage.recoverIncompatibleDrafts("song");
+                }
+
+                const { song, ...copies } = (await storage.get(storage.LocalStorageKey)).Projects;
+                expect(song.commitDrafts).toEqual([]);
+                expect(Object.values(copies)).toEqual([
+                    expect.objectContaining({ ProjectData: "stale snapshot" })
+                ]);
+                expect(storage.hasUnpersistedRecoveredCopies).toBe(false);
+                expect(syncPending).not.toHaveBeenCalled();
+            }
+        );
+
+        it.each([
+            [false, false],
+            [true, false],
+            [false, true],
+            [true, true]
+        ])(
+            "preserves recovery edits across retry: edited=%s, remote deleted=%s",
+            async (edited, deleted) => {
+                const draft = { id: "draft", status: "pending", data: "original" };
+                const source = storage._recoveredDraftSource("song", draft);
+                await storage.set(storage.LocalStorageKey, {
+                    Projects: { song: { commitDrafts: [draft] } }
+                });
+                await storage.restore();
+                await storage.set(storage.LocalStorageKey, {
+                    Projects: { song: { BackupRecovery: true, commitDrafts: [] } }
+                });
+
+                const write = storage.set.bind(storage);
+                const fail = jest
+                    .spyOn(storage, "set")
+                    .mockImplementation(async (key, value, verify) => {
+                        if (key === storage.LocalStorageKey) throw new Error("disk full");
+                        return write(key, value, verify);
+                    });
+                await expect(storage.recoverIncompatibleDrafts("song")).rejects.toThrow(
+                    "disk full"
+                );
+                const localId = Object.keys(storage.data.Projects).find(id => id !== "song");
+                const copy = storage.data.Projects[localId];
+                await write(storage.LocalStorageKey, {
+                    Projects: {
+                        song: { BackupRecovery: true, commitDrafts: [] },
+                        remote: { ...copy, DateLastModified: copy.DateLastModified + 1 }
+                    }
+                });
+                if (edited)
+                    await expect(storage.saveLocally("edited", undefined, localId)).rejects.toThrow(
+                        "disk full"
+                    );
+                if (deleted) {
+                    const otherTab = new ProjectStorage(mockPlanet);
+                    otherTab.LocalStorage = mockLocalforage;
+                    await otherTab.restore();
+                    await otherTab.deleteProject("remote");
+                    if (edited) {
+                        await expect(storage.persistRecoveredCopies()).rejects.toThrow("disk full");
+                        expect(storage.hasUnpersistedRecoveredCopies).toBe(true);
+                    }
+                }
+                fail.mockRestore();
+
+                await storage.persistRecoveredCopies();
+                await storage.save();
+                const library = await storage.get(storage.LocalStorageKey);
+                const saved = library.Projects;
+                if (deleted) {
+                    expect(saved.remote).toBeUndefined();
+                    expect(library.DiscardedRecoveredDraftSources).toContain(source);
+                } else
+                    expect(saved.remote).toMatchObject({
+                        ProjectData: "original",
+                        RecoveredDraftSource: source
+                    });
+                if (edited) {
+                    expect(saved[localId].ProjectData).toBe("edited");
+                    expect(saved[localId].RecoveredDraftSource).not.toBe(source);
+                } else {
+                    expect(saved[localId]).toBeUndefined();
+                }
+            }
+        );
+
+        it.each(["replacement binding", "deleted project"])(
+            "keeps another tab's %s when reconnect persists a recovered copy",
+            async change => {
+                const binding = { repoName: "original", hashedKey: "key" };
+                const draft = {
+                    id: "draft",
+                    repoName: "original",
+                    status: "pending",
+                    data: "draft"
+                };
+                const pending = { repoName: "queued", status: "pending" };
+                const unrelated =
+                    change === "deleted project"
+                        ? { pendingRepoCreation: pending, ProjectData: "queued workspace" }
+                        : { GitRepoData: binding, commitDrafts: [draft] };
+                const recover = {
+                    commitDrafts: [{ id: "lost", data: "recover me", status: "pending" }]
+                };
+                await storage.set(storage.LocalStorageKey, { Projects: { recover, unrelated } });
+                await storage.restore();
+                await storage.set(storage.LocalStorageKey, {
+                    Projects: { recover: { BackupRecovery: true, commitDrafts: [] }, unrelated }
+                });
+                mockLocalforage.setItem.mockRejectedValueOnce(new Error("disk full"));
+                await expect(storage.recoverIncompatibleDrafts("recover")).rejects.toThrow(
+                    "disk full"
+                );
+
+                const otherTab = new ProjectStorage(mockPlanet);
+                otherTab.LocalStorage = mockLocalforage;
+                await otherTab.restore();
+                const replacement = { repoName: "replacement", hashedKey: "new-key" };
+                if (change === "deleted project") await otherTab.deleteProject("unrelated");
+                else
+                    await otherTab.addGitRepoData(
+                        "unrelated",
+                        replacement.repoName,
+                        "",
+                        [],
+                        replacement.hashedKey
+                    );
+
+                const server = {
+                    addProject: jest.fn((payload, done) => done({ success: false })),
+                    editProject: jest.fn((repo, key, data, message, done) =>
+                        done({ success: false })
+                    )
+                };
+                const manager = Object.assign(Object.create(OfflineCommitManager.prototype), {
+                    storage,
+                    server,
+                    _syncingProjects: {},
+                    refreshCache: jest.fn()
+                });
+                await manager._onOnline();
+
+                const saved = (await storage.get(storage.LocalStorageKey)).Projects;
+                expect(Object.values(saved)).toContainEqual(
+                    expect.objectContaining({ RecoveredFromDraft: true, ProjectData: "recover me" })
+                );
+                if (change === "deleted project") expect(saved.unrelated).toBeUndefined();
+                else expect(saved.unrelated.GitRepoData).toMatchObject(replacement);
+                expect(server.addProject).not.toHaveBeenCalled();
+                expect(server.editProject).not.toHaveBeenCalled();
+                expect(storage.hasUnpersistedRecoveredCopies).toBe(false);
+            }
+        );
+
         it("inherits a successor's creation snapshot without replacing stale-tab edits", async () => {
             const pending = { repoName: "retired", status: "pending" };
             const successor = {
@@ -1050,7 +1282,10 @@ describe("ProjectStorage", () => {
                     }
                 }
             };
-            storage._unpersistedCopies.add("copy");
+            storage._unpersistedCopies.set(
+                "copy",
+                storage._recoveredCopyContent(storage.data.Projects.copy)
+            );
             storage.recoveryWritePending = true;
             await expect(
                 storage.addCommitDraft("song", { id: "draft", repoName: "old", data: "snapshot" })

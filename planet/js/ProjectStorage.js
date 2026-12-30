@@ -30,7 +30,7 @@ class ProjectStorage {
         this._restoredFromBackup = false;
         this.recoveryWritePending = false;
         this._adoptedCopies = new Map();
-        this._unpersistedCopies = new Set();
+        this._unpersistedCopies = new Map();
         this.LocalStorageKey = "ProjectData";
         this.BackupStorageKey = "ProjectData_backup";
         this.VersionKey = "StorageVersion";
@@ -289,9 +289,12 @@ class ProjectStorage {
         return this._enqueueWrite(async existing => {
             const project = this.data?.Projects?.[id];
             const saved = existing?.Projects[id];
+            const requestMatches = project =>
+                project?.pendingRepoCreation?.repoName === pending.repoName &&
+                project?.pendingRepoCreation?.status === pending.status;
             if (
                 !pending ||
-                project?.pendingRepoCreation !== pending ||
+                !requestMatches(project) ||
                 (existing && this.baseData?.Projects?.[id] && !saved) ||
                 saved?.RetiredRepoCreation?.repoName === pending.repoName ||
                 (saved?.pendingRepoCreation &&
@@ -325,15 +328,16 @@ class ProjectStorage {
                 current.GitRepoData?.hashedKey === binding.hashedKey
             )
                 return current.GitRepoData;
-            if (current?.pendingRepoCreation?.repoName !== pending.repoName) return null;
+            if (!requestMatches(current)) return null;
 
+            const currentRequest = current.pendingRepoCreation;
             current.GitRepoData = binding;
             current.pendingRepoCreation = null;
             try {
                 await this._commitToStorage(existing);
             } catch (error) {
                 if (current.GitRepoData === binding && current.pendingRepoCreation === null) {
-                    current.pendingRepoCreation = { ...pending, status: "confirmed" };
+                    current.pendingRepoCreation = { ...currentRequest, status: "confirmed" };
                 }
                 throw error;
             }
@@ -451,9 +455,103 @@ class ProjectStorage {
         );
     }
 
+    get hasUnpersistedRecoveredCopies() {
+        return this._unpersistedCopies.size > 0;
+    }
+
+    async persistRecoveredCopies() {
+        return this._enqueueWrite(existing => this._persistRecoveredCopies(existing));
+    }
+
+    async _persistRecoveredCopies(existing) {
+        if (!this.hasUnpersistedRecoveredCopies) return;
+        if (!existing) throw new Error("No stored library for recovered copies");
+
+        const local = this.data.Projects;
+        const stored = { ...existing.Projects };
+        const bySource = new Map(
+            Object.entries(stored)
+                .filter(([, project]) => project?.RecoveredDraftSource)
+                .map(([id, project]) => [project.RecoveredDraftSource, id])
+        );
+        const discarded = new Set(this._discardedRecoveredDraftSources(existing));
+        const copies = [];
+        let changed = false;
+        for (const [id, original] of this._unpersistedCopies) {
+            const copy = local[id];
+            if (!copy?.RecoveredFromDraft) {
+                copies.push({ id, copy });
+                continue;
+            }
+
+            const snapshot = this._recoveredCopyContent(copy);
+            let source = copy.RecoveredDraftSource;
+            if (discarded.has(source) && snapshot === original) {
+                copies.push({ id, copy, snapshot });
+                continue;
+            }
+            let storedId = bySource.get(source);
+            while (
+                discarded.has(source) ||
+                (storedId && this._recoveredCopyContent(stored[storedId]) !== snapshot)
+            ) {
+                // Keep edits independent of the original draft's deduplication and deletion.
+                source = JSON.stringify([source, id]);
+                storedId = bySource.get(source);
+            }
+            if (storedId) {
+                copies.push({ id, copy, snapshot, savedId: storedId });
+                continue;
+            }
+
+            let savedId = id;
+            while (
+                Object.hasOwn(stored, savedId) ||
+                (savedId !== id && Object.hasOwn(local, savedId))
+            )
+                savedId += "_";
+            stored[savedId] = JSON.parse(JSON.stringify({ ...copy, RecoveredDraftSource: source }));
+            if (source) bySource.set(source, savedId);
+            copies.push({ id, copy, snapshot, savedId });
+            changed = true;
+        }
+        if (changed) await this.set(this.LocalStorageKey, { ...existing, Projects: stored }, true);
+
+        let cardsChanged = false;
+        for (const { id, copy, snapshot, savedId } of copies) {
+            if (savedId) this._adoptedCopies.set(savedId, stored[savedId]);
+            if (
+                id !== savedId &&
+                local[id] === copy &&
+                copy?.RecoveredFromDraft &&
+                this._recoveredCopyContent(copy) !== snapshot
+            )
+                continue;
+            this._unpersistedCopies.delete(id);
+            if (local[id] !== copy || !copy?.RecoveredFromDraft) continue;
+            if (id === savedId) {
+                copy.RecoveredDraftSource = stored[savedId].RecoveredDraftSource;
+                continue;
+            }
+            delete local[id];
+            if (savedId && !Object.hasOwn(local, savedId))
+                Object.defineProperty(local, savedId, {
+                    value: JSON.parse(JSON.stringify(stored[savedId])),
+                    writable: true,
+                    enumerable: true,
+                    configurable: true
+                });
+            if (this.data.CurrentProject === id) {
+                if (savedId) this.data.CurrentProject = savedId;
+                else delete this.data.CurrentProject;
+            }
+            cardsChanged = true;
+        }
+        if (cardsChanged) this._refreshRecoveredProjectCards(local);
+    }
+
     async recoverIncompatibleDrafts(id) {
         return this._enqueueWrite(async existing => {
-            const previousCopies = this._unpersistedCopies.size;
             this._mergeCommitDrafts(existing);
             const projects = this.data.Projects;
             const project = projects[id];
@@ -463,8 +561,8 @@ class ProjectStorage {
                 draft => draft.status === "pending" && !this._matchesDraftRepo(saved, draft)
             );
             if (!incompatible.length) {
-                if (this._unpersistedCopies.size > previousCopies)
-                    await this._commitToStorage(existing);
+                if (this.recoveryWritePending) await this._commitToStorage(existing);
+                else await this._persistRecoveredCopies(existing);
                 return 0;
             }
             const created = [];
@@ -782,7 +880,14 @@ class ProjectStorage {
                     return true;
                 const source = this._recoveredDraftSource(id, draft, occurrences);
                 if (!recoveredDraftSources.has(source)) {
-                    this._addRecoveredDraftCopy(local, draft, source, project.ProjectName);
+                    this._addRecoveredDraftCopy(
+                        local,
+                        draft,
+                        source,
+                        project.ProjectName,
+                        undefined,
+                        existing.Projects
+                    );
                     recoveredDraftSources.add(source);
                     cardsChanged = true;
                 }
@@ -812,7 +917,8 @@ class ProjectStorage {
                             snapshot,
                             source,
                             name + " - " + _("Recovered draft"),
-                            project.DateLastModified
+                            project.DateLastModified,
+                            existing.Projects
                         );
                         recoveredDraftSources.add(source);
                         cardsChanged = true;
@@ -1063,14 +1169,19 @@ class ProjectStorage {
         return JSON.stringify([projectId, null, fingerprint, occurrence]);
     }
 
-    _addRecoveredDraftCopy(projects, draft, source, name, modified) {
+    _recoveredCopyContent({ DateLastModified, RecoveredDraftSource, ...project }) {
+        // Copies of the same draft can have different creation times.
+        return JSON.stringify(project);
+    }
+
+    _addRecoveredDraftCopy(projects, draft, source, name, modified, storedProjects = projects) {
         let id = this.generateID();
-        while (Object.hasOwn(projects, id)) id += "_";
+        while (Object.hasOwn(projects, id) || Object.hasOwn(storedProjects, id)) id += "_";
         const copy = this._localProject(name, this._draftSnapshot(draft), null, null, modified);
         copy.RecoveredFromDraft = true;
         copy.RecoveredDraftSource = source;
         projects[id] = copy;
-        this._unpersistedCopies.add(id);
+        this._unpersistedCopies.set(id, this._recoveredCopyContent(copy));
         return id;
     }
 
@@ -1211,8 +1322,16 @@ class ProjectStorage {
                         await this.set(this.LocalStorageKey, recovered);
                         this._unpersistedCopies.clear();
                     } catch (error) {
-                        for (const id of Object.keys(recovered.Projects))
-                            this._unpersistedCopies.add(id);
+                        for (const [id, project] of Object.entries(recovered.Projects)) {
+                            if (!this._unpersistedCopies.has(id)) {
+                                this._unpersistedCopies.set(
+                                    id,
+                                    project.RecoveredFromDraft
+                                        ? this._recoveredCopyContent(project)
+                                        : undefined
+                                );
+                            }
+                        }
                         this.recoveryWritePending = true;
                         console.error("[ProjectStorage] Could not persist recovered data:", error);
                     }

@@ -340,6 +340,14 @@ class OfflineCommitManager {
         if (this._syncingAll) return;
         this._syncingAll = true;
         try {
+            if (this.storage.hasUnpersistedRecoveredCopies) {
+                try {
+                    await this.storage.persistRecoveredCopies();
+                } catch (error) {
+                    console.warn("[OfflineCommitManager] Could not save recovered copies:", error);
+                    return;
+                }
+            }
             const projects = this.storage.data?.Projects || {};
             let syncedCount = 0;
             let publishedCount = 0;
