@@ -437,6 +437,41 @@ describe("ProjectStorage", () => {
 
             expect(loaded).toBe(true);
         });
+
+        it("preserves projects created in another tab during initialization", async () => {
+            const sharedStore = createMockLocalforage();
+            const storageA = new ProjectStorage(createMockPlanet());
+            const storageB = new ProjectStorage(createMockPlanet());
+
+            storageA.LocalStorage = sharedStore;
+            storageB.LocalStorage = sharedStore;
+
+            const seed = {
+                Projects: {
+                    proj1: { ProjectName: "Original Project" }
+                }
+            };
+
+            storageA.data = JSON.parse(JSON.stringify(seed));
+            storageB.data = JSON.parse(JSON.stringify(seed));
+            storageA.baseData = JSON.parse(JSON.stringify(seed));
+            storageB.baseData = JSON.parse(JSON.stringify(seed));
+
+            await storageA.save();
+
+            storageA.data.Projects.proj2 = {
+                ProjectName: "Created by Tab A",
+                ProjectData: "new-project-data"
+            };
+            await storageA.save();
+
+            await storageB.initialiseStorage();
+
+            const persistedData = JSON.parse(await sharedStore.getItem(storageA.LocalStorageKey));
+
+            expect(persistedData.Projects.proj1.ProjectName).toBe("Original Project");
+            expect(persistedData.Projects.proj2.ProjectName).toBe("Created by Tab A");
+        });
     });
 
     describe("auto-save", () => {
@@ -1953,9 +1988,15 @@ describe("ProjectStorage", () => {
             const sharedStore = createMockLocalforage();
             const storageA = new ProjectStorage(createMockPlanet());
             const storageB = new ProjectStorage(createMockPlanet());
+
             storageA.LocalStorage = storageB.LocalStorage = sharedStore;
+
             storageA.data = JSON.parse(JSON.stringify(seed));
             storageB.data = JSON.parse(JSON.stringify(seed));
+
+            storageA.baseData = JSON.parse(JSON.stringify(seed));
+            storageB.baseData = JSON.parse(JSON.stringify(seed));
+
             return { sharedStore, storageA, storageB };
         };
 
@@ -2247,6 +2288,98 @@ describe("ProjectStorage", () => {
                     "d5"
                 ]);
             });
+        });
+
+        it("stale tab save preserves newer ProjectData from another tab", async () => {
+            const { sharedStore, storageA, storageB } = createTabPair();
+
+            // Both tabs start with the same project data.
+            await storageA.save();
+            await storageB.save();
+
+            // Tab A edits and saves newer project data.
+            storageA.data.Projects.proj1.ProjectData = "newer-data-from-tab-A";
+            await storageA.save();
+
+            // Tab B still has the old ProjectData, but changes the project name.
+            storageB.data.Projects.proj1.ProjectName = "Renamed from Tab B";
+            await storageB.save();
+
+            const persistedData = JSON.parse(await sharedStore.getItem(storageA.LocalStorageKey));
+
+            expect(persistedData.Projects.proj1.ProjectData).toBe("newer-data-from-tab-A");
+            expect(persistedData.Projects.proj1.ProjectName).toBe("Renamed from Tab B");
+        });
+
+        it("preserves the latest persisted value when both tabs edit the same field", async () => {
+            const { sharedStore, storageA, storageB } = createTabPair();
+
+            await storageA.save();
+
+            storageA.data.Projects.proj1.ProjectName = "Updated by A";
+            await storageA.save();
+
+            storageB.data.Projects.proj1.ProjectName = "Updated by B";
+            await storageB.save();
+
+            const persistedData = JSON.parse(await sharedStore.getItem(storageA.LocalStorageKey));
+
+            expect(persistedData.Projects.proj1.ProjectName).toBe("Updated by A");
+        });
+
+        it("does not resurrect a project deleted by another tab", async () => {
+            const { sharedStore, storageA, storageB } = createTabPair();
+
+            await storageA.save();
+
+            await storageA.deleteProject("proj1");
+
+            storageB.data.Projects.proj1.ProjectName = "Stale edit";
+            await storageB.save();
+
+            const persistedData = JSON.parse(await sharedStore.getItem(storageA.LocalStorageKey));
+
+            expect(persistedData.Projects.proj1).toBeUndefined();
+        });
+
+        it("preserves a project created by another tab", async () => {
+            const { sharedStore, storageA, storageB } = createTabPair();
+
+            await storageA.save();
+
+            storageA.data.Projects.proj2 = {
+                ProjectName: "New project",
+                ProjectData: "new-project-data"
+            };
+            await storageA.save();
+
+            storageB.data.Projects.proj1.ProjectName = "Edited from B";
+            await storageB.save();
+
+            const persistedData = JSON.parse(await sharedStore.getItem(storageA.LocalStorageKey));
+
+            expect(persistedData.Projects.proj2.ProjectName).toBe("New project");
+            expect(persistedData.Projects.proj1.ProjectName).toBe("Edited from B");
+        });
+
+        it("preserves a project created locally while merging remote changes", async () => {
+            const { sharedStore, storageA, storageB } = createTabPair();
+
+            await storageA.save();
+
+            storageA.data.Projects.proj1.ProjectName = "Updated by A";
+            await storageA.save();
+
+            storageB.data.Projects.proj2 = {
+                ProjectName: "Created by B",
+                ProjectData: "local-project-data"
+            };
+            await storageB.save();
+
+            const persistedData = JSON.parse(await sharedStore.getItem(storageA.LocalStorageKey));
+
+            expect(persistedData.Projects.proj1.ProjectName).toBe("Updated by A");
+            expect(persistedData.Projects.proj2.ProjectName).toBe("Created by B");
         });
     });
 });
