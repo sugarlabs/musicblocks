@@ -51,6 +51,10 @@ class CallGraphWidgetMock {
         this.activity = activity;
         this.isOpen = true;
         this.refresh = jest.fn();
+        const frame = document.createElement("div");
+        frame.tabIndex = -1;
+        document.body.appendChild(frame);
+        this.widgetWindow = { show: jest.fn(), takeFocus: jest.fn(), getWidgetFrame: () => frame };
         CallGraphWidgetMock.instances.push(this);
     }
 }
@@ -450,6 +454,12 @@ describe("HelpController.showStats", () => {
 });
 
 describe("HelpController.showCodeMap", () => {
+    afterEach(() => {
+        for (const widget of CallGraphWidgetMock.instances) {
+            widget.widgetWindow.getWidgetFrame().remove();
+        }
+    });
+
     test("lazy-loads Code Map bundle and creates a CallGraphWidget when none is open", async () => {
         const activity = makeActivity();
         const controller = new HelpController(activity);
@@ -462,16 +472,13 @@ describe("HelpController.showCodeMap", () => {
             "widgets/CallGraphWidget"
         ]);
         expect(activity.codeMapWidget).toBeInstanceOf(CallGraphWidgetMock);
+        expect(document.activeElement).toBe(activity.codeMapWidget.widgetWindow.getWidgetFrame());
     });
 
     test("refreshes and focuses existing CallGraphWidget when already open", async () => {
         const activity = makeActivity();
         const controller = new HelpController(activity);
-        const existing = {
-            isOpen: true,
-            refresh: jest.fn(),
-            widgetWindow: { show: jest.fn(), takeFocus: jest.fn() }
-        };
+        const existing = new CallGraphWidgetMock(activity);
         activity.codeMapWidget = existing;
 
         const returned = await controller.showCodeMap();
@@ -480,6 +487,7 @@ describe("HelpController.showCodeMap", () => {
         expect(existing.refresh).toHaveBeenCalledTimes(1);
         expect(existing.widgetWindow.show).toHaveBeenCalledTimes(1);
         expect(existing.widgetWindow.takeFocus).toHaveBeenCalledTimes(1);
+        expect(document.activeElement).toBe(existing.widgetWindow.getWidgetFrame());
         expect(returned).toBe(existing);
     });
 
