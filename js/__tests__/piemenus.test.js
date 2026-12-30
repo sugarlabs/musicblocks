@@ -1084,10 +1084,9 @@ describe("piemenuNumber wheel configuration", () => {
         piemenuNumber(mockBlock, [1, 2, 3], 2);
 
         const spacer = mockBlock._numberWheel.navItems[3];
+        expect(typeof spacer.navigateFunction).not.toBe("function");
         mockBlock._numberWheel.selectedNavItemIndex = 3;
-        if (typeof spacer.navigateFunction === "function") {
-            spacer.navigateFunction();
-        }
+        mockBlock._numberWheel.navItems[0].navigateFunction();
 
         expect(mockBlock.value).toBe(2);
         expect(mockBlock.text.text).toBe("2");
@@ -1099,10 +1098,9 @@ describe("piemenuNumber wheel configuration", () => {
         piemenuColor(mockBlock, [0, 10, 20, 30], 10, "setshade");
 
         const spacer = mockBlock._numberWheel.navItems[4];
+        expect(typeof spacer.navigateFunction).not.toBe("function");
         mockBlock._numberWheel.selectedNavItemIndex = 4;
-        if (typeof spacer.navigateFunction === "function") {
-            spacer.navigateFunction();
-        }
+        mockBlock._numberWheel.navItems[0].navigateFunction();
 
         expect(mockBlock.value).toBe(10);
         expect(mockBlock.text.text).toBe("10");
