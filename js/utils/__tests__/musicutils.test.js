@@ -3453,6 +3453,38 @@ describe("buildScale with explicit EDO", () => {
         ]);
     });
 
+    it("resolves both names on a collapsed pitch to the same pitch", () => {
+        // A zero step puts two degrees on one pitch. The solfege slot list holds
+        // one name per pitch, so the second name has to resolve through the
+        // position of its degree instead of looking itself up in the list.
+        MUSICALMODES["collapsed mode"] = [1, 0, 2, 2, 2, 2, 3];
+        try {
+            const [, slots] = getScaleAndHalfSteps("C collapsed mode");
+            expect(slots).toEqual([
+                "do",
+                "mi",
+                "",
+                "fa",
+                "",
+                "sol",
+                "",
+                "la",
+                "",
+                "ti",
+                "",
+                ""
+            ]);
+            // re and mi share the pitch at slot 1.
+            const re = pitchToNumber("re", 4, "C collapsed mode");
+            const mi = pitchToNumber("mi", 4, "C collapsed mode");
+            expect(re).toBe(mi);
+            // and both are one step above do, which is what slot 1 means.
+            expect(mi - pitchToNumber("do", 4, "C collapsed mode")).toBe(1);
+        } finally {
+            delete MUSICALMODES["collapsed mode"];
+        }
+    });
+
     it("keeps a 5-EDO scale inside its octave, closing on the tonic", () => {
         const [scale, steps] = buildScale("C major", 5);
         // Five steps for seven degrees: F lands on E and B on A, so the scale

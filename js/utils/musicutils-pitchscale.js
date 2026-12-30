@@ -274,6 +274,12 @@ var getScaleAndHalfSteps = (keySignature, edo = 12) => {
 
     if (halfSteps.length === 7) {
         for (let i = 0; i < halfSteps.length; i++) {
+            // A degree that shares the pitch of the one before it, which an EDO with
+            // fewer steps than degrees produces, gets no slot of its own: both names
+            // stand for the same pitch, so the slot is counted from the steps.
+            if (halfSteps[i] === 0 && i > 0) {
+                continue;
+            }
             solfege.push(SOLFEGENAMES[i]);
             for (let j = 1; j < halfSteps[i]; j++) {
                 solfege.push("");
@@ -484,7 +490,19 @@ var pitchToNumber = (pitch, octave, keySignature, temperament) => {
     // does below, keep its own accidental, and count that letter instead.
     if (currentEDO !== 12 && !/^[a-g]$/i.test(pitch)) {
         const obj = getScaleAndHalfSteps(keySignature);
-        let index = obj[1].indexOf(pitch.toLowerCase());
+        // A collapsed degree is not in the slot list under its own name, so ask
+        // for its degree's position first and fall back to the list.
+        const degree = SOLFEGENAMES.indexOf(pitch.toLowerCase());
+        let index =
+            degree === -1
+                ? -1
+                : getSolfegeSlot(keySignature, pitch.toLowerCase());
+        if (index !== -1 && obj[0][index] === undefined) {
+            index = obj[1].indexOf(pitch.toLowerCase());
+        }
+        if (index === -1) {
+            index = obj[1].indexOf(pitch.toLowerCase());
+        }
         if (index === -1 && pitch.toLowerCase() in FIXEDSOLFEGE1) {
             index = obj[0].indexOf(FIXEDSOLFEGE1[pitch.toLowerCase()]);
         }
@@ -576,7 +594,13 @@ var pitchToNumber = (pitch, octave, keySignature, temperament) => {
     } else {
         // obj[1] is the solfege mapping for the current key/mode
         const obj = getScaleAndHalfSteps(keySignature);
-        if (pitch.length > 0 && obj[1].includes(pitch.toLowerCase())) {
+        const slot = getSolfegeSlot(keySignature, pitch.toLowerCase());
+        if (pitch.length > 0 && slot !== -1) {
+            // A seven-degree mode answers every one of its names, including the
+            // second name on a pitch two degrees share, which the list has no
+            // room for.
+            pitchNumber = slot;
+        } else if (pitch.length > 0 && obj[1].includes(pitch.toLowerCase())) {
             pitchNumber = obj[1].indexOf(pitch.toLowerCase());
         } else {
             console.debug("pitch " + pitch + " not found in mode.");
@@ -2087,11 +2111,46 @@ function getNote(
     return [note, clampNumber(octave, 0, 10, octave), transpositionCents];
 }
 
+/**
+ * The solfege slot a name stands for in a key and mode.
+ *
+ * An EDO with fewer steps than the mode has degrees puts two degrees on one
+ * pitch, and the slot list holds one name per pitch, so the second name on a
+ * shared pitch is not in it and an index lookup misses it. The slot of a name is
+ * the position of its degree in the octave, counted from the step pattern, so
+ * both names on one pitch answer with the same slot.
+ * @function
+ * @param {string} keySignature - The key signature string.
+ * @param {string} name - A solfege name, in lower case.
+ * @param {number} [edo] - Number of steps per octave (defaults to 12).
+ * @returns {number} The slot, or -1 when the name is not a degree of the mode.
+ */
+var getSolfegeSlot = (keySignature, name, edo = 12) => {
+    const obj = keySignatureToMode(keySignature);
+    const halfSteps = getModePattern(obj[1], normalizeEDO(edo));
+    // Only a seven-degree mode names its degrees do re mi fa sol la ti. A mode
+    // with another number of degrees picks its names from its own spacing, so a
+    // solfege name is not one of its degrees and this answers -1 for it.
+    if (halfSteps.length !== 7) {
+        return -1;
+    }
+    const degree = SOLFEGENAMES.indexOf(name);
+    if (degree === -1) {
+        return -1;
+    }
+    let slot = 0;
+    for (let i = 0; i < degree; i++) {
+        slot += halfSteps[i];
+    }
+    return slot;
+};
+
 var MusicUtilsPitchScale = {
     _enharmonicKeyForDoubleAccidental,
     NOTESYMBOLS,
     keySignatureToMode,
     getScaleAndHalfSteps,
+    getSolfegeSlot,
     getSharpFlatPreference,
     pitchToNumber,
     getNoteFromInterval,
