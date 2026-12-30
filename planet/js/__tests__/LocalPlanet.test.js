@@ -1109,6 +1109,94 @@ describe("LocalPlanet", () => {
             });
         });
 
+        it("preserves block-array metadata.json in a repo folder even after valid metadata object", async () => {
+            const ZipHelper = require("../ZipHelper");
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.importBackup = jest
+                .fn()
+                .mockResolvedValue({ imported: 2, skipped: 0 });
+            jest.spyOn(localPlanet, "updateProjects").mockImplementation();
+
+            const zipBytes = ZipHelper.createZip([
+                {
+                    name: "repo/metaData.json",
+                    data: JSON.stringify({ projectName: "Repo Song" })
+                },
+                {
+                    name: "repo/metadata.json",
+                    data: '[[0,["start"],5,5,[]]]'
+                },
+                {
+                    name: "repo/projectData.json",
+                    data: '[[0,["start"],15,15,[]]]'
+                }
+            ]);
+
+            await localPlanet.importBackupFile({
+                name: "mixed-metadata.zip",
+                arrayBuffer: jest.fn().mockResolvedValue(zipBytes.buffer)
+            });
+
+            expect(mockPlanet.ProjectStorage.importBackup).toHaveBeenCalledWith({
+                format: "musicblocks-planet-backup",
+                version: 1,
+                projects: [
+                    {
+                        ProjectName: "Repo Song",
+                        ProjectData: '[[0,["start"],15,15,[]]]',
+                        ProjectImage: null
+                    },
+                    {
+                        ProjectName: "metadata",
+                        ProjectData: '[[0,["start"],5,5,[]]]',
+                        ProjectImage: null
+                    }
+                ]
+            });
+        });
+
+        it("isolates invalid UTF-8 repo entry so valid sibling projects still import", async () => {
+            const origTextDecoder = global.TextDecoder;
+            global.TextDecoder = require("node:util").TextDecoder;
+            try {
+                const ZipHelper = require("../ZipHelper");
+                mockPlanet.SaveInterface = { showToast: jest.fn() };
+                mockPlanet.ProjectStorage.importBackup = jest
+                    .fn()
+                    .mockResolvedValue({ imported: 1, skipped: 0 });
+                jest.spyOn(localPlanet, "updateProjects").mockImplementation();
+
+                const zipBytes = ZipHelper.createZip([
+                    { name: "bad/projectData.json", data: new Uint8Array([0xff, 0xfe, 0xfd]) },
+                    {
+                        name: "good/metaData.json",
+                        data: JSON.stringify({ projectName: "Good Song" })
+                    },
+                    { name: "good/projectData.json", data: '[[0,["start"],30,30,[]]]' }
+                ]);
+
+                const result = await localPlanet.importBackupFile({
+                    name: "partial-invalid-utf8.zip",
+                    arrayBuffer: jest.fn().mockResolvedValue(zipBytes.buffer)
+                });
+
+                expect(result).toEqual({ imported: 1, skipped: 0 });
+                expect(mockPlanet.ProjectStorage.importBackup).toHaveBeenCalledWith({
+                    format: "musicblocks-planet-backup",
+                    version: 1,
+                    projects: [
+                        {
+                            ProjectName: "Good Song",
+                            ProjectData: '[[0,["start"],30,30,[]]]',
+                            ProjectImage: null
+                        }
+                    ]
+                });
+            } finally {
+                global.TextDecoder = origTextDecoder;
+            }
+        });
+
         it("round-trips a two-project Planet backup through exportBackup and importBackupFile keeping each name", async () => {
             const ProjectStorage = require("../ProjectStorage");
             const ZipHelper = require("../ZipHelper");

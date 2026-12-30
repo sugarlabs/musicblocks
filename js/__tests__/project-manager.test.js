@@ -5834,6 +5834,57 @@ describe("Global Planet .zip import", () => {
         });
     });
 
+    it("extractProjectFromZip stops scanning sibling metadata once 1 MiB budget is exhausted", async () => {
+        const invalidMeta = `{${" ".repeat(256 * 1024 - 1)}`;
+        const blocks = [[0, "start", 9, 10, [null, null]]];
+        const archive = makeZip([
+            { name: "repo/METADATA.json", contents: invalidMeta },
+            { name: "repo/Metadata.json", contents: invalidMeta },
+            { name: "repo/metaData.JSON", contents: invalidMeta },
+            { name: "repo/MetaData.JSON", contents: invalidMeta },
+            {
+                name: "repo/metaData.json",
+                contents: JSON.stringify({ projectName: "Should Not Be Reached" })
+            },
+            { name: "repo/projectData.json", contents: JSON.stringify(blocks) }
+        ]);
+
+        await expect(extractProjectFromZip(archive)).resolves.toEqual({
+            obj: blocks,
+            projectName: null
+        });
+    });
+
+    it("extractProjectFromZip charges failed fallback reads by inflated bytes toward 20 MiB budget", async () => {
+        // Corrupt CRC on each 5 MiB entry so _readZipEntry inflates all 5 MiB before failing.
+        const chunkPayload = `[${" ".repeat(5 * 1024 * 1024 - 1)}`;
+        const validZip = makeZip([
+            { name: "bad1.json", contents: chunkPayload },
+            { name: "bad2.json", contents: chunkPayload },
+            { name: "bad3.json", contents: chunkPayload },
+            { name: "bad4.json", contents: chunkPayload },
+            {
+                name: "Song.tb",
+                contents: JSON.stringify([[0, "start", 1, 1, [null, null]]])
+            }
+        ]);
+        // Corrupt the CRC-32 of the first 4 entries in local and central headers.
+        const bytes = new Uint8Array(validZip);
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        let offset = 0;
+        let corrupted = 0;
+        while (offset + 4 <= bytes.length && corrupted < 4) {
+            const sig = view.getUint32(offset, true);
+            if (sig === 0x04034b50) {
+                view.setUint32(offset + 14, view.getUint32(offset + 14, true) ^ 1, true);
+                corrupted += 1;
+            }
+            offset += 1;
+        }
+
+        await expect(extractProjectFromZip(bytes)).rejects.toThrow(/Cannot find project data/i);
+    });
+
     it("extractProjectFromZip stops fallback scan when cumulative decompressed budget is exhausted", async () => {
         const chunkPayload = `[${" ".repeat(4 * 1024 * 1024 - 1)}`;
         const archive = makeZip([
@@ -6067,11 +6118,12 @@ describe("Global Planet .zip import", () => {
             activity.fileChooser.files = [{ name: "merge2.zip", size: archive.byteLength }];
             fileHandlers.change();
             const r2 = readers[readers.length - 1];
-            await Promise.all([r1.promise, r2.promise]);
-
+            await r1.promise;
+            // Complete merge1 while merge2 is still extracting before r2.promise resolves
             global.pubsub.emit("finishedLoading", { token: 201 });
             expect(activity.loading).toBe(true);
             expect(activity.stopLoadAnimation).not.toHaveBeenCalled();
+            await r2.promise;
             global.pubsub.emit("finishedLoading", { token: 202 });
             expect(activity.loading).toBe(false);
             expect(activity.stopLoadAnimation).toHaveBeenCalledTimes(1);
@@ -6088,6 +6140,101 @@ describe("Global Planet .zip import", () => {
             await readers[readers.length - 1].promise;
             expect(activity.loading).toBe(false);
             expect(activity.stopLoadAnimation).toHaveBeenCalledTimes(1);
+        } finally {
+            document.getElementById = origGetEl;
+        }
+    });
+
+    it("change handler drops stale ZIP replacement when a newer selection supersedes it", async () => {
+        origFileReader = global.FileReader;
+        const firstZip = makeZip([
+            {
+                name: "first.tb",
+                contents: JSON.stringify([[0, "start", 11, 11, [null, null]]])
+            }
+        ]);
+        const secondZip = makeZip([
+            {
+                name: "second.tb",
+                contents: JSON.stringify([[0, "start", 22, 22, [null, null]]])
+            }
+        ]);
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = null;
+                this.onload = null;
+                this.readAsArrayBuffer = jest.fn();
+                readers.push(this);
+            }
+            readAsText() {}
+        }
+        global.FileReader = MockFR;
+
+        const listeners = {};
+        const stage = {
+            update: jest.fn(),
+            addEventListener: jest.fn((event, fn) => {
+                listeners[event] = fn;
+            }),
+            removeAllEventListeners: jest.fn(event => {
+                delete listeners[event];
+            }),
+            dispatchEvent: jest.fn(event => listeners[event]?.())
+        };
+        const planet = {
+            saveLocally: jest.fn().mockResolvedValue(undefined),
+            closePlanet: jest.fn(),
+            initialiseNewProject: jest.fn().mockResolvedValue(undefined)
+        };
+        const origGetEl = document.getElementById;
+        document.getElementById = jest.fn(id =>
+            id === "canvasHolder" ? { addEventListener: jest.fn() } : origGetEl.call(document, id)
+        );
+        try {
+            const fileHandlers = {};
+            const activity = makeActivity({ stage, planet });
+            activity.sendAllToTrash = jest.fn(() => stage.dispatchEvent("trashsignal"));
+            activity.fileChooser.addEventListener = jest.fn((evt, fn) => {
+                fileHandlers[evt] = fn;
+            });
+            const pm = new ProjectManager(activity);
+            pm._setupFileHandlers();
+
+            activity.fileChooser.files = [{ name: "first.zip", size: firstZip.byteLength }];
+            fileHandlers.change();
+            const firstReader = readers[4];
+
+            activity.fileChooser.files = [{ name: "second.zip", size: secondZip.byteLength }];
+            fileHandlers.change();
+            const secondReader = readers[readers.length - 1];
+
+            // Newer selection completes first
+            await secondReader.onload({
+                target: {
+                    result: secondZip.buffer.slice(
+                        secondZip.byteOffset,
+                        secondZip.byteOffset + secondZip.byteLength
+                    )
+                }
+            });
+            global.pubsub.emit("finishedLoading", { token: undefined });
+
+            // Stale first selection finishes extracting later -> dropped cleanly
+            await firstReader.onload({
+                target: {
+                    result: firstZip.buffer.slice(
+                        firstZip.byteOffset,
+                        firstZip.byteOffset + firstZip.byteLength
+                    )
+                }
+            });
+
+            expect(activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+            expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith([
+                [0, "start", 22, 22, [null, null]]
+            ]);
+            expect(activity.loading).toBe(false);
         } finally {
             document.getElementById = origGetEl;
         }
