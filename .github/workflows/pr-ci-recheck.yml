@@ -1,0 +1,126 @@
+name: PR CI Recheck
+
+# Rechecks a few open PRs when master changes, instead of rerunning CI on all of them.
+# - After a merge: runs related tests for the PRs most likely to clash with it.
+# - After master CI: tells PRs to rebase once the failure they shared with master is fixed.
+# - Run manually: runs the full Jest suite for one PR on the latest master.
+# It only updates the bot comment. It never changes a PR branch.
+
+on:
+    push:
+        branches: [master]
+    workflow_run:
+        workflows: ["CI"]
+        types: [completed]
+        branches: [master]
+    workflow_dispatch:
+        inputs:
+            pr:
+                description: "PR number to check with the latest master"
+                required: true
+
+# Merges that land while a round is running wait together for the next one.
+concurrency:
+    group: pr-ci-recheck-${{ github.event_name == 'push' && 'push' || github.run_id }}
+    cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+    select:
+        name: Pick PRs to recheck
+        if: >-
+            github.event_name != 'workflow_run' ||
+            (github.event.workflow_run.event == 'push' &&
+             (github.event.workflow_run.conclusion == 'success' ||
+              github.event.workflow_run.conclusion == 'failure'))
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            contents: read
+            actions: read
+            pull-requests: read
+        outputs:
+            checks: ${{ steps.select.outputs.checks }}
+        steps:
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+              with:
+                  fetch-depth: 0
+
+            - name: Pick PRs
+              id: select
+              uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+              with:
+                  script: |
+                      const { selectChecks } = require("./.github/scripts/pr-ci-recheck.js");
+                      core.setOutput("checks", JSON.stringify(await selectChecks({ github, context, core })));
+
+    # Runs the PR's code, so it gets no secrets, a read-only token that is not saved
+    # to disk, and no dependency cache that later master runs could restore.
+    test:
+        name: "Recheck #${{ matrix.check.number }}"
+        needs: select
+        if: needs.select.outputs.checks != '[]'
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            contents: read
+        strategy:
+            fail-fast: false
+            max-parallel: 5
+            matrix:
+                check: ${{ fromJSON(needs.select.outputs.checks) }}
+        steps:
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+              with:
+                  node-version: "22"
+                  package-manager-cache: false
+
+            - run: npm ci --ignore-scripts
+
+            - name: Test the PR with the latest master
+              env:
+                  CHECK: ${{ toJSON(matrix.check) }}
+                  OUTPUT_DIR: ${{ runner.temp }}/recheck
+              run: |
+                  mkdir -p "$OUTPUT_DIR"
+                  # Use master's scripts even after the PR is merged into the checkout.
+                  cp -r .github/scripts "$RUNNER_TEMP/scripts"
+                  node "$RUNNER_TEMP/scripts/pr-ci-recheck.js"
+
+            - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+              with:
+                  name: recheck-${{ matrix.check.number }}
+                  path: ${{ runner.temp }}/recheck/recheck-result.json
+                  retention-days: 3
+
+    report:
+        name: Update PR comments
+        needs: [select, test]
+        if: ${{ !cancelled() && needs.select.result == 'success' && needs.select.outputs.checks != '[]' }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        permissions:
+            contents: read
+            actions: read
+            pull-requests: write
+        steps:
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+              with:
+                  persist-credentials: false
+
+            - name: Update comments
+              uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+              env:
+                  CHECKS: ${{ needs.select.outputs.checks }}
+              with:
+                  script: |
+                      const { reportChecks } = require("./.github/scripts/pr-ci-recheck.js");
+                      const checks = JSON.parse(process.env.CHECKS);
+                      const outcomes = await reportChecks({ github, context, core, checks });
+                      core.info(JSON.stringify(outcomes));

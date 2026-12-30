@@ -1,0 +1,388 @@
+const fs = require("fs");
+const path = require("path");
+const zlib = require("zlib");
+const {
+    parseDiff,
+    countNames,
+    scoreRelation,
+    pickTests,
+    rankPullRequests,
+    selectChecks,
+    buildRecheckNote,
+    reportChecks
+} = require("../pr-ci-recheck");
+const {
+    COMPARISON_MARKER,
+    buildJestFailureManifest,
+    getRebaseAdvice,
+    updateRecheckNote
+} = require("../pr-ci-comparison");
+
+const TEST_FILE = "js/__tests__/blocks.test.js";
+const diffOf = (file, ...lines) =>
+    [
+        `diff --git a/${file} b/${file}`,
+        `--- a/${file}`,
+        `+++ b/${file}`,
+        "@@ -1 +1 @@",
+        ...lines
+    ].join("\n");
+const results = failed => ({
+    numTotalTests: 2,
+    testResults: [
+        {
+            name: TEST_FILE,
+            status: failed.length > 0 ? "failed" : "passed",
+            assertionResults: ["one", "two"].map(title => ({
+                title,
+                status: failed.includes(title) ? "failed" : "passed",
+                failureMessages: failed.includes(title) ? [`Error: ${title} broke`] : []
+            }))
+        }
+    ]
+});
+const manifestOf = (...failed) => buildJestFailureManifest(results(failed));
+const createCore = () => ({ info: jest.fn(), warning: jest.fn() });
+
+// Smallest ZIP the reader accepts: one stored entry.
+function zipOf(name, content) {
+    const data = Buffer.from(JSON.stringify(content));
+    const fileName = Buffer.from(name);
+    const deflated = zlib.deflateRawSync(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(fileName.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(8, 10);
+    central.writeUInt32LE(deflated.length, 20);
+    central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(fileName.length, 28);
+    const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0);
+    end.writeUInt16LE(1, 8);
+    end.writeUInt16LE(1, 10);
+    end.writeUInt32LE(46 + fileName.length, 12);
+    end.writeUInt32LE(30 + fileName.length + deflated.length, 16);
+    return Buffer.concat([local, fileName, deflated, central, fileName, end]);
+}
+
+describe("pr-ci-recheck", () => {
+    describe("ranking", () => {
+        const merged = parseDiff(
+            diffOf("js/turtle-singer.js", "-        this.inDuplicate = false;")
+        );
+        const names = countNames(["this.inDuplicate; common", "common", "common"]);
+
+        test("reads code files and changed names, and skips comments and other files", () => {
+            const change = parseDiff(
+                [
+                    diffOf("js/logo.js", "+const newName = 1;", "+// commentWord", "-oldName();"),
+                    diffOf("locales/es.json", "+translatedWord"),
+                    diffOf("lib/vendor.js", "+vendorWord")
+                ].join("\n")
+            );
+
+            expect([...change.files]).toEqual(["js/logo.js"]);
+            expect(change.names).toEqual(new Set(["const", "newName", "oldName"]));
+        });
+
+        test("relates PRs that share a rare name but no file (#11210 and #10296)", () => {
+            const pr = parseDiff(diffOf("js/x.js", "+expect(singer.inDuplicate)"));
+
+            expect(scoreRelation(merged, pr, names)).toBeGreaterThanOrEqual(1);
+        });
+
+        test("ignores names that are used everywhere", () => {
+            const everywhere = new Map([["inDuplicate", 500]]);
+            const pr = parseDiff(diffOf("js/x.js", "+inDuplicate"));
+
+            expect(scoreRelation(merged, pr, everywhere)).toBe(0);
+        });
+
+        test("relates a changed source file to a changed test of the same name", () => {
+            const source = parseDiff(diffOf("js/pitch.js", "+a"));
+            const test = parseDiff(diffOf("js/__tests__/pitch.test.js", "+b"));
+
+            expect(scoreRelation(source, test, names)).toBe(0.5);
+            expect(scoreRelation(test, source, names)).toBe(0.5);
+        });
+
+        test("runs tests changed by either side and tests named after changed files", () => {
+            const pr = parseDiff(diffOf("js/__tests__/other.test.js", "+x"));
+
+            expect(
+                pickTests(
+                    [merged, pr],
+                    ["js/__tests__/turtle-singer.test.js", "js/__tests__/unrelated.test.js"]
+                )
+            ).toEqual(["js/__tests__/other.test.js", "js/__tests__/turtle-singer.test.js"]);
+        });
+
+        test("puts the most related PR first and drops unrelated ones", () => {
+            const pull = (number, file, line) => ({
+                number,
+                headSha: `sha${number}`,
+                change: parseDiff(diffOf(file, line))
+            });
+            const ranked = rankPullRequests({
+                commits: [{ ...merged, pr: 11368, date: 5 }],
+                pulls: [
+                    pull(1, "js/__tests__/a.test.js", "+unrelatedName"),
+                    pull(2, "js/turtle-singer.js", "+somethingElse"),
+                    pull(3, "js/__tests__/turtle-singer.test.js", "+singer.inDuplicate")
+                ],
+                nameCounts: names,
+                allFiles: ["js/__tests__/turtle-singer.test.js"]
+            });
+
+            expect(ranked.map(p => p.number)).toEqual([3, 2]);
+            expect(ranked[0]).toMatchObject({ causes: [11368], mergedAt: 5 });
+        });
+    });
+
+    describe("PRs to recheck after master is fixed", () => {
+        const pr = (number, extra = {}) => ({
+            number,
+            draft: false,
+            head: { sha: `head${number}` },
+            ...extra
+        });
+
+        async function select({ before, now, prs, prManifests }) {
+            const manifests = { 1: before, 2: now, ...prManifests };
+            const list = jest.fn();
+            const listWorkflowRuns = jest.fn().mockResolvedValue({
+                data: { workflow_runs: [{ id: 1, run_number: 1, conclusion: "failure" }] }
+            });
+            const artifacts = jest.fn();
+            const github = {
+                paginate: jest.fn(async (endpoint, params) => {
+                    if (endpoint === list) {
+                        return prs;
+                    }
+                    if (endpoint === listWorkflowRuns) {
+                        return Object.keys(prManifests).map(id => ({
+                            id: Number(id),
+                            head_sha: `head${id}`
+                        }));
+                    }
+                    return manifests[params.run_id]
+                        ? [{ id: params.run_id, name: "jest-failure-manifest" }]
+                        : [];
+                }),
+                rest: {
+                    pulls: { list },
+                    actions: {
+                        listWorkflowRuns,
+                        listWorkflowRunArtifacts: artifacts,
+                        downloadArtifact: async ({ artifact_id }) => ({
+                            data: zipOf("jest-failure-manifest.json", manifests[artifact_id])
+                        })
+                    }
+                }
+            };
+            const checks = await selectChecks({
+                github,
+                core: createCore(),
+                context: {
+                    eventName: "workflow_run",
+                    repo: { owner: "o", repo: "r" },
+                    payload: { workflow_run: { id: 2, run_number: 2, workflow_id: 9 } }
+                }
+            });
+            return { checks, github, list };
+        }
+
+        test("picks only PRs whose failure was fixed", async () => {
+            const { checks } = await select({
+                before: manifestOf("one"),
+                now: manifestOf(),
+                prs: [pr(10), pr(11), pr(12, { draft: true })],
+                prManifests: { 10: manifestOf("one"), 11: manifestOf("two"), 12: manifestOf("one") }
+            });
+
+            expect(checks).toEqual([
+                expect.objectContaining({ kind: "recovery", number: 10, tests: [TEST_FILE] })
+            ]);
+        });
+
+        test("waits while master still has another failure of the PR", async () => {
+            const { checks } = await select({
+                before: manifestOf("one", "two"),
+                now: manifestOf("two"),
+                prs: [pr(10)],
+                prManifests: { 10: manifestOf("one", "two") }
+            });
+
+            expect(checks).toEqual([]);
+        });
+
+        test("does not look at any PR when nothing was fixed", async () => {
+            const { checks, github, list } = await select({
+                before: manifestOf("one"),
+                now: manifestOf("one"),
+                prs: [pr(10)],
+                prManifests: { 10: manifestOf("one") }
+            });
+
+            expect(checks).toEqual([]);
+            expect(github.paginate).not.toHaveBeenCalledWith(list, expect.anything());
+        });
+    });
+
+    describe("notes", () => {
+        const note = (kind, master, merged, extra = {}) =>
+            buildRecheckNote({
+                check: { kind, number: 1, causes: [], ...extra },
+                result: { status: "tested", master, merged },
+                masterSha: "abcdef1234",
+                runUrl: "url"
+            });
+
+        test("warns about a clash and names the merged PR", () => {
+            const text = note("clash", manifestOf(), manifestOf("one"), { causes: [11368] });
+
+            expect(text).toContain("**Don't merge yet:** 1 test(s) fail");
+            expect(text).toContain("#11368");
+            expect(text).toContain("one broke");
+        });
+
+        test("says nothing when the PR still works or master has the same failure", () => {
+            expect(note("clash", manifestOf(), manifestOf())).toBeNull();
+            expect(note("clash", manifestOf("one"), manifestOf("one"))).toBeNull();
+        });
+
+        test("suggests a rebase only when the tests pass with the fixed master", () => {
+            expect(note("recovery", manifestOf(), manifestOf())).toContain("**Please rebase:**");
+            expect(note("recovery", manifestOf(), manifestOf("one"))).toContain(
+                "**Rebasing alone will not fix this PR:**"
+            );
+            expect(note("recovery", manifestOf("one"), manifestOf("one"))).toBeNull();
+        });
+
+        test("does not suggest a rebase when no test ran", () => {
+            const nothing = buildJestFailureManifest({ testResults: [] });
+
+            expect(note("recovery", nothing, nothing)).toBeNull();
+        });
+
+        test("always answers a maintainer's request", () => {
+            expect(note("requested", manifestOf(), manifestOf())).toContain("no new Jest failures");
+        });
+
+        test("says nothing about merge conflicts or outdated PRs", () => {
+            for (const status of ["conflict", "outdated"]) {
+                expect(
+                    buildRecheckNote({ check: { kind: "clash" }, result: { status } })
+                ).toBeNull();
+            }
+        });
+    });
+
+    describe("bot comment", () => {
+        const comparison = `${COMPARISON_MARKER}\n### CI Failure Comparison\n\n> **Hold off on rebasing:** wait.\n\ntable`;
+
+        test("adds the note above the comparison and replaces older advice", () => {
+            const first = updateRecheckNote(comparison, "first note");
+            const second = updateRecheckNote(first, "second note");
+
+            expect(first).not.toContain("Hold off");
+            expect(second).toContain("second note");
+            expect(second).not.toContain("first note");
+            expect(second).toContain("table");
+            expect(second.split(COMPARISON_MARKER)).toHaveLength(2);
+        });
+
+        test("starts a new comment that later runs can update", () => {
+            expect(updateRecheckNote(null, "note").startsWith(COMPARISON_MARKER)).toBe(true);
+        });
+
+        test("advises holding off only while the latest master still fails", () => {
+            const existing = manifestOf("one").failures;
+            const diff = { existing, newFailures: [] };
+
+            expect(getRebaseAdvice(diff, manifestOf("one"))).toContain("Hold off on rebasing");
+            expect(getRebaseAdvice(diff, manifestOf())).toContain("Please rebase");
+            expect(getRebaseAdvice(diff, null)).toBeNull();
+            expect(
+                getRebaseAdvice({ existing, newFailures: existing }, manifestOf("one"))
+            ).toBeNull();
+            expect(
+                getRebaseAdvice(
+                    { existing: [{ ...existing[0], errorChanged: true }], newFailures: [] },
+                    manifestOf("one")
+                )
+            ).toBeNull();
+        });
+
+        async function report({ headSha = "head1", state = "open", result }) {
+            const createComment = jest.fn().mockResolvedValue({});
+            const github = {
+                paginate: jest.fn(async (endpoint, params) =>
+                    params.run_id ? [{ id: 5, name: "recheck-1" }] : []
+                ),
+                rest: {
+                    actions: {
+                        listWorkflowRunArtifacts: jest.fn(),
+                        downloadArtifact: async () => ({
+                            data: result ? zipOf("recheck-result.json", result) : Buffer.from("bad")
+                        })
+                    },
+                    pulls: { get: async () => ({ data: { state, head: { sha: headSha } } }) },
+                    issues: { listComments: jest.fn(), createComment }
+                }
+            };
+            const outcomes = await reportChecks({
+                github,
+                core: createCore(),
+                context: {
+                    repo: { owner: "o", repo: "r" },
+                    sha: "abcdef1234",
+                    runId: 7,
+                    serverUrl: "https://github.com"
+                },
+                checks: [{ kind: "clash", number: 1, headSha: "head1", causes: [] }]
+            });
+            return { action: outcomes[0].action, createComment };
+        }
+        const clash = { status: "tested", master: manifestOf(), merged: manifestOf("one") };
+
+        test("comments on a clash", async () => {
+            const { action, createComment } = await report({ result: clash });
+
+            expect(action).toBe("created");
+            expect(createComment.mock.calls[0][0]).toMatchObject({ issue_number: 1 });
+        });
+
+        test("stays silent when the PR works, changed, closed, or its result is damaged", async () => {
+            const working = { ...clash, merged: manifestOf() };
+            for (const [input, action] of [
+                [{ result: working }, "nothing-to-report"],
+                [{ result: clash, headSha: "newer" }, "pr-changed"],
+                [{ result: clash, state: "closed" }, "pr-changed"],
+                [{ result: null }, "error"]
+            ]) {
+                const outcome = await report(input);
+                expect(outcome.action).toBe(action);
+                expect(outcome.createComment).not.toHaveBeenCalled();
+            }
+        });
+    });
+
+    test("the job that runs PR code has no write access and no cache", () => {
+        const workflow = fs.readFileSync(
+            path.join(__dirname, "../../workflows/pr-ci-recheck.yml"),
+            "utf8"
+        );
+        const job = workflow.slice(
+            workflow.indexOf("\n    test:"),
+            workflow.indexOf("\n    report:")
+        );
+
+        expect(workflow).toContain("permissions: {}");
+        expect(job).toContain("persist-credentials: false");
+        expect(job).toContain("package-manager-cache: false");
+        expect(job).not.toMatch(/: write|secrets\.|GITHUB_TOKEN/);
+    });
+});
