@@ -226,6 +226,7 @@ describe("LegoBricksEyeDropper", () => {
             const video = document.createElement("video");
             Object.defineProperty(video, "videoWidth", { value: 100 });
             Object.defineProperty(video, "videoHeight", { value: 50 });
+            video.getBoundingClientRect = img.getBoundingClientRect;
             img.replaceWith(video);
             jest.spyOn(console, "error").mockImplementation(() => {});
             jest.spyOn(ctx, "drawImage").mockImplementation(() => {
