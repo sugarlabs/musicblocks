@@ -325,7 +325,13 @@ describe("Tuner with the real Synth", () => {
 
     test("translates the cents, octave and semitone readouts", async () => {
         const originalTranslate = global._;
-        const words = { "%s cents": "%s cêntimos", "octave": "oitava", "semitones": "semitons" };
+        const words = {
+            "%s cents": "%s cêntimos",
+            "octave": "oitava",
+            "octaves": "oitavas",
+            "semitone": "semitom",
+            "semitones": "semitons"
+        };
         global._ = text => words[text] || text;
         const showFrequency = async frequency => {
             tuner.audioInput.analyser.getValue = jest
@@ -344,6 +350,10 @@ describe("Tuner with the real Synth", () => {
             document.querySelector('div[title="Target pitch"]').onclick();
             await showFrequency(880);
             expect(centsText.textContent).toBe("+1 oitava");
+            await showFrequency(1760);
+            expect(centsText.textContent).toBe("+2 oitavas");
+            await showFrequency(470);
+            expect(centsText.textContent).toBe("+1 semitom");
             await showFrequency(493.88);
             expect(centsText.textContent).toBe("+2 semitons");
             await showFrequency(445);
