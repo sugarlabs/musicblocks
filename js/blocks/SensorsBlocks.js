@@ -132,11 +132,9 @@ function setupSensorsBlocks(activity) {
          * @returns {number} - The updated parameter value.
          */
         updateParameter(logo, turtle) {
-            if (turtle in logo.inputValues) {
-                return logo.inputValues[turtle];
-            } else {
-                return 0;
-            }
+            return (
+                activity.turtles.ithTurtle(turtle)?._inputAnswer ?? logo.inputValues[turtle] ?? 0
+            );
         }
 
         /**
@@ -147,12 +145,11 @@ function setupSensorsBlocks(activity) {
          * @returns {number} - The argument value.
          */
         arg(logo, turtle, blk) {
-            if (turtle in logo.inputValues) {
-                return logo.inputValues[turtle];
-            } else {
-                activity.errorMsg(NOINPUTERRORMSG, blk);
-                return 0;
-            }
+            const input =
+                activity.turtles.ithTurtle(turtle)?._inputAnswer ?? logo.inputValues[turtle];
+            if (input !== undefined) return input;
+            activity.errorMsg(NOINPUTERRORMSG, blk);
+            return 0;
         }
     }
 

@@ -525,6 +525,15 @@ describe("setupSensorsBlocks", () => {
             expect(activity.errorMsg).toHaveBeenCalledWith("No input provided", "blkIV");
             expect(ret).toEqual(0);
         });
+        it("uses the continuation's answer while it is running", () => {
+            logo.inputValues[turtleIndex] = "most recent answer";
+            const mouse = activity.turtles.ithTurtle(turtleIndex);
+            mouse._inputAnswer = 0;
+            const inputValueBlock = DummyFlowBlock.createdBlocks["inputvalue"];
+            expect(inputValueBlock.arg(logo, turtleIndex, "blkIV")).toBe(0);
+            delete mouse._inputAnswer;
+            expect(inputValueBlock.arg(logo, turtleIndex, "blkIV")).toBe("most recent answer");
+        });
     });
 
     describe("PitchnessBlock", () => {

@@ -223,6 +223,7 @@ class Queue {
         if (item && item instanceof Queue && Queue._pool.length < 512) {
             item.args = null;
             item.fromEvent = false;
+            delete item.inputAnswer;
             Queue._pool.push(item);
         }
     }
@@ -1280,10 +1281,12 @@ class Logo {
      *
      * @param {boolean} preservePersistent - when true, listeners registered as
      *  persistent (see setTurtleListener) are left attached instead of removed.
+     * @param {boolean} preserveWaitingInput - keep listeners for paused Input flows.
      * @returns {void}
      */
-    clearTurtleListeners(preservePersistent = false) {
+    clearTurtleListeners(preservePersistent = false, preserveWaitingInput = false) {
         for (const turtle of this.turtles.turtleList) {
+            if (preserveWaitingInput && turtle?._inputRequest) continue;
             if (turtle && turtle.listeners) {
                 for (const listenerName in turtle.listeners) {
                     const listener = turtle.listeners[listenerName];
@@ -1793,9 +1796,10 @@ class Logo {
                 return;
             }
             const value = Number(input.value);
-            this.inputValues[turtle] = Number.isNaN(value) ? input.value : value;
+            const answer = Number.isNaN(value) ? input.value : value;
+            this.inputValues[turtle] = answer;
             this._removeInputRequest(request);
-            request.resume?.();
+            request.resume?.(answer);
         });
         this.inputRequests.push(request);
         if (this.inputRequests.length === 1) this._showInputRequest(request);
@@ -2447,7 +2451,15 @@ class Logo {
                             ? (stepItem.receivedArg ?? null)
                             : null;
                     if (blk !== null && blk !== undefined) {
-                        this.runFromBlockNow(this, turtle, blk, isflow, receivedArg);
+                        const answer = stepItem.inputAnswer;
+                        this.runFromBlockNow(
+                            this,
+                            turtle,
+                            blk,
+                            isflow,
+                            receivedArg,
+                            ...(answer === undefined ? [] : [undefined, answer])
+                        );
                     }
                     Logo._recycleStepItem(stepItem);
                 }
@@ -2688,7 +2700,8 @@ class Logo {
         this._meterBlock = null;
 
         // Remove any listeners that might be still active.
-        this.clearTurtleListeners();
+        if (targetTurtle === null) this.clearTurtleListeners();
+        else this.clearTurtleListeners(false, true);
 
         // Init the graphic state.
         for (const turtle of Object.keys(this.turtles.turtleList)) {
@@ -2748,6 +2761,7 @@ class Logo {
         this.svgBackground = true;
 
         for (const turtle of this.turtles.turtleList) {
+            if (targetTurtle !== null && turtle._inputRequest) continue;
             turtle.parentFlowQueue = [];
             turtle.loopFrames = [];
             turtle.unhighlightQueue = [];
@@ -3031,9 +3045,10 @@ class Logo {
      *     evaluation.
      * @param {*} receivedArg - Argument passed down from an enclosing action
      *     call; forwarded unchanged to `runFromBlockNow`.
+     * @param {number|string} [inputAnswer] - Answer associated with this continuation.
      * @returns {void}
      */
-    runFromBlock(logo, turtle, blk, isflow, receivedArg) {
+    runFromBlock(logo, turtle, blk, isflow, receivedArg, inputAnswer) {
         this._runningBlock = blk;
         if (blk === null || blk === undefined) return;
 
@@ -3063,7 +3078,9 @@ class Logo {
                 if (!(turtle in logo.stepQueue)) {
                     logo.stepQueue[turtle] = [];
                 }
-                logo.stepQueue[turtle].push(Logo._obtainStepItem(blk, isflow, receivedArg));
+                const step = Logo._obtainStepItem(blk, isflow, receivedArg);
+                if (inputAnswer !== undefined) step.inputAnswer = inputAnswer;
+                logo.stepQueue[turtle].push(step);
             } else if (
                 logo.turtleDelay === 0 &&
                 delay > 0 &&
@@ -3085,7 +3102,14 @@ class Logo {
                     tur2._transportTime = logo.synth.transport.getSecondsAtTime(audioContextTime);
                     tur2._transportEventId = null;
                     tur2.delayParameters = null;
-                    logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg);
+                    logo.runFromBlockNow(
+                        logo,
+                        turtle,
+                        blk,
+                        isflow,
+                        receivedArg,
+                        ...(inputAnswer === undefined ? [] : [undefined, inputAnswer])
+                    );
                 }, transportTime);
             } else {
                 const generation = tur.runGeneration;
@@ -3098,7 +3122,14 @@ class Logo {
                         }
                         tur.delayTimeout = null;
                         tur.delayParameters = null;
-                        logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg);
+                        logo.runFromBlockNow(
+                            logo,
+                            turtle,
+                            blk,
+                            isflow,
+                            receivedArg,
+                            ...(inputAnswer === undefined ? [] : [undefined, inputAnswer])
+                        );
                     },
                     delay,
                     () => logo.stopTurtle || tur.runGeneration !== generation
@@ -3134,21 +3165,29 @@ class Logo {
      *     call.
      * @param {number} [queueStart=0] - Queue depth threshold; blocks above
      *     this index are processed, allowing partial-queue execution.
+     * @param {number|string} [inputAnswer] - Answer associated with this continuation.
      * @returns {void}
      */
-    runFromBlockNow(logo, turtle, blk, isflow, receivedArg, queueStart) {
+    runFromBlockNow(logo, turtle, blk, isflow, receivedArg, queueStart, inputAnswer) {
+        const tur = logo.turtles.ithTurtle(turtle);
         if (logo.inputRequests?.length && blk !== null && blk !== undefined && !logo.stopTurtle) {
-            const tur = logo.turtles.ithTurtle(turtle);
             if (tur?._inputRequest?.resume && !tur.calculating && !tur.singer.justCounting.length) {
-                tur.queue.push(Queue.obtain(blk, 1, null, receivedArg));
+                const entry = Queue.obtain(blk, 1, null, receivedArg);
+                if (inputAnswer !== undefined) entry.inputAnswer = inputAnswer;
+                tur.queue.push(entry);
                 return;
             }
         }
+        // Keep the answer on the execution stack. A different flow on this mouse
+        // can run and answer another prompt while this continuation is delayed.
+        const previousAnswer = tur?._inputAnswer;
+        if (tur && inputAnswer !== undefined) tur._inputAnswer = inputAnswer;
         logo._runDepth = (logo._runDepth || 0) + 1;
         try {
             return this._runFromBlockNowLoop(logo, turtle, blk, isflow, receivedArg, queueStart);
         } finally {
             logo._runDepth--;
+            if (tur) tur._inputAnswer = previousAnswer;
         }
     }
 
@@ -3597,6 +3636,7 @@ class Logo {
                 nextBlock = lastQueue.blk;
                 parentBlk = lastQueue.parentBlk;
                 passArg = lastQueue.args;
+                const queuedAnswer = lastQueue.inputAnswer;
                 const fromEvent = lastQueue.fromEvent === true;
 
                 if (lastQueue.count === 1) {
@@ -3611,6 +3651,7 @@ class Logo {
                 if (fromEvent) {
                     tur.actionBoundaries.push(tur.queue.length);
                 }
+                if (queuedAnswer !== undefined) tur._inputAnswer = queuedAnswer;
             }
 
             if (Array.isArray(tur.loopFrames)) {
@@ -3646,7 +3687,7 @@ class Logo {
 
             const input = tur._inputRequest;
             if (blockName === "input" && input && !input.resume) {
-                input.resume = () => {
+                input.resume = answer => {
                     if (logo.synth.transport.isAvailable) {
                         tur._transportTime = logo.synth.transport.seconds;
                     }
@@ -3655,6 +3696,7 @@ class Logo {
                         const entry = tur.queue.at(-1);
                         nextBlock = entry.blk;
                         passArg = entry.args;
+                        answer = entry.inputAnswer ?? answer;
                         const fromEvent = entry.fromEvent;
                         if (entry.count === 1) {
                             tur.queue.pop();
@@ -3666,9 +3708,17 @@ class Logo {
                     }
                     if (nextBlock === null) logo._finishTurtle(logo, turtle, queueStart);
                     else if (isflow) {
-                        logo.runFromBlockNow(logo, turtle, nextBlock, isflow, passArg, queueStart);
+                        logo.runFromBlockNow(
+                            logo,
+                            turtle,
+                            nextBlock,
+                            isflow,
+                            passArg,
+                            queueStart,
+                            answer
+                        );
                     } else {
-                        logo.runFromBlock(logo, turtle, nextBlock, isflow, passArg);
+                        logo.runFromBlock(logo, turtle, nextBlock, isflow, passArg, answer);
                     }
                 };
                 if (logo.blocks.visible) logo.blocks.unhighlight(blk);
@@ -3770,6 +3820,7 @@ class Logo {
                     ) {
                         logo._syncCounter = 0;
                         const generation = tur.runGeneration;
+                        const answer = tur._inputAnswer;
                         logo._timerManager.setGuardedTimeout(
                             () =>
                                 logo.runFromBlockNow(
@@ -3778,7 +3829,8 @@ class Logo {
                                     nextBlock,
                                     isflow,
                                     passArg,
-                                    queueStart
+                                    queueStart,
+                                    ...(answer === undefined ? [] : [answer])
                                 ),
                             0,
                             () => logo.stopTurtle || tur.runGeneration !== generation
@@ -3798,7 +3850,15 @@ class Logo {
                         continue;
                     }
                 } else {
-                    logo.runFromBlock(logo, turtle, nextBlock, isflow, passArg);
+                    const answer = tur._inputAnswer;
+                    logo.runFromBlock(
+                        logo,
+                        turtle,
+                        nextBlock,
+                        isflow,
+                        passArg,
+                        ...(answer === undefined ? [] : [answer])
+                    );
                     if (profilingEnabled) {
                         Logo._recordBlockTiming(logo, blk, profilingStart);
                         tracker.exitBlock();
@@ -4190,6 +4250,7 @@ Logo._obtainStepItem = function _obtainStepItem(blk, isflow, receivedArg) {
 Logo._recycleStepItem = function _recycleStepItem(item) {
     if (item && typeof item === "object" && Logo._stepItemPool.length < 128) {
         item.receivedArg = null;
+        delete item.inputAnswer;
         Logo._stepItemPool.push(item);
     }
 };

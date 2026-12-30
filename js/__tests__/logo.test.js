@@ -5447,7 +5447,7 @@ describe("Logo Input queue", () => {
         const output = () => {
             const block = makeFlowBlock();
             block.protoblock.flow.mockImplementation((args, engine, turtle) => {
-                print(turtle, engine.inputValues[turtle]);
+                print(turtle, turtles[turtle]._inputAnswer ?? engine.inputValues[turtle]);
             });
             return block;
         };
@@ -5563,7 +5563,15 @@ describe("Logo Input queue", () => {
     test("restarting one stack keeps the other turtle and its pending prompt", () => {
         run();
         const [oldFirst, second] = logo.inputRequests.map(request => request.input);
+        const listener = jest.fn();
+        const frame = { floor: 0, ownerQueueStart: 0 };
+        turtles[1].listeners.waiting = listener;
+        turtles[1].loopFrames = [frame];
+        turtles[1].actionBoundaries = [0];
         logo.runLogoCommands(0, null);
+        expect(turtles[1].loopFrames).toEqual([frame]);
+        expect(turtles[1].actionBoundaries).toEqual([0]);
+        expect(activity.stage.removeEventListener).not.toHaveBeenCalledWith("waiting", listener);
         jest.advanceTimersByTime(30);
         expect(turtles[1].running).toBe(true);
         expect(label.firstElementChild).toBe(second);
@@ -5577,6 +5585,37 @@ describe("Logo Input queue", () => {
             [0, "restarted"]
         ]);
     });
+
+    test.each([0, 200])(
+        "preserves the earlier answer when another Input opens during a delay (answers after %i ms)",
+        secondAnswerDelay => {
+            activity.blocks.stackList = [0];
+            const firstOutput = logo.blockList[2];
+            const wait = makeFlowBlock("wait");
+            wait.connections = [null, 6];
+            turtles[0].doWait = jest.fn(seconds => {
+                turtles[0].waitTime = seconds * 1000;
+            });
+            wait.protoblock.flow.mockImplementation(() => turtles[0].doWait(0.15));
+            logo.blockList[2] = wait;
+            logo.blockList.push(firstOutput);
+            run();
+            submit(label.firstElementChild, "first");
+            jest.advanceTimersByTime(30);
+
+            logo.runFromBlock(logo, 0, 4, 0, null);
+            jest.advanceTimersByTime(30 + secondAnswerDelay);
+            expect(label.firstElementChild.placeholder).toBe("Second answer");
+            submit(label.firstElementChild, "second");
+            jest.advanceTimersByTime(200);
+
+            expect(print.mock.calls).toEqual([
+                [0, "second"],
+                [0, "first"]
+            ]);
+            expect(logo.inputValues[0]).toBe("second");
+        }
+    );
 
     test.each([
         ["", 0],
