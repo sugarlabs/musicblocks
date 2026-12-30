@@ -9811,7 +9811,13 @@ class Blocks {
                 this.activity.refreshCanvas();
             } else if (action.type === "trash") {
                 const block = this.blockList[action.blockId];
-                if (block) this.sendStackToTrash(block);
+                if (block) {
+                    if (action.extracted) {
+                        this.sendStackToTrash(block, false, undefined, true, false, true);
+                    } else {
+                        this.sendStackToTrash(block);
+                    }
+                }
             } else if (action.type === "restore") {
                 const dock = this.trashPositions[action.blockId]?.dock;
                 this.activity._restoreTrashById(action.blockId);
@@ -9925,7 +9931,8 @@ class Blocks {
                 this.actionHistory.push({
                     type: "trash",
                     blockId: thisBlock,
-                    from
+                    from,
+                    ...(extractBeforeTrash ? { extracted: true } : {})
                 });
                 this.redoActionHistory = [];
             }

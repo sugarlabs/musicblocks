@@ -1615,6 +1615,42 @@ describe("Blocks Foundation", () => {
                     expect(root.connections).toEqual([0, 2]);
                 });
 
+                it("keeps the continuation connected when redoing an extracted middle-block trash", async () => {
+                    blocks.blockList.forEach(block => {
+                        block.hasValueDrivenLabel = () => false;
+                        block.isClampBlock = () => false;
+                    });
+
+                    blocks.scheduleCheckBounds = jest.fn();
+                    blocks.sendStackToTrash(root, true, undefined, false, false, true);
+
+                    expect(root.trash).toBe(true);
+                    expect(child.trash).toBe(false);
+                    expect(parent.connections[1]).toBe(2);
+                    expect(child.connections[0]).toBe(0);
+
+                    expect(blocks.actionHistory[0]).toEqual({
+                        type: "trash",
+                        blockId: 1,
+                        from: { parent: 0, slot: 1 },
+                        extracted: true
+                    });
+
+                    await blocks.undoAction();
+
+                    expect(root.trash).toBe(false);
+                    expect(parent.connections[1]).toBe(1);
+                    expect(root.connections).toEqual([0, 2]);
+                    expect(child.connections[0]).toBe(1);
+
+                    await blocks.redoAction();
+
+                    expect(root.trash).toBe(true);
+                    expect(child.trash).toBe(false);
+                    expect(parent.connections[1]).toBe(2);
+                    expect(child.connections[0]).toBe(0);
+                });
+
                 it("keeps an occupied socket and offsets the recovered stack", async () => {
                     blocks.sendStackToTrash(root);
                     parent.connections[1] = 3;
