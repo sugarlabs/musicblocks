@@ -553,6 +553,26 @@ describe("setupHeapBlocks", () => {
             expect(activity.errorMsg).toHaveBeenCalledWith("empty heap");
             expect(result).toEqual(0);
         });
+
+        it("should peek without removing values in the status matrix", () => {
+            setTurtleHeap(0, [100, 200, 300]);
+            logo.inStatusMatrix = true;
+            const popBlock = createdBlocks["pop"];
+            // The status block parses print arguments to collect monitor
+            // fields and again when the clamp runs, discarding the value
+            // both times; neither parse may remove a heap value.
+            expect(popBlock.arg(logo, 0)).toEqual(300);
+            expect(popBlock.arg(logo, 0)).toEqual(300);
+            expect(logo.turtleHeaps[0]).toEqual([100, 200, 300]);
+        });
+
+        it("should return 0 without an error for an empty heap in the status matrix", () => {
+            setTurtleHeap(0, []);
+            logo.inStatusMatrix = true;
+            const popBlock = createdBlocks["pop"];
+            expect(popBlock.arg(logo, 0)).toEqual(0);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
     });
 
     describe("PushBlock", () => {

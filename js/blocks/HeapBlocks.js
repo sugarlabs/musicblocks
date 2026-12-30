@@ -673,6 +673,17 @@ function setupHeapBlocks(activity) {
          * @returns {number} The value removed from the top of the heap.
          */
         arg(logo, turtle) {
+            if (logo.inStatusMatrix) {
+                // The status block parses its print arguments to collect
+                // monitor fields, and again when the clamp runs; the value
+                // is discarded both times. Peek at the top of the heap
+                // instead of removing it, so inspecting the heap with
+                // print [pop] inside a status block cannot lose values.
+                if (turtle in logo.turtleHeaps && logo.turtleHeaps[turtle].length > 0) {
+                    return logo.turtleHeaps[turtle][logo.turtleHeaps[turtle].length - 1];
+                }
+                return 0;
+            }
             if (turtle in logo.turtleHeaps && logo.turtleHeaps[turtle].length > 0) {
                 return logo.turtleHeaps[turtle].pop();
             }
