@@ -318,6 +318,34 @@ describe("processABCNotes - Control Strings", () => {
         processABCNotes(logo, "0");
         expect(logo.notationNotes["0"]).toBe("((C4 D4) E4) ");
     });
+
+    it("should close a slur before a key change that follows the last note", () => {
+        logo.notation.notationStaging["0"] = [
+            "begin slur",
+            [["C4"], 4, 0, null, null, -1, false],
+            "key",
+            "G",
+            "major",
+            "end slur",
+            [["D4"], 4, 0, null, null, -1, false]
+        ];
+        processABCNotes(logo, "0");
+        expect(logo.notationNotes["0"]).toBe("(C4) [K:G]D4 ");
+    });
+
+    it("should close a slur before a tempo change that follows the last note", () => {
+        logo.notation.notationStaging["0"] = [
+            "begin slur",
+            [["C4"], 4, 0, null, null, -1, false],
+            "tempo",
+            90,
+            "4",
+            "end slur",
+            [["D4"], 4, 0, null, null, -1, false]
+        ];
+        processABCNotes(logo, "0");
+        expect(logo.notationNotes["0"]).toBe("(C4) [Q:1/4=90]D4 ");
+    });
 });
 
 describe("processABCNotes - Chords", () => {
