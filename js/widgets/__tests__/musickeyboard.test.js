@@ -20,6 +20,7 @@ global.MusicKeyboardEditing = require("../MusicKeyboardEditing.js");
 global.MusicKeyboardRendering = require("../MusicKeyboardRendering.js");
 global.MusicKeyboardPlayback = require("../MusicKeyboardPlayback.js");
 global.MusicKeyboardInput = require("../MusicKeyboardInput.js");
+global.MusicKeyboardLayout = require("../MusicKeyboardLayout.js");
 const MusicKeyboard = require("../musickeyboard.js");
 
 // Shared across instances. reset between tests.
@@ -3785,7 +3786,7 @@ describe("MusicKeyboard sequencer matrix, note tracking, and chord grouping", ()
             keyboard._setNoteCell(0, 0, "400", true);
 
             expect(keyboard._notesPlayed).toHaveLength(1);
-            expect(keyboard._notesPlayed[0].noteOctave).toBe("c2");
+            expect(keyboard._notesPlayed[0].noteOctave).toBe("drumnull");
             expect(activity.logo.synth.trigger).toHaveBeenCalledWith(
                 0,
                 "c2",
@@ -3794,6 +3795,82 @@ describe("MusicKeyboard sequencer matrix, note tracking, and chord grouping", ()
                 null,
                 null
             );
+        });
+
+        test("saves a drum cell picked in the grid as a Play Drum block", () => {
+            global.DEFAULTVOICE = "electronic synth";
+            global.SOLFEGECONVERSIONTABLE =
+                require("../../utils/musicutils-i18n.js").SOLFEGECONVERSIONTABLE;
+            const loadNewBlocks = jest.fn();
+            const drumKeyboard = new MusicKeyboard({
+                blocks: { blockList: [], loadNewBlocks },
+                logo: { synth: { trigger: jest.fn() } },
+                textMsg: jest.fn()
+            });
+            drumKeyboard.layout = [{ noteName: "drum", noteOctave: null, blockNumber: 20 }];
+            drumKeyboard.displayLayout = [{ objId: "drumObj", voice: "snare drum" }];
+
+            const mockCellElem = {
+                getAttribute: jest.fn(attr => (attr === "alt" ? "0.25" : null))
+            };
+            global.docById = jest.fn(id => (id === "0:0" ? mockCellElem : null));
+            drumKeyboard._notesPlayed = [];
+
+            drumKeyboard._setNoteCell(0, 0, "400", false);
+            drumKeyboard._save();
+
+            expect(loadNewBlocks).toHaveBeenCalledTimes(1);
+            const stack = loadNewBlocks.mock.calls[0][0];
+            const drum = stack.find(block => block[1] === "playdrum");
+            expect(drum).toBeDefined();
+            expect(stack[drum[4][1]][1]).toEqual(["drumname", { value: "snare drum" }]);
+            expect(stack.some(block => block[1] === "pitch")).toBe(false);
+        });
+
+        test.each([
+            ["drum first", ["drumnull", "G4"]],
+            ["pitch first", ["G4", "drumnull"]]
+        ])("saves both the drum and the pitch of a mixed column (%s)", (_label, notes) => {
+            global.DEFAULTVOICE = "electronic synth";
+            global.SOLFEGECONVERSIONTABLE =
+                require("../../utils/musicutils-i18n.js").SOLFEGECONVERSIONTABLE;
+            const loadNewBlocks = jest.fn();
+            const mixedKeyboard = new MusicKeyboard({
+                blocks: { blockList: [], loadNewBlocks },
+                textMsg: jest.fn()
+            });
+            mixedKeyboard._notesPlayed = notes.map((noteOctave, index) => ({
+                startTime: 400,
+                noteOctave,
+                objId: null,
+                duration: 0.25,
+                voice: noteOctave === "drumnull" ? "snare drum" : "piano",
+                blockNumber: index
+            }));
+
+            mixedKeyboard._save();
+
+            const stack = loadNewBlocks.mock.calls[0][0];
+            const valueOf = (block, slot) => stack[block[4][slot]][1];
+            const drums = stack.filter(block => block[1] === "playdrum");
+            const pitches = stack.filter(block => block[1] === "pitch");
+            expect(drums.map(block => valueOf(block, 1))).toEqual([
+                ["drumname", { value: "snare drum" }]
+            ]);
+            expect(pitches.map(block => [valueOf(block, 1), valueOf(block, 2)])).toEqual([
+                [
+                    ["solfege", { value: "sol" }],
+                    ["number", { value: "4" }]
+                ]
+            ]);
+            expect(
+                stack.find(block => Array.isArray(block[1]) && block[1][0] === "voicename")[1]
+            ).toEqual(["voicename", { value: "piano" }]);
+            for (const block of stack) {
+                for (const connection of block[4]) {
+                    if (connection !== null) expect(stack[connection][4]).toContain(block[0]);
+                }
+            }
         });
     });
 

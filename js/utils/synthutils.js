@@ -19,7 +19,7 @@
    DEFAULTDRUM, getOscillatorTypes, numberToPitch, platform,
    getArticulation, stripMicrotonalPrefix,
    DEFAULTVOICE, normalizeNoteAccidentals, parseNoteString, clampNumber, debugLog,
-   EQUIVALENTFLATS, EQUIVALENTSHARPS
+   EQUIVALENTFLATS, EQUIVALENTSHARPS, LETTER_SEMITONES
 */
 
 /*
@@ -2044,7 +2044,6 @@ function Synth() {
     this._parseSampleCenterNo = (solfege, octave) => {
         // const pitchName = "C4";
         const solfegeDict = { do: 0, re: 2, mi: 4, fa: 5, sol: 7, la: 9, ti: 11 };
-        const letterDict = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
         const note = stripMicrotonalPrefix(solfege);
         const articulation = getArticulation(note);
@@ -2063,8 +2062,8 @@ function Synth() {
         let chromaticNumber = 0;
         if (fragment in solfegeDict) {
             chromaticNumber = solfegeDict[fragment];
-        } else if (fragment in letterDict) {
-            chromaticNumber = letterDict[fragment];
+        } else if (fragment in LETTER_SEMITONES) {
+            chromaticNumber = LETTER_SEMITONES[fragment];
         } else {
             console.debug("Cannot parse " + fragment);
         }
@@ -3848,10 +3847,15 @@ function Synth() {
             }
         }
 
+        // A custom timbre's settings are plain values, not audio nodes. The open Timbre
+        // widget and Set Timbre in later runs still read them, so they are kept.
+        const holdsAudioNodes = entry =>
+            Array.isArray(entry) && entry.some(node => typeof node?.dispose === "function");
+
         for (const turtle in instrumentsFilters) {
             for (const instrumentName in instrumentsFilters[turtle]) {
                 const filters = instrumentsFilters[turtle][instrumentName];
-                if (Array.isArray(filters)) {
+                if (holdsAudioNodes(filters)) {
                     filters.forEach(f => {
                         if (f && typeof f.dispose === "function") {
                             try {
@@ -3861,15 +3865,15 @@ function Synth() {
                             }
                         }
                     });
+                    delete instrumentsFilters[turtle][instrumentName];
                 }
-                delete instrumentsFilters[turtle][instrumentName];
             }
         }
 
         for (const turtle in instrumentsEffects) {
             for (const instrumentName in instrumentsEffects[turtle]) {
                 const effects = instrumentsEffects[turtle][instrumentName];
-                if (Array.isArray(effects)) {
+                if (holdsAudioNodes(effects)) {
                     effects.forEach(fx => {
                         if (fx && typeof fx.dispose === "function") {
                             try {
@@ -3879,8 +3883,8 @@ function Synth() {
                             }
                         }
                     });
+                    delete instrumentsEffects[turtle][instrumentName];
                 }
-                delete instrumentsEffects[turtle][instrumentName];
             }
         }
         ownedInstruments.clear();

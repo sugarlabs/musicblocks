@@ -71,7 +71,12 @@ class PitchBlocksAPI {
      */
     playPitchNumber(number) {
         const args = JSInterface.validateArgs("playPitchNumber", [number]);
-        return this.runCommand("playPitchNumber", [args[0], this.turIndex, MusicBlocks.BLK]);
+        // The pitch number block rounds to the nearest whole number too.
+        return this.runCommand("playPitchNumber", [
+            Math.round(args[0]),
+            this.turIndex,
+            MusicBlocks.BLK
+        ]);
     }
 
     /**

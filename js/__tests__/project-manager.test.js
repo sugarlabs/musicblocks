@@ -15,6 +15,7 @@ const { DecompressionStream } = require("node:stream/web");
 const { TextDecoder } = require("node:util");
 const { PubSub } = require("../pubsub");
 const { makeMXL } = require("./helpers/mxl.js");
+const Blocks = require("../blocks");
 
 const originalBlob = global.Blob;
 const originalDecompressionStream = global.DecompressionStream;
@@ -3238,6 +3239,63 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
         expect(activity.loading).toBe(false);
         expect(document.body.style.cursor).toBe("default");
+        expect(activity.stopLoadAnimation).toHaveBeenCalled();
+    });
+
+    it.each([
+        ["change", "a connection to a missing block", [[0, "start", 0, 0, [null, 5, null]]]],
+        ["change", "blocks connected in a loop", [[0, "forward", 0, 0, [null, null, 0]]]],
+        ["change", "a cut-off action block", [[0, "action", 0, 0, [null, null]]]],
+        ["change", "a block without a name", [[0, null, 0, 0, [null, null]]]],
+        ["drop", "a connection to a missing block", [[0, "start", 0, 0, [null, 5, null]]]],
+        ["drop", "a cut-off action block", [[0, "action", 0, 0, [null, null]]]]
+    ])("%s handler keeps the project when the file has %s", async (handler, _label, data) => {
+        origFileReader = global.FileReader;
+        class MockFR {
+            constructor() {
+                this.result = JSON.stringify(data);
+                this.onload = null;
+            }
+            readAsText() {
+                if (this.onload) this.onload();
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+
+        const planet = {
+            saveLocally: jest.fn().mockResolvedValue(),
+            closePlanet: jest.fn(),
+            initialiseNewProject: jest.fn().mockResolvedValue()
+        };
+        const activity = makeActivity({ planet });
+        activity.blocks.constructor = Blocks;
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        const files = [{ name: "broken.tb" }];
+        if (handler === "drop") {
+            handlers.drop({
+                stopPropagation: jest.fn(),
+                preventDefault: jest.fn(),
+                dataTransfer: { files }
+            });
+        } else {
+            activity.fileChooser.files = files;
+            handlers.change();
+        }
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Cannot load project from the file. Please check the file type."
+        );
+        expect(planet.saveLocally).not.toHaveBeenCalled();
+        expect(planet.initialiseNewProject).not.toHaveBeenCalled();
+        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        expect(activity.loading).toBe(false);
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
     });
 

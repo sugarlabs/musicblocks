@@ -32,7 +32,6 @@ Export utilities
 
 Other utilities
 * `rubrics.js` -- analyse blocks in project
-* `background.js` -- extension utilities
 * `boundary.js` -- boundary box for home screen
 * `loader.js` -- loader for require
 * `trash.js` -- trash can manager

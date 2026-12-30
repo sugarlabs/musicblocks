@@ -1,0 +1,44 @@
+name: PR CI Failure Comparison
+
+# Compares CI failures between master and a failing PR CI run and posts a
+# single sticky summary comment (Existing / New / Fixed / Inconclusive) for PR
+# reviewers. Uses workflow_run so untrusted fork PR code never runs with write
+# permissions; checks out only master scripts.
+
+on:
+    workflow_run:
+        workflows: ["CI"]
+        types: [completed]
+
+concurrency:
+    group: pr-ci-comparison-${{ github.event.workflow_run.head_repository.full_name || 'unknown' }}-${{ github.event.workflow_run.head_branch || github.event.workflow_run.id }}
+    cancel-in-progress: true
+
+permissions:
+    contents: read
+    actions: read
+    pull-requests: write
+
+jobs:
+    compare:
+        name: Compare PR CI failures vs master
+        if: >-
+            github.event.workflow_run.event == 'pull_request' &&
+            (github.event.workflow_run.conclusion == 'failure' ||
+             github.event.workflow_run.conclusion == 'timed_out' ||
+             github.event.workflow_run.conclusion == 'success')
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - name: Checkout base scripts
+              uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+              with:
+                  persist-credentials: false
+
+            - name: Compare PR vs master CI results
+              uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+              with:
+                  script: |
+                      const { handlePrCiComparison } = require("./.github/scripts/pr-ci-comparison.js");
+                      const result = await handlePrCiComparison({ github, context, core });
+                      core.info(`PR CI comparison outcome: ${JSON.stringify(result)}`);

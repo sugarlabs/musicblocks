@@ -332,7 +332,7 @@ describe("MBDialog", () => {
 
             window.dispatchEvent(new Event("resize"));
             expect(frame.style.left).toBe("300px"); // (800 - 200) / 2
-            expect(frame.style.top).toBe("250px"); // (600 - 100) / 2
+            expect(frame.style.top).toBe("282px"); // 64 + (600 - 64 - 100) / 2
         });
     });
 
@@ -514,6 +514,76 @@ describe("MBDialog", () => {
             // maxLeft = 500 - 200 = 300, maxTop = 400 - 100 = 300
             expect(frame.style.left).toBe("300px");
             expect(frame.style.top).toBe("300px");
+        });
+    });
+
+    describe("Responsive positioning", () => {
+        test("centers the dialog within the canvas below the toolbar", () => {
+            const originalWidth = window.innerWidth;
+            const originalHeight = window.innerHeight;
+            document.documentElement.style.setProperty("--toolbar-total-height", "100px");
+            Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+            Object.defineProperty(window, "innerHeight", { configurable: true, value: 844 });
+            const rectSpy = jest
+                .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+                .mockReturnValue({ top: 0, left: 0, width: 340, height: 200 });
+
+            try {
+                window.MBDialog.alert("Centered Alert");
+                const frame = document.querySelector(".windowFrame");
+
+                expect(frame.style.left).toBe("25px");
+                expect(frame.style.top).toBe("372px");
+            } finally {
+                rectSpy.mockRestore();
+                document.documentElement.style.removeProperty("--toolbar-total-height");
+                Object.defineProperty(window, "innerWidth", {
+                    configurable: true,
+                    value: originalWidth
+                });
+                Object.defineProperty(window, "innerHeight", {
+                    configurable: true,
+                    value: originalHeight
+                });
+            }
+        });
+
+        test("windows.css keeps system dialogs compact and excludes them from full-screen mobile widget rules", () => {
+            const fs = require("fs");
+            const path = require("path");
+            const windowsCss = fs.readFileSync(
+                path.join(__dirname, "..", "..", "..", "dist", "css", "windows.css"),
+                "utf8"
+            );
+            const playOnlyCss = fs.readFileSync(
+                path.join(__dirname, "..", "..", "..", "css", "play-only-mode.css"),
+                "utf8"
+            );
+
+            expect(windowsCss).toMatch(
+                /#floatingWindows > \.windowFrame:not\(\.mb-system-dialog\)/
+            );
+            expect(windowsCss).toMatch(
+                /#floatingWindows > \.windowFrame\.mb-system-dialog\s*\{[^}]*width:\s*min\(340px,\s*calc\(100vw - 24px\)\)/
+            );
+            expect(windowsCss).toMatch(
+                /#floatingWindows > \.windowFrame\.mb-system-dialog\s*\{[^}]*max-height:\s*calc\(100vh - var\(--toolbar-total-height, 64px\) - 24px\)/
+            );
+            // The height cap and body scrolling must also apply on wide, short
+            // landscape viewports, outside the narrow-width media query.
+            const baseCss = windowsCss.slice(0, windowsCss.indexOf("@media (max-width: 600px)"));
+            expect(baseCss).toMatch(
+                /#floatingWindows > \.windowFrame\.mb-system-dialog\s*\{[^}]*max-height:\s*calc\(100vh - var\(--toolbar-total-height, 64px\) - 24px\)/
+            );
+            expect(baseCss).toMatch(
+                /#floatingWindows > \.windowFrame\.mb-system-dialog > \.wfWinBody\s*\{[^}]*overflow-y:\s*auto/
+            );
+            expect(playOnlyCss).toMatch(
+                /\.play-only #floatingWindows > \.windowFrame:not\(\.mb-system-dialog\)/
+            );
+            expect(playOnlyCss).toMatch(
+                /\.play-only #floatingWindows > \.windowFrame:not\(\.mb-system-dialog\) > \.wfTopBar/
+            );
         });
     });
 

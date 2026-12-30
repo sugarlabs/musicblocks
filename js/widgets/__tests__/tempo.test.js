@@ -54,6 +54,7 @@ const mockWidgetWindowInstance = {
     addButton: jest.fn().mockReturnValue({ onclick: () => {} }),
     addInputButton: jest.fn().mockImplementation(val => ({
         value: val,
+        setAttribute: jest.fn(),
         addEventListener: jest.fn()
     })),
     getWidgetBody: jest.fn().mockReturnValue({
