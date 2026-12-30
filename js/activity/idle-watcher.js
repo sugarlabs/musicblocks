@@ -83,7 +83,11 @@ const setupActivityIdleWatcher = activityInstance => {
                 activity.isAppIdle = false;
                 createjs.Ticker.framerate = ACTIVE_FPS;
                 // Force immediate redraw for responsiveness
-                activity.stageDirty = true;
+                if (typeof activity.markStageDirty === "function") {
+                    activity.markStageDirty();
+                } else {
+                    activity.stageDirty = true;
+                }
             }
         };
 

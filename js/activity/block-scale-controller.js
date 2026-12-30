@@ -46,7 +46,11 @@ class BlockScaleController {
         }
 
         await this.setSmallerLargerStatus();
-        activity.stageDirty = true;
+        if (typeof activity.markStageDirty === "function") {
+            activity.markStageDirty();
+        } else {
+            activity.stageDirty = true;
+        }
 
         this._hideHelpfulWheelIfVisible();
     }
@@ -75,7 +79,11 @@ class BlockScaleController {
         }
 
         await this.setSmallerLargerStatus();
-        activity.stageDirty = true;
+        if (typeof activity.markStageDirty === "function") {
+            activity.markStageDirty();
+        } else {
+            activity.stageDirty = true;
+        }
 
         this._hideHelpfulWheelIfVisible();
     }
