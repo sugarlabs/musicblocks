@@ -172,8 +172,8 @@ relevant methods inside it.
 
 ## How to add Argument Validation
 
-Argument constraints are added in the `_methodArgConstraints` object
-in `interface.js`.
+Argument constraints are added in the `__MB_methodArgConstraints` object
+in `constraints.js`.
 
 To add constraints for a new block, follow the format:
 
