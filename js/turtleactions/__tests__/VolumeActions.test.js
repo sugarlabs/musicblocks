@@ -1053,6 +1053,34 @@ describe("setupVolumeActions", () => {
             expect(Singer.masterVolume).toEqual([50, 80]);
         });
 
+        it("replaces the active level inside nested clamps when replaceCurrent is set", () => {
+            // Base level 50 with two clamp levels (70, 80) pushed on top.
+            // A parameter setter writes the active level, so the stack must
+            // keep its depth: appending would leave a stale level behind
+            // once each clamp pops its own entry on exit.
+            Singer.masterVolume = [50, 70, 80];
+            targetTurtle.singer.suppressOutput = true;
+
+            Singer.VolumeActions.setMasterVolume(90, 0, 1, true);
+
+            expect(Singer.masterVolume).toEqual([50, 70, 90]);
+            expect(masterVolumeSpy).not.toHaveBeenCalled();
+
+            Singer.masterVolume.pop();
+            Singer.masterVolume.pop();
+            expect(Singer.masterVolume).toEqual([50]);
+        });
+
+        it("still guards and clamps when replaceCurrent is set", () => {
+            Singer.masterVolume = [50, 70, 80];
+
+            Singer.VolumeActions.setMasterVolume(Infinity, 0, 1, true);
+            expect(Singer.masterVolume).toEqual([50, 70, 80]);
+
+            Singer.VolumeActions.setMasterVolume(150, 0, 1, true);
+            expect(Singer.masterVolume).toEqual([50, 70, 100]);
+        });
+
         it("should not call setMasterVolume when suppressOutput is true", () => {
             targetTurtle.singer.suppressOutput = true;
 

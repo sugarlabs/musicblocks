@@ -174,11 +174,13 @@ function setupVolumeBlocks(activity) {
             // Let the action own the stored level: it rejects non-finite
             // values and clamps to 0-100 before recording, and applies the
             // result to the synths only when output is not suppressed.
+            // The replace flag keeps the stack depth: inside nested clamps
+            // the active level is replaced, not appended to.
             // Writing the raw value here let an add-to block store Infinity
             // (which no later add-to can undo, since Infinity plus or minus
             // a finite number stays Infinity) or a level outside 0-100 that
             // the master volume block then reported.
-            Singer.VolumeActions.setMasterVolume(value, turtle, blk);
+            Singer.VolumeActions.setMasterVolume(value, turtle, blk, true);
         }
 
         /**

@@ -275,7 +275,8 @@ describe("setupVolumeBlocks", () => {
                 expect(Singer.VolumeActions.setMasterVolume).toHaveBeenCalledWith(
                     60,
                     turtleIndex,
-                    blk
+                    blk,
+                    true
                 );
             });
 
@@ -300,7 +301,8 @@ describe("setupVolumeBlocks", () => {
                 expect(Singer.VolumeActions.setMasterVolume).toHaveBeenCalledWith(
                     60,
                     turtleIndex,
-                    blk
+                    blk,
+                    true
                 );
                 expect(Singer.masterVolume).toEqual([50]);
             });
@@ -313,7 +315,8 @@ describe("setupVolumeBlocks", () => {
                 expect(Singer.VolumeActions.setMasterVolume).toHaveBeenCalledWith(
                     60,
                     turtleIndex,
-                    blk
+                    blk,
+                    true
                 );
                 expect(Singer.masterVolume).toEqual([50]);
             });
@@ -331,7 +334,8 @@ describe("setupVolumeBlocks", () => {
                 expect(Singer.VolumeActions.setMasterVolume).toHaveBeenCalledWith(
                     value,
                     turtleIndex,
-                    blk
+                    blk,
+                    true
                 );
             });
 
@@ -345,7 +349,8 @@ describe("setupVolumeBlocks", () => {
                     expect(Singer.VolumeActions.setMasterVolume).toHaveBeenCalledWith(
                         value,
                         turtleIndex,
-                        blk
+                        blk,
+                        true
                     );
                 }
             });
