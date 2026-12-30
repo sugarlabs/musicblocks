@@ -9,6 +9,24 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
+// Tells a newly registered worker which files loaded without it, so that it can
+// cache them. workerStart is 0 for files that did not go through a worker.
+function reportFilesLoadedWithoutWorker() {
+    if (!("PerformanceObserver" in window)) return;
+
+    new PerformanceObserver(list => {
+        const urls = list
+            .getEntries()
+            .filter(entry => !entry.workerStart)
+            .map(entry => entry.name);
+        if (urls.length === 0) return;
+
+        navigator.serviceWorker.ready.then(reg =>
+            reg.active.postMessage({ type: "CACHE_LOADED_FILES", urls })
+        );
+    }).observe({ type: "resource", buffered: true });
+}
+
 // Register service worker only in production (not on localhost).
 // MB_ENV comes from env.js, which is deferred, so decide once parsing
 // is done; deferred scripts have all run by DOMContentLoaded.
@@ -35,6 +53,8 @@ document.addEventListener("DOMContentLoaded", () => {
         if (navigator.serviceWorker.controller) {
             console.debug("[PWA Builder] Active service worker found, no need to register");
         } else {
+            reportFilesLoadedWithoutWorker();
+
             // Register the service worker
             navigator.serviceWorker
                 .register("sw.js")

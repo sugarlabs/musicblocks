@@ -64,6 +64,11 @@ function isPrecachedRequest(request) {
     }
 }
 
+function isLocaleFile(url) {
+    const locales = new URL("locales/", self.location).pathname;
+    return url.pathname.startsWith(locales) && url.pathname.endsWith(".json");
+}
+
 function isAppCodeRequest(request) {
     // Scripts, stylesheets and translations, which must match the deployed page.
     if (request.method !== "GET") return false;
@@ -74,8 +79,7 @@ function isAppCodeRequest(request) {
     if (request.destination === "script" || request.destination === "style") return true;
 
     // i18next loads translations with fetch(), so they have no destination.
-    const locales = new URL("locales/", self.location).pathname;
-    return url.pathname.startsWith(locales) && url.pathname.endsWith(".json");
+    return isLocaleFile(url);
 }
 
 function isStaticAssetRequest(request) {
@@ -116,7 +120,7 @@ function isAppShellNavigation(request) {
     return url.pathname === root || url.pathname.toLowerCase() === root + "index.html";
 }
 
-function shouldCacheResponse(request, response) {
+function isCacheableResponse(response) {
     if (!response) return false;
     if (!response.ok) return false;
     if (response.status === 206) return false;
@@ -125,7 +129,11 @@ function shouldCacheResponse(request, response) {
     if (response.type !== "basic") return false;
 
     const cacheControl = (response.headers.get("Cache-Control") || "").toLowerCase();
-    if (cacheControl.includes("no-store") || cacheControl.includes("private")) return false;
+    return !cacheControl.includes("no-store") && !cacheControl.includes("private");
+}
+
+function shouldCacheResponse(request, response) {
+    if (!isCacheableResponse(response)) return false;
 
     // Only cache responses for allowlisted requests (app code, static assets + explicit
     // precache URLs).
@@ -150,12 +158,12 @@ function updateCache(request, response) {
     });
 }
 
-function fromCache(request) {
+function fromCache(request, options) {
     // Check to see if you have it in the cache
     // Return response
     // If not in the cache, then return
     return caches.open(CACHE).then(function (cache) {
-        return cache.match(request).then(function (matching) {
+        return cache.match(request, options).then(function (matching) {
             if (!matching || matching.status === 404) {
                 return Promise.reject("no-match");
             }
@@ -219,12 +227,18 @@ self.addEventListener("fetch", function (event) {
                     return response;
                 })
                 .catch(function () {
-                    return fromCache(event.request).catch(function () {
-                        return new Response("Service Unavailable", {
-                            status: 503,
-                            statusText: "offline"
+                    return fromCache(event.request)
+                        .catch(function () {
+                            // RequireJS can ask for a file with or without ?v=,
+                            // so any cached version is better than none.
+                            return fromCache(event.request, { ignoreSearch: true });
+                        })
+                        .catch(function () {
+                            return new Response("Service Unavailable", {
+                                status: 503,
+                                statusText: "offline"
+                            });
                         });
-                    });
                 })
         );
         return;
@@ -271,6 +285,37 @@ self.addEventListener("fetch", function (event) {
                 }
             }
         )
+    );
+});
+
+// On the first visit, much of the app loads before this worker controls the
+// page. The page reports those files (see js/utils/service-worker-register.js),
+// so the app can start offline without a second visit.
+self.addEventListener("message", function (event) {
+    if (!event.data || event.data.type !== "CACHE_LOADED_FILES") return;
+
+    const files = event.data.urls.filter(function (file) {
+        const url = new URL(file);
+        if (url.origin !== self.location.origin) return false;
+        return (
+            isLocaleFile(url) ||
+            /\.(js|css|svg|png|jpe?g|gif|webp|ico|woff2?|ttf)$/i.test(url.pathname)
+        );
+    });
+
+    event.waitUntil(
+        caches.open(CACHE).then(function (cache) {
+            return Promise.all(
+                files.map(async function (file) {
+                    try {
+                        const response = await fetch(file);
+                        if (isCacheableResponse(response)) await cache.put(file, response);
+                    } catch (error) {
+                        console.log("[PWA Builder] Could not cache " + file + ": " + error);
+                    }
+                })
+            );
+        })
     );
 });
 
