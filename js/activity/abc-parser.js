@@ -830,6 +830,7 @@ function _handleRepeatBar(type, staffRecord, startEnding) {
                 // _finalizeStaffBlocks decides once the whole group is known.
                 closesSecondEnding:
                     staffRecord.repeatStart === null &&
+                    staffRecord.secondEndingClosed !== true &&
                     previous !== undefined &&
                     previous.endings !== null &&
                     previous.endings !== undefined &&
@@ -844,6 +845,10 @@ function _handleRepeatBar(type, staffRecord, startEnding) {
                           }
             });
             staffRecord.voltaGroup.push(staffRecord.repeatArray.length - 1);
+            // A closing bar that opens a second ending leaves it open from here.
+            if (firstEnding !== null) {
+                staffRecord.secondEndingClosed = false;
+            }
         }
         // The endings just recorded belong to the repeat that closed here, and
         // none of them can carry over to the next repeat.
@@ -852,12 +857,18 @@ function _handleRepeatBar(type, staffRecord, startEnding) {
         staffRecord.thirdEndingPending = false;
         staffRecord.repeatFrom = next;
         staffRecord.repeatFromTempo = staffRecord.currentTempo;
+        // `::` also opens the next repeat, so the volta group of the repeat it
+        // closed ends here: a later `|3` belongs to the new group.
+        if (type === "bar_dbl_repeat") {
+            staffRecord.voltaGroup = [];
+        }
     } else {
         // A repeat that opens here forgets any ending seen before it, including
         // a second ending written on a line of its own and a third ending that
         // belonged to the repeat before it.
         staffRecord.endingStart = null;
         staffRecord.secondEndingStart = null;
+        staffRecord.secondEndingClosed = false;
         staffRecord.thirdEndingPending = false;
         staffRecord.voltaGroup = [];
     }
@@ -1114,7 +1125,14 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                     // `|1 ... |2 ... :|` marks the second ending on a plain bar,
                     // not on the repeat bar, so its segment starts here.
                     staffRecord.secondEndingStart = staffRecord.baseBlocks.length;
+                    staffRecord.secondEndingClosed = false;
                 }
+            }
+            // A bar that ends an ending closes the second ending that was open, so a
+            // later repeat bar starts a repeat of its own instead of folding into it.
+            // ABCJS marks every closing bar this way, `||` and `::` included.
+            if (element.endEnding === true && String(element.startEnding) !== "2") {
+                staffRecord.secondEndingClosed = true;
             }
         } else if (element.el_type === "clef") {
             octaveShift = clefShift(element);
@@ -1182,6 +1200,9 @@ function _finalizeStaffBlocks(staffRecord, blockId, finalBlock, importId) {
         const previous = repeatRecords[idx - 1];
         if (
             record.closesSecondEnding === true &&
+            // A record with endings of its own is a repeat in its own right, and
+            // folding it away would leave its endings attached to a linked block.
+            !record.endings &&
             previous.thirdEnding !== true &&
             previous.endings &&
             previous.endings.secondStart === record.start
@@ -1420,6 +1441,9 @@ const setupActivityAbcParser = activityInstance => {
                             repeatFrom: 0,
                             endingStart: null,
                             secondEndingStart: null,
+                            // Set once a bar ends the open second ending, so a later
+                            // repeat bar does not fold into an ending that is over.
+                            secondEndingClosed: false,
                             thirdEndingPending: false,
                             currentTempo: tempo,
                             repeatFromTempo: tempo,

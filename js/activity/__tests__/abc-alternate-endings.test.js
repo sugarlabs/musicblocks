@@ -315,6 +315,57 @@ describe("ABC alternate endings", () => {
         expectLoadable(blocks);
     });
 
+    test("a bar that ends the second ending stops a later repeat folding into it", async () => {
+        // `||` ends the ending, so the closing `:|` starts a repeat of its own and
+        // `B c d` plays twice, as it did before the second ending was folded.
+        const blocks = await importTune(tune("|: C D |1 E F :|2 G A || B c d :|"));
+
+        expect(playOrder(blocks)).toEqual([
+            "V: 1 Line 1",
+            "V: 1 Line 2",
+            "V: 1 Line 1",
+            "repeat(V: 1 Line 3)"
+        ]);
+        expect(blocks.filter(block => typeOf(block) === "repeat")).toHaveLength(1);
+        expectLoadable(blocks);
+    });
+
+    test("a third ending after a double repeat bar marks only the new group", async () => {
+        // `::` opens the next repeat, so the `|3` belongs to the new group: the
+        // repeat it closed still alternates its two endings.
+        const blocks = await importTune(
+            tune("|: C D |1 E F :|2 G A :: d e |1 f g |2 a b |3 c d :|")
+        );
+
+        expect(playOrder(blocks)).toEqual([
+            "V: 1 Line 1",
+            "V: 1 Line 2",
+            "V: 1 Line 1",
+            "V: 1 Line 3",
+            "repeat(V: 1 Line 4)"
+        ]);
+        expectLoadable(blocks);
+    });
+
+    test("a repeat with endings of its own is not folded into the second ending", async () => {
+        // Folding this record away would leave its endings hanging off a linked
+        // block and make the playback walk cycle.
+        const blocks = await importTune(
+            tune("|: C D |1 E F :|2 G A || B c |1 d e :|2 f g :|")
+        );
+
+        expect(playOrder(blocks)).toEqual([
+            "V: 1 Line 1",
+            "V: 1 Line 2",
+            "V: 1 Line 1",
+            "V: 1 Line 3",
+            "V: 1 Line 4",
+            "V: 1 Line 3",
+            "V: 1 Line 5"
+        ]);
+        expectLoadable(blocks);
+    });
+
     test("an empty second ending before another repeat still ends its own repeat", async () => {
         const blocks = await importTune(tune("|: C D |1 E F :|2 |] |: G A :|"));
         const notes = actionNotes(blocks);
