@@ -2712,14 +2712,27 @@ describe("Test 15b: drum kits named by other programs", () => {
     it("maps General MIDI kit pieces Music Blocks has no exact drum for to the nearest one", async () => {
         const { blocks } = await parseAndCapture(
             kitScore([
-                ["I36", "Acoustic Bass Drum", 36],
-                ["I47", "Open Hi-Hat", 47],
                 ["I52", "Ride Cymbal 1", 52],
                 ["I49", "Hi-Mid Tom", 49]
             ])
         );
 
-        expect(drumNames(blocks)).toEqual(["kick drum", "hi hat", "ride bell", "tom tom"]);
+        expect(drumNames(blocks)).toEqual(["ride bell", "tom tom"]);
+    });
+
+    it("imports a General MIDI kit piece as the drum Music Blocks names for its key", async () => {
+        // Acoustic Bass Drum is General MIDI 35 and Open Hi-Hat is 46, and the save
+        // map already names those keys heavy kick and cymbal open. The import map had
+        // no name for either key, so they came in as the nearest drum, a kick drum and
+        // a hi hat, and a project saved here and loaded back changed its drums.
+        const { blocks } = await parseAndCapture(
+            kitScore([
+                ["I36", "Acoustic Bass Drum", 36],
+                ["I47", "Open Hi-Hat", 47]
+            ])
+        );
+
+        expect(drumNames(blocks)).toEqual(["heavy kick", "cymbal open"]);
     });
 
     it("prefers a Music Blocks drum name over <midi-unpitched>", async () => {
