@@ -86,6 +86,7 @@ const normalizeGeneralNote = note => {
 const PracticeManager = {
     progress: {},
     _progressStorageRaw: undefined,
+    _progressSavePending: false,
     journal: initialJournal.journal,
     _journalStorageRaw: initialJournal.raw,
     _journalSaveFailed: false,
@@ -111,22 +112,48 @@ const PracticeManager = {
             const stored = raw === null ? {} : JSON.parse(raw);
             if (!stored || typeof stored !== "object" || Array.isArray(stored)) return;
 
+            const session = this.progress;
             this.progress = stored;
+            if (this._progressStorageRaw === undefined && this._progressSavePending) {
+                // Before the first successful read, only this session's awards are in memory.
+                this.restoreSessionProgress(session);
+            } else {
+                // A change to a known baseline, including a reset, supersedes stale retries.
+                this._progressSavePending = false;
+            }
             this._progressStorageRaw = raw;
         } catch (e) {
             console.debug("Practice storage could not be read", e);
         }
     },
 
+    restoreSessionProgress(session) {
+        for (const [level, earned] of Object.entries(session)) {
+            if (level === "bigBadges") {
+                this.progress.bigBadges = [...new Set([...this.getBigBadges(), ...earned])];
+                continue;
+            }
+            const stored = this.getLevelRecord(level);
+            this.progress[level] = {
+                complete: stored.complete || earned.complete,
+                badges: [...new Set([...stored.badges, ...earned.badges])]
+            };
+        }
+    },
+
     save() {
+        this._progressSavePending = true;
         try {
             // Leave unreadable data and changes since the last refresh intact.
-            if (localStorage.getItem(STORAGE_KEY) !== this._progressStorageRaw) return;
+            if (localStorage.getItem(STORAGE_KEY) !== this._progressStorageRaw) return false;
             const raw = JSON.stringify(this.progress);
             localStorage.setItem(STORAGE_KEY, raw);
             this._progressStorageRaw = raw;
+            this._progressSavePending = false;
+            return true;
         } catch (e) {
             console.debug("Practice storage could not be saved", e);
+            return false;
         }
     },
 
@@ -217,10 +244,11 @@ const PracticeManager = {
         if (complete || newBadges.length) {
             if (complete) record.complete = true;
             this.progress[problem.level] = record;
-            this.save();
+        } else if (!this._progressSavePending) {
+            return [];
         }
 
-        return newBadges;
+        return this.save() ? newBadges : [];
     },
 
     completeLevel(problem, badges, allProblems) {
@@ -483,9 +511,7 @@ const PracticeManager = {
 
         bigBadges.push(problem.bigBadge.id);
         this.progress.bigBadges = bigBadges;
-        this.save();
-
-        return [problem.bigBadge];
+        return this.save() ? [problem.bigBadge] : [];
     }
 };
 
