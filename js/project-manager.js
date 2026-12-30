@@ -1742,6 +1742,7 @@ class ProjectManager {
                         that.storage.currentProject = previousLocalProject;
                     }
                     ErrorHandler.capture(error, { operation: "saveProjectBeforeImport" });
+                    that.errorMsg(_("Could not check saved projects. Please try again."));
                     finishLoading();
                     return;
                 }

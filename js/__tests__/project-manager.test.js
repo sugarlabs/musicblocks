@@ -3632,6 +3632,9 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(sessionStorageManager.loadSession).toHaveBeenCalledWith("SESSIONstudent-song", {
             throwOnError: true
         });
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Could not check saved projects. Please try again."
+        );
         expect(storage.currentProject).toBe("Original Project");
         expect(activity.sendAllToTrash).not.toHaveBeenCalled();
         expect(blocks.loadNewBlocks).not.toHaveBeenCalled();
