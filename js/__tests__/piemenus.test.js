@@ -1002,6 +1002,7 @@ describe("piemenuNumber wheel configuration", () => {
             updateCache: jest.fn(),
             text: { text: "" },
             value: 5,
+            _check_meter_block: null,
             _exitKeyPressed: jest.fn(),
             _usePieNumberC1: jest.fn().mockReturnValue(false)
         };
@@ -4067,4 +4068,87 @@ describe("piemenuCustomNotes preview sound and frequency resolution", () => {
             global.instruments = originalInstruments;
         }
     });
+});
+
+describe("blank spacer slices in number and color pie menus", () => {
+    let block;
+
+    beforeEach(() => {
+        global.platformColor.numberWheelcolors = ["#555555"];
+        global.platformColor.exitWheelcolors = ["#666666"];
+        global.platformColor.exitWheelcolors2 = ["#666666"];
+        global.docById = jest.fn().mockImplementation(id => {
+            if (id === "labelDiv") {
+                return {
+                    replaceChildren: jest.fn(),
+                    classList: { add: jest.fn(), remove: jest.fn() }
+                };
+            }
+            return {
+                style: {},
+                addEventListener: jest.fn(),
+                removeEventListener: jest.fn(),
+                focus: jest.fn(),
+                getBoundingClientRect: jest.fn().mockReturnValue({ x: 0, y: 0 })
+            };
+        });
+        global.document.getElementById = global.docById;
+        global.document.createElement = jest.fn().mockReturnValue({ style: {} });
+
+        block = {
+            container: { x: 100, y: 100, setChildIndex: jest.fn(), children: [] },
+            blocks: {
+                stageClick: false,
+                blockScale: 1,
+                turtles: { _canvas: { width: 1000, height: 1000 } },
+                blockList: { "mock-id": { name: "mock-block" } }
+            },
+            activity: {
+                canvas: { offsetLeft: 0, offsetTop: 0 },
+                blocksContainer: { x: 0, y: 0 },
+                getStageScale: jest.fn().mockReturnValue(1)
+            },
+            connections: ["mock-id"],
+            protoblock: { scale: 1 },
+            updateCache: jest.fn(),
+            text: { text: "5" },
+            value: 5,
+            _check_meter_block: null,
+            _exitKeyPressed: jest.fn(),
+            _usePieNumberC1: jest.fn().mockReturnValue(false)
+        };
+    });
+
+    test("piemenuNumber disables spacer slice and leaves block value untouched", () => {
+        piemenuNumber(block, [1, 2, 5, 10], 5);
+
+        expect(typeof block._numberWheel.navItems[0].navigateFunction).toBe("function");
+        expect(block._numberWheel.navItems[4].enabled).toBe(false);
+        expect(block._numberWheel.navItems[4].navigateFunction).toBeUndefined();
+
+        block._numberWheel.selectedNavItemIndex = 1;
+        block._numberWheel.navItems[1].navigateFunction();
+        expect(block.value).toBe(2);
+        expect(block.text.text).toBe("2");
+    });
+
+    test.each(["setshade", "settranslucency", "setvalue"])(
+        "piemenuColor disables blank spacer slices for %s mode",
+        mode => {
+            block.value = 50;
+            block.text.text = "50";
+            const values = [0, 25, 50, 75, 100];
+            piemenuColor(block, values, 50, mode);
+
+            for (let i = 0; i < values.length; i++) {
+                expect(typeof block._numberWheel.navItems[i].navigateFunction).toBe("function");
+            }
+            for (let i = values.length; i < values.length * 2; i++) {
+                expect(block._numberWheel.navItems[i].enabled).toBe(false);
+                expect(block._numberWheel.navItems[i].navigateFunction).toBeUndefined();
+            }
+            expect(block.value).toBe(50);
+            expect(block.text.text).toBe("50");
+        }
+    );
 });
