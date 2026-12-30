@@ -1363,11 +1363,86 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                     "v2:" + gitDropdown._simpleHash("empty-restored")
                 );
                 expect(localStorage.getItem("mbGitCurrentSha")).toBe("sync-ok-sha");
+                expect(mockActivity.saveLocally).toHaveBeenCalledWith({ forceProjectData: true });
                 expect(toastSpy).toHaveBeenCalledWith('Traveled back to: "Sync OK" ✔', "success");
                 expect(offSpy).toHaveBeenCalledWith("finishedLoading", expect.any(Function));
                 expect(offSpy).toHaveBeenCalledWith("loadFailed", expect.any(Function));
             } finally {
                 global.pubsub = savedPubsub;
+            }
+        });
+
+        test("_restoreCommit does not trigger forced save when load fails", async () => {
+            const { PubSub } = require("../pubsub");
+            const savedPubsub = global.pubsub;
+            global.pubsub = new PubSub();
+            const toastSpy = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+            try {
+                mockActivity.saveLocally.mockClear();
+                mockActivity.blocks.loadNewBlocks = jest.fn(() => 55);
+
+                await gitDropdown._restoreCommit({
+                    sha: "fail-save-check",
+                    message: "Fail Load",
+                    projectData: [[0, "start", 0, 0, [null, null]]]
+                });
+
+                global.pubsub.emit("loadFailed", { token: 55, error: new Error("load failed") });
+
+                expect(mockActivity.saveLocally).not.toHaveBeenCalled();
+            } finally {
+                toastSpy.mockRestore();
+                errorSpy.mockRestore();
+                global.pubsub = savedPubsub;
+            }
+        });
+
+        test("_restoreCommit reports error when forced save returns false or rejects", async () => {
+            const toastSpy = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+            const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+            try {
+                mockActivity.saveLocally.mockResolvedValueOnce(false);
+                await gitDropdown._restoreCommit({
+                    sha: "save-false-sha",
+                    message: "Save False",
+                    projectData: [[0, "start", 0, 0, [null, null]]]
+                });
+                await Promise.resolve();
+                await Promise.resolve();
+
+                expect(warnSpy).toHaveBeenCalledWith(
+                    "[GitDropdownUI] Could not persist restored project locally."
+                );
+                expect(toastSpy).toHaveBeenCalledWith(
+                    "Restored on canvas, but could not save locally. Please try saving again.",
+                    "error"
+                );
+
+                toastSpy.mockClear();
+                const saveFailure = new Error("IndexedDB failure");
+                mockActivity.saveLocally.mockRejectedValueOnce(saveFailure);
+                await gitDropdown._restoreCommit({
+                    sha: "save-reject-sha",
+                    message: "Save Reject",
+                    projectData: [[0, "start", 0, 0, [null, null]]]
+                });
+                await Promise.resolve();
+                await Promise.resolve();
+
+                expect(errorSpy).toHaveBeenCalledWith(
+                    "[GitDropdownUI] Failed to persist restored project:",
+                    saveFailure
+                );
+                expect(toastSpy).toHaveBeenCalledWith(
+                    "Restored on canvas, but could not save locally. Please try saving again.",
+                    "error"
+                );
+            } finally {
+                toastSpy.mockRestore();
+                warnSpy.mockRestore();
+                errorSpy.mockRestore();
             }
         });
 

@@ -225,6 +225,61 @@ describe("ServerInterface - Git Endpoints & Integration", () => {
                 "Offline snapshot"
             );
         });
+
+        test("reports OFFLINE_SAVE_FAILED instead of OFFLINE_DRAFT_CAP_REACHED when project is missing", async () => {
+            mockOfflineManager.isOnline = false;
+            mockOfflineManager.saveDraft.mockResolvedValueOnce({
+                saved: false,
+                reason: "missing"
+            });
+
+            const cb = jest.fn();
+            await server.commitProject(
+                "deleted-p1",
+                "test-org/my-song",
+                "key-abc",
+                { blocks: [4] },
+                "Offline snapshot",
+                cb,
+                true
+            );
+
+            expect(cb).toHaveBeenCalledWith({
+                success: false,
+                offline: true,
+                error: "OFFLINE_SAVE_FAILED"
+            });
+            expect(cb).not.toHaveBeenCalledWith(
+                expect.objectContaining({ error: "OFFLINE_DRAFT_CAP_REACHED" })
+            );
+        });
+
+        test("reports OFFLINE_DRAFT_CAP_REACHED when offline draft cap is reached", async () => {
+            mockOfflineManager.isOnline = false;
+            mockOfflineManager.saveDraft.mockResolvedValueOnce({
+                saved: false,
+                reason: "cap"
+            });
+
+            const cb = jest.fn();
+            await server.commitProject(
+                "p1",
+                "test-org/my-song",
+                "key-abc",
+                { blocks: [4] },
+                "Offline snapshot",
+                cb,
+                true
+            );
+
+            expect(cb).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    success: false,
+                    offline: true,
+                    error: "OFFLINE_DRAFT_CAP_REACHED"
+                })
+            );
+        });
     });
 
     describe("Key storage helpers", () => {
