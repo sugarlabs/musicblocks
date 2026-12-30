@@ -134,6 +134,8 @@ class GitDropdownUI {
                     e.data.hashedKey || "",
                     e.data.projectName || ""
                 );
+                this.activity.toolbar.updateProjectName(e.data.projectName || "");
+
                 // Persist the planet project ID so MB_OFFLINE_COMMIT can include it
                 // even after the iframe re-initialises (online-created project + go offline).
                 if (e.data.projectId) {

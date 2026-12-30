@@ -121,6 +121,13 @@ class ToolbarUI {
      */
     init(activity) {
         this.activity = activity;
+
+        const projectName = this.activity.planet.getCurrentProjectName();
+        const element = document.querySelector(".project-name");
+        if (element) {
+            element.textContent = projectName;
+        }
+
         let strings;
         if (_THIS_IS_MUSIC_BLOCKS_) {
             strings = [
@@ -379,6 +386,12 @@ class ToolbarUI {
         this.syncToolbarHeight();
         if (typeof window !== "undefined") {
             window.addEventListener("resize", () => this.syncToolbarHeight());
+        }
+    }
+    updateProjectName(newName) {
+        const element = document.querySelector(".project-name");
+        if (element) {
+            element.textContent = newName;
         }
     }
 

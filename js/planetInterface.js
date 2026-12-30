@@ -301,6 +301,9 @@ class PlanetInterface {
 
             return initialization.then(projectID => {
                 document.title = this.getCurrentProjectName();
+                if (this.planet && typeof this.planet._postGitState === "function") {
+                    this.planet._postGitState(projectID);
+                }
                 return projectID;
             });
         };
