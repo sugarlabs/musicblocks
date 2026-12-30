@@ -706,6 +706,31 @@ describe("setupMeterActions", () => {
             companionTurtle.singer.bpm.pop();
             expect(companionTurtle.singer.bpm).toEqual([200]);
         });
+
+        it("leaves the companion on the master tempo when its mouse has no tempo of its own", () => {
+            targetTurtle.singer.bpm = [];
+            setUp();
+
+            listener();
+
+            expect(companionTurtle.singer.bpm).toEqual([]);
+        });
+
+        it("drops the mouse's tempo from under the action's when the mouse's tempo ends", () => {
+            targetTurtle.singer.bpm = [180];
+            setUp();
+            listener();
+            companionTurtle.singer.bpm.push(60);
+            // The mouse leaves its Beats per minute block.
+            targetTurtle.singer.bpm = [];
+
+            listener();
+            expect(companionTurtle.singer.bpm).toEqual([60]);
+
+            // The action's own Beats per minute block ends: back to the master tempo.
+            companionTurtle.singer.bpm.pop();
+            expect(companionTurtle.singer.bpm).toEqual([]);
+        });
     });
 
     it("should clear existing interval when setting up a new one", () => {
