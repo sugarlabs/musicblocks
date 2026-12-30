@@ -607,6 +607,53 @@ describe("SearchController.hideSearchWidget", () => {
 // ---------------------------------------------------------------------------
 
 describe("SearchController.showSearchWidget", () => {
+    const originalJQuery = window.jQuery;
+    let search;
+
+    beforeEach(() => {
+        search = makeJQueryElem();
+        window.jQuery = jest.fn(() => search);
+    });
+
+    afterEach(() => {
+        window.jQuery = originalJQuery;
+    });
+
+    test("focuses the input and initializes suggestions before the first keystroke", () => {
+        const activity = makeActivity({ note: makeProtoBlock("note", "note") });
+        const input = document.createElement("input");
+        input.id = "search";
+        document.body.appendChild(input);
+        activity.searchWidget = input;
+        setupSearchController(activity);
+
+        try {
+            activity.searchController.showSearchWidget();
+            expect(document.activeElement).toBe(input);
+            expect(search.autocomplete).toHaveBeenCalledWith(
+                expect.objectContaining({ source: expect.any(Function) })
+            );
+        } finally {
+            activity.searchController.hideSearchWidget();
+            input.remove();
+        }
+    });
+
+    test("closing immediately does not refocus the hidden input later", () => {
+        jest.useFakeTimers();
+        const activity = makeActivity();
+        setupSearchController(activity);
+        try {
+            activity.searchController.showSearchWidget();
+            activity.searchController.hideSearchWidget();
+            activity.searchWidget.focus.mockClear();
+            jest.runOnlyPendingTimers();
+            expect(activity.searchWidget.focus).not.toHaveBeenCalled();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     test("hides widget when it is already visible (toggle off)", () => {
         const activity = makeActivity();
         setupSearchController(activity);
