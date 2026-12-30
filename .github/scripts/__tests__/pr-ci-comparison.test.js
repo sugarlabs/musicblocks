@@ -1387,7 +1387,7 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
     });
 
     describe("handlePrCiComparison", () => {
-        test("ignores non-PR runs and cancelled conclusions", async () => {
+        test("ignores non-PR runs, cancelled runs, and action_required runs", async () => {
             const github = createMockGithub();
             const core = createMockCore();
 
@@ -1406,6 +1406,14 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                     core
                 })
             ).toEqual({ action: "ignored-conclusion", conclusion: "cancelled" });
+
+            expect(
+                await handlePrCiComparison({
+                    github,
+                    context: createMockContext({ conclusion: "action_required" }),
+                    core
+                })
+            ).toEqual({ action: "ignored-conclusion", conclusion: "action_required" });
             expect(github.rest.issues.createComment).not.toHaveBeenCalled();
         });
 
