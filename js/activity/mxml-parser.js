@@ -2437,7 +2437,7 @@ function _processPart(
             let hasTieStart = false;
             let hasTieStop = false;
             for (let el = child.firstElementChild; el !== null; el = el.nextElementSibling) {
-                if (el.tagName === "tie") {
+                if (el.localName === "tie") {
                     const type = el.getAttribute("type");
                     if (type === "start") hasTieStart = true;
                     if (type === "stop") hasTieStop = true;
