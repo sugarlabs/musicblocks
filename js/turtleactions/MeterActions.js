@@ -164,19 +164,30 @@ function setupMeterActions(activity) {
      * @param {Number} turtle - Turtle index in turtles.turtleList
      * @param {Object} tur - Turtle object the listener is stored on
      * @param {String} eventName - Beat event name
-     * @param {Number} blk - Block index registering the listener
+     * @param {Number|String} key - Block index registering the listener, or
+     *     the action name for JS API calls, which pass no block
      * @param {Function} listener - Listener for this block
+     * @param {Boolean} startsWhenIdle - Listener starts the turtle itself
+     *     when it is not running (on every beat), instead of only queueing
      */
-    function _addBeatListener(turtle, tur, eventName, blk, listener) {
+    function _addBeatListener(turtle, tur, eventName, key, listener, startsWhenIdle = false) {
         const existing = tur.listeners ? tur.listeners[eventName] : undefined;
         const entries =
             existing && Array.isArray(existing.beatListeners)
-                ? existing.beatListeners.filter(entry => entry.blk !== blk)
+                ? existing.beatListeners.filter(entry => entry.key !== key)
                 : [];
-        entries.push({ blk, listener });
+        entries.push({ key, listener });
 
         const composite = () => {
-            for (const entry of entries) {
+            // Actions run in registration order. Queueing listeners push
+            // onto tur.queue, which Logo pops from the end, so they must
+            // queue in reverse for the first registered action to run
+            // first. An on-every-beat listener instead starts the idle
+            // companion turtle itself, so it runs in registration order
+            // then; while the companion is running it queues like the
+            // others and needs the reverse order too.
+            const ordered = startsWhenIdle && !tur.running ? entries : [...entries].reverse();
+            for (const entry of ordered) {
                 entry.listener();
             }
         };
@@ -486,7 +497,7 @@ function setupMeterActions(activity) {
 
             const turtleID = tur.id;
             const eventName = "__everybeat_" + turtleID + "__";
-            _addBeatListener(turtle, tur, eventName, blk, __listener);
+            _addBeatListener(turtle, tur, eventName, blk ?? action, __listener);
 
             if (!tur.singer.beatList.includes("everybeat")) {
                 tur.singer.beatList.push("everybeat");
@@ -536,10 +547,10 @@ function setupMeterActions(activity) {
             tur.unhighlightQueue = [];
             tur.parameterQueue = [];
             activity.logo.initTurtle(turtle);
-            _addBeatListener(turtle, tur, eventName, blk, __listener);
+            _addBeatListener(turtle, tur, eventName, blk ?? action, __listener, true);
 
             // Clear any existing beat timers and stale phase/duration metadata
-            // before enabling synchronization and dispatching the initial beat.
+            // before enabling synchronization and running the initial beat.
             _clearBeatTimers(tur);
             tur.everyBeatDurationMs = undefined;
             tur.everyBeatLastTickAt = undefined;
@@ -548,7 +559,9 @@ function setupMeterActions(activity) {
             tur.everyBeatOwnerSettings = undefined;
             tur.everyBeatActive = true;
             tur.everyBeatEventName = eventName;
-            activity.stage.dispatchEvent(eventName);
+            // Only the new block's action runs on this first beat;
+            // dispatching the event would run every registered block again.
+            __listener();
             _scheduleBeatInterval(turOrg, tur, eventName);
         }
 
@@ -564,7 +577,7 @@ function setupMeterActions(activity) {
 
             const turtleID = tur.id;
             const eventName = "__beat_" + beat + "_" + turtleID + "__";
-            _addBeatListener(turtle, tur, eventName, blk, __listener);
+            _addBeatListener(turtle, tur, eventName, blk ?? action, __listener);
 
             //remove any default strong beats other than "everybeat" or "offbeat"
             _clearDefaultStrongBeats(tur.singer);
@@ -590,7 +603,7 @@ function setupMeterActions(activity) {
 
             const turtleID = tur.id;
             const eventName = "__offbeat_" + turtleID + "__";
-            _addBeatListener(turtle, tur, eventName, blk, __listener);
+            _addBeatListener(turtle, tur, eventName, blk ?? action, __listener);
 
             if (!tur.singer.beatList.includes("offbeat")) {
                 tur.singer.beatList.push("offbeat");

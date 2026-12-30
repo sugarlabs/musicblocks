@@ -592,11 +592,13 @@ describe("setupMeterActions", () => {
         Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
 
         expect(activity.turtles.addTurtle).not.toHaveBeenCalled();
+        // The new block's action is queued for its first beat.
+        expect(companionTurtle.queue.length).toBe(1);
 
         const listenerFunc = activity.logo.setTurtleListener.mock.calls[0][2];
         listenerFunc();
 
-        expect(companionTurtle.queue.length).toBe(1);
+        expect(companionTurtle.queue.length).toBe(2);
         expect(companionTurtle.parentFlowQueue).toContain(1);
     });
 
@@ -622,9 +624,13 @@ describe("setupMeterActions", () => {
 
         Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
 
+        // The new block's action runs for its first beat.
+        expect(activity.logo.runFromBlockNow).toHaveBeenCalledTimes(1);
+
         const listenerFunc = activity.logo.setTurtleListener.mock.calls[0][2];
         listenerFunc();
 
+        expect(activity.logo.runFromBlockNow).toHaveBeenCalledTimes(2);
         expect(activity.logo.runFromBlockNow).toHaveBeenCalledWith(
             activity.logo,
             1,
@@ -1193,11 +1199,18 @@ describe("setupMeterActions", () => {
             expect(targetTurtle.singer[prop]).toBe(expected);
         });
 
-        it("immediately dispatches the beat event once", () => {
+        it("immediately runs the new block's action once", () => {
             Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
-            const turbo = activity.turtles.getTurtle(0).companionTurtle;
-            const eventName = `__everybeat_${turbo}__`;
-            expect(activity.stage.dispatchEvent).toHaveBeenCalledWith(eventName);
+            expect(activity.logo.runFromBlockNow).toHaveBeenCalledTimes(1);
+            expect(activity.logo.runFromBlockNow).toHaveBeenCalledWith(
+                activity.logo,
+                1,
+                "testAction",
+                false,
+                null
+            );
+            // Dispatching the event would also run blocks registered earlier.
+            expect(activity.stage.dispatchEvent).not.toHaveBeenCalled();
         });
 
         it("handles setNoClock without blk and isRun=false", () => {
@@ -1281,8 +1294,13 @@ describe("setupMeterActions", () => {
             first(11);
             second(12);
             targetTurtle.listeners[eventName]();
-            expect(targetTurtle.queue.map(q => q.action)).toEqual(["actionA", "actionB"]);
-            expect(targetTurtle.parentFlowQueue).toEqual([11, 12]);
+            // Logo pops actions from the end of tur.queue, so pop order is
+            // execution order: first registered runs first.
+            expect([targetTurtle.queue.pop().action, targetTurtle.queue.pop().action]).toEqual([
+                "actionA",
+                "actionB"
+            ]);
+            expect(targetTurtle.parentFlowQueue).toEqual([12, 11]);
         });
 
         it("re-registering the same block does not run its action twice", () => {
@@ -1291,7 +1309,52 @@ describe("setupMeterActions", () => {
             // The first block runs again, e.g. inside a repeat.
             Singer.MeterActions.onStrongBeatDo(1, "actionA", false, null, 0, 11);
             targetTurtle.listeners["__beat_1_0__"]();
-            expect(targetTurtle.queue.map(q => q.action)).toEqual(["actionB", "actionA"]);
+            expect([targetTurtle.queue.pop().action, targetTurtle.queue.pop().action]).toEqual([
+                "actionB",
+                "actionA"
+            ]);
+            expect(targetTurtle.queue).toEqual([]);
+        });
+
+        it("keeps both JS registrations for the same beat, which pass no block", () => {
+            Singer.MeterActions.onStrongBeatDo(1, "actionA", false, null, 0, undefined);
+            Singer.MeterActions.onStrongBeatDo(1, "actionB", false, null, 0, undefined);
+            targetTurtle.listeners["__beat_1_0__"]();
+            expect([targetTurtle.queue.pop().action, targetTurtle.queue.pop().action]).toEqual([
+                "actionA",
+                "actionB"
+            ]);
+        });
+
+        it("registering a second every-beat block does not run the first again", () => {
+            // Mirror the stage: dispatching an event runs its listener.
+            activity.stage.dispatchEvent.mockImplementation(eventName => {
+                targetTurtle.listeners[eventName]?.();
+            });
+            Singer.MeterActions.onEveryBeatDo("actionA", false, null, 0, 11);
+            Singer.MeterActions.onEveryBeatDo("actionB", false, null, 0, 12);
+            // Each block runs once, on its own first beat.
+            expect(activity.logo.runFromBlockNow.mock.calls.map(call => call[2])).toEqual([
+                "actionA",
+                "actionB"
+            ]);
+
+            // On later beats both run, in registration order, whether the
+            // companion turtle is idle or already running.
+            activity.logo.runFromBlockNow.mockClear();
+            targetTurtle.listeners["__everybeat_1__"]();
+            expect(activity.logo.runFromBlockNow.mock.calls.map(call => call[2])).toEqual([
+                "actionA",
+                "actionB"
+            ]);
+
+            targetTurtle.running = true;
+            targetTurtle.queue = [];
+            targetTurtle.listeners["__everybeat_1__"]();
+            expect([targetTurtle.queue.pop().action, targetTurtle.queue.pop().action]).toEqual([
+                "actionA",
+                "actionB"
+            ]);
         });
     });
 
@@ -1312,7 +1375,8 @@ describe("setupMeterActions", () => {
         targetTurtle.id = 0;
         delete activity.turtles.getTurtle(0).companionTurtle;
         Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
-        expect(activity.stage.dispatchEvent).toHaveBeenCalledTimes(1);
+        // The first beat runs the new block directly, without dispatching.
+        expect(activity.stage.dispatchEvent).not.toHaveBeenCalled();
         expect(activity.logo._timerManager.setGuardedInterval).toHaveBeenCalled();
         activity.stage.dispatchEvent.mockClear();
         intervalCallback();
@@ -1485,7 +1549,9 @@ describe("setupMeterActions", () => {
             activity.stage.dispatchEvent.mockClear();
 
             Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
-            expect(activity.stage.dispatchEvent).toHaveBeenCalledTimes(1);
+            // First beat runs the new block directly, without dispatching.
+            expect(activity.logo.runFromBlockNow).toHaveBeenCalledTimes(1);
+            expect(activity.stage.dispatchEvent).not.toHaveBeenCalled();
 
             // Alternate 120 <-> 240 BPM every 100ms (faster than a 250-500ms beat).
             jest.advanceTimersByTime(100);
@@ -1496,7 +1562,7 @@ describe("setupMeterActions", () => {
             Singer.MeterActions.setBPM(240, 0.25, 0, 1);
             jest.advanceTimersByTime(100);
 
-            expect(activity.stage.dispatchEvent.mock.calls.length).toBeGreaterThanOrEqual(2);
+            expect(activity.stage.dispatchEvent.mock.calls.length).toBeGreaterThanOrEqual(1);
         } finally {
             jest.useRealTimers();
         }
@@ -1588,6 +1654,10 @@ describe("setupMeterActions", () => {
             activity.stage.dispatchEvent = jest.fn(() => {
                 dispatchTimes.push(Date.now());
             });
+            // The first beat runs the new block directly, not by dispatch.
+            activity.logo.runFromBlockNow = jest.fn(() => {
+                dispatchTimes.push(Date.now());
+            });
 
             Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
             jest.advanceTimersByTime(250);
@@ -1652,6 +1722,10 @@ describe("setupMeterActions", () => {
             activity.turtles.getTurtle.mockImplementation(i => (i === 0 ? owner : companion));
             activity.turtles.ithTurtle.mockImplementation(i => (i === 0 ? owner : companion));
             let changedInsideDispatch = false;
+            // The first beat runs the new block directly, not by dispatch.
+            activity.logo.runFromBlockNow = jest.fn(() => {
+                dispatchTimes.push(Date.now());
+            });
             activity.stage.dispatchEvent = jest.fn(() => {
                 const now = Date.now();
                 dispatchTimes.push(now);
@@ -1807,6 +1881,10 @@ describe("setupMeterActions", () => {
             activity.turtles.getTurtle.mockImplementation(i => (i === 0 ? owner : companion));
             activity.turtles.ithTurtle.mockImplementation(i => (i === 0 ? owner : companion));
             activity.stage.dispatchEvent = jest.fn(() => {
+                beatTimes.push(Date.now());
+            });
+            // The first beat runs the new block directly, not by dispatch.
+            activity.logo.runFromBlockNow = jest.fn(() => {
                 beatTimes.push(Date.now());
             });
             activity.logo._timerManager.setGuardedInterval = jest.fn((cb, ms, guard) =>
