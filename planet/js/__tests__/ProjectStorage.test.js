@@ -382,42 +382,6 @@ describe("ProjectStorage", () => {
             }
         );
 
-        it.each(["original snapshot", [[0, "start"]]])(
-            "writes rejected snapshots as project JSON: %o",
-            async snapshot => {
-                const draft = {
-                    id: "a",
-                    attemptId: "first",
-                    status: "pending",
-                    reconcileBeforeRetry: true,
-                    data: snapshot,
-                    timestamp: 1
-                };
-                await storage.set(storage.LocalStorageKey, {
-                    CurrentProject: "p",
-                    Projects: { p: { ProjectName: "Song", commitDrafts: [draft] } }
-                });
-                await storage.restore();
-                const outcome = { projectId: "p", id: "a", attemptId: "first", outcome: "reject" };
-                await storage.save(outcome);
-                await storage.save(outcome);
-                for (const key of [storage.LocalStorageKey, storage.BackupStorageKey]) {
-                    const library = await storage.get(key);
-                    expect(library.CurrentProject).toBe("p");
-                    const { p, ...copies } = library.Projects;
-                    expect(p.commitDrafts).toEqual([]);
-                    expect(Object.values(copies)).toEqual([
-                        expect.objectContaining({
-                            ProjectName: "Song - Rejected save",
-                            ProjectData:
-                                typeof snapshot === "string" ? snapshot : JSON.stringify(snapshot),
-                            GitRepoData: null
-                        })
-                    ]);
-                }
-            }
-        );
-
         test.each(["retry", "remove", "synced"])(
             "backup retains a known %s outcome only for its attempt",
             async outcome => {

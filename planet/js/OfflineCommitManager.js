@@ -542,6 +542,8 @@ class OfflineCommitManager {
                         : { id: raw, outcome: "remove" };
                     if (receipt.projectId !== undefined && receipt.projectId !== projectId)
                         continue;
+                    // A legacy HTTP 400 receipt confirms rejection before the write.
+                    if (receipt.outcome === "reject") receipt.outcome = "retry";
                     receipts.set(this._receiptKey(projectId, receipt), { key, raw, receipt });
                 } catch (_) {
                     // A malformed receipt cannot confirm an upload.
@@ -567,8 +569,7 @@ class OfflineCommitManager {
         let backup;
         for (const { key, raw, receipt } of orderedReceipts) {
             const drafts = this.storage.data?.Projects?.[projectId]?.commitDrafts;
-            if (!receipt?.id || !["remove", "reject", "synced", "retry"].includes(receipt.outcome))
-                continue;
+            if (!receipt?.id || !["remove", "synced", "retry"].includes(receipt.outcome)) continue;
             const draft = drafts?.find(
                 d =>
                     d.id === receipt.id &&
@@ -619,7 +620,7 @@ class OfflineCommitManager {
                 }
                 continue;
             }
-            if (draft && receipt.outcome !== "reject") {
+            if (draft) {
                 if (receipt.outcome === "remove") drafts.splice(drafts.indexOf(draft), 1);
                 else {
                     delete draft.reconcileBeforeRetry;
@@ -1199,14 +1200,6 @@ class OfflineCommitManager {
 
                 if (!result || !result.success) {
                     if (result && !result.uncertain && !reconcile) {
-                        if (result.status === 400) {
-                            // The server refused this snapshot before writing it. Keep it
-                            // as a local project and let corrected saves continue.
-                            await this._persistOutcome(projectId, draft, "reject");
-                            this._draftOrders.delete(draft.id);
-                            this._notifyEditor({ type: "MB_HISTORY_CHANGED", projectId });
-                            continue;
-                        }
                         delete draft.reconcileBeforeRetry;
                         await this._persistOutcome(projectId, draft, "retry");
                     }
