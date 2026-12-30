@@ -554,7 +554,8 @@ function setupIntervalsBlocks(activity) {
         tur.singer.justMeasuring.push(measureMode);
 
         // Recursive execution can visit the same clamp exit as the enclosing flow.
-        tur.endOfClampSignals = {};
+        const measuredClampSignals = {};
+        tur.endOfClampSignals = measuredClampSignals;
         tur.butNotThese = {};
 
         const actionArgs = [];
@@ -568,6 +569,7 @@ function setupIntervalsBlocks(activity) {
                     logo.runFromBlockNow(logo, turtle, cblk, true, actionArgs, tur.queue.length);
                 } finally {
                     // An aborted stack can leave measured clamps open.
+                    tur.endOfClampSignals = measuredClampSignals;
                     logo.dispatchUnissuedSignals(tur, true);
                 }
             });
