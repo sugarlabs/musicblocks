@@ -40,7 +40,7 @@ STALE_DAYS = 90
 TITLE_MAX = 72
 AREA_MARKER = "# Area:"  # comment line in CODEOWNERS that names the area of the rules below it
 HOLD_LABELS = ["String Freeze", "Code Freeze"]      # approved but deliberately not merged yet; shown in their own section
-MAX_ROWS = 120  # per table; keeps the issue body under GitHub's 65 KB limit
+MAX_ROWS = 120  # full rows per table; show only links for the remaining PRs
 
 QUERY = """
 query($owner: String!, $name: String!, $cursor: String) {
@@ -301,8 +301,10 @@ def table(entries, last_col="Age", last_key="age", mid_col="Waiting for", author
         age = f"**{n}d**" if n >= 60 else f"{n}d"
         who = f" {e['author']} |" if author else ""
         rows.append(f"| [#{e['number']}]({e['url']}) {title} |{who} {e['waiting']} | {age} |")
-    if len(ordered) > MAX_ROWS:
-        rows.append(f"\n_and {len(ordered) - MAX_ROWS} more._")
+    remaining = ordered[MAX_ROWS:]
+    if remaining:
+        links = ", ".join(f"[#{e['number']}]({e['url']})" for e in remaining)
+        rows.append(f"\n{len(remaining)} more: {links}")
     return "\n".join([head, *rows])
 
 
