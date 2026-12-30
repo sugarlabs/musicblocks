@@ -250,5 +250,27 @@ describe("RhythmRulerHistory", () => {
             expect(widget.__dissectByNumber).toHaveBeenCalledTimes(1);
             expect(widget.__dissectByNumber).toHaveBeenCalledWith(rows[0].cells[0], 2, false);
         });
+
+        test("skips null placeholder drum entries", () => {
+            const rows = [{ cells: [{}, {}] }, { cells: [{}, {}] }];
+            const widget = {
+                Drums: [null, 11],
+                Rulers: [
+                    [[4, 4], []],
+                    [[4, 4], []]
+                ],
+                _rulers: rows,
+                _dissectHistory: [
+                    [[[0, 2]], null],
+                    [[[1, 3]], 11]
+                ],
+                __dissectByNumber: jest.fn()
+            };
+
+            RhythmRulerHistory.prototype._restoreDissectHistory.call(widget);
+
+            expect(widget.__dissectByNumber).toHaveBeenCalledTimes(1);
+            expect(widget.__dissectByNumber).toHaveBeenCalledWith(rows[1].cells[1], 3, false);
+        });
     });
 });

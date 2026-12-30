@@ -62,7 +62,7 @@ class RhythmRulerHistory {
 
         let cell;
         for (let drum = 0; drum < this.Drums.length; drum++) {
-            if (drum === null) {
+            if (this.Drums[drum] === null) {
                 continue;
             }
 
