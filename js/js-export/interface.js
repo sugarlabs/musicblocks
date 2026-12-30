@@ -371,7 +371,8 @@ class JSInterface {
 
     /**
      * Splits a note name into its letter or solfege and its accidental. Exported blocks write
-     * them together ("B♭"), hand-written code may put a space between them ("B flat").
+     * them together ("B♭"), hand-written code may put a space between them ("B flat"). A natural
+     * sign is left out, like blocks do. Two signs stay with the letter, so the name is not valid.
      *
      * @static
      * @param {String} name - note name
@@ -380,6 +381,8 @@ class JSInterface {
     static _splitNoteName(name) {
         return name
             .trim()
+            .replace(/\s+(?=[♯♭♮𝄪𝄫])/gu, "")
+            .replace(/([a-z])♮$/iu, "$1")
             .replace(/[♯♭♮𝄪𝄫]$/u, " $&")
             .split(/\s+/);
     }
