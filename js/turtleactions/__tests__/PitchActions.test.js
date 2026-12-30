@@ -1431,6 +1431,20 @@ describe("Tests for Singer.PitchActions setup", () => {
             dsp.mockRestore();
             Mouse.getMouseFromTurtle = originalGetMouse;
         });
+        test.each([
+            ["setScalarTranspose", "scalarTransposition"],
+            ["setSemitoneTranspose", "transposition"]
+        ])("%s: nested fractional values leave nothing behind", (method, total) => {
+            const callbacks = [];
+            activity.logo.setTurtleListener = (_t, _n, cb) => callbacks.push(cb);
+            turtle.singer[total] = 0;
+            Singer.PitchActions[method](0.1, 0, blkId);
+            Singer.PitchActions[method](0.2, 0, blkId);
+            callbacks[1]();
+            expect(turtle.singer[total]).toBe(0.1);
+            callbacks[0]();
+            expect(turtle.singer[total]).toBe(0);
+        });
         test("setScalarTranspose: invertList non-empty flips the applied sign, and the undo listener flips it back", () => {
             turtle.singer.invertList = [["C", 4, "even"]];
             const callbacks = [];

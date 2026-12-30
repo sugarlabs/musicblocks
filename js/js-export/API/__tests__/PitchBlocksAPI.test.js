@@ -94,7 +94,8 @@ describe("PitchBlocksAPI", () => {
     test.each([
         [7.6, 8],
         [7.4, 7],
-        [-2.6, -3]
+        [-2.6, -3],
+        [-2.5, -2]
     ])("playPitchNumber rounds %s to %s like the block does", (number, played) => {
         JSInterface.validateArgs.mockReturnValue([number]);
 

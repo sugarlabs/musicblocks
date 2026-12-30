@@ -57,6 +57,17 @@
  */
 function setupPitchActions(activity) {
     /**
+     * Undoes a transposition when its clamp ends. Fractional values can leave a tiny
+     * remainder (0.1 + 0.2 - 0.2 - 0.1 is 2.8e-17), which a scalar transposition would
+     * still count as a whole step on every later note, so it is rounded away.
+     *
+     * @param {Number} total - Transposition in effect, including `applied`
+     * @param {Number} applied - Transposition to remove
+     * @returns {Number} Transposition left in effect
+     */
+    const _withoutTransposition = (total, applied) => Number((total - applied).toFixed(10));
+
+    /**
      * Returns a unique stage listener name for a turtle by appending a numeric
      * suffix if an active listener with the same base name already exists.
      *
@@ -598,7 +609,10 @@ function setupPitchActions(activity) {
                 if (index !== -1) {
                     tur.singer.scalarTranspositionValues.splice(index, 1);
                 }
-                tur.singer.scalarTransposition -= applied;
+                tur.singer.scalarTransposition = _withoutTransposition(
+                    tur.singer.scalarTransposition,
+                    applied
+                );
             };
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
@@ -647,7 +661,7 @@ function setupPitchActions(activity) {
                 if (index !== -1) {
                     tur.singer.transpositionValues.splice(index, 1);
                 }
-                tur.singer.transposition -= applied;
+                tur.singer.transposition = _withoutTransposition(tur.singer.transposition, applied);
             };
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
