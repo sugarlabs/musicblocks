@@ -157,6 +157,7 @@ beforeEach(() => {
     global.JSGenerate.convertedStacks = [];
     global.JSGenerate.skippedStacks = [];
     global.JSGenerate.stackASTs = new Map();
+    global.JSGenerate.run.mockReset();
     global.acorn.parse = jest.fn();
     global.AST2BlockList.toBlockList.mockReset();
     global.AST2BlockList.toBlockList.mockReturnValue(["blocks"]);
@@ -610,6 +611,29 @@ describe("JSEditor", () => {
             expect(JSGenerate.run).toHaveBeenCalledWith(true);
         });
 
+        test("refused export preserves editor and help text without publishing output", () => {
+            const editor = createEditor();
+            editor._code = "my existing JavaScript";
+            editor._codeBck = "my original code";
+            editor._showingHelp = true;
+            editor._jar.updateCode.mockClear();
+            JSGenerate.run.mockReturnValue(false);
+            JSGenerate.code = "";
+            editor._generateCode();
+            expect(editor._code).toBe("my existing JavaScript");
+            expect(editor._codeBck).toBe("my original code");
+            expect(editor._showingHelp).toBe(true);
+            expect(editor._jar.updateCode).not.toHaveBeenCalled();
+        });
+
+        test("opening with unsupported blocks still creates an editable empty editor", () => {
+            JSGenerate.run.mockReturnValue(false);
+            JSGenerate.code = "";
+            const editor = createEditor();
+            expect(editor._code).toBe("");
+            expect(editor._jar.updateCode).toHaveBeenCalledWith("");
+        });
+
         test("_generateCode updates _code from JSGenerate", () => {
             const editor = createEditor();
             JSGenerate.code = "const x = 42;";
@@ -1038,7 +1062,10 @@ describe("JSEditor", () => {
                 JSGenerate.run.mockReset();
             });
 
-            const convert = (editor, blockList = [[0, "start", 200, 200, [null, null]]]) => {
+            const prepareConversion = (
+                editor,
+                blockList = [[0, "start", 200, 200, [null, null]]]
+            ) => {
                 JSGenerate.run.mockImplementation(() => {
                     const { blocks } = editor.activity;
                     JSGenerate.stackASTs = exported(
@@ -1059,6 +1086,9 @@ describe("JSEditor", () => {
                     global.pubsub.emit("finishedLoading", { token: 7, firstBlock });
                     return 7;
                 });
+            };
+            const convert = (editor, blockList) => {
+                prepareConversion(editor, blockList);
                 return editor._codeToBlocks();
             };
 
@@ -1338,6 +1368,37 @@ describe("JSEditor", () => {
                 expect(global.pubsub._listeners.finishedLoading).toEqual([]);
                 expect(global.pubsub._listeners.loadFailed).toEqual([]);
             });
+
+            test.each(["before", "after"])(
+                "refused multisample export %s loading prevents Play",
+                async phase => {
+                    const editor = createEditor();
+                    const { blocks } = editor.activity;
+                    place(blocks, stack("start", [null, null]));
+                    editor._codeStacks = exported(blocks, 0);
+                    JSGenerate.stackASTs = editor._codeStacks;
+                    const play = document.createElement("button");
+                    play.id = "play";
+                    play.onclick = jest.fn();
+                    document.body.appendChild(play);
+                    prepareConversion(editor);
+                    if (phase === "after") JSGenerate.run.mockReturnValueOnce(true);
+                    JSGenerate.run.mockReturnValueOnce(false);
+                    await editor._runCode();
+                    expect(play.onclick).not.toHaveBeenCalled();
+                    expect(document.getElementById("editorConsole").textContent).not.toContain(
+                        "Code executed successfully!"
+                    );
+                    play.remove();
+                    if (phase === "before") {
+                        expect(blocks.sendStackToTrash).not.toHaveBeenCalled();
+                        expect(blocks.loadNewBlocks).not.toHaveBeenCalled();
+                    } else {
+                        expect(blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+                        expect([...editor._codeStacks.values()]).toEqual([null]);
+                    }
+                }
+            );
 
             test("_codeToBlocks keeps stacks changed after the code was made", async () => {
                 const editor = createEditor();
@@ -1622,7 +1683,7 @@ describe("JSEditor", () => {
             acorn.parse.mockImplementation(() => ({}));
 
             // Mock _codeToBlocks
-            jest.spyOn(editor, "_codeToBlocks").mockResolvedValue();
+            jest.spyOn(editor, "_codeToBlocks").mockResolvedValue(true);
 
             await editor._runCode();
 

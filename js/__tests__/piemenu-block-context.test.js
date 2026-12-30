@@ -299,6 +299,19 @@ describe("piemenuBlockContext", () => {
         }
     );
 
+    test("Save stack copies the Set Instrument clamp together with its recordings", () => {
+        const block = makeBlock();
+        block.name = "settimbre";
+        block.connections = [null, "bank", null, null];
+        block.blocks.blockList.bank = { name: "multisample" };
+        piemenuBlockContext(block);
+        const save = global.wheelnav.mock.instances[0].navItems[4];
+        expect(save.setTooltip).toHaveBeenCalledWith("Save stack");
+        save.navigateFunction();
+        expect(block.blocks.activeBlock).toBe(block.blockIndex);
+        expect(block.blocks.saveStack).toHaveBeenCalled();
+    });
+
     test("does not add a save-stack menu item for ordinary block types", () => {
         const block = makeBlock();
 

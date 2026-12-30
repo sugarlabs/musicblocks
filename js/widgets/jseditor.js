@@ -59,7 +59,7 @@ class JSEditor {
         /** keydown handler that re-highlights undo/redo snapshots from before hljs loaded */
         this._onUndoRedoKeydown = null;
         /** code to be displayed in the editor */
-        this._code = null;
+        this._code = "";
         /** actual code backup up when help is shown */
         this._codeBck = null;
         /** stacks the code stands for, with what they exported as then */
@@ -1226,7 +1226,7 @@ class JSEditor {
         }
 
         try {
-            await this._codeToBlocks();
+            if (!(await this._codeToBlocks())) return;
             JSEditor.logConsole(_("Code executed successfully!"), "green");
 
             const playNativeBtn = docById("play");
@@ -1244,10 +1244,10 @@ class JSEditor {
     /**
      * Update the blocks on canvas based on the JS code in editor.
      *
-     * @returns {Promise<void>}
+     * @returns {Promise<boolean>} Whether the converted stacks are ready to play.
      */
     _codeToBlocks() {
-        if (this._showingHelp) return Promise.resolve();
+        if (this._showingHelp) return Promise.resolve(false);
 
         this._conversion ??= this._convertCode().finally(() => {
             this._conversion = null;
@@ -1258,7 +1258,7 @@ class JSEditor {
     /**
      * Converts the code in the editor and puts its stacks in place of the ones it was made from.
      *
-     * @returns {Promise<void>}
+     * @returns {Promise<boolean>} False if generation was refused before or after loading.
      */
     async _convertCode() {
         JSEditor.clearConsole();
@@ -1313,7 +1313,7 @@ class JSEditor {
             const { blocks } = this.activity;
             await this._whenIdle();
             const replaced = [...this._codeStacks.keys()].filter(blk => this._isLiveRoot(blk));
-            JSGenerate.run();
+            if (JSGenerate.run() === false) return false;
             if (replaced.some(blk => this._snapshot(blk) !== this._codeStacks.get(blk))) {
                 throw new Error(
                     _(
@@ -1364,13 +1364,14 @@ class JSEditor {
             // A stack edited while other loads finish no longer matches the code.
             const fresh = loaded.map(blk => this._blocksOf(blk));
             await this._whenIdle();
-            JSGenerate.run();
+            const generated = JSGenerate.run() !== false;
             this._codeStacks = new Map(
                 loaded.map((blk, i) => [
                     blk,
-                    this._blocksOf(blk) === fresh[i] ? this._snapshot(blk) : null
+                    generated && this._blocksOf(blk) === fresh[i] ? this._snapshot(blk) : null
                 ])
             );
+            return generated;
         } catch (e) {
             JSEditor.logConsole(
                 "message" in e ? e.message : e.prefix + this._code.substring(e.start, e.end),
@@ -1387,7 +1388,7 @@ class JSEditor {
      * @returns {void}
      */
     _generateCode() {
-        JSGenerate.run(true);
+        if (JSGenerate.run(true) === false) return;
         this._code = JSGenerate.code;
         this._codeStacks = JSGenerate.stackASTs;
         this._skippedStacks = JSGenerate.skippedStacks;

@@ -91,7 +91,11 @@ const piemenuBlockContext = block => {
     ];
 
     const topBlock = block.blocks.findTopBlock(blockBlock);
+    const instrumentStack =
+        block.name === "settimbre" &&
+        block.blocks.blockList[block.connections[1]]?.name === "multisample";
     if (
+        instrumentStack ||
         ["customsample", "temperament1", "definemode", "show", "turtleshell", "action"].includes(
             block.name
         )

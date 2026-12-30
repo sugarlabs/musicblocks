@@ -211,6 +211,22 @@ describe("ToolbarController.runFast", () => {
     });
 });
 
+test.each(["runFast", "runSlow", "runStep"])("%s preserves drawings during editing", method => {
+    const activity = makeMockActivity();
+    const { MultisampleEditor } = require("../../widgets/multisample");
+    activity.multisampleEditor = Object.assign(Object.create(MultisampleEditor.prototype), {
+        activity: activity
+    });
+    activity.errorMsg = jest.fn();
+    const controller = new ToolbarController(activity);
+    const clear = jest.spyOn(controller, "_clearAllTurtles");
+    expect(controller[method]()).toBeNull();
+    expect(clear).not.toHaveBeenCalled();
+    expect(activity.logo.synth.resume).not.toHaveBeenCalled();
+    expect(activity.logo.runLogoCommands).not.toHaveBeenCalled();
+    expect(activity.errorMsg).toHaveBeenCalled();
+});
+
 describe("ToolbarController.runSlow", () => {
     let activity;
     let controller;
@@ -262,6 +278,16 @@ describe("ToolbarController.runSlow", () => {
 });
 
 describe("ToolbarController.runStep", () => {
+    test("additional startup clicks are busy without restarting or queuing steps", () => {
+        const activity = makeMockActivity();
+        const controller = new ToolbarController(activity);
+        activity.logo._executionRequest = { queuesReady: false };
+        expect(controller.runStep()).toBe(null);
+        expect(controller.runStep()).toBe(null);
+        expect(activity.logo.runLogoCommands).not.toHaveBeenCalled();
+        expect(activity.logo.step).not.toHaveBeenCalled();
+        expect(activity.logo.synth.resume).not.toHaveBeenCalled();
+    });
     let activity;
     let controller;
 

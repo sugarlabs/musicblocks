@@ -17,6 +17,7 @@
 /* global jest, describe, it, expect, beforeEach, afterEach, beforeAll, afterAll */
 
 const Blocks = require("../blocks");
+const RealBlock = require("../block");
 const ManagedTimer = require("../utils/ManagedTimer");
 const { WorkspaceLayoutController } = require("../activity/workspace-layout-controller");
 
@@ -1379,6 +1380,106 @@ describe("Blocks Foundation", () => {
     });
 
     describe("Basic State Management", () => {
+        it("a rejected multisample save does not block the next small macro", () => {
+            const blocks = new Blocks(mockActivity);
+            const macros = (mockActivity.macroDict = {});
+            blocks.selectedStack = 0;
+            blocks.addToMyPalette = jest.fn();
+            mockActivity.palettes.updatePalettes = jest.fn();
+            const save = jest.fn(json => {
+                if (json.length > 512) throw new DOMException("Full", "QuotaExceededError");
+            });
+            blocks.storage = {
+                set macros(json) {
+                    save(json);
+                }
+            };
+            blocks._copyBlocksToObj = jest
+                .fn()
+                .mockReturnValueOnce([
+                    [0, "settimbre", 0, 0, [null, 1]],
+                    [
+                        1,
+                        ["multisample", { value: { name: "Piano", data: "x".repeat(1024) } }],
+                        0,
+                        0,
+                        [0]
+                    ]
+                ])
+                .mockReturnValueOnce([[0, "forward", 0, 0, [null]]]);
+            global.prepareMacroExports.mockImplementation(
+                require("../utils/macro-utils").prepareMacroExports
+            );
+            try {
+                blocks.saveStack();
+                expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                    expect.stringContaining("export")
+                );
+                expect(macros).toEqual({});
+                expect(blocks.addToMyPalette).not.toHaveBeenCalled();
+                blocks.saveStack();
+                expect(macros).toEqual({ "---": [[0, "forward", 0, 0, [null]]] });
+                expect(blocks.addToMyPalette).toHaveBeenCalledTimes(1);
+            } finally {
+                global.prepareMacroExports.mockReset();
+            }
+        });
+
+        it("saves custom stacks using the macro dictionary initialized after Blocks", () => {
+            mockActivity.macroDict = undefined;
+            const blocks = new Blocks(mockActivity);
+            mockActivity.macroDict = {};
+            blocks.selectedStack = 0;
+            blocks._copyBlocksToObj = jest.fn(() => [[0, "settimbre", 0, 0, [null]]]);
+            blocks.addToMyPalette = jest.fn();
+            mockActivity.palettes.updatePalettes = jest.fn();
+            const macroUtils = require("../utils/macro-utils");
+            global.prepareMacroExports.mockImplementation(macroUtils.prepareMacroExports);
+            blocks.saveStack();
+            expect(JSON.parse(mockActivity.storage.macros)).toEqual({
+                "---": [[0, "settimbre", 0, 0, [null]]]
+            });
+            expect(mockActivity.macroDict["---"]).toEqual([[0, "settimbre", 0, 0, [null]]]);
+            const bank = root => [
+                [0, "settimbre", 0, 0, [null, 1, null, null]],
+                [1, ["multisample", { value: { name: "Piano", samples: [{ root }] } }], 0, 0, [0]]
+            ];
+            blocks._copyBlocksToObj.mockReturnValueOnce(bank("C3")).mockReturnValueOnce(bank("D4"));
+            blocks.saveStack();
+            blocks.saveStack();
+            expect(Object.values(JSON.parse(mockActivity.storage.macros))).toEqual(
+                expect.arrayContaining([bank("C3"), bank("D4")])
+            );
+            global.prepareMacroExports.mockReset();
+        });
+
+        it("restores opaque instrument JSON and independent labels through history", async () => {
+            const blocks = new Blocks(mockActivity);
+            const block = new RealBlock(
+                { name: "multisample", scale: 1, capabilities: { wideLabel: true } },
+                blocks
+            );
+            block.blockIndex = 0;
+            block.text = { text: "" };
+            block.container = new createjs.Container();
+            block.updateCache = jest.fn();
+            blocks.blockList = [block];
+            const oldValue = { type: "multisample", version: 9, name: "<old>", extra: [1] };
+            const newValue = { type: "multisample", version: 10, name: "<new>", extra: [2] };
+            block.setMultisampleValue(oldValue);
+            block.setMultisampleValue(newValue, true);
+            expect(block.text.text).toBe("Unsupported instrument: <new>");
+            await blocks.undoAction();
+            expect(block.value).toEqual(oldValue);
+            expect(block.text.text).toBe("Unsupported instrument: <old>");
+            block.value.extra.push(3);
+            await blocks.redoAction();
+            expect(block.value).toEqual(newValue);
+            await blocks.undoAction();
+            expect(block.value).toEqual(oldValue);
+            expect(block.label).toBeNull();
+        });
+
         it("should correctly handle long press status", () => {
             const blocks = new Blocks(mockActivity);
 
@@ -4347,6 +4448,34 @@ describe("Blocks Foundation", () => {
             expect(blocks.updateBlockText).toHaveBeenCalledWith(0);
         });
 
+        it("loads independent opaque instrument values without dropping extra JSON", () => {
+            const blocks = new Blocks(mockActivity);
+            blocks.protoBlockDict = { multisample: { hasCapability: () => false, dockTypes: [] } };
+            blocks.setActionProtoVisibility = jest.fn();
+            blocks._updateSpatialGrid = jest.fn();
+            blocks.updateBlockText = jest.fn();
+            blocks._makeNewBlockWithConnections = jest.fn(
+                (name, offset, conns, postProcess, args) => {
+                    const block = new RealBlock({ name, scale: 1 }, blocks);
+                    block.blockIndex = args[0];
+                    block.connections = [null];
+                    block.container = { x: 0, y: 0 };
+                    blocks.blockList[args[0]] = block;
+                    postProcess(args);
+                }
+            );
+            const value = { type: "multisample", version: 99, name: "same", extra: { rows: [1] } };
+            blocks.loadNewBlocks([
+                [0, ["multisample", { value }], 0, 0, [null]],
+                [1, ["multisample", { value }], 0, 0, [null]]
+            ]);
+            expect(blocks.blockList[0].value).toEqual(value);
+            expect(blocks.blockList[1].value).toEqual(value);
+            blocks.blockList[0].value.extra.rows.push(2);
+            expect(blocks.blockList[1].value.extra.rows).toEqual([1]);
+            expect(value.extra.rows).toEqual([1]);
+        });
+
         it("keeps the cent adjustment of a loaded customsample block", () => {
             const blocks = new Blocks(mockActivity);
             blocks.blockList = [];
@@ -6971,6 +7100,42 @@ describe("Blocks Foundation", () => {
 
             expect(blocks.isLoading()).toBe(false);
         });
+
+        it("disposes only a failed stack before starting the next queued load", async () => {
+            const bad = makeBatch(3);
+            const dispose = jest.fn();
+            const process = blocks._processOneBlock;
+            blocks._processOneBlock = (index, batch, ...rest) => {
+                if (batch !== bad) return process(index, batch, ...rest);
+                if (index === 2) throw new Error("partial stack");
+                blocks.blockList.push({ _loadGeneration: blocks._activeLoadGeneration, dispose });
+            };
+            const failed = nextLoadEvent("loadFailed");
+            blocks.loadNewBlocks(makeBatch(1));
+            const token = blocks.loadNewBlocks(bad, false, { rollbackOnFailure: true });
+            blocks.loadNewBlocks(makeBatch(1));
+            expect((await failed).token).toBe(token);
+            expect(dispose).toHaveBeenCalledTimes(2);
+            expect(blocks.blockList).toHaveLength(2);
+            expect(blocks.blockList.every(block => block && !block.dispose)).toBe(true);
+        });
+
+        it.each([false, true])(
+            "restores the previous load failure state (%s) after rollback",
+            previous => {
+                blocks._lastLoadFailed = previous;
+                blocks._processOneBlock = () => {
+                    blocks.blockList.push({ _loadGeneration: blocks._activeLoadGeneration });
+                    throw new Error("partial stack");
+                };
+                expect(() =>
+                    blocks.loadNewBlocks(makeBatch(1), false, { rollbackOnFailure: true })
+                ).toThrow("partial stack");
+                expect(blocks.blockList).toEqual([]);
+                expect(blocks._lastLoadFailed).toBe(previous);
+                expect(blocks.isLoading()).toBe(false);
+            }
+        );
 
         it("still throws to the caller when a direct load's first chunk throws", () => {
             blocks._processOneBlock = jest.fn(() => {

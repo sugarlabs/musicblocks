@@ -46,6 +46,7 @@ class ToolbarController {
      * @param {number} currentDelay - The turtle delay before this button action.
      */
     runFast(env, currentDelay) {
+        if (this.activity.multisampleEditor?.preventRun()) return null;
         this.runMode = "normal";
 
         this.activity.logo.turtleDelay = 0;
@@ -79,6 +80,7 @@ class ToolbarController {
      * Runs Music Blocks at a slower rate.
      */
     runSlow() {
+        if (this.activity.multisampleEditor?.preventRun()) return null;
         this.runMode = "slow";
         this.activity.logo.turtleDelay = this.activity.DEFAULTDELAY || 500;
         if (this.activity.logo?.synth?.resume) {
@@ -98,6 +100,9 @@ class ToolbarController {
      * @returns {string|null} "started", "stopped", or null.
      */
     runStep() {
+        if (this.activity.multisampleEditor?.preventRun()) return null;
+        const request = this.activity.logo._executionRequest;
+        if (request && !request.queuesReady) return null;
         this.runMode = "step";
         const turtleCount = Object.keys(this.activity.logo.stepQueue).length;
         if (this.activity.logo?.synth?.resume) {
