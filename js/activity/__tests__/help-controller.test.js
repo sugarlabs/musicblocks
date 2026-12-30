@@ -403,10 +403,10 @@ describe("HelpController.showKeyboardShortcuts", () => {
                 /\.windowFrame\.keyboard-shortcuts-frame[^{]*\{[^}]*min-width:\s*0\s*!important/
             );
             expect(css).toMatch(
-                /\.windowFrame\.keyboard-shortcuts-frame[^{]*\{[^}]*display:\s*flex\s*!important/
+                /\.windowFrame\.keyboard-shortcuts-frame:not\([^)]*\[style\*="display:\s*none"\][^)]*\)[^{]*\{[^}]*display:\s*flex\s*!important/
             );
             expect(css).toMatch(
-                /\.windowFrame\.keyboard-shortcuts-frame[^{]*\{[^}]*height:\s*calc\(100vh - var\(--toolbar-total-height, 64px\)\)/
+                /\.windowFrame\.keyboard-shortcuts-frame[^{]*\{[^}]*(?<![-\w])height:\s*calc\(100vh - var\(--toolbar-total-height, 64px\)\)/
             );
 
             const mobileMedia = [
