@@ -1190,10 +1190,7 @@ class Activity {
                 return;
             }
 
-            // Pass protoList if available
-            const protoList = this.palettes.dict[paletteName]
-                ? this.palettes.dict[paletteName].protoList
-                : undefined;
+            const protoList = this.pluginController.getPaletteBlocks(paletteName);
             const deleted = this.pluginController.deletePluginFromStorage(paletteName, protoList);
 
             if (deleted) {
@@ -3141,7 +3138,7 @@ class Activity {
                 this.bassFlatBitmap[i] = this._createGrid(encodedGridUris.trebleF);
             }
 
-            this._onResize(true);
+            this._layOutWhenVisible();
             this.projectManager.start();
 
             this.prepSearchWidget();
@@ -3242,6 +3239,23 @@ class Activity {
      */
     setupResizeListeners() {
         this.addEventListener(window, "resize", this._handleWindowResize);
+    }
+
+    /**
+     * Runs the first layout now, or once the tab is first shown. A hidden tab
+     * cannot be laid out, and this layout builds the floating button containers.
+     */
+    _layOutWhenVisible() {
+        if (!document.hidden) {
+            this._onResize(true);
+            return;
+        }
+        const layOutWhenShown = () => {
+            if (document.hidden) return;
+            this._onResize(true);
+            this.removeEventListener(document, "visibilitychange", layOutWhenShown);
+        };
+        this.addEventListener(document, "visibilitychange", layOutWhenShown);
     }
 
     /**

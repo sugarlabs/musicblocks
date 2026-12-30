@@ -82,7 +82,6 @@ function createTurtle() {
             neighborStepPitch: [],
             neighborNoteValue: [],
             inNoteBlock: [],
-            inDuplicate: false,
             backward: [],
             suppressOutput: true,
             justCounting: []

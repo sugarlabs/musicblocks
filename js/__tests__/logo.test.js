@@ -191,7 +191,6 @@ function createMockTurtle(overrides = {}) {
         singer: {
             synthVolume: {},
             backward: [],
-            inDuplicate: false,
             notesPlayed: [5, 1],
             pickup: 0,
             noteValuePerBeat: 1,
@@ -1194,6 +1193,26 @@ describe("Logo doBreak", () => {
         expect(tur.parentFlowQueue).toEqual([]);
     });
 
+    test("ends only the inner run of a clamp when a break drops its end block", () => {
+        logo.stage = { dispatchEvent: jest.fn() };
+        const tur = {
+            queue: [new Queue(9, 1, 99), new Queue(2, 1, 0)],
+            parentFlowQueue: [0],
+            // Block 5 runs twice, so both runs end at block 2.
+            endOfClampSignals: { 2: ["_vibrato_0_5_1", "_vibrato_0_5_2"] },
+            listeners: {
+                _vibrato_0_5_1: Object.assign(jest.fn(), { clampBlock: 5 }),
+                _vibrato_0_5_2: Object.assign(jest.fn(), { clampBlock: 5 })
+            }
+        };
+        logo.blockList = [{ name: "repeat", connections: [null, 1, 2] }];
+
+        logo.doBreak(tur);
+
+        expect(logo.stage.dispatchEvent.mock.calls).toEqual([["_vibrato_0_5_2"]]);
+        expect(tur.endOfClampSignals[2]).toEqual(["_vibrato_0_5_1"]);
+    });
+
     test("dispatches endOfClampSignals for blocks dropped by immediate loop break", () => {
         const signalSpy = jest.fn();
         logo.stage = { dispatchEvent: signalSpy };
@@ -1521,6 +1540,20 @@ describe("Logo setDispatchBlock", () => {
         mockActivity.blocks.sameGeneration.mockReturnValue(true);
         logo.setDispatchBlock(0, 0, "sig-b");
         expect(turtle0.endOfClampSignals[2]).toEqual(["sig-a", "sig-b"]);
+    });
+
+    test("ends a note in a Backward clamp at the block above it", () => {
+        logo.blockList = [
+            { name: "backward", connections: [null, 1, null] },
+            { name: "hidden", connections: [0, 2] },
+            { name: "newnote", connections: [1, null, null, 3] },
+            { name: "hidden", connections: [2, null] }
+        ];
+        mockActivity.blocks.sameGeneration.mockImplementation(first => first === 1);
+        turtle0.singer.backward = [0];
+
+        logo.setDispatchBlock(2, 0, "_playnote");
+        expect(turtle0.endOfClampSignals).toEqual({ 1: ["_playnote"] });
     });
 });
 
@@ -6523,6 +6556,33 @@ describe("Logo notationMIDI", () => {
     });
 });
 
+describe("Logo notationMIDI articulation", () => {
+    let logo;
+    let singer;
+
+    beforeEach(() => {
+        setupLogoEnv();
+        const activity = createMockActivity();
+        singer = { inNoteBlock: [], staccato: [] };
+        activity.turtles.ithTurtle = jest.fn(() => ({ singer }));
+        logo = new Logo(activity);
+        logo._midiData = {};
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    test.each([
+        ["a 1/32 staccato on an 1/8 note", [32], 8, 1 / 4],
+        ["a staccato longer than the note", [4], 8, undefined],
+        ["a slur", [-16], 8, undefined],
+        ["no articulation", [], 8, undefined]
+    ])("records how much of the note sounds for %s", (_label, staccato, noteValue, sounding) => {
+        singer.staccato = staccato;
+        logo.notationMIDI(["C4"], null, noteValue, 0, 90, "piano");
+        expect(logo._midiData[0][0].sounding).toBe(sounding);
+    });
+});
+
 describe("Logo runWithoutNotation", () => {
     let logo;
 
@@ -7249,6 +7309,33 @@ describe("Logo.processSpeak", () => {
 
             expect(logo.stage.dispatchEvent).toHaveBeenCalledWith("restore_volume_signal");
             expect(tur.queue).toEqual([]);
+        });
+
+        test("ends only the inner run of a clamp when a recursive action returns", () => {
+            const order = [];
+            const returnBlock = {
+                ...makeFlowBlock("return", [null, null, true]),
+                connections: [null, null, 1]
+            };
+            const afterClamp = { ...makeFlowBlock("hidden"), connections: [0, null] };
+            const callerBlock = makeFlowBlock("caller");
+            callerBlock.protoblock.flow = () => order.push("caller goes on") && [];
+            logo.blockList = [returnBlock, afterClamp, callerBlock];
+            const tur = logo.turtles.ithTurtle(0);
+            tur.queue = [new Queue(2, 1, null, null)];
+            tur.actionBoundaries = [1];
+            // Block 5 runs twice, so both runs end at block 1.
+            tur.endOfClampSignals[1] = ["_vibrato_0_5_1", "_vibrato_0_5_2"];
+            tur.listeners = {
+                _vibrato_0_5_1: Object.assign(jest.fn(), { clampBlock: 5 }),
+                _vibrato_0_5_2: Object.assign(jest.fn(), { clampBlock: 5 })
+            };
+            logo.stage = { dispatchEvent: name => order.push(name) };
+
+            logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
+
+            // The outer run ends later, when the program does.
+            expect(order).toEqual(["_vibrato_0_5_2", "caller goes on", "_vibrato_0_5_1"]);
         });
     });
 });
