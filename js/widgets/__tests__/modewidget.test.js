@@ -1788,10 +1788,16 @@ describe("ModeWidget", () => {
                 modeWidget._selectedNotes = modeWidget._selectedNotes.map(() => false);
                 modeWidget.blocks.loadNewBlocks = jest.fn();
                 mockActivity.errorMsg.mockClear();
+                mockActivity.textMsg.mockClear();
                 modeWidget._save();
                 jest.runAllTimers();
 
                 expect(modeWidget.blocks.loadNewBlocks).not.toHaveBeenCalled();
+                // No success message either: the crash used to be reported as a save.
+                expect(mockActivity.textMsg).not.toHaveBeenCalledWith(
+                    "New action block generated.",
+                    3000
+                );
                 expect(mockActivity.errorMsg).toHaveBeenCalledWith(
                     "Select at least one note before saving the mode."
                 );
