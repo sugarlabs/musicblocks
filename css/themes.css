@@ -606,6 +606,15 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
     border-color: var(--color-text-inverse);
 }
 
+#floatingWindows
+    > .windowFrame.keyboard-shortcuts-frame:has(
+        > .wfWinBody[style*="display: none"],
+        > .wfWinBody[style*="display:none"]
+    ) {
+    height: auto !important;
+    max-height: none !important;
+}
+
 @media (max-width: 900px) {
     #floatingWindows > .windowFrame.keyboard-shortcuts-frame {
         min-height: 0 !important;
@@ -639,7 +648,11 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
 }
 
 @media (max-width: 600px) {
-    #floatingWindows > .windowFrame.keyboard-shortcuts-frame {
+    #floatingWindows
+        > .windowFrame.keyboard-shortcuts-frame:not(
+            [style*="display: none"],
+            [style*="display:none"]
+        ) {
         top: var(--toolbar-total-height, 64px) !important;
         width: 100vw !important;
         min-width: 0 !important;
@@ -656,15 +669,6 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
         ) {
         height: calc(100vh - var(--toolbar-total-height, 64px)) !important;
         max-height: calc(100vh - var(--toolbar-total-height, 64px)) !important;
-    }
-
-    #floatingWindows
-        > .windowFrame.keyboard-shortcuts-frame:has(
-            > .wfWinBody[style*="display: none"],
-            > .wfWinBody[style*="display:none"]
-        ) {
-        height: auto !important;
-        max-height: none !important;
     }
 
     #floatingWindows
