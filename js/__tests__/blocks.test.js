@@ -1558,6 +1558,123 @@ describe("Blocks Foundation", () => {
                 blocks.activity.refreshCanvas = jest.fn();
             });
 
+            describe("pulling a block out of its stack", () => {
+                const step = 4 * STANDARDBLOCKHEIGHT;
+                const stack = (...ids) => {
+                    ids.forEach((id, i) => {
+                        const { connections } = blocks.blockList[id];
+                        expect(connections[0]).toBe(i === 0 ? null : ids[i - 1]);
+                        expect(connections[1]).toBe(ids[i + 1] ?? null);
+                    });
+                };
+                const position = id => {
+                    const { x, y } = blocks.blockList[id].container;
+                    return [x, y];
+                };
+
+                beforeEach(() => {
+                    dockForReal();
+                    blocks.raiseStackToTop = jest.fn();
+                    blocks.moveStackRelative = (id, dx, dy) => {
+                        blocks.blockList[id].container.x += dx;
+                        blocks.blockList[id].container.y += dy;
+                    };
+                    blocks.blockList = [
+                        flow(100, 100, [null, 1]),
+                        flow(100, 140, [0, 2]),
+                        flow(100, 180, [1, null])
+                    ];
+                    blocks.blockList.forEach((block, id) => {
+                        block.blockIndex = id;
+                        block.hasValueDrivenLabel = () => false;
+                        block.isClampBlock = () => false;
+                    });
+                });
+
+                it.each([
+                    ["top", 0, [1, 2]],
+                    ["middle", 1, [0, 2]],
+                    ["bottom", 2, [0, 1]]
+                ])("undoes and redoes the %s block in one step", async (_, blk, rest) => {
+                    const [x, y] = position(blk);
+                    blocks.activeBlock = blk;
+                    blocks.extract(true);
+                    stack(...rest);
+                    stack(blk);
+                    expect(blocks.actionHistory.length).toBe(1);
+
+                    for (let i = 0; i < 2; i++) {
+                        await blocks.undoAction();
+                        stack(0, 1, 2);
+                        expect(position(blk)).toEqual([x, y]);
+
+                        await blocks.redoAction();
+                        stack(...rest);
+                        stack(blk);
+                        expect(position(blk)).toEqual([x + step, y]);
+                    }
+                });
+
+                it("undoes a block that lands inside another stack", async () => {
+                    blocks.blockList.push(
+                        flow(100 + step, 100, [null, 4]),
+                        flow(100 + step, 140, [3, null])
+                    );
+                    blocks.blockList[3].blockIndex = 3;
+                    blocks.blockList[4].blockIndex = 4;
+                    blocks.activeBlock = 1;
+                    blocks.extract(true);
+                    stack(0, 2);
+                    stack(3, 1, 4);
+
+                    await blocks.undoAction();
+                    stack(0, 1, 2);
+                    stack(3, 4);
+
+                    await blocks.redoAction();
+                    stack(0, 2);
+                    stack(3, 1, 4);
+                });
+
+                it("puts an argument back in its slot", async () => {
+                    const [parent, argument] = blocks.blockList;
+                    argument.docks = [[0, 0, "numberout"]];
+                    argument.connections = [0];
+                    argument.hasValueDrivenLabel = () => true;
+                    argument.isArgBlock = () => true;
+                    parent.docks[1][2] = "numberin";
+                    blocks.blockList.pop();
+                    blocks.activeBlock = 1;
+                    blocks.extract(true);
+                    expect(parent.connections).toEqual([null, null]);
+
+                    await blocks.undoAction();
+                    expect(parent.connections).toEqual([null, 1]);
+                    expect(argument.connections).toEqual([0]);
+
+                    await blocks.redoAction();
+                    expect(parent.connections).toEqual([null, null]);
+                    expect(argument.connections).toEqual([null]);
+                });
+
+                it("records nothing unless asked, for a block in the trash or during an undo", () => {
+                    blocks.activeBlock = 1;
+                    blocks.extract();
+                    stack(0, 2);
+                    expect(blocks.actionHistory.length).toBe(0);
+
+                    blocks.blockList[1].trash = true;
+                    blocks.extract(true);
+                    expect(blocks.actionHistory.length).toBe(0);
+
+                    blocks.activeBlock = 2;
+                    blocks.isUndoingOrRedoing = true;
+                    blocks.extract(true);
+                    stack(0, 2);
+                    expect(blocks.actionHistory.length).toBe(0);
+                });
+            });
+
             describe("restoring a stack from Trash", () => {
                 let controller;
                 let parent;
@@ -10208,6 +10325,7 @@ describe("Spatial grid indexing", () => {
             trimBlocks.redoActionHistory = [
                 { type: "trash", blockId: "0" },
                 { type: "move", blockId: 5, displaced: 1 },
+                { type: "move", blockId: 6, below: 1000 },
                 { type: "trash", blockId: 2 }
             ];
             trimBlocks.trashPreviews = {

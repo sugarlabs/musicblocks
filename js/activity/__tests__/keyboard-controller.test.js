@@ -980,6 +980,15 @@ describe("KeyboardController", () => {
         });
     });
 
+    it("pulls out the active block with Delete as one undo step", () => {
+        const activity = makeActivity();
+        const controller = createController(activity);
+
+        controller.__keyPressed(makeEvent({ keyCode: KEYCODE.DEL }));
+
+        expect(activity.blocks.extract).toHaveBeenCalledWith(true);
+    });
+
     describe("palette scrolling", () => {
         it("scrolls the active palette on the up/down arrows when no block is active", () => {
             const activity = makeActivity();

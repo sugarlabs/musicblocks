@@ -413,7 +413,7 @@ describe("piemenuBlockContext", () => {
         wheel.navItems[1].navigateFunction();
 
         expect(block.blocks.activeBlock).toBe(block.blockIndex);
-        expect(block.blocks.extract).toHaveBeenCalled();
+        expect(block.blocks.extract).toHaveBeenCalledWith(true);
         expect(getDomElement("contextWheelDiv").style.display).toBe("none");
     });
 
