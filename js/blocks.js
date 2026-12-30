@@ -932,12 +932,6 @@ class Blocks {
         this._viewportHomeBoundsDirty = true;
 
         /**
-         * We stage deletion of prototype action blocks on the palette so
-         * as to avoid palette refresh race conditions.
-         */
-        this.deleteActionTimeout = 0;
-
-        /**
          * Returns the long press status
          * @public
          * @returns this.inLongPress
@@ -8820,7 +8814,7 @@ class Blocks {
          * @public
          * @returns {void}
          */
-        this.deleteActionBlock = async myBlock => {
+        this.deleteActionBlock = myBlock => {
             const actionArg = this.blockList[myBlock.connections[1]];
             if (actionArg) {
                 const actionName = actionArg.value;
@@ -8880,10 +8874,10 @@ class Blocks {
                         case "calcArg":
                         case "calc":
                         case "do":
-                            if (thisBlock.connections[1] !== null) {
-                                argBlock = this.blockList[thisBlock.connections[1]];
-                                blockValue = argBlock.value;
-                            }
+                            // A loose call can still reference an argument evicted from trash.
+                            argBlock = this.blockList[thisBlock.connections[1]];
+                            if (!argBlock) continue;
+                            blockValue = argBlock.value;
                             break;
                         case "nameddoArg":
                         case "namedcalcArg":
@@ -8902,12 +8896,7 @@ class Blocks {
                     }
                 }
 
-                /** Delete action blocks from action palette. */
-                /** Use a timeout to avoid palette refresh race condition. */
-                this.deleteActionTimeout += 50;
-                const timeout = this.deleteActionTimeout;
-                await delayExecution(timeout);
-                this.deleteActionTimeout -= 50;
+                // A replacement project can register the same name as soon as we return.
                 this.activity.palettes.removeActionPrototype(actionName);
             }
         };

@@ -2160,7 +2160,6 @@ class Activity {
             hideDOMLabel();
             this.refreshCanvas();
 
-            let actionBlockCounter = 0;
             const dx = 0;
             const dy = this.cellSize * 3;
 
@@ -2220,7 +2219,6 @@ class Activity {
                     }
                 } else if (myBlock.name === "action") {
                     this.blocks.deleteActionBlock(myBlock);
-                    actionBlockCounter += 1;
                 }
 
                 this.blocks.blockList[blk].trash = true;
@@ -2269,19 +2267,14 @@ class Activity {
                 this.saveLocally();
             }
 
-            // Wait for palette to clear (#891)
-            // We really need to signal when each palette item is deleted
-            const that = this;
-            setTimeout(() => {
-                that.stage.dispatchEvent("trashsignal");
-            }, 100 * actionBlockCounter); // 1000
-
             this.update = true;
 
             // Close any open widgets.
             if (closeAllWidgets) {
                 closeWidgets();
             }
+
+            this.stage.dispatchEvent("trashsignal");
         };
 
         // changeBlockVisibility (the helpful-wheel "Show/hide blocks" action) has

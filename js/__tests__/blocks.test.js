@@ -17,6 +17,7 @@
 /* global jest, describe, it, expect, beforeEach, afterEach, beforeAll, afterAll */
 
 const Blocks = require("../blocks");
+const { Palettes } = require("../palette");
 const ManagedTimer = require("../utils/ManagedTimer");
 const { WorkspaceLayoutController } = require("../activity/workspace-layout-controller");
 
@@ -3496,12 +3497,19 @@ describe("Blocks Foundation", () => {
                 expect(() => run(blocks)).not.toThrow();
             });
 
-            it("deleteActionBlock skips the empty slot", async () => {
+            it("skips a loose do with a disposed argument and still removes matching calls", () => {
                 mockActivity.palettes.removeActionPrototype = jest.fn();
-                blocks.blockList.push({ name: "text", value: "chorus", trash: false });
+                const loose = { name: "do", connections: [null, 0, null], trash: false };
+                const matching = { name: "do", connections: [null, 4, null], trash: false };
+                const argument = { name: "text", value: "chorus", hide: jest.fn() };
+                blocks.blockList.push({ name: "text", value: "chorus" }, loose, matching, argument);
                 const action = { name: "action", connections: [null, 1, null] };
 
-                await expect(blocks.deleteActionBlock(action)).resolves.toBeUndefined();
+                blocks.deleteActionBlock(action);
+
+                expect(loose.trash).toBe(false);
+                expect(matching.trash).toBe(true);
+                expect(argument.trash).toBe(true);
                 expect(mockActivity.palettes.removeActionPrototype).toHaveBeenCalledWith("chorus");
             });
         });
@@ -3610,7 +3618,7 @@ describe("Blocks Foundation", () => {
         });
     });
 
-    describe("Palette entries for boxes and actions named by a number", () => {
+    describe("Palette entries for boxes and actions", () => {
         let blocks;
 
         beforeEach(() => {
@@ -3634,6 +3642,34 @@ describe("Blocks Foundation", () => {
         afterEach(() => {
             // Put the shared fake back, so later tests can still build blocks
             global.ProtoBlock.mockImplementation(fakeProtoBlock);
+        });
+
+        it("lets a replacement project register the same action name immediately", async () => {
+            mockActivity.blocks = blocks;
+            const palettes = Object.assign(Object.create(Palettes.prototype), {
+                activity: mockActivity,
+                dict: {},
+                updatePalettes: jest.fn()
+            });
+            mockActivity.palettes = palettes.add("action");
+            blocks.blockList = [{ name: "text", value: "chorus" }];
+            blocks.newNameddoBlock("chorus", false, false);
+            const original = blocks.protoBlockDict.myDo_chorus;
+            expect(palettes.dict.action.protoList).toEqual([original]);
+
+            jest.useFakeTimers();
+            try {
+                blocks.deleteActionBlock({ name: "action", connections: [null, 0, null] });
+                expect(blocks.newNameddoBlock("chorus", false, false)).toBe(true);
+                const replacement = blocks.protoBlockDict.myDo_chorus;
+                expect(replacement).not.toBe(original);
+
+                await jest.runOnlyPendingTimersAsync();
+                expect(blocks.protoBlockDict.myDo_chorus).toBe(replacement);
+                expect(palettes.dict.action.protoList).toEqual([replacement]);
+            } finally {
+                jest.useRealTimers();
+            }
         });
 
         it.each([4, 0])(

@@ -1041,7 +1041,7 @@ describe("Activity Toolbar Integration", () => {
             }
         );
 
-        test("sendAllToTrash hides the turtle of a start block and removes an action", () => {
+        test("sendAllToTrash hides the turtle and signals once after removing all actions", () => {
             activity.palettes = { dict: {} };
             const makeBlock = (name, value) => ({
                 connections: [null],
@@ -1052,7 +1052,7 @@ describe("Activity Toolbar Integration", () => {
                 container: { uncache: jest.fn() }
             });
             const start = makeBlock("start", 0);
-            const action = makeBlock("action", null);
+            const actions = [makeBlock("action", null), makeBlock("action", null)];
             const turtle = { inTrash: false, container: { visible: true }, companionTurtle: null };
             activity.turtles = {
                 running: jest.fn(() => false),
@@ -1060,7 +1060,7 @@ describe("Activity Toolbar Integration", () => {
             };
             activity.blocks = {
                 palettes: activity.palettes,
-                blockList: [start, action],
+                blockList: [start, ...actions],
                 _beginDeferCheckBounds: jest.fn(),
                 _endDeferCheckBounds: jest.fn(),
                 captureStackPreview: jest.fn(),
@@ -1076,11 +1076,24 @@ describe("Activity Toolbar Integration", () => {
             activity.refreshCanvas = jest.fn();
             activity.stage = { dispatchEvent: jest.fn() };
 
-            activity.sendAllToTrash(false, true, false);
+            jest.useFakeTimers();
+            try {
+                activity.sendAllToTrash(false, true, false);
 
-            expect(turtle.inTrash).toBe(true);
-            expect(turtle.container.visible).toBe(false);
-            expect(activity.blocks.deleteActionBlock).toHaveBeenCalledWith(action);
+                expect(turtle.inTrash).toBe(true);
+                expect(turtle.container.visible).toBe(false);
+                const remove = activity.blocks.deleteActionBlock;
+                expect(remove.mock.calls).toEqual(actions.map(action => [action]));
+                const dispatch = activity.stage.dispatchEvent;
+                expect(dispatch).toHaveBeenCalledWith("trashsignal");
+                expect(dispatch.mock.invocationCallOrder[0]).toBeGreaterThan(
+                    remove.mock.invocationCallOrder[1]
+                );
+                jest.runOnlyPendingTimers();
+                expect(dispatch).toHaveBeenCalledTimes(1);
+            } finally {
+                jest.useRealTimers();
+            }
         });
 
         test("sendAllToTrash processes action-call roots trashed during bulk deletion", () => {
