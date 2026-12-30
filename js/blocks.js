@@ -6056,7 +6056,22 @@ class Blocks {
                     this.pasteDx += 21;
                     this.pasteDy += 21;
                 }
-                this.loadNewBlocks(this.selectedBlocksObj);
+                const loadToken = this.loadNewBlocks(this.selectedBlocksObj);
+                const stopWaiting = () => {
+                    pubsub.off("finishedLoading", onFinished);
+                    pubsub.off("loadFailed", onFailed);
+                };
+                const onFinished = data => {
+                    if (!data || data.token !== loadToken) return;
+                    stopWaiting();
+                    this.actionHistory.push({ type: "restore", blockId: data.firstBlock });
+                    this.redoActionHistory = [];
+                };
+                const onFailed = data => {
+                    if (data && data.token === loadToken) stopWaiting();
+                };
+                pubsub.on("finishedLoading", onFinished);
+                pubsub.on("loadFailed", onFailed);
                 this.activity.__tick();
             }
         };
