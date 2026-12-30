@@ -1587,6 +1587,47 @@ describe("ProjectStorage", () => {
             expect(saveSpy).toHaveBeenCalled();
         });
 
+        it("renameProject should safely no-op when project ID or storage data is missing", async () => {
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+            const postGitStateSpy = jest.fn();
+            storage.Planet = { _postGitState: postGitStateSpy };
+
+            await expect(storage.renameProject("missing-id", "New Name")).resolves.toBeUndefined();
+            await expect(storage.renameProject("toString", "New Name")).resolves.toBeUndefined();
+
+            storage.data = null;
+            await expect(storage.renameProject("proj1", "New Name")).resolves.toBeUndefined();
+
+            expect(saveSpy).not.toHaveBeenCalled();
+            expect(postGitStateSpy).not.toHaveBeenCalled();
+        });
+
+        it("addPublishedData should update PublishedData for existing project", async () => {
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+            const published = { ProjectID: "pub1" };
+            await storage.addPublishedData("proj1", published);
+            expect(storage.data.Projects["proj1"].PublishedData).toEqual(published);
+            expect(saveSpy).toHaveBeenCalled();
+        });
+
+        it("addPublishedData should safely no-op when project ID or storage data is missing", async () => {
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+
+            await expect(
+                storage.addPublishedData("missing-id", { ProjectID: "pub1" })
+            ).resolves.toBeUndefined();
+            await expect(
+                storage.addPublishedData("toString", { ProjectID: "pub1" })
+            ).resolves.toBeUndefined();
+
+            storage.data = null;
+            await expect(
+                storage.addPublishedData("proj1", { ProjectID: "pub1" })
+            ).resolves.toBeUndefined();
+
+            expect(saveSpy).not.toHaveBeenCalled();
+        });
+
         it("like should save liked state", async () => {
             const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
             await storage.like("proj1", true);
