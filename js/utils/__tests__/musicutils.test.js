@@ -3460,20 +3460,7 @@ describe("buildScale with explicit EDO", () => {
         MUSICALMODES["collapsed mode"] = [1, 0, 2, 2, 2, 2, 3];
         try {
             const [, slots] = getScaleAndHalfSteps("C collapsed mode");
-            expect(slots).toEqual([
-                "do",
-                "mi",
-                "",
-                "fa",
-                "",
-                "sol",
-                "",
-                "la",
-                "",
-                "ti",
-                "",
-                ""
-            ]);
+            expect(slots).toEqual(["do", "mi", "", "fa", "", "sol", "", "la", "", "ti", "", ""]);
             // re and mi share the pitch at slot 1.
             const re = pitchToNumber("re", 4, "C collapsed mode");
             const mi = pitchToNumber("mi", 4, "C collapsed mode");

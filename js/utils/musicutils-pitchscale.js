@@ -493,10 +493,7 @@ var pitchToNumber = (pitch, octave, keySignature, temperament) => {
         // A collapsed degree is not in the slot list under its own name, so ask
         // for its degree's position first and fall back to the list.
         const degree = SOLFEGENAMES.indexOf(pitch.toLowerCase());
-        let index =
-            degree === -1
-                ? -1
-                : getSolfegeSlot(keySignature, pitch.toLowerCase());
+        let index = degree === -1 ? -1 : getSolfegeSlot(keySignature, pitch.toLowerCase());
         if (index !== -1 && obj[0][index] === undefined) {
             index = obj[1].indexOf(pitch.toLowerCase());
         }
