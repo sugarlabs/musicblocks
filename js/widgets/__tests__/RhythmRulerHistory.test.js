@@ -269,8 +269,10 @@ describe("RhythmRulerHistory", () => {
 
             RhythmRulerHistory.prototype._restoreDissectHistory.call(widget);
 
+            expect(widget._rulerSelected).toBe(1);
             expect(widget.__dissectByNumber).toHaveBeenCalledTimes(1);
-            expect(widget.__dissectByNumber).toHaveBeenCalledWith(rows[1].cells[1], 3, false);
+            expect(widget.__dissectByNumber.mock.calls[0][0]).toBe(rows[1].cells[1]);
+            expect(widget.__dissectByNumber.mock.calls[0].slice(1)).toEqual([3, false]);
         });
     });
 });
