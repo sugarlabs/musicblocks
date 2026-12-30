@@ -91,6 +91,24 @@ describe("PitchBlocksAPI", () => {
         ]);
     });
 
+    test.each([
+        [7.6, 8],
+        [7.4, 7],
+        [2.5, 3],
+        [-2.6, -3],
+        [-2.5, -2]
+    ])("playPitchNumber rounds %s to %s like the block does", (number, played) => {
+        JSInterface.validateArgs.mockReturnValue([number]);
+
+        pitchBlocksAPI.playPitchNumber(number);
+
+        expect(pitchBlocksAPI.runCommand).toHaveBeenCalledWith("playPitchNumber", [
+            played,
+            1,
+            MusicBlocks.BLK
+        ]);
+    });
+
     test("playHertz calls runCommand with validated arguments", () => {
         JSInterface.validateArgs.mockReturnValue([440]);
 

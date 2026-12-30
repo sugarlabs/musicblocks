@@ -394,6 +394,40 @@ describe("setupPitchBlocks", () => {
             return owner;
         }
 
+        test.each([
+            ["sharp", "invert"],
+            ["sharp", "invert2"],
+            ["invert", "sharp"],
+            ["invert2", "sharp"]
+        ])("measurement unwinds outer %s and inner %s in reverse order", (outer, inner) => {
+            const name = outer === "sharp" ? inner : outer;
+            const stage = new EventTarget();
+            const owner = setupInversion(name, {
+                addEventListener: stage.addEventListener.bind(stage),
+                dispatchEvent: event => stage.dispatchEvent(new Event(event))
+            });
+            owner.butNotThese = {};
+            owner.singer.justMeasuring = [true];
+            owner.singer.transposition = 0;
+            logo.setTurtleListener = Logo.prototype.setTurtleListener;
+            logo.blockList[9] = { name: "sharp", connections: [null, 10, 12] };
+            const sharp = () => createdBlocks.sharp.flow([10], logo, 0, 9);
+            const invert = () => createdBlocks[name].flow(["sol", 4, 15], logo, 0, 10);
+            if (outer === "sharp") {
+                sharp();
+                invert();
+            } else {
+                invert();
+                sharp();
+            }
+            expect(owner.singer.transposition).toBe(outer === "sharp" ? 1 : -1);
+            expect(owner.singer.invertList).toHaveLength(1);
+
+            Logo.prototype.dispatchUnissuedSignals.call(logo, owner);
+            expect(owner.singer.invertList).toEqual([]);
+            expect(owner.singer.transposition).toBe(0);
+        });
+
         function enterInversion(name) {
             const owner = setupInversion(name, { dispatchEvent: jest.fn() });
             createdBlocks[name].flow(["sol", 4, 15], logo, 0, 10);

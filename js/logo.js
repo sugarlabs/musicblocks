@@ -234,6 +234,10 @@ Queue._pool = [];
 // Shared across all Logo instances and never reset across stop/restart/cleanup.
 let _nextListenerId = 0;
 
+// Measured clamps can exit via either a stage listener or a private callback.
+const measuredExitOrder = new WeakMap();
+let nextMeasuredExit = 0;
+
 // Blocks whose value can change between running a Note's blocks and playing the note.
 // A graphics block in a Note keeps the values it was given. Blocks that read the mouse,
 // such as x or heading, are left out: they depend on the graphics before them in the note.
@@ -1279,6 +1283,9 @@ class Logo {
         }
 
         listener.persistent = persistent;
+        if (tur.singer?.justMeasuring?.length) {
+            measuredExitOrder.set(listener, ++nextMeasuredExit);
+        }
         tur.listeners[listenerName] = listener;
         this.stage.addEventListener(listenerName, listener, false);
     }
@@ -1337,6 +1344,9 @@ class Logo {
         }
 
         if (nextBlock !== null) {
+            if (tur.singer.justMeasuring?.length && typeof listenerName?.onExit === "function") {
+                measuredExitOrder.set(listenerName, ++nextMeasuredExit);
+            }
             if (nextBlock in tur.endOfClampSignals) {
                 tur.endOfClampSignals[nextBlock].push(listenerName);
             } else {
@@ -1446,7 +1456,9 @@ class Logo {
                     continue;
                 }
                 if (measuring) {
-                    pending.push({ signals, index: i });
+                    const signal = signals[i];
+                    const exit = typeof signal === "string" ? tur.listeners[signal] : signal;
+                    pending.push({ signals, index: i, order: measuredExitOrder.get(exit) ?? -1 });
                 } else {
                     dispatch(signals, i);
                 }
@@ -1456,11 +1468,7 @@ class Logo {
         if (pending.length > 0) {
             // Clamp listeners are registered on entry. Unwind the innermost first
             // even when the exit block IDs are in a different order.
-            const order = new Map(Object.keys(tur.listeners).map((name, index) => [name, index]));
-            pending.sort(
-                (a, b) =>
-                    (order.get(b.signals[b.index]) ?? -1) - (order.get(a.signals[a.index]) ?? -1)
-            );
+            pending.sort((a, b) => b.order - a.order);
             for (const { signals, index } of pending) {
                 if (signals[index] !== null && signals[index] !== undefined) {
                     dispatch(signals, index);
@@ -1761,8 +1769,11 @@ class Logo {
         const drums = drum && drum.length > 0 ? [...drum] : null;
         // A Tie plays its held note from the next one when their pitches differ, but the
         // held note isn't inside it.
-        const { inNoteBlock, tie, tieCarryOver } = this.turtles.ithTurtle(turtle).singer;
+        const { inNoteBlock, tie, tieCarryOver, staccato } = this.turtles.ithTurtle(turtle).singer;
         const replayed = !tie && tieCarryOver > 0 ? 1 : 0;
+        // MIDI has no staccato mark, so keep the part of the note that sounds. A slur is
+        // left out: a longer note would cut off the next one when it repeats the pitch.
+        const articulation = staccato?.length > 0 ? staccato[staccato.length - 1] : 0;
         this._midiData[turtle].push({
             depth: Math.max(inNoteBlock.length - 1 - replayed, 0),
             note,
@@ -1772,7 +1783,8 @@ class Logo {
             drum: drums,
             meter,
             volume,
-            key
+            key,
+            sounding: articulation > duration ? duration / articulation : undefined
         });
     }
 
@@ -3892,6 +3904,7 @@ class Logo {
                     logo._exportNotationFinished = true;
                     try {
                         if (logo.collectingStats) {
+                            logo.notation.collapseForeverLoops?.();
                             logo.projectStats = logo.deps.utils.getStatsFromNotation(logo.activity);
                             logo.deps.statsWindow.displayInfo(logo.projectStats);
                         } else {
