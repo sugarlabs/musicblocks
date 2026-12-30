@@ -178,10 +178,30 @@ function setupRhythmBlockPaletteBlocks(activity) {
                 arg1 = args[1];
             }
 
+            const tur = activity.turtles.ithTurtle(turtle);
+            const rawBeatFactor = tur?.singer?.beatFactor;
+            const beatFactor =
+                typeof rawBeatFactor === "number" &&
+                Number.isFinite(rawBeatFactor) &&
+                rawBeatFactor > 0
+                    ? rawBeatFactor
+                    : 1;
+
             if (activity.blocks.blockList[blk].name === "rhythm2") {
                 noteBeatValue = 1 / arg1;
             } else {
                 noteBeatValue = arg1;
+            }
+
+            noteBeatValue *= beatFactor;
+            if (!Number.isFinite(noteBeatValue) || !Number.isFinite(1 / noteBeatValue)) {
+                activity.errorMsg(
+                    _(
+                        "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
+                    ),
+                    blk
+                );
+                return;
             }
 
             const isTuplet =
@@ -273,8 +293,6 @@ function setupRhythmBlockPaletteBlocks(activity) {
                     }
                 }
             } else {
-                const tur = activity.turtles.ithTurtle(turtle);
-
                 if (tur.singer.drumStyle.length > 0) {
                     // Play rhythm block as if it were a drum
                     logo.clearNoteParams(tur, blk, tur.singer.drumStyle);
@@ -291,12 +309,13 @@ function setupRhythmBlockPaletteBlocks(activity) {
                 // Set noteValue for the rhythm block so getNoteValue() returns the correct
                 // beat value (fraction of whole note) instead of falling back to lastNotePlayed
                 // which stores different units for different block types.
-                // noteBeatValue is already normalized to reciprocal-beat units above
-                // (e.g. 4 for a quarter note) for both rhythm and rhythm2.
+                // noteBeatValue is already normalized to reciprocal-beat units and scaled by
+                // beatFactor above (e.g. 8/3 for a dotted quarter note) for both rhythm and
+                // rhythm2.
                 if (tur.singer.noteValue === undefined) {
                     tur.singer.noteValue = {};
                 }
-                const storedNoteValue = 1 / (noteBeatValue * tur.singer.beatFactor);
+                const storedNoteValue = 1 / noteBeatValue;
                 tur.singer.noteValue[last(tur.singer.inNoteBlock)] = storedNoteValue;
 
                 const bpmFactor =

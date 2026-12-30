@@ -547,6 +547,97 @@ describe("setupRhythmBlockPaletteBlocks", () => {
                 jest.useRealTimers();
             }
         );
+
+        it.each([
+            ["rhythm2", 0.25, 2 / 3, 8 / 3, 0.45, 0.375],
+            ["rhythm2", 0.25, 0.5, 2, 0.6, 0.5],
+            ["rhythm2", 0.25, 2, 8, 0.15, 0.125],
+            ["rhythm", 4, 2 / 3, 8 / 3, 0.45, 0.375]
+        ])(
+            "scales scheduling, doWait, and processNote by beatFactor for %s (%p, beatFactor=%p)",
+            (blockName, noteArg, beatFactor, expectedBeat, expectedWait, expectedNoteValue) => {
+                jest.useFakeTimers();
+                try {
+                    const block = DummyFlowBlock.createdBlocks[blockName];
+                    const scheduledDelays = [];
+                    const processNoteBeats = [];
+                    const blkId = `blkScale_${blockName}`;
+                    activity.blocks.blockList[blkId] = { name: blockName, connections: [] };
+
+                    const tur = activity.turtles.ithTurtle(turtleIndex);
+                    tur.singer.noteDrums = {};
+                    tur.singer.noteValue = {};
+                    tur.singer.lastNotePlayed = null;
+                    tur.singer.bpm = [100];
+                    tur.singer.beatFactor = beatFactor;
+                    tur.doWait.mockClear();
+
+                    logo.inMatrix = false;
+                    logo.tuplet = false;
+                    logo.inRhythmRuler = false;
+                    logo._exportingNotation = false;
+                    logo.stopTurtle = false;
+                    logo._timerManager = {
+                        setGuardedTimeout: jest.fn((cb, delay, guard) => {
+                            scheduledDelays.push(delay);
+                            return setTimeout(() => {
+                                if (!guard()) cb();
+                            }, delay);
+                        }),
+                        clearTimeout: jest.fn(id => clearTimeout(id)),
+                        clearAll: jest.fn(() => 0)
+                    };
+
+                    Singer.processNote = jest.fn((act, beat, flag, b, t, callback) => {
+                        processNoteBeats.push(beat);
+                        if (callback) callback();
+                    });
+
+                    block.flow([2, noteArg], logo, turtleIndex, blkId);
+
+                    expect(tur.singer.noteValue[blkId]).toBeCloseTo(expectedNoteValue);
+                    expect(scheduledDelays).toHaveLength(2);
+                    expect(scheduledDelays[0]).toBe(0);
+                    expect(scheduledDelays[1]).toBeCloseTo(expectedWait * 1000);
+                    expect(tur.doWait).toHaveBeenCalledTimes(1);
+                    expect(tur.doWait.mock.calls[0][0]).toBeCloseTo(expectedWait);
+
+                    jest.runAllTimers();
+
+                    expect(processNoteBeats).toHaveLength(2);
+                    expect(processNoteBeats[0]).toBeCloseTo(expectedBeat);
+                    expect(processNoteBeats[1]).toBeCloseTo(expectedBeat);
+                    expect(tur.singer.noteValue[blkId]).toBeUndefined();
+                } finally {
+                    jest.useRealTimers();
+                }
+            }
+        );
+
+        it("scales tupletRhythms and processNote by beatFactor in matrix mode", () => {
+            const rhythm2Block = DummyFlowBlock.createdBlocks["rhythm2"];
+            activity.blocks.blockList["blkRhythm2Matrix"] = { name: "rhythm2", connections: [] };
+            const tur = activity.turtles.ithTurtle(turtleIndex);
+            tur.singer.beatFactor = 2 / 3;
+
+            const processNoteBeats = [];
+            Singer.processNote = jest.fn((act, beat) => {
+                processNoteBeats.push(beat);
+            });
+
+            logo.inMatrix = true;
+            logo.tuplet = false;
+            logo.tupletRhythms = [];
+            logo.phraseMaker.addColBlock = jest.fn();
+
+            rhythm2Block.flow([2, 0.25], logo, turtleIndex, "blkRhythm2Matrix");
+
+            expect(logo.tupletRhythms).toEqual([
+                ["individual", 1, 8 / 3],
+                ["individual", 1, 8 / 3]
+            ]);
+            expect(processNoteBeats).toEqual([8 / 3, 8 / 3]);
+        });
     });
 
     describe("SixtyFourthNoteBlock", () => {
