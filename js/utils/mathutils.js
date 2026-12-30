@@ -380,6 +380,35 @@ class MathUtility {
     }
 
     /**
+     * Matches the value returned by the Neg block (see NegBlock.arg): numbers
+     * given as text are negated as numbers and words are reversed. Exported
+     * JavaScript uses it because unary minus turns a word into NaN.
+     *
+     * @static
+     * @param {*} a
+     * @returns {*} - Negative value of a, or a reversed if it is a word; 0 for null; any other value unchanged.
+     * @throws {Error} NanError if a is blank text or starts like a number but is not one, e.g. "2.7x".
+     */
+    static doNeg(a) {
+        if (a === null) return 0;
+
+        if (typeof a === "string") {
+            const isBlank = a.trim() === "";
+            if (!isBlank && !Number.isNaN(Number(a))) {
+                a = Number(a);
+            } else if (isBlank || /^\s*[-+]?\.?\d/.test(a)) {
+                throw new Error("NanError");
+            }
+        }
+
+        try {
+            return MathUtility.doNegate(a);
+        } catch {
+            return a;
+        }
+    }
+
+    /**
      * Returns integer value, rounding half away from zero (symmetric rounding).
      *
      * `Math.floor(n + 0.5)` is the classic "round half up" formula, which
