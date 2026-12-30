@@ -667,6 +667,7 @@
   "square": "square",
   "triangle": "triangle",
   "sawtooth": "sawtooth",
+  "pluck": "pluck",
   "even": "even",
   "odd": "odd",
   "scalar": "scalar",
