@@ -426,8 +426,9 @@ class OfflineCommitManager {
      * Saves a new offline commit draft for a project.
      *
      * Returns an object describing the result:
-     *  { saved: true }                  — draft saved OK
-     *  { saved: false, reason: 'cap' }  — 5-draft cap reached; save is blocked
+     *  { saved: true }                      — draft saved OK
+     *  { saved: false, reason: 'cap' }      — 5-draft cap reached; save is blocked
+     *  { saved: false, reason: 'missing' }  — project no longer exists in storage
      *
      * @param {string} projectId     Planet project ID
      * @param {*}      data          projectData to snapshot
@@ -447,7 +448,8 @@ class OfflineCommitManager {
         const saved = await this.storage.addCommitDraft(projectId, draft);
 
         if (!saved) {
-            return { saved: false, reason: "cap" };
+            const projectExists = Boolean(this.storage.data?.Projects?.[projectId]);
+            return { saved: false, reason: projectExists ? "cap" : "missing" };
         }
 
         console.debug(`[OfflineCommitManager] Draft saved for project ${projectId}:`, draft.id);

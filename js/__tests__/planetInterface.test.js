@@ -522,6 +522,72 @@ describe("PlanetInterface", () => {
         expect(saveLocally).toHaveBeenCalledWith("[full project]", undefined, "B");
     });
 
+    test("saveLocally forwards forceProjectData only when requested and preserves options across runAfterLoad", async () => {
+        doSVG.mockReturnValue("");
+        mockActivity.prepareExport.mockReturnValue("[restored]");
+        const saveLocally = jest.fn().mockResolvedValue();
+        planetInterface.planet = {
+            ProjectStorage: { saveLocally, getCurrentProjectID: () => "proj-1" }
+        };
+        planetInterface.iframe = { style: { display: "none" } };
+
+        // Default save uses 3 args
+        await planetInterface.saveLocally();
+        expect(saveLocally).toHaveBeenNthCalledWith(1, "[restored]", undefined, "proj-1");
+
+        // Forced save forwards 4th options arg
+        await planetInterface.saveLocally({ forceProjectData: true });
+        expect(saveLocally).toHaveBeenNthCalledWith(2, "[restored]", undefined, "proj-1", {
+            forceProjectData: true
+        });
+
+        // Deferred save preserves forceProjectData and rejectOnProjectSaveError across runAfterLoad
+        mockActivity.blocks.runAfterLoad.mockClear();
+        mockActivity.blocks.isLoading.mockReturnValueOnce(true);
+        await expect(
+            planetInterface.saveLocally({
+                forceProjectData: true,
+                rejectOnProjectSaveError: true
+            })
+        ).resolves.toBeNull();
+
+        const [deferredCb] = mockActivity.blocks.runAfterLoad.mock.calls[0];
+        expect(deferredCb).not.toBe(planetInterface.saveLocally);
+        await deferredCb();
+
+        expect(saveLocally).toHaveBeenNthCalledWith(3, "[restored]", undefined, "proj-1", {
+            forceProjectData: true
+        });
+
+        // Deferred save error still rejects when rejectOnProjectSaveError was preserved
+        const saveError = new Error("save failed after load");
+        saveLocally.mockRejectedValueOnce(saveError);
+        mockActivity.blocks.runAfterLoad.mockClear();
+        mockActivity.blocks.isLoading.mockReturnValueOnce(true);
+        await planetInterface.saveLocally({ rejectOnProjectSaveError: true });
+        const [rejectingDeferredCb] = mockActivity.blocks.runAfterLoad.mock.calls[0];
+        await expect(rejectingDeferredCb()).rejects.toBe(saveError);
+    });
+
+    test("loadProjectFromData clears snapshot tracking for non-merge loads only", () => {
+        const clearSnapshotTracking = jest.fn();
+        planetInterface.planet = {
+            ProjectStorage: {
+                getCurrentProjectID: () => "proj-open",
+                clearSnapshotTracking
+            }
+        };
+        planetInterface.iframe = { style: { display: "none" } };
+        jest.spyOn(planetInterface, "closePlanet").mockImplementation(() => {});
+        jest.spyOn(planetInterface, "getCurrentProjectName").mockReturnValue("Open Song");
+
+        planetInterface.loadProjectFromData('[[0,"start"]]', true);
+        expect(clearSnapshotTracking).not.toHaveBeenCalled();
+
+        planetInterface.loadProjectFromData('[[0,"start"]]', false);
+        expect(clearSnapshotTracking).toHaveBeenCalledWith("proj-open");
+    });
+
     test("saveLocally handles unavailable Planet storage according to its failure option", async () => {
         const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
         planetInterface.planet = null;

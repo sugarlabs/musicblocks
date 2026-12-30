@@ -2381,5 +2381,349 @@ describe("ProjectStorage", () => {
             expect(persistedData.Projects.proj1.ProjectName).toBe("Updated by A");
             expect(persistedData.Projects.proj2.ProjectName).toBe("Created by B");
         });
+
+        it("preserves both the Projects map and existing project object identities when _mergeWithLatestData merges changes and removals", () => {
+            const seed = {
+                ...initialData,
+                Projects: {
+                    proj1: {
+                        ProjectName: "Shared Project",
+                        ProjectData: "blocks-v1",
+                        PublishedData: { repoName: "shared-repo" },
+                        commitDrafts: []
+                    },
+                    projDeletedRemotely: {
+                        ProjectName: "Deleted Remotely",
+                        ProjectData: "old-blocks",
+                        commitDrafts: []
+                    }
+                }
+            };
+            const { storageA } = createTabPair(seed);
+            const originalProjectsRef = storageA.data.Projects;
+            const originalProj1Ref = storageA.data.Projects.proj1;
+
+            storageA.data.Projects.proj1.ProjectName = "Locally Renamed";
+            const originalLocalProjRef = {
+                ProjectName: "Created Locally",
+                ProjectData: "local-blocks"
+            };
+            storageA.data.Projects.projLocal = originalLocalProjRef;
+
+            const remoteData = {
+                Projects: {
+                    proj1: {
+                        ProjectName: "Shared Project",
+                        ProjectData: "remote-blocks-v2",
+                        commitDrafts: []
+                    },
+                    projRemote: {
+                        ProjectName: "Created Remotely",
+                        ProjectData: "remote-blocks"
+                    }
+                }
+            };
+
+            storageA._mergeWithLatestData(remoteData);
+
+            expect(storageA.data.Projects).toBe(originalProjectsRef);
+            expect(storageA.data.Projects.proj1).toBe(originalProj1Ref);
+            expect(storageA.data.Projects.projLocal).toBe(originalLocalProjRef);
+            expect(storageA.data.Projects.proj1.ProjectName).toBe("Locally Renamed");
+            expect(storageA.data.Projects.proj1.ProjectData).toBe("remote-blocks-v2");
+            expect(storageA.data.Projects.proj1.PublishedData).toBeUndefined();
+            expect(Object.prototype.hasOwnProperty.call(originalProj1Ref, "PublishedData")).toBe(
+                false
+            );
+            expect(storageA.data.Projects.projRemote).toEqual({
+                ProjectName: "Created Remotely",
+                ProjectData: "remote-blocks"
+            });
+            expect(storageA.data.Projects.projDeletedRemotely).toBeUndefined();
+        });
+
+        it("does not allow a stale tab's discarded edit to overwrite a newer persisted value on a subsequent save", async () => {
+            const { sharedStore, storageA, storageB } = createTabPair();
+
+            await storageA.save();
+
+            // Tab A saves a newer ProjectData value first.
+            await storageA.saveLocally("newer-blocks-from-tab-A", undefined, "proj1");
+
+            // Tab B's editor holds a conflicting local workspace snapshot.
+            const tabBEditorBlocks = "stale-edit-from-tab-B";
+
+            // First save from Tab B: conflict is detected and Tab B's edit is discarded.
+            await storageB.saveLocally(tabBEditorBlocks, undefined, "proj1");
+
+            const afterFirstSave = JSON.parse(await sharedStore.getItem(storageA.LocalStorageKey));
+            expect(afterFirstSave.Projects.proj1.ProjectData).toBe("newer-blocks-from-tab-A");
+
+            // Subsequent auto-save / idle-save from Tab B re-submits the unchanged editor workspace.
+            await storageB.saveLocally(tabBEditorBlocks, undefined, "proj1");
+
+            const afterSecondSave = JSON.parse(await sharedStore.getItem(storageA.LocalStorageKey));
+            expect(afterSecondSave.Projects.proj1.ProjectData).toBe("newer-blocks-from-tab-A");
+        });
+
+        it("allows a genuinely new subsequent edit from a stale tab to be saved after a conflict", async () => {
+            const { sharedStore, storageA, storageB } = createTabPair();
+
+            await storageA.save();
+            await storageA.saveLocally("newer-blocks-from-tab-A", undefined, "proj1");
+
+            await storageB.saveLocally("stale-edit-from-tab-B", undefined, "proj1");
+            await storageB.saveLocally("stale-edit-from-tab-B", undefined, "proj1");
+            await storageB.saveLocally("fresh-edit-from-tab-B", undefined, "proj1");
+
+            const persisted = JSON.parse(await sharedStore.getItem(storageA.LocalStorageKey));
+            expect(persisted.Projects.proj1.ProjectData).toBe("fresh-edit-from-tab-B");
+        });
+
+        it("allows intentionally restoring an earlier snapshot version", async () => {
+            const { sharedStore, storageA } = createTabPair();
+
+            await storageA.saveLocally("version-1", undefined, "proj1");
+            await storageA.saveLocally("version-2", undefined, "proj1");
+            await storageA.saveLocally("version-1", undefined, "proj1");
+
+            const persisted = JSON.parse(await sharedStore.getItem(storageA.LocalStorageKey));
+            expect(persisted.Projects.proj1.ProjectData).toBe("version-1");
+            expect(storageA.data.Projects.proj1.ProjectData).toBe("version-1");
+        });
+
+        it("allows retrying saveLocally with the same snapshot after a failed save", async () => {
+            jest.spyOn(console, "error").mockImplementation();
+            const { sharedStore, storageA } = createTabPair();
+            await storageA.save();
+
+            const originalSetItem = sharedStore.setItem.bind(sharedStore);
+            sharedStore.setItem = jest.fn(async (key, val) => {
+                if (key === storageA.LocalStorageKey) {
+                    sharedStore.setItem = originalSetItem;
+                    throw new Error("Disk full");
+                }
+                return originalSetItem(key, val);
+            });
+
+            await expect(storageA.saveLocally("retry-blocks", undefined, "proj1")).rejects.toThrow(
+                "Disk full"
+            );
+
+            // Simulate state drifting before retry; retry must still re-apply "retry-blocks".
+            storageA.data.Projects.proj1.ProjectData = "stale-in-memory";
+
+            await storageA.saveLocally("retry-blocks", undefined, "proj1");
+
+            const persisted = JSON.parse(await sharedStore.getItem(storageA.LocalStorageKey));
+            expect(persisted.Projects.proj1.ProjectData).toBe("retry-blocks");
+        });
+
+        it("clears snapshot tracking when a project is deleted and recreated with the same ID", async () => {
+            const { sharedStore, storageA } = createTabPair();
+            jest.spyOn(storageA, "generateID").mockReturnValue("reused-id");
+
+            await storageA.initialiseNewProject("First", "reused-blocks", null);
+            await storageA.deleteProject("reused-id");
+            await storageA.initialiseNewProject("Recreated", null, null);
+
+            await storageA.saveLocally("reused-blocks", undefined, "reused-id");
+
+            const persisted = JSON.parse(await sharedStore.getItem(storageA.LocalStorageKey));
+            expect(persisted.Projects["reused-id"].ProjectData).toBe("reused-blocks");
+        });
+
+        it("prevents concurrent saveLocally calls with an unchanged snapshot from overwriting a merged remote value", async () => {
+            const { sharedStore, storageA, storageB } = createTabPair();
+            await storageA.save();
+            await storageA.saveLocally("newer-blocks-from-tab-A", undefined, "proj1");
+
+            let releasePrimaryWrite;
+            const originalSetItem = sharedStore.setItem.bind(sharedStore);
+            let intercepted = false;
+            sharedStore.setItem = async (key, val) => {
+                if (!intercepted && key === storageB.LocalStorageKey) {
+                    intercepted = true;
+                    await new Promise(resolve => {
+                        releasePrimaryWrite = resolve;
+                    });
+                }
+                return originalSetItem(key, val);
+            };
+
+            const firstSave = storageB.saveLocally("stale-edit-from-tab-B", undefined, "proj1");
+            while (!releasePrimaryWrite) {
+                await Promise.resolve();
+            }
+
+            const secondSave = storageB.saveLocally("stale-edit-from-tab-B", undefined, "proj1");
+            releasePrimaryWrite();
+            await Promise.all([firstSave, secondSave]);
+
+            const persisted = JSON.parse(await sharedStore.getItem(storageA.LocalStorageKey));
+            expect(persisted.Projects.proj1.ProjectData).toBe("newer-blocks-from-tab-A");
+        });
+
+        it("keeps ordinary single-tab saves and image-only saves functional after repeated snapshot submissions", async () => {
+            const { sharedStore, storageA } = createTabPair();
+
+            await storageA.saveLocally("blocks-v1", "img-v1", "proj1");
+            await storageA.saveLocally("blocks-v1", "img-v2", "proj1");
+            await storageA.saveLocally(undefined, "img-v3", "proj1");
+            await storageA.saveLocally("blocks-v2", undefined, "proj1");
+
+            const persisted = JSON.parse(await sharedStore.getItem(storageA.LocalStorageKey));
+            expect(persisted.Projects.proj1.ProjectData).toBe("blocks-v2");
+            expect(persisted.Projects.proj1.ProjectImage).toBe("img-v3");
+        });
+
+        it("switches CurrentProject to the latest remaining project when the selected project is deleted remotely", async () => {
+            const seed = {
+                Projects: {
+                    proj1: {
+                        ProjectName: "Deleted Current",
+                        ProjectData: "data-1",
+                        DateLastModified: 1000
+                    },
+                    proj2: {
+                        ProjectName: "Newest Remaining",
+                        ProjectData: "data-2",
+                        DateLastModified: 3000
+                    },
+                    proj3: {
+                        ProjectName: "Older Remaining",
+                        ProjectData: "data-3",
+                        DateLastModified: 2000
+                    }
+                },
+                CurrentProject: "proj1",
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "anonymous"
+            };
+            const { sharedStore, storageA, storageB } = createTabPair(seed);
+
+            await storageA.save();
+            await storageA.deleteProject("proj1");
+
+            await storageB.save();
+
+            expect(storageB.getCurrentProjectID()).toBe("proj2");
+            expect(Object.keys(storageB.data.Projects)).toEqual(["proj2", "proj3"]);
+
+            const persisted = JSON.parse(await sharedStore.getItem(storageA.LocalStorageKey));
+            expect(persisted.CurrentProject).toBe("proj2");
+            expect(persisted.Projects.proj1).toBeUndefined();
+        });
+
+        it("removes CurrentProject when the selected project is deleted remotely and no projects remain", async () => {
+            const { sharedStore, storageA, storageB } = createTabPair();
+
+            await storageA.save();
+            await storageA.deleteProject("proj1");
+
+            await storageB.save();
+
+            expect(storageB.getCurrentProjectID()).toBeUndefined();
+            expect(Object.prototype.hasOwnProperty.call(storageB.data, "CurrentProject")).toBe(
+                false
+            );
+            expect(storageB.data.Projects).toEqual({});
+
+            const persisted = JSON.parse(await sharedStore.getItem(storageA.LocalStorageKey));
+            expect(Object.prototype.hasOwnProperty.call(persisted, "CurrentProject")).toBe(false);
+            expect(persisted.Projects).toEqual({});
+        });
+
+        it("keeps tab-specific CurrentProject unchanged when it still exists after merging remote changes", async () => {
+            const seed = {
+                Projects: {
+                    proj1: {
+                        ProjectName: "Tab B Song",
+                        ProjectData: "data-1",
+                        DateLastModified: 1000
+                    },
+                    proj2: {
+                        ProjectName: "Tab A Song",
+                        ProjectData: "data-2",
+                        DateLastModified: 2000
+                    }
+                },
+                CurrentProject: "proj1",
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "anonymous"
+            };
+            const { sharedStore, storageA, storageB } = createTabPair(seed);
+
+            await storageA.save();
+            storageA.data.Projects.proj2.ProjectName = "Updated in Tab A";
+            await storageA.setCurrentProjectID("proj2");
+
+            storageB.data.Projects.proj1.ProjectName = "Updated in Tab B";
+            await storageB.save();
+
+            expect(storageB.getCurrentProjectID()).toBe("proj1");
+
+            const persisted = JSON.parse(await sharedStore.getItem(storageA.LocalStorageKey));
+            expect(persisted.CurrentProject).toBe("proj1");
+            expect(persisted.Projects.proj1.ProjectName).toBe("Updated in Tab B");
+            expect(persisted.Projects.proj2.ProjectName).toBe("Updated in Tab A");
+        });
+
+        it("persists a previously rejected snapshot when forceProjectData is true and no newer remote conflict exists", async () => {
+            const { sharedStore, storageA, storageB } = createTabPair();
+
+            await storageA.save();
+            await storageA.saveLocally("newer-blocks-from-tab-A", undefined, "proj1");
+
+            // Tab B's first save loses conflict and records "stale-edit-from-tab-B".
+            await storageB.saveLocally("stale-edit-from-tab-B", undefined, "proj1");
+            // Non-forced repeat continues to leave Tab A's value untouched.
+            await storageB.saveLocally("stale-edit-from-tab-B", undefined, "proj1");
+            let persisted = JSON.parse(await sharedStore.getItem(storageA.LocalStorageKey));
+            expect(persisted.Projects.proj1.ProjectData).toBe("newer-blocks-from-tab-A");
+
+            // Intentional forced restore of the exact previously rejected snapshot persists.
+            await storageB.saveLocally("stale-edit-from-tab-B", undefined, "proj1", {
+                forceProjectData: true
+            });
+            persisted = JSON.parse(await sharedStore.getItem(storageA.LocalStorageKey));
+            expect(persisted.Projects.proj1.ProjectData).toBe("stale-edit-from-tab-B");
+        });
+
+        it("still lets a newer concurrent remote value win over a forced stale submission", async () => {
+            const { sharedStore, storageA, storageB } = createTabPair();
+
+            await storageA.save();
+            await storageA.saveLocally("remote-v1-from-tab-A", undefined, "proj1");
+
+            // Tab B loses conflict at v1 so baseData advances to remote-v1-from-tab-A.
+            await storageB.saveLocally("rejected-tab-B", undefined, "proj1");
+
+            // Tab A saves an even newer remote-v2 before Tab B's forced restore runs.
+            await storageA.saveLocally("remote-v2-from-tab-A", undefined, "proj1");
+
+            await storageB.saveLocally("rejected-tab-B", undefined, "proj1", {
+                forceProjectData: true
+            });
+
+            const persisted = JSON.parse(await sharedStore.getItem(storageA.LocalStorageKey));
+            expect(persisted.Projects.proj1.ProjectData).toBe("remote-v2-from-tab-A");
+        });
+
+        it("allows resubmitting a snapshot after clearSnapshotTracking is called", async () => {
+            const { sharedStore, storageA, storageB } = createTabPair();
+
+            await storageA.save();
+            await storageA.saveLocally("remote-v1", undefined, "proj1");
+
+            await storageB.saveLocally("tab-b-snapshot", undefined, "proj1");
+            storageB.clearSnapshotTracking("proj1");
+            await storageB.saveLocally("tab-b-snapshot", undefined, "proj1");
+
+            const persisted = JSON.parse(await sharedStore.getItem(storageA.LocalStorageKey));
+            expect(persisted.Projects.proj1.ProjectData).toBe("tab-b-snapshot");
+        });
     });
 });
