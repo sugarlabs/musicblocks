@@ -3286,7 +3286,7 @@ input.timbreName {
     height: 350px;
     width: 350px;
     margin: auto;
-    z-index: 10;
+    z-index: 10000;
     background: #f2f2f2;
     border-radius: 50%;
     position: fixed;
@@ -3300,7 +3300,7 @@ input.timbreName {
 
 #movable {
     margin: auto;
-    z-index: 10;
+    z-index: 10000;
     position: fixed;
     display: none;
     background: #f2f2f2;

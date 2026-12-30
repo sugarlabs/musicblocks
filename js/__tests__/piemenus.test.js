@@ -1155,6 +1155,27 @@ describe("piemenuKey behavioral tests", () => {
         expect(titles.length).toBe(4);
     });
 
+    test("fits a crowded key menu and keeps full mode names on hover", () => {
+        const original = global.MODE_PIE_MENUS;
+        const names = Array.from({ length: 44 }, (_, i) => "mode " + i);
+        names[0] = "minor pentatonic";
+        try {
+            global.MODE_PIE_MENUS = { 7: names };
+            piemenuKey(mockActivity);
+            const ring = global.wheelnav.mock.instances.find(w => w.id === "modenameWheel");
+            expect(ring.setTooltips).toHaveBeenCalledWith(names);
+            for (const item of ring.navItems) {
+                const size = Number(item.titleAttr.font.match(/(\d+)px/)[1]);
+                expect(size).toBeGreaterThan(0);
+                expect(size).toBeLessThan((2 * Math.PI * 0.3 * ring.wheelRadius) / names.length);
+                expect(item.titleHoverAttr.font).toBe(item.titleAttr.font);
+                expect(item.titleSelectedAttr.font).toBe(item.titleAttr.font);
+            }
+        } finally {
+            global.MODE_PIE_MENUS = original;
+        }
+    });
+
     test("opens clear of the palette", () => {
         const chooseKeyDiv = { style: { display: "" } };
         const movable = {
