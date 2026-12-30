@@ -2607,6 +2607,7 @@ function _processPart(
                 const durationText = _text(child, "duration");
                 const length = durationText?.trim() ? Number(durationText) : NaN;
                 if (Number.isFinite(length) && length > 0 && divisions > 0) {
+                    firstEndingBodyTie = null;
                     flushTie();
                     const forwardVoice = _text(child, "voice")?.trim();
                     if (forwardVoice) trackVoice(forwardVoice, noteIds.length);

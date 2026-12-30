@@ -3483,6 +3483,27 @@ describe("Test 17: Repeats", () => {
         }
     );
 
+    it("keeps a tie into a shared ending separate when a forward gap comes first", async () => {
+        const tiedC = type =>
+            `<note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type><tie type="${type}"/></note>`;
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                BARLINE_FORWARD +
+                    tiedC("start") +
+                    '<barline location="left"><ending number="1,2" type="start"/></barline>' +
+                    "<forward><duration>8</duration></forward>" +
+                    tiedC("stop") +
+                    '<barline location="right"><ending number="1,2" type="stop"/><repeat direction="backward" times="3"/></barline>' +
+                    '<barline location="left"><ending number="3" type="start"/></barline>' +
+                    SIMPLE_NOTE("E", 4, "quarter") +
+                    '<barline location="right"><ending number="3" type="stop"/></barline>'
+            )
+        );
+        // C, rest, C on the two shared passes and C, E on the last: all quarters.
+        expect(noteValues(blocks).map(([n, d]) => n / d)).toEqual(Array(8).fill(1 / 4));
+        expect(pitches(blocks).map(p => p.name)).toEqual("CCECCC".split(""));
+    });
+
     it("copies a nested repeat when expanding the outer alternate endings", async () => {
         const xml = repeatedScore([
             [BARLINE_FORWARD, "C", ""],
