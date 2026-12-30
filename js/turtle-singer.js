@@ -374,6 +374,9 @@ class Singer {
         this.noteOctaves = {};
         this.noteCents = {};
         this.noteHertz = {};
+        // The register the first pitch of each note was played in. It stays until the block's
+        // next note, since a tied note is played after its block ends.
+        this.noteRegister = {};
         this.noteBeatValues = {};
         this.embeddedGraphics = {};
         // Seconds played so far inside each open note, by nesting depth.
@@ -569,6 +572,7 @@ class Singer {
         this.noteOctaves = {};
         this.noteCents = {};
         this.noteHertz = {};
+        this.noteRegister = {};
         this.noteBeatValues = {};
         this.embeddedGraphics = {};
         this.nestedNoteTime = [];
@@ -2030,6 +2034,7 @@ class Singer {
                 return [noteObj[0], noteObj[1], cents, hertz];
             };
 
+            tur.singer.noteRegister[last(tur.singer.inNoteBlock)] ??= tur.singer.register;
             const noteObj1 = addPitch(note, octave, cents);
 
             // A ratio set the base note's frequency itself. Scale each interval note
@@ -2281,6 +2286,7 @@ class Singer {
                 return noteObj;
             };
 
+            tur.singer.noteRegister[last(tur.singer.inNoteBlock)] ??= tur.singer.register;
             const noteObj1 = addPitch(note, octave, cents);
 
             const intervals = tur.singer.intervals;
@@ -2488,6 +2494,11 @@ class Singer {
             }
         }
 
+        // The pitches of this note already have its register in them, so Scalar Step has to
+        // take it back off with the transposition, or it would add it again on every step.
+        const registerShift = () =>
+            SEMITONES * (tur.singer.noteRegister[last(tur.singer.inNoteBlock)] ?? 0);
+
         if (activity.logo.inTimbre) {
             const noteObj = getNote(
                 tur.singer.notePitches[last(tur.singer.inNoteBlock)][0],
@@ -2501,7 +2512,7 @@ class Singer {
             activity.logo.timbre.notesToPlay.push([noteObj[0] + noteObj[1], 1 / noteBeatValue]);
             tur.singer.previousNotePlayed = tur.singer.lastNotePlayed;
             tur.singer.lastNotePlayed = [noteObj[0] + noteObj[1], noteBeatValue];
-            tur.singer.lastNoteTransposition = tur.singer.transposition;
+            tur.singer.lastNoteTransposition = tur.singer.transposition + registerShift();
             tur.singer.lastNoteScalarTransposition = tur.singer.scalarTransposition;
         } else if (
             activity.logo.inArpeggio &&
@@ -2521,7 +2532,7 @@ class Singer {
             activity.logo.arpeggio.notesToPlay.push([noteObj[0] + noteObj[1], 1 / noteBeatValue]);
             tur.singer.previousNotePlayed = tur.singer.lastNotePlayed;
             tur.singer.lastNotePlayed = [noteObj[0] + noteObj[1], noteBeatValue];
-            tur.singer.lastNoteTransposition = tur.singer.transposition;
+            tur.singer.lastNoteTransposition = tur.singer.transposition + registerShift();
             tur.singer.lastNoteScalarTransposition = tur.singer.scalarTransposition;
         } else if (activity.logo.inLegoWidget && !activity.logo.inMatrix) {
             // For LEGO widget, we don't need to handle rhythm blocks currently
@@ -3702,7 +3713,8 @@ class Singer {
 
                         tur.singer.previousNotePlayed = tur.singer.lastNotePlayed;
                         tur.singer.lastNotePlayed = [notes[0], noteBeatValue];
-                        tur.singer.lastNoteTransposition = tur.singer.transposition;
+                        tur.singer.lastNoteTransposition =
+                            tur.singer.transposition + registerShift();
                         tur.singer.lastNoteScalarTransposition = tur.singer.scalarTransposition;
                         tur.singer.noteStatus = [notes, noteBeatValue];
                         // Record what is heard as pitch, for the Status widget. A zero-length

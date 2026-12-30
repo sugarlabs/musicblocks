@@ -649,6 +649,7 @@ describe("Logo clearNoteParams", () => {
                 noteOctaves: {},
                 noteCents: {},
                 noteHertz: {},
+                noteRegister: {},
                 embeddedGraphics: {},
                 noteDrums: {}
             }
@@ -682,6 +683,7 @@ describe("Logo clearNoteParams", () => {
         noteTurtle.singer.noteOctaves = { 3: [4] };
         noteTurtle.singer.noteCents = { 3: [0] };
         noteTurtle.singer.noteHertz = { 3: [392] };
+        noteTurtle.singer.noteRegister = { 3: 1 };
         noteTurtle.singer.embeddedGraphics = { 3: [5] };
         noteTurtle.singer.noteDrums = { 3: ["kick"] };
 
@@ -691,6 +693,7 @@ describe("Logo clearNoteParams", () => {
         expect(noteTurtle.singer.noteBeat[3]).toEqual([]);
         expect(noteTurtle.singer.noteValue[3]).toBeNull();
         expect(noteTurtle.singer.notePitches[3]).toEqual([]);
+        expect(noteTurtle.singer.noteRegister[3]).toBeNull();
         expect(noteTurtle.singer.embeddedGraphics[3]).toEqual([]);
         expect(noteTurtle.singer.noteDrums[3]).toEqual([]);
     });

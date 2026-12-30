@@ -902,6 +902,7 @@ class Logo {
         turtle.singer.noteOctaves[blk] = [];
         turtle.singer.noteCents[blk] = [];
         turtle.singer.noteHertz[blk] = [];
+        turtle.singer.noteRegister[blk] = null;
         turtle.singer.embeddedGraphics[blk] = [];
         turtle.singer.noteDrums[blk] = drums !== null ? drums : [];
     }
