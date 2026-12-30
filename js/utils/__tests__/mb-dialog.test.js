@@ -548,7 +548,7 @@ describe("MBDialog", () => {
             }
         });
 
-        test("windows.css keeps system dialogs compact and excludes them from full-screen mobile widget rules", () => {
+        test("windows.css keeps system dialogs compact and excludes overlays from full-screen mobile widget rules", () => {
             const fs = require("fs");
             const path = require("path");
             const windowsCss = fs.readFileSync(
@@ -560,7 +560,22 @@ describe("MBDialog", () => {
                 "utf8"
             );
 
-            expect(windowsCss).toMatch(
+            const fullScreenRule =
+                /#floatingWindows > \.windowFrame:not\(\.windowOverlay\) \{\s*border-radius: 0;\s*border: none;\s*width: 100vw;\s*height: 100vh;/g;
+            expect(windowsCss.match(fullScreenRule) || []).toHaveLength(3);
+            for (const breakpoint of ["600px", "450px", "320px"]) {
+                const mediaStart = windowsCss.indexOf(`@media (max-width: ${breakpoint})`);
+                expect(mediaStart).toBeGreaterThan(-1);
+                const nextMedia = windowsCss.indexOf("@media ", mediaStart + 1);
+                const mediaBlock = windowsCss.slice(
+                    mediaStart,
+                    nextMedia === -1 ? undefined : nextMedia
+                );
+                expect(mediaBlock).toMatch(
+                    /#floatingWindows > \.windowFrame:not\(\.windowOverlay\) \{\s*border-radius: 0;\s*border: none;\s*width: 100vw;\s*height: 100vh;/
+                );
+            }
+            expect(windowsCss).not.toMatch(
                 /#floatingWindows > \.windowFrame:not\(\.mb-system-dialog\)/
             );
             expect(windowsCss).toMatch(
@@ -579,10 +594,16 @@ describe("MBDialog", () => {
                 /#floatingWindows > \.windowFrame\.mb-system-dialog > \.wfWinBody\s*\{[^}]*overflow-y:\s*auto/
             );
             expect(playOnlyCss).toMatch(
-                /\.play-only #floatingWindows > \.windowFrame:not\(\.mb-system-dialog\)/
+                /\.play-only #floatingWindows > \.windowFrame:not\(\.windowOverlay\) \{\s*top: 0 !important;/
             );
             expect(playOnlyCss).toMatch(
-                /\.play-only #floatingWindows > \.windowFrame:not\(\.mb-system-dialog\) > \.wfTopBar/
+                /\.play-only #floatingWindows > \.windowOverlay \{\s*pointer-events: none !important;\s*\}/
+            );
+            expect(playOnlyCss).toMatch(
+                /\.play-only #floatingWindows > \.windowFrame > \.wfTopBar \{\s*position: sticky !important;/
+            );
+            expect(playOnlyCss).not.toMatch(
+                /\.play-only #floatingWindows > \.windowFrame:not\(\.mb-system-dialog\)/
             );
         });
     });
