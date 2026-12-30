@@ -1298,11 +1298,19 @@ class ProjectManager {
                     case "pitchstaircase":
                     case "tempo":
                     case "pitchslider":
-                    case "musickeyboard":
                         args = {
                             collapsed: myBlock.collapsed
                         };
                         break;
+                    case "musickeyboard": {
+                        args = { collapsed: myBlock.collapsed };
+                        // An empty live recording means Clear, even if a saved take exists.
+                        const notes =
+                            activity.logo.musicKeyboards?.[blk]?.getRecording?.(myBlock) ??
+                            myBlock.keyboardNotes;
+                        if (notes?.length) args.keyboardNotes = notes;
+                        break;
+                    }
                     case "rhythmruler2":
                         args = {
                             collapsed: myBlock.collapsed

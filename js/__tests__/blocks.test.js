@@ -3039,6 +3039,24 @@ describe("Blocks Foundation", () => {
                 mockActivity.blocksContainer.y = 0;
             });
 
+            it("copies a keyboard take without sharing its notes or reviving a cleared take", () => {
+                const blocks = new Blocks(mockActivity);
+                const keyboardNotes = [[0, "C4", 0.25, "piano"]];
+                blocks.blockList = [
+                    makeBlock("musickeyboard", [null, null, null], { keyboardNotes })
+                ];
+                blocks.selectedStack = 0;
+                const copy = blocks._copyBlocksToObj()[0][1];
+                expect(copy).toEqual(["musickeyboard", { keyboardNotes }]);
+                copy[1].keyboardNotes[0][1] = "D4";
+                expect(keyboardNotes[0][1]).toBe("C4");
+
+                mockActivity.logo.musicKeyboards = { 0: { getRecording: () => [] } };
+                const cleared = blocks._copyBlocksToObj()[0][1];
+                expect(cleared).not.toEqual(copy);
+                expect(JSON.stringify(cleared)).not.toContain("keyboardNotes");
+            });
+
             it("copies the Phrase Maker cells, moving the block ids like connections", () => {
                 const blocks = new Blocks(mockActivity);
                 blocks.blockList = matrixStack({
@@ -4651,6 +4669,40 @@ describe("Blocks Foundation", () => {
             expect(blocks.blockList[0].midiMeterContinuation).toBe(
                 flags.midiMeterContinuation === true
             );
+        });
+
+        it("loads a keyboard after existing blocks and skips malformed recording events", () => {
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [null, null];
+            blocks.protoBlockDict = {
+                musickeyboard: { hasCapability: () => false, dockTypes: [] }
+            };
+            blocks.setActionProtoVisibility = jest.fn();
+            blocks._updateSpatialGrid = jest.fn();
+            blocks._makeNewBlockWithConnections = (name, offset, conns, postProcess, args) => {
+                blocks.blockList[args[0]] = { name, connections: conns, container: { x: 0, y: 0 } };
+                postProcess(args);
+            };
+            const valid = [
+                [0, "C4", 0.25, "piano"],
+                [0, 440, 0.125, "flute"],
+                [500, "R", 0.25, null]
+            ];
+            const keyboardNotes = [
+                ...valid,
+                null,
+                [],
+                [-1, "C4", 1, null],
+                [0, {}, 1, null],
+                [0, "D4", 0, null],
+                [0, "C4", 1, {}]
+            ];
+            blocks.loadNewBlocks([
+                [0, ["musickeyboard", { keyboardNotes }], 0, 0, [null, null, null]],
+                [1, ["musickeyboard", { collapsed: false }], 0, 0, [null, null, null]]
+            ]);
+            expect(blocks.blockList[2].keyboardNotes).toEqual(valid);
+            expect(blocks.blockList[3].keyboardNotes).toBeUndefined();
         });
 
         it("restores the Rhythm Maker edits, moving the drum ids like connections", () => {

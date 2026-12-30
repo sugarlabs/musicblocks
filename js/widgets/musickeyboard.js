@@ -470,6 +470,71 @@ function MusicKeyboard(activity) {
     };
 
     /**
+     * Store musical events, never DOM ids, absolute recording dates or workspace block ids.
+     * Equal offsets preserve a chord even when its notes have different durations.
+     * @param {object} block - Keyboard being saved or copied.
+     * @returns {Array|undefined} Live take, or undefined before this block has opened.
+     */
+    this.getRecording = function (block) {
+        if (this._recordingBlock !== block) return undefined;
+
+        const first = this._notesPlayed.reduce(
+            (min, note) => Math.min(min, note.startTime),
+            Infinity
+        );
+        return this._notesPlayed.map(note => [
+            note.startTime - first,
+            note.noteOctave,
+            note.duration,
+            note.voice ?? null
+        ]);
+    };
+
+    /**
+     * Restore after loadHandler has assigned this layout's key ids. A row may have
+     * moved or disappeared. Keep an unmatched pitch playable without highlighting
+     * a different key. Reopening a live keyboard must not undo edits or Clear.
+     * @private
+     * @returns {void}
+     */
+    this._restoreRecording = function () {
+        const block = this.activity.blocks?.blockList?.[this.blockNo];
+        if (!block) return;
+        const notes = this.getRecording(block) ?? block.keyboardNotes;
+        this._recordingBlock = block;
+        if (!Array.isArray(notes)) {
+            this._notesPlayed = [];
+            return;
+        }
+
+        const keys = new Map();
+        for (const { objId } of this.displayLayout) {
+            const pitch = this.noteMapper[objId];
+            if (pitch === undefined) continue;
+            if (!keys.has(pitch)) keys.set(pitch, new Map());
+            keys.get(pitch).set(this.instrumentMapper[objId] ?? null, objId);
+        }
+
+        // New key presses use the current clock. Place this take just before them
+        // so appending after a reload does not introduce an epoch-sized time gap.
+        const lastOffset = notes.reduce((max, note) => Math.max(max, note[0]), 0);
+        const origin = Date.now() - lastOffset - 1;
+        this._notesPlayed = notes.map(([offset, noteOctave, duration, voice]) => {
+            const startTime = origin + offset;
+            if (noteOctave === "R") return { startTime, noteOctave, duration, objId: null };
+            const objId = keys.get(noteOctave)?.get(voice) ?? null;
+            return {
+                startTime,
+                noteOctave,
+                duration,
+                voice,
+                objId,
+                blockNumber: objId === null ? undefined : this.blockNumberMapper[objId]
+            };
+        });
+    };
+
+    /**
      * Processes the selected notes for playback.
      */
     this.processSelected = () => {

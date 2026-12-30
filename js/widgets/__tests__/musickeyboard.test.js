@@ -3927,6 +3927,84 @@ describe("MusicKeyboard sequencer matrix, note tracking, and chord grouping", ()
         keyboard.instruments = ["electronic synth"];
     });
 
+    describe("editable project recordings", () => {
+        const open = (instance, blockNo, rows) => {
+            instance.blockNo = blockNo;
+            const body = document.createElement("div");
+            instance.widgetWindow = { getWidgetBody: () => body };
+            instance._createKeyboard = () => {
+                instance.displayLayout = rows;
+                for (const row of rows) {
+                    instance.noteMapper[row.objId] = row.pitch;
+                    instance.instrumentMapper[row.objId] = row.voice;
+                    instance.blockNumberMapper[row.objId] = row.blockNumber;
+                }
+            };
+            instance._createTable = () => instance.processSelected();
+            instance._createKeyboardContainers();
+        };
+
+        test("round trips a chord, rest, frequency and drum with fresh row and key ids", () => {
+            const original = {};
+            activity.blocks = { blockList: [original] };
+            open(keyboard, 0, []);
+            keyboard._notesPlayed = [
+                { startTime: 1400, noteOctave: "R", duration: 0.125, objId: null },
+                {
+                    startTime: 1000,
+                    noteOctave: "C4",
+                    duration: 0.25,
+                    voice: "piano",
+                    objId: "old",
+                    blockNumber: 87
+                },
+                { startTime: 1000, noteOctave: "E4", duration: 0.125, voice: "piano" },
+                { startTime: 1700, noteOctave: 440, duration: 0.25, voice: "flute" },
+                { startTime: 2000, noteOctave: "drumnull", duration: 0.5, voice: "snare drum" }
+            ];
+            const keyboardNotes = JSON.parse(JSON.stringify(keyboard.getRecording(original)));
+            expect(keyboardNotes).toContainEqual([0, "C4", 0.25, "piano"]);
+            const restored = new MusicKeyboard(activity);
+            activity.blocks.blockList.push({ keyboardNotes });
+            open(restored, 1, [
+                { pitch: "C4", voice: "piano", objId: "whiteRow1", blockNumber: 5 },
+                { pitch: "E4", voice: "piano", objId: "whiteRow2", blockNumber: 6 },
+                { pitch: 440, voice: "flute", objId: "hertzRow0", blockNumber: 7 },
+                { pitch: "drumnull", voice: "snare drum", objId: "whiteRow3", blockNumber: 8 }
+            ]);
+            const first = restored._notesPlayed[0].startTime;
+            expect(
+                restored._notesPlayed.map(note => [
+                    note.startTime - first,
+                    note.duration,
+                    note.objId,
+                    note.blockNumber
+                ])
+            ).toEqual([
+                [0, 0.25, "whiteRow1", 5],
+                [0, 0.125, "whiteRow2", 6],
+                [400, 0.125, null, undefined],
+                [700, 0.25, "hertzRow0", 7],
+                [1000, 0.5, "whiteRow3", 8]
+            ]);
+            expect(restored._notesPlayed[4].startTime).toBeLessThan(Date.now());
+            restored._deleteNotes(first + 400);
+            expect(restored._notesPlayed).toHaveLength(4);
+            expect(keyboard._notesPlayed).toHaveLength(5);
+        });
+
+        test("a missing key retains its sound and Clear survives reopening", () => {
+            const block = { keyboardNotes: [[0, "D4", 0.25, "piano"]] };
+            activity.blocks = { blockList: [block] };
+            open(keyboard, 0, []);
+            expect(keyboard._notesPlayed[0]).toMatchObject({ noteOctave: "D4", objId: null });
+            expect(keyboard.getRecording({})).toBeUndefined();
+            keyboard._notesPlayed = [];
+            open(keyboard, 0, []);
+            expect(keyboard.getRecording(block)).toEqual([]);
+        });
+    });
+
     describe("processSelected chord and polyphonic grouping engine", () => {
         test("sorts _notesPlayed chronologically by startTime and groups coincident chord notes", () => {
             keyboard._notesPlayed = [
