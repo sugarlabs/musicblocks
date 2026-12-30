@@ -298,12 +298,12 @@ class PitchSlider {
             toolBarDiv.appendChild(freqLabel);
             slider.setAttribute(
                 "aria-label",
-                _("Pitch slider %1").replace("%1", String(Number(id) + 1))
+                _("Pitch slider %s").replace("%s", String(Number(id) + 1))
             );
             const updateFrequencyLabel = () => {
                 const formatted = String(parseFloat(Number(this.frequencies[id]).toFixed(2)));
                 freqLabel.textContent = formatted;
-                slider.setAttribute("aria-valuetext", _("%1 Hz").replace("%1", formatted));
+                slider.setAttribute("aria-valuetext", _("%s Hz").replace("%s", formatted));
             };
             updateFrequencyLabel();
 
