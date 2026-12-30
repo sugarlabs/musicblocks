@@ -370,21 +370,32 @@ class JSInterface {
     // ========= Parameter Validation ==============================================================
 
     /**
-     * Splits a note name into its letter or solfege and its accidental. Exported blocks write
-     * them together ("B♭"), hand-written code may put a space between them ("B flat"). A natural
-     * sign is left out, like blocks do. Two signs stay with the letter, so the name is not valid.
+     * Reads a note name: a letter or solfege, and an accidental if there is one. Exported blocks
+     * write them together ("B♭"), hand-written code may put a space between them ("B flat"). A
+     * natural is left out, like blocks do. Anything more or unknown makes the whole name invalid.
      *
      * @static
      * @param {String} name - note name
-     * @returns {[String]} - letter or solfege, then the accidental if there is one
+     * @param {[String]} names - letters and solfeges to accept, in lower case
+     * @returns {String|null} - note name the way blocks write it, or null if it is not valid
      */
-    static _splitNoteName(name) {
-        return name
-            .trim()
-            .replace(/\s+(?=[♯♭♮𝄪𝄫])/gu, "")
-            .replace(/([a-z])♮$/iu, "$1")
-            .replace(/[♯♭♮𝄪𝄫]$/u, " $&")
-            .split(/\s+/);
+    static _readNoteName(name, names) {
+        const parts = name.trim().match(/^([a-z]+)(?:\s*([♯♭♮𝄪𝄫])|\s+([a-z]+))?$/iu);
+        if (parts === null || !names.includes(parts[1].toLowerCase())) return null;
+
+        const note = parts[1].length === 1 ? parts[1].toUpperCase() : parts[1].toLowerCase();
+        const accidentals = new Map([
+            ["sharp", SHARP],
+            ["flat", FLAT],
+            ["natural", ""],
+            ["doublesharp", DOUBLESHARP],
+            ["doubleflat", DOUBLEFLAT]
+        ]);
+        const word = parts[3]?.toLowerCase();
+        if (word !== undefined && !accidentals.has(word)) return null;
+
+        const accidental = parts[2] ?? accidentals.get(word) ?? "";
+        return note + (accidental === NATURAL ? "" : accidental);
     }
 
     /**
@@ -492,38 +503,13 @@ class JSInterface {
 
                 case "string":
                     if (props["constraints"]["type"] === "solfegeorletter") {
-                        const strs = JSInterface._splitNoteName(arg);
                         const solfeges = ["do", "re", "mi", "fa", "sol", "la", "ti"];
                         const letters = ["c", "d", "e", "f", "g", "a", "b"];
-                        if (
-                            solfeges.includes(strs[0].toLowerCase()) ||
-                            letters.includes(strs[0].toLowerCase())
-                        ) {
-                            if (solfeges.includes(strs[0].toLowerCase())) {
-                                arg = strs[0].toLowerCase();
-                            } else {
-                                arg = strs[0].toUpperCase();
-                            }
-
-                            if (strs.length > 1) {
-                                const accidentals = [SHARP, FLAT, NATURAL, DOUBLESHARP, DOUBLEFLAT];
-                                const accidentals2 = {
-                                    sharp: SHARP,
-                                    flat: FLAT,
-                                    doublesharp: DOUBLESHARP,
-                                    doubleflat: DOUBLEFLAT
-                                };
-
-                                if (accidentals.includes(strs[1])) {
-                                    arg += strs[1];
-                                } else if (strs[1].toLowerCase() in accidentals2) {
-                                    arg += accidentals2[strs[1].toLowerCase()];
-                                }
-                            }
-                        } else {
+                        const note = JSInterface._readNoteName(arg, [...solfeges, ...letters]);
+                        if (note === null) {
                             JSEditor.logConsole(`${arg} in "${methodName}" reset to ${"sol"}`);
-                            arg = "sol";
                         }
+                        arg = note ?? "sol";
                     } else if (props["constraints"]["type"] === "accidental") {
                         const accidentalOuts = [
                             `sharp ${SHARP}`,
@@ -678,30 +664,12 @@ class JSInterface {
                             arg = "noise1";
                         }
                     } else if (props["constraints"]["type"] === "letterkey") {
-                        const strs = JSInterface._splitNoteName(arg);
                         const letters = ["c", "d", "e", "f", "g", "a", "b"];
-                        if (letters.includes(strs[0].toLowerCase())) {
-                            arg = strs[0].toUpperCase();
-
-                            if (strs.length > 1) {
-                                const accidentals = [SHARP, FLAT, NATURAL, DOUBLESHARP, DOUBLEFLAT];
-                                const accidentals2 = {
-                                    sharp: SHARP,
-                                    flat: FLAT,
-                                    doublesharp: DOUBLESHARP,
-                                    doubleflat: DOUBLEFLAT
-                                };
-
-                                if (accidentals.includes(strs[1])) {
-                                    arg += strs[1];
-                                } else if (strs[1].toLowerCase() in accidentals2) {
-                                    arg += accidentals2[strs[1].toLowerCase()];
-                                }
-                            }
-                        } else {
+                        const key = JSInterface._readNoteName(arg, letters);
+                        if (key === null) {
                             JSEditor.logConsole(`${arg} in "${methodName}" reset to ${"C"}`);
-                            arg = "C";
                         }
+                        arg = key ?? "C";
                     }
                     break;
             }
