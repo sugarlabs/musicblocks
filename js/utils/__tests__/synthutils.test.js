@@ -6520,11 +6520,15 @@ describe("Use-after-dispose race in Synth.trigger async path", () => {
                 const url = `https://example.com/${ended}.wav`;
                 await synth.loadSynth("turtle0", url);
 
-                const loading = synth.samplesLoading();
-                expect(loading).not.toBeNull();
+                const loaded = jest.fn();
+                const loading = synth.samplesLoading().then(loaded);
+                await new Promise(resolve => setTimeout(resolve, 0));
+                expect(loaded).not.toHaveBeenCalled();
 
                 global.instruments["turtle0"][url][ended]();
-                await expect(loading).resolves.toBeNull();
+                await loading;
+                expect(loaded).toHaveBeenCalledTimes(1);
+                expect(synth.samplesLoading()).toBeNull();
             }
         );
 
