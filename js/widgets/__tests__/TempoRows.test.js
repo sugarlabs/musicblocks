@@ -111,6 +111,17 @@ describe("TempoRows", () => {
             }
         });
 
+        test.each(["ja", "ja-JP"])("names the BPM input with the unit in %s", language => {
+            const originalI18next = window.i18next;
+            window.i18next = { language };
+            tempo.BPMs = [100];
+
+            tempo._makeRows(widgetWindow);
+            window.i18next = originalI18next;
+
+            expect(tempo.BPMInputs[0].getAttribute("aria-label")).toBe("beats per minute2");
+        });
+
         test("puts the speed up, slow down and BPM input in each row", () => {
             tempo.BPMs = [100];
 

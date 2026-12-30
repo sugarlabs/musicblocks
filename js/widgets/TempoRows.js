@@ -80,7 +80,12 @@ class TempoRows {
             )(i);
 
             this.BPMInputs[i] = widgetWindow.addInputButton(this.BPMs[i], r3.insertCell());
-            this.BPMInputs[i].setAttribute("aria-label", _("beats per minute"));
+            // In Japanese, "beats per minute" reads as "set speed".
+            const isJapanese = (window.i18next?.language || "").startsWith("ja");
+            this.BPMInputs[i].setAttribute(
+                "aria-label",
+                isJapanese ? _("beats per minute2") : _("beats per minute")
+            );
             this.BPMInputs[i].addEventListener("focus", () => {
                 this.activeBPMIndex = i;
             });
