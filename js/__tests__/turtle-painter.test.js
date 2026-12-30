@@ -547,13 +547,6 @@ describe("Drawing - doForward", () => {
         expect(mockTurtle.ctx.moveTo).toHaveBeenCalled();
     });
 
-    test("should not call beginPath when in fill state", () => {
-        painter.doStartFill();
-        mockTurtle.ctx.beginPath.mockClear();
-        painter.doForward(10);
-        expect(mockTurtle.ctx.beginPath).not.toHaveBeenCalled();
-    });
-
     test("should set lineWidth and lineCap when pen is down and not filling", () => {
         painter.doSetPensize(8);
         painter.doForward(10);
@@ -1233,10 +1226,9 @@ describe("Fill and hollow state", () => {
         jest.clearAllMocks();
     });
 
-    test("doStartFill should set fillState to true and call beginPath", () => {
+    test("doStartFill should set fillState to true", () => {
         painter.doStartFill();
         expect(painter._fillState).toBe(true);
-        expect(mockTurtle.ctx.beginPath).toHaveBeenCalled();
     });
 
     test("doEndFill should set fillState to false and call fill/closePath", () => {
@@ -1256,6 +1248,146 @@ describe("Fill and hollow state", () => {
         painter.doStartHollowLine();
         painter.doEndHollowLine();
         expect(painter._hollowState).toBe(false);
+    });
+});
+
+describe("Drawing inside a fill", () => {
+    let painter;
+    let mockTurtle;
+    let path;
+    let strokes;
+    let fills;
+
+    beforeEach(() => {
+        setupRafMock();
+        mockTurtle = createMockTurtle();
+        painter = new Painter(mockTurtle);
+
+        const { ctx } = mockTurtle;
+        path = [];
+        strokes = [];
+        fills = [];
+        ctx.beginPath.mockImplementation(() => (path = []));
+        ctx.moveTo.mockImplementation((x, y) => path.push(["move", x, y]));
+        ctx.lineTo.mockImplementation((x, y) => path.push(["line", x, y]));
+        ctx.stroke.mockImplementation(() => strokes.push(path.slice()));
+        ctx.fill.mockImplementation(() => fills.push(path.slice()));
+    });
+
+    afterEach(() => {
+        teardownRafMock();
+        jest.clearAllMocks();
+    });
+
+    const paintedLines = () => strokes.flat().filter(([kind]) => kind === "line");
+
+    const drawTriangle = parts => {
+        for (let side = 0; side < 3; side++) {
+            parts.forEach(part => painter.doForward(30, part));
+            painter.doRight(120);
+        }
+    };
+
+    // A see-through pen gets darker wherever a line is painted again.
+    test.each([
+        ["Forward", 3, () => drawTriangle([undefined])],
+        // A Note block draws each Forward in parts.
+        ["Forward in parts", 9, () => drawTriangle(["first", "middle", "last"])],
+        ["Arc", 2, () => painter.doArc(180, 50)],
+        [
+            "Bezier and Set XY",
+            3,
+            () => {
+                painter.doBezier(100, 100);
+                painter.doSetXY(50, 20);
+                painter.doSetXY(10, 90);
+            }
+        ]
+    ])("%s paints each line once and fills the whole shape", (_name, count, draw) => {
+        painter.doStartFill();
+        draw();
+        painter.doEndFill();
+
+        expect(strokes).toHaveLength(count);
+        expect(fills.at(-1)).toEqual([["move", 0, 0], ...paintedLines()]);
+    });
+
+    test("each line keeps its own pen size", () => {
+        const widths = [];
+        mockTurtle.ctx.stroke.mockImplementation(() => widths.push(mockTurtle.ctx.lineWidth));
+        painter.doStartFill();
+        painter.doSetPensize(3);
+        painter.doForward(30);
+        painter.doSetPensize(9);
+        painter.doForward(30);
+
+        expect(widths).toEqual([3, 9]);
+    });
+
+    test.each([
+        ["Forward", () => painter.doForward(40)],
+        ["Set XY", () => painter.doSetXY(60, 70)],
+        ["Arc", () => painter.doArc(90, 50)],
+        ["Bezier", () => painter.doBezier(100, 100)]
+    ])("%s with the pen up moves the outline without a line", (_name, move) => {
+        painter.doStartFill();
+        painter.doPenUp();
+        move();
+        const { x, y } = mockTurtle.container;
+        painter.doPenDown();
+        painter.doSetXY(5, 6);
+        painter.doEndFill();
+
+        expect(strokes).toEqual([
+            [
+                ["move", x, y],
+                ["line", 5, 6]
+            ]
+        ]);
+        expect(fills).toEqual([
+            [
+                ["move", 0, 0],
+                ["move", x, y],
+                ["line", 5, 6]
+            ]
+        ]);
+    });
+
+    test("a hollow line keeps its own outline in the fill", () => {
+        painter.doStartFill();
+        painter.doStartHollowLine();
+        painter.doForward(30);
+        painter.doEndHollowLine();
+        painter.doEndFill();
+
+        expect(fills.at(-1).filter(([kind]) => kind === "line")).toEqual(paintedLines());
+    });
+
+    test("doScrollXY moves the outline with the canvas", () => {
+        mockTurtle.turtles.getTurtleCount.mockReturnValue(1);
+        mockTurtle.turtles.getTurtle.mockReturnValue(mockTurtle);
+        mockTurtle.painter = painter;
+        painter.doStartFill();
+        painter.doSetXY(50, 0);
+        painter.doScrollXY(10, 20);
+        painter.doSetXY(50, 80);
+        painter.doEndFill();
+
+        expect(fills.at(-1)).toEqual([
+            ["move", 10, 20],
+            ["line", 60, 20],
+            ["line", 50, 0],
+            ["line", 50, 80]
+        ]);
+    });
+
+    test("doClear drops the outline of an open fill", () => {
+        painter.doStartFill();
+        painter.doForward(30);
+        painter.doClear(false, false, false);
+        painter.doEndFill();
+
+        expect(fills.at(-1)).toEqual([]);
     });
 });
 
@@ -1613,13 +1745,6 @@ describe("doSetXY operations", () => {
         expect(mockTurtle.ctx.beginPath).toHaveBeenCalled();
     });
 
-    test("doSetXY in fillState should not call beginPath", () => {
-        painter.doStartFill();
-        mockTurtle.ctx.beginPath.mockClear();
-        painter.doSetXY(100, 200);
-        expect(mockTurtle.ctx.beginPath).not.toHaveBeenCalled();
-    });
-
     test("doSetXY repositions the turtle's media", () => {
         mockTurtle._updateMediaPositions = jest.fn();
         painter.doSetXY(100, 200);
@@ -1715,14 +1840,6 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
         expect(ctx.closePath.mock.invocationCallOrder[0]).toBeGreaterThan(
             ctx.stroke.mock.invocationCallOrder[0]
         );
-    });
-
-    test("doBezier inside a fill keeps adding to the fill path", () => {
-        painter._fillState = true;
-        painter.doBezier(100, 100);
-        expect(mockTurtle.ctx.beginPath).not.toHaveBeenCalled();
-        expect(mockTurtle.ctx.closePath).not.toHaveBeenCalled();
-        expect(mockTurtle.ctx.stroke).toHaveBeenCalled();
     });
 
     test("doBezier with penUp", () => {
