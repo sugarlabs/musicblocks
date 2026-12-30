@@ -295,6 +295,8 @@ class ProjectStorage {
         if (!this.data?.Projects?.[id]) return false;
 
         return this._enqueueWrite(async existing => {
+            this._mergeWithLatestData(existing);
+
             if (!this.data?.Projects?.[id]) return false;
 
             // Ensure the field exists on older project entries loaded from storage
@@ -559,6 +561,134 @@ class ProjectStorage {
         }
     }
 
+    _mergeWithLatestData(existing) {
+        if (!existing || typeof existing !== "object") return;
+
+        const base = this.baseData || {};
+        const local = this.data || {};
+
+        const clone = value => JSON.parse(JSON.stringify(value));
+
+        const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj || {}, key);
+
+        const mergeMap = (baseMap = {}, localMap = {}, remoteMap = {}) => {
+            const result = clone(remoteMap || {});
+
+            const keys = new Set([
+                ...Object.keys(baseMap || {}),
+                ...Object.keys(localMap || {}),
+                ...Object.keys(remoteMap || {})
+            ]);
+
+            for (const key of keys) {
+                const baseHas = hasOwn(baseMap, key);
+                const localHas = hasOwn(localMap, key);
+                const remoteHas = hasOwn(remoteMap, key);
+
+                const localChanged =
+                    baseHas !== localHas ||
+                    (baseHas && JSON.stringify(baseMap[key]) !== JSON.stringify(localMap[key]));
+
+                const remoteChanged =
+                    baseHas !== remoteHas ||
+                    (baseHas && JSON.stringify(baseMap[key]) !== JSON.stringify(remoteMap[key]));
+
+                if (localChanged && !remoteChanged) {
+                    if (localHas) {
+                        result[key] = clone(localMap[key]);
+                    } else {
+                        delete result[key];
+                    }
+                }
+            }
+
+            return result;
+        };
+
+        const baseProjects = base.Projects || {};
+        const localProjects = local.Projects || {};
+        const remoteProjects = existing.Projects || {};
+        const mergedProjects = {};
+
+        const projectIDs = new Set([
+            ...Object.keys(baseProjects),
+            ...Object.keys(localProjects),
+            ...Object.keys(remoteProjects)
+        ]);
+
+        for (const id of projectIDs) {
+            const baseHas = hasOwn(baseProjects, id);
+            const localHas = hasOwn(localProjects, id);
+            const remoteHas = hasOwn(remoteProjects, id);
+
+            // Deletion wins over a stale save.
+            if ((baseHas && !localHas) || (baseHas && !remoteHas)) {
+                continue;
+            }
+
+            if (!baseHas) {
+                if (remoteHas) {
+                    mergedProjects[id] = clone(remoteProjects[id]);
+                } else if (localHas) {
+                    mergedProjects[id] = clone(localProjects[id]);
+                }
+                continue;
+            }
+
+            if (!localHas || !remoteHas) continue;
+
+            const localProject = { ...localProjects[id] };
+            const remoteProject = { ...remoteProjects[id] };
+
+            delete localProject.commitDrafts;
+            delete remoteProject.commitDrafts;
+
+            const baseProject = { ...baseProjects[id] };
+            delete baseProject.commitDrafts;
+
+            const mergedProject = mergeMap(baseProject, localProject, remoteProject);
+
+            // Leave draft reconciliation to _mergeCommitDrafts().
+            if (
+                hasOwn(baseProjects[id], "commitDrafts") ||
+                hasOwn(localProjects[id], "commitDrafts") ||
+                hasOwn(remoteProjects[id], "commitDrafts")
+            ) {
+                mergedProject.commitDrafts = localProjects[id].commitDrafts || [];
+            }
+            mergedProjects[id] = mergedProject;
+        }
+
+        this.data.Projects = mergedProjects;
+
+        if (
+            hasOwn(base, "LikedProjects") ||
+            hasOwn(local, "LikedProjects") ||
+            hasOwn(existing, "LikedProjects")
+        ) {
+            this.data.LikedProjects = mergeMap(
+                base.LikedProjects,
+                local.LikedProjects,
+                existing.LikedProjects
+            );
+        }
+
+        if (
+            hasOwn(base, "ReportedProjects") ||
+            hasOwn(local, "ReportedProjects") ||
+            hasOwn(existing, "ReportedProjects")
+        ) {
+            this.data.ReportedProjects = mergeMap(
+                base.ReportedProjects,
+                local.ReportedProjects,
+                existing.ReportedProjects
+            );
+        }
+
+        // CurrentProject remains tab-specific.
+        this.data.CurrentProject = local.CurrentProject;
+    }
+
     async _commitToStorage(existing) {
         // Write backup of current persisted data before overwriting primary.
         // Best-effort: if the backup slot hits quota, do not block saving
@@ -601,6 +731,7 @@ class ProjectStorage {
 
     async save() {
         return this._enqueueWrite(async existing => {
+            this._mergeWithLatestData(existing);
             this._mergeCommitDrafts(existing);
             await this._commitToStorage(existing);
         });
