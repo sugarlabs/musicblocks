@@ -702,9 +702,6 @@ var _getStepSize = (keySignature, pitch, direction, transposition, temperament, 
      */
     const degreeStep = (index, dir) => {
         const count = halfSteps.length;
-        if (count === 0) {
-            return 0;
-        }
         let step = 0;
         if (dir === "up") {
             for (let n = 0; n < count && step === 0; n++) {

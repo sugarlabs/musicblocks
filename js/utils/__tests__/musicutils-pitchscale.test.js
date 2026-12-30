@@ -365,6 +365,13 @@ describe("musicutils-pitchscale", () => {
             ]);
         });
     });
+    it("answers the slot of a name only for a seven-degree mode", () => {
+        // A mode with another number of degrees names its notes from its own
+        // spacing, so a solfege name is not one of its degrees and has no slot.
+        expect(pitchscale.getSolfegeSlot("C major", "mi")).toBe(4);
+        expect(pitchscale.getSolfegeSlot("C minor pentatonic", "do")).toBe(-1);
+        expect(pitchscale.getSolfegeSlot("C major", "not a note")).toBe(-1);
+    });
 });
 
 describe("getNoteFromInterval - diminished intervals", () => {
