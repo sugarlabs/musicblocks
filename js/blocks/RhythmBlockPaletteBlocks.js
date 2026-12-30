@@ -193,14 +193,23 @@ function setupRhythmBlockPaletteBlocks(activity) {
                 noteBeatValue = arg1;
             }
 
-            noteBeatValue *= beatFactor;
-            if (!Number.isFinite(noteBeatValue) || !Number.isFinite(1 / noteBeatValue)) {
+            const reportInvalidDuration = () => {
                 activity.errorMsg(
                     _(
                         "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
                     ),
                     blk
                 );
+            };
+
+            noteBeatValue *= beatFactor;
+            const storedNoteValue = 1 / noteBeatValue;
+            if (
+                !Number.isFinite(noteBeatValue) ||
+                !Number.isFinite(storedNoteValue) ||
+                !Number.isFinite(1 / storedNoteValue)
+            ) {
+                reportInvalidDuration();
                 return;
             }
 
@@ -267,9 +276,10 @@ function setupRhythmBlockPaletteBlocks(activity) {
             } else if (logo.inRhythmRuler) {
                 // We don't check for balance since we want to support
                 // polyphonic rhythms.
+                const measureDuration = arg0 / noteBeatValue;
                 if (logo.rhythmRulerMeasure === null) {
-                    logo.rhythmRulerMeasure = arg0 * arg1;
-                } else if (logo.rhythmRulerMeasure !== arg0 * arg1) {
+                    logo.rhythmRulerMeasure = measureDuration;
+                } else if (Math.abs(logo.rhythmRulerMeasure - measureDuration) > 1e-9) {
                     activity.textMsg(_("polyphonic rhythm"));
                 }
 
@@ -293,6 +303,16 @@ function setupRhythmBlockPaletteBlocks(activity) {
                     }
                 }
             } else {
+                const bpmFactor =
+                    TONEBPM / (tur.singer.bpm.length > 0 ? last(tur.singer.bpm) : Singer.masterBPM);
+
+                const beatValue = bpmFactor === null ? 1 : bpmFactor / noteBeatValue;
+                const totalWait = (arg0 - 1) * beatValue;
+                if (!Number.isFinite(beatValue) || !Number.isFinite(totalWait * 1000)) {
+                    reportInvalidDuration();
+                    return;
+                }
+
                 if (tur.singer.drumStyle.length > 0) {
                     // Play rhythm block as if it were a drum
                     logo.clearNoteParams(tur, blk, tur.singer.drumStyle);
@@ -315,13 +335,7 @@ function setupRhythmBlockPaletteBlocks(activity) {
                 if (tur.singer.noteValue === undefined) {
                     tur.singer.noteValue = {};
                 }
-                const storedNoteValue = 1 / noteBeatValue;
                 tur.singer.noteValue[last(tur.singer.inNoteBlock)] = storedNoteValue;
-
-                const bpmFactor =
-                    TONEBPM / (tur.singer.bpm.length > 0 ? last(tur.singer.bpm) : Singer.masterBPM);
-
-                const beatValue = bpmFactor === null ? 1 : bpmFactor / noteBeatValue;
 
                 let __callback;
 
@@ -344,7 +358,7 @@ function setupRhythmBlockPaletteBlocks(activity) {
                 }
 
                 if (!tur.singer.suppressOutput) {
-                    tur.doWait((arg0 - 1) * beatValue);
+                    tur.doWait(totalWait);
                 }
             }
         }

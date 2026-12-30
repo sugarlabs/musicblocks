@@ -390,7 +390,7 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             rhythmBlock.flow([3, 0.25], logo, turtleIndex, "blkRhythm");
 
             expect(Singer.processNote).not.toHaveBeenCalled();
-            expect(logo.rhythmRulerMeasure).toBe(3 * 0.25);
+            expect(logo.rhythmRulerMeasure).toBe(3 / 0.25);
             expect(logo.rhythmRuler.Rulers[0][0]).toEqual([0.25, 0.25, 0.25]);
         });
 
@@ -428,7 +428,7 @@ describe("setupRhythmBlockPaletteBlocks", () => {
 
             expect(Singer.processNote).not.toHaveBeenCalled();
             expect(logo.rhythmRuler.Rulers[0][0]).toEqual([0.25, 0.25]);
-            expect(logo.rhythmRulerMeasure).toBe(0.5);
+            expect(logo.rhythmRulerMeasure).toBe(2 / 0.25);
 
             // Simulate Rhythm Maker clamp completion resetting the flag
             logo.inRhythmRuler = false;
@@ -438,7 +438,7 @@ describe("setupRhythmBlockPaletteBlocks", () => {
 
             expect(Singer.processNote).toHaveBeenCalledTimes(2);
             expect(logo.rhythmRuler.Rulers[0][0]).toEqual([0.25, 0.25]);
-            expect(logo.rhythmRulerMeasure).toBe(0.5);
+            expect(logo.rhythmRulerMeasure).toBe(2 / 0.25);
             jest.useRealTimers();
         });
 
@@ -552,6 +552,11 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             ["rhythm2", 0.25, 2 / 3, 8 / 3, 0.45, 0.375],
             ["rhythm2", 0.25, 0.5, 2, 0.6, 0.5],
             ["rhythm2", 0.25, 2, 8, 0.15, 0.125],
+            ["rhythm2", 0.25, 0, 4, 0.3, 0.25],
+            ["rhythm2", 0.25, -1, 4, 0.3, 0.25],
+            ["rhythm2", 0.25, NaN, 4, 0.3, 0.25],
+            ["rhythm2", 0.25, Infinity, 4, 0.3, 0.25],
+            ["rhythm2", 0.25, undefined, 4, 0.3, 0.25],
             ["rhythm", 4, 2 / 3, 8 / 3, 0.45, 0.375]
         ])(
             "scales scheduling, doWait, and processNote by beatFactor for %s (%p, beatFactor=%p)",
@@ -637,6 +642,85 @@ describe("setupRhythmBlockPaletteBlocks", () => {
                 ["individual", 1, 8 / 3]
             ]);
             expect(processNoteBeats).toEqual([8 / 3, 8 / 3]);
+        });
+
+        it.each([
+            ["overflowing scaled value (rhythm2)", "rhythm2", 1e-308, 100],
+            ["overflowing scaled value (rhythm)", "rhythm", 1e308, 100],
+            ["underflowing scaled value (rhythm2)", "rhythm2", 0.25, 1e-320],
+            ["underflowing scaled value (rhythm)", "rhythm", 1e-308, 1e-20],
+            ["overflowing tempo-scaled beatValue", "rhythm2", 1e308, 1],
+            ["overflowing millisecond timeout delay", "rhythm", 1e-306, 1]
+        ])(
+            "rejects %s without scheduling notes, waits, or creating note state",
+            (_label, blockName, noteArg, beatFactor) => {
+                const block = DummyFlowBlock.createdBlocks[blockName];
+                const blkId = `blkReject_${blockName}`;
+                activity.blocks.blockList[blkId] = { name: blockName, connections: [] };
+
+                const tur = activity.turtles.ithTurtle(turtleIndex);
+                tur.singer.noteDrums = {};
+                tur.singer.noteValue = {};
+                tur.singer.bpm = [100];
+                tur.singer.beatFactor = beatFactor;
+                tur.doWait.mockClear();
+
+                logo.inMatrix = false;
+                logo.tuplet = false;
+                logo.inRhythmRuler = false;
+                logo._exportingNotation = false;
+                logo.stopTurtle = false;
+                logo.clearNoteParams = jest.fn();
+                logo._timerManager = {
+                    setGuardedTimeout: jest.fn(),
+                    clearTimeout: jest.fn(),
+                    clearAll: jest.fn(() => 0)
+                };
+
+                block.flow([2, noteArg], logo, turtleIndex, blkId);
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block.",
+                    blkId
+                );
+                expect(logo._timerManager.setGuardedTimeout).not.toHaveBeenCalled();
+                expect(Singer.processNote).not.toHaveBeenCalled();
+                expect(tur.doWait).not.toHaveBeenCalled();
+                expect(logo.clearNoteParams).not.toHaveBeenCalled();
+                expect(tur.singer.inNoteBlock).toEqual([]);
+                expect(tur.singer.noteValue[blkId]).toBeUndefined();
+                expect(tur.singer.notePitches[blkId]).toBeUndefined();
+                expect(tur.singer.noteOctaves[blkId]).toBeUndefined();
+                expect(tur.singer.noteCents[blkId]).toBeUndefined();
+            }
+        );
+
+        it("compares scaled durations with tolerance in rhythm ruler polyphonic warning", () => {
+            const rhythm2Block = DummyFlowBlock.createdBlocks["rhythm2"];
+            activity.blocks.blockList["blkRuler1"] = { name: "rhythm2", connections: [] };
+            activity.blocks.blockList["blkRuler2"] = { name: "rhythm2", connections: [] };
+            activity.blocks.blockList["blkRuler3"] = { name: "rhythm2", connections: [] };
+
+            const tur = activity.turtles.ithTurtle(turtleIndex);
+            logo.inRhythmRuler = true;
+            logo.rhythmRulerMeasure = null;
+            logo._currentDrumBlock = "drum1";
+            logo.rhythmRuler = {
+                Drums: ["drum1"],
+                Rulers: [[[], []]]
+            };
+
+            // 3 * 0.1 / (1/3) = 0.9, matched with minor floating-point difference
+            tur.singer.beatFactor = 1 / 3;
+            rhythm2Block.flow([3, 0.1], logo, turtleIndex, "blkRuler1");
+            tur.singer.beatFactor = 1;
+            rhythm2Block.flow([9, 0.1], logo, turtleIndex, "blkRuler2");
+            expect(activity.textMsg).not.toHaveBeenCalled();
+
+            // Differing scaled duration triggers polyphonic rhythm warning
+            tur.singer.beatFactor = 2 / 3;
+            rhythm2Block.flow([2, 0.25], logo, turtleIndex, "blkRuler3");
+            expect(activity.textMsg).toHaveBeenCalledWith("polyphonic rhythm");
         });
     });
 
