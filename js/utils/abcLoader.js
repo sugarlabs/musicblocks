@@ -67,6 +67,7 @@ function loadABCJSViaScriptTag() {
                 const onError = err => {
                     cleanup();
                     existing.setAttribute("data-error", "true");
+                    existing.remove();
                     reject(err);
                 };
                 existing.addEventListener("load", onLoad);
@@ -85,6 +86,7 @@ function loadABCJSViaScriptTag() {
 
         script.onerror = err => {
             script.setAttribute("data-error", "true");
+            script.remove();
             reject(err);
         };
 

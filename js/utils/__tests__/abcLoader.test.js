@@ -139,6 +139,7 @@ describe("ensureABCJS", () => {
 
         await expect(promise).rejects.toBe(errorEvent);
         expect(existingScript.getAttribute("data-error")).toBe("true");
+        expect(document.querySelector('script[src="lib/abc.min.js"]')).toBeNull();
         expect(removeEventListenerSpy).toHaveBeenCalledWith("load", expect.any(Function));
         expect(removeEventListenerSpy).toHaveBeenCalledWith("error", expect.any(Function));
 
@@ -162,24 +163,31 @@ describe("ensureABCJS", () => {
         addEventListenerSpy.mockRestore();
     });
 
-    it("should reject subsequent callers after the initial script load fails", async () => {
-        // Insert a real script node whose onerror we trigger manually, simulating a failed load.
-        let injectedScript = null;
-        const realAppend = document.head.appendChild.bind(document.head);
-        const spy = jest.spyOn(document.head, "appendChild").mockImplementation(node => {
-            injectedScript = node;
-            return realAppend(node);
-        });
-
+    it("should reject concurrent callers on error, remove the failed script, and allow retry", async () => {
         const firstPromise = ensureABCJS();
-        const mockError = new Error("Network failure");
-        injectedScript.onerror(mockError);
-        await expect(firstPromise).rejects.toBe(mockError);
+        const secondPromise = ensureABCJS();
 
-        // Subsequent call finds the failed script tag and rejects instead of hanging forever.
-        await expect(ensureABCJS()).rejects.toThrow("Failed to load lib/abc.min.js");
+        const scripts = document.querySelectorAll('script[src="lib/abc.min.js"]');
+        expect(scripts).toHaveLength(1);
 
-        spy.mockRestore();
+        const failedScript = scripts[0];
+        const errorEvent = new Event("error");
+        failedScript.dispatchEvent(errorEvent);
+
+        await expect(firstPromise).rejects.toBe(errorEvent);
+        await expect(secondPromise).rejects.toBe(errorEvent);
+        expect(failedScript.getAttribute("data-error")).toBe("true");
+        expect(document.querySelector('script[src="lib/abc.min.js"]')).toBeNull();
+
+        // A third call creates a fresh script tag and resolves on load.
+        const retryPromise = ensureABCJS();
+        const replacementScript = document.querySelector('script[src="lib/abc.min.js"]');
+        expect(replacementScript).not.toBeNull();
+        expect(replacementScript).not.toBe(failedScript);
+
+        replacementScript.dispatchEvent(new Event("load"));
+        await expect(retryPromise).resolves.toBeUndefined();
+        expect(replacementScript.getAttribute("data-loaded")).toBe("true");
     });
 
     it("should clean up error listener when an existing script tag loads", async () => {
