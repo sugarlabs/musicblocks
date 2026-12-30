@@ -793,6 +793,47 @@ describe("TimbrePanels", () => {
             }
         });
 
+        test("trashes a partially allocated pitch-shift root on fallback load failure", async () => {
+            const hadPubsub = Object.prototype.hasOwnProperty.call(global, "pubsub");
+            const previousPubsub = global.pubsub;
+            delete global.pubsub;
+            const harness = createBlockHarness({ topOfClamp: 1 });
+            const { blocks, blockList } = harness;
+            blocks.loadNewBlocks = jest.fn(() => {
+                const start = blockList.length;
+                blockList.push({
+                    name: "pitchshift",
+                    connections: [null, start + 1, null, null]
+                });
+                blockList.push({ name: "number", connections: [start], value: 12 });
+                throw new Error("partial fallback load failure");
+            });
+            timbre.activity = { blocks };
+            timbre._effects();
+
+            try {
+                const pitchRadio = document.querySelector('input[value="Pitch Shift"]');
+                pitchRadio.checked = true;
+                await expect(pitchRadio.onclick({ target: pitchRadio })).rejects.toThrow(
+                    "partial fallback load failure"
+                );
+
+                expect(blockList).toHaveLength(4);
+                expect(blockList[2].trash).toBe(true);
+                expect(blockList[3].trash).toBe(true);
+                expect(blockList[0].connections[2]).toBe(1);
+                expect(blockList[1].trash).toBeUndefined();
+                expect(timbre.pitchShiftEffect).toEqual([]);
+                expect(timbre.pitchShiftParams).toEqual([]);
+            } finally {
+                if (hadPubsub) {
+                    global.pubsub = previousPubsub;
+                } else {
+                    delete global.pubsub;
+                }
+            }
+        });
+
         test("records and connects the block index reported when a queued load finishes", async () => {
             const { PubSub } = require("../../pubsub.js");
             const hadPubsub = Object.prototype.hasOwnProperty.call(global, "pubsub");

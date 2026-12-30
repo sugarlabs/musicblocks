@@ -924,6 +924,20 @@ class TimbreWidget {
             }
             return true;
         } catch (error) {
+            if (
+                startIndex < 0 &&
+                error &&
+                error.loadResult &&
+                typeof error.loadResult.startIndex === "number" &&
+                error.loadResult.startIndex >= 0
+            ) {
+                startIndex = error.loadResult.startIndex;
+                endIndex =
+                    typeof error.loadResult.endIndex === "number" &&
+                    error.loadResult.endIndex > startIndex
+                        ? error.loadResult.endIndex
+                        : startIndex + 1;
+            }
             rollback();
             throw error;
         } finally {

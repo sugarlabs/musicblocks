@@ -56,7 +56,15 @@ const loadBlocksForStartIndex = (blocks, blockDef, { waitForFallback = true } = 
         typeof pubsub.on === "function" &&
         typeof pubsub.off === "function";
     if (!hasPubsub) {
-        blocks.loadNewBlocks(blockDef);
+        try {
+            blocks.loadNewBlocks(blockDef);
+        } catch (error) {
+            const endIndex = blocks.blockList.length;
+            if (endIndex > fallbackStart && error && typeof error === "object") {
+                error.loadResult = { ok: false, startIndex: fallbackStart, endIndex };
+            }
+            throw error;
+        }
         return finishFallback();
     }
 
