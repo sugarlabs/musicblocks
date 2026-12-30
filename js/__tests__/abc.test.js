@@ -374,6 +374,32 @@ describe("processABCNotes - Chords", () => {
         expect(logo.notationNotes["0"]).toContain("E]4");
     });
 
+    it("should leave a leading rest entry out of a chord that has real pitches", () => {
+        const chordID = 78;
+        logo.notation.notationStaging["0"] = [
+            [["R"], 4, 0, null, null, chordID, false],
+            ["C4", 4, 0, null, null, chordID, false],
+            [["E4"], 4, 0, null, null, chordID, false]
+        ];
+
+        processABCNotes(logo, "0");
+        expect(logo.notationNotes["0"]).not.toContain("z");
+        expect(logo.notationNotes["0"]).toContain("[C");
+        expect(logo.notationNotes["0"]).toContain("E]4");
+    });
+
+    it("should write one rest for a chord of only rest entries", () => {
+        const chordID = 79;
+        logo.notation.notationStaging["0"] = [
+            [["R"], 4, 0, null, null, chordID, false],
+            [["R"], 4, 0, null, null, chordID, false]
+        ];
+
+        processABCNotes(logo, "0");
+        expect(logo.notationNotes["0"]).toContain("z");
+        expect(logo.notationNotes["0"]).not.toContain("[zz]");
+    });
+
     it("should write one rest for a chord of only rests", () => {
         logo.notation.notationStaging["0"] = [[["R", "R"], 4, 0, null, null, -1, false]];
 
