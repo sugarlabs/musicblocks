@@ -1582,12 +1582,66 @@ describe("setupVolumeActions", () => {
             playKick(10);
 
             expect(targetTurtle.singer.synthVolume.kick).toEqual([50, 25, 25]);
+            expect(targetTurtle.singer.crescendoInitialVolume.kick).toEqual([50, 25]);
 
             innerListener();
             expect(targetTurtle.singer.synthVolume.kick).toEqual([50, 25]);
+            expect(targetTurtle.singer.crescendoInitialVolume.kick).toEqual([50]);
             outerListener();
             expect(targetTurtle.singer.synthVolume.kick).toEqual([50]);
+            expect(targetTurtle.singer.crescendoInitialVolume.kick).toEqual([50]);
             expect(targetTurtle.singer.synthVolume.default).toEqual([50]);
+        });
+
+        it("keeps crescendoInitialVolume aligned for a single crescendo clamp", () => {
+            Singer.VolumeActions.doCrescendo("crescendo", 20, 0, 1);
+            const listener = activity.logo.setTurtleListener.mock.calls.pop()[2];
+            playKick(10);
+
+            expect(targetTurtle.singer.synthVolume.kick).toEqual([50, 50]);
+            expect(targetTurtle.singer.crescendoInitialVolume.kick).toEqual([50, 50]);
+
+            listener();
+            expect(targetTurtle.singer.synthVolume.kick).toEqual([50]);
+            expect(targetTurtle.singer.crescendoInitialVolume.kick).toEqual([50]);
+        });
+
+        it("does not add a crescendoInitialVolume entry for a relative-volume clamp", () => {
+            Singer.VolumeActions.setRelativeVolume(-50, 0, 1);
+            const listener = activity.logo.setTurtleListener.mock.calls.pop()[2];
+            playKick(10);
+
+            expect(targetTurtle.singer.synthVolume.kick).toEqual([50, 25]);
+            expect(targetTurtle.singer.crescendoInitialVolume.kick).toEqual([50]);
+
+            listener();
+            expect(targetTurtle.singer.synthVolume.kick).toEqual([50]);
+            expect(targetTurtle.singer.crescendoInitialVolume.kick).toEqual([50]);
+        });
+
+        it("unwinds crescendoInitialVolume cleanly across nested crescendo clamps", () => {
+            Singer.VolumeActions.doCrescendo("crescendo", 10, 0, 1);
+            const outerListener = activity.logo.setTurtleListener.mock.calls.pop()[2];
+            Singer.VolumeActions.doCrescendo("crescendo", 20, 0, 2);
+            const innerListener = activity.logo.setTurtleListener.mock.calls.pop()[2];
+            playKick(10);
+
+            expect(targetTurtle.singer.synthVolume.kick).toEqual([50, 50, 50]);
+            expect(targetTurtle.singer.crescendoInitialVolume.kick).toEqual([50, 50, 50]);
+
+            innerListener();
+            expect(targetTurtle.singer.synthVolume.kick).toEqual([50, 50]);
+            expect(targetTurtle.singer.crescendoInitialVolume.kick).toEqual([50, 50]);
+            outerListener();
+            expect(targetTurtle.singer.synthVolume.kick).toEqual([50]);
+            expect(targetTurtle.singer.crescendoInitialVolume.kick).toEqual([50]);
+        });
+
+        it("initializes both stacks with a single entry outside any clamps", () => {
+            playKick(10);
+
+            expect(targetTurtle.singer.synthVolume.kick).toEqual([50]);
+            expect(targetTurtle.singer.crescendoInitialVolume.kick).toEqual([50]);
         });
 
         it.each([

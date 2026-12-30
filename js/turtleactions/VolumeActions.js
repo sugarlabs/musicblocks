@@ -130,7 +130,7 @@ function setupVolumeActions(activity) {
             const tur = activity.turtles.ithTurtle(turtle);
             const synthList = Object.keys(tur.singer.synthVolume);
             // A crescendo starts each synth at its current volume: a change of 0%.
-            const clamp = { change: 0, synths: synthList };
+            const clamp = { change: 0, synths: synthList, isCrescendo: true };
             tur.singer.volumeClamps.push(clamp);
 
             tur.singer.crescendoDelta.push(type === "crescendo" ? value : -value);
@@ -276,15 +276,20 @@ function setupVolumeActions(activity) {
         static initSynthVolume(synth, volume, turtle) {
             const tur = activity.turtles.ithTurtle(turtle);
             const volumes = [volume];
+            const crescendoInitialVolumes = [volume];
 
             for (const clamp of tur.singer.volumeClamps) {
                 const newVolume = (last(volumes) * (100 + clamp.change)) / 100;
-                volumes.push(clampNumber(newVolume, 0, 100));
+                const clampedVolume = clampNumber(newVolume, 0, 100);
+                volumes.push(clampedVolume);
+                if (clamp.isCrescendo) {
+                    crescendoInitialVolumes.push(clampedVolume);
+                }
                 clamp.synths.push(synth);
             }
 
             tur.singer.synthVolume[synth] = volumes;
-            tur.singer.crescendoInitialVolume[synth] = [volume];
+            tur.singer.crescendoInitialVolume[synth] = crescendoInitialVolumes;
 
             if (volumes.length > 1 && !tur.singer.suppressOutput) {
                 Singer.setSynthVolume(activity.logo, turtle, synth, last(volumes));
