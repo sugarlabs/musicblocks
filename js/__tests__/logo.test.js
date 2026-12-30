@@ -1572,6 +1572,14 @@ describe("Logo doStopTurtles", () => {
         expect(mockActivity.turtles.markAllAsStopped).toHaveBeenCalled();
     });
 
+    test("forgets the end time of a note that was still playing", () => {
+        turtle.singer.activeNoteEndAt = Date.now() + 10000;
+
+        logo.doStopTurtles();
+
+        expect(turtle.singer.activeNoteEndAt).toBe(0);
+    });
+
     test("stops all sounds", () => {
         const mockSound = { stop: jest.fn() };
         logo.sounds = [mockSound];

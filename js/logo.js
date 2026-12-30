@@ -2236,6 +2236,10 @@ class Logo {
             this.synth.cancelPendingStarts();
         }
         this.turtles.markAllAsStopped();
+        // A stopped note must not delay the cleanup of the next run.
+        for (const turtle of this.turtles.turtleList) {
+            if (turtle?.singer) turtle.singer.activeNoteEndAt = 0;
+        }
         this._cancelSpeech();
 
         // Cancel all pending timers to prevent zombie graphics and sounds.
