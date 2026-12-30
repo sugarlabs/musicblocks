@@ -64,6 +64,20 @@ function isPrecachedRequest(request) {
     }
 }
 
+function isAppCodeRequest(request) {
+    // Scripts, stylesheets and translations, which must match the deployed page.
+    if (request.method !== "GET") return false;
+
+    const url = new URL(request.url);
+    if (url.origin !== self.location.origin) return false;
+
+    if (request.destination === "script" || request.destination === "style") return true;
+
+    // i18next loads translations with fetch(), so they have no destination.
+    const locales = new URL("locales/", self.location).pathname;
+    return url.pathname.startsWith(locales) && url.pathname.endsWith(".json");
+}
+
 function isStaticAssetRequest(request) {
     // Only allow safe, same-origin, static subresources.
     if (request.method !== "GET") return false;
@@ -78,8 +92,6 @@ function isStaticAssetRequest(request) {
     if (request.headers.has("range")) return false;
 
     switch (request.destination) {
-        case "style":
-        case "script":
         case "image":
         case "font":
         case "manifest":
@@ -115,8 +127,11 @@ function shouldCacheResponse(request, response) {
     const cacheControl = (response.headers.get("Cache-Control") || "").toLowerCase();
     if (cacheControl.includes("no-store") || cacheControl.includes("private")) return false;
 
-    // Only cache responses for allowlisted requests (static assets + explicit precache URLs).
-    return isStaticAssetRequest(request) || isPrecachedRequest(request);
+    // Only cache responses for allowlisted requests (app code, static assets + explicit
+    // precache URLs).
+    return (
+        isAppCodeRequest(request) || isStaticAssetRequest(request) || isPrecachedRequest(request)
+    );
 }
 
 function updateCache(request, response) {
@@ -162,8 +177,7 @@ self.addEventListener("fetch", function (event) {
 
     // The page itself goes to the network first, so a deploy is picked up on
     // the next load instead of the one after; the cached copy is the offline
-    // fallback. Scripts are versioned by RequireJS's urlArgs and cached under
-    // their exact URL (see isStaticAssetRequest), so the page is what could go stale.
+    // fallback.
     if (isAppShellNavigation(event.request)) {
         event.respondWith(
             fetch(event.request)
@@ -188,6 +202,27 @@ self.addEventListener("fetch", function (event) {
                                     statusText: "offline"
                                 })
                             );
+                        });
+                    });
+                })
+        );
+        return;
+    }
+
+    // Network first here too: a deploy does not always change these URLs, so a
+    // cached copy could be older than the page that is loading it.
+    if (isAppCodeRequest(event.request)) {
+        event.respondWith(
+            fetch(event.request)
+                .then(function (response) {
+                    event.waitUntil(updateCache(event.request, response.clone()));
+                    return response;
+                })
+                .catch(function () {
+                    return fromCache(event.request).catch(function () {
+                        return new Response("Service Unavailable", {
+                            status: 503,
+                            statusText: "offline"
                         });
                     });
                 })
