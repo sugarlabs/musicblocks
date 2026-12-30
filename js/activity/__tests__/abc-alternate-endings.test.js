@@ -90,7 +90,13 @@ const actionNotes = blocks => {
     blocks.forEach((block, index) => {
         if (typeOf(block) !== "action") return;
         line += 1;
-        byLine.set(`V: 1 Line ${line}`, notesUnder(blocks, (block[4] || []).filter(c => c !== null)));
+        byLine.set(
+            `V: 1 Line ${line}`,
+            notesUnder(
+                blocks,
+                (block[4] || []).filter(c => c !== null)
+            )
+        );
     });
     return byLine;
 };
@@ -113,9 +119,7 @@ const playOrder = blocks => {
             // at connection 3, so the body is named in the order and the walk
             // carries on past the repeat.
             const body = blocks[connections[2]];
-            order.push(
-                body && typeOf(body) === "nameddo" ? `repeat(${valueOf(body)})` : "repeat"
-            );
+            order.push(body && typeOf(body) === "nameddo" ? `repeat(${valueOf(body)})` : "repeat");
             index = connections[3];
         } else {
             index = connections[NEXT[type] ?? connections.length - 1];
@@ -204,11 +208,7 @@ describe("ABC alternate endings", () => {
         const blocks = await importTune(tune("|: C D |1 E F :|2 |]"));
         const notes = actionNotes(blocks);
 
-        expect(playOrder(blocks)).toEqual([
-            "V: 1 Line 1",
-            "V: 1 Line 2",
-            "V: 1 Line 1"
-        ]);
+        expect(playOrder(blocks)).toEqual(["V: 1 Line 1", "V: 1 Line 2", "V: 1 Line 1"]);
         expect(notes.get("V: 1 Line 1")).toEqual(["C", "D"]);
         expect(notes.get("V: 1 Line 2")).toEqual(["E", "F"]);
         expectLoadable(blocks);
@@ -307,6 +307,59 @@ describe("ABC alternate endings", () => {
         expect(notes.get("V: 1 Line 2")).toEqual(["E", "F"]);
         expect(blocks.filter(block => typeOf(block) === "repeat").length).toBe(2);
         expectLoadable(blocks);
+    });
+
+    test("a third ending before the repeat bar keeps the plain repeat", async () => {
+        // `|3` sits inside the repeat, so it is seen before the `:|` that closes
+        // it. It still has to mark that repeat, not the one before.
+        const blocks = await importTune(tune("|: C D |1 E F |2 G A |3 B c :|"));
+
+        expect(playOrder(blocks)[0]).toBe("repeat(V: 1 Line 1)");
+        expect(blocks.filter(block => typeOf(block) === "repeat")).toHaveLength(1);
+        expectLoadable(blocks);
+    });
+
+    test("a third ending on the repeat bar keeps the plain repeats", async () => {
+        // `:|3` closes the second repeat and opens the third ending, so the
+        // repeat that closed with `:|2` falls back as well.
+        const blocks = await importTune(tune("|: C D |1 E F :|2 G A :|3 B c |]"));
+
+        expect(blocks.filter(block => typeOf(block) === "repeat")).toHaveLength(2);
+        expectLoadable(blocks);
+    });
+
+    test("a second ending on its own line does not leak into the next repeat", async () => {
+        // The `[2` starts a new line, so no segment is open when it is read. It
+        // still belongs to the repeat before it, not to the one after.
+        const blocks = await importTune(
+            tune("|: C D |1 E F :|\n[2 G A |] |: B c |1 d e :|2 f g |]")
+        );
+        const notes = actionNotes(blocks);
+
+        expect(playOrder(blocks)).toEqual([
+            "V: 1 Line 1",
+            "V: 1 Line 2",
+            "V: 1 Line 1",
+            "V: 1 Line 3",
+            "V: 1 Line 4",
+            "V: 1 Line 5",
+            "V: 1 Line 4",
+            "V: 1 Line 6"
+        ]);
+        expect(notes.get("V: 1 Line 1")).toEqual(["C", "D"]);
+        expect(notes.get("V: 1 Line 3")).toEqual(["G", "A"]);
+        expect(notes.get("V: 1 Line 4")).toEqual(["B", "C"]);
+        expect(notes.get("V: 1 Line 6")).toEqual(["F", "G"]);
+        expectLoadable(blocks);
+    });
+
+    test("the second pass keeps its own action label", async () => {
+        // The loader renames actions by rewriting the label array a nameddo
+        // points at, so a shared array would let the copy rename the original.
+        const blocks = await importTune(tune("|: C D |1 E F :|2 G A |]"));
+        const labels = blocks.filter(block => typeOf(block) === "nameddo").map(block => block[1]);
+
+        expect(new Set(labels).size).toBe(labels.length);
     });
 
     test("music after the second ending still plays once", async () => {

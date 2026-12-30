@@ -789,6 +789,13 @@ function _handleRepeatBar(type, staffRecord, startEnding) {
     const next = staffRecord.baseBlocks.length;
     if (type !== "bar_left_repeat") {
         const start = staffRecord.repeatStart ?? staffRecord.repeatFrom;
+        if (String(startEnding) === "3") {
+            // A `:|3` closes a repeat and starts a third ending. The third ending
+            // belongs to the same volta group as the first and the second, so the
+            // repeat that closed with `:|2` keeps its plain repeat too.
+            const earlier = staffRecord.repeatArray[staffRecord.repeatArray.length - 1];
+            if (earlier && earlier.endings) earlier.thirdEnding = true;
+        }
         if (start < next) {
             // A first ending inside this repeat means the repeat cannot play one
             // body twice: each pass ends with a different segment. The ending has
@@ -809,8 +816,10 @@ function _handleRepeatBar(type, staffRecord, startEnding) {
                         ? staffRecord.repeatFromTempo
                         : staffRecord.repeatStartTempo,
                 // Only two endings can be played this way; a third one falls back
-                // to the plain repeat so the workspace keeps its shape.
-                thirdEnding: false,
+                // to the plain repeat so the workspace keeps its shape. The `|3`
+                // may sit before this bar, and a `:|3` carries it on the bar, so
+                // the repeat reads the pending marker as well as its own.
+                thirdEnding: staffRecord.thirdEndingPending === true || String(startEnding) === "3",
                 endings:
                     firstEnding === null
                         ? null
@@ -820,12 +829,18 @@ function _handleRepeatBar(type, staffRecord, startEnding) {
                           }
             });
         }
+        // The endings just recorded belong to the repeat that closed here, and
+        // none of them can carry over to the next repeat.
         staffRecord.secondEndingStart = null;
+        staffRecord.endingStart = null;
+        staffRecord.thirdEndingPending = false;
         staffRecord.repeatFrom = next;
         staffRecord.repeatFromTempo = staffRecord.currentTempo;
     } else {
-        // A repeat that opens here forgets any ending seen before it.
+        // A repeat that opens here forgets any ending seen before it, including
+        // a second ending written on a line of its own.
         staffRecord.endingStart = null;
+        staffRecord.secondEndingStart = null;
     }
     staffRecord.repeatStart = type === "bar_right_repeat" ? null : next;
     staffRecord.repeatStartTempo = staffRecord.currentTempo;
@@ -1064,10 +1079,12 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 }
                 if (String(element.startEnding) === "3") {
                     // A third ending cannot be played by alternating segments, so
-                    // the repeat that just closed keeps its plain repeat.
-                    const previous =
-                        staffRecord.repeatArray[staffRecord.repeatArray.length - 1];
-                    if (previous) previous.thirdEnding = true;
+                    // the repeat that just closed keeps its plain repeat. A plain
+                    // `|3` can come before the repeat bar that closes the repeat,
+                    // so the marker is held for the next record as well.
+                    staffRecord.thirdEndingPending = true;
+                    const previous = staffRecord.repeatArray[staffRecord.repeatArray.length - 1];
+                    if (previous && previous.endings) previous.thirdEnding = true;
                 } else if (staffRecord.endingStart === null) {
                     staffRecord.endingStart = staffRecord.baseBlocks.length;
                 } else if (
@@ -1175,9 +1192,17 @@ function _finalizeStaffBlocks(staffRecord, blockId, finalBlock, importId) {
             );
             const secondEnding = segments.slice(endings.secondStart, endingsEnd);
             // The shared notes play twice, and one nameddo block can only point at
-            // one following block, so the second pass needs its own copies.
+            // one following block, so the second pass needs its own copies. Each
+            // copy gets its own label so the loader's action renaming cannot
+            // rewrite the original's name through a shared array.
             const secondPass = common.map(nameddo => {
-                const copy = [blockId, nameddo[1], nameddo[2], nameddo[3], [null, null]];
+                const copy = [
+                    blockId,
+                    [nameddo[1][0], { ...nameddo[1][1] }],
+                    nameddo[2],
+                    nameddo[3],
+                    [null, null]
+                ];
                 staffRecord.repeatBlock.push(copy);
                 blockId += 1;
                 return copy;
@@ -1343,6 +1368,7 @@ const setupActivityAbcParser = activityInstance => {
                             repeatFrom: 0,
                             endingStart: null,
                             secondEndingStart: null,
+                            thirdEndingPending: false,
                             currentTempo: tempo,
                             repeatFromTempo: tempo,
                             repeatStartTempo: null,
