@@ -105,6 +105,32 @@ describe("drum MIDI map", () => {
         });
     });
 
+    test("every key the save map writes is a key the import map knows", () => {
+        // Save as MIDI reads the forward map and an import reads the reverse one. A
+        // drum whose key has no name in the reverse map imports as a kick drum, which
+        // is the bug this change is about, so every key written has to be known.
+        const unknown = [];
+        Object.entries(DRUM_MIDI_MAP).forEach(([drum, key]) => {
+            const names = REVERSE_DRUM_MIDI_MAP[key];
+            if (!Array.isArray(names) || names.length === 0) {
+                unknown.push(`${drum} (${key})`);
+            }
+        });
+        expect(unknown).toEqual([]);
+    });
+
+    test("a saved drum imports as a drum that saves the same key", () => {
+        // The round trip Save as MIDI then import has to land on the key that was
+        // written. Several drums can share a key, so the name that comes back is the
+        // canonical one for that key rather than the name that was saved.
+        const wrong = drumNames.filter(name => {
+            const key = DRUM_MIDI_MAP[name];
+            const names = REVERSE_DRUM_MIDI_MAP[key] || [];
+            return names.length === 0 || DRUM_MIDI_MAP[names[0]] !== key;
+        });
+        expect(wrong).toEqual([]);
+    });
+
     test("the drums added here keep the key they were given, both ways", () => {
         Object.entries(ADDED).forEach(([drum, key]) => {
             expect(DRUM_MIDI_MAP[drum]).toBe(key);

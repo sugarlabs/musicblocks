@@ -1255,10 +1255,14 @@ var DRUM_MIDI_MAP = {
 // Import uses the first drum listed for a key. Where drums share a key, the one the
 // General MIDI key is named after comes first, then the drums it only stands in for.
 var REVERSE_DRUM_MIDI_MAP = {
+    35: ["heavy kick"],
     38: ["snare drum", "electronic hi snare"],
     36: ["kick drum", "electronic soft kick", "electronic hollow kick"],
     41: ["tom tom"],
     43: ["floor tom"],
+    44: ["cymbal pedal"],
+    45: ["tom lo"],
+    46: ["cymbal open"],
     47: ["tom mid", "cup drum"],
     50: ["tom hi", "darbuka drum"],
     56: ["cow bell", "japanese drum"],
