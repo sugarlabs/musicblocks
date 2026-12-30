@@ -853,6 +853,23 @@ describe("afterSaveMIDI", () => {
         });
     });
 
+    it("writes the part of a staccato note that sounds and keeps the next note on time", () => {
+        // A quarter note in a 1/16 staccato sounds for a quarter of its length.
+        mockActivity.logo._midiData[0][0].sounding = 1 / 4;
+
+        instance.afterSaveMIDI();
+        jest.runAllTimers();
+
+        const tracks = Midi.mock.results[0].value.addTrack.mock.results.map(res => res.value);
+        const instrumentTrack = tracks.find(track => track.name === "Track 1 - guitar");
+        expect(
+            instrumentTrack.addNote.mock.calls.map(([n]) => [n.name, n.time, n.duration])
+        ).toEqual([
+            ["G4", 0, 0.6666666666666666 / 4],
+            ["E4", 0.6666666666666666, 0.6666666666666666]
+        ]);
+    });
+
     it("should convert ## to x for Tone.js Midi compatibility (Issue #10423)", () => {
         mockActivity.logo._midiData = {
             0: [
@@ -1062,6 +1079,43 @@ describe("afterSaveMIDI", () => {
         });
     });
 
+    it("starts the notes inside a note with it", () => {
+        const note = (name, duration, depth) => ({
+            note: [name],
+            duration,
+            bpm: 60,
+            instrument: "guitar",
+            depth
+        });
+        mockActivity.logo._midiData = {
+            // F, then a half note A with C and a quarter note D in it. D has E and E in it.
+            0: [
+                note("F4", 4, 0),
+                note("C4", 4, 1),
+                note("E4", 8, 2),
+                note("E4", 8, 2),
+                note("D4", 4, 1),
+                note("A4", 2, 0),
+                note("G4", 4, 0)
+            ]
+        };
+
+        instance.afterSaveMIDI();
+        jest.runAllTimers();
+
+        const tracks = Midi.mock.results[0].value.addTrack.mock.results.map(res => res.value);
+        const track = tracks.find(t => t.name === "Track 1 - guitar");
+        expect(track.addNote.mock.calls.map(([written]) => [written.name, written.time])).toEqual([
+            ["F4", 0],
+            ["C4", 1],
+            ["E4", 2],
+            ["E4", 2.5],
+            ["D4", 2],
+            ["A4", 1],
+            ["G4", 3]
+        ]);
+    });
+
     it("writes both the pitch and the drum of a note that plays both", () => {
         mockActivity.logo._midiData = {
             0: [
@@ -1250,6 +1304,45 @@ describe("afterSaveMIDI tempo and time signatures", () => {
         expect(noteTicks(midi, "Track 1 - guitar")).toEqual([
             [0, 480],
             [480, 480],
+            [960, 480]
+        ]);
+    });
+
+    it("writes a tempo change inside a note at the second it happens", () => {
+        const meter = [4, 4];
+        const inner = (name, bpm, innerMeter) => ({ ...note(name, 4, bpm, innerMeter), depth: 1 });
+        const midi = exportMidi({
+            // A half note at 60 bpm holding a quarter note at 120 bpm, then one at 240 in 3/4.
+            0: [
+                inner("C4", 120, meter),
+                inner("D4", 240, [3, 4]),
+                { ...note("A4", 2, 60, meter), depth: 0 }
+            ]
+        });
+
+        const ticksAt = seconds => midi.header.secondsToTicks(seconds);
+        expect(midi.header.tempos.map(t => [t.ticks, Math.round(t.bpm)])).toEqual([
+            [0, 120],
+            [ticksAt(0.5), 240]
+        ]);
+        expect(midi.header.timeSignatures.map(t => [t.ticks, t.timeSignature])).toEqual([
+            [0, [4, 4]],
+            [ticksAt(0.5), [3, 4]]
+        ]);
+        expect(midi.header.tempos[1].time).toBeCloseTo(0.5);
+    });
+
+    it("keeps staccato notes inside a Note short and on time", () => {
+        // Note 1/2 { Staccato 1/32 { C 1/8, D 1/8 } }, then G 1/4.
+        const inner = name => ({ ...note(name, 8, 90, [4, 4]), depth: 1, sounding: 1 / 4 });
+        const midi = exportMidi({
+            0: [inner("C4"), inner("D4"), note("A4", 2, 90, [4, 4]), note("G4", 4, 90, [4, 4])]
+        });
+
+        expect(noteTicks(midi, "Track 1 - guitar")).toEqual([
+            [0, 60],
+            [0, 960],
+            [240, 60],
             [960, 480]
         ]);
     });

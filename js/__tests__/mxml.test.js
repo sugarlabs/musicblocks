@@ -1150,6 +1150,30 @@ describe("saveMxmlOutput notation markers", () => {
             expect(notesOf(first)).toHaveLength(32);
         });
 
+        it("sizes a pickup staged as a fraction of a whole note to its length", () => {
+            const triplet = pitch => [[pitch], 1, 0, [3, 4], 8];
+            const doc = parseScore(
+                exportVoice([
+                    "meter",
+                    3,
+                    4,
+                    "pickup",
+                    "1*1/12",
+                    triplet("G4"),
+                    note("C4"),
+                    note("D4"),
+                    note("E4"),
+                    note("F4")
+                ])
+            );
+            const [pickup, first, second] = measuresOf(doc);
+
+            expect(pickup.getAttribute("implicit")).toBe("yes");
+            expect(stepsOf(pickup)).toEqual(["G"]);
+            expect(stepsOf(first)).toEqual(["C", "D", "E"]);
+            expect(stepsOf(second)).toEqual(["F"]);
+        });
+
         it("treats a pickup of a full measure as an ordinary first measure", () => {
             const doc = parseScore(
                 exportVoice(["pickup", "1", note("C4"), note("D4"), note("E4"), note("F4")])
@@ -2148,6 +2172,8 @@ describe("saveMxmlOutput - forever repeats", () => {
     const measuresOf = doc => Array.from(doc.getElementsByTagName("measure"));
     const stepsOf = measure =>
         Array.from(measure.getElementsByTagName("step")).map(s => s.textContent);
+    const octavesOf = measure =>
+        Array.from(measure.getElementsByTagName("octave")).map(o => o.textContent);
 
     it("wraps the notes after a forever in repeat barlines", () => {
         const measures = measuresOf(exportVoice(["begin repeat", note("G4"), note("E4")]));
@@ -2235,6 +2261,48 @@ describe("saveMxmlOutput - forever repeats", () => {
         const measures = measuresOf(exportVoice([note("C4"), note("G4")]));
 
         expect(barlinesOf(measures[0])).toEqual(["plain:none"]);
+    });
+
+    it("collapses twenty identical written passes into a repeat", () => {
+        const Notation = require("../notation");
+        const notation = new Notation({});
+        notation._notationStaging = {
+            0: ["begin forever", ...Array.from({ length: 20 }, () => note("G4"))]
+        };
+        notation._notationDrumStaging = {};
+        const doc = new DOMParser().parseFromString(
+            saveMxmlOutput({ notation }),
+            "application/xml"
+        );
+        const measures = measuresOf(doc);
+
+        expect(measures).toHaveLength(1);
+        expect(barlinesOf(measures[0])).toEqual(["left:forward", "right:backward"]);
+        expect(stepsOf(measures[0])).toEqual(["G"]);
+        expect(octavesOf(measures[0])).toEqual(["4"]);
+        expect(measures[0].getElementsByTagName("note")).toHaveLength(1);
+    });
+
+    it("writes out twenty passes when they change", () => {
+        const Notation = require("../notation");
+        const notation = new Notation({});
+        notation._notationStaging = {
+            0: ["begin forever", ...Array.from({ length: 20 }, (_, i) => note(i % 2 ? "G4" : "E4"))]
+        };
+        notation._notationDrumStaging = {};
+        const doc = new DOMParser().parseFromString(
+            saveMxmlOutput({ notation }),
+            "application/xml"
+        );
+        const measures = measuresOf(doc);
+
+        expect(measures).toHaveLength(5);
+        expect(barlinesOf(measures[0])).toEqual(["left:forward"]);
+        expect(barlinesOf(measures[4])).toEqual(["right:backward"]);
+        expect(measures.map(stepsOf).flat()).toEqual(
+            Array.from({ length: 20 }, (_, i) => (i % 2 ? "G" : "E"))
+        );
+        expect(measures.map(octavesOf).flat()).toEqual(Array.from({ length: 20 }, () => "4"));
     });
 });
 

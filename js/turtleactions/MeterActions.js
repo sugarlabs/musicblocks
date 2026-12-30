@@ -548,7 +548,9 @@ function setupMeterActions(activity) {
             if (!Number.isFinite(noteValue) || noteValue <= 0) return 0;
 
             const tur = activity.turtles.ithTurtle(turtle);
-            return tur.singer.notesPlayed[0] / tur.singer.notesPlayed[1] / noteValue;
+            const count = tur.singer.notesPlayed[0] / tur.singer.notesPlayed[1] / noteValue;
+            // Dividing twice can leave 5 as 5.000000000000001, which is not equal to 5.
+            return Number(count.toPrecision(15));
         }
 
         static getWholeNotesPlayed(turtle) {

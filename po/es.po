@@ -1505,7 +1505,7 @@ msgstr "Envolver"
 #: js/turtledefs.js:44
 #. TRANS: put the URL to the guide here, e.g., Docs/guide/index.html
 msgid "guide url"
-msgstr "https://github.com/sugarlabs/musicblocks/tree/master/guide-es/README.md"
+msgstr "Docs/guide-es/index.html"
 
 #: js/turtledefs.js:93
 msgid "Turtle Blocks"
@@ -2364,6 +2364,21 @@ msgstr "El bloqueo de silencio no se puede eliminar."
 #: js/block.js:5698
 msgid "Workspace Blocks"
 msgstr "Bloques del espacio de trabajo"
+
+#: js/block.js:5723
+msgid "block"
+msgstr "bloque"
+
+#: js/block.js:5726
+#: js/block.js:5751
+#. TRANS: screen-reader label of a block, e.g. "forward block". %s is the block.
+msgid "%s block"
+msgstr "bloque %s"
+
+#: js/block.js:5746
+#. TRANS: screen-reader label of a block that holds a value, e.g. "forward, value: 100". %1 is the block, %2 is the value; they can be reordered.
+msgid "%1, value: %2"
+msgstr "%1, valor: %2"
 
 #: js/block.js:5791
 msgid "where it is now"

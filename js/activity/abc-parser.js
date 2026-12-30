@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global toFraction */
+/* global GCD, toFraction */
 
 /* exported setupActivityAbcParser */
 
@@ -276,6 +276,123 @@ function _createStaccatoBlocks(blockId, actionBlock, addNote) {
     return noteLength + 6;
 }
 
+// Wraps the note that addNote creates in a set relative volume clamp, which is the block
+// Save as ABC writes an accent for, at the 25 the block has in the palette.
+function _createAccentBlocks(blockId, actionBlock, addNote) {
+    const accent = [blockId, "articulation", 0, 0, [blockId - 1, blockId + 1, blockId + 2, null]];
+    actionBlock.push(accent, [blockId + 1, ["number", { value: 25 }], 0, 0, [blockId]]);
+
+    const firstInside = actionBlock.length;
+    const noteLength = addNote(blockId + 2);
+    // The note hangs from the clamp, not from the number before it, and nothing follows it
+    // inside the clamp.
+    actionBlock[firstInside][4][0] = blockId;
+    actionBlock[actionBlock.length - 1][4][1] = null;
+
+    const hiddenBlockId = blockId + 2 + noteLength;
+    accent[4][3] = hiddenBlockId;
+    actionBlock.push([hiddenBlockId, "hidden", 0, 0, [blockId, hiddenBlockId + 1]]);
+    return noteLength + 3;
+}
+
+/**
+ * Finds the notes that each slur block should start before and end after. abcjs gives a slur
+ * a label and lists it in startSlur on its first note and in endSlur on its last, on the
+ * pitch, on a grace note or, for a chord, on the note itself.
+ *
+ * Blocks nest but can't overlap, so a slur starting on the note that ends the one before,
+ * as in (CD(E)FG), takes up from the next note. A slur inside another one doesn't change
+ * how its notes play, so the outer one covers it. Each line and each part of a repeat
+ * becomes an action of its own, so a slur that runs from one to the next becomes a slur
+ * block in each. A slur joins two notes or more, so a part of one note gets no block.
+ * @param {Array<Array>} lines - the voice's elements, line by line
+ * @returns {{starts: Set<object>, ends: Set<object>}} the first and last notes, as elements
+ */
+function _slurEdgesOf(lines) {
+    const notes = [];
+    const slurs = [];
+    const open = new Map();
+    let action = 0;
+    for (const line of lines) {
+        action++;
+        for (const element of line) {
+            if (element.el_type === "bar" && _ABC_REPEAT_BARS.includes(element.type)) action++;
+            if (element.el_type !== "note" || _isSpacer(element)) continue;
+
+            const index = notes.push({ element, action }) - 1;
+            const graceNotes = element.gracenotes ?? [];
+            const played = [element, ...(element.pitches ?? [])];
+            const endSlur = (label, last) => {
+                slurs.push({ first: open.get(label), last });
+                open.delete(label);
+            };
+            // A note can end one slur and start another, which has yet to end. abcjs can give
+            // the two ends of a slur different labels after one over a single pitch, as in (C).
+            // So an end with no open slur closes the first one that starts on its own pitch,
+            // or else the latest one still open.
+            const readSlurs = (marked, last) => {
+                const started = [];
+                let unmatched = 0;
+                for (const { startSlur = [], endSlur: labels = [] } of marked) {
+                    const matched = labels.filter(label => open.has(label));
+                    matched.forEach(label => endSlur(label, last));
+                    const ends = labels.length - matched.length;
+                    unmatched += Math.max(0, ends - startSlur.length);
+                    started.push(...startSlur.slice(ends));
+                }
+                for (; unmatched > 0 && open.size > 0; unmatched--) {
+                    endSlur([...open.keys()].pop(), last);
+                }
+                started.forEach(({ label }) => open.set(label, index));
+            };
+            // Grace notes come one by one before the note they are on, so a slur that ends on
+            // one doesn't reach that note.
+            graceNotes.forEach(graceNote => readSlurs([graceNote], index - 1));
+            readSlurs(played, index);
+        }
+    }
+
+    const starts = new Set();
+    const ends = new Set();
+    let next = 0;
+    slurs.sort((a, b) => a.first - b.first || b.last - a.last);
+    for (const { first, last } of slurs) {
+        let start = Math.max(first, next);
+        for (let i = start; i <= last; i++) {
+            if (i < last && notes[i + 1].action === notes[i].action) continue;
+            if (i > start) {
+                starts.add(notes[start].element);
+                ends.add(notes[i].element);
+            }
+            start = i + 1;
+        }
+        next = Math.max(next, last + 1);
+    }
+    return { starts, ends };
+}
+
+// Opens a newslur clamp, laid out like the block in the palette. The blocks added after it
+// are inside it until _endSlurBlock.
+function _createSlurBlocks(blockId, actionBlock) {
+    const slur = [blockId, "newslur", 0, 0, [blockId - 1, blockId + 1, blockId + 4, null]];
+    actionBlock.push(
+        slur,
+        [blockId + 1, "divide", 0, 0, [blockId, blockId + 2, blockId + 3]],
+        [blockId + 2, ["number", { value: 1 }], 0, 0, [blockId + 1]],
+        [blockId + 3, ["number", { value: 16 }], 0, 0, [blockId + 1]],
+        [blockId + 4, "vspace", 0, 0, [blockId, blockId + 5]]
+    );
+    return slur;
+}
+
+// Closes a newslur clamp after the last block added, a note's hidden block. The clamp's own
+// hidden block leads on to the next note.
+function _endSlurBlock(slur, blockId, actionBlock) {
+    actionBlock[actionBlock.length - 1][4][1] = null;
+    slur[4][3] = blockId;
+    actionBlock.push([blockId, "hidden", 0, 0, [slur[0], blockId + 1]]);
+}
+
 /**
  * Links blocks into one stack hanging from a connection slot of parent:
  * each block's first connection is its previous block and its last
@@ -447,12 +564,34 @@ function _meterOf(staff) {
     const meter = staff?.meter;
     const named = _ABC_NAMED_METERS[meter?.type];
     if (named !== undefined) return named;
-    const value = meter?.value?.[0];
-    // An additive meter such as M:2+3/8 keeps its numerator as the text "2+3".
-    const num = String(value?.num)
-        .split("+")
-        .reduce((total, part) => total + Number(part), 0);
-    return { num: num || 4, den: Number(value?.den) || 4 };
+    const values = meter?.value;
+    if (!values?.length) return { num: 4, den: 4 };
+
+    let num = 0;
+    let den = 1;
+    for (const value of values) {
+        // abcjs keeps the separators in additive numerators and allows dots as well as pluses.
+        const beats = String(value?.num)
+            .split(/[+.]/)
+            .reduce((total, part) => total + Number(part), 0);
+        if (values.length === 1) return { num: beats || 4, den: Number(value?.den) || 4 };
+
+        // abcjs counts a component without a slash in whole notes.
+        const unit = Number(value?.den ?? 1);
+
+        if (!Number.isSafeInteger(beats) || beats < 1 || !Number.isSafeInteger(unit) || unit < 1) {
+            return { num: 4, den: 4 };
+        }
+        const common = (den / GCD(den, unit)) * unit;
+        num = num * (common / den) + beats * (common / unit);
+        den = common;
+        if (!Number.isSafeInteger(num) || !Number.isSafeInteger(den)) return { num: 4, den: 4 };
+    }
+
+    // Meter uses equal beats and accepts at most 16. Keep the common subdivision
+    // when possible, and use larger equal beats when needed to preserve the bar length.
+    const divisor = num > 16 ? GCD(num, den) : 1;
+    return { num: num / divisor, den: den / divisor };
 }
 
 /**
@@ -741,6 +880,7 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
         barAccidentals[voiceIdx] = {};
     }
     let actionBlock = [];
+    let slur = null;
     // abcjs gives each line the key it starts in, and a [K:] inside the line
     // as a key element that holds from there on. A K: line inside one voice's
     // music changes the line's key without a key element, so compare it here.
@@ -774,6 +914,11 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
             }
 
             if (_isSpacer(element)) return;
+
+            if (staffRecord.slurEdges.starts.has(element)) {
+                slur = _createSlurBlocks(blockId, actionBlock);
+                blockId += 5;
+            }
 
             // Every note of a chord ([CEG]) is played, each with its own
             // carried accidental; reading pitches[0] alone kept just the first.
@@ -843,12 +988,15 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 }
                 return nextId - noteId;
             };
-            // Keep the articulation around the entire note, including tempo splits.
-            if (chord.length > 0 && element.decoration?.includes("staccato")) {
-                blockId += _createStaccatoBlocks(blockId, actionBlock, addNote);
-            } else {
-                blockId += addNote(blockId);
-            }
+            // Keep the articulation around the entire note, including tempo splits. A rest
+            // has none.
+            const isMarked = mark => chord.length > 0 && element.decoration?.includes(mark);
+            const addArticulated = isMarked("staccato")
+                ? noteId => _createStaccatoBlocks(noteId, actionBlock, addNote)
+                : addNote;
+            blockId += isMarked("accent")
+                ? _createAccentBlocks(blockId, actionBlock, addArticulated)
+                : addArticulated(blockId);
 
             if (tuplets[voiceIdx]) {
                 // abcjs can omit endTriplet when the group crosses a staff line.
@@ -856,6 +1004,11 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 if (element.endTriplet || tuplets[voiceIdx].remaining === 0) {
                     tuplets[voiceIdx] = null;
                 }
+            }
+
+            if (staffRecord.slurEdges.ends.has(element)) {
+                _endSlurBlock(slur, blockId, actionBlock);
+                blockId += 1;
             }
         } else if (element.el_type === "bar") {
             barAccidentals[voiceIdx] = {};
@@ -1080,7 +1233,8 @@ const setupActivityAbcParser = activityInstance => {
                             repeatStartTempo: null,
                             nameddoIds: [],
                             barAccidentals: [],
-                            tuplets: []
+                            tuplets: [],
+                            slurEdges: _slurEdgesOf(lines.map(line => line.voices[voiceIdx] ?? []))
                         });
                         voiceBlocks.push(staffVoices.get(voiceIdx));
                         blockId = newBlockId;

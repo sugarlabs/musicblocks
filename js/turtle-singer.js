@@ -376,7 +376,8 @@ class Singer {
         this.noteHertz = {};
         this.noteBeatValues = {};
         this.embeddedGraphics = {};
-        this.delayedNotes = [];
+        // Seconds played so far inside each open note, by nesting depth.
+        this.nestedNoteTime = [];
         this.noteGroupTiming = null;
         this.lastNotePlayed = null;
         this.lastNoteTransposition = 0;
@@ -414,7 +415,6 @@ class Singer {
         this.duplicateFactor = 1;
         this.arpeggio = [];
         this.arpeggioIndex = 0;
-        this.inDuplicate = false;
         this.skipFactor = 1;
         this.skipIndex = 0;
         this.instrumentNames = [];
@@ -571,7 +571,7 @@ class Singer {
         this.noteHertz = {};
         this.noteBeatValues = {};
         this.embeddedGraphics = {};
-        this.delayedNotes = [];
+        this.nestedNoteTime = [];
         this.inNoteBlock = [];
         this.multipleVoices = false;
     }
@@ -1015,6 +1015,7 @@ class Singer {
         const savePrevTurtleTime = tur.singer.previousTurtleTime;
         const saveTurtleTime = tur.singer.turtleTime;
         const saveNoteGroupTiming = tur.singer.noteGroupTiming;
+        const saveNestedNoteTime = [...tur.singer.nestedNoteTime];
 
         const saveLastNotePlayed = tur.singer.lastNotePlayed;
         const savePrevNotePlayed = tur.singer.previousNotePlayed;
@@ -1080,6 +1081,7 @@ class Singer {
         tur.singer.previousTurtleTime = savePrevTurtleTime;
         tur.singer.turtleTime = saveTurtleTime;
         tur.singer.noteGroupTiming = saveNoteGroupTiming;
+        tur.singer.nestedNoteTime = saveNestedNoteTime;
 
         tur.singer.lastNotePlayed = saveLastNotePlayed;
         tur.singer.previousNotePlayed = savePrevNotePlayed;
@@ -1137,7 +1139,8 @@ class Singer {
             lastNoteScalarTransposition: tur.singer.lastNoteScalarTransposition,
             noteCount: tur.singer.notesPlayed,
             meter: saveMeterState(tur.singer),
-            tallyNotes: tur.singer.tallyNotes
+            tallyNotes: tur.singer.tallyNotes,
+            nestedNoteTime: [...tur.singer.nestedNoteTime]
         };
 
         const previousButNotThese = tur.butNotThese;
@@ -1176,7 +1179,8 @@ class Singer {
             lastNoteTransposition: saveState.lastNoteTransposition,
             lastNoteScalarTransposition: saveState.lastNoteScalarTransposition,
             whichNoteToCount: saveState.whichNoteToCount,
-            suppressOutput: saveState.suppressOutput
+            suppressOutput: saveState.suppressOutput,
+            nestedNoteTime: saveState.nestedNoteTime
         });
         restoreMeterState(tur.singer, saveState.meter);
 
@@ -2373,6 +2377,9 @@ class Singer {
         const neighborArgNote2 = [];
         let neighborArgBeat = 0;
         let neighborArgCurrentBeat = 0;
+        // The same lengths as note values, for the notes a Neighbor writes to MIDI.
+        let neighborNoteValue = 0;
+        let neighborLastNoteValue = 0;
         let doNeighbor = false;
         let filters = null;
         let noteInNote = false;
@@ -2424,6 +2431,8 @@ class Singer {
             if (last(tur.singer.neighborArgCurrentBeat) !== null) {
                 neighborArgBeat = bpmFactor / last(tur.singer.neighborArgBeat);
                 neighborArgCurrentBeat = bpmFactor / last(tur.singer.neighborArgCurrentBeat);
+                neighborNoteValue = last(tur.singer.neighborArgBeat);
+                neighborLastNoteValue = last(tur.singer.neighborArgCurrentBeat);
                 doNeighbor = true;
             }
         }
@@ -2770,6 +2779,9 @@ class Singer {
                         tieDelay = 0;
 
                         const pendingBpmFactor = tur.singer.tieNoteExtras[8] ?? bpmFactor;
+                        const nested = tur.singer.nestedNoteTime;
+                        const innerDepth = tur.singer.inNoteBlock.length - 1;
+                        const innerTime = nested[innerDepth] ?? 0;
                         Singer.processNote(
                             activity,
                             tur.singer.tieNoteExtras[7], // rawDurationValue
@@ -2779,6 +2791,11 @@ class Singer {
                             undefined,
                             pendingBpmFactor
                         );
+                        // It was played inside the current note, but it comes before it.
+                        nested[innerDepth - 1] =
+                            (nested[innerDepth - 1] ?? 0) +
+                            (nested[innerDepth] ?? innerTime) -
+                            innerTime;
 
                         tur.singer.inNoteBlock.pop();
 
@@ -2971,6 +2988,13 @@ class Singer {
                 tur.singer.noteGroupTiming.audioStart === null
                     ? 0
                     : Math.max(tur.singer.noteGroupTiming.audioStart - Tone.now(), 0);
+            // A note inside other notes starts after the ones played before it at each depth.
+            const depth = tur.singer.inNoteBlock.length - 1;
+            const nestedNoteTime = tur.singer.nestedNoteTime;
+            const nestedStart = nestedNoteTime
+                .slice(0, depth + 1)
+                // A depth with no note yet has no time; a copied array reads it as undefined.
+                .reduce((sum, time) => sum + (time ?? 0), 0);
             // For the outermost note (when nesting), calculate the time for the next note
             if (duration > 0) {
                 tur.singer.previousTurtleTime = tur.singer.turtleTime;
@@ -2987,28 +3011,19 @@ class Singer {
                 } else {
                     // Notes within Notes need to be played in the "future".
                     noteInNote = true;
-                    const delayedNotes = tur.singer.delayedNotes;
-                    const starts = new Map([[rootNote, 0]]);
-                    const siblingDurations = new Map();
-                    for (const [note, value, parent = rootNote] of delayedNotes) {
-                        const start =
-                            (starts.get(parent) ?? 0) + (siblingDurations.get(parent) ?? 0);
-                        starts.set(note, start);
-                        siblingDurations.set(parent, (siblingDurations.get(parent) ?? 0) + value);
-                        if (note === blk) {
-                            future += bpmFactor * start;
-                            break;
-                        }
-                    }
+                    future += nestedStart;
                 }
             }
-            // Clear the delayed-notes list once the outermost note in this group has
-            // finished, regardless of its own duration. The first note of a Tie pair
-            // has duration 0 (its time is deferred to the second tied note), but any
-            // nested notes it contained may still have pushed onto delayedNotes, and
-            // those entries must not leak into the next, unrelated note group.
-            if (tur.singer.inNoteBlock.length === 1) {
-                tur.singer.delayedNotes = [];
+            if (depth > 0) {
+                // The first note of a Tie adds nothing here: its time is in the second one.
+                // Seconds, at the tempo the note played at: a tempo change inside a Note
+                // doesn't change how long the notes before it lasted.
+                nestedNoteTime.length = depth + 1;
+                nestedNoteTime[depth] =
+                    (nestedNoteTime[depth] ?? 0) + (duration > 0 ? bpmFactor / duration : 0);
+            } else {
+                // The outermost note in this group has finished, whatever its own duration.
+                tur.singer.nestedNoteTime = [];
                 tur.singer.noteGroupTiming = null;
             }
             let forceSilence = false;
@@ -3089,17 +3104,6 @@ class Singer {
                         parentId = parentBlock.connections ? parentBlock.connections[0] : null;
                     }
                 }
-                // let insideChord = -1;
-                // if (
-                //     tur.singer.notePitches[thisBlk].length + tur.singer.oscList[thisBlk].length >
-                //     1
-                // ) {
-                //     insideChord =
-                //         turtle in activity.logo.notation.notationStaging &&
-                //         tur.singer.justCounting.length === 0
-                //             ? activity.logo.notation.notationStaging[turtle].length + 1
-                //             : 1;
-                // }
 
                 tur.singer.noteBeat[blk] = noteBeatValue;
 
@@ -3228,6 +3232,15 @@ class Singer {
                             notes.push(note);
                         }
 
+                        // Map Pitch to Drum plays this pitch as its drum, as in the triggers
+                        // below, so the exports get that drum and not the pitch.
+                        const pitchDrum =
+                            typeof note === "string" &&
+                            tur.singer.drumStyle.length === 0 &&
+                            tur.singer.oscList[thisBlk].length === 0
+                                ? tur.singer.pitchDrumTable[normalizeNoteAccidentals(note)]
+                                : undefined;
+
                         if (duration > 0) {
                             if (carry > 0) {
                                 if (i === 0 && tur.singer.justCounting.length === 0) {
@@ -3236,7 +3249,16 @@ class Singer {
                             }
 
                             if (tur.singer.justCounting.length === 0) {
-                                if (tur.singer.noteDrums[thisBlk].length > 0) {
+                                if (pitchDrum !== undefined) {
+                                    for (const drum of [
+                                        pitchDrum,
+                                        ...tur.singer.noteDrums[thisBlk]
+                                    ]) {
+                                        if (!chordDrums.includes(drum)) {
+                                            chordDrums.push(drum);
+                                        }
+                                    }
+                                } else if (tur.singer.noteDrums[thisBlk].length > 0) {
                                     if (!chordNotes.includes(notationNote)) {
                                         chordNotes.push(notationNote);
                                     }
@@ -3261,7 +3283,11 @@ class Singer {
                             }
                         } else if (tur.singer.tieCarryOver > 0) {
                             if (tur.singer.justCounting.length === 0) {
-                                if (courtesy[i]) {
+                                if (pitchDrum !== undefined) {
+                                    if (!chordDrums.includes(pitchDrum)) {
+                                        chordDrums.push(pitchDrum);
+                                    }
+                                } else if (courtesy[i]) {
                                     if (!chordNotes.includes(notationNote)) {
                                         chordNotes.push(notationNote);
                                     }
@@ -3290,6 +3316,12 @@ class Singer {
                                 if (continuedTieDuration && tur.singer.justCounting.length === 0) {
                                     activity.logo.notation.notationInsertTie(turtle);
                                 }
+                            }
+
+                            // A note whose pitches all play as drums is written as a rest
+                            // with those drums.
+                            if (chordNotes.length === 0 && chordDrums.length > 0) {
+                                chordNotes.push("R");
                             }
 
                             const exporting =
@@ -3336,68 +3368,101 @@ class Singer {
                                     // 12-EDO are also converted to their nearest 12-EDO note so
                                     // MIDI export accurately reflects the sounding pitch and
                                     // never fails on non-12-EDO accidental spellings (issue #10423).
-                                    activity.logo.notationMIDI(
-                                        playedBySetDrum
-                                            ? ["R"]
-                                            : chordNotes.map(note => {
-                                                  if (typeof note !== "number") {
-                                                      if (
-                                                          note !== "R" &&
-                                                          activity.logo.synth &&
-                                                          activity.logo.synth.inTemperament &&
-                                                          activity.logo.synth.inTemperament !==
-                                                              "equal"
-                                                      ) {
-                                                          const cleanNote =
-                                                              typeof note === "string"
-                                                                  ? note.replace(/[♮]/gu, "")
-                                                                  : note;
-                                                          const parsed = parseNoteString(cleanNote);
-                                                          if (parsed && parsed[0]) {
-                                                              const freq =
-                                                                  getCachedPitchToFrequency(
-                                                                      parsed[0],
-                                                                      parsed[1],
-                                                                      0,
-                                                                      tur.singer.keySignature,
-                                                                      activity.logo.synth
-                                                                  );
-                                                              if (
-                                                                  typeof freq === "number" &&
-                                                                  isFinite(freq) &&
-                                                                  freq > 0
-                                                              ) {
-                                                                  const [name12, octave12] =
-                                                                      frequencyToPitch(
-                                                                          freq,
-                                                                          "equal"
-                                                                      );
-                                                                  return name12 + octave12;
-                                                              }
-                                                          }
-                                                      }
-                                                      return note;
-                                                  }
-                                                  const [name, octave] = frequencyToPitch(
-                                                      note,
-                                                      "equal"
-                                                  );
-                                                  return name + octave;
-                                              }),
-                                        playedDrums,
-                                        d,
-                                        turtle,
-                                        bpmValue || 90,
-                                        last(tur.singer.instrumentNames),
-                                        [tur.singer.beatsPerMeasure, tur.singer.noteValuePerBeat],
-                                        {
-                                            note: volumeOf(pitchSynth),
-                                            drums: Object.fromEntries(
-                                                playedDrums.map(drum => [drum, volumeOf(drum)])
-                                            )
-                                        },
-                                        tur.singer.keySignature
-                                    );
+                                    const toMidiNote = note => {
+                                        if (typeof note !== "number") {
+                                            if (
+                                                note !== "R" &&
+                                                activity.logo.synth &&
+                                                activity.logo.synth.inTemperament &&
+                                                activity.logo.synth.inTemperament !== "equal"
+                                            ) {
+                                                const cleanNote =
+                                                    typeof note === "string"
+                                                        ? note.replace(/[♮]/gu, "")
+                                                        : note;
+                                                const parsed = parseNoteString(cleanNote);
+                                                if (parsed && parsed[0]) {
+                                                    const freq = getCachedPitchToFrequency(
+                                                        parsed[0],
+                                                        parsed[1],
+                                                        0,
+                                                        tur.singer.keySignature,
+                                                        activity.logo.synth
+                                                    );
+                                                    if (
+                                                        typeof freq === "number" &&
+                                                        isFinite(freq) &&
+                                                        freq > 0
+                                                    ) {
+                                                        const [name12, octave12] = frequencyToPitch(
+                                                            freq,
+                                                            "equal"
+                                                        );
+                                                        return name12 + octave12;
+                                                    }
+                                                }
+                                            }
+                                            return note;
+                                        }
+                                        const [name, octave] = frequencyToPitch(note, "equal");
+                                        return name + octave;
+                                    };
+                                    const writeMIDI = (pitches, drums, noteValue) =>
+                                        activity.logo.notationMIDI(
+                                            pitches,
+                                            drums,
+                                            noteValue,
+                                            turtle,
+                                            bpmValue || 90,
+                                            last(tur.singer.instrumentNames),
+                                            [
+                                                tur.singer.beatsPerMeasure,
+                                                tur.singer.noteValuePerBeat
+                                            ],
+                                            {
+                                                note: volumeOf(pitchSynth),
+                                                drums: Object.fromEntries(
+                                                    drums.map(drum => [drum, volumeOf(drum)])
+                                                )
+                                            },
+                                            tur.singer.keySignature
+                                        );
+                                    const midiNotes = playedBySetDrum
+                                        ? ["R"]
+                                        : chordNotes.map(toMidiNote);
+                                    // A Neighbor plays the note, its neighbor, then the note
+                                    // again, with the lengths the synth plays them for. Other
+                                    // notes stay one note: a silent one (a rest, a skipped
+                                    // note, an arpeggio rest); one without a neighbor for each
+                                    // of its pitches, counted before equal pitches are merged
+                                    // (an oscillator, an interval); one with drums, which play
+                                    // for the whole note, and a MIDI note's drums last as long
+                                    // as its pitches; and one whose length Swing changed, so
+                                    // the three lengths no longer add up to it.
+                                    if (
+                                        doNeighbor &&
+                                        !playedBySetDrum &&
+                                        d === duration &&
+                                        playedDrums.length === 0 &&
+                                        midiNotes.some(note => note !== "R") &&
+                                        tur.singer.notePitches[thisBlk].length ===
+                                            neighborArgNote2.length &&
+                                        Math.abs(
+                                            2 / neighborNoteValue +
+                                                1 / neighborLastNoteValue -
+                                                1 / d
+                                        ) < 1e-9
+                                    ) {
+                                        writeMIDI(midiNotes, playedDrums, neighborNoteValue);
+                                        writeMIDI(
+                                            [...new Set(neighborArgNote2.map(toMidiNote))],
+                                            [],
+                                            neighborNoteValue
+                                        );
+                                        writeMIDI(midiNotes, [], neighborLastNoteValue);
+                                    } else {
+                                        writeMIDI(midiNotes, playedDrums, d);
+                                    }
                                 }
                                 if (exporting || tur.singer.recordingNotation) {
                                     activity.logo.updateNotation(

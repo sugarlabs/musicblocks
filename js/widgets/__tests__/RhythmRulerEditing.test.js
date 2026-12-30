@@ -181,6 +181,188 @@ describe("RhythmRulerEditing", () => {
             expect(widget.Rulers[0][0]).toEqual([2, 2]);
             expect(widget._dissectRuler).toHaveBeenCalledTimes(1);
         });
+
+        test("cancelling a pointer press clears the pending long press", () => {
+            const cell = row.cells[0];
+            cell.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+            expect(jest.getTimerCount()).toBe(1);
+
+            cell.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+            expect(jest.getTimerCount()).toBe(0);
+            jest.advanceTimersByTime(1750);
+
+            expect(widget._mouseDownCell).toBeNull();
+            expect(widget._longPressStartTime).toBeNull();
+            expect(cell.style.backgroundColor).toBe("");
+        });
+
+        const pointer = (type, pointerId) =>
+            Object.assign(
+                new MouseEvent(type, { bubbles: true, detail: type === "click" ? 1 : 0 }),
+                {
+                    pointerId
+                }
+            );
+
+        test("releasing on the tap progress bar records exactly one tap", () => {
+            widget._tapMode = true;
+            widget._tapCell = row.cells[0];
+            widget._setWidgetInterval = setInterval;
+            widget.__startTapping(2000, { target: widget._tapCell });
+            const start = widget._tapTimes[0];
+            const bar = widget._progressBar;
+            document.elementFromPoint = jest.fn(() => bar);
+            jest.advanceTimersByTime(300);
+            bar.dispatchEvent(pointer("pointerdown", 1));
+            bar.dispatchEvent(pointer("pointerup", 1));
+            bar.dispatchEvent(pointer("click", 1));
+
+            expect(widget._tapTimes).toEqual([start, start + 300]);
+            expect(widget.Rulers[0][0]).toEqual([2, 2]);
+        });
+
+        test("only the newer pointer can click after two presses on the same cell", () => {
+            const cell = row.cells[0];
+            document.elementFromPoint = jest.fn(() => cell);
+            cell.dispatchEvent(pointer("pointerdown", 1));
+            cell.dispatchEvent(pointer("pointerdown", 2));
+            cell.dispatchEvent(pointer("pointerup", 1));
+            cell.dispatchEvent(pointer("click", 1));
+            expect(widget._dissectRuler).not.toHaveBeenCalled();
+            expect(widget.saveDissectHistory).not.toHaveBeenCalled();
+            expect(widget._cellPress.pointerId).toBe(2);
+
+            cell.dispatchEvent(pointer("pointerup", 2));
+            cell.dispatchEvent(pointer("click", 1));
+            expect(widget._dissectRuler).not.toHaveBeenCalled();
+            cell.dispatchEvent(pointer("click", 2));
+            expect(widget._dissectRuler).toHaveBeenCalledTimes(1);
+            expect(widget.Rulers[0][0]).toEqual([4, 4, 2]);
+        });
+
+        test("a new press works after tie replay clears the shared cells", () => {
+            const [first, second] = row.cells;
+            second.style.backgroundColor = "blue";
+            second.dispatchEvent(pointer("pointerdown", 1));
+            jest.advanceTimersByTime(1600);
+            tie();
+            expect(widget._mouseDownCell).toBeNull();
+
+            first.dispatchEvent(pointer("pointerdown", 2));
+            expect(second.style.backgroundColor).toBe("blue");
+            expect(widget._mouseDownCell).toBe(first);
+            document.elementFromPoint = jest.fn(() => first);
+            jest.advanceTimersByTime(1600);
+            first.dispatchEvent(pointer("pointerup", 2));
+            expect(widget.Rulers[0][0]).toEqual([-1]);
+        });
+
+        test("releasing over the toolbar ends only the matching press", () => {
+            const cell = row.cells[0];
+            const button = document.createElement("button");
+            document.body.append(button);
+            cell.dispatchEvent(pointer("pointerdown", 1));
+            button.dispatchEvent(pointer("pointerup", 2));
+            expect(jest.getTimerCount()).toBe(1);
+
+            button.dispatchEvent(pointer("pointerup", 1));
+            expect(jest.getTimerCount()).toBe(0);
+            expect(widget._cellPress).toBeNull();
+            jest.advanceTimersByTime(1600);
+            expect(cell.style.backgroundColor).toBe("");
+            expect(widget.Rulers[0][0]).toEqual([2, 2]);
+        });
+
+        test.each(["pointerup", "pointercancel"])(
+            "%s on another cell removes the pressed cell's document listeners",
+            type => {
+                const [first, second] = row.cells;
+                const add = jest.spyOn(document, "addEventListener");
+                const remove = jest.spyOn(document, "removeEventListener");
+                document.elementFromPoint = jest.fn(() => second);
+                first.dispatchEvent(pointer("pointerdown", 1));
+                second.dispatchEvent(pointer(type, 1));
+
+                for (const name of ["pointerup", "pointercancel"]) {
+                    const [, handler] = add.mock.calls.find(([event]) => event === name);
+                    expect(remove).toHaveBeenCalledWith(name, handler);
+                }
+                expect(widget._cellPress).toBeNull();
+            }
+        );
+
+        test("ignores the click after a captured outside release but allows keyboard activation", () => {
+            const cell = row.cells[0];
+            document.elementFromPoint = jest.fn(() => null);
+            cell.dispatchEvent(pointer("pointerdown", 1));
+            cell.dispatchEvent(pointer("pointerup", 1));
+            cell.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+            expect(widget._dissectRuler).not.toHaveBeenCalled();
+            cell.click();
+            expect(widget._dissectRuler).toHaveBeenCalledTimes(1);
+        });
+
+        test.each(["pointercancel", "pointerup"])(
+            "a stale %s cannot interrupt a newer press on another cell",
+            type => {
+                const [first, second] = row.cells;
+                document.elementFromPoint = jest.fn(() => first);
+                first.dispatchEvent(pointer("pointerdown", 1));
+                jest.advanceTimersByTime(1000);
+                second.dispatchEvent(pointer("pointerdown", 2));
+                first.dispatchEvent(pointer(type, 1));
+
+                expect(widget._mouseDownCell).toBe(second);
+                expect(jest.getTimerCount()).toBe(1);
+                jest.advanceTimersByTime(600);
+                expect(second.style.backgroundColor).toBe("");
+                jest.advanceTimersByTime(1000);
+                expect(second.style.backgroundColor).not.toBe("");
+                second.dispatchEvent(pointer("pointercancel", 2));
+                expect(second.style.backgroundColor).toBe("");
+                expect(widget._mouseDownCell).toBeNull();
+                expect(widget.Rulers[0][0]).toEqual([2, 2]);
+            }
+        );
+
+        test("a captured release outside the viewport restores the cell without toggling a rest", () => {
+            const cell = row.cells[0];
+            cell.style.backgroundColor = "blue";
+            document.elementFromPoint = jest.fn(() => null);
+            cell.dispatchEvent(pointer("pointerdown", 1));
+            jest.advanceTimersByTime(1600);
+            expect(cell.style.backgroundColor).not.toBe("blue");
+            cell.dispatchEvent(pointer("pointerup", 1));
+
+            expect(widget.Rulers[0][0]).toEqual([2, 2]);
+            expect(widget._undoList).toEqual([]);
+            expect(cell.style.backgroundColor).toBe("blue");
+            expect(widget._mouseDownCell).toBeNull();
+        });
+
+        test("falls back to the event target when hit testing is unavailable", () => {
+            const cell = row.cells[0];
+            document.elementFromPoint = undefined;
+            cell.dispatchEvent(pointer("pointerdown", 1));
+            jest.advanceTimersByTime(1600);
+            cell.dispatchEvent(pointer("pointerup", 1));
+            expect(widget.Rulers[0][0]).toEqual([-2, 2]);
+        });
+
+        test("releasing outside a ruler cell does not try to tie another element", () => {
+            const cell = row.cells[0];
+            const outside = document.createElement("div");
+            document.body.append(outside);
+            document.elementFromPoint = jest.fn(() => outside);
+            const tieRuler = jest.spyOn(widget, "_tieRuler");
+
+            cell.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+            cell.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+
+            expect(tieRuler).not.toHaveBeenCalled();
+            expect(widget._mouseDownCell).toBeNull();
+            expect(jest.getTimerCount()).toBe(0);
+        });
     });
 
     describe("dragging between rulers", () => {
@@ -691,6 +873,186 @@ describe("RhythmRulerEditing", () => {
             expect(row.cells).toHaveLength(1);
             expect(widget.Rulers[0][0]).toEqual([4]);
             expect(widget.Rulers[0][1]).toHaveLength(0);
+        });
+    });
+
+    describe("__endTapping", () => {
+        const utilsLogic = require("../../utils/utils-logic.js");
+
+        function makeTapWidget(
+            noteValue,
+            tapTimes,
+            endTime = 1000,
+            bpmFactor = 4000,
+            dissectNumber = 2
+        ) {
+            const table = document.createElement("table");
+            const row = table.insertRow();
+            row.setAttribute("data-row", "0");
+            const cell = row.insertCell();
+            const widget = {
+                Rulers: [[[noteValue], []]],
+                _tapTimes: tapTimes.slice(0, -1),
+                _tapCell: cell,
+                _tapEndTime: endTime,
+                _bpmFactor: bpmFactor,
+                _tapButton: {},
+                _tapMode: true,
+                _progressBar: null,
+                _getDissectNumber: () => dissectNumber,
+                __divideFromList: jest.fn(),
+                _setButtonIcon: jest.fn()
+            };
+            const lastTime = tapTimes[tapTimes.length - 1];
+            return { widget, cell, lastTime };
+        }
+
+        beforeEach(() => {
+            global._ = text => text;
+            global.last = utilsLogic.last;
+            global.nearestBeat = utilsLogic.nearestBeat;
+            global.rationalToFraction = utilsLogic.rationalToFraction;
+        });
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        test.each([
+            [
+                "two eighth-note taps fill a quarter-note cell without Infinity",
+                4,
+                [0, 400, 800, 1000],
+                2,
+                [8, 8],
+                0.25
+            ],
+            [
+                "six rapid taps on a quarter-note cell never emit negative rests",
+                4,
+                [0, 160, 320, 480, 640, 800, 1000],
+                2,
+                [16, 16, 16, 16],
+                0.25
+            ],
+            [
+                "very fast taps rounding to 0 stay at 1/minimumBeat without inflating duration",
+                4,
+                [0, 80, 160, 240, 1000],
+                2,
+                [16, 16, 16, 16],
+                0.25
+            ],
+            [
+                "whole-note cell tapping keeps total duration equal to 1",
+                1,
+                [0, 1000, 2000, 3000, 4000],
+                2,
+                [4, 4, 4, 4],
+                1
+            ],
+            [
+                "non-power-of-two 27-beat subdivision ignores floating-point residue",
+                1,
+                Array.from({ length: 29 }, (_, i) => i * 50),
+                3,
+                Array(27).fill(27),
+                1
+            ],
+            [
+                "non-power-of-two 14-beat subdivision ignores floating-point residue",
+                1,
+                Array.from({ length: 16 }, (_, i) => i * 50),
+                7,
+                Array(14).fill(14),
+                1
+            ],
+            [
+                "tied two-whole-note cell with 7-dissection ignores floating-point residue",
+                0.5,
+                Array.from({ length: 9 }, (_, i) => i * 1140),
+                7,
+                Array(7).fill(3.5),
+                2
+            ]
+        ])("%s", (_, noteValue, tapTimes, dissectNumber, expectedValues, expectedDuration) => {
+            const endTime = tapTimes[tapTimes.length - 1];
+            const { widget, cell, lastTime } = makeTapWidget(
+                noteValue,
+                tapTimes,
+                endTime,
+                4000,
+                dissectNumber
+            );
+            jest.spyOn(Date.prototype, "getTime").mockReturnValue(lastTime);
+
+            RhythmRulerEditing.prototype.__endTapping.call(widget, { currentTarget: cell });
+
+            expect(widget.__divideFromList).toHaveBeenCalledTimes(1);
+            const [, values] = widget.__divideFromList.mock.calls[0];
+            expect(values).toEqual(expectedValues);
+            expect(values.every(v => Number.isFinite(v) && v > 0)).toBe(true);
+            const total = values.reduce((acc, v) => acc + 1 / v, 0);
+            expect(total).toBeCloseTo(expectedDuration, 10);
+        });
+
+        test("clamps the final tap timestamp to _tapEndTime when Date.getTime() exceeds it", () => {
+            const { widget, cell } = makeTapWidget(4, [0, 400, 1500], 1000, 4000, 2);
+            widget._rulerSelected = 0;
+            let capturedTapTimes;
+            widget.__divideFromList.mockImplementation(() => {
+                capturedTapTimes = widget._tapTimes.slice();
+            });
+            jest.spyOn(Date.prototype, "getTime").mockReturnValue(1500);
+
+            RhythmRulerEditing.prototype.__endTapping.call(widget, { currentTarget: cell });
+
+            expect(capturedTapTimes).toEqual([0, 400, 1000]);
+            expect(widget.__divideFromList).toHaveBeenCalledWith(cell, [8, 8], true);
+        });
+
+        test("replaces the tapped cell and records undo history via real __divideFromList", () => {
+            global.platformColor = { selectorBackground: "#aaa" };
+            global.calcNoteValueToDisplay =
+                require("../../utils/musicutils-rhythm.js").calcNoteValueToDisplay;
+
+            const table = document.createElement("table");
+            const row = table.insertRow();
+            row.setAttribute("data-row", "0");
+            const cell = row.insertCell();
+
+            const widget = {
+                activity: { errorMsg: jest.fn() },
+                _rulers: [row],
+                _rulerSelected: 0,
+                Rulers: [[[4], []]],
+                _undoList: [],
+                _tapTimes: [0, 400, 800],
+                _tapCell: cell,
+                _tapEndTime: 1000,
+                _bpmFactor: 4000,
+                _tapButton: {},
+                _tapMode: true,
+                _progressBar: null,
+                _getDissectNumber: () => 2,
+                _noteWidth: value => 200 / Math.abs(value),
+                __addCellEventHandlers: jest.fn(),
+                _calculateZebraStripes: jest.fn(),
+                _refreshCircularView: jest.fn(),
+                saveDissectHistory: jest.fn(),
+                _setButtonIcon: jest.fn(),
+                __divideFromList: RhythmRulerEditing.prototype.__divideFromList
+            };
+            jest.spyOn(Date.prototype, "getTime").mockReturnValue(1000);
+
+            RhythmRulerEditing.prototype.__endTapping.call(widget, { currentTarget: cell });
+
+            expect(row.cells).toHaveLength(2);
+            expect(widget.Rulers[0][0]).toEqual([8, 8]);
+            expect(row.cells[0].style.width).toBe("25px");
+            expect(row.cells[1].style.width).toBe("25px");
+            expect(widget._undoList).toEqual([["tap", "0"]]);
+            expect(widget.Rulers[0][1]).toEqual([[0, [8, 8]]]);
         });
     });
 });

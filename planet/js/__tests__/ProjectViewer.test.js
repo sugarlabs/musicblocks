@@ -141,6 +141,20 @@ describe("ProjectViewer", () => {
             );
         });
 
+        it("replaces the previous project's tag chips when opened again", () => {
+            mockPlanet.GlobalPlanet.cache["proj-2"] = {
+                ...mockPlanet.GlobalPlanet.cache["proj-1"],
+                ProjectTags: ["art", "tag-1"]
+            };
+
+            projectViewer.open("proj-1");
+            projectViewer.open("proj-2");
+
+            const chips = document.querySelectorAll("#projectviewer-tags .chipselect");
+            expect(Array.from(chips, chip => chip.textContent)).toEqual(["Art", "Music"]);
+            expect(document.getElementById("projectviewer-tags").children).toHaveLength(2);
+        });
+
         it("should handle reported state correctly", () => {
             mockPlanet.ProjectStorage.isReported.mockReturnValue(true);
             projectViewer.open("proj-1");

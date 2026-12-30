@@ -348,7 +348,11 @@ describe("PitchStaircaseLayout", () => {
             expect(psc._pscTable.rows).toHaveLength(remaining);
             expect(psc[playingFlag]).toBe(false);
             expect(buttons[play].querySelector("img").alt).toBe(play);
-            expect(psc.activity.logo.synth.stopSound).toHaveBeenCalledWith(0, "electronic synth");
+            expect(psc.activity.logo.synth.stopSound).toHaveBeenCalledWith(
+                0,
+                "electronic synth",
+                [742.5, 495, 330, 220]
+            );
             expect(psc._pscTable.querySelectorAll(".active")).toHaveLength(0);
             const trigger = psc.activity.logo.synth.trigger;
             const callsBeforeWaiting = trigger.mock.calls.length;
@@ -371,5 +375,24 @@ describe("PitchStaircaseLayout", () => {
             expect(psc.activity.logo.synth.stopSound).not.toHaveBeenCalled();
             expect(psc.activity.logo.synth.trigger).not.toHaveBeenCalled();
         });
+    });
+
+    test("passes UTF-8 binary output from base64Encode through window.btoa for non-ASCII SVGs", () => {
+        const originalBase64Encode = global.base64Encode;
+        const unicodeSvg = "<svg><text>♪</text></svg>";
+        const generateSpy = jest.spyOn(psc, "_generateWaveSVG").mockReturnValue(unicodeSvg);
+
+        try {
+            global.base64Encode = require("../../utils/musicutils-modecore").base64Encode;
+            psc._makeStairs();
+
+            const expectedBase64 = Buffer.from(unicodeSvg, "utf8").toString("base64");
+            expect(stepCellOf(0).style.backgroundImage).toBe(
+                `url("data:image/svg+xml;base64,${expectedBase64}")`
+            );
+        } finally {
+            generateSpy.mockRestore();
+            global.base64Encode = originalBase64Encode;
+        }
     });
 });
