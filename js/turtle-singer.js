@@ -2628,11 +2628,18 @@ class Singer {
             }
             // Note: tupletRhythms will be populated by the rhythm blocks themselves
         } else {
-            // We start the music clock as the first note is being played
+            // We start the music clock as the first note is being played. The turtle's own
+            // clock already counts any wait before that note, so start the music clock that
+            // much earlier. Otherwise every sound comes late by the length of the wait.
             if (activity.logo.firstNoteTime === null) {
-                activity.logo.firstNoteTime = new Date().getTime();
+                const now = new Date().getTime();
+                // At most the time since the program started: a Wait inside a Note counter moves
+                // the turtle's clock without waiting.
+                const waited =
+                    Math.min(tur.singer.turtleTime, (now - activity.logo.time) / 1000) || 0;
+                activity.logo.firstNoteTime = now - waited * 1000;
                 if (typeof Tone !== "undefined") {
-                    activity.logo.firstNoteAudioTime = Tone.now();
+                    activity.logo.firstNoteAudioTime = Tone.now() - waited;
                 }
             }
 
