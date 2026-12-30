@@ -1588,6 +1588,7 @@ function Synth() {
      */
     this.samplesLoading = () => {
         const pending = [
+            ...this._urlSamplesLoading,
             ...Object.values(this.sampleLoader._pendingLoads),
             ...[...this._sampleBuffers.values()].map(entry => entry.promise).filter(Boolean)
         ];
@@ -1957,6 +1958,9 @@ function Synth() {
     // this every turtle decodes its own copy of the same instrument.
     this._sampleBuffers = new Map();
 
+    // Promises for the samples given as a URL that are still downloading.
+    this._urlSamplesLoading = new Set();
+
     /**
      * Starts decoding the audio of a loaded voice or drum sample, once however many turtles
      * ask. A failed decode is forgotten, and the synth falls back to the raw sample data.
@@ -2324,6 +2328,8 @@ function Synth() {
                         onerror: () => markReady(false)
                     }).toDestination();
                     _sampleReady.set(player, ready);
+                    this._urlSamplesLoading.add(ready);
+                    ready.then(() => this._urlSamplesLoading.delete(ready));
                     instruments[turtle][sourceName] = player;
                     instrumentsSource[instrumentName] = [1, "drum"];
                     _trackOwnedInstrument(turtle, sourceName, player);

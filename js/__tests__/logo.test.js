@@ -3227,6 +3227,25 @@ describe("Logo runLogoCommands", () => {
             expect(logo.runFromBlock.mock.calls).toEqual([[logo, 0, 0, 0, "second"]]);
         });
 
+        test("a status stack that ends first does not cancel the wait", async () => {
+            mockActivity.turtles.running.mockImplementation(() => turtle0.running);
+            logo.runLogoCommands(0, null);
+
+            // The status stack runs on the same turtle.
+            logo._finishTurtle(logo, 0, 0);
+            jest.advanceTimersByTime(1000);
+            expect(turtle0.running).toBe(true);
+            expect(mockActivity.onStopTurtle).not.toHaveBeenCalled();
+
+            finishLoading();
+            await Promise.resolve();
+            expect(logo.runFromBlock).toHaveBeenCalledTimes(1);
+
+            logo._finishTurtle(logo, 0, 0);
+            expect(turtle0.running).toBe(false);
+            expect(mockActivity.onStopTurtle).toHaveBeenCalledTimes(1);
+        });
+
         test("a download that never ends does not keep the project from playing", async () => {
             logo.runLogoCommands(0, null);
             jest.advanceTimersByTime(29999);

@@ -6514,6 +6514,20 @@ describe("Use-after-dispose race in Synth.trigger async path", () => {
             }
         });
 
+        test.each(["onload", "onerror"])(
+            "samplesLoading waits for a sample given as a URL until its %s",
+            async ended => {
+                const url = `https://example.com/${ended}.wav`;
+                await synth.loadSynth("turtle0", url);
+
+                const loading = synth.samplesLoading();
+                expect(loading).not.toBeNull();
+
+                global.instruments["turtle0"][url][ended]();
+                await expect(loading).resolves.toBeNull();
+            }
+        );
+
         test("preloadProjectSamples scans and preloads instruments from block lists", async () => {
             synth.sampleLoader.loadSampleAsync = jest.fn().mockImplementation(name => {
                 if (name === "failing_sample")
