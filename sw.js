@@ -309,7 +309,11 @@ self.addEventListener("message", function (event) {
                 files.map(async function (file) {
                     try {
                         const response = await fetch(file);
-                        if (isCacheableResponse(response)) await cache.put(file, response);
+                        if (!isCacheableResponse(response)) return;
+
+                        // A copy cached in the meantime can come from a newer deploy.
+                        if (await cache.match(file)) return;
+                        await cache.put(file, response);
                     } catch (error) {
                         console.log("[PWA Builder] Could not cache " + file + ": " + error);
                     }

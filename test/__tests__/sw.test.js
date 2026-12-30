@@ -397,6 +397,23 @@ describe("sw.js message handler", () => {
         expect([...sw.store.keys()]).toEqual([ORIGIN + "/js/app.js"]);
     });
 
+    it("does not replace a newer copy that was cached while it was loading", async () => {
+        let finishOldResponse;
+        const responses = [
+            new Promise(resolve => (finishOldResponse = resolve)),
+            new FakeResponse("new script")
+        ];
+        const sw = load({ network: async () => responses.shift() });
+
+        const reported = report(sw, "/js/app.js");
+        await new Promise(resolve => setTimeout(resolve, 0));
+        await sw.dispatch(request("/js/app.js", { destination: "script" }));
+        finishOldResponse(new FakeResponse("old script"));
+        await reported;
+
+        expect(sw.store.get(ORIGIN + "/js/app.js")).toBe("new script");
+    });
+
     it("ignores other messages", async () => {
         const sw = load({ network: async () => new FakeResponse("content") });
 

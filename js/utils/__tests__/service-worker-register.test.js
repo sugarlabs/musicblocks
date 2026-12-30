@@ -163,15 +163,18 @@ describe("service-worker-register", () => {
     describe("files loaded before the worker takes control", () => {
         let reportEntries;
         let postMessage;
+        let observe;
 
         beforeEach(() => {
             reportEntries = undefined;
             postMessage = jest.fn();
+            observe = jest.fn();
             window.PerformanceObserver = class {
                 constructor(callback) {
                     this.callback = callback;
                 }
-                observe() {
+                observe(options) {
+                    observe(options);
                     reportEntries = entries => this.callback({ getEntries: () => entries });
                 }
             };
@@ -194,6 +197,9 @@ describe("service-worker-register", () => {
 
         test("reports them to the worker on the first visit", async () => {
             start(null);
+
+            // Without buffered, the files that loaded before this script are missed.
+            expect(observe).toHaveBeenCalledWith({ type: "resource", buffered: true });
 
             reportEntries([
                 { name: "https://example.org/js/before.js", workerStart: 0 },
