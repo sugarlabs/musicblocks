@@ -20,36 +20,28 @@
     YSTAFFNOTEHEIGHT, MUSICALMODES, keySignatureToMode, ALLNOTENAMES,
     nthDegreeToPitch, getCurrentEDO, A0, C8, calcOctave, SOLFEGECONVERSIONTABLE,
      NOTESFLAT, NOTESSHARP, NOTESTEP, scaleDegreeToPitchMapping,
-     INTERVALVALUES, CENTSSYMBOL, noteToObj, LETTER_SEMITONES
+     INTERVALVALUES, CENTSSYMBOL, noteToObj, LETTER_SEMITONES, resolveFiniteNumber
   */
 
 /* exported setupPitchBlocks */
 
 function setupPitchBlocks(activity) {
     /**
-     * Validates a numeric block argument and falls back on missing or non-finite inputs.
+     * Resolves a finite numeric block argument via `resolveFiniteNumber` and
+     * reports the corresponding block error message on invalid input.
      * @param {*} value - Evaluated block argument.
      * @param {number} blk - Block index for error reporting.
      * @param {number} fallback - Default numeric value used on invalid input.
-     * @param {object} [options]
-     * @param {boolean} [options.positiveOnly=false] - Reject non-positive finite inputs.
+     * @param {object} [options] - Validation options forwarded to resolveFiniteNumber.
      * @returns {number} A validated finite number or fallback.
      */
-    const resolveFiniteNumber = (value, blk, fallback, { positiveOnly = false } = {}) => {
-        if (value === null || typeof value !== "number") {
-            activity.errorMsg(NOINPUTERRORMSG, blk);
-            return fallback;
-        }
-        if (!Number.isFinite(value)) {
-            activity.errorMsg(NANERRORMSG, blk);
-            return fallback;
-        }
-        if (positiveOnly && value <= 0) {
-            activity.errorMsg(NOINPUTERRORMSG, blk);
-            return fallback;
-        }
-        return value;
-    };
+    const resolveNumericArg = (value, blk, fallback, options) =>
+        resolveFiniteNumber(value, fallback, {
+            ...options,
+            onError: reason => {
+                activity.errorMsg(reason === "non-finite" ? NANERRORMSG : NOINPUTERRORMSG, blk);
+            }
+        });
 
     class RestBlock extends ValueBlock {
         constructor() {
@@ -1639,7 +1631,7 @@ function setupPitchBlocks(activity) {
         flow(args, logo, turtle, blk) {
             if (args[1] === undefined) return;
 
-            const transValue = resolveFiniteNumber(args[0], blk, 0);
+            const transValue = resolveNumericArg(args[0], blk, 0);
 
             Singer.PitchActions.setScalarTranspose(transValue, turtle, blk);
 
@@ -1796,7 +1788,7 @@ function setupPitchBlocks(activity) {
         }
 
         flow(args, logo, turtle, blk) {
-            const arg = resolveFiniteNumber(args[0], blk, 392, { positiveOnly: true });
+            const arg = resolveNumericArg(args[0], blk, 392, { positiveOnly: true });
 
             const obj = frequencyToPitch(arg);
 

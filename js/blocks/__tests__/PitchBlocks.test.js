@@ -160,6 +160,7 @@ describe("setupPitchBlocks", () => {
         global.calcOctave = jest.fn(() => 4);
         global.scaleDegreeToPitchMapping = jest.fn(() => "C");
         global.noteToObj = require("../../utils/musicutils").noteToObj;
+        global.resolveFiniteNumber = require("../../utils/utils-logic").resolveFiniteNumber;
 
         global.Singer = {
             processPitch: jest.fn(),

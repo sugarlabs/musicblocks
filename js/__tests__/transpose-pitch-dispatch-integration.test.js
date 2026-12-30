@@ -169,7 +169,8 @@ Object.assign(global, {
     getOctaveRatio: musicUtils.getOctaveRatio,
     isCustomTemperament: musicUtils.isCustomTemperament,
     isTrueEDO: musicUtils.isTrueEDO,
-    TEMPERAMENT: musicUtils.TEMPERAMENT
+    TEMPERAMENT: musicUtils.TEMPERAMENT,
+    resolveFiniteNumber: require("../utils/utils-logic").resolveFiniteNumber
 });
 
 const { Logo } = require("../logo");
