@@ -2845,6 +2845,16 @@ describe("Parts with measures of different lengths", () => {
         expect(played[1].at(-1)).toBe("G@8");
     });
 
+    it("fills a measure with a single note to the length of another part's full-measure rest", async () => {
+        const { played } = await importScore(
+            [FOUR, NOTE("C"), NOTE("D")],
+            [FOUR, '<note><rest measure="yes"/><duration>4</duration></note>', NOTE("G")]
+        );
+
+        expect(played[0].slice(-2)).toEqual(["C@4", "D@8"]);
+        expect(played[1].at(-1)).toBe("G@8");
+    });
+
     it("reads a whole rest that fills a shorter measure by its duration", async () => {
         const THREE = NOTE("C").repeat(3);
         const { played } = await importScore(
