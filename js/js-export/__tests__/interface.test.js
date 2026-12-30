@@ -439,6 +439,22 @@ describe("JSInterface", () => {
             });
         });
 
+        // Names with a part that is not a note or an accidental, or with more than one accidental.
+        const malformed = [
+            "F♯4",
+            "F ♯4",
+            "F♯♯",
+            "F ♯♯",
+            "F ♯ ♯",
+            "G♮♮",
+            "♯F",
+            "F sharp ♯",
+            "F ♯ sharp",
+            "F sharp sharp",
+            "F sharp 4",
+            "F foo"
+        ];
+
         describe("solfegeorletter constraint", () => {
             beforeEach(() => {
                 JSInterface._methodArgConstraints = {
@@ -478,18 +494,25 @@ describe("JSInterface", () => {
                 expect(JSEditor.logConsole).not.toHaveBeenCalled();
             });
 
+            it.each([
+                ["F sharp", "F♯"],
+                ["b FLAT", "B♭"],
+                ["Sol doublesharp", "sol𝄪"],
+                ["la natural", "la"]
+            ])("reads %s as %s", (note, read) => {
+                expect(JSInterface.validateArgs("testMethod", [note])[0]).toBe(read);
+                expect(JSEditor.logConsole).not.toHaveBeenCalled();
+            });
+
             it.each(["", "   "])("resets an empty note (%j) to sol and logs", note => {
                 expect(JSInterface.validateArgs("testMethod", [note])[0]).toBe("sol");
                 expect(JSEditor.logConsole).toHaveBeenCalled();
             });
 
-            it.each(["F♯4", "F ♯4", "F♯♯", "F ♯♯", "F ♯ ♯", "G♮♮", "♯F"])(
-                "resets the malformed note %s to sol and logs",
-                note => {
-                    expect(JSInterface.validateArgs("testMethod", [note])[0]).toBe("sol");
-                    expect(JSEditor.logConsole).toHaveBeenCalled();
-                }
-            );
+            it.each(malformed)("resets the malformed note %s to sol and logs", note => {
+                expect(JSInterface.validateArgs("testMethod", [note])[0]).toBe("sol");
+                expect(JSEditor.logConsole).toHaveBeenCalled();
+            });
 
             it("handles solfege with sharp accidental", () => {
                 const result = JSInterface.validateArgs("testMethod", ["sol ♯"]);
@@ -647,13 +670,10 @@ describe("JSInterface", () => {
                 expect(JSEditor.logConsole).toHaveBeenCalled();
             });
 
-            it.each(["F♯4", "F ♯4", "F♯♯", "F ♯♯", "F ♯ ♯", "G♮♮", "♯F"])(
-                "resets the malformed key %s to C and logs",
-                key => {
-                    expect(JSInterface.validateArgs("testMethod", [key])[0]).toBe("C");
-                    expect(JSEditor.logConsole).toHaveBeenCalled();
-                }
-            );
+            it.each(malformed)("resets the malformed key %s to C and logs", key => {
+                expect(JSInterface.validateArgs("testMethod", [key])[0]).toBe("C");
+                expect(JSEditor.logConsole).toHaveBeenCalled();
+            });
 
             it("accepts valid letter key and uppercases it", () => {
                 expect(JSInterface.validateArgs("testMethod", ["c"])[0]).toBe("C");
