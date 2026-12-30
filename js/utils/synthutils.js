@@ -500,7 +500,7 @@ const SAMPLECENTERNO = {
     "acoustic guitar": ["C4", 39], // pitchToNumber('C', 4, 'C Major')],
     "flute": ["F#5", 57], // pitchToNumber('F#', 57, 'C Major')],
     "saxophone": ["C5", 51], // pitchToNumber('C', 5, 'C Major')],
-    "clarinet": ["C4", 39], // pitchToNumber('C', 4, 'C Major')],
+    "clarinet": ["G4", 46], // pitchToNumber('G', 4, 'C Major')],
     "tuba": ["C4", 39], // pitchToNumber('C', 4, 'C Major')],
     "trumpet": ["C3", 27], // pitchToNumber('C', 3, 'C Major')],
     "oboe": ["C4", 39], // pitchToNumber('C', 3, 'C Major')],
