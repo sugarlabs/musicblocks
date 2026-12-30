@@ -67,6 +67,7 @@ global.getDrumIcon = jest.fn(() => "icon.svg");
 global.getDrumSynthName = jest.fn(() => "kick");
 global.MATRIXSOLFEHEIGHT = 30;
 global.MATRIXSOLFEWIDTH = 80;
+global.DEFAULTVOICE = "electronic synth";
 global.SOLFEGECONVERSIONTABLE = {};
 global.Singer = { RhythmActions: { getNoteValue: jest.fn(() => 0.25) } };
 
@@ -1470,7 +1471,7 @@ describe("PitchDrumMatrix with a real DOM", () => {
                 0,
                 "C4",
                 0.125,
-                "default",
+                "electronic synth",
                 null,
                 null
             );
@@ -1496,7 +1497,7 @@ describe("PitchDrumMatrix with a real DOM", () => {
             expect(pdm._playing).toBe(false);
 
             const pitches = activity.logo.synth.trigger.mock.calls
-                .filter(call => call[3] === "default")
+                .filter(call => call[3] === "electronic synth")
                 .map(call => call[1]);
             expect(pitches).toEqual(["C4", "D4", "E4"]);
         });

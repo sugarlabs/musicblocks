@@ -57,6 +57,22 @@
  */
 function setupPitchActions(activity) {
     /**
+     * Adds to a transposition, or takes away from it with a negative change. Sums of
+     * fractional values can miss a whole number by a tiny amount (0.1 + 0.2 - 0.2 - 0.1
+     * is 2.8e-17), which a scalar transposition would count as one more step.
+     *
+     * @param {Number} total - Transposition in effect
+     * @param {Number} change - Transposition to add
+     * @returns {Number} New transposition
+     */
+    const _addTransposition = (total, change) => {
+        const sum = total + change;
+        const whole = Math.round(sum);
+        // Adding 0 turns -0 into 0.
+        return Math.abs(sum - whole) < 1e-9 ? whole + 0 : sum;
+    };
+
+    /**
      * Returns a unique stage listener name for a turtle by appending a numeric
      * suffix if an active listener with the same base name already exists.
      *
@@ -409,7 +425,7 @@ function setupPitchActions(activity) {
                 }
             }
 
-            Singer.processPitch(activity, note, octave, cents, turtle, blk);
+            Singer.processPitch(activity, note, octave, cents, turtle, blk, hertz);
             if (tur.singer.inNoteBlock.length > 0) {
                 const { runningLilypond, runningAbc, runningMxml } = activity.logo;
                 if (runningLilypond || runningAbc || runningMxml) {
@@ -431,13 +447,15 @@ function setupPitchActions(activity) {
                         const p = tur.singer.notePitches[blockId][startLength];
                         const o = tur.singer.noteOctaves[blockId][startLength];
                         const c = tur.singer.noteCents[blockId][startLength];
-                        transformedHertz = pitchToFrequency(
-                            p,
-                            o,
-                            c,
-                            tur.singer.keySignature,
-                            activity.logo.synth.inTemperament
-                        );
+                        transformedHertz =
+                            tur.singer.noteHertz?.[blockId]?.[startLength] ||
+                            pitchToFrequency(
+                                p,
+                                o,
+                                c,
+                                tur.singer.keySignature,
+                                activity.logo.synth.inTemperament
+                            );
 
                         if (c !== 0) {
                             const formattedHertz = Number(transformedHertz.toFixed(2));
@@ -566,7 +584,10 @@ function setupPitchActions(activity) {
             const tur = activity.turtles.ithTurtle(turtle);
 
             const applied = tur.singer.invertList.length > 0 ? -transValue : transValue;
-            tur.singer.scalarTransposition += applied;
+            tur.singer.scalarTransposition = _addTransposition(
+                tur.singer.scalarTransposition,
+                applied
+            );
             tur.singer.scalarTranspositionValues.push(transValue);
 
             const baseListenerName = "_scalar_transposition_" + turtle + "_" + blk;
@@ -596,7 +617,10 @@ function setupPitchActions(activity) {
                 if (index !== -1) {
                     tur.singer.scalarTranspositionValues.splice(index, 1);
                 }
-                tur.singer.scalarTransposition -= applied;
+                tur.singer.scalarTransposition = _addTransposition(
+                    tur.singer.scalarTransposition,
+                    -applied
+                );
             };
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
@@ -615,7 +639,7 @@ function setupPitchActions(activity) {
             const tur = activity.turtles.ithTurtle(turtle);
 
             const applied = tur.singer.invertList.length > 0 ? -transValue : transValue;
-            tur.singer.transposition += applied;
+            tur.singer.transposition = _addTransposition(tur.singer.transposition, applied);
             tur.singer.transpositionValues.push(transValue);
 
             const baseListenerName = "_transposition_" + turtle + "_" + blk;
@@ -645,7 +669,7 @@ function setupPitchActions(activity) {
                 if (index !== -1) {
                     tur.singer.transpositionValues.splice(index, 1);
                 }
-                tur.singer.transposition -= applied;
+                tur.singer.transposition = _addTransposition(tur.singer.transposition, -applied);
             };
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
@@ -794,12 +818,12 @@ function setupPitchActions(activity) {
          */
         static numToPitch(number, outType, turtle) {
             if (number !== null && typeof number === "number") {
+                const { pitchNumberOffset } = activity.turtles.ithTurtle(turtle).singer;
                 const obj = numberToPitch(
-                    Math.floor(number) +
-                        activity.turtles.ithTurtle(turtle).singer.pitchNumberOffset,
+                    Math.floor(number) + pitchNumberOffset,
                     activity.logo.synth.inTemperament,
-                    undefined,
-                    undefined,
+                    activity.logo.synth.startingPitch,
+                    pitchNumberOffset,
                     activity
                 );
                 if (outType === "pitch") {

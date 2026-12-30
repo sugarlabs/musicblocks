@@ -73,6 +73,17 @@ function setupNumberBlocks(activity) {
     };
 
     /**
+     * Safely read the note value from the parent pitch block.
+     */
+    const getPitchNoteValue = cblk0 => {
+        const noteBlock = activity.blocks.blockList[cblk0].connections[1];
+        if (noteBlock !== null && activity.blocks.blockList[noteBlock]) {
+            return activity.blocks.blockList[noteBlock].value;
+        }
+        return "sol";
+    };
+
+    /**
      * Get octave value from parent pitch block
      */
     const getOctaveFromParent = cblk0 => {
@@ -99,7 +110,7 @@ function setupNumberBlocks(activity) {
         const cblk0 = activity.blocks.blockList[blk].connections[0];
 
         if (isOctaveValue && isPitchContext(cblk0)) {
-            const noteBlock = activity.blocks.blockList[cblk0].connections[1];
+            const noteValue = getPitchNoteValue(cblk0);
             const tur = activity.turtles.ithTurtle(turtle);
 
             if (typeof activity.blocks.blockList[cblk].value === "string") {
@@ -107,7 +118,7 @@ function setupNumberBlocks(activity) {
                     tur.singer.currentOctave,
                     activity.blocks.blockList[cblk].value,
                     tur.singer.lastNotePlayed,
-                    activity.blocks.blockList[noteBlock].value
+                    noteValue
                 );
             }
         }
@@ -530,7 +541,7 @@ function setupNumberBlocks(activity) {
             let a, b;
 
             if (isPitchContext(cblk0)) {
-                const noteBlock = activity.blocks.blockList[cblk0].connections[1];
+                const noteValue = getPitchNoteValue(cblk0);
                 const tur = activity.turtles.ithTurtle(turtle);
 
                 a =
@@ -539,7 +550,7 @@ function setupNumberBlocks(activity) {
                               tur.singer.currentOctave,
                               activity.blocks.blockList[cblk1].value,
                               tur.singer.lastNotePlayed,
-                              activity.blocks.blockList[noteBlock].value
+                              noteValue
                           )
                         : logo.parseArg(logo, turtle, cblk1, blk, receivedArg);
 
@@ -549,7 +560,7 @@ function setupNumberBlocks(activity) {
                               tur.singer.currentOctave,
                               activity.blocks.blockList[cblk2].value,
                               tur.singer.lastNotePlayed,
-                              activity.blocks.blockList[noteBlock].value
+                              noteValue
                           )
                         : logo.parseArg(logo, turtle, cblk2, blk, receivedArg);
             } else {
@@ -657,7 +668,7 @@ function setupNumberBlocks(activity) {
             let a, b;
 
             if (isPitchContext(cblk0)) {
-                const noteBlock = activity.blocks.blockList[cblk0].connections[1];
+                const noteValue = getPitchNoteValue(cblk0);
                 const tur = activity.turtles.ithTurtle(turtle);
 
                 a =
@@ -666,7 +677,7 @@ function setupNumberBlocks(activity) {
                               tur.singer.currentOctave,
                               activity.blocks.blockList[cblk1].value,
                               tur.singer.lastNotePlayed,
-                              activity.blocks.blockList[noteBlock].value
+                              noteValue
                           )
                         : logo.parseArg(logo, turtle, cblk1, blk, receivedArg);
 
@@ -676,7 +687,7 @@ function setupNumberBlocks(activity) {
                               tur.singer.currentOctave,
                               activity.blocks.blockList[cblk2].value,
                               tur.singer.lastNotePlayed,
-                              activity.blocks.blockList[noteBlock].value
+                              noteValue
                           )
                         : logo.parseArg(logo, turtle, cblk2, blk, receivedArg);
             } else {
@@ -765,7 +776,7 @@ function setupNumberBlocks(activity) {
 
                     return scaledegree;
                 } else {
-                    const noteBlock = activity.blocks.blockList[cblk0].connections[1];
+                    const noteValue = getPitchNoteValue(cblk0);
                     const tur = activity.turtles.ithTurtle(turtle);
 
                     a =
@@ -774,7 +785,7 @@ function setupNumberBlocks(activity) {
                                   tur.singer.currentOctave,
                                   activity.blocks.blockList[cblk1].value,
                                   tur.singer.lastNotePlayed,
-                                  activity.blocks.blockList[noteBlock].value
+                                  noteValue
                               )
                             : logo.parseArg(logo, turtle, cblk1, blk, receivedArg);
 
@@ -784,7 +795,7 @@ function setupNumberBlocks(activity) {
                                   tur.singer.currentOctave,
                                   activity.blocks.blockList[cblk2].value,
                                   tur.singer.lastNotePlayed,
-                                  activity.blocks.blockList[noteBlock].value
+                                  noteValue
                               )
                             : logo.parseArg(logo, turtle, cblk2, blk, receivedArg);
                 }

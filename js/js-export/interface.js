@@ -624,6 +624,14 @@ class JSInterface {
                             "triangle bell",
                             "chime",
                             "gong",
+                            "electronic soft kick",
+                            "electronic hollow kick",
+                            "electronic snare",
+                            "electronic hi snare",
+                            "electronic cymbal",
+                            "electronic triangle",
+                            "electronic blip",
+                            "electronic tick",
                             "clang",
                             "crash",
                             "clap",
@@ -1664,24 +1672,6 @@ class JSInterface {
                 }
             }
         ],
-        // setBezierControlPoint1: [
-        //     {
-        //         type: "number",
-        //         constraints: {
-        //             min: -100000,
-        //             max: 100000,
-        //             integer: false
-        //         }
-        //     },
-        //     {
-        //         type: "number",
-        //         constraints: {
-        //             min: -100000,
-        //             max: 100000,
-        //             integer: false
-        //         }
-        //     }
-        // ],
         scrollXY: [
             {
                 type: "number",

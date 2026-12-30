@@ -20,7 +20,7 @@
     YSTAFFNOTEHEIGHT, MUSICALMODES, keySignatureToMode, ALLNOTENAMES,
     nthDegreeToPitch, getCurrentEDO, A0, C8, calcOctave, SOLFEGECONVERSIONTABLE,
      NOTESFLAT, NOTESSHARP, NOTESTEP, scaleDegreeToPitchMapping,
-     INTERVALVALUES, CENTSSYMBOL, noteToObj
+     INTERVALVALUES, CENTSSYMBOL, noteToObj, LETTER_SEMITONES
   */
 
 /* exported setupPitchBlocks */
@@ -567,7 +567,8 @@ function setupPitchBlocks(activity) {
                     // less than 55 hertz (A1)
                     if (activity.blocks.blockList[cblk1].value < 55) {
                         const obj = numberToPitch(
-                            activity.blocks.blockList[cblk1].value + tur.singer.pitchNumberOffset,
+                            Math.round(activity.blocks.blockList[cblk1].value) +
+                                tur.singer.pitchNumberOffset,
                             logo.synth.inTemperament,
                             logo.synth.startingPitch,
                             tur.singer.pitchNumberOffset,
@@ -655,7 +656,7 @@ function setupPitchBlocks(activity) {
                             // less than 55 hertz (A1)
                             if (foundNumber < 55) {
                                 const obj = numberToPitch(
-                                    foundNumber + tur.singer.pitchNumberOffset,
+                                    Math.round(foundNumber) + tur.singer.pitchNumberOffset,
                                     logo.synth.inTemperament,
                                     logo.synth.startingPitch,
                                     tur.singer.pitchNumberOffset,
@@ -668,10 +669,9 @@ function setupPitchBlocks(activity) {
                         }
                     } else if (typeof arg1 === "number") {
                         // less than 55 hertz (A1)
-                        if (activity.blocks.blockList[cblk1].value < 55) {
+                        if (arg1 < 55) {
                             const obj = numberToPitch(
-                                activity.blocks.blockList[cblk1].value +
-                                    tur.singer.pitchNumberOffset,
+                                Math.round(arg1) + tur.singer.pitchNumberOffset,
                                 logo.synth.inTemperament,
                                 logo.synth.startingPitch,
                                 tur.singer.pitchNumberOffset,
@@ -899,7 +899,7 @@ function setupPitchBlocks(activity) {
                     const steps = { "♯": 1, "#": 1, "♭": -1, "b": -1, "𝄪": 2, "x": 2, "𝄫": -2 };
                     return Array.from(match[2]).reduce(
                         (sum, accidental) => sum + steps[accidental],
-                        { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[match[1]]
+                        LETTER_SEMITONES[match[1]]
                     );
                 };
                 if (currentEDO === 12) {

@@ -101,6 +101,40 @@ describe("TempoRows", () => {
             expect(tempo.bodyTable.rows[3].cells[1].firstChild).toBe(tempo.tempoCanvases[1]);
         });
 
+        test("gives each BPM input an accessible name", () => {
+            tempo.BPMs = [100, 120];
+
+            tempo._makeRows(widgetWindow);
+
+            for (const input of tempo.BPMInputs) {
+                expect(input.getAttribute("aria-label")).toBe("beats per minute");
+            }
+        });
+
+        const nameInJapanese = (language, translate) => {
+            const originalI18next = window.i18next;
+            const originalTranslate = global._;
+            window.i18next = { language };
+            global._ = translate;
+            tempo.BPMs = [100];
+
+            tempo._makeRows(widgetWindow);
+            window.i18next = originalI18next;
+            global._ = originalTranslate;
+
+            return tempo.BPMInputs[0].getAttribute("aria-label");
+        };
+
+        test.each(["ja", "ja-JP"])("names the BPM input with the unit in %s", language => {
+            const translate = key => (key === "beats per minute2" ? "１分当たりの拍の数" : key);
+
+            expect(nameInJapanese(language, translate)).toBe("１分当たりの拍の数");
+        });
+
+        test("falls back to a readable name when Japanese is not loaded", () => {
+            expect(nameInJapanese("ja", key => key)).toBe("beats per minute");
+        });
+
         test("puts the speed up, slow down and BPM input in each row", () => {
             tempo.BPMs = [100];
 
@@ -298,6 +332,26 @@ describe("TempoRows", () => {
             expect(tempo._updateBPM).toHaveBeenCalledWith(0);
             expect(tempo._firstClickTime).toBeNull();
             expect(tempo.activeBPMIndex).toBe(0);
+        });
+
+        test("rounds the tempo to the nearest BPM", () => {
+            jest.setSystemTime(10000);
+            tempo._onCanvasClick(0);
+            // 501 ms is 119.76 a minute.
+            jest.setSystemTime(10501);
+            tempo._onCanvasClick(0);
+
+            expect(tempo.BPMs[0]).toBe(120);
+        });
+
+        test("rounds the tempo down when that is nearer", () => {
+            jest.setSystemTime(10000);
+            tempo._onCanvasClick(0);
+            // 961 ms is 62.43 a minute.
+            jest.setSystemTime(10961);
+            tempo._onCanvasClick(0);
+
+            expect(tempo.BPMs[0]).toBe(62);
         });
 
         test("starts again from the second click when the clicks are too far apart", () => {

@@ -202,5 +202,35 @@ describe("RhythmRulerPlayback", () => {
             scheduled[1].callback();
             expect(scheduled).toHaveLength(2);
         });
+
+        test("stops safely when rulerNo is out of bounds or undefined", () => {
+            const { widget, scheduled } = makeWidget([4]);
+
+            expect(() => widget.__loop(0, 1, 0)).not.toThrow();
+            expect(widget.activity.logo.synth.trigger).not.toHaveBeenCalled();
+            expect(scheduled).toHaveLength(0);
+        });
+
+        test("stops safely when colIndex is out of bounds", () => {
+            const { widget, scheduled } = makeWidget([4]);
+
+            widget.__loop(0, 0, -1);
+            widget.__loop(0, 0, 3);
+
+            expect(widget.activity.logo.synth.trigger).not.toHaveBeenCalled();
+            expect(scheduled).toHaveLength(0);
+        });
+
+        test.each([0, NaN, Infinity])(
+            "stops safely when noteValue is invalid (%s)",
+            invalidNote => {
+                const { widget, scheduled } = makeWidget([invalidNote]);
+
+                widget.__loop(0, 0, 0);
+
+                expect(widget.activity.logo.synth.trigger).not.toHaveBeenCalled();
+                expect(scheduled).toHaveLength(0);
+            }
+        );
     });
 });

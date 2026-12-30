@@ -2,8 +2,8 @@ name: Track PR Push Activity
 
 # Records human code pushes for stale detection.
 # Fork pushes do not emit a push event on this repository, and pull_request
-# runs from forks are read-only. pull_request_target runs the workflow from
-# the default branch with permission to update the state branch.
+# runs from forks are read-only. workflow_run (after CI) runs in the base
+# repo context with permission to update the state branch without pull_request_target.
 # This job never checks out a repository and never runs pull request code.
 # It only reads event metadata and writes pr-push-state.json.
 
@@ -11,8 +11,12 @@ on:
     push:
         branches:
             - "**"
-    pull_request_target:
-        types: [opened, synchronize, ready_for_review]
+    workflow_run:
+        workflows: ["CI"]
+        types: [completed]
+    schedule:
+        - cron: "0 19 * * *"
+    workflow_dispatch:
 
 permissions:
     contents: write
@@ -37,6 +41,13 @@ jobs:
                         if (typeof value !== "string" || value.length === 0) return null;
                         const time = Date.parse(value);
                         return Number.isFinite(time) ? time : null;
+                      }
+
+                      function isBotUser(user) {
+                        if (!user || typeof user !== "object") return false;
+                        const login = typeof user.login === "string" ? user.login.trim() : "";
+                        const type = typeof user.type === "string" ? user.type.trim() : "";
+                        return type.toLowerCase() === "bot" || login.toLowerCase().endsWith("[bot]");
                       }
 
                       function humanActor(actor, sender) {
@@ -91,7 +102,7 @@ jobs:
                         return next >= previous;
                       }
 
-                      function pushRecord(pr, pushedAt, actor, sha) {
+                      function pushRecord(pr, pushedAt, actor, sha, workflowRunId = null) {
                         const head = (pr && pr.head) || {};
                         const headRepo =
                           head.repo &&
@@ -101,13 +112,239 @@ jobs:
                             : null;
                         const eventSha = typeof sha === "string" && sha.length > 0 ? sha : null;
                         const headSha = typeof head.sha === "string" && head.sha.length > 0 ? head.sha : null;
-                        return {
+                        const record = {
                           pushedAt,
                           sha: eventSha || headSha,
                           actor: actor || null,
                           branch: typeof head.ref === "string" && head.ref.length > 0 ? head.ref : null,
                           headRepo
                         };
+                        if (Number.isFinite(workflowRunId)) {
+                          record.workflowRunId = workflowRunId;
+                        }
+                        return record;
+                      }
+
+                      async function loadIssueEvents(owner, repo, prNumber) {
+                        try {
+                          const events = await github.paginate(github.rest.issues.listEvents, {
+                            owner,
+                            repo,
+                            issue_number: prNumber,
+                            per_page: 100
+                          });
+                          return { ok: true, events };
+                        } catch (err) {
+                          core.warning(`Could not inspect timeline events for PR #${prNumber}: ${err.message}`);
+                          return { ok: false, events: [] };
+                        }
+                      }
+
+                      function latestReadyForReviewFromEvents(events, afterMs) {
+                        if (!Array.isArray(events)) return null;
+                        let latest = null;
+                        let latestMs = Number.isFinite(afterMs) ? afterMs : -1;
+                        for (const ev of events) {
+                          if (!ev || ev.event !== "ready_for_review" || isBotUser(ev.actor)) continue;
+                          const evMs = parseTime(ev.created_at);
+                          if (evMs === null || evMs <= latestMs) continue;
+                          const login = ev.actor && typeof ev.actor.login === "string" ? ev.actor.login.trim() : "";
+                          if (!login) continue;
+                          latestMs = evMs;
+                          latest = { pushedAt: ev.created_at, actor: login };
+                        }
+                        return latest;
+                      }
+
+                      function latestHumanForcePushFromEvents(events, afterMs, beforeMs = null) {
+                        if (!Array.isArray(events)) return null;
+                        let latestHumanMs = Number.isFinite(afterMs) ? afterMs : -1;
+                        let humanForcePush = null;
+                        for (const ev of events) {
+                          if (!ev || ev.event !== "head_ref_force_pushed" || isBotUser(ev.actor)) continue;
+                          const evMs = parseTime(ev.created_at);
+                          if (evMs === null || evMs <= latestHumanMs) continue;
+                          if (beforeMs !== null && evMs > beforeMs) continue;
+                          const login = ev.actor && typeof ev.actor.login === "string" ? ev.actor.login.trim() : "";
+                          if (!login) continue;
+                          latestHumanMs = evMs;
+                          const commitId =
+                            typeof ev.commit_id === "string" && ev.commit_id.length > 0
+                              ? ev.commit_id
+                              : null;
+                          humanForcePush = { pushedAt: ev.created_at, actor: login, commitId };
+                        }
+                        return humanForcePush;
+                      }
+
+                      function findBotForcePush(
+                        events,
+                        headSha,
+                        humanAfterMs,
+                        botAfterMs = humanAfterMs,
+                        allowEqualToBotAfter = false
+                      ) {
+                        if (!Array.isArray(events) || !headSha) return null;
+                        let botForcePush = null;
+                        for (let i = events.length - 1; i >= 0; i--) {
+                          const ev = events[i];
+                          if (!ev || ev.event !== "head_ref_force_pushed") continue;
+                          if (ev.commit_id === headSha) {
+                            if (!isBotUser(ev.actor)) return null;
+                            botForcePush = ev;
+                            break;
+                          }
+                          return null;
+                        }
+                        if (!botForcePush) return null;
+
+                        const botMs = parseTime(botForcePush.created_at);
+                        if (botMs === null) return null;
+                        if (Number.isFinite(botAfterMs)) {
+                          if (allowEqualToBotAfter ? botMs < botAfterMs : botMs <= botAfterMs) {
+                            return null;
+                          }
+                        }
+
+                        const humanForcePush = latestHumanForcePushFromEvents(
+                          events,
+                          humanAfterMs,
+                          botMs
+                        );
+                        return { botForcePush, humanForcePush };
+                      }
+
+                      function resolveInitialActivityTime(createdAt, commitDate, forcePushAt, nowIso) {
+                        const createdMs = parseTime(createdAt);
+                        const nowMs = parseTime(nowIso);
+                        let bestMs = createdMs;
+                        let bestIso = createdAt;
+                        for (const candidate of [commitDate, forcePushAt]) {
+                          const ms = parseTime(candidate);
+                          if (ms === null) continue;
+                          const clampedMs = nowMs !== null && ms > nowMs ? nowMs : ms;
+                          if (bestMs === null || clampedMs > bestMs) {
+                            bestMs = clampedMs;
+                            bestIso = new Date(clampedMs).toISOString();
+                          }
+                        }
+                        return bestIso;
+                      }
+
+                      async function verifySameShaPush(
+                        getIssueEvents,
+                        prSha,
+                        prevMs,
+                        hasRecordedRunId,
+                        runCreatedAt
+                      ) {
+                        const evRes = await getIssueEvents();
+                        if (!evRes.ok) {
+                          return { ok: false, verified: false, actor: null };
+                        }
+
+                        const runMs = parseTime(runCreatedAt);
+                        let latestReopenedMs = null;
+                        for (const ev of evRes.events) {
+                          if (!ev || ev.event !== "reopened") continue;
+                          const evMs = parseTime(ev.created_at);
+                          if (evMs === null || (prevMs !== null && evMs <= prevMs)) continue;
+                          if (runMs !== null && evMs > runMs) continue;
+                          if (latestReopenedMs === null || evMs > latestReopenedMs) {
+                            latestReopenedMs = evMs;
+                          }
+                        }
+
+                        const humanForcePush = latestHumanForcePushFromEvents(
+                          evRes.events,
+                          prevMs,
+                          runMs
+                        );
+                        if (humanForcePush) {
+                          const fpMs = parseTime(humanForcePush.pushedAt);
+                          if (latestReopenedMs === null || (fpMs !== null && fpMs > latestReopenedMs)) {
+                            return { ok: true, verified: true, actor: humanForcePush.actor };
+                          }
+                        }
+
+                        if (
+                          !hasRecordedRunId &&
+                          latestReopenedMs === null &&
+                          prevMs !== null &&
+                          runMs !== null &&
+                          Math.abs(runMs - prevMs) <= 5 * 60 * 1000
+                        ) {
+                          return { ok: true, verified: true, actor: null };
+                        }
+                        return { ok: true, verified: false, actor: null };
+                      }
+
+                      function applyObservedBotHead(state, key, pr, prHeadSha, existing, botForcePushInfo) {
+                        const humanForcePush = botForcePushInfo && botForcePushInfo.humanForcePush;
+                        if (humanForcePush && (!existing || newerPush(existing, humanForcePush.pushedAt))) {
+                          const rec = pushRecord(pr, humanForcePush.pushedAt, humanForcePush.actor, null, null);
+                          rec.sha = null;
+                          rec.observedBotSha = prHeadSha;
+                          state[key] = rec;
+                          core.info(
+                            `Recorded intervening human force-push and bot head ${prHeadSha} on PR #${pr.number}.`
+                          );
+                          return true;
+                        }
+                        if (existing) {
+                          if (existing.observedBotSha === prHeadSha) return false;
+                          existing.observedBotSha = prHeadSha;
+                        } else {
+                          state[key] = {
+                            pushedAt: pr.created_at,
+                            sha: null,
+                            actor: null,
+                            branch: (pr.head && pr.head.ref) || null,
+                            headRepo: (pr.head && pr.head.repo && pr.head.repo.full_name) || null,
+                            observedBotSha: prHeadSha
+                          };
+                        }
+                        core.info(`Observed bot head ${prHeadSha} on PR #${pr.number} without resetting pushedAt.`);
+                        return true;
+                      }
+
+                      async function tryApplyBotForcePush(
+                        state,
+                        key,
+                        pr,
+                        prHeadSha,
+                        existing,
+                        getIssueEvents,
+                        botAfterMs = null,
+                        allowEqualToBotAfter = false
+                      ) {
+                        const evRes = await getIssueEvents();
+                        if (!evRes.ok) {
+                          return { ok: false, updated: false, applied: false };
+                        }
+                        const effectiveBaselineMs =
+                          parseTime(existing && existing.pushedAt) ?? parseTime(pr.created_at);
+                        const effectiveBotAfterMs =
+                          botAfterMs !== null ? botAfterMs : effectiveBaselineMs;
+                        const botForcePushInfo = findBotForcePush(
+                          evRes.events,
+                          prHeadSha,
+                          effectiveBaselineMs,
+                          effectiveBotAfterMs,
+                          allowEqualToBotAfter
+                        );
+                        if (!botForcePushInfo) {
+                          return { ok: true, updated: false, applied: false };
+                        }
+                        const didUpdate = applyObservedBotHead(
+                          state,
+                          key,
+                          pr,
+                          prHeadSha,
+                          existing,
+                          botForcePushInfo
+                        );
+                        return { ok: true, updated: didUpdate, applied: true };
                       }
 
                       function decodeState(data) {
@@ -126,42 +363,106 @@ jobs:
                         return parsed;
                       }
 
+                      const PUSH_TRACKING_START = Date.parse("2026-10-29T00:00:00Z");
+
                       async function run() {
                         const owner = context.repo.owner;
                         const repo = context.repo.repo;
                         const payload = context.payload || {};
-                        const actor = humanActor(context.actor, payload.sender);
+                        const isScheduleLike =
+                          context.eventName === "schedule" || context.eventName === "workflow_dispatch";
+                        const actor = isScheduleLike ? null : humanActor(context.actor, payload.sender);
 
-                        if (!actor) {
+                        if (!isScheduleLike && !actor) {
                           core.info("Actor is missing, not a user, or ambiguous; not recording activity.");
                           return;
                         }
 
                         let matching = [];
+                        let workflowRunId = null;
+                        let workflowRunAttempt = null;
 
-                        if (context.eventName === "pull_request_target") {
-                          const fromPayload = openPullRequest(payload.pull_request);
-                          if (fromPayload) {
-                            matching = [fromPayload];
-                          } else {
-                            const number = pullNumber(payload);
-                            if (!number) {
-                              core.info("Pull request event is missing pull request metadata; skipping.");
+                        if (isScheduleLike) {
+                          const prs = await github.paginate(github.rest.pulls.list, {
+                            owner,
+                            repo,
+                            state: "open",
+                            per_page: 100
+                          });
+                          matching = prs.filter(pr => pr && !pr.draft && !isBotUser(pr.user));
+                        } else if (context.eventName === "workflow_run") {
+                          const run = payload.workflow_run || {};
+                          if (run.event !== "pull_request") {
+                            core.info("workflow_run is not for a pull_request; skipping.");
+                            return;
+                          }
+                          workflowRunId = Number.isFinite(run.id) ? run.id : null;
+                          workflowRunAttempt = Number.isFinite(Number(run.run_attempt))
+                            ? Number(run.run_attempt)
+                            : null;
+                          let number = run.pull_requests && run.pull_requests[0] && run.pull_requests[0].number;
+                          if (!number && run.head_sha) {
+                            const runHeadRepo = run.head_repository && run.head_repository.full_name;
+                            if (!runHeadRepo) {
+                              core.info("workflow_run is missing head_repository; skipping.");
                               return;
                             }
-                            try {
-                              const response = await github.rest.pulls.get({
+                            const { data: prs } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+                              owner,
+                              repo,
+                              commit_sha: run.head_sha
+                            });
+                            let openPr = prs.find(
+                              p =>
+                                p.state === "open" &&
+                                p.head &&
+                                p.head.sha === run.head_sha &&
+                                p.head.repo &&
+                                p.head.repo.full_name === runHeadRepo &&
+                                (!run.head_branch || p.head.ref === run.head_branch)
+                            );
+                            const runHeadOwner = runHeadRepo.split("/")[0];
+                            if (!openPr && runHeadOwner && run.head_branch) {
+                              const { data: branchPrs } = await github.rest.pulls.list({
                                 owner,
                                 repo,
-                                pull_number: number
+                                state: "open",
+                                head: `${runHeadOwner}:${run.head_branch}`
                               });
-                              const fetched = openPullRequest(response.data);
-                              if (!fetched) return;
-                              matching = [fetched];
-                            } catch (err) {
-                              core.warning(`Could not load PR #${number}: ${err.message}`);
+                              openPr = branchPrs.find(
+                                p =>
+                                  p.state === "open" &&
+                                  p.head &&
+                                  p.head.sha === run.head_sha &&
+                                  p.head.repo &&
+                                  p.head.repo.full_name === runHeadRepo &&
+                                  p.head.ref === run.head_branch
+                              );
+                            }
+                            if (openPr) number = openPr.number;
+                          }
+                          if (!number) {
+                            core.info("workflow_run is missing pull request metadata; skipping.");
+                            return;
+                          }
+                          try {
+                            const response = await github.rest.pulls.get({
+                              owner,
+                              repo,
+                              pull_number: number
+                            });
+                            const fetched = openPullRequest(response.data);
+                            if (!fetched) return;
+                            if (!fetched.head || !run.head_sha || fetched.head.sha !== run.head_sha) {
+                              core.info(
+                                `PR #${number} head moved (${fetched.head && fetched.head.sha} !== ${run.head_sha}); skipping.`
+                              );
                               return;
                             }
+                            matching = [fetched];
+                          } catch (err) {
+                            core.warning(`Could not load PR #${number}: ${err.message}`);
+                            return;
                           }
                         } else if (context.eventName === "push") {
                           if (payload.deleted || !context.sha) {
@@ -192,8 +493,15 @@ jobs:
 
                         const stateBranch = "automation/pr-push-state";
                         const statePath = "pr-push-state.json";
-                        const pushedAt = new Date().toISOString();
-                        const eventSha = context.eventName === "push" ? context.sha : null;
+                        const pushedAt =
+                          context.eventName === "workflow_run" &&
+                          payload.workflow_run &&
+                          typeof payload.workflow_run.created_at === "string"
+                            ? payload.workflow_run.created_at
+                            : new Date().toISOString();
+                        const eventSha = context.eventName === "push"
+                          ? context.sha
+                          : (payload.workflow_run && payload.workflow_run.head_sha) || null;
                         const branchRef = `heads/${stateBranch}`;
                         const maxAttempts = 3;
 
@@ -241,9 +549,461 @@ jobs:
                           let updated = false;
                           for (const pr of matching) {
                             const key = String(pr.number);
-                            if (!newerPush(state[key], pushedAt)) continue;
-                            state[key] = pushRecord(pr, pushedAt, actor, eventSha);
-                            core.info(`Recorded push for PR #${pr.number} by ${actor} at ${pushedAt}.`);
+                            if (isScheduleLike) {
+                              const prHeadSha = pr.head && typeof pr.head.sha === "string" ? pr.head.sha : null;
+                              if (!prHeadSha) continue;
+                              let existing = state[key];
+                              const originalSha =
+                                existing && typeof existing.sha === "string" && existing.sha.length > 0
+                                  ? existing.sha
+                                  : null;
+                              const originalBotSha =
+                                existing &&
+                                typeof existing.observedBotSha === "string" &&
+                                existing.observedBotSha.length > 0
+                                  ? existing.observedBotSha
+                                  : null;
+                              let cachedEventsResult = null;
+                              const getIssueEvents = async () => {
+                                if (!cachedEventsResult) {
+                                  cachedEventsResult = await loadIssueEvents(owner, repo, pr.number);
+                                }
+                                return cachedEventsResult;
+                              };
+
+                              const preReadyBaselineMs = parseTime(existing && existing.pushedAt);
+                              const botAfterMs = preReadyBaselineMs ?? parseTime(pr.created_at);
+                              const allowEqualToBotAfter = preReadyBaselineMs === null;
+
+                              // Retry any same-SHA CI verification that stayed pending after a timeline API failure.
+                              if (
+                                existing &&
+                                existing.pendingVerifySha &&
+                                existing.pendingVerifySha === prHeadSha &&
+                                (originalSha === prHeadSha ||
+                                  (originalSha === null && originalBotSha === prHeadSha))
+                              ) {
+                                const pendingAt = existing.pendingVerifyAt || pushedAt;
+                                const verifyRes = await verifySameShaPush(
+                                  getIssueEvents,
+                                  prHeadSha,
+                                  parseTime(existing.pushedAt),
+                                  originalSha === null || Number.isFinite(existing.workflowRunId),
+                                  pendingAt
+                                );
+                                if (!verifyRes.ok) {
+                                  core.info(
+                                    `Timeline still unavailable for pending same-SHA check on PR #${pr.number} (${prHeadSha}); keeping pending.`
+                                  );
+                                } else if (verifyRes.verified && newerPush(existing, pendingAt)) {
+                                  const resolvedActor =
+                                    verifyRes.actor ||
+                                    existing.actor ||
+                                    (pr.user && pr.user.login) ||
+                                    null;
+                                  state[key] = pushRecord(
+                                    pr,
+                                    pendingAt,
+                                    resolvedActor,
+                                    prHeadSha,
+                                    existing.pendingVerifyRunId ?? null
+                                  );
+                                  existing = state[key];
+                                  core.info(
+                                    `Reconciled pending same-SHA push for PR #${pr.number} (${prHeadSha}).`
+                                  );
+                                  updated = true;
+                                } else {
+                                  const cleared = { ...existing };
+                                  delete cleared.pendingVerifySha;
+                                  delete cleared.pendingVerifyAt;
+                                  delete cleared.pendingVerifyRunId;
+                                  state[key] = cleared;
+                                  existing = cleared;
+                                  core.info(
+                                    `Cleared pending same-SHA check for unchanged-head PR #${pr.number} (${prHeadSha}).`
+                                  );
+                                  updated = true;
+                                }
+                              }
+
+                              // Detect Draft-to-Ready transitions independently of head SHA changes.
+                              const baselineMs =
+                                parseTime(existing && existing.pushedAt) ?? parseTime(pr.created_at);
+                              const updatedMs = parseTime(pr.updated_at);
+                              if (
+                                updatedMs !== null &&
+                                (baselineMs === null || updatedMs > baselineMs)
+                              ) {
+                                const evRes = await getIssueEvents();
+                                const readyEv = evRes.ok
+                                  ? latestReadyForReviewFromEvents(evRes.events, baselineMs)
+                                  : null;
+                                if (readyEv && (!existing || newerPush(existing, readyEv.pushedAt))) {
+                                  const nextRecord = pushRecord(
+                                    pr,
+                                    readyEv.pushedAt,
+                                    readyEv.actor,
+                                    originalSha,
+                                    null
+                                  );
+                                  nextRecord.sha = originalSha || null;
+                                  if (originalBotSha && nextRecord.sha !== originalBotSha) {
+                                    nextRecord.observedBotSha = originalBotSha;
+                                  }
+                                  state[key] = nextRecord;
+                                  existing = nextRecord;
+                                  core.info(
+                                    `Recorded Draft-to-Ready transition for PR #${pr.number} by ${readyEv.actor} at ${readyEv.pushedAt}.`
+                                  );
+                                  updated = true;
+                                }
+                              }
+
+                              const anchorSha = originalSha || originalBotSha;
+                              if (
+                                (originalSha && originalSha === prHeadSha) ||
+                                (originalBotSha && originalBotSha === prHeadSha)
+                              ) {
+                                continue;
+                              }
+
+                              // Leave pre-tracking-start historical PRs untouched unless they already have state.
+                              const createdMs = parseTime(pr.created_at);
+                              if (!existing && (createdMs === null || createdMs < PUSH_TRACKING_START)) {
+                                continue;
+                              }
+
+                              let commitActor = null;
+                              let commitCommitterDate = null;
+                              let isBotCommit = false;
+                              try {
+                                const commitRes = await github.rest.repos.getCommit({
+                                  owner,
+                                  repo,
+                                  ref: prHeadSha
+                                });
+                                const commitAuthor = commitRes.data && commitRes.data.author;
+                                const commitCommitter = commitRes.data && commitRes.data.committer;
+                                commitCommitterDate =
+                                  (commitRes.data &&
+                                    commitRes.data.commit &&
+                                    commitRes.data.commit.committer &&
+                                    commitRes.data.commit.committer.date) ||
+                                  null;
+                                if (isBotUser(commitAuthor) || isBotUser(commitCommitter)) {
+                                  isBotCommit = true;
+                                } else {
+                                  commitActor =
+                                    (commitAuthor && commitAuthor.login) ||
+                                    (commitCommitter && commitCommitter.login) ||
+                                    (pr.user && pr.user.login) ||
+                                    null;
+                                }
+                              } catch (commitErr) {
+                                core.warning(`Could not inspect commit ${prHeadSha} for PR #${pr.number}: ${commitErr.message}`);
+                                continue;
+                              }
+
+                              if (isBotCommit) {
+                                // Inspect unrecorded commits before exempting the bot head.
+                                let commits = null;
+                                try {
+                                  commits = await github.paginate(github.rest.pulls.listCommits, {
+                                    owner,
+                                    repo,
+                                    pull_number: pr.number,
+                                    per_page: 100
+                                  });
+                                } catch (rangeErr) {
+                                  core.warning(`Could not inspect commit range for PR #${pr.number}: ${rangeErr.message}`);
+                                  continue;
+                                }
+
+                                const findLastHumanCommit = list => {
+                                  let humanCommit = null;
+                                  let humanLogin = null;
+                                  for (const c of list) {
+                                    if (!c || isBotUser(c.author) || isBotUser(c.committer)) continue;
+                                    const cActor =
+                                      (c.author && c.author.login) ||
+                                      (c.committer && c.committer.login) ||
+                                      (pr.user && pr.user.login) ||
+                                      null;
+                                    if (cActor && !cActor.toLowerCase().endsWith("[bot]")) {
+                                      humanCommit = c;
+                                      humanLogin = cActor;
+                                    }
+                                  }
+                                  return { humanCommit, humanLogin };
+                                };
+
+                                const coversHead = commits.some(c => c && c.sha === prHeadSha);
+                                let rangeCommits = commits;
+                                if (anchorSha) {
+                                  const anchorIdx = commits.findIndex(c => c && c.sha === anchorSha);
+                                  if (anchorIdx === -1) {
+                                    const botForcePushResult = await tryApplyBotForcePush(
+                                      state,
+                                      key,
+                                      pr,
+                                      prHeadSha,
+                                      existing,
+                                      getIssueEvents,
+                                      botAfterMs,
+                                      allowEqualToBotAfter
+                                    );
+                                    if (botForcePushResult.applied) {
+                                      if (botForcePushResult.updated) updated = true;
+                                      continue;
+                                    }
+                                    if (!coversHead) {
+                                      core.info(
+                                        `Commit list for PR #${pr.number} does not cover head ${prHeadSha}; preserving unrecordedHead guard.`
+                                      );
+                                      continue;
+                                    }
+                                    const evRes = await getIssueEvents();
+                                    if (evRes.ok) {
+                                      const effectiveBaselineMs =
+                                        parseTime(existing && existing.pushedAt) ??
+                                        parseTime(pr.created_at);
+                                      const humanForcePush = latestHumanForcePushFromEvents(
+                                        evRes.events,
+                                        effectiveBaselineMs
+                                      );
+                                      const fpIdx =
+                                        humanForcePush && humanForcePush.commitId
+                                          ? commits.findIndex(
+                                              c => c && c.sha === humanForcePush.commitId
+                                            )
+                                          : -1;
+                                      if (
+                                        fpIdx !== -1 &&
+                                        (!existing || newerPush(existing, humanForcePush.pushedAt))
+                                      ) {
+                                        const { humanCommit: laterHuman, humanLogin: laterHumanActor } =
+                                          findLastHumanCommit(commits.slice(fpIdx + 1));
+                                        const recTime = laterHuman
+                                          ? pushedAt
+                                          : humanForcePush.pushedAt;
+                                        const recActor = laterHuman
+                                          ? laterHumanActor
+                                          : humanForcePush.actor;
+                                        const recSha = laterHuman
+                                          ? laterHuman.sha
+                                          : humanForcePush.commitId;
+                                        const rec = pushRecord(pr, recTime, recActor, recSha, null);
+                                        rec.observedBotSha = prHeadSha;
+                                        state[key] = rec;
+                                        core.info(
+                                          `Recovered force-pushed baseline and bot head ${prHeadSha} on PR #${pr.number}.`
+                                        );
+                                        updated = true;
+                                        continue;
+                                      }
+                                    }
+                                    core.info(`Previous SHA ${anchorSha} missing on PR #${pr.number}; preserving unrecordedHead guard.`);
+                                    continue;
+                                  }
+                                  rangeCommits = commits.slice(anchorIdx + 1);
+                                }
+                                if (!coversHead) {
+                                  const botForcePushResult = await tryApplyBotForcePush(
+                                    state,
+                                    key,
+                                    pr,
+                                    prHeadSha,
+                                    existing,
+                                    getIssueEvents,
+                                    botAfterMs,
+                                    allowEqualToBotAfter
+                                  );
+                                  if (botForcePushResult.applied) {
+                                    if (botForcePushResult.updated) updated = true;
+                                    continue;
+                                  }
+                                  core.info(
+                                    `Commit list for PR #${pr.number} does not cover head ${prHeadSha}; preserving unrecordedHead guard.`
+                                  );
+                                  continue;
+                                }
+
+                                const { humanCommit: lastHuman, humanLogin: lastHumanActor } =
+                                  findLastHumanCommit(rangeCommits);
+
+                                if (lastHuman) {
+                                  const lastHumanCommitDate =
+                                    (lastHuman.commit &&
+                                      lastHuman.commit.committer &&
+                                      lastHuman.commit.committer.date) ||
+                                    null;
+                                  let humanForcePushAt = null;
+                                  if (!anchorSha) {
+                                    const evRes = await getIssueEvents();
+                                    if (!evRes.ok) continue;
+                                    const humanForcePush = latestHumanForcePushFromEvents(
+                                      evRes.events,
+                                      parseTime(pr.created_at)
+                                    );
+                                    humanForcePushAt = humanForcePush
+                                      ? humanForcePush.pushedAt
+                                      : null;
+                                  }
+                                  const floorTime =
+                                    existing && existing.pushedAt
+                                      ? existing.pushedAt
+                                      : pr.created_at;
+                                  const recordTime = anchorSha
+                                    ? pushedAt
+                                    : resolveInitialActivityTime(
+                                        floorTime,
+                                        lastHumanCommitDate,
+                                        humanForcePushAt,
+                                        pushedAt
+                                      );
+                                  if (!existing || newerPush(existing, recordTime)) {
+                                    const humanRec = pushRecord(pr, recordTime, lastHumanActor, lastHuman.sha, null);
+                                    humanRec.observedBotSha = prHeadSha;
+                                    state[key] = humanRec;
+                                    core.info(`Recorded intervening human commit ${lastHuman.sha} and bot head ${prHeadSha} on PR #${pr.number}.`);
+                                    updated = true;
+                                  }
+                                  continue;
+                                }
+
+                                // Verified bot-only range: track observedBotSha without resetting pushedAt.
+                                if (applyObservedBotHead(state, key, pr, prHeadSha, existing, null)) {
+                                  updated = true;
+                                }
+                                continue;
+                              }
+
+                              const botForcePushResult = await tryApplyBotForcePush(
+                                state,
+                                key,
+                                pr,
+                                prHeadSha,
+                                existing,
+                                getIssueEvents,
+                                botAfterMs,
+                                allowEqualToBotAfter
+                              );
+                              if (!botForcePushResult.ok) {
+                                core.info(
+                                  `Could not verify force-push origin for PR #${pr.number}; preserving existing state.`
+                                );
+                                continue;
+                              }
+                              if (botForcePushResult.applied) {
+                                if (botForcePushResult.updated) updated = true;
+                                continue;
+                              }
+
+                              if (!commitActor || commitActor.toLowerCase().endsWith("[bot]")) continue;
+
+                              // When initializing a missing record for a post-tracking-start PR, prefer the latest known
+                              // activity timestamp (>= pr.created_at) so newer unrecorded commits are not backdated.
+                              let recordTime = pushedAt;
+                              if (!anchorSha) {
+                                const evRes = await getIssueEvents();
+                                const humanForcePush = evRes.ok
+                                  ? latestHumanForcePushFromEvents(evRes.events, createdMs)
+                                  : null;
+                                const floorTime =
+                                  existing && existing.pushedAt
+                                    ? existing.pushedAt
+                                    : pr.created_at;
+                                recordTime = resolveInitialActivityTime(
+                                  floorTime,
+                                  commitCommitterDate,
+                                  humanForcePush && humanForcePush.pushedAt,
+                                  pushedAt
+                                );
+                              }
+                              if (existing && !newerPush(existing, recordTime)) continue;
+                              state[key] = pushRecord(pr, recordTime, commitActor, prHeadSha, null);
+                              core.info(`Reconciled push state for PR #${pr.number} (${prHeadSha}) by ${commitActor}.`);
+                              updated = true;
+                              continue;
+                            }
+
+                            const prSha = eventSha;
+                            let targetRunAt = pushedAt;
+                            if (context.eventName === "workflow_run" && state[key]) {
+                              const isBotOnlyRecord =
+                                Boolean(prSha) &&
+                                state[key].sha === null &&
+                                state[key].observedBotSha === prSha;
+                              const matchesTrackedHead =
+                                Boolean(prSha) &&
+                                (state[key].sha === prSha || isBotOnlyRecord);
+                              const isPendingVerifyRetry =
+                                Boolean(prSha) &&
+                                state[key].pendingVerifySha === prSha &&
+                                workflowRunId !== null &&
+                                state[key].pendingVerifyRunId === workflowRunId;
+                              if (
+                                !isPendingVerifyRetry &&
+                                ((workflowRunId !== null &&
+                                  state[key].workflowRunId === workflowRunId) ||
+                                  (matchesTrackedHead &&
+                                    workflowRunAttempt !== null &&
+                                    workflowRunAttempt > 1))
+                              ) {
+                                continue;
+                              }
+                              if (matchesTrackedHead) {
+                                targetRunAt =
+                                  isPendingVerifyRetry &&
+                                  typeof state[key].pendingVerifyAt === "string"
+                                    ? state[key].pendingVerifyAt
+                                    : pushedAt;
+                                const verifyRes = await verifySameShaPush(
+                                  () => loadIssueEvents(owner, repo, pr.number),
+                                  prSha,
+                                  parseTime(state[key].pushedAt),
+                                  isBotOnlyRecord || Number.isFinite(state[key].workflowRunId),
+                                  targetRunAt
+                                );
+                                if (!verifyRes.ok) {
+                                  if (
+                                    state[key].pendingVerifySha !== prSha ||
+                                    state[key].pendingVerifyRunId !== workflowRunId ||
+                                    state[key].pendingVerifyAt !== targetRunAt
+                                  ) {
+                                    state[key] = {
+                                      ...state[key],
+                                      pendingVerifySha: prSha,
+                                      pendingVerifyAt: targetRunAt,
+                                      pendingVerifyRunId: workflowRunId
+                                    };
+                                    updated = true;
+                                  }
+                                  core.info(
+                                    `Timeline unavailable verifying workflow_run for PR #${pr.number} (${prSha}); queued retry.`
+                                  );
+                                  continue;
+                                }
+                                if (!verifyRes.verified) {
+                                  if (isPendingVerifyRetry) {
+                                    const cleared = { ...state[key] };
+                                    delete cleared.pendingVerifySha;
+                                    delete cleared.pendingVerifyAt;
+                                    delete cleared.pendingVerifyRunId;
+                                    state[key] = cleared;
+                                    updated = true;
+                                  }
+                                  core.info(
+                                    `Ignoring unchanged-head workflow_run for PR #${pr.number} (${prSha}).`
+                                  );
+                                  continue;
+                                }
+                              }
+                            }
+                            if (!newerPush(state[key], targetRunAt)) continue;
+                            state[key] = pushRecord(pr, targetRunAt, actor, prSha, workflowRunId);
+                            core.info(`Recorded push for PR #${pr.number} by ${actor} at ${targetRunAt}.`);
                             updated = true;
                           }
 

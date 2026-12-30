@@ -58,6 +58,138 @@ describe("ASTUtils", () => {
         });
     });
 
+    describe("_getBlockAST with skipUnsupportedBlocks option", () => {
+        beforeEach(() => {
+            ASTUtils.skippedBlocks.clear();
+        });
+
+        it("keeps surrounding blocks when skipUnsupportedBlocks is true", () => {
+            JSInterface.isSetter.mockImplementation(name => name === "setKey");
+            JSInterface.getSetterName.mockImplementation(name => name);
+            JSInterface.isMethod.mockReturnValue(false);
+
+            const result = ASTUtils._getBlockAST(
+                [
+                    ["setKey", ["C"]],
+                    ["blockWithNoMapping", []],
+                    ["setKey", ["G"]]
+                ],
+                1,
+                { skipUnsupportedBlocks: true }
+            );
+
+            expect(result).toHaveLength(2);
+            expect(result[0]).toEqual(ASTUtils._getSetAST("setKey", ["C"]));
+            expect(result[1]).toEqual(ASTUtils._getSetAST("setKey", ["G"]));
+            expect([...ASTUtils.skippedBlocks]).toEqual(["blockWithNoMapping"]);
+        });
+
+        it("keeps inner blocks of an unsupported clamp and unmapped underscore block", () => {
+            JSInterface.isSetter.mockImplementation(name => name === "setKey");
+            JSInterface.getSetterName.mockImplementation(name => name);
+            JSInterface.isMethod.mockReturnValue(false);
+
+            const result = ASTUtils._getBlockAST(
+                [
+                    [
+                        "unsupportedClamp",
+                        [],
+                        [["setKey", ["A"]]],
+                        [["unknown_subblock", [], [["setKey", ["B"]]]]]
+                    ]
+                ],
+                1,
+                { skipUnsupportedBlocks: true }
+            );
+
+            expect(result).toHaveLength(2);
+            expect(result[0]).toEqual(ASTUtils._getSetAST("setKey", ["A"]));
+            expect(result[1]).toEqual(ASTUtils._getSetAST("setKey", ["B"]));
+            expect([...ASTUtils.skippedBlocks].sort()).toEqual([
+                "unknown_subblock",
+                "unsupportedClamp"
+            ]);
+        });
+
+        it("throws by default for unsupported blocks so stack-level skipping works", () => {
+            JSInterface.isSetter.mockReturnValue(false);
+            JSInterface.isMethod.mockReturnValue(false);
+
+            expect(() => ASTUtils._getBlockAST([["blockWithNoMapping", []]], 1)).toThrow(
+                'CANNOT PROCESS "blockWithNoMapping" BLOCK'
+            );
+            expect(ASTUtils.skippedBlocks.size).toBe(0);
+        });
+
+        it("forwards skipUnsupportedBlocks through repeat, if/ifthenelse, while, forever, until, and mapped clamps", () => {
+            JSInterface.isSetter.mockImplementation(name => name === "setKey");
+            JSInterface.getSetterName.mockImplementation(name => name);
+            JSInterface.isMethod.mockImplementation(name => name === "mappedClamp");
+            JSInterface.isClampBlock.mockImplementation(name => name === "mappedClamp");
+            JSInterface.getMethodName.mockImplementation(name => name);
+
+            const nestedWithUnsupported = tag => [
+                ["turtleshell_" + tag, []],
+                ["setKey", ["C"]]
+            ];
+
+            const containers = [
+                ["repeat", [2], nestedWithUnsupported("repeat")],
+                ["if", [true], nestedWithUnsupported("if")],
+                [
+                    "ifthenelse",
+                    [true],
+                    nestedWithUnsupported("ifthen"),
+                    nestedWithUnsupported("ifelse")
+                ],
+                ["while", [true], nestedWithUnsupported("while")],
+                ["forever", [], nestedWithUnsupported("forever")],
+                ["until", [false], nestedWithUnsupported("until")],
+                ["mappedClamp", [], nestedWithUnsupported("clamp")]
+            ];
+
+            const result = ASTUtils._getBlockAST(containers, 0, {
+                skipUnsupportedBlocks: true
+            });
+
+            expect(result).toHaveLength(7);
+            expect([...ASTUtils.skippedBlocks].sort()).toEqual([
+                "turtleshell_clamp",
+                "turtleshell_forever",
+                "turtleshell_if",
+                "turtleshell_ifelse",
+                "turtleshell_ifthen",
+                "turtleshell_repeat",
+                "turtleshell_until",
+                "turtleshell_while"
+            ]);
+        });
+
+        it("still throws inside nested containers when skipUnsupportedBlocks is omitted", () => {
+            JSInterface.isSetter.mockImplementation(name => name === "setKey");
+            JSInterface.getSetterName.mockImplementation(name => name);
+            JSInterface.isMethod.mockImplementation(name => name === "mappedClamp");
+            JSInterface.isClampBlock.mockImplementation(name => name === "mappedClamp");
+            JSInterface.getMethodName.mockImplementation(name => name);
+
+            const containers = [
+                ["repeat", [2], [["turtleshell", []]]],
+                ["if", [true], [["turtleshell", []]]],
+                ["ifthenelse", [true], [["setKey", ["C"]]], [["turtleshell", []]]],
+                ["while", [true], [["turtleshell", []]]],
+                ["forever", [], [["turtleshell", []]]],
+                ["until", [false], [["turtleshell", []]]],
+                ["mappedClamp", [], [["turtleshell", []]]]
+            ];
+
+            for (const container of containers) {
+                expect(() => ASTUtils._getBlockAST([container], 0)).toThrow(
+                    'CANNOT PROCESS "turtleshell" BLOCK'
+                );
+            }
+        });
+    });
+
     describe("_getSetAST", () => {
         it("should return the AST for a setter statement", () => {
             const identifier = "testIdentifier";
@@ -1351,6 +1483,101 @@ describe("ASTUtils", () => {
                 expect(code).toContain(`mouse.getBox("${name}")`);
             }
         );
+    });
+
+    describe("boxes shared between stacks", () => {
+        afterEach(() => ASTUtils.setSharedBoxes([]));
+
+        // Exports each stack, printing its reads after its flows, and runs the stacks in order
+        // against one set of boxes.
+        const run = async stacks => {
+            ASTUtils.setSharedBoxes(stacks.map(({ flows, reads = [] }) => [...flows, reads]));
+            const codes = stacks.map(({ flows, reads = [] }) => {
+                const body = ASTUtils._getBlockAST(flows);
+                for (const read of ASTUtils._getArgsAST(reads)) {
+                    body.push({
+                        type: "ExpressionStatement",
+                        expression: ASTUtils._getMouseCallExpression("print", [read])
+                    });
+                }
+                return astring.generate({ type: "Program", body });
+            });
+            const boxes = {};
+            const printed = [];
+            const mouse = {
+                setBox: (name, value) => (boxes[name] = value),
+                getBox: name => boxes[name],
+                incrementBox: (name, delta) => (boxes[name] = (boxes[name] ?? 0) + delta),
+                print: value => printed.push(value)
+            };
+            const AsyncFunction = (async () => {}).constructor;
+            for (const code of codes) {
+                await new AsyncFunction("mouse", code)(mouse);
+            }
+            return { codes, printed, boxes };
+        };
+
+        it("keeps a box used in only one stack as a variable", async () => {
+            const { codes, printed } = await run([
+                {
+                    flows: [
+                        ["storein2_count", [5]],
+                        ["increment", [["box", "count"], 2]]
+                    ],
+                    reads: [["box", "count"]]
+                }
+            ]);
+            expect(codes[0]).toContain("var count = 5;");
+            expect(codes[0]).not.toContain("Box(");
+            expect(printed).toEqual([7]);
+        });
+
+        it("lets a stack read and change a box another stack stored", async () => {
+            const { codes, printed } = await run([
+                { flows: [["storein", ["count", 5]]] },
+                {
+                    flows: [["increment", [["box", "count"], 2]]],
+                    reads: [
+                        ["box", "count"],
+                        ["box", ["count"]]
+                    ]
+                }
+            ]);
+            expect(codes[0]).toContain('mouse.setBox("count", 5)');
+            expect(codes[1]).toContain('mouse.incrementBox("count", 2)');
+            expect(codes.join("\n")).not.toContain("var ");
+            expect(printed).toEqual([7, 7]);
+        });
+
+        it.each([
+            [["increment", ["count", 2]], 7],
+            [["incrementOne", ["count"]], 6],
+            [["decrementOne", ["count"]], 4]
+        ])(
+            "shares a box that another stack changes with %j naming it by text",
+            async (flow, expected) => {
+                const { codes, boxes } = await run([
+                    { flows: [["storein2_count", [5]]] },
+                    { flows: [flow] }
+                ]);
+                expect(codes.join("\n")).not.toContain("var ");
+                expect(boxes.count).toBe(expected);
+            }
+        );
+
+        it("reads a box that no stack stores through getBox", async () => {
+            const { codes } = await run([{ flows: [], reads: [["box", "count"]] }]);
+            expect(codes[0]).toContain('mouse.getBox("count")');
+        });
+
+        it("doesn't share boxes from an earlier program", async () => {
+            await run([
+                { flows: [["storein2_count", [5]]] },
+                { flows: [], reads: [["box", "count"]] }
+            ]);
+            const { codes } = await run([{ flows: [["storein2_count", [5]]] }]);
+            expect(codes[0]).toContain("var count = 5;");
+        });
     });
 
     describe("getMouseAST", () => {

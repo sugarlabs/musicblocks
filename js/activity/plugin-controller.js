@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global debugLog, processPluginData, processRawPluginData, preparePluginExports, updatePluginObj, safeJSONParse */
+/* global debugLog, ErrorHandler, processPluginData, processRawPluginData, preparePluginExports, updatePluginObj, safeJSONParse */
 
 /* exported setupPluginController, PluginController */
 
@@ -28,6 +28,8 @@ class PluginController {
      */
     constructor(activity) {
         this.activity = activity;
+        // Plugin block name -> name of the palette it was registered on.
+        this.blockPalettes = new Map();
     }
 
     // -------------------------------------------------------------------------
@@ -56,6 +58,7 @@ class PluginController {
             ONSTOP: {}
         };
         this.activity.pluginsImages = {};
+        this.blockPalettes.clear();
     }
 
     // -------------------------------------------------------------------------
@@ -74,6 +77,7 @@ class PluginController {
             const obj = await processPluginData(this.activity, pluginData, "localStorage:plugins");
             if (obj !== null && obj !== undefined) {
                 updatePluginObj(this.activity, obj);
+                this._recordBlockPalettes();
             }
         }
     }
@@ -84,7 +88,8 @@ class PluginController {
 
     /**
      * Fetches a built-in plugin by name via XHR, processes it, and persists it.
-     * Resolves true on success, false on an HTTP error.
+     * Resolves true when plugin data is loaded and processed, false on HTTP/network
+     * error or invalid/rejected plugin data.
      * Palette refresh is the caller's responsibility (kept in activity.js).
      * @param {string} name - Plugin name (alphanumeric, hyphens, underscores only).
      * @returns {Promise<boolean>}
@@ -96,19 +101,45 @@ class PluginController {
             const xhr = new XMLHttpRequest();
             xhr.open("GET", url, true);
             xhr.onload = async () => {
-                if (xhr.status === 200) {
+                const isLocalFile =
+                    typeof self !== "undefined" &&
+                    self.location &&
+                    self.location.protocol === "file:";
+                const ok =
+                    (xhr.status >= 200 && xhr.status < 300) ||
+                    (isLocalFile && xhr.status === 0 && Boolean(xhr.responseText));
+                if (!ok) {
+                    resolve(false);
+                    return;
+                }
+                try {
                     const obj = await processRawPluginData(activity, xhr.responseText, url);
                     if (obj !== null && obj !== undefined) {
-                        activity.storage.plugins = preparePluginExports(activity, obj);
+                        const pluginExports = preparePluginExports(activity, obj);
+                        // Record before saving, because the save throws if storage is full.
+                        this._recordBlockPalettes();
+                        activity.storage.plugins = pluginExports;
+                        resolve(true);
+                    } else {
+                        resolve(false);
                     }
-                    resolve(true);
-                } else {
+                } catch (error) {
+                    if (typeof ErrorHandler !== "undefined" && ErrorHandler.recoverable) {
+                        ErrorHandler.recoverable(error, { operation: "loadBuiltInPlugin" });
+                    }
                     resolve(false);
                 }
             };
             xhr.onerror = () => resolve(false);
             xhr.onabort = () => resolve(false);
-            xhr.send();
+            try {
+                xhr.send();
+            } catch (error) {
+                if (typeof ErrorHandler !== "undefined" && ErrorHandler.recoverable) {
+                    ErrorHandler.recoverable(error, { operation: "loadBuiltInPlugin" });
+                }
+                resolve(false);
+            }
         });
     }
 
@@ -118,13 +149,83 @@ class PluginController {
      * Palette refresh is the caller's responsibility (kept in activity.js).
      * @param {string} rawContent - Raw plugin JSON string from FileReader.
      * @param {string} source - Descriptive label for error reporting (e.g. "file:weather.json").
-     * @returns {Promise<void>}
+     * @returns {Promise<boolean>} True if plugin data was processed and registered; false otherwise.
      */
     async loadPluginFromFileContent(rawContent, source) {
         const obj = await processRawPluginData(this.activity, rawContent, source);
         if (obj !== null && obj !== undefined) {
-            this.activity.storage.plugins = preparePluginExports(this.activity, obj);
+            const pluginExports = preparePluginExports(this.activity, obj);
+            // Record before saving, because the save throws if storage is full.
+            this._recordBlockPalettes();
+            this.activity.storage.plugins = pluginExports;
+            return true;
         }
+        return false;
+    }
+
+    /**
+     * Reads a selected plugin file with FileReader and processes its contents.
+     * Rejects if reading fails or is aborted.
+     * @param {File} file - Selected plugin file.
+     * @returns {Promise<boolean>} True if loaded; false if rejected/invalid.
+     */
+    loadPluginFromFile(file) {
+        if (!file) {
+            return Promise.resolve(false);
+        }
+        const label = file.name || "local-file";
+        const source = "file:" + label;
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = () => {
+                reject(reader.error || new Error("Failed to read plugin file: " + label));
+            };
+            reader.onabort = () => {
+                reject(new Error("Plugin file read was aborted: " + label));
+            };
+            reader.onload = () => {
+                setTimeout(async () => {
+                    try {
+                        resolve(await this.loadPluginFromFileContent(reader.result, source));
+                    } catch (error) {
+                        reject(error);
+                    }
+                }, 200);
+            };
+            reader.readAsText(file);
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // Block ownership
+    // -------------------------------------------------------------------------
+
+    /**
+     * Records which plugin palette each registered block belongs to. This can't be looked
+     * up at deletion time: switching modes drops plugin palettes from palettes.dict and
+     * registers built-in blocks again over plugin blocks of the same name.
+     */
+    _recordBlockPalettes() {
+        const pluginPalettes = this.activity.pluginObjs?.["PALETTEPLUGINS"] || {};
+        const protoBlockDict = this.activity.blocks?.protoBlockDict || {};
+        for (const [key, protoblock] of Object.entries(protoBlockDict)) {
+            const paletteName = protoblock.palette?.name;
+            if (Object.prototype.hasOwnProperty.call(pluginPalettes, paletteName)) {
+                this.blockPalettes.set(key, paletteName);
+                this.blockPalettes.set(protoblock.name, paletteName);
+            }
+        }
+    }
+
+    /**
+     * Finds the plugin blocks that belong to a palette.
+     * @param {string} paletteName - The name of the palette.
+     * @returns {Array<{name: string}>} The palette's plugin blocks.
+     */
+    getPaletteBlocks(paletteName) {
+        return [...this.blockPalettes.keys()]
+            .filter(name => this.blockPalettes.get(name) === paletteName)
+            .map(name => ({ name }));
     }
 
     // -------------------------------------------------------------------------
@@ -132,11 +233,63 @@ class PluginController {
     // -------------------------------------------------------------------------
 
     /**
+     * Removes a plugin palette's entries from every keyed plugin section.
+     * @param {object} pluginObjs - The stored or in-memory plugin sections to update.
+     * @param {string} paletteName - The name of the palette being deleted.
+     * @param {Array<{name: string}>} protoList - The palette's blocks.
+     * @returns {boolean} True if any entry was removed.
+     */
+    _removePluginEntries(pluginObjs, paletteName, protoList) {
+        const paletteSections = [
+            "PALETTEPLUGINS",
+            "PALETTEFILLCOLORS",
+            "PALETTESTROKECOLORS",
+            "PALETTEHIGHLIGHTCOLORS",
+            "HIGHLIGHTSTROKECOLORS"
+        ];
+        const blockSections = [
+            "FLOWPLUGINS",
+            "BLOCKPLUGINS",
+            "ARGPLUGINS",
+            "SETTERPLUGINS",
+            "PARAMETERPLUGINS"
+        ];
+        // Named after a block (see plugins/pluginify.py), but may also use the palette name.
+        const macroAndHookSections = ["MACROPLUGINS", "ONLOAD", "ONSTART", "ONSTOP"];
+
+        const hasEntry = (section, key) =>
+            Boolean(pluginObjs[section]) &&
+            Object.prototype.hasOwnProperty.call(pluginObjs[section], key);
+        let removed = false;
+        const removeEntries = (sections, key) => {
+            for (const section of sections) {
+                if (hasEntry(section, key)) {
+                    delete pluginObjs[section][key];
+                    removed = true;
+                }
+            }
+        };
+
+        removeEntries(paletteSections, paletteName);
+        if (Array.isArray(protoList)) {
+            for (const proto of protoList) {
+                removeEntries([...blockSections, ...macroAndHookSections], proto["name"]);
+            }
+        }
+        // This palette's blocks are gone by now, so a block that still has the palette's
+        // name belongs to another plugin, and so do the macro and hooks named after it.
+        if (!hasEntry("BLOCKPLUGINS", paletteName)) {
+            removeEntries(macroAndHookSections, paletteName);
+        }
+        return removed;
+    }
+
+    /**
      * Removes all localStorage entries for the given plugin palette.
      * Does NOT modify activity.palettes, emit UI messages, or trigger redraws.
      * @param {string} paletteName - The name of the palette being deleted.
-     * @param {Array<{name: string}>} protoList - The palette's protoList
-     *   (from palettes.dict[paletteName].protoList), used to remove per-block keys.
+     * @param {Array<{name: string}>} protoList - The palette's blocks
+     *   (from getPaletteBlocks), used to remove per-block keys.
      * @returns {boolean} True if storage was updated; false if no stored plugin data found.
      */
     deletePluginFromStorage(paletteName, protoList) {
@@ -145,72 +298,7 @@ class PluginController {
             return false;
         }
 
-        let actuallyDeleted = false;
-
-        if (obj["PALETTEPLUGINS"] && paletteName in obj["PALETTEPLUGINS"]) {
-            delete obj["PALETTEPLUGINS"][paletteName];
-            actuallyDeleted = true;
-        }
-        if (obj["PALETTEFILLCOLORS"] && paletteName in obj["PALETTEFILLCOLORS"]) {
-            delete obj["PALETTEFILLCOLORS"][paletteName];
-            actuallyDeleted = true;
-        }
-        if (obj["PALETTESTROKECOLORS"] && paletteName in obj["PALETTESTROKECOLORS"]) {
-            delete obj["PALETTESTROKECOLORS"][paletteName];
-            actuallyDeleted = true;
-        }
-        if (obj["PALETTEHIGHLIGHTCOLORS"] && paletteName in obj["PALETTEHIGHLIGHTCOLORS"]) {
-            delete obj["PALETTEHIGHLIGHTCOLORS"][paletteName];
-            actuallyDeleted = true;
-        }
-        if (obj["HIGHLIGHTSTROKECOLORS"] && paletteName in obj["HIGHLIGHTSTROKECOLORS"]) {
-            delete obj["HIGHLIGHTSTROKECOLORS"][paletteName];
-            actuallyDeleted = true;
-        }
-
-        if (protoList && Array.isArray(protoList)) {
-            for (let i = 0; i < protoList.length; i++) {
-                const name = protoList[i]["name"];
-                if (obj["FLOWPLUGINS"] && name in obj["FLOWPLUGINS"]) {
-                    delete obj["FLOWPLUGINS"][name];
-                    actuallyDeleted = true;
-                }
-                if (obj["BLOCKPLUGINS"] && name in obj["BLOCKPLUGINS"]) {
-                    delete obj["BLOCKPLUGINS"][name];
-                    actuallyDeleted = true;
-                }
-                if (obj["ARGPLUGINS"] && name in obj["ARGPLUGINS"]) {
-                    delete obj["ARGPLUGINS"][name];
-                    actuallyDeleted = true;
-                }
-                if (obj["SETTERPLUGINS"] && name in obj["SETTERPLUGINS"]) {
-                    delete obj["SETTERPLUGINS"][name];
-                    actuallyDeleted = true;
-                }
-                if (obj["PARAMETERPLUGINS"] && name in obj["PARAMETERPLUGINS"]) {
-                    delete obj["PARAMETERPLUGINS"][name];
-                    actuallyDeleted = true;
-                }
-            }
-        }
-
-        if (obj["MACROPLUGINS"] && paletteName in obj["MACROPLUGINS"]) {
-            delete obj["MACROPLUGINS"][paletteName];
-            actuallyDeleted = true;
-        }
-        if (obj["ONLOAD"] && paletteName in obj["ONLOAD"]) {
-            delete obj["ONLOAD"][paletteName];
-            actuallyDeleted = true;
-        }
-        if (obj["ONSTART"] && paletteName in obj["ONSTART"]) {
-            delete obj["ONSTART"][paletteName];
-            actuallyDeleted = true;
-        }
-        if (obj["ONSTOP"] && paletteName in obj["ONSTOP"]) {
-            delete obj["ONSTOP"][paletteName];
-            actuallyDeleted = true;
-        }
-
+        const actuallyDeleted = this._removePluginEntries(obj, paletteName, protoList);
         if (actuallyDeleted) {
             this.activity.storage.plugins = JSON.stringify(obj);
         }
@@ -219,31 +307,17 @@ class PluginController {
 
     /**
      * Removes a deleted plugin palette's entries from activity.pluginObjs, so that the
-     * next plugin save does not write them back to localStorage.
+     * next plugin save does not write them back to localStorage, and forgets its blocks.
      * @param {string} paletteName - The name of the palette being deleted.
-     * @param {Array<{name: string}>} protoList - The palette's protoList, used to remove
-     *   per-block setter and parameter entries.
+     * @param {Array<{name: string}>} protoList - The palette's blocks
+     *   (from getPaletteBlocks), used to remove per-block entries.
      */
     deletePluginFromSession(paletteName, protoList) {
-        const pluginObjs = this.activity.pluginObjs;
-        if (!pluginObjs) {
-            return;
+        if (this.activity.pluginObjs) {
+            this._removePluginEntries(this.activity.pluginObjs, paletteName, protoList);
         }
-
-        for (const section of ["PALETTEPLUGINS", "HIGHLIGHTSTROKECOLORS"]) {
-            if (pluginObjs[section]) {
-                delete pluginObjs[section][paletteName];
-            }
-        }
-
-        if (protoList && Array.isArray(protoList)) {
-            for (const proto of protoList) {
-                for (const section of ["SETTERPLUGINS", "PARAMETERPLUGINS"]) {
-                    if (pluginObjs[section]) {
-                        delete pluginObjs[section][proto["name"]];
-                    }
-                }
-            }
+        for (const { name } of this.getPaletteBlocks(paletteName)) {
+            this.blockPalettes.delete(name);
         }
     }
 }
