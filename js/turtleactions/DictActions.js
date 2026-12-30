@@ -280,11 +280,17 @@ function setupDictActions(activity) {
             this_dict["x"] = activity.turtles.screenX2turtleX(targetTur.container.x);
 
             if (
-                turtle in activity.logo.turtleDicts &&
-                target in activity.logo.turtleDicts[turtle]
+                Object.prototype.hasOwnProperty.call(activity.logo.turtleDicts, turtle) &&
+                Object.prototype.hasOwnProperty.call(activity.logo.turtleDicts[turtle], target)
             ) {
-                for (const key in activity.logo.turtleDicts[turtle][target]) {
-                    this_dict[key] = activity.logo.turtleDicts[turtle][target][key];
+                const customDict = activity.logo.turtleDicts[turtle][target];
+                for (const key in customDict) {
+                    if (
+                        Object.prototype.hasOwnProperty.call(customDict, key) &&
+                        !isUnsafeObjectKey(key)
+                    ) {
+                        this_dict[key] = customDict[key];
+                    }
                 }
             }
             return JSON.stringify(this_dict);
