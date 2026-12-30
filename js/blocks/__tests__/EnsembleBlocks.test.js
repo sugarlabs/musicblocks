@@ -253,6 +253,7 @@ describe("setupEnsembleBlocks", () => {
             doBreak: jest.fn(),
             stopTurtleRun: jest.fn(),
             initTurtle: jest.fn(),
+            prepSynths: jest.fn(),
             synth: {
                 inTemperament: "equal"
             }
@@ -1381,6 +1382,22 @@ describe("setupEnsembleBlocks", () => {
 
             expect(logo.initTurtle).toHaveBeenCalled();
             expect(logo.runFromBlock).toHaveBeenCalled();
+        });
+
+        it("should give the new turtle its instruments once it exists and before it runs", () => {
+            const steps = [];
+            activity.blocks.blockList = [];
+            activity.blocks.loadNewBlocks = jest.fn(() => steps.push("load"));
+            logo.prepSynths.mockImplementation(() => steps.push("instruments"));
+            logo.runFromBlock.mockImplementation(() => steps.push("run"));
+
+            createdBlocks["newturtle"].flow(["BrandNewTurtle"], logo, 0, 0, null);
+            expect(steps).toEqual(["load"]);
+
+            activity.blocks.blockList[0] = { value: 2 };
+            global.pubsub.emit("finishedLoading");
+
+            expect(steps).toEqual(["load", "instruments", "run"]);
         });
     });
     describe("getHelperTurtle null targetTurtle (line 54)", () => {
