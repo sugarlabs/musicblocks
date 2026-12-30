@@ -544,11 +544,25 @@ function setupMeterActions(activity) {
                 if (tur.running || queueOnly) {
                     _queueBeatAction(tur, action, blk);
                 } else {
-                    // Run the stack if the turtle has stopped running
+                    // Run the stack if the turtle has stopped running.
+                    // runFromBlockNow does not mark the turtle as running,
+                    // so do it here: while this batch is still waiting
+                    // (for example on a note), the next beat must queue
+                    // behind it instead of starting a second interpreter
+                    // run that consumes the same queue. Logo clears the
+                    // flag when the flow ends and on stop.
+                    const actionBlk = activity.logo.actions[action];
+                    if (
+                        actionBlk !== undefined &&
+                        actionBlk !== null &&
+                        !activity.logo.stopTurtle
+                    ) {
+                        tur.running = true;
+                    }
                     activity.logo.runFromBlockNow(
                         activity.logo,
                         turtle,
-                        activity.logo.actions[action],
+                        actionBlk,
                         isflow,
                         receivedArg
                     );
@@ -558,6 +572,11 @@ function setupMeterActions(activity) {
             // Set up the event listener for every beat
             const eventName = "__everybeat_" + turtle + "__";
             tur.queue = [];
+            // Re-registering invalidates any run still in flight (the
+            // queues above are reset and initTurtle cancels its timers),
+            // so a stale running flag must not queue the replacement
+            // action behind a run that will never consume it.
+            tur.running = false;
             tur.parentFlowQueue = [];
             tur.unhighlightQueue = [];
             tur.parameterQueue = [];

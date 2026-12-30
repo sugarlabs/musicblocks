@@ -592,13 +592,19 @@ describe("setupMeterActions", () => {
         Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
 
         expect(activity.turtles.addTurtle).not.toHaveBeenCalled();
-        // The new block's action is queued for its first beat.
-        expect(companionTurtle.queue.length).toBe(1);
+        // Registering invalidates the run that was in flight (queues are
+        // reset), so the new block's action starts on its first beat
+        // instead of queueing behind that run, and the companion reads
+        // as running again.
+        expect(activity.logo.runFromBlockNow).toHaveBeenCalledTimes(1);
+        expect(companionTurtle.running).toBe(true);
+        expect(companionTurtle.queue.length).toBe(0);
 
         const listenerFunc = activity.logo.setTurtleListener.mock.calls[0][2];
         listenerFunc();
 
-        expect(companionTurtle.queue.length).toBe(2);
+        // While that run is active, later beats queue behind it.
+        expect(companionTurtle.queue.length).toBe(1);
         expect(companionTurtle.parentFlowQueue).toContain(1);
     });
 
@@ -624,10 +630,22 @@ describe("setupMeterActions", () => {
 
         Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
 
-        // The new block's action runs for its first beat.
+        // The new block's action runs for its first beat, and starting
+        // it marks the companion as running.
         expect(activity.logo.runFromBlockNow).toHaveBeenCalledTimes(1);
+        expect(companionTurtle.running).toBe(true);
 
         const listenerFunc = activity.logo.setTurtleListener.mock.calls[0][2];
+        listenerFunc();
+
+        // A beat landing while that run is still active queues behind
+        // it instead of starting a competing run on the same queue.
+        expect(activity.logo.runFromBlockNow).toHaveBeenCalledTimes(1);
+        expect(companionTurtle.queue.length).toBe(1);
+
+        // Once the flow ends Logo clears the flag, and the next beat
+        // starts a fresh run.
+        companionTurtle.running = false;
         listenerFunc();
 
         expect(activity.logo.runFromBlockNow).toHaveBeenCalledTimes(2);
@@ -1345,6 +1363,10 @@ describe("setupMeterActions", () => {
             // second is queued behind it (marked fromEvent, so a return
             // in the first action cannot drop it) and the same run
             // consumes it next, so multi-block actions cannot overlap.
+            // Starting a batch marks the companion running until Logo
+            // clears it at the end of the flow.
+            expect(targetTurtle.running).toBe(true);
+            targetTurtle.running = false;
             activity.logo.runFromBlockNow.mockClear();
             targetTurtle.queue = [];
             targetTurtle.listeners["__everybeat_1__"]();
@@ -1361,6 +1383,49 @@ describe("setupMeterActions", () => {
             const queued = [targetTurtle.queue.pop(), targetTurtle.queue.pop()];
             expect(queued.map(entry => entry.action)).toEqual(["actionA", "actionB"]);
             expect(queued.every(entry => entry.fromEvent)).toBe(true);
+        });
+
+        it("does not start a second run while an every-beat batch is waiting", () => {
+            Singer.MeterActions.onEveryBeatDo("actionA", false, null, 0, 11);
+            Singer.MeterActions.onEveryBeatDo("actionB", false, null, 0, 12);
+            // The registration beats are done; the companion is idle.
+            targetTurtle.running = false;
+            targetTurtle.queue = [];
+            activity.logo.runFromBlockNow.mockClear();
+
+            // First tick: actionA starts, actionB queues behind it. The
+            // batch is still waiting (e.g. actionA is playing a note), so
+            // the companion must read as running.
+            targetTurtle.listeners["__everybeat_1__"]();
+            expect(activity.logo.runFromBlockNow.mock.calls.map(call => call[2])).toEqual([
+                "actionA"
+            ]);
+            expect(targetTurtle.running).toBe(true);
+            expect(targetTurtle.queue.map(entry => entry.action)).toEqual(["actionB"]);
+
+            // Next tick lands before the batch finishes: it must queue
+            // behind the active run, not start a competing run that
+            // consumes the same queue.
+            targetTurtle.listeners["__everybeat_1__"]();
+            expect(activity.logo.runFromBlockNow).toHaveBeenCalledTimes(1);
+            expect(targetTurtle.queue).toHaveLength(3);
+            expect(targetTurtle.queue.every(entry => entry.fromEvent)).toBe(true);
+            // The new batch queues in reverse, so it pops (runs) in
+            // registration order once the active run reaches it.
+            expect([targetTurtle.queue.pop().action, targetTurtle.queue.pop().action]).toEqual([
+                "actionA",
+                "actionB"
+            ]);
+
+            // Re-registering while a batch is marked running invalidates
+            // that run, so the replacement action starts instead of
+            // queueing behind a run that will never consume it.
+            activity.logo.runFromBlockNow.mockClear();
+            Singer.MeterActions.onEveryBeatDo("actionB", false, null, 0, 12);
+            expect(activity.logo.runFromBlockNow.mock.calls.map(call => call[2])).toEqual([
+                "actionB"
+            ]);
+            expect(targetTurtle.running).toBe(true);
         });
     });
 
