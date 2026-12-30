@@ -952,6 +952,12 @@ describe("Notation Class", () => {
             }
         );
 
+        it("does not treat printed voice-marker text as a voice boundary", () => {
+            stage(["key", "E", "major", note("D4"), "markdown", "voice one", note("D♯4")]);
+            notation.respellChromaticNotes();
+            expect(pitches()).toEqual(["C𝄪4", "D♯4"]);
+        });
+
         it("skips markup and tempo arguments when finding the next pitch", () => {
             stage([
                 "key",

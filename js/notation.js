@@ -853,15 +853,28 @@ class Notation {
             }
 
             // Look ahead once per note to the next different single pitch. Repeated
-            // notes and tied pieces share the same target.
+            // notes and tied pieces share the same target. Printed text staged after
+            // a directive is not a voice boundary even when it matches a marker.
+            const isDirectiveArg = new Array(staging.length).fill(false);
+            for (let i = 0; i < staging.length; i++) {
+                const entry = staging[i];
+                if (typeof entry === "string" && Object.hasOwn(SKIP_ARGS, entry)) {
+                    for (let j = 1; j <= SKIP_ARGS[entry] && i + j < staging.length; j++) {
+                        isDirectiveArg[i + j] = true;
+                    }
+                    i += SKIP_ARGS[entry];
+                }
+            }
             const nextHeights = new Array(staging.length).fill(null);
             let nextHeight = null;
             let nextDifferentAfterNext = null;
             for (let i = staging.length - 1; i >= 0; i--) {
                 const entry = staging[i];
-                if (typeof entry === "string" && VOICE_MARKERS.has(entry)) {
-                    nextHeight = null;
-                    nextDifferentAfterNext = null;
+                if (typeof entry === "string") {
+                    if (!isDirectiveArg[i] && VOICE_MARKERS.has(entry)) {
+                        nextHeight = null;
+                        nextDifferentAfterNext = null;
+                    }
                     continue;
                 }
                 if (!Array.isArray(entry) || !Array.isArray(entry[0])) {
