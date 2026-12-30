@@ -121,12 +121,12 @@ const loadBlocksForStartIndex = (blocks, blockDef, { waitForFallback = true } = 
     } catch (e) {
         // A synchronous throw only happens for a direct (non-queued) request,
         // so fallbackStart is this request's allocation start.
+        cleanup();
         const endIndex = blocks.blockList.length;
-        if (endIndex > fallbackStart) {
-            settle({ ok: false, startIndex: fallbackStart, endIndex });
-        } else {
-            settle({ ok: false, startIndex: null, endIndex: null });
+        if (endIndex > fallbackStart && e && typeof e === "object") {
+            e.loadResult = { ok: false, startIndex: fallbackStart, endIndex };
         }
+        throw e;
     }
 
     if (settled) {

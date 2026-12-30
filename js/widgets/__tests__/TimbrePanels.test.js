@@ -775,7 +775,9 @@ describe("TimbrePanels", () => {
             try {
                 const pitchRadio = document.querySelector('input[value="Pitch Shift"]');
                 pitchRadio.checked = true;
-                await expect(pitchRadio.onclick({ target: pitchRadio })).resolves.toBeUndefined();
+                await expect(pitchRadio.onclick({ target: pitchRadio })).rejects.toThrow(
+                    "partial load failure"
+                );
 
                 expect(blockList).toHaveLength(4);
                 expect(blockList[2].trash).toBe(true);
