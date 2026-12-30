@@ -453,7 +453,8 @@ const _drainA11yAnnounceQueue = region => {
         return;
     }
     _a11yAnnouncing = true;
-    const msg = _a11yAnnounceQueue.shift();
+    const entry = _a11yAnnounceQueue.shift();
+    const msg = typeof entry === "string" ? entry : entry.msg;
 
     const writeAndScheduleNext = () => {
         region.textContent = msg;
@@ -478,11 +479,13 @@ const _drainA11yAnnounceQueue = region => {
  * Announces a message to screen readers via a shared aria-live region.
  * Creates the region lazily on first use and reuses it for all subsequent calls.
  * @param {string} msg - The message to announce.
- * @param {{interrupt?: boolean}} [options] - With `interrupt`, messages still waiting in the
- *   queue are dropped, so a rapid series of updates (such as arrowing through choices)
- *   reads only the newest one instead of building a backlog.
+ * @param {{interrupt?: boolean, source?: string | null}} [options] - With `interrupt`,
+ *   messages still waiting in the queue are dropped, so a rapid series of updates (such as
+ *   arrowing through choices) reads only the newest one instead of building a backlog. When
+ *   `source` is provided alongside `interrupt`, only pending messages from the same source
+ *   are dropped, preserving unrelated announcements.
  */
-const announceToScreenReader = (msg, { interrupt = false } = {}) => {
+const announceToScreenReader = (msg, { interrupt = false, source = null } = {}) => {
     let region = document.getElementById("mbA11yLiveRegion");
     if (!region) {
         region = document.createElement("div");
@@ -496,9 +499,18 @@ const announceToScreenReader = (msg, { interrupt = false } = {}) => {
     }
 
     if (interrupt) {
-        _a11yAnnounceQueue.length = 0;
+        if (source !== null) {
+            for (let i = _a11yAnnounceQueue.length - 1; i >= 0; i--) {
+                const queued = _a11yAnnounceQueue[i];
+                if (queued && typeof queued === "object" && queued.source === source) {
+                    _a11yAnnounceQueue.splice(i, 1);
+                }
+            }
+        } else {
+            _a11yAnnounceQueue.length = 0;
+        }
     }
-    _a11yAnnounceQueue.push(msg);
+    _a11yAnnounceQueue.push({ msg, source });
 
     if (_a11yLiveRegionReady) {
         _drainA11yAnnounceQueue(region);

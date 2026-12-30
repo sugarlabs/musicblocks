@@ -46,7 +46,6 @@ const defaultSingerState = () => ({
     turtleTime: 0,
     pushedNote: false,
     duplicateFactor: 1,
-    inDuplicate: false,
     skipFactor: 1,
     skipIndex: 0,
     instrumentNames: [global.DEFAULTVOICE || "electronic synth"],

@@ -57,7 +57,6 @@ function createTurtle() {
             drumStyle: [],
             pitchDrumTable: {},
             inNoteBlock: [],
-            inDuplicate: false,
             backward: [],
             suppressOutput: true,
             justCounting: [],
