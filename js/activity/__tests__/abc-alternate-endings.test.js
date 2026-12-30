@@ -333,6 +333,33 @@ describe("ABC alternate endings", () => {
         expectLoadable(blocks);
     });
 
+    test("a later repeat's third ending does not fall back an earlier repeat", async () => {
+        // The `|3` belongs to the second volta group. The first one keeps its two
+        // endings and still alternates them.
+        const blocks = await importTune(
+            tune("|: C D |1 E F :|2 G A |] |: d e |1 f g |2 a b |3 c d :|")
+        );
+
+        expect(playOrder(blocks)).toEqual([
+            "V: 1 Line 1",
+            "V: 1 Line 2",
+            "V: 1 Line 1",
+            "V: 1 Line 3",
+            "repeat(V: 1 Line 4)"
+        ]);
+        expectLoadable(blocks);
+    });
+
+    test("a third ending on the next staff line still falls back its repeat", async () => {
+        // `[3` arrives after the `:|` that closed the group, so the marker has to
+        // reach the repeats of that group, not just the last one recorded.
+        const blocks = await importTune(tune("|: C D |1 E F :|2 G A :|\n[3 B c |]"));
+
+        expect(playOrder(blocks)[0]).toBe("repeat(V: 1 Line 1)");
+        expect(blocks.filter(block => typeOf(block) === "repeat")).toHaveLength(2);
+        expectLoadable(blocks);
+    });
+
     test("a third ending before the repeat bar keeps the plain repeat", async () => {
         // `|3` sits inside the repeat, so it is seen before the `:|` that closes
         // it. It still has to mark that repeat, not the one before.

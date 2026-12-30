@@ -793,8 +793,9 @@ function _handleRepeatBar(type, staffRecord, startEnding) {
             // A `:|3` closes a repeat and starts a third ending. The third ending
             // belongs to the same volta group as the first and the second, so the
             // repeat that closed with `:|2` keeps its plain repeat too.
-            const earlier = staffRecord.repeatArray[staffRecord.repeatArray.length - 1];
-            if (earlier && earlier.endings) earlier.thirdEnding = true;
+            for (const index of staffRecord.voltaGroup) {
+                staffRecord.repeatArray[index].thirdEnding = true;
+            }
         }
         if (start < next) {
             // A first ending inside this repeat means the repeat cannot play one
@@ -828,6 +829,7 @@ function _handleRepeatBar(type, staffRecord, startEnding) {
                               secondStart: staffRecord.secondEndingStart ?? next
                           }
             });
+            staffRecord.voltaGroup.push(staffRecord.repeatArray.length - 1);
         }
         // The endings just recorded belong to the repeat that closed here, and
         // none of them can carry over to the next repeat.
@@ -843,6 +845,7 @@ function _handleRepeatBar(type, staffRecord, startEnding) {
         staffRecord.endingStart = null;
         staffRecord.secondEndingStart = null;
         staffRecord.thirdEndingPending = false;
+        staffRecord.voltaGroup = [];
     }
     staffRecord.repeatStart = type === "bar_right_repeat" ? null : next;
     staffRecord.repeatStartTempo = staffRecord.currentTempo;
@@ -1085,8 +1088,9 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                     // `|3` can come before the repeat bar that closes the repeat,
                     // so the marker is held for the next record as well.
                     staffRecord.thirdEndingPending = true;
-                    const previous = staffRecord.repeatArray[staffRecord.repeatArray.length - 1];
-                    if (previous && previous.endings) previous.thirdEnding = true;
+                    for (const index of staffRecord.voltaGroup) {
+                        staffRecord.repeatArray[index].thirdEnding = true;
+                    }
                 } else if (staffRecord.endingStart === null) {
                     staffRecord.endingStart = staffRecord.baseBlocks.length;
                 } else if (
@@ -1366,6 +1370,9 @@ const setupActivityAbcParser = activityInstance => {
                             startBlock,
                             repeatBlock: [],
                             repeatArray: [],
+                            // Indices into repeatArray of the repeats closed since the
+                            // repeat group opened, so a third ending marks its own group only.
+                            voltaGroup: [],
                             repeatStart: null,
                             repeatFrom: 0,
                             endingStart: null,
