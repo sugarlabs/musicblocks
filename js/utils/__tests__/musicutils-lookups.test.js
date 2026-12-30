@@ -250,7 +250,11 @@ describe("musicutils-lookups", () => {
         expect(lookups.getMidiInstrument().piano).toBe(0);
         expect(lookups.getMidiDrum()["kick drum"]).toBe(36);
         expect(lookups.getMidiDrum()["floor tom"]).toBe(43);
-        expect(lookups.getReverseDrumMidi()[36]).toEqual(["kick drum"]);
+        expect(lookups.getReverseDrumMidi()[36]).toEqual([
+            "kick drum",
+            "electronic soft kick",
+            "electronic hollow kick"
+        ]);
         expect(lookups.getReverseDrumMidi()[43]).toEqual(["floor tom"]);
     });
 
