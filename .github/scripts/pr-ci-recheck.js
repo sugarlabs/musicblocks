@@ -25,7 +25,8 @@
  * - When a broken test is fixed on master, it reruns the failed tests of the PRs that had the same
  *   failure, and asks the author to rebase only if they pass now.
  *
- * It only comments. It never pushes to a PR branch, reruns CI, or blocks a merge.
+ * It only comments and sets a status next to the merge button. It never pushes to a PR branch,
+ * reruns CI, or blocks a merge.
  */
 
 const { execFileSync, spawnSync } = require("child_process");
@@ -48,6 +49,8 @@ const {
 
 const CI_WORKFLOW = "ci.yml";
 const RESULT_FILE = "recheck-result.json";
+const STATUS_CONTEXT = "Recheck with latest master";
+const WARNING_PREFIX = "> **Don't merge yet:**";
 const CLASH_PRS_PER_MERGE = 10;
 const MAX_CLASH_PRS = 30;
 const MAX_RECOVERY_PRS = 20;
@@ -443,6 +446,50 @@ async function selectRequestedCheck({ github, context }) {
     return [{ kind: "requested", number, headSha: pr.head.sha, tests: [], causes: [] }];
 }
 
+// PRs waiting for master to be fixed are already red, so only these get a status.
+const hasStatus = check => check.kind !== "recovery";
+
+async function setStatus({ github, context, core, check, state, description }) {
+    const { owner, repo } = context.repo;
+    try {
+        await github.rest.repos.createCommitStatus({
+            owner,
+            repo,
+            sha: check.headSha,
+            context: STATUS_CONTEXT,
+            state,
+            description,
+            target_url: getRunUrl(context)
+        });
+    } catch (err) {
+        core.warning(`PR #${check.number}: could not set the status: ${err.message}`);
+    }
+}
+
+const getRunUrl = context =>
+    `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+
+/**
+ * Shows a pending status on the selected PRs, so an outdated green result stops looking final
+ * while the tests run.
+ *
+ * @param {Object} params - API client, event context, and the selected checks.
+ */
+async function markPending({ github, context, core, checks }) {
+    await Promise.all(
+        checks.filter(hasStatus).map(check =>
+            setStatus({
+                github,
+                context,
+                core,
+                check,
+                state: "pending",
+                description: "master changed, running related tests"
+            })
+        )
+    );
+}
+
 async function selectChecks({ github, context, core }) {
     const select = {
         push: selectClashChecks,
@@ -525,10 +572,10 @@ function runCheck(check, outputDir) {
 /**
  * Builds the note for one checked PR.
  *
- * @param {Object} params - The check, its test results, and the master commit used.
+ * @param {Object} params - The check, its test results, the master commit used, and the PR author.
  * @returns {string|null} Markdown note, or null when there is nothing useful to say.
  */
-function buildRecheckNote({ check, result, masterSha, runUrl }) {
+function buildRecheckNote({ check, result, masterSha, runUrl, author = null }) {
     if (!result || result.status !== "tested") {
         return null;
     }
@@ -556,8 +603,13 @@ function buildRecheckNote({ check, result, masterSha, runUrl }) {
     if (diff.newFailures.length > 0) {
         const causes = check.causes.map(number => `#${number}`).join(", ");
         const related = causes ? ` Possibly related: ${causes}.` : "";
+        const count = diff.newFailures.length;
+        const contributor = author ? `Contributor (@${author})` : "Contributor";
         return [
-            `> **Don't merge yet:** ${diff.newFailures.length} test(s) fail when this PR is combined with the latest \`master\` ${sha} (${run}).${related} Please rebase and check them.`,
+            `${WARNING_PREFIX} this PR breaks ${count} test(s) when combined with the latest \`master\` ${sha} (${run}).`,
+            ">",
+            `> - **Maintainer:** merging it now would break \`master\`, even if its CI is green.${related}`,
+            `> - **${contributor}:** please rebase on the latest \`master\` and fix the test(s) below.`,
             "",
             list("New failures with the latest master", diff.newFailures)
         ].join("\n");
@@ -567,15 +619,39 @@ function buildRecheckNote({ check, result, masterSha, runUrl }) {
         : null;
 }
 
+// An earlier warning may only be withdrawn when the tests it listed ran again.
+function ranWarnedTests(check, body) {
+    const files = [...body.matchAll(/`([^`]+\.test\.js)`/g)].map(match => match[1]);
+    return check.tests.length === 0 || files.every(file => check.tests.includes(file));
+}
+
+function describeResult({ result, newFailures, stillWarned }) {
+    if (!result) {
+        return { state: "error", description: "Could not finish, open the run for details" };
+    }
+    if (result.status === "conflict") {
+        return { state: "error", description: "Has merge conflicts with the latest master" };
+    }
+    if (result.status !== "tested") {
+        return { state: "error", description: "The PR changed during the check" };
+    }
+    if (newFailures > 0) {
+        return { state: "failure", description: `${newFailures} test(s) break with latest master` };
+    }
+    return stillWarned
+        ? { state: "failure", description: "An earlier warning is still open, see the comment" }
+        : { state: "success", description: "Related tests pass with the latest master" };
+}
+
 /**
- * Reads the results of all checks and updates the PR comments.
+ * Reads the results of all checks and updates the PR comments and statuses.
  *
  * @param {Object} params - API client, event context, and the selected checks.
  * @returns {Promise<Array<Object>>} What happened to each PR.
  */
 async function reportChecks({ github, context, core, checks }) {
     const { owner, repo } = context.repo;
-    const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+    const runUrl = getRunUrl(context);
     const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
         owner,
         repo,
@@ -586,6 +662,7 @@ async function reportChecks({ github, context, core, checks }) {
 
     for (const check of checks) {
         const { number } = check;
+        let outcome = { result: null };
         try {
             const artifact = artifacts
                 .filter(item => item.name === `recheck-${number}` && !item.expired)
@@ -613,7 +690,13 @@ async function reportChecks({ github, context, core, checks }) {
                       }
                     : { status: raw.status };
 
-            const note = buildRecheckNote({ check, result, masterSha: context.sha, runUrl });
+            outcome = {
+                result,
+                newFailures:
+                    result.status === "tested"
+                        ? compareManifests(result.master, result.merged).newFailures.length
+                        : 0
+            };
             const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
             if (pr.state !== "open" || pr.head.sha !== check.headSha) {
                 outcomes.push({ number, action: "pr-changed" });
@@ -625,6 +708,25 @@ async function reportChecks({ github, context, core, checks }) {
                 repo,
                 prNumber: number
             });
+            const isBot = !pr.user || pr.user.type === "Bot";
+            let note = buildRecheckNote({
+                check,
+                result,
+                masterSha: context.sha,
+                runUrl,
+                author: isBot ? null : pr.user.login
+            });
+            const isWarned = existingComment && existingComment.body.includes(WARNING_PREFIX);
+            if (isWarned && result.status === "tested" && outcome.newFailures === 0) {
+                if (
+                    result.merged.numTotalTests > 0 &&
+                    ranWarnedTests(check, existingComment.body)
+                ) {
+                    note = `> **Fixed:** this PR works with the latest \`master\` \`${context.sha.slice(0, 7)}\` again ([recheck run](${runUrl})).`;
+                } else {
+                    outcome.stillWarned = true;
+                }
+            }
             if (!note) {
                 outcomes.push({ number, action: "nothing-to-report" });
                 continue;
@@ -641,6 +743,10 @@ async function reportChecks({ github, context, core, checks }) {
         } catch (err) {
             core.warning(`PR #${number}: ${err.message}`);
             outcomes.push({ number, action: "error" });
+        } finally {
+            if (hasStatus(check)) {
+                await setStatus({ github, context, core, check, ...describeResult(outcome) });
+            }
         }
     }
     return outcomes;
@@ -657,6 +763,7 @@ module.exports = {
     pickTests,
     rankPullRequests,
     selectChecks,
+    markPending,
     runCheck,
     buildRecheckNote,
     reportChecks

@@ -4,7 +4,8 @@ name: PR CI Recheck
 # - After a merge: runs related tests for the PRs most likely to clash with it.
 # - After master CI: tells PRs to rebase once the failure they shared with master is fixed.
 # - Run manually: runs the full Jest suite for one PR on the latest master.
-# It only updates the bot comment. It never changes a PR branch.
+# It only updates the bot comment and a status next to the merge button. It never changes a
+# PR branch or blocks a merge.
 
 on:
     push:
@@ -40,6 +41,7 @@ jobs:
             contents: read
             actions: read
             pull-requests: read
+            statuses: write
         outputs:
             checks: ${{ steps.select.outputs.checks }}
         steps:
@@ -52,8 +54,10 @@ jobs:
               uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
               with:
                   script: |
-                      const { selectChecks } = require("./.github/scripts/pr-ci-recheck.js");
-                      core.setOutput("checks", JSON.stringify(await selectChecks({ github, context, core })));
+                      const { markPending, selectChecks } = require("./.github/scripts/pr-ci-recheck.js");
+                      const checks = await selectChecks({ github, context, core });
+                      await markPending({ github, context, core, checks });
+                      core.setOutput("checks", JSON.stringify(checks));
 
     # Runs the PR's code, so it gets no secrets, a read-only token that is not saved
     # to disk, and no dependency cache that later master runs could restore.
@@ -67,7 +71,7 @@ jobs:
             contents: read
         strategy:
             fail-fast: false
-            max-parallel: 5
+            max-parallel: 10
             matrix:
                 check: ${{ fromJSON(needs.select.outputs.checks) }}
         steps:
@@ -100,7 +104,7 @@ jobs:
                   retention-days: 3
 
     report:
-        name: Update PR comments
+        name: Update PRs
         needs: [select, test]
         if: ${{ !cancelled() && needs.select.result == 'success' && needs.select.outputs.checks != '[]' }}
         runs-on: ubuntu-latest
@@ -109,12 +113,13 @@ jobs:
             contents: read
             actions: read
             pull-requests: write
+            statuses: write
         steps:
             - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
               with:
                   persist-credentials: false
 
-            - name: Update comments
+            - name: Update comments and statuses
               uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
               env:
                   CHECKS: ${{ needs.select.outputs.checks }}

@@ -8,6 +8,7 @@ const {
     pickTests,
     rankPullRequests,
     selectChecks,
+    markPending,
     buildRecheckNote,
     reportChecks
 } = require("../pr-ci-recheck");
@@ -243,7 +244,9 @@ describe("pr-ci-recheck", () => {
         test("warns about a clash and names the merged PR", () => {
             const text = note("clash", manifestOf(), manifestOf("one"), { causes: [11368] });
 
-            expect(text).toContain("**Don't merge yet:** 1 test(s) fail");
+            expect(text).toContain("**Don't merge yet:** this PR breaks 1 test(s)");
+            expect(text).toContain("**Maintainer:**");
+            expect(text).toContain("**Contributor:** please rebase");
             expect(text).toContain("#11368");
             expect(text).toContain("one broke");
         });
@@ -316,11 +319,23 @@ describe("pr-ci-recheck", () => {
             ).toBeNull();
         });
 
-        async function report({ headSha = "head1", state = "open", result }) {
+        async function report({
+            headSha = "head1",
+            state = "open",
+            result,
+            kind = "clash",
+            tests = [TEST_FILE],
+            comment = null
+        }) {
             const createComment = jest.fn().mockResolvedValue({});
+            const updateComment = jest.fn().mockResolvedValue({});
+            const createCommitStatus = jest.fn().mockResolvedValue({});
+            const comments = comment
+                ? [{ id: 8, user: { login: "github-actions[bot]", type: "Bot" }, body: comment }]
+                : [];
             const github = {
                 paginate: jest.fn(async (endpoint, params) =>
-                    params.run_id ? [{ id: 5, name: "recheck-1" }] : []
+                    params.run_id ? [{ id: 5, name: "recheck-1" }] : comments
                 ),
                 rest: {
                     actions: {
@@ -329,8 +344,17 @@ describe("pr-ci-recheck", () => {
                             data: result ? zipOf("recheck-result.json", result) : Buffer.from("bad")
                         })
                     },
-                    pulls: { get: async () => ({ data: { state, head: { sha: headSha } } }) },
-                    issues: { listComments: jest.fn(), createComment }
+                    pulls: {
+                        get: async () => ({
+                            data: {
+                                state,
+                                head: { sha: headSha },
+                                user: { login: "ada", type: "User" }
+                            }
+                        })
+                    },
+                    repos: { createCommitStatus },
+                    issues: { listComments: jest.fn(), createComment, updateComment }
                 }
             };
             const outcomes = await reportChecks({
@@ -342,17 +366,77 @@ describe("pr-ci-recheck", () => {
                     runId: 7,
                     serverUrl: "https://github.com"
                 },
-                checks: [{ kind: "clash", number: 1, headSha: "head1", causes: [] }]
+                checks: [{ kind, number: 1, headSha: "head1", tests, causes: [] }]
             });
-            return { action: outcomes[0].action, createComment };
+            const status = createCommitStatus.mock.calls.map(call => call[0]);
+            return { action: outcomes[0].action, createComment, updateComment, status };
         }
         const clash = { status: "tested", master: manifestOf(), merged: manifestOf("one") };
 
-        test("comments on a clash", async () => {
-            const { action, createComment } = await report({ result: clash });
+        test("comments on a clash, tells the author, and turns the status red", async () => {
+            const { action, createComment, status } = await report({ result: clash });
 
             expect(action).toBe("created");
-            expect(createComment.mock.calls[0][0]).toMatchObject({ issue_number: 1 });
+            expect(createComment.mock.calls[0][0]).toMatchObject({
+                issue_number: 1,
+                body: expect.stringContaining("Contributor (@ada)")
+            });
+            expect(status).toEqual([expect.objectContaining({ sha: "head1", state: "failure" })]);
+        });
+
+        test("never leaves a status pending", async () => {
+            const working = { ...clash, merged: manifestOf() };
+            for (const [result, state] of [
+                [working, "success"],
+                [{ status: "conflict" }, "error"],
+                [{ status: "outdated" }, "error"],
+                [null, "error"]
+            ]) {
+                const { status } = await report({ result });
+                expect(status).toEqual([expect.objectContaining({ state })]);
+            }
+        });
+
+        test("sets no status when it only checks whether a rebase helps", async () => {
+            const working = { ...clash, merged: manifestOf() };
+
+            expect((await report({ result: working, kind: "recovery" })).status).toEqual([]);
+        });
+
+        test("withdraws a warning only after running the tests it listed", async () => {
+            const { createComment } = await report({ result: clash });
+            const comment = createComment.mock.calls[0][0].body;
+            const working = { ...clash, merged: manifestOf() };
+
+            const cleared = await report({ result: working, comment });
+            expect(cleared.updateComment.mock.calls[0][0].body).toContain("**Fixed:**");
+            expect(cleared.updateComment.mock.calls[0][0].body).not.toContain("Don't merge yet");
+            expect(cleared.status[0].state).toBe("success");
+
+            const other = await report({ result: working, comment, tests: ["js/other.test.js"] });
+            expect(other.updateComment).not.toHaveBeenCalled();
+            expect(other.status[0].state).toBe("failure");
+        });
+
+        test("marks selected PRs as pending, and continues if that fails", async () => {
+            const createCommitStatus = jest.fn().mockRejectedValue(new Error("no access"));
+            const core = createCore();
+            await markPending({
+                github: { rest: { repos: { createCommitStatus } } },
+                context: { repo: { owner: "o", repo: "r" }, runId: 7, serverUrl: "url" },
+                core,
+                checks: [
+                    { kind: "clash", number: 1, headSha: "head1" },
+                    { kind: "recovery", number: 2, headSha: "head2" }
+                ]
+            });
+
+            expect(createCommitStatus).toHaveBeenCalledTimes(1);
+            expect(createCommitStatus.mock.calls[0][0]).toMatchObject({
+                sha: "head1",
+                state: "pending"
+            });
+            expect(core.warning).toHaveBeenCalled();
         });
 
         test("stays silent when the PR works, changed, closed, or its result is damaged", async () => {
