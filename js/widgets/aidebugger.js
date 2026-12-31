@@ -525,7 +525,7 @@ function AIDebuggerWidget() {
         actionRow.appendChild(this._borrowButton);
         actionRow.appendChild(
             this._createActionButton(_("Change my project"), () =>
-                this._fixProject(this.messageInput.value, undefined, this._borrowedProject())
+                this._fixProject(this.messageInput.value)
             )
         );
         actionRow.appendChild(
@@ -1544,15 +1544,14 @@ function AIDebuggerWidget() {
     /**
      * "Change my project". Asks the backend to change the
      * project as the request and the chat describe, then loads the result.
-     * With no request, the chat so far says what to fix.
+     * With no request, the chat so far says what to fix. The project to
+     * borrow from goes along if there is one.
      * @param {string} [requestText]
      * @param {string} [label] - Shown as the child's message when there is no
      *     request text, such as "Do it for me".
-     * @param {{name: string, data: string}|null} [borrowed] - Another project
-     *     to take something from.
      * @private
      */
-    this._fixProject = function (requestText, label, borrowed) {
+    this._fixProject = function (requestText, label) {
         if (this._isBusy()) return;
 
         const request = (requestText || "").trim();
@@ -1569,6 +1568,7 @@ function AIDebuggerWidget() {
                 role: msg.type === "user" ? "user" : "assistant",
                 content: msg.content
             }));
+        const borrowed = this._borrowedProject();
         // The other project's name goes with the request, so the chat shows
         // what was sent.
         const shown = request || label || "";
@@ -1655,7 +1655,7 @@ function AIDebuggerWidget() {
         }
         // Sent once, so a later change does not send that project again
         // without the child choosing it.
-        if (endpoint === BACKEND_CONFIG.ENDPOINTS.FIX && this._borrowFile) {
+        if (payload.source_code) {
             this._clearBorrowFile();
         }
 

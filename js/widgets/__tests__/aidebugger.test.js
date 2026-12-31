@@ -3209,11 +3209,7 @@ describe("AIDebuggerWidget", () => {
                 });
                 widget._addBorrowFile("drums.tb", drums);
 
-                widget._fixProject(
-                    "make the drums play along",
-                    undefined,
-                    widget._borrowedProject()
-                );
+                widget._fixProject("make the drums play along");
                 await flushPromises();
 
                 const body = JSON.parse(global.fetch.mock.calls[0][1].body);
@@ -3224,13 +3220,71 @@ describe("AIDebuggerWidget", () => {
                 expect(widget._borrowedProject()).toBeNull();
             });
 
+            test("Do it for me sends the dropped project", async () => {
+                global.fetch.mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ response: "Done.", project: fixed })
+                });
+                widget.chatHistory.push({ type: "user", content: "can you use these drums?" });
+                const bubble = document.createElement("div");
+                bubble.appendChild(document.createElement("div"));
+                widget._offerChange(bubble);
+                widget._addBorrowFile("drums.tb", drums);
+
+                bubble.querySelector(".aidebugger-do-it").onclick();
+                await flushPromises();
+
+                expect(JSON.parse(global.fetch.mock.calls[0][1].body).source_code).toBe(drums);
+                expect(widget.chatHistory.at(-2).content).toBe(
+                    "Do it for me\n(Borrowing from: drums.tb)"
+                );
+                expect(widget._borrowedProject()).toBeNull();
+            });
+
+            test("a starter that changes the project sends the dropped project", async () => {
+                global.fetch.mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ response: "Done.", project: fixed })
+                });
+                widget._showStart();
+                widget._addBorrowFile("drums.tb", drums);
+
+                widget.chatLog.querySelectorAll(".aidebugger-starter")[1].onclick();
+                await flushPromises();
+
+                expect(JSON.parse(global.fetch.mock.calls[0][1].body).source_code).toBe(drums);
+                expect(widget._borrowedProject()).toBeNull();
+            });
+
+            test("keeps a project dropped after the request was made", async () => {
+                global.fetch.mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ response: "Done.", project: fixed })
+                });
+                let agree;
+                widget._lifecycle.hasConsent = () => !!agree;
+                widget._showConsentBanner = onAgree => {
+                    agree = onAgree;
+                };
+
+                widget._fixProject("make it louder");
+                widget._addBorrowFile("drums.tb", drums);
+                agree();
+                await flushPromises();
+
+                expect(JSON.parse(global.fetch.mock.calls[0][1].body)).not.toHaveProperty(
+                    "source_code"
+                );
+                expect(widget._borrowedProject().name).toBe("drums.tb");
+            });
+
             test("a change without a dropped project sends none", async () => {
                 global.fetch.mockResolvedValueOnce({
                     ok: true,
                     json: async () => ({ response: "Done.", project: fixed })
                 });
 
-                widget._fixProject("make it louder", undefined, widget._borrowedProject());
+                widget._fixProject("make it louder");
                 await flushPromises();
 
                 expect(JSON.parse(global.fetch.mock.calls[0][1].body)).not.toHaveProperty(
@@ -3851,7 +3905,7 @@ describe("AIDebuggerWidget", () => {
 
             widget.messageInput.value = "add drums";
             button("Change my project").onclick();
-            expect(fix).toHaveBeenCalledWith("add drums", undefined, null);
+            expect(fix).toHaveBeenCalledWith("add drums");
             button("Make a new project").onclick();
             expect(make).toHaveBeenCalledWith("add drums");
         });
