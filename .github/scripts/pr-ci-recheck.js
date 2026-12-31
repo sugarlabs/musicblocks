@@ -511,7 +511,9 @@ function runJest(tests, resultPath) {
     if (files.length > 0) {
         args.push("--runTestsByPath", ...files);
     }
-    spawnSync("npx", args, { stdio: "inherit" });
+    // Some tests write a job summary when this is set, which would mix with the summary of this run.
+    const { GITHUB_STEP_SUMMARY: _summary, ...env } = process.env;
+    spawnSync("npx", args, { stdio: "inherit", env });
     const results = JSON.parse(fs.readFileSync(resultPath, "utf8"));
     return buildJestFailureManifest(results, { workspaceRoot: process.cwd() });
 }
@@ -709,8 +711,15 @@ async function reportChecks({ github, context, core, checks }) {
                 prNumber: number
             });
             const isBot = !pr.user || pr.user.type === "Bot";
+            // A manual check does not know which merge caused the clash, so keep the earlier answer.
+            const known =
+                existingComment && /Possibly related: ([#\d, ]+)\./.exec(existingComment.body);
+            const causes =
+                check.causes.length === 0 && known
+                    ? known[1].match(/\d+/g).map(Number)
+                    : check.causes;
             let note = buildRecheckNote({
-                check,
+                check: { ...check, causes },
                 result,
                 masterSha: context.sha,
                 runUrl,

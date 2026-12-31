@@ -297,6 +297,12 @@ describe("pr-ci-recheck", () => {
             expect(second.split(COMPARISON_MARKER)).toHaveLength(2);
         });
 
+        test("keeps the heading on top when only the note changes", () => {
+            const updated = updateRecheckNote(updateRecheckNote(null, "first note"), "second note");
+
+            expect(updated).toBe(updateRecheckNote(null, "second note"));
+        });
+
         test("starts a new comment that later runs can update", () => {
             expect(updateRecheckNote(null, "note").startsWith(COMPARISON_MARKER)).toBe(true);
         });
@@ -382,6 +388,13 @@ describe("pr-ci-recheck", () => {
                 body: expect.stringContaining("Contributor (@ada)")
             });
             expect(status).toEqual([expect.objectContaining({ sha: "head1", state: "failure" })]);
+        });
+
+        test("keeps the related PR when a maintainer checks again", async () => {
+            const comment = updateRecheckNote(null, "Possibly related: #11368, #11.");
+            const { updateComment } = await report({ result: clash, kind: "requested", comment });
+
+            expect(updateComment.mock.calls[0][0].body).toContain("Possibly related: #11368, #11.");
         });
 
         test("never leaves a status pending", async () => {

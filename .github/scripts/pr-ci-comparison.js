@@ -25,6 +25,7 @@ const zlib = require("zlib");
 const COMPARISON_MARKER = "<!-- pr-ci-comparison:v1 -->";
 const RECHECK_NOTE_START = "<!-- recheck-note:start -->";
 const RECHECK_NOTE_END = "<!-- recheck-note:end -->";
+const RECHECK_HEADING = "### CI Recheck";
 const HOLD_OFF_PREFIX = "> **Hold off on rebasing:**";
 const TRUSTED_BOT_AUTHOR = "github-actions[bot]";
 const MANIFEST_ARTIFACT_NAME = "jest-failure-manifest";
@@ -1686,8 +1687,9 @@ function getRebaseAdvice(diff, latestManifest) {
  */
 function updateRecheckNote(body, note) {
     const block = `${RECHECK_NOTE_START}\n${note}\n${RECHECK_NOTE_END}`;
+    const recheckOnly = `${COMPARISON_MARKER}\n${RECHECK_HEADING}\n\n${block}`;
     if (!body) {
-        return `${COMPARISON_MARKER}\n### CI Recheck\n\n${block}`;
+        return recheckOnly;
     }
     const start = body.indexOf(RECHECK_NOTE_START);
     const end = body.indexOf(RECHECK_NOTE_END);
@@ -1699,9 +1701,12 @@ function updateRecheckNote(body, note) {
         .replace(COMPARISON_MARKER, "")
         .split("\n")
         // The note replaces the earlier advice.
-        .filter(line => !line.startsWith(HOLD_OFF_PREFIX))
+        .filter(line => !line.startsWith(HOLD_OFF_PREFIX) && line !== RECHECK_HEADING)
         .join("\n")
         .trim();
+    if (!kept) {
+        return recheckOnly;
+    }
     return truncateComment(`${COMPARISON_MARKER}\n${block}\n\n${kept}`);
 }
 
