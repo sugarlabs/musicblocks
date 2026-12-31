@@ -122,11 +122,20 @@ function capNotes(notes, { changelogUrl, limit = GITHUB_RELEASE_BODY_LIMIT - MAR
  * release-notes.md, leaving its header, footer and markup as they are. A file
  * without that block is read as a single release (see capSingleReleaseFile).
  *
+ * CRLF line endings are read as LF. A file that gets capped is written back
+ * with LF: putting the CRs back would add a character per line and could push
+ * the body over the limit again.
+ *
  * @param {string} text - the file's contents
  * @param {(version: string) => string} changelogUrlFor
  * @returns {{text: string, version: string|null, dropped: number}}
  */
 function capNotesFile(text, changelogUrlFor) {
+    const capped = capLfNotesFile(text.replace(/\r\n/g, "\n"), changelogUrlFor);
+    return capped.dropped === 0 ? { ...capped, text } : capped;
+}
+
+function capLfNotesFile(text, changelogUrlFor) {
     const match = /<details><summary>([^<]*)<\/summary>\n\n([\s\S]*?)\n<\/details>/.exec(text);
     if (!match) return capSingleReleaseFile(text, changelogUrlFor);
 
@@ -151,7 +160,7 @@ function capNotesFile(text, changelogUrlFor) {
  * first and last `---` line, and start with the "## VERSION (date)" heading
  * that release-please reads the version from.
  *
- * @param {string} text - the file's contents
+ * @param {string} text - the file's contents, with LF line endings
  * @param {(version: string) => string} changelogUrlFor
  * @returns {{text: string, version: string|null, dropped: number}}
  */

@@ -212,6 +212,41 @@ describe("capNotesFile", () => {
         expect(capNotesFile(file, urlFor)).toEqual({ text: file, version: "3.9.0", dropped: 0 });
     });
 
+    describe("with CRLF line endings", () => {
+        const crlf = text => text.replace(/\n/g, "\r\n");
+
+        it("caps a single release and writes it back with LF", () => {
+            const lf = singleReleaseFile(notes(5000));
+            const lfCapped = capNotesFile(lf, urlFor);
+
+            const capped = capNotesFile(crlf(lf), urlFor);
+
+            expect(capped.version).toBe("3.9.0");
+            expect(capped.dropped).toBe(lfCapped.dropped);
+            expect(capped.text).toBe(lfCapped.text);
+            expect(capped.text).not.toContain("\r");
+        });
+
+        it("caps the notes inside <details>", () => {
+            const lf = notesFile(notes(5000));
+
+            const capped = capNotesFile(crlf(lf), urlFor);
+
+            expect(capped.version).toBe("3.9.0");
+            expect(capped.dropped).toBeGreaterThan(0);
+            expect(capped.text).toBe(capNotesFile(lf, urlFor).text);
+        });
+
+        it("returns a file that fits unchanged", () => {
+            const file = crlf(singleReleaseFile(notes(10)));
+            expect(capNotesFile(file, urlFor)).toEqual({
+                text: file,
+                version: "3.9.0",
+                dropped: 0
+            });
+        });
+    });
+
     it("leaves a file without a release block alone", () => {
         expect(capNotesFile("no details here", urlFor)).toEqual({
             text: "no details here",
