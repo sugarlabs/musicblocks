@@ -284,6 +284,15 @@ class SearchUI {
             row.style.alignItems = "center";
             const icon = row.querySelector("img");
             if (icon) icon.style.flexShrink = "0";
+            // jQuery UI autocomplete's live region reads li[aria-label] before
+            // falling back to item.value (the raw internal block name).
+            const accessibleLabel = [item.label, item.argLabels]
+                .filter(part => typeof part === "string" && part.trim().length > 0)
+                .map(part => part.trim())
+                .join(" ");
+            if (accessibleLabel && typeof row.setAttribute === "function") {
+                row.setAttribute("aria-label", accessibleLabel);
+            }
         }
 
         const link = document.createElement("a");
