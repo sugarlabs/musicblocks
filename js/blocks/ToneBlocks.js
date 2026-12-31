@@ -1068,9 +1068,13 @@ function setupToneBlocks(activity) {
                     const isSample = typeof args[0] === "object";
                     const hasPitch = isSample && args[0].length > 2;
                     const { sampleName, sampleData, samplePitch, sampleOctave } = logo.sample;
+                    // The widget saves into the connected block, so link it only to a sample.
+                    // A voice name there would be replaced by the sample's values.
+                    const blockList = activity.blocks.blockList;
+                    const inputBlock = blockList[blockList[blk]?.connections?.[1]];
                     logo.sample.pending = logo.sample.pending || {};
                     logo.sample.pending[turtle] = {
-                        timbreBlock: blk,
+                        timbreBlock: inputBlock?.name === "customsample" ? blk : null,
                         before: { sampleName, sampleData, samplePitch, sampleOctave },
                         sampleName: isSample ? args[0][0] : "",
                         sampleData: isSample ? args[0][1] : "",

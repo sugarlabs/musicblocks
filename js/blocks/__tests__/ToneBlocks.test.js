@@ -196,6 +196,7 @@ const createMockLogo = (opts = {}) => {
 
 const { Logo } = require("../../logo");
 const { setupToneBlocks } = require("../ToneBlocks");
+const SamplerBlocks = require("../../widgets/SamplerBlocks");
 
 describe("setupToneBlocks", () => {
     let activity;
@@ -947,6 +948,42 @@ describe("setupToneBlocks", () => {
             expect(logo.sample.pending[0].samplePitch).toEqual("la");
             logo.inSample = false;
         });
+
+        it.each([
+            ["customsample", ["name", "data", "do", 4], ["", "", "la", 4, 0]],
+            ["voicename", "piano", "piano"]
+        ])(
+            "lets the Sampler save into a connected %s only if it is a sample",
+            (name, value, saved) => {
+                const input = {
+                    name,
+                    value,
+                    connections: ["setTimbreBlk7"],
+                    updateCache: jest.fn()
+                };
+                activity.blocks.blockList["inputBlk"] = input;
+                activity.blocks.blockList["setTimbreBlk7"] = {
+                    name: "settimbre",
+                    connections: [null, "inputBlk", null, null]
+                };
+                activity.refreshCanvas = jest.fn();
+                activity.saveLocally = jest.fn();
+                logo.inSample = true;
+                logo.sample = {};
+
+                getBlock("settimbre").flow([value, 88], logo, 0, "setTimbreBlk7");
+                logo.inSample = false;
+
+                const widget = { activity, sampleName: "", sampleData: "" };
+                SamplerBlocks.install.call(widget);
+                widget.timbreBlock = logo.sample.pending[0].timbreBlock;
+                widget.samplePitch = "la";
+                widget.sampleOctave = 4;
+                widget._updateBlocks();
+
+                expect(input.value).toEqual(saved);
+            }
+        );
 
         it("should set sample properties when inSample and args length is 2", () => {
             logo.inSample = true;
