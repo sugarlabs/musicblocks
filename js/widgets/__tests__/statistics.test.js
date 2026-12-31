@@ -402,7 +402,45 @@ describe("StatsWindow", () => {
         const html = sw.jsonObject.innerHTML;
         expect(html).toContain("lowest note: N/A");
         expect(html).toContain("highest note: N/A");
+        expect(sw.jsonObject.children[7].textContent).toBe("Pitch range: N/A");
         expect(html).toContain("number of notes: 0");
+    });
+
+    test.each([
+        [220, 440, "12 12-TET semitones (1 octave)"],
+        [220, 440.0000000000001, "12 12-TET semitones (1 octave)"],
+        [220, 880, "24 12-TET semitones (2 octaves)"],
+        [440, 440, "0 12-TET semitones"],
+        [440, 440 * 2 ** (1 / 24), "0.5 12-TET semitones"],
+        [undefined, 440, "N/A"],
+        [220, "440", "N/A"],
+        [0, 440, "N/A"],
+        [-220, 440, "N/A"],
+        [220, Infinity, "N/A"],
+        [NaN, 440, "N/A"],
+        [440, 220, "N/A"]
+    ])("displayInfo shows the pitch range for %s to %s Hz", (low, high, expected) => {
+        const sw = new StatsWindow(activity);
+
+        sw.displayInfo({ lowestNote: ["A3", 0, low], highestNote: ["A4", 1, high] });
+
+        expect(sw.jsonObject.children[7].textContent).toBe(`Pitch range: ${expected}`);
+    });
+
+    test("refresh replaces the pitch range with a single updated row", () => {
+        const sw = new StatsWindow(activity);
+        sw.displayInfo({ lowestNote: ["A3", 0, 220], highestNote: ["A4", 1, 440] });
+        capturedCb();
+
+        sw.refresh();
+        sw.displayInfo({ lowestNote: ["A3", 0, 220], highestNote: ["A5", 1, 880] });
+
+        const rows = [...body.querySelectorAll("li")].filter(li =>
+            li.textContent.startsWith("Pitch range:")
+        );
+        expect(rows.map(li => li.textContent)).toEqual([
+            "Pitch range: 24 12-TET semitones (2 octaves)"
+        ]);
     });
 
     test("displayInfo formats totalSeconds using formatSeconds when provided", () => {
