@@ -106,6 +106,15 @@ describe("CallGraphWidget", () => {
         jest.useRealTimers();
     });
 
+    test("shows a widget block that calls an action by the name on the block", () => {
+        activity.blocks.blockList[0].name = "matrix";
+        const widget = new CallGraphWidget(activity);
+
+        const node = widget.graphRoot.querySelector('[data-node-id="start:0"]');
+        expect(node.getAttribute("class")).toContain("codemap-node-root-widget");
+        expect(node.getAttribute("aria-label")).toBe("phrase maker: Phrase maker");
+    });
+
     test("initializes window, toolbar controls, and renders nodes", () => {
         const widget = new CallGraphWidget(activity);
         expect(widget.isOpen).toBe(true);

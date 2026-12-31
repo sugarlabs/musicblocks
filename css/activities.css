@@ -3989,37 +3989,31 @@ body.highcontrast .codemap-node-root-drum .codemap-node-text {
     fill: var(--codemap-drum-text, #000000);
 }
 
-/* Match MusicBlocks Widgets (green) palette for Status & Oscilloscope roots */
-.codemap-node-root-status .codemap-node-rect,
-.codemap-node-root-oscilloscope .codemap-node-rect {
+/* Match MusicBlocks Widgets (green) palette for widget roots */
+.codemap-node-root-widget .codemap-node-rect {
     fill: var(--codemap-widgets-fill, #7cd622);
     stroke: var(--codemap-widgets-stroke, #57ad02);
 }
 
-.codemap-node-root-status .codemap-node-text,
-.codemap-node-root-oscilloscope .codemap-node-text {
+.codemap-node-root-widget .codemap-node-text {
     fill: var(--codemap-widgets-text, #1f2937);
 }
 
-body.dark .codemap-node-root-status .codemap-node-rect,
-body.dark .codemap-node-root-oscilloscope .codemap-node-rect {
+body.dark .codemap-node-root-widget .codemap-node-rect {
     fill: var(--codemap-widgets-fill, #2e7d32);
     stroke: var(--codemap-widgets-stroke, #1b5e20);
 }
 
-body.dark .codemap-node-root-status .codemap-node-text,
-body.dark .codemap-node-root-oscilloscope .codemap-node-text {
+body.dark .codemap-node-root-widget .codemap-node-text {
     fill: var(--codemap-widgets-text, #ffffff);
 }
 
-body.highcontrast .codemap-node-root-status .codemap-node-rect,
-body.highcontrast .codemap-node-root-oscilloscope .codemap-node-rect {
+body.highcontrast .codemap-node-root-widget .codemap-node-rect {
     fill: var(--codemap-widgets-fill, #00ff00);
     stroke: var(--codemap-widgets-stroke, #00cc00);
 }
 
-body.highcontrast .codemap-node-root-status .codemap-node-text,
-body.highcontrast .codemap-node-root-oscilloscope .codemap-node-text {
+body.highcontrast .codemap-node-root-widget .codemap-node-text {
     fill: var(--codemap-widgets-text, #000000);
 }
 
