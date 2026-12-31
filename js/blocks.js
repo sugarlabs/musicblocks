@@ -9203,7 +9203,12 @@ class Blocks {
 
                 // Filter in place: an undo or redo step holds on to these arrays while it runs.
                 for (const history of [this.actionHistory, this.redoActionHistory]) {
-                    history.splice(0, history.length, ...history.filter(isStillRestorable));
+                    // Compacted by hand: these histories have no size limit, so spreading them can throw.
+                    let kept = 0;
+                    for (const action of history) {
+                        if (isStillRestorable(action)) history[kept++] = action;
+                    }
+                    history.length = kept;
                 }
 
                 for (let i = 0; i < evictedGroup.length; i++) {

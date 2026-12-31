@@ -9071,6 +9071,22 @@ describe("Spatial grid indexing", () => {
             expect(trimBlocks.disposeBlock).toHaveBeenCalledWith(1001);
         });
 
+        it("trims a history too long to spread into arguments", () => {
+            const trimBlocks = new Blocks(mockActivity);
+            trimBlocks.trashStacks = Array.from({ length: 101 }, (_v, i) => i);
+            trimBlocks.findDragGroup = jest.fn(() => (trimBlocks.dragGroup = []));
+            trimBlocks.disposeBlock = jest.fn();
+            trimBlocks.actionHistory = Array.from({ length: 200000 }, () => ({ blockId: 500 }));
+            trimBlocks.redoActionHistory = [{ blockId: 0 }];
+            const history = trimBlocks.actionHistory;
+
+            trimBlocks.trimTrashHistory();
+
+            expect(trimBlocks.actionHistory).toBe(history);
+            expect(history).toHaveLength(200000);
+            expect(trimBlocks.redoActionHistory).toEqual([]);
+        });
+
         it("keeps retained trash history restorable after trimming", async () => {
             const trimBlocks = new Blocks(mockActivity);
 
