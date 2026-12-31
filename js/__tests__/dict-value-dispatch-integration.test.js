@@ -359,6 +359,7 @@ describe("Logo dispatch drives the real Turtle.DictActions.setValue/getValue", (
                         moveTo: jest.fn(),
                         lineTo: jest.fn(),
                         stroke: jest.fn(),
+                        fill: jest.fn(),
                         closePath: jest.fn()
                     },
                     penstrokes: {},
@@ -484,6 +485,31 @@ describe("Logo dispatch drives the real Turtle.DictActions.setValue/getValue", (
                         expect(ctx.stroke).not.toHaveBeenCalled();
                         expect(painter.svgOutput).toBe(svgOutput);
                         expect(painter.penState).toBe(true);
+                    }
+                );
+
+                test.each(["noteCounter", "numberOfNotes"])(
+                    "%s in the middle of a fill keeps it one shape",
+                    counter => {
+                        run([
+                            ["pen size", 20],
+                            ["color", 30],
+                            ["x", 100]
+                        ]);
+                        // Mouse 0 draws the same square with nothing counted.
+                        const [plain, counted] = [0, 1].map(i => {
+                            const { painter } = mice[i];
+                            painter.doStartFill();
+                            painter.doSetXY(50, 0);
+                            painter.doSetXY(50, 50);
+                            if (i === 1) RealSinger[counter](logo, 2, 0);
+                            painter.doSetXY(0, 50);
+                            painter.doEndFill();
+                            return painter.svgOutput;
+                        });
+
+                        expect(counted.match(/<path/g)).toHaveLength(1);
+                        expect(counted).toBe(plain);
                     }
                 );
 

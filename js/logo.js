@@ -1782,6 +1782,7 @@ class Logo {
         const owner = this.turtles.ithTurtle(index);
         const { painter, x, y, orientation } = owner;
         const { color, value, chroma, canvasColor, canvasAlpha, stroke, font, penState } = painter;
+        const { _svgOutput, _svgPath } = painter;
 
         // Unlike doPenUp(), this doesn't end the line that the turtle is drawing.
         painter.penState = false;
@@ -1792,6 +1793,8 @@ class Logo {
             painter.penState = penState;
             painter.doSetHeading(orientation);
             Object.assign(painter, { color, value, chroma, canvasColor, canvasAlpha, stroke });
+            // Setting the pen size or a color ends the open line or fill in the SVG output.
+            Object.assign(painter, { _svgOutput, _svgPath });
             if (painter.font !== font) painter.doSetFont(font);
         };
     }
