@@ -87,7 +87,7 @@ class ModeWidget {
         this._edoNoteCache = {};
         // Non-EDO temperaments (just intonation, Pythagorean, meantone) are
         // mapped to their pitch count by getCurrentEDO. The widget operates on
-        // that count, and changing the tuning below replaces the temperament.
+        // that count, while tuning changes remain preview-only.
         this._activeEDO = getCurrentEDO(this.logo.synth.inTemperament);
         this._activeTemperamentKey = this.logo.synth.inTemperament;
         this._selectedModeName = "major";
@@ -234,7 +234,7 @@ class ModeWidget {
                 () =>
                     this.textMsg(
                         _(
-                            "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
+                            "Non-EDO temperament: modes use its pitch count; switching preview tuning does not change the project temperament."
                         ),
                         4000
                     ),
@@ -365,7 +365,7 @@ class ModeWidget {
     // ── EDO helpers ───────────────────────────────────────────────
 
     _edoOptions() {
-        const inTemperament = this.logo.synth.inTemperament;
+        const inTemperament = this._activeTemperamentKey;
         const builtInTemperaments = [
             { edo: 5, key: "equal5", label: "5-EDO" },
             { edo: 7, key: "equal7", label: "7-EDO" },
@@ -408,7 +408,7 @@ class ModeWidget {
     }
 
     _initEdoSelect(select) {
-        const inTemperament = this.logo.synth.inTemperament;
+        const inTemperament = this._activeTemperamentKey;
         for (const o of this._edoOptions()) {
             const opt = document.createElement("option");
             opt.value = o.temperamentKey;
@@ -437,7 +437,10 @@ class ModeWidget {
             }
 
             if (!isEquallyTempered(this._activeTemperamentKey)) {
-                this.textMsg(_("Switching tuning replaces the current non-EDO temperament."), 3000);
+                this.textMsg(
+                    _("Switching preview tuning replaces the current non-EDO tuning."),
+                    3000
+                );
             }
 
             this._closeModePiemenu();
@@ -451,7 +454,6 @@ class ModeWidget {
             }
 
             this._activeTemperamentKey = key;
-            this.logo.synth.inTemperament = key;
 
             // _translateNotesToEDO() and _restoreState() must run while
             // this._activeEDO still holds the OLD EDO: _translateNotesToEDO
@@ -472,8 +474,8 @@ class ModeWidget {
             const tName = TEMPERAMENT[key]?.name || key;
             this.textMsg(
                 isEquallyTempered(key)
-                    ? _("Switched to %s-EDO tuning.").replace(/%s/g, newEDO)
-                    : _("Switched to %s.").replace(/%s/g, () => tName),
+                    ? _("Previewing in %s-EDO tuning.").replace(/%s/g, newEDO)
+                    : _("Previewing %s.").replace(/%s/g, () => tName),
                 3000
             );
 
@@ -527,7 +529,6 @@ class ModeWidget {
                 ? this._activeTemperamentKey
                 : this._temperamentKeyForEDO(edoCount);
         this._activeTemperamentKey = key;
-        this.logo.synth.inTemperament = key;
         this._activeEDO = edoCount;
         if (select) {
             const label = isEquallyTempered(key)
@@ -1000,22 +1001,19 @@ class ModeWidget {
             this._rebuildWheel(nativeEDO, edoSelect);
             this.textMsg(
                 //.TRANS: %1 is the mode name, %2 and %3 are the new and old number of notes per octave.
-                _("Mode %1 is %2-EDO; tuning switched from %3-EDO to %2-EDO.")
+                _("Mode %1 is %2-EDO; preview tuning switched from %3-EDO to %2-EDO.")
                     .replace(/%2/g, nativeEDO)
                     .replace(/%3/g, oldEDO)
                     .replace(/%1/g, () => modeName),
                 3000
             );
-        } else if (
-            savedKeyMatches &&
-            (savedKey !== this._activeTemperamentKey || savedKey !== this.logo.synth.inTemperament)
-        ) {
+        } else if (savedKeyMatches && savedKey !== this._activeTemperamentKey) {
             const savedName = TEMPERAMENT[savedKey]?.name || savedKey;
             this._activeTemperamentKey = savedKey;
             this._rebuildWheel(modeEDO, edoSelect);
             this.textMsg(
                 //.TRANS: %1 is the mode name, %2 is the temperament name.
-                _("Mode %1 restored temperament %2.").replace(/%[12]/g, match =>
+                _("Mode %1 restored preview tuning %2.").replace(/%[12]/g, match =>
                     match === "%1" ? modeName : savedName
                 ),
                 3000
@@ -1301,14 +1299,14 @@ class ModeWidget {
 
         if (edo === 12) {
             const noteToPlay = getNote(this._pitch, 4, note, ks, false, null, this.errorMsg);
-            this.logo.synth.trigger(
+            const frequency = pitchToFrequency(
+                normalizeNoteAccidentals(noteToPlay[0]),
+                noteToPlay[1],
                 0,
-                normalizeNoteAccidentals(noteToPlay[0]) + noteToPlay[1],
-                this._noteValue,
-                DEFAULTVOICE,
-                null,
-                null
+                ks,
+                this._activeTemperamentKey
             );
+            this.logo.synth.trigger(0, frequency, this._noteValue, DEFAULTVOICE, null, null);
         } else {
             // Use the active temperament directly: _temperamentKeyForEDO maps a
             // non-EDO pitch count to an EQUAL temperament (19 -> equal19), which
@@ -1728,7 +1726,6 @@ class ModeWidget {
     _applyImportedMode(foundEdo, foundPattern, name) {
         const key = this._temperamentKeyForEDO(foundEdo);
         this._cacheState(this._activeEDO);
-        this.logo.synth.inTemperament = key;
         this._activeTemperamentKey = key;
         this._rebuildWheel(foundEdo);
         this._applyModePattern(foundPattern);
@@ -1781,8 +1778,22 @@ class ModeWidget {
 
     _save() {
         const n = this._activeEDO;
+        const projectEDO = getCurrentEDO(this.logo.synth.inTemperament);
         const label = this._modeLabelCell.textContent;
         const modeName = label && label !== "\u00a0" ? label : _("custom");
+        let projectNotes = this._selectedNotes;
+        if (projectEDO !== n) {
+            // definemode runs against the project's pitch count, not the preview EDO.
+            const projectPattern = scalePatternToEDO(this._calculateMode(), projectEDO);
+            projectNotes = this._blankNotes(projectEDO);
+            let position = 0;
+            projectNotes[position] = true;
+            for (const step of projectPattern) {
+                position = (position + step) % projectEDO;
+                projectNotes[position] = true;
+            }
+        }
+        const projectModeLength = projectNotes.filter(Boolean).length;
 
         // Save a stack of pitches to be used with the matrix.
         let newStack = [
@@ -1839,13 +1850,13 @@ class ModeWidget {
         previousBlock = 0;
         p = 0;
 
-        for (let i = 0; i < n; i++) {
-            if (!this._selectedNotes[i]) {
+        for (let i = 0; i < projectNotes.length; i++) {
+            if (!projectNotes[i]) {
                 continue;
             }
             p += 1;
             const idx = newStack.length;
-            if (p === modeLength) {
+            if (p === projectModeLength) {
                 newStack.push([idx, "pitchnumber", 0, 0, [previousBlock, idx + 1, null]]);
             } else {
                 newStack.push([idx, "pitchnumber", 0, 0, [previousBlock, idx + 1, idx + 2]]);
@@ -2131,18 +2142,23 @@ class ModeWidget {
         this._mockBlock = mockBlock;
 
         // Delegate to the standard piemenu with a direct callback — no monkey-patch.
-        piemenuModes(mockBlock, this._selectedModeName, modeName => {
-            if (modeName) {
-                widget._selectedModeName = modeName;
-                const mode = MUSICALMODES[modeName];
-                const custom = getSavedCustomModes().find(m => m.name === modeName);
-                const pattern = mode || (custom && custom.pattern);
-                if (pattern) {
-                    widget._closeModePiemenu();
-                    widget._loadMode(modeName, pattern, widget._edoSelect);
+        piemenuModes(
+            mockBlock,
+            this._selectedModeName,
+            modeName => {
+                if (modeName) {
+                    widget._selectedModeName = modeName;
+                    const mode = MUSICALMODES[modeName];
+                    const custom = getSavedCustomModes().find(m => m.name === modeName);
+                    const pattern = mode || (custom && custom.pattern);
+                    if (pattern) {
+                        widget._closeModePiemenu();
+                        widget._loadMode(modeName, pattern, widget._edoSelect);
+                    }
                 }
-            }
-        });
+            },
+            this._activeTemperamentKey
+        );
 
         // Scale the 600px pie menu to fit inside the ~350px widget body.
         if (wheelDiv) {

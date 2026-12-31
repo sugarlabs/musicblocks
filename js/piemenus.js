@@ -3853,9 +3853,15 @@ const piemenuIntervals = (block, selectedInterval) => {
  * @param {Object} block Block instance invoking the menu
  * @param {string} selectedMode Currently selected mode value
  * @param {Function} [onSelect] Optional callback invoked with (modeName, label) when a mode is chosen
+ * @param {string} [previewTemperament] Optional temperament used for ModeWidget previews
  * @returns {void}
  */
-const piemenuModes = (block, selectedMode, onSelect) => {
+const piemenuModes = (
+    block,
+    selectedMode,
+    onSelect,
+    previewTemperament = block.activity.logo.synth.inTemperament
+) => {
     // pie menu for mode selection
 
     wheelnav.cssMode = true;
@@ -3895,8 +3901,8 @@ const piemenuModes = (block, selectedMode, onSelect) => {
     // exit button
     block._exitWheel = new wheelnav("_exitWheel", block._modeWheel.raphael);
 
-    const currentEDO = getCurrentEDO(block.activity.logo.synth.inTemperament);
-    const inTemperament = block.activity.logo.synth.inTemperament;
+    const currentEDO = getCurrentEDO(previewTemperament);
+    const inTemperament = previewTemperament;
     const nonEDO = isNonEDO(inTemperament);
     const modeWheelLabels = Array.from({ length: currentEDO }, (_, i) => String(i));
 
@@ -4056,9 +4062,11 @@ const piemenuModes = (block, selectedMode, onSelect) => {
             const modename = modes[j];
             const activeTabs = [0];
             if (modename !== " " && MUSICALMODES[modename]) {
-                const mode =
-                    (nonEDO && getNonEDOModeSteps(modename, inTemperament)) ||
-                    MUSICALMODES[modename];
+                const customMode = savedCustomModes.find(mode => mode.name === modename);
+                const mode = customMode
+                    ? customMode.pattern
+                    : (nonEDO && getNonEDOModeSteps(modename, inTemperament)) ||
+                      getModePattern(modename, currentEDO);
                 for (let k = 0; k < mode.length; k++) {
                     activeTabs.push(last(activeTabs) + mode[k]);
                 }
@@ -4128,10 +4136,27 @@ const piemenuModes = (block, selectedMode, onSelect) => {
             }
         }
 
-        const obj = getNote(key, 4, i + o, key + " chromatic", false, null, null, null, true);
+        const obj = getNote(
+            key,
+            4,
+            i + o,
+            key + " chromatic",
+            false,
+            null,
+            null,
+            inTemperament,
+            true
+        );
         obj[0] = obj[0].replace(SHARP, "#").replace(FLAT, "b");
 
-        that.activity.logo.synth.trigger(0, [obj[0] + obj[1]], 1 / 12, DEFAULTVOICE, null, null);
+        const frequency = pitchToFrequency(
+            obj[0],
+            obj[1],
+            obj[2] || 0,
+            key + " chromatic",
+            inTemperament
+        );
+        that.activity.logo.synth.trigger(0, [frequency], 1 / 12, DEFAULTVOICE, null, null);
     };
 
     const __playScale = (activeTabs, idx) => {
@@ -4158,8 +4183,9 @@ const piemenuModes = (block, selectedMode, onSelect) => {
      */
     const __prepScale = () => {
         const activeTabs = [0];
-        const scaleInfo = buildScale(key + " " + that.value);
-        const modeIntervals = scaleInfo[1];
+        const modeIntervals =
+            (nonEDO && getNonEDOModeSteps(that.value, inTemperament)) ||
+            buildScale(key + " " + that.value, currentEDO)[1];
         for (let k = 0; k < modeIntervals.length - 1; k++) {
             activeTabs.push(last(activeTabs) + modeIntervals[k]);
         }

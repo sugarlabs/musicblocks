@@ -457,6 +457,19 @@ describe("ModeWidget", () => {
         expect(mockActivity.logo.synth.trigger).toHaveBeenCalled();
     });
 
+    test("12-EDO audition passes a frequency from the preview tuning", () => {
+        modeWidget._activeEDO = 12;
+        modeWidget._activeTemperamentKey = "equal";
+        mockActivity.logo.synth.inTemperament = "just intonation";
+        mockActivity.logo.synth.trigger.mockClear();
+
+        modeWidget._triggerNote(0, 12);
+
+        const frequency = mockActivity.logo.synth.trigger.mock.calls[0][1];
+        expect(typeof frequency).toBe("number");
+        expect(frequency).toBeCloseTo(pitchToFrequency("C", 4, 0, ["C"], "equal"));
+    });
+
     test("non-EDO labeled temperament plays the octave an octave up", () => {
         const labels = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
         const mu = require("../../utils/musicutils");
@@ -674,10 +687,10 @@ describe("ModeWidget", () => {
         const translations = {
             "Mode remapped from %1-EDO to %2-EDO. Some notes may have changed.": "remap %2 < %1",
             "Restored your %s-EDO selection.": "restored %s",
-            "Mode %1 is %2-EDO; tuning switched from %3-EDO to %2-EDO.": "%3 > %2: %1",
-            "Mode %1 restored temperament %2.": "%2 for %1",
-            "Switched to %s-EDO tuning.": "now %s",
-            "Switched to %s.": "now in %s"
+            "Mode %1 is %2-EDO; preview tuning switched from %3-EDO to %2-EDO.": "%3 > %2: %1",
+            "Mode %1 restored preview tuning %2.": "%2 for %1",
+            "Previewing in %s-EDO tuning.": "now %s",
+            "Previewing %s.": "now in %s"
         };
         let savedTranslate, savedGetCurrentEDO, savedTemperament;
 
@@ -751,6 +764,54 @@ describe("ModeWidget", () => {
             );
             modeWidget._deleteCustomMode("jiMode");
         });
+    });
+
+    test("EDO switching, wheel rebuild, and import leave project temperament unchanged", () => {
+        const savedGlobals = {
+            TEMPERAMENT: global.TEMPERAMENT,
+            getCurrentEDO: global.getCurrentEDO,
+            isEquallyTempered: global.isEquallyTempered
+        };
+        const synth = modeWidget.logo.synth;
+        const temperamentChanged = jest.fn();
+        synth.inTemperament = "just intonation";
+        synth.temperamentChanged = temperamentChanged;
+        global.TEMPERAMENT = {
+            ...savedGlobals.TEMPERAMENT,
+            equal19: { isEDO: true, edo: 19, pitchNumber: 19 }
+        };
+        global.getCurrentEDO = key => (key === "equal19" ? 19 : 12);
+        global.isEquallyTempered = key => key === "equal" || key === "equal19";
+
+        try {
+            modeWidget._activeTemperamentKey = "equal";
+            modeWidget._activeEDO = 12;
+            modeWidget._rebuildWheel = jest.fn(function (edo) {
+                this._activeEDO = edo;
+                this._activeTemperamentKey = "equal19";
+            });
+            const select = prepareSelect(modeWidget);
+            fireEdoChange(select, "equal19");
+            expect(modeWidget._activeTemperamentKey).toBe("equal19");
+            expect(synth.inTemperament).toBe("just intonation");
+
+            modeWidget._rebuildWheel = ModeWidget.prototype._rebuildWheel;
+            modeWidget._piemenuMode = jest.fn();
+            modeWidget._rebuildWheel(19);
+            expect(modeWidget._activeEDO).toBe(19);
+            expect(synth.inTemperament).toBe("just intonation");
+
+            jest.spyOn(modeWidget, "_applyModePattern").mockImplementation(() => {});
+            jest.spyOn(modeWidget, "_updateModeDisplay").mockImplementation(() => {});
+            modeWidget._applyImportedMode(19, Array(7).fill(1), "imported");
+            expect(modeWidget._activeTemperamentKey).toBe("equal19");
+            expect(synth.inTemperament).toBe("just intonation");
+            expect(temperamentChanged).not.toHaveBeenCalled();
+        } finally {
+            global.TEMPERAMENT = savedGlobals.TEMPERAMENT;
+            global.getCurrentEDO = savedGlobals.getCurrentEDO;
+            global.isEquallyTempered = savedGlobals.isEquallyTempered;
+        }
     });
 
     test("should fall back to generated names when numberToPitch returns a NaN octave", () => {
@@ -860,6 +921,7 @@ describe("ModeWidget", () => {
             global.keySignatureToMode.mockReturnValue(["C", "ionian"]);
             global.getModePattern.mockReturnValue([2, 2, 1, 2, 2, 2, 1]);
             const w2 = new ModeWidget(mockActivity);
+            const projectTemperament = w2.logo.synth.inTemperament;
             const select = prepareSelect(w2);
             fireEdoChange(select, "equal");
             expect(w2._activeEDO).toBe(12);
@@ -868,7 +930,7 @@ describe("ModeWidget", () => {
 
             expect(w2._activeEDO).toBe(41);
             expect(w2._activeTemperamentKey).toBe("equal41");
-            expect(w2.logo.synth.inTemperament).toBe("equal41");
+            expect(w2.logo.synth.inTemperament).toBe(projectTemperament);
             expect(select.value).toBe("equal41");
 
             // The reported lock: the dropdown used to match a stale key and no-op.
@@ -876,7 +938,7 @@ describe("ModeWidget", () => {
 
             expect(w2._activeEDO).toBe(12);
             expect(w2._activeTemperamentKey).toBe("equal");
-            expect(w2.logo.synth.inTemperament).toBe("equal");
+            expect(w2.logo.synth.inTemperament).toBe(projectTemperament);
             expect(select.value).toBe("equal");
             expect(w2._modeWheel.navItems).toHaveLength(12);
             expect(w2._modeLabelCell.textContent).toBe("C ionian");
@@ -905,13 +967,14 @@ describe("ModeWidget", () => {
             const select = prepareSelect(w2);
             w2._activeTemperamentKey = "just intonation";
             w2.logo.synth.inTemperament = "just intonation";
+            const projectTemperament = w2.logo.synth.inTemperament;
             w2._activeEDO = 12;
 
             w2._loadMode("m41", Array(41).fill(1), select);
 
             expect(w2._activeEDO).toBe(41);
             expect(w2._activeTemperamentKey).toBe("equal41");
-            expect(w2.logo.synth.inTemperament).toBe("equal41");
+            expect(w2.logo.synth.inTemperament).toBe(projectTemperament);
             expect(select.value).toBe("equal41");
         } finally {
             teardown();
@@ -964,14 +1027,43 @@ describe("ModeWidget", () => {
 
         modeWidget._loadMode("jiChromatic", pattern, fakeSelect);
 
-        // Both the live synth tuning and the cached key follow the saved mode.
-        expect(modeWidget.logo.synth.inTemperament).toBe("just intonation");
+        // The widget restores its preview tuning without changing the project.
+        expect(modeWidget.logo.synth.inTemperament).toBe("equal");
         expect(modeWidget._activeTemperamentKey).toBe("just intonation");
         expect(modeWidget._activeEDO).toBe(12);
         expect(modeWidget._selectedNotes).toEqual(Array(12).fill(true));
         expect(fakeSelect.value).toBe("just intonation");
 
         modeWidget._deleteCustomMode("jiChromatic");
+    });
+
+    test("restoring an already-active preview tuning ignores the project tuning", () => {
+        const pattern = [2, 2, 1, 2, 2, 2, 1];
+        localStorage.setItem(
+            "customModes",
+            JSON.stringify([
+                { name: "jiMode", pattern, edo: 12, temperamentKey: "just intonation" }
+            ])
+        );
+        modeWidget._activeEDO = 12;
+        modeWidget._activeTemperamentKey = "just intonation";
+        modeWidget.logo.synth.inTemperament = "equal";
+        const rebuild = jest.spyOn(modeWidget, "_rebuildWheel");
+        const apply = jest.spyOn(modeWidget, "_applyModePattern").mockImplementation(() => {});
+        const setName = jest.spyOn(modeWidget, "_setModeName").mockImplementation(() => {});
+
+        try {
+            modeWidget._loadMode("jiMode", pattern, null);
+
+            expect(rebuild).not.toHaveBeenCalled();
+            expect(modeWidget._activeTemperamentKey).toBe("just intonation");
+            expect(modeWidget.logo.synth.inTemperament).toBe("equal");
+        } finally {
+            rebuild.mockRestore();
+            apply.mockRestore();
+            setName.mockRestore();
+            localStorage.removeItem("customModes");
+        }
     });
 
     test("should detect a built-in mode at a non-12 EDO", () => {
@@ -1508,11 +1600,14 @@ describe("ModeWidget", () => {
 
         test("delegates to piemenuModes with a mock block", () => {
             modeWidget._selectedModeName = "dorian";
+            modeWidget._activeTemperamentKey = "equal19";
             modeWidget._piemenuModes();
 
             expect(global.piemenuModes).toHaveBeenCalledTimes(1);
-            const [mockBlock, selectedMode] = global.piemenuModes.mock.calls[0];
+            const [mockBlock, selectedMode, , previewTemperament] =
+                global.piemenuModes.mock.calls[0];
             expect(selectedMode).toBe("dorian");
+            expect(previewTemperament).toBe("equal19");
             expect(mockBlock.value).toBe("dorian");
             expect(mockBlock.activity).toBeDefined();
         });
@@ -1880,6 +1975,24 @@ describe("ModeWidget", () => {
             waiting.forEach(callback => callback());
 
             expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+        });
+
+        test("Save maps preview degrees to the project's pitch count", () => {
+            modeWidget._activeEDO = 19;
+            modeWidget._selectedNotes = Array.from({ length: 19 }, (_, i) =>
+                [0, 3, 6, 8, 11, 14, 17].includes(i)
+            );
+            modeWidget.logo.synth.inTemperament = "just intonation";
+            modeWidget.blocks.loadNewBlocks = jest.fn();
+
+            modeWidget._save();
+            jest.advanceTimersByTime(2000);
+
+            const defineModeStack = modeWidget.blocks.loadNewBlocks.mock.calls[1][0];
+            const degrees = defineModeStack
+                .filter(block => Array.isArray(block[1]) && block[1][0] === "number")
+                .map(block => block[1][1].value);
+            expect(degrees).toEqual([0, 2, 4, 5, 7, 9, 11]);
         });
 
         test("Save still adds Define Mode when a load in progress fails", () => {
