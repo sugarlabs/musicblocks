@@ -82,6 +82,7 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
 
 .dark .wfbtItem {
     background-color: var(--color-brand-primary);
+    color: var(--color-text-inverse);
 }
 
 .dark #floatingWindows > .windowFrame > .wfTopBar .wftTitle {
@@ -596,6 +597,7 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
 
 .highcontrast .wfbtItem {
     background-color: var(--color-brand-secondary);
+    color: var(--color-text-inverse);
 }
 
 .highcontrast #floatingWindows > .windowFrame > .wfTopBar .wftTitle {
