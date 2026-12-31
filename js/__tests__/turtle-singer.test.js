@@ -1364,6 +1364,28 @@ describe("numberOfNotes — state restoration and tally logic", () => {
         expect(logoMock.runFromBlockNow).not.toHaveBeenCalled();
     });
 
+    test("should restore the drawing color a counted block changed", () => {
+        turtleMock.painter.canvasColor = "#ff0031";
+        logoMock.runFromBlockNow = jest.fn(() => {
+            turtleMock.painter.canvasColor = "#00c286";
+        });
+
+        Singer.numberOfNotes(logoMock, 0, 123);
+
+        expect(turtleMock.painter.canvasColor).toBe("#ff0031");
+    });
+
+    test("noteCounter should restore the drawing color a counted block changed", () => {
+        turtleMock.painter.canvasColor = "#ff0031";
+        logoMock.runFromBlockNow = jest.fn(() => {
+            turtleMock.painter.canvasColor = "#00c286";
+        });
+
+        Singer.noteCounter(logoMock, 0, 123);
+
+        expect(turtleMock.painter.canvasColor).toBe("#ff0031");
+    });
+
     test("should return tally difference and restore state", () => {
         turtleMock.singer.tallyNotes = 2;
 
