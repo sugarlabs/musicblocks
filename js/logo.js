@@ -237,6 +237,7 @@ let _nextListenerId = 0;
 // Blocks whose value can change between running a Note's blocks and playing the note.
 // A graphics block in a Note keeps the values it was given. Blocks that read the mouse,
 // such as x or heading, are left out: they depend on the graphics before them in the note.
+// The dictionary blocks can read either, so they call keepArgValue themselves.
 const KEPT_VALUE_BLOCKS = new Set([
     "box",
     "namedbox",
@@ -1458,6 +1459,18 @@ class Logo {
                 }
             }
         }
+    }
+
+    /**
+     * Keeps the value of an argument block for a graphics block in a Note, which
+     * reads its arguments again when the note plays. Does nothing outside a Note.
+     *
+     * @param {Number} blk - Index of the argument block.
+     * @param {*} value - Its value now.
+     * @returns {void}
+     */
+    keepArgValue(blk, value) {
+        this._argValues?.set(blk, value);
     }
 
     /**

@@ -291,6 +291,22 @@ function setupDictActions(activity) {
         }
 
         /**
+         * Whether a dictionary, or one key of it, is read from the mouse itself, such as
+         * its heading, rather than from what was stored with Set value.
+         *
+         * @static
+         * @param {String|Number} dict - dictionary name
+         * @param {String|Number} [key] - leave out for the whole dictionary
+         * @returns {Boolean}
+         */
+        static ReadsTurtle(dict, key) {
+            return (
+                getTargetTurtle(activity.turtles, dict) !== null &&
+                (key === undefined || Turtle.DictActions.IsTurtleKey(String(key)))
+            );
+        }
+
+        /**
          * Returns the contents of the queried dictionary.
          *
          * @static

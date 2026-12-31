@@ -4179,6 +4179,141 @@ describe("Logo runFromBlockNow", () => {
             expect(forward([calculate, namedarg, { ...namedarg }])).toEqual([2, 4]);
         });
 
+        describe("dictionary blocks for a graphics block in a Note", () => {
+            const { EmbeddedGraphicsScheduler } = require("../embedded-graphics-scheduler");
+            const setupDictActions = require("../turtleactions/DictActions");
+            const { setupDictBlocks } = require("../blocks/DictBlocks");
+            const stubbed = [
+                "Turtle",
+                "FlowBlock",
+                "LeftBlock",
+                "ValueBlock",
+                "getTargetTurtle",
+                "isUnsafeObjectKey"
+            ];
+            let saved;
+            let dictBlocks;
+
+            beforeEach(() => {
+                saved = Object.fromEntries(stubbed.map(name => [name, global[name]]));
+                dictBlocks = {};
+                class StubBlock {
+                    constructor(name) {
+                        dictBlocks[name] = this;
+                    }
+                    setPalette() {}
+                    beginnerBlock() {}
+                    setHelpString() {}
+                    formBlock() {}
+                    setCapability() {}
+                    setup() {}
+                }
+                global.FlowBlock = global.LeftBlock = global.ValueBlock = StubBlock;
+                global.Turtle = {};
+                global.getTargetTurtle = (_turtles, name) => (name === "Mr. Mouse" ? 0 : null);
+                global.isUnsafeObjectKey = require("../utils/utils-logic").isUnsafeObjectKey;
+
+                turtle0.name = "Mr. Mouse";
+                turtle0.painter.turtle = turtle0;
+                turtle0.container = { x: 0, y: 0 };
+                logo.turtles.screenX2turtleX = x => x;
+                logo.turtles.screenY2turtleY = y => y;
+                logo.turtleDicts = {};
+                const activity = {
+                    logo,
+                    turtles: logo.turtles,
+                    blocks: logo.blocks,
+                    errorMsg: jest.fn()
+                };
+                setupDictActions(activity);
+                setupDictBlocks(activity);
+            });
+
+            afterEach(() => Object.assign(global, saved));
+
+            // Runs a Print block with the dictionary block as its input, changes the
+            // dictionary and the mouse, and returns what each reads as the note plays.
+            const readInNote = (name, inputs) => {
+                const graphics = [];
+                turtle0.singer.inNoteBlock = [9];
+                turtle0.singer.embeddedGraphics = { 9: graphics };
+                logo.blockList = logo.blocks.blockList = [
+                    {
+                        name: "print",
+                        protoblock: {
+                            args: 1,
+                            dockTypes: ["out", "anyin", "in"],
+                            flow: () => void graphics.push(0)
+                        },
+                        connections: [null, 1, null],
+                        isValueBlock: () => false,
+                        isArgBlock: () => false
+                    },
+                    {
+                        name,
+                        protoblock: {
+                            args: inputs.length,
+                            dockTypes: ["anyout", ...inputs.map(() => "anyin")],
+                            arg: dictBlocks[name].arg
+                        },
+                        connections: [0, ...inputs.map((_, i) => i + 2)],
+                        isValueBlock: () => false
+                    },
+                    ...inputs.map(value => ({
+                        name: "text",
+                        protoblock: { args: 0, dockTypes: ["anyout"] },
+                        value,
+                        connections: [1],
+                        isValueBlock: () => true
+                    }))
+                ];
+                const { setValue } = global.Turtle.DictActions;
+                const change = value => {
+                    setValue("scores", "level", value, 0);
+                    setValue("Mr. Mouse", "level", value, 0);
+                    turtle0.orientation = value;
+                };
+
+                change(1);
+                logo.runFromBlockNow(logo, 0, 0, 0, null);
+                change(2);
+                logo.runFromBlockNow(logo, 0, 0, 0, null);
+                change(3);
+
+                const scheduler = new EmbeddedGraphicsScheduler(logo);
+                const played = graphics.map(entry => scheduler._parseArg(0, entry, 1));
+                // Outside the scheduler the dictionary reads as usual.
+                return { played, now: logo.parseArg(logo, 0, 1, 0) };
+            };
+
+            test.each([
+                ["getDict", ["scores", "level"]],
+                ["getDict", ["Mr. Mouse", "level"]],
+                ["getDict2", ["level"]]
+            ])("%s %j keeps the value the block was given", (name, inputs) => {
+                expect(readInNote(name, inputs)).toEqual({ played: [1, 2], now: 3 });
+            });
+
+            test("dictionary keeps the contents the block was given", () => {
+                expect(readInNote("dictionary", ["scores"])).toEqual({
+                    played: ['{"level":1}', '{"level":2}'],
+                    now: '{"level":3}'
+                });
+            });
+
+            test.each([
+                ["getDict", ["Mr. Mouse", "heading"]],
+                ["getDict2", ["heading"]]
+            ])("%s %j reads the mouse when the note plays", (name, inputs) => {
+                expect(readInNote(name, inputs)).toEqual({ played: [3, 3], now: 3 });
+            });
+
+            test("the dictionary of a mouse is read when the note plays", () => {
+                const { played } = readInNote("dictionary", ["Mr. Mouse"]);
+                expect(played.map(dict => JSON.parse(dict).heading)).toEqual([3, 3]);
+            });
+        });
+
         test("a graphics block that Calculate runs again keeps the value of each run", () => {
             const { EmbeddedGraphicsScheduler } = require("../embedded-graphics-scheduler");
             const scheduler = new EmbeddedGraphicsScheduler(logo);

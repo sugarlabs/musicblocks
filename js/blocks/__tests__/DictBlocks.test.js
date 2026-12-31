@@ -76,7 +76,8 @@ global.Turtle = {
         showDict: jest.fn(),
         getDict: jest.fn().mockReturnValue({ key: "value" }),
         getValue: jest.fn().mockReturnValue("value"),
-        setValue: jest.fn()
+        setValue: jest.fn(),
+        ReadsTurtle: jest.fn().mockReturnValue(false)
     }
 };
 
@@ -254,6 +255,7 @@ describe("setupDictBlocks", () => {
         };
 
         logo = {
+            keepArgValue: jest.fn(),
             parseArg: jest.fn().mockImplementation((logo, turtle, cblk, blk, receivedArg) => {
                 if (cblk === "block2") return "My Dictionary";
                 if (cblk === "block3") return "key";
@@ -817,6 +819,21 @@ describe("setupDictBlocks", () => {
                 blk
             );
             expect(result).toBe("value");
+        });
+
+        test.each([
+            ["dictionary", { key: "value" }, ["My Dictionary"]],
+            ["getDict", "value", ["My Dictionary", "key"]],
+            ["getDict2", "value", ["turtle1", "My Dictionary"]]
+        ])("real %s arg() keeps its value unless it reads the mouse", (name, value, read) => {
+            instances[name].arg(logo, turtle, blk, "recv");
+            expect(Turtle.DictActions.ReadsTurtle).toHaveBeenLastCalledWith(...read);
+            expect(logo.keepArgValue.mock.calls).toEqual([[blk, value]]);
+
+            logo.keepArgValue.mockClear();
+            Turtle.DictActions.ReadsTurtle.mockReturnValueOnce(true);
+            expect(instances[name].arg(logo, turtle, blk, "recv")).toEqual(value);
+            expect(logo.keepArgValue).not.toHaveBeenCalled();
         });
 
         test("real SetDictBlock2 flow() calls errorMsg when any arg is null", () => {

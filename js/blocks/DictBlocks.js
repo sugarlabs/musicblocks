@@ -162,7 +162,11 @@ function setupDictBlocks(activity) {
             }
             const a = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
 
-            return Turtle.DictActions.getDict(a, turtle);
+            const value = Turtle.DictActions.getDict(a, turtle);
+            if (!Turtle.DictActions.ReadsTurtle(a)) {
+                logo.keepArgValue(blk, value);
+            }
+            return value;
         }
     }
     /**
@@ -236,7 +240,11 @@ function setupDictBlocks(activity) {
             const a = logo.parseArg(logo, turtle, cblk1, blk, receivedArg);
             const k = logo.parseArg(logo, turtle, cblk2, blk, receivedArg);
 
-            return Turtle.DictActions.getValue(a, k, turtle, blk);
+            const value = Turtle.DictActions.getValue(a, k, turtle, blk);
+            if (!Turtle.DictActions.ReadsTurtle(a, k)) {
+                logo.keepArgValue(blk, value);
+            }
+            return value;
         }
     }
     /**
@@ -376,7 +384,11 @@ function setupDictBlocks(activity) {
             const a = activity.turtles.ithTurtle(turtle).name;
             const k = logo.parseArg(logo, turtle, cblk1, blk, receivedArg);
 
-            return Turtle.DictActions.getValue(a, k, turtle, blk);
+            const value = Turtle.DictActions.getValue(a, k, turtle, blk);
+            if (!Turtle.DictActions.ReadsTurtle(a, k)) {
+                logo.keepArgValue(blk, value);
+            }
+            return value;
         }
     }
     /**
