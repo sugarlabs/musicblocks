@@ -151,6 +151,19 @@ describe("LocalCard", () => {
             return card;
         }
 
+        it("renders keyboard-accessible project actions with translated names", () => {
+            prepareCard("actions").render();
+            const actions = document.querySelectorAll("#local-projects .card-action .project-icon");
+            expect(actions).toHaveLength(5);
+            for (const action of actions) {
+                expect(action.tagName).toBe("BUTTON");
+                expect(action.type).toBe("button");
+                expect(action.getAttribute("aria-label")).toBe(action.dataset.tooltip);
+                action.focus();
+                expect(document.activeElement).toBe(action);
+            }
+        });
+
         it("should append a card element to #local-projects", () => {
             const card = prepareCard("p1");
             card.render();
