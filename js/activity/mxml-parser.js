@@ -748,6 +748,15 @@ function _dynamicVolume(dynamicsEl) {
     return null;
 }
 
+// The volume of the first supported dynamic marking on a note, or null.
+function _noteDynamicVolume(noteEl) {
+    for (const dynamicsEl of noteEl.querySelectorAll(":scope > notations > dynamics")) {
+        const volume = _dynamicVolume(dynamicsEl);
+        if (volume !== null) return volume;
+    }
+    return null;
+}
+
 /**
  * Returns the volume for a supported dynamic marking in a MusicXML
  * <direction>, or null when there is no supported marking.
@@ -2500,7 +2509,9 @@ function _processPart(
             const change = tempoChanges[nextTempoIndex++];
             const { tempoBpm } = change;
             if (change.measureIndex === 0 && change.offset === 0) continue;
-            if (tempoBpm === currentTempoBpm) continue;
+            // The tempo last written isn't the one last played when alternate
+            // endings change it, so one restored after a jump is always set.
+            if (tempoBpm === currentTempoBpm && !change.restored) continue;
             flushTie();
             emitTempo(tempoBpm);
         }
@@ -2674,11 +2685,7 @@ function _processPart(
             if (child.querySelector(":scope > chord") !== null) continue;
             if (child.querySelector(":scope > grace") !== null) continue;
 
-            let noteVolume = null;
-            for (const dynamicsEl of child.querySelectorAll(":scope > notations > dynamics")) {
-                noteVolume = _dynamicVolume(dynamicsEl);
-                if (noteVolume !== null) break;
-            }
+            const noteVolume = _noteDynamicVolume(child);
 
             const duration = _noteDuration(child, divisions);
             const lyrics = _lyricTexts(child);
@@ -3003,6 +3010,18 @@ function _scoreParts(doc) {
     return Array.from(parts.values());
 }
 
+// How far an element of a measure moves the position in it, in quarter notes.
+function _positionChange(el, divisions) {
+    if (el.tagName === "backup" || el.tagName === "forward") {
+        const length = (Number(_text(el, "duration")) || 0) / divisions;
+        return el.tagName === "backup" ? -length : length;
+    }
+    if (el.tagName !== "note") return 0;
+    if (el.querySelector(":scope > chord, :scope > grace") !== null) return 0;
+    const [numerator, denominator] = _noteDuration(el, divisions);
+    return (numerator * 4) / denominator;
+}
+
 /**
  * Reads the navigation marks (D.C., D.S., Fine, To Coda and their targets) and
  * alternate endings of every measure. They apply to the whole score but are often
@@ -3015,6 +3034,7 @@ function _navigationMarks(partEls) {
     const marks = [];
 
     for (const partEl of partEls) {
+        let divisions = 1;
         partEl.querySelectorAll(":scope > measure").forEach((measureEl, index) => {
             marks[index] ??= {
                 segnos: [],
@@ -3032,13 +3052,12 @@ function _navigationMarks(partEls) {
             let offset = 0;
 
             for (const child of measureEl.children) {
-                const length = Number(_text(child, "duration")) || 0;
-                if (child.tagName === "backup") offset -= length;
-                else if (child.tagName === "forward") offset += length;
-                else if (child.tagName === "note") {
-                    if (child.querySelector(":scope > chord") !== null) continue;
-                    mark.size++;
-                    offset += length;
+                offset += _positionChange(child, divisions);
+                if (child.tagName === "attributes") {
+                    const value = Number(_text(child, "divisions"));
+                    if (value > 0) divisions = value;
+                } else if (child.tagName === "note") {
+                    if (child.querySelector(":scope > chord") === null) mark.size++;
                 } else if (child.tagName === "barline") {
                     const ending = child.querySelector(":scope > ending")?.getAttribute("type");
                     if (ending === "start") mark.startsEnding = true;
@@ -3056,7 +3075,8 @@ function _navigationMarks(partEls) {
                     const soundOffset =
                         _text(soundEl, "offset") ??
                         child.querySelector(':scope > offset[sound="yes"]')?.textContent;
-                    const includesMeasure = offset + (Number(soundOffset) || 0) > 0;
+                    const position = offset + (Number(soundOffset) || 0) / divisions;
+                    const includesMeasure = position > 1e-10;
                     const segno = soundEl.getAttribute("segno");
                     const coda = soundEl.getAttribute("coda");
                     const toCoda = soundEl.getAttribute("tocoda");
@@ -3100,8 +3120,8 @@ function _navigationMarks(partEls) {
  * Each jump, and each To Coda, is followed once, so a malformed score still ends.
  * A jump whose segno is missing is ignored.
  * @param {Element[]} partEls
- * @returns {Array<{index: number, replayed: boolean}>|null} the measures in playing
- *     order, or null when they are played as written
+ * @returns {Array<{index: number, replayed: boolean, skippedOnReturn: boolean}>|null}
+ *     the measures in playing order, or null when they are played as written
  */
 function _navigationOrder(partEls) {
     const marks = _navigationMarks(partEls);
@@ -3162,7 +3182,7 @@ function _navigationOrder(partEls) {
             }
         }
 
-        order.push({ index, replayed });
+        order.push({ index, replayed, skippedOnReturn });
         played.add(index);
         if (replayed) {
             // One jump at most doubles the score. Only a longer chain of them
@@ -3216,17 +3236,8 @@ function _measureLengths(partEls) {
                 if (child.tagName === "attributes") {
                     const value = Number(_text(child, "divisions"));
                     if (value > 0) divisions = value;
-                } else if (child.tagName === "backup") {
-                    offset -= (Number(_text(child, "duration")) || 0) / divisions;
-                } else if (child.tagName === "forward") {
-                    offset += (Number(_text(child, "duration")) || 0) / divisions;
-                } else if (
-                    child.tagName === "note" &&
-                    child.querySelector(":scope > chord, :scope > grace") === null
-                ) {
-                    const [numerator, denominator] = _noteDuration(child, divisions);
-                    offset += (numerator * 4) / denominator;
                 }
+                offset += _positionChange(child, divisions);
                 lengths[index] = Math.max(lengths[index], offset);
             }
         });
@@ -3238,48 +3249,61 @@ function _measureLengths(partEls) {
 const _isJump = (order, position) =>
     position > 0 && order[position].index !== order[position - 1].index + 1;
 
+// The measures of earlier endings, which the last pass of a repeat leaves out.
+const _skippedOnReturn = order =>
+    new Set(order.filter(entry => entry.skippedOnReturn).map(({ index }) => index));
+
 /**
  * Moves the score's tempo changes to where their measures are played, and after
  * each jump goes back to the tempo in force where it lands.
  * @param {Array<{measureIndex: number, offset: number, tempoBpm: number}>} tempoChanges
- * @param {Array<{index: number, replayed: boolean}>} order - from _navigationOrder
+ * @param {Array<object>} order - from _navigationOrder
  * @returns {Array<{measureIndex: number, offset: number, tempoBpm: number}>}
  */
 function _reorderTempoChanges(tempoChanges, order) {
     if (tempoChanges.length === 0) return tempoChanges;
 
+    const skipped = _skippedOnReturn(order);
     return order.flatMap(({ index }, position) => {
         const changes = tempoChanges
             .filter(change => change.measureIndex === index)
             .map(change => ({ ...change, measureIndex: position }));
         if (_isJump(order, position)) {
-            const inForce = tempoChanges.findLast(change => change.measureIndex < index);
+            const inForce = tempoChanges.findLast(
+                change => change.measureIndex < index && !skipped.has(change.measureIndex)
+            );
             changes.unshift({
                 measureIndex: position,
                 offset: 0,
-                tempoBpm: inForce?.tempoBpm ?? _DEFAULT_TEMPO_BPM
+                tempoBpm: inForce?.tempoBpm ?? _DEFAULT_TEMPO_BPM,
+                restored: true
             });
         }
         return changes;
     });
 }
 
-// The volume in force before a measure, from the dynamics written ahead of it.
-function _volumeBefore(measures, index, importedVoice) {
+// The volume in force before a measure, from the dynamics written ahead of it, or
+// null when there are none. Measures in `skipped` aren't played on the way there.
+function _volumeBefore(measures, index, importedVoice, skipped) {
     for (let i = index - 1; i >= 0; i--) {
+        if (skipped.has(i)) continue;
         for (const child of [...(measures[i]?.children ?? [])].reverse()) {
             let volume = null;
             if (child.tagName === "direction") {
                 const directionVoice = _text(child, "voice")?.trim();
                 if (directionVoice && directionVoice !== importedVoice) continue;
                 volume = _directionDynamicVolume(child);
-            } else if (child.tagName === "note") {
-                volume = _dynamicVolume(child.querySelector(":scope > notations > dynamics"));
+            } else if (
+                child.tagName === "note" &&
+                child.querySelector(":scope > chord, :scope > grace") === null
+            ) {
+                volume = _noteDynamicVolume(child);
             }
             if (volume !== null) return volume;
         }
     }
-    return _MXML_DYNAMIC_VOLUMES.mp;
+    return null;
 }
 
 /**
@@ -3287,7 +3311,7 @@ function _volumeBefore(measures, index, importedVoice) {
  * transposition, divisions and volume in force at the target are written in again,
  * since the measures now ahead of it can have changed them.
  * @param {Element} partEl - a <part> element, or one voice of it
- * @param {Array<{index: number, replayed: boolean}>} order - from _navigationOrder
+ * @param {Array<object>} order - from _navigationOrder
  * @param {number[]} measureLengths - from _measureLengths
  * @returns {Element}
  */
@@ -3330,6 +3354,9 @@ function _reorderMeasures(partEl, order, measureLengths) {
         return restored;
     };
 
+    const hasDynamics = _volumeBefore(measures, measures.length, importedVoice, new Set()) !== null;
+    const skipped = _skippedOnReturn(order);
+
     // A part can have fewer measures than the others. It rests through the ones it
     // lacks, so that it is still in time with them after a jump.
     const lastDivisions = Number(
@@ -3365,9 +3392,9 @@ function _reorderMeasures(partEl, order, measureLengths) {
         if (!_isJump(order, position)) return;
 
         const restored = [attributesBefore(index)];
-        const volume = _volumeBefore(measures, index, importedVoice);
-        const previousIndex = order[position - 1].index;
-        if (volume !== _volumeBefore(measures, previousIndex + 1, importedVoice)) {
+        if (hasDynamics) {
+            const volume =
+                _volumeBefore(measures, index, importedVoice, skipped) ?? _MXML_DYNAMIC_VOLUMES.mp;
             const marking = Object.keys(_MXML_DYNAMIC_VOLUMES).find(
                 name => _MXML_DYNAMIC_VOLUMES[name] === volume
             );

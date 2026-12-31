@@ -6051,6 +6051,17 @@ describe("Navigation marks", () => {
         expect(steps(notes)).toBe("C D E C D");
     });
 
+    it("counts an offset back over notes in different divisions", async () => {
+        const divisions = value => `<attributes><divisions>${value}</divisions></attributes>`;
+        const fine = '<direction><sound fine="yes"/><offset sound="yes">-6</offset></direction>';
+        const [notes] = await importScore([
+            `${divisions(1)}C`,
+            `${note("D", "", 1)}${divisions(4)}${note("E", "", 4)}${fine}`,
+            `${divisions(1)}F${DA_CAPO}`
+        ]);
+        expect(steps(notes)).toBe("C D E F C D E");
+    });
+
     it("ignores an offset that only moves the printed mark", async () => {
         const fine = '<direction><offset>2</offset><sound fine="yes"/></direction>';
         const [notes] = await importScore(["C", `${fine}D`, `E${DA_CAPO}`]);
@@ -6106,6 +6117,63 @@ describe("Navigation marks", () => {
             ["D", 50],
             ["E", 35]
         ]);
+    });
+
+    it("doesn't go back to the volume of a grace note, which isn't imported", async () => {
+        const grace =
+            "<note><grace/><pitch><step>B</step><octave>4</octave></pitch>" +
+            "<notations><dynamics><ff/></dynamics></notations></note>";
+        const [notes] = await importScore([
+            `${dynamics("p")}C${grace}`,
+            `${SEGNO}D${FINE}`,
+            `${dynamics("f")}E${DAL_SEGNO}`
+        ]);
+        expect(steps(notes)).toBe("C D E D");
+        expect(notes.map(({ volume }) => volume)).toEqual([35, 35, 80, 35]);
+    });
+
+    it("goes by the volume played, not written, around alternate endings", async () => {
+        const endings = [
+            `${FORWARD}${dynamics("ff")}B`,
+            `${endingStart(1)}${dynamics("mp")}C${endingStop(1, BACK)}`
+        ];
+        const [daCapo] = await importScore([
+            `A${FINE}`,
+            ...endings,
+            `${endingStart(2)}D${endingStop(2)}${DA_CAPO}`
+        ]);
+        expect(steps(daCapo)).toBe("A B C B D A");
+        expect(daCapo.at(-1).volume).toBe(50);
+
+        const [dalSegno] = await importScore([
+            ...endings,
+            `${endingStart(2)}D${endingStop(2)}`,
+            `${SEGNO}E${FINE}`,
+            `${dynamics("p")}F${DAL_SEGNO}`
+        ]);
+        expect(steps(dalSegno)).toBe("B C B D E F E");
+        expect(dalSegno.slice(-3).map(({ volume }) => volume)).toEqual([100, 35, 100]);
+    });
+
+    it("goes back to the key and tempo after alternate endings that changed them", async () => {
+        const [notes] = await importScore([
+            `${fifths(0)}${sound('tempo="90"')}A${FINE}`,
+            `${FORWARD}${fifths(1)}${sound('tempo="120"')}B`,
+            `${endingStart(1)}${fifths(0)}${sound('tempo="90"')}C${endingStop(1, BACK)}`,
+            `${endingStart(2)}D${endingStop(2)}${DA_CAPO}`
+        ]);
+        expect(steps(notes)).toBe("A B C B D A");
+        expect(notes.at(-1)).toMatchObject({ key: "C", tempo: 90 });
+
+        const [dalSegno] = await importScore([
+            `${FORWARD}${sound('tempo="120"')}B`,
+            `${endingStart(1)}${sound('tempo="90"')}C${endingStop(1, BACK)}`,
+            `${endingStart(2)}D${endingStop(2)}`,
+            `${SEGNO}E${FINE}`,
+            `${sound('tempo="60"')}F${DAL_SEGNO}`
+        ]);
+        expect(steps(dalSegno)).toBe("B C B D E F E");
+        expect(dalSegno.slice(-3).map(({ tempo }) => tempo)).toEqual([120, 60, 120]);
     });
 
     it("goes back to the transposition and divisions in force at the target", async () => {
