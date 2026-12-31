@@ -1663,11 +1663,13 @@ describe("Palettes Class", () => {
             mockActivity.blocks.makeBlock = jest.fn(() => 3);
             mockActivity.blocks.actionHistory = [];
             mockActivity.blocks.redoActionHistory = [{ type: "move", blockId: 0 }];
+            mockActivity.blocks._historyChanged = jest.fn();
 
             palette.makeBlockFromSearch({ name: "box", defaults: ["box1"] }, "box", jest.fn());
 
             expect(mockActivity.blocks.actionHistory).toEqual([{ type: "restore", blockId: 3 }]);
             expect(mockActivity.blocks.redoActionHistory).toEqual([]);
+            expect(mockActivity.blocks._historyChanged).toHaveBeenCalledTimes(1);
         });
 
         test("makeBlockFromSearch adds a macro to the undo history only once", () => {

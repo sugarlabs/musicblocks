@@ -132,6 +132,25 @@ describe("TrashController.restoreTrash", () => {
 });
 
 // ---------------------------------------------------------------------------
+// _reconnectRestored() — records and docks restored stacks
+// ---------------------------------------------------------------------------
+
+describe("TrashController._reconnectRestored", () => {
+    test("tells the toolbar that the undo history changed", async () => {
+        const activity = makeActivity();
+        activity.blocks.actionHistory = [];
+        activity.blocks.reconnectFromTrash = jest.fn();
+        activity.blocks._historyChanged = jest.fn();
+        const controller = new TrashController(activity);
+
+        await controller._reconnectRestored([{ blockId: 1, dock: {} }]);
+
+        expect(activity.blocks.actionHistory).toEqual([{ type: "restore", blockId: 1 }]);
+        expect(activity.blocks._historyChanged).toHaveBeenCalledTimes(1);
+    });
+});
+
+// ---------------------------------------------------------------------------
 // restoreLastFromTrash() — restores the most recently trashed block
 // ---------------------------------------------------------------------------
 

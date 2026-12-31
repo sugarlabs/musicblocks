@@ -318,6 +318,7 @@ class TrashController {
         for (const entry of entries.reverse()) {
             blocks.actionHistory.push({ type: "restore", blockId: entry.blockId });
             blocks.redoActionHistory = [];
+            blocks._historyChanged?.();
             await blocks.reconnectFromTrash(entry.blockId, entry.dock);
         }
     }

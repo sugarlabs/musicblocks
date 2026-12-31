@@ -6066,6 +6066,7 @@ class Blocks {
                     stopWaiting();
                     this.actionHistory.push({ type: "restore", blockId: data.firstBlock });
                     this.redoActionHistory = [];
+                    this._historyChanged();
                 };
                 const onFailed = data => {
                     if (data && data.token === loadToken) stopWaiting();
