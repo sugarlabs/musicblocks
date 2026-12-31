@@ -337,6 +337,8 @@ window.ast2blocklist_config = {
                 identifiers: [
                     { property: "type", value: "ExpressionStatement" },
                     { property: "expression.type", value: "AssignmentExpression" },
+                    { property: "expression.operator", value: "=" },
+                    { property: "expression.right.left.name", same_as: "expression.left.name" },
                     { property: "expression.right.type", value: "BinaryExpression" },
                     { property: "expression.right.operator", value: "-" },
                     { property: "expression.right.right.value", value: 1 }
@@ -353,6 +355,8 @@ window.ast2blocklist_config = {
                 identifiers: [
                     { property: "type", value: "ExpressionStatement" },
                     { property: "expression.type", value: "AssignmentExpression" },
+                    { property: "expression.operator", value: "=" },
+                    { property: "expression.right.left.name", same_as: "expression.left.name" },
                     { property: "expression.right.type", value: "BinaryExpression" },
                     { property: "expression.right.operator", value: "+" }
                 ],
@@ -365,6 +369,23 @@ window.ast2blocklist_config = {
                 "next_sibling"
             ],
             default_vspaces: { body: 2 }
+        },
+        {
+            name: "storein2",
+            comment: "Assignment of a calculation to an existing box like 'box1 = box2 + 1;'",
+            arguments: [{ type: "ValueExpression" }],
+            ast: {
+                identifiers: [
+                    { property: "type", value: "ExpressionStatement" },
+                    { property: "expression.type", value: "AssignmentExpression" },
+                    { property: "expression.operator", value: "=" },
+                    { property: "expression.left.type", value: "Identifier" },
+                    { property: "expression.right.type", value: "BinaryExpression" }
+                ],
+                name_property: "expression.left.name",
+                argument_properties: ["expression.right"]
+            },
+            blocklist_connections: ["parent_or_previous_sibling", "argument", "next_sibling"]
         },
         {
             name: "increment",
