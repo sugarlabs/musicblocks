@@ -3504,6 +3504,35 @@ describe("Test 17: Repeats", () => {
         expect(pitches(blocks).map(p => p.name)).toEqual("CCECCC".split(""));
     });
 
+    it("keeps a staccato after a forward gap off the tied body note", async () => {
+        const tiedC = (types, extra = "") =>
+            `<note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type>${types.map(t => `<tie type="${t}"/>`).join("")}${extra}</note>`;
+        const st = "<notations><articulations><staccato/></articulations></notations>";
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                BARLINE_FORWARD +
+                    tiedC(["start"]) +
+                    '<barline location="left"><ending number="1,2" type="start"/></barline>' +
+                    tiedC(["stop", "start"]) +
+                    "<forward><duration>8</duration></forward>" +
+                    tiedC(["stop"], st) +
+                    '<barline location="right"><ending number="1,2" type="stop"/><repeat direction="backward" times="3"/></barline>' +
+                    '<barline location="left"><ending number="3" type="start"/></barline>' +
+                    SIMPLE_NOTE("E", 4, "quarter") +
+                    '<barline location="right"><ending number="3" type="stop"/></barline>'
+            )
+        );
+        // Only the quarter C after the gap is staccato, not the half note tied into the ending.
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const staccatoNotes = blocks
+            .filter(block => blockName(block) === "newstaccato")
+            .map(block => byId.get(byId.get(block[4][2])[4][1]));
+        expect(staccatoNotes.length).toBeGreaterThan(0);
+        expect(staccatoNotes.map(note => noteValueOf(blocks, note))).toEqual(
+            staccatoNotes.map(() => [1, 4])
+        );
+    });
+
     it("copies a nested repeat when expanding the outer alternate endings", async () => {
         const xml = repeatedScore([
             [BARLINE_FORWARD, "C", ""],

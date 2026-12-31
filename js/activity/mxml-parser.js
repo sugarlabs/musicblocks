@@ -323,6 +323,11 @@ function _firstEndingTieStopHasStaccato(
                 }
                 continue;
             }
+            // A gap ends the tie, as it does in _processPart.
+            if (child.tagName === "forward") {
+                const length = Number(_text(child, "duration"));
+                if (Number.isFinite(length) && length > 0) return false;
+            }
             if (
                 child.tagName !== "note" ||
                 child.querySelector(":scope > chord, :scope > grace") !== null
