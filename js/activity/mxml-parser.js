@@ -2405,9 +2405,6 @@ function _processPart(
     let nextTempoIndex = 0;
     let pendingVolumes = [];
     let currentVolume = null;
-    // The volume the later endings of the repeat just closed start at, since each is
-    // played after the repeat's body, not after the ending before it
-    let laterEndingVolume;
     let currentKey = _keySignature(partEl);
     let pendingKey = null;
     let deferredKey = null;
@@ -2635,9 +2632,6 @@ function _processPart(
                 const endingNumber = endingEl?.getAttribute("number")?.trim();
                 if (endingType === "start") {
                     openEndings.push({ number: endingNumber, repeat });
-                    if (endingNumber !== "1" && laterEndingVolume !== undefined) {
-                        currentVolume = laterEndingVolume;
-                    }
                 }
                 if (endingType === "start" && endingNumber === "1") {
                     // A tie may legitimately continue from the repeat body
@@ -2678,12 +2672,18 @@ function _processPart(
                     const parsedTimes = Number(repeatEl.getAttribute("times"));
                     const times =
                         Number.isSafeInteger(parsedTimes) && parsedTimes > 0 ? parsedTimes : 2;
-                    // Expanded endings skip ending 1 on the last pass; a kept Repeat block does not.
-                    laterEndingVolume =
-                        times >= 2 && times <= _MAX_FLATTENED_ENDING_REPETITIONS
-                            ? repeat.bodyEndVolume
-                            : undefined;
                     const startIndex = repeat.startIndex ?? lastRepeatEnd + 1;
+                    // Expanded endings end with a last pass of the body alone, so what follows
+                    // starts at the body's volume. A kept Repeat block, or an empty body, ends
+                    // with the first ending instead.
+                    if (
+                        repeat.firstEndingStartIndex !== null &&
+                        repeat.firstEndingStartIndex > startIndex &&
+                        times >= 2 &&
+                        times <= _MAX_FLATTENED_ENDING_REPETITIONS
+                    ) {
+                        currentVolume = repeat.bodyEndVolume;
+                    }
                     const endIndex = noteStartIds.length - 1;
                     if (endIndex >= startIndex) {
                         repeats.push({
@@ -2707,8 +2707,6 @@ function _processPart(
                     }
                 }
                 if (endingType === "stop" || endingType === "discontinue") {
-                    // The last ending closes without a repeat; the endings are over.
-                    if (direction !== "backward") laterEndingVolume = undefined;
                     const endingIndex = openEndings.findLastIndex(
                         ending => ending.number === endingNumber
                     );
