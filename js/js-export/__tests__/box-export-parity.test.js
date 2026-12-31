@@ -29,13 +29,14 @@ const {
     importJSToBlocks,
     loadBlockListIntoActivity
 } = require("./conformance-harness");
-const { setupBoxesBlocks } = require("../../blocks/BoxesBlocks");
+const { setupBoxesBlocks, normalizeBoxName } = require("../../blocks/BoxesBlocks");
 const { MusicBlocks } = require("../export");
 const { isUnsafeObjectKey } = jest.requireActual("../../utils/utils-logic");
 
 const protoblocks = {};
 const testGlobals = {
     isUnsafeObjectKey,
+    normalizeBoxName,
     JSEditor: { logConsole: jest.fn() },
     NOBOXERRORMSG: "Cannot find box",
     NOINPUTERRORMSG: "Missing input.",
@@ -177,7 +178,8 @@ const runNative = blocks => {
 /** Runs the exported program with the box methods the JavaScript editor runs it with. */
 const runExported = async blocks => {
     const code = exportBlocksToJS(blocks);
-    globalActivity.logo = { boxes: {} };
+    const boxes = {};
+    globalActivity.logo = { boxes };
 
     const flows = [];
     const Mouse = function (flow) {
@@ -190,7 +192,7 @@ const runExported = async blocks => {
     for (const flow of flows) {
         await flow({ getBox, setBox, incrementBox, print: value => printed.push(value) });
     }
-    return { code, printed };
+    return { code, printed, boxes };
 };
 
 const expectParity = async (program, expected) => {
@@ -337,6 +339,65 @@ describe("box export matches native execution", () => {
             ];
             await expectParity({ starts: [flows] }, [value, value]);
         });
+
+        test.each([
+            ["a leading space", " score", "score"],
+            ["a trailing space", "score ", "score"],
+            ["spaces on both sides", "  score  ", "score"],
+            ["a tab and a line break", "\tscore\n", "score"],
+            ["spaces inside and outside", " my  score ", "my  score"],
+            ["spaces around a Unicode name", " clé 音 ", "clé 音"],
+            ["spaces around a number", " 5 ", 5],
+            ["no text", "", ""],
+            ["only spaces", "   ", "   "],
+            ["a number", 5, 5]
+        ])("finds the box when its name has %s", async (_name, computed, name) => {
+            const flows = [
+                storeIn(name, 42),
+                store("key", computed),
+                print(box(named("key"))),
+                storeIn(named("key"), 1),
+                print(box(name)),
+                add(box(named("key")), 5),
+                print(box(name)),
+                subtractOne(box(named("key"))),
+                print(box(name)),
+                print(named("key"))
+            ];
+            await expectParity({ starts: [flows] }, [42, 1, 6, 5, computed]);
+        });
+
+        test("keeps a name of only spaces apart from an empty name", async () => {
+            const flows = [
+                storeIn("", 1),
+                storeIn("  ", 2),
+                store("key", "  "),
+                print(box(named("key"))),
+                store("key", ""),
+                print(box(named("key")))
+            ];
+            await expectParity({ starts: [flows] }, [2, 1]);
+        });
+
+        test.each(["__proto__", " __proto__ ", " constructor", "prototype "])(
+            "refuses the reserved name %p",
+            async name => {
+                const program = {
+                    starts: [[store("key", name), storeIn(named("key"), 1), print(named("key"))]]
+                };
+                await expectParity(program, [name]);
+                JSEditor.logConsole.mockClear();
+                const { boxes } = await runExported(toBlockList(program));
+                expect(Object.keys(boxes)).toEqual(["key"]);
+                expect(JSEditor.logConsole).toHaveBeenCalledWith(
+                    "The box name is reserved.",
+                    expect.any(String)
+                );
+                expect(runNative(toBlockList(program)).errorMsg).toHaveBeenCalledWith(
+                    "The box name is reserved."
+                );
+            }
+        );
 
         test("reads 0 and reports it when no box has the name", async () => {
             const program = { starts: [[store("key", "nothing"), print(box(named("key")))]] };
