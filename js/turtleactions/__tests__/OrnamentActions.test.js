@@ -18,6 +18,7 @@
  */
 
 const setupOrnamentActions = require("../OrnamentActions");
+const { Logo } = require("../../logo");
 
 describe("OrnamentActions", () => {
     let activity,
@@ -54,6 +55,9 @@ describe("OrnamentActions", () => {
             blocks: { blockList: { 1: {}, 2: {}, 3: {}, 4: {} } },
             errorMsg: (msg, blk) => errorMsgCalls.push({ msg, blk }),
             logo: {
+                turtles: { ithTurtle: () => turtle },
+                blockList: { 1: {}, 2: {}, 3: {}, 4: {} },
+                setClampListener: Logo.prototype.setClampListener,
                 // The real one appends a counter; the old fixed name keeps these lookups readable.
                 constructListenerName: (prefix, blk, idx) => `_${prefix}_${idx}_${blk}`,
                 setDispatchBlock: (blk, idx, name) =>

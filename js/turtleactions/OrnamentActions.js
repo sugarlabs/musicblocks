@@ -16,14 +16,12 @@
  * MA 02110-1335 USA.
  */
 
-/* global Singer, MusicBlocks, Mouse */
+/* global Singer */
 
 /*
    Global Locations
     js/turtle-singer.js
         Singer
-    js/js-export/export.js
-        MusicBlocks, Mouse
 */
 
 /* exported setupOrnamentActions */
@@ -33,31 +31,6 @@
  * @returns {void}
  */
 function setupOrnamentActions(activity) {
-    // Each run of an ornament clamp gets its own listener, which removes itself when the clamp
-    // ends. With one name per block, a block that runs inside itself (an action that calls
-    // itself) would end the outer run's ornament at the inner run's end.
-    const setClampListener = (tur, turtle, blk, prefix, cleanup) => {
-        const listenerName = activity.logo.constructListenerName(prefix, blk, turtle);
-        if (blk !== undefined && blk in activity.blocks.blockList) {
-            activity.logo.setDispatchBlock(blk, turtle, listenerName);
-        } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-            const mouse = Mouse.getMouseFromTurtle(tur);
-            if (mouse !== null) mouse.MB.listeners.push(listenerName);
-        }
-
-        let cleanedUp = false;
-        const listener = () => {
-            if (cleanedUp) return;
-            cleanedUp = true;
-            activity.logo.stage?.removeEventListener?.(listenerName, listener, false);
-            if (tur.listeners?.[listenerName] === listener) delete tur.listeners[listenerName];
-            cleanup();
-        };
-        // Lets Logo.dispatchClampSignals end one run per visit to the end block.
-        listener.clampBlock = blk;
-        activity.logo.setTurtleListener(turtle, listenerName, listener);
-    };
-
     Singer.OrnamentActions = class {
         /**
          * Shortens the length of the actual note while maintaining the specified rhythmic value of the notes.
@@ -76,7 +49,9 @@ function setupOrnamentActions(activity) {
             }
             tur.singer.staccato.push(1 / value);
 
-            setClampListener(tur, turtle, blk, "staccato", () => tur.singer.staccato.pop());
+            activity.logo.setClampListener("staccato", blk, turtle, () =>
+                tur.singer.staccato.pop()
+            );
         }
 
         /**
@@ -100,7 +75,7 @@ function setupOrnamentActions(activity) {
                 activity.logo.notation.notationBeginSlur(turtle);
             }
 
-            setClampListener(tur, turtle, blk, "slur", () => {
+            activity.logo.setClampListener("slur", blk, turtle, () => {
                 tur.singer.staccato.pop();
                 if (tur.singer.justCounting.length === 0) {
                     activity.logo.notation.notationEndSlur(turtle);
@@ -135,7 +110,7 @@ function setupOrnamentActions(activity) {
             tur.singer.neighborStepPitch.push(interval);
             tur.singer.neighborNoteValue.push(noteValue);
 
-            setClampListener(tur, turtle, blk, "neighbor", () => {
+            activity.logo.setClampListener("neighbor", blk, turtle, () => {
                 tur.singer.inNeighbor.pop();
                 tur.singer.neighborStepPitch.pop();
                 tur.singer.neighborNoteValue.pop();
