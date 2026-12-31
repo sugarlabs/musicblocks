@@ -780,6 +780,26 @@
                     {
                         "property": "expression.right.type",
                         "value": "BinaryExpression"
+                    },
+                    {
+                        "property": "expression.right.operator",
+                        "value": "+"
+                    },
+                    {
+                        "property": "expression.right.operator",
+                        "value": "-"
+                    },
+                    {
+                        "property": "expression.right.operator",
+                        "value": "*"
+                    },
+                    {
+                        "property": "expression.right.operator",
+                        "value": "/"
+                    },
+                    {
+                        "property": "expression.right.operator",
+                        "value": "%"
                     }
                 ],
                 "name_property": "expression.left.name",

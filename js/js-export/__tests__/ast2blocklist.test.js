@@ -3083,7 +3083,13 @@ describe("AST2BlockList Class", () => {
             expect(describeBlocks(body)).toBe(expected);
         });
 
-        test.each(["box1 += box2 + 1;", "box1 -= box2 - 1;"])("rejects %s", body => {
+        test.each([
+            "box1 += box2 + 1;",
+            "box1 -= box2 - 1;",
+            "box1 = box2 | 1;",
+            "box1 = box2 & 1;",
+            "box1 = box2 ^ 1;"
+        ])("rejects %s", body => {
             expect(() => describeBlocks(body)).toThrow(
                 expect.objectContaining({ prefix: "Unsupported statement: " })
             );

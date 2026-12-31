@@ -380,7 +380,12 @@ window.ast2blocklist_config = {
                     { property: "expression.type", value: "AssignmentExpression" },
                     { property: "expression.operator", value: "=" },
                     { property: "expression.left.type", value: "Identifier" },
-                    { property: "expression.right.type", value: "BinaryExpression" }
+                    { property: "expression.right.type", value: "BinaryExpression" },
+                    { property: "expression.right.operator", value: "+" },
+                    { property: "expression.right.operator", value: "-" },
+                    { property: "expression.right.operator", value: "*" },
+                    { property: "expression.right.operator", value: "/" },
+                    { property: "expression.right.operator", value: "%" }
                 ],
                 name_property: "expression.left.name",
                 argument_properties: ["expression.right"]
