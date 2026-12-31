@@ -106,16 +106,43 @@ describe("JSInterface._methodArgConstraints", () => {
 
     it("should validate setBPM arguments", () => {
         expect(() => validateConstraints("setBPM", [120, 5])).not.toThrow();
-        expect(() => validateConstraints("setBPM", [39, 5])).toThrow();
-        expect(() => validateConstraints("setBPM", [209, 5])).toThrow();
-        expect(() => validateConstraints("setBPM", [120, -1])).toThrow();
+        expect(() => validateConstraints("setBPM", ["120", 5])).toThrow();
+        expect(() => validateConstraints("setBPM", [120, "5"])).toThrow();
     });
 
     it("should validate setMasterBPM arguments", () => {
         expect(() => validateConstraints("setMasterBPM", [120, 5])).not.toThrow();
-        expect(() => validateConstraints("setMasterBPM", [39, 5])).toThrow();
-        expect(() => validateConstraints("setMasterBPM", [209, 5])).toThrow();
-        expect(() => validateConstraints("setMasterBPM", [120, -1])).toThrow();
+        expect(() => validateConstraints("setMasterBPM", ["120", 5])).toThrow();
+        expect(() => validateConstraints("setMasterBPM", [120, "5"])).toThrow();
+    });
+
+    // The blocks pass these values on unchanged, so JavaScript mode has to as well.
+    it.each([
+        ["setBPM", [240, 0.25]],
+        ["setBPM", [30, 0.25]],
+        ["setBPM", [92.5, 0.25]],
+        ["setMasterBPM", [92.5, 0.25]],
+        ["setMasterBPM", [480, 0.125]],
+        ["setMasterBPM", [60, 16]],
+        ["setScalarTranspose", [14, async () => {}]],
+        ["setScalarTranspose", [1.5, async () => {}]],
+        ["setSemitoneTranspose", [12, async () => {}]],
+        ["setSemitoneTranspose", [-24, async () => {}]],
+        ["setSemitoneTranspose", [0.5, async () => {}]],
+        ["playPitchNumber", [24]],
+        ["setRegister", [4]]
+    ])("should keep the values the %s block accepts: %j", (methodName, args) => {
+        expect(JSInterface.validateArgs(methodName, [...args])).toEqual(args);
+    });
+
+    // The actions check the range and show their own message, as they do for the blocks.
+    it.each([
+        ["setBPM", [-1, 0.25]],
+        ["setBPM", [200000, 0.25]],
+        ["setMasterBPM", [120, -1]],
+        ["setRegister", [1001]]
+    ])("should leave the range check of %s to its action: %j", (methodName, args) => {
+        expect(JSInterface.validateArgs(methodName, [...args])).toEqual(args);
     });
 
     it("should validate onEveryNoteDo arguments", () => {
@@ -167,8 +194,7 @@ describe("JSInterface._methodArgConstraints", () => {
 
     it("should validate playPitchNumber arguments", () => {
         expect(() => validateConstraints("playPitchNumber", [5])).not.toThrow();
-        expect(() => validateConstraints("playPitchNumber", [-4])).toThrow();
-        expect(() => validateConstraints("playPitchNumber", [13])).toThrow();
+        expect(() => validateConstraints("playPitchNumber", ["5"])).toThrow();
     });
 
     it("should validate playHertz arguments", () => {
@@ -179,8 +205,7 @@ describe("JSInterface._methodArgConstraints", () => {
 
     it("should validate setRegister arguments", () => {
         expect(() => validateConstraints("setRegister", [2])).not.toThrow();
-        expect(() => validateConstraints("setRegister", [-4])).toThrow();
-        expect(() => validateConstraints("setRegister", [4])).toThrow();
+        expect(() => validateConstraints("setRegister", ["2"])).toThrow();
     });
 
     it("should validate invert arguments", () => {

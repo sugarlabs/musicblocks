@@ -1445,12 +1445,26 @@ body.highcontrast #themedropdown li > a:hover {
         padding: 4px 6px !important;
     }
     #aux-toolbar .aux-nav-container {
+        position: static !important;
         justify-content: flex-start !important;
         gap: 6px !important;
         overflow-x: auto !important;
         overflow-y: hidden !important;
         -webkit-overflow-scrolling: touch;
         scrollbar-width: none;
+    }
+    /* Allow the Language dropdown to escape toolbar overflow clipping. It is
+       then placed against #aux-toolbar, so anchor it to the right edge where
+       the language button sits and cap its height for short screens. */
+    #aux-toolbar .aux-group > li:has(> [data-activates="languagedropdown"]) {
+        position: static !important;
+    }
+    #languagedropdown[style*="display: block"] {
+        left: auto !important;
+        right: 8px !important;
+        transform: none !important;
+        max-height: min(380px, calc(100vh - 120px)) !important;
+        overflow-y: auto !important;
     }
     #aux-toolbar .aux-nav-container::-webkit-scrollbar {
         display: none;

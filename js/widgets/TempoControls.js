@@ -134,7 +134,17 @@ class TempoControls {
      * @returns {void}
      */
     _updateBPM(i) {
+        const previousInterval = this._intervals[i];
         this._intervals[i] = (60 / this.BPMs[i]) * 1000;
+
+        // Keep the ball and click at the same point in the beat when its length changes.
+        if (this.isMoving && previousInterval > 0) {
+            const now = Date.now();
+            const fractionLeft = (this._widgetNextTimes[i] - now) / previousInterval;
+            if (fractionLeft > 0) {
+                this._widgetNextTimes[i] = now + fractionLeft * this._intervals[i];
+            }
+        }
 
         if (!this.BPMBlocks || this.BPMBlocks[i] === null || this.BPMBlocks[i] === undefined) {
             return;
