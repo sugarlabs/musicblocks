@@ -455,8 +455,10 @@ class GitDropdownUI {
             Math.min(triggerRect.right - menuRect.width, window.innerWidth - menuRect.width - 8)
         );
         const top = Math.max(8, Math.min(triggerRect.bottom, window.innerHeight - 80));
-        menu.style.left = `${(parseFloat(menu.style.left) || 0) + left - menuRect.left}px`;
-        menu.style.top = `${(parseFloat(menu.style.top) || 0) + top - menuRect.top}px`;
+        // Escape the toolbar scroll container clipping on small screens.
+        menu.style.position = "fixed";
+        menu.style.left = `${left}px`;
+        menu.style.top = `${top}px`;
         // Override the shared dropdown rule's !important height cap.
         menu.style.setProperty(
             "max-height",
@@ -476,7 +478,13 @@ class GitDropdownUI {
             // Deferred so it runs after toolbar-ui's own click → _syncMenuState.
             const onOpen = () => {
                 this._dismissAllTooltips();
-                setTimeout(() => this._positionMenu(), 0);
+                setTimeout(() => {
+                    const menu = document.getElementById("gitdropdown");
+                    if (menu?.classList?.contains("active") && typeof $j !== "undefined") {
+                        $j(menu).stop(true, true).show().css("opacity", 1);
+                    }
+                    this._positionMenu();
+                }, 0);
                 clearTimeout(this._menuReopenTimer);
                 // Materialize clears max-height after its 225 ms close animation.
                 this._menuReopenTimer = setTimeout(() => {
