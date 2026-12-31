@@ -466,6 +466,11 @@ class ChordBuilderWidget {
             this.errorMsg(_("The progression is full. Remove a chord before adding another."));
             return;
         }
+        // Playback timers capture the progression as it was when Play was
+        // pressed, so an edit mid-playback would never be heard (and a
+        // removed chord would still sound). Stop first, like
+        // clearProgression() and setKeyAndMode() already do.
+        this._stopPlayback();
         const chordClone = { ...chord };
         this.progression.push(chordClone);
         if (this.audio) {
@@ -489,9 +494,10 @@ class ChordBuilderWidget {
             ) {
                 this.progression.pop();
             }
-            if (this.progression.length === 0) {
-                this._stopPlayback();
-            }
+            // Stop unconditionally, not only when the progression empties:
+            // pending playback timers captured this chord object, so it
+            // would still sound over the now-empty cell.
+            this._stopPlayback();
             this._renderBarGrid();
         }
     }
@@ -1212,6 +1218,7 @@ class ChordBuilderWidget {
                                 } else {
                                     this.progression.push({ ...this.diatonicChords[idx] });
                                 }
+                                this._stopPlayback();
                                 this.auditionChord(this.diatonicChords[idx]);
                                 this._renderBarGrid();
                             }

@@ -1537,6 +1537,28 @@ describe("announceToScreenReader()", () => {
         jest.useRealTimers();
     });
 
+    it("preserves unrelated queued messages when interrupting with a source", () => {
+        jest.useFakeTimers();
+        freshAnnounceToScreenReader("Setup message");
+        jest.runAllTimers();
+
+        freshAnnounceToScreenReader("In-flight message");
+        freshAnnounceToScreenReader("Unrelated error");
+        freshAnnounceToScreenReader("Old tour slide", { source: "help-tour" });
+        freshAnnounceToScreenReader("New tour slide", {
+            interrupt: true,
+            source: "help-tour"
+        });
+
+        expect(mockElement.textContent).toBe("In-flight message");
+        jest.advanceTimersByTime(300);
+        expect(mockElement.textContent).toBe("Unrelated error");
+        jest.advanceTimersByTime(300);
+        expect(mockElement.textContent).toBe("New tour slide");
+
+        jest.useRealTimers();
+    });
+
     it("reuses the existing live region instead of creating a new one", () => {
         jest.useFakeTimers();
         freshAnnounceToScreenReader("First message");

@@ -492,6 +492,22 @@ describe("setupToneBlocks", () => {
             ).toEqual(0.5);
             expect(ret).toEqual([1, 1]);
         });
+
+        it("should not update timbre distortion state when effect is rejected", () => {
+            const dis = getBlock("dis");
+            const turtle = 0;
+            logo.inTimbre = true;
+            Singer.ToneActions.doDistortion.mockImplementationOnce(() => {
+                logo.stopTurtle = true;
+            });
+            const ret = dis.flow([NaN, 1], logo, turtle, "disBlk");
+            expect(
+                global.instrumentsEffects[turtle][logo.timbre.instrumentName].distortionActive
+            ).toBeUndefined();
+            expect(logo.timbre.distortionEffect).toEqual([]);
+            expect(logo.timbre.distortionParams).toEqual([]);
+            expect(ret).toEqual([1, 1]);
+        });
     });
 
     describe("TremoloBlock", () => {
@@ -695,6 +711,22 @@ describe("setupToneBlocks", () => {
             expect(
                 global.instrumentsEffects[turtle][logo.timbre.instrumentName].vibratoRate
             ).toEqual(16);
+            expect(ret).toEqual([33, 1]);
+        });
+
+        it("should not update timbre vibrato state when effect is rejected", () => {
+            const vibrato = getBlock("vibrato");
+            const turtle = 0;
+            logo.inTimbre = true;
+            Singer.ToneActions.doVibrato.mockImplementationOnce(() => {
+                logo.stopTurtle = true;
+            });
+            const ret = vibrato.flow([NaN, 1 / 16, 33], logo, turtle, "vibratoBlk");
+            expect(
+                global.instrumentsEffects[turtle][logo.timbre.instrumentName].vibratoActive
+            ).toBeUndefined();
+            expect(logo.timbre.vibratoEffect).toEqual([]);
+            expect(logo.timbre.vibratoParams).toEqual([]);
             expect(ret).toEqual([33, 1]);
         });
     });

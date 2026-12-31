@@ -476,7 +476,7 @@ function setupToneBlocks(activity) {
 
             const tur = activity.turtles.ithTurtle(turtle);
 
-            if (logo.inTimbre) {
+            if (logo.inTimbre && !logo.stopTurtle) {
                 instrumentsEffects[turtle][logo.timbre.instrumentName]["distortionActive"] = true;
                 logo.timbre.distortionEffect.push(blk);
                 logo.timbre.distortionParams.push(last(tur.singer.distortionAmount) * 100);
@@ -780,7 +780,7 @@ function setupToneBlocks(activity) {
             const tur = activity.turtles.ithTurtle(turtle);
             Singer.ToneActions.doVibrato(args[0], args[1], turtle, blk);
 
-            if (logo.inTimbre) {
+            if (logo.inTimbre && !logo.stopTurtle) {
                 instrumentsEffects[turtle][logo.timbre.instrumentName]["vibratoActive"] = true;
                 logo.timbre.vibratoEffect.push(blk);
                 logo.timbre.vibratoParams.push(last(tur.singer.vibratoIntensity) * 100);

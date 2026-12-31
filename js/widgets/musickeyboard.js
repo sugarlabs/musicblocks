@@ -18,7 +18,7 @@
    Singer, noteToFrequency, i18nSolfege, toFraction, DEFAULTVOICE,
    SOLFEGECONVERSIONTABLE, PITCHES, PITCHES2, convertFromSolfege,
    announceToScreenReader, MusicKeyboardEditing, MusicKeyboardRendering,
-   MusicKeyboardPlayback, MusicKeyboardInput, MusicKeyboardSave */
+   MusicKeyboardPlayback, MusicKeyboardInput, MusicKeyboardLayout, MusicKeyboardSave */
 /*
    Global Locations
     - js/utils/utils.js
@@ -41,6 +41,8 @@
         MusicKeyboardPlayback
     - js/widgets/MusicKeyboardInput.js
         MusicKeyboardInput
+    - js/widgets/MusicKeyboardLayout.js
+        MusicKeyboardLayout
     - js/widgets/MusicKeyboardSave.js
         MusicKeyboardSave
 */
@@ -52,6 +54,7 @@ MusicKeyboard.dependencies = [
     "widgets/MusicKeyboardRendering",
     "widgets/MusicKeyboardPlayback",
     "widgets/MusicKeyboardInput",
+    "widgets/MusicKeyboardLayout",
     "widgets/MusicKeyboardSave",
     "widgets/musickeyboard"
 ];
@@ -424,10 +427,24 @@ function MusicKeyboard(activity) {
     let selectedNotes = [];
 
     /**
-     * String of active note.
-     * @type {Array}
+     * Active pointer inputs and their associated key releases.
+     * @type {Map}
      */
-    let activeKey = null;
+    const activePointers = new Map();
+
+    const releasePointer = pointerId => {
+        const active = activePointers.get(pointerId);
+        if (!active) return;
+
+        activePointers.delete(pointerId);
+
+        // Keep the note active while another pointer holds the same key.
+        for (const pointer of activePointers.values()) {
+            if (pointer.element === active.element) return;
+        }
+
+        active.onEnd(active.element);
+    };
 
     /**
      * Array of row blocks.
@@ -636,30 +653,28 @@ function MusicKeyboard(activity) {
 
         element.addEventListener("pointerdown", function (e) {
             e.preventDefault(); // prevent ghost mouse events on touch screens
+
+            if (activePointers.has(e.pointerId)) return;
+
             element.setPointerCapture(e.pointerId); // keep events even if finger slides off
-            activeKey = element;
-            onStart(element);
+
+            const alreadyHeld = Array.from(activePointers.values()).some(
+                pointer => pointer.element === element
+            );
+
+            activePointers.set(e.pointerId, { element, onEnd });
+
+            if (!alreadyHeld) onStart(element);
         });
 
-        element.addEventListener("pointerup", function () {
-            if (activeKey === element) {
-                onEnd(element);
-                activeKey = null;
-            } else if (activeKey !== null) {
-                activeKey.dispatchEvent(new Event("pointerup"));
-            }
-        });
+        const finishPointer = e => {
+            releasePointer(e.pointerId);
+        };
 
-        // Clean up note state if the pointer is cancelled mid-press
-        // (e.g., an incoming phone call dismisses the touch).
-        element.addEventListener("pointercancel", function () {
-            if (activeKey === element) {
-                onEnd(element);
-                activeKey = null;
-            } else if (activeKey !== null) {
-                activeKey.dispatchEvent(new Event("pointerup"));
-            }
-        });
+        element.addEventListener("pointerup", finishPointer);
+        // Clean up note state if the pointer is cancelled mid-press.
+        element.addEventListener("pointercancel", finishPointer);
+        element.addEventListener("lostpointercapture", finishPointer);
     };
 
     /**
@@ -706,6 +721,12 @@ function MusicKeyboard(activity) {
          */
         widgetWindow.onclose = () => {
             let myNode;
+
+            // Finish all held pointer notes before removing the key elements.
+            for (const pointerId of activePointers.keys()) {
+                releasePointer(pointerId);
+            }
+
             // Finish any computer-key notes still held before the key handlers
             // and DOM nodes are torn down.
             if (typeof this._releaseActiveNotes === "function") this._releaseActiveNotes();
@@ -741,11 +762,6 @@ function MusicKeyboard(activity) {
 
             this.stopMetronome();
             this._clearWidgetTimers();
-
-            // Stop any active pointer/keyboard notes
-            if (activeKey !== null) {
-                activeKey.dispatchEvent(new Event("pointerup"));
-            }
 
             // Release any active synthesizer sounds when closing the widget
             if (this.displayLayout) {
@@ -926,55 +942,6 @@ function MusicKeyboard(activity) {
     };
 
     /**
-     * Creates the keyboard/table container divs, wires their scroll-propagation
-     * guards, appends them to the widget body, and renders the initial keyboard
-     * and note table.
-     */
-    this._createKeyboardContainers = function () {
-        const widgetWindow = this.widgetWindow;
-
-        // Append keyboard and div on widget windows
-        /**
-         * Keyboard div for displaying musical notes.
-         * @type {HTMLDivElement}
-         */
-        this.keyboardDiv = document.createElement("div");
-        const attr = document.createAttribute("id");
-        attr.value = "mkbKeyboardDiv";
-        this.keyboardDiv.setAttributeNode(attr);
-        /**
-         * Table div for the MusicKeyboard.
-         * @type {HTMLDivElement}
-         */
-        this.keyTable = document.createElement("div");
-
-        this._stopPropagationHandler = e => {
-            e.stopPropagation();
-        };
-        this.keyboardDiv.addEventListener("wheel", this._stopPropagationHandler);
-        this.keyboardDiv.addEventListener("DOMMouseScroll", this._stopPropagationHandler);
-        this.keyTable.addEventListener("wheel", this._stopPropagationHandler);
-        this.keyTable.addEventListener("DOMMouseScroll", this._stopPropagationHandler);
-
-        // Focus this window explicitly so physical-key input follows the keyboard being played.
-        this.keyboardDiv.addEventListener("pointerdown", () => {
-            this.widgetWindow.takeFocus();
-        });
-
-        /**
-         * Appends keyboard and table divs to the widget window body.
-         */
-        widgetWindow.getWidgetBody().append(this.keyboardDiv);
-        widgetWindow.getWidgetBody().append(this.keyTable);
-        widgetWindow.getWidgetBody().style.height = "550px";
-        widgetWindow.getWidgetBody().style.width = "1000px";
-
-        this._createKeyboard();
-
-        this._createTable();
-    };
-
-    /**
      * Initializes the MusicKeyboard object by setting up the widget window, layout, and event handlers.
      */
     this.init = function () {
@@ -1147,128 +1114,9 @@ function MusicKeyboard(activity) {
         return newList;
     }
 
-    /**
-     * Generates a sorted and filtered layout of keys based on note information.
-     *
-     * @returns {Object[]} An array of objects representing the layout of keys:
-     * [
-     *   {
-     *     noteName: string,
-     *     noteOctave: number,
-     *     blockNumber: number,
-     *     voice: string
-     *   },
-     *   ...
-     * ]
-     */
-    this._keysLayout = function () {
-        this.layout = [];
-        const sortableList = [];
-        for (let i = 0; i < this.noteNames.length; i++) {
-            if (this.noteNames[i] === "drum") {
-                sortableList.push({
-                    frequency: 1000000 + sortableList.length, // for sorting purposes
-                    noteName: this.noteNames[i],
-                    noteOctave: this.octaves[i],
-                    blockNumber: this._rowBlocks[i],
-                    voice: this.instruments[i]
-                });
-            } else if (this.noteNames[i] === "hertz") {
-                sortableList.push({
-                    frequency: this.octaves[i],
-                    noteName: this.noteNames[i],
-                    noteOctave: this.octaves[i],
-                    blockNumber: this._rowBlocks[i],
-                    voice: this.instruments[i]
-                });
-            } else {
-                sortableList.push({
-                    frequency: noteToFrequency(
-                        convertFromSolfege(this.noteNames[i]) + this.octaves[i],
-                        (this.turtle || this.activity.turtles.ithTurtle(0)).singer.keySignature
-                    ),
-                    noteName: this.noteNames[i],
-                    noteOctave: this.octaves[i],
-                    blockNumber: this._rowBlocks[i],
-                    voice: this.instruments[i]
-                });
-            }
-        }
-
-        let sortedList = sortableList.sort(function (a, b) {
-            if (a.frequency === b.frequency) {
-                return a.blockNumber - b.blockNumber;
-            }
-            return a.frequency - b.frequency;
-        });
-
-        // Use Set for O(1) lookup instead of Array.includes() O(n)
-        const unique = new Set();
-        this.remove = [];
-
-        sortedList = sortedList.filter(item => {
-            const key = item.noteName + item.noteOctave;
-            if (!unique.has(key)) {
-                unique.add(key);
-                return true;
-            } else if (item.noteName === "drum") {
-                unique.add(key);
-                return true;
-            }
-
-            if (
-                item.blockNumber !== undefined &&
-                item.blockNumber !== null &&
-                this.activity &&
-                this.activity.blocks &&
-                this.activity.blocks.blockList &&
-                this.activity.blocks.blockList[item.blockNumber]
-            ) {
-                this.remove.push(item.blockNumber);
-            }
-            return false;
-        });
-
-        for (const blockNumber of this.remove) {
-            this._setWidgetTimeout(() => {
-                this._removePitchBlock(blockNumber);
-            }, 200);
-        }
-
-        const sortedHertzList = sortedList.filter(note => note.noteName === "hertz");
-        const sortedNotesList = sortedList.filter(note => note.noteName !== "hertz");
-        sortedList = sortedNotesList.concat(sortedHertzList);
-        let newList = fillChromaticGaps(sortedNotesList);
-        newList = newList.concat(sortedHertzList);
-
-        const originalNotesMap = {};
-        for (const note of sortedList) {
-            const alphaName = convertFromSolfege(note.noteName);
-            originalNotesMap[alphaName + note.noteOctave] = note;
-        }
-
-        for (let i = 0; i < newList.length; i++) {
-            const key = newList[i].noteName + newList[i].noteOctave;
-            if (originalNotesMap[key]) {
-                newList[i].blockNumber = originalNotesMap[key].blockNumber;
-                this.layout.push({
-                    noteName: originalNotesMap[key].noteName,
-                    noteOctave: originalNotesMap[key].noteOctave,
-                    blockNumber: originalNotesMap[key].blockNumber,
-                    voice: originalNotesMap[key].voice
-                });
-            } else {
-                this.layout.push({
-                    noteName: newList[i].noteName,
-                    noteOctave: newList[i].noteOctave,
-                    blockNumber: newList[i].blockNumber,
-                    voice: newList[i].voice
-                });
-            }
-        }
-
-        return newList;
-    };
+    // Layout lives in MusicKeyboardLayout.js: the keyboard and table containers,
+    // and the sorted list of keys built from the notes.
+    MusicKeyboardLayout.install.call(this, { fillChromaticGaps });
 
     // Drawing lives in MusicKeyboardRendering.js: the piano keys, the note
     // table under them, and sizing the widget window around both.
@@ -1311,6 +1159,15 @@ function MusicKeyboard(activity) {
 
     // Saving lives in MusicKeyboardSave.js.
     MusicKeyboardSave.install.call(this, { activity, getSelectedNotes: () => selectedNotes });
+
+    /**
+     * Clears the note names and octaves arrays.
+     * @memberof MusicKeyboard
+     */
+    this.clearBlocks = function () {
+        this.noteNames = [];
+        this.octaves = [];
+    };
 }
 
 // Open keyboards, oldest first; the last one owns document.onkeydown/up.

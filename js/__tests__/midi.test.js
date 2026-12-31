@@ -254,6 +254,29 @@ describe("transcribeMidi", () => {
         expect(drumNames).toEqual(["kick drum", "snare drum"]);
     });
 
+    it("should import a General MIDI drum key as the drum of that name", async () => {
+        const { REVERSE_DRUM_MIDI_MAP } = require("../utils/musicutils-constants.js");
+        global.getReverseDrumMidi = jest.fn(() => REVERSE_DRUM_MIDI_MAP);
+        // Each of these keys is shared with a drum that is only its closest match,
+        // such as the taiko ("japanese drum") on the Cowbell key.
+        const notes = [40, 47, 50, 55, 56].map((midi, i) => ({
+            name: "C2",
+            midi,
+            time: i * 0.5,
+            duration: 0.5
+        }));
+
+        await transcribeMidi({
+            header: mockMidi.header,
+            tracks: [{ instrument: { name: "drums", percussion: true }, channel: 9, notes }]
+        });
+
+        const drumNames = loadNewBlocksSpy.mock.calls[0][0]
+            .filter(block => Array.isArray(block[1]) && block[1][0] === "drumname")
+            .map(block => block[1][1].value);
+        expect(drumNames).toEqual(["snare hard", "tom mid", "tom hi", "splash", "cow bell"]);
+    });
+
     it("should preserve a leading rest before a note", async () => {
         const delayedNoteMidi = {
             header: mockMidi.header,
@@ -4470,6 +4493,55 @@ describe("transcribeMidi", () => {
                     ];
                 });
             expect(fallbackDurations).toEqual(tickDurations);
+        });
+    });
+
+    describe("drum tracks saved by Music Blocks", () => {
+        const { DRUM_MIDI_MAP, REVERSE_DRUM_MIDI_MAP } = require("../utils/musicutils-constants");
+
+        beforeEach(() => {
+            global.getMidiDrum = jest.fn(() => DRUM_MIDI_MAP);
+            global.getReverseDrumMidi = jest.fn(() => REVERSE_DRUM_MIDI_MAP);
+        });
+
+        afterEach(() => {
+            delete global.getMidiDrum;
+            delete global.getReverseDrumMidi;
+        });
+
+        const importedDrum = async (name, midi) => {
+            loadNewBlocksSpy.mockClear();
+            await transcribeMidi({
+                header: mockMidi.header,
+                tracks: [
+                    {
+                        name,
+                        instrument: { name: "drums", percussion: true },
+                        channel: 9,
+                        notes: [{ name: "C2", midi, time: 0, duration: 0.5 }]
+                    }
+                ]
+            });
+            const block = loadNewBlocksSpy.mock.calls[0][0].find(
+                ([, type]) => Array.isArray(type) && type[0] === "drumname"
+            );
+            return block[1][1].value;
+        };
+
+        it.each(Object.entries(DRUM_MIDI_MAP))("should import %s as itself", async (drum, midi) => {
+            expect(await importedDrum(`Track 1 - ${drum}`, midi)).toBe(drum);
+        });
+
+        it.each([
+            ["a drum saved to another key", "Track 1 - japanese drum", 38],
+            ["an unknown drum", "Track 1 - my sample", 38],
+            ["an inherited property", "Track 1 - constructor", 38],
+            ["a title from another program", "japanese drum", 38],
+            ["no drum", "Track 1 - ", 38],
+            ["nothing", "", 38],
+            ["no title", undefined, 38]
+        ])("should import by key when the title names %s", async (_case, name, midi) => {
+            expect(await importedDrum(name, midi)).toBe("snare drum");
         });
     });
 });
