@@ -389,6 +389,7 @@ function LegoBricksLayout() {
             right: "0",
             padding: "10px",
             backgroundColor: "#f0f0f0",
+            color: "#282828", // The bar is light in every theme, so its text must stay dark
             borderTop: "1px solid #888",
             display: "flex",
             alignItems: "center",

@@ -160,6 +160,12 @@ describe("LegoBricksRows", () => {
             expect(rows[1].querySelectorAll("div")).toHaveLength(1);
         });
 
+        test("keeps the labels dark, as their background is the same in every theme", () => {
+            for (const row of widget.rowHeaderTable.rows) {
+                expect(row.cells[0].style.color).toBe("rgb(40, 40, 40)");
+            }
+        });
+
         test("a pitch header plays its note and gives press feedback", () => {
             const cell = widget.rowHeaderTable.rows[0].cells[0];
             expect(cell.style.cursor).toBe("pointer");

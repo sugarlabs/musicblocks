@@ -251,6 +251,11 @@ describe("LegoBricksLayout", () => {
             expect(widget.backgroundColorDisplay.textContent).toBe("green");
         });
 
+        test("keeps its text dark, as the bar is light in every theme", () => {
+            expect(widget.zoomControls.style.backgroundColor).toBe("rgb(240, 240, 240)");
+            expect(widget.zoomControls.style.color).toBe("rgb(40, 40, 40)");
+        });
+
         test("the zoom buttons step the slider and stay inside its range", () => {
             widget._handleZoom = jest.fn();
             widget._adjustZoom(0.01);
