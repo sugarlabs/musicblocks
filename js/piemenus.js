@@ -3867,9 +3867,6 @@ const piemenuIntervals = (block, selectedInterval) => {
                 null
             );
 
-            if (triggerLockTimer !== null) {
-                clearTimeout(triggerLockTimer);
-            }
             triggerLockTimer = setTimeout(() => {
                 triggerLockTimer = null;
                 that._triggerLock = false;

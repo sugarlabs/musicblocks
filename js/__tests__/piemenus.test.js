@@ -917,8 +917,9 @@ describe("piemenus behavioral tests", () => {
                 mockBlock.activity.logo.synth.trigger.mockClear();
                 mockBlock.updateCache.mockClear();
 
-                // Close via the × exit button.
+                // Close via the × exit button (and verify a repeat close call is idempotent).
                 mockBlock._exitWheel.navigateWheel(0);
+                mockBlock._exitWheel.navItems[0].navigateFunction();
 
                 expect(mockBlock._intervalNameWheel.removeWheel).toHaveBeenCalledTimes(1);
                 expect(mockBlock._intervalWheel.removeWheel).toHaveBeenCalledTimes(1);
