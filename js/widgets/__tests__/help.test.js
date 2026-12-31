@@ -1017,6 +1017,16 @@ describe("HelpWidget", () => {
             expect(announceOrder).toBeLessThan(textMsgOrder);
         });
 
+        test("closing the tour in play-only mode does not show the starter hint", () => {
+            const activity = createMockActivity();
+            document.body.classList.add("play-only");
+            new HelpWidget(activity, false);
+
+            mockWidgetWindow.onclose();
+
+            expect(activity.textMsg).not.toHaveBeenCalled();
+        });
+
         test("closing a custom card does not show the tour starter hint", () => {
             const activity = createMockActivity();
             HelpWidget.showCard(activity, {
