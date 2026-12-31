@@ -3239,9 +3239,11 @@ describe("BlockDragController", () => {
                 blocks.dragStartX = moving.container.x;
                 blocks.dragStartY = moving.container.y;
                 moving.container.x += 5;
+                blocks.adjustDocks.mockClear();
                 await blocks.blockMoved(1);
 
                 expect(host.connections[1]).toBe(1);
+                expect(blocks.adjustDocks).toHaveBeenCalledWith(0, true);
                 expect(blocks.actionHistory).toEqual([]);
                 expect(blocks.redoActionHistory).toBe(redo);
             });
