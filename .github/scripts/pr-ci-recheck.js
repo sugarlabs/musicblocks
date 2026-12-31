@@ -35,6 +35,7 @@ const path = require("path");
 const {
     MAX_DISPLAY_ITEMS,
     REBASE_TITLE,
+    WARNING_TITLE,
     buildJestFailureManifest,
     compareManifests,
     downloadManifestForRun,
@@ -53,7 +54,6 @@ const {
 const CI_WORKFLOW = "ci.yml";
 const RESULT_FILE = "recheck-result.json";
 const STATUS_CONTEXT = "Recheck with latest master";
-const WARNING_TITLE = "Don't merge yet";
 const NOT_FIXED_TITLE = "Rebasing alone will not fix this PR";
 const CLASH_PRS_PER_MERGE = 10;
 const MAX_CLASH_PRS = 30;
@@ -428,7 +428,8 @@ async function selectRecoveryChecks({ github, context, core }) {
                 kind: "recovery",
                 number: pr.number,
                 headSha: pr.head.sha,
-                tests: tests.slice(0, MAX_TEST_FILES),
+                // An empty list runs every test, so no failure is left out.
+                tests: tests.length > MAX_TEST_FILES ? [] : tests,
                 causes: []
             });
         }
@@ -645,10 +646,32 @@ function needsNotification(note, oldBody) {
     );
 }
 
-// An earlier warning may only be withdrawn when the tests it listed ran again.
-function ranWarnedTests(check, body) {
+// An earlier warning may only be withdrawn when its tests ran again and nothing fails. The comment
+// lists a limited number of tests, so a longer warning needs a full run.
+function isWarningSolved({ check, result, body }) {
+    const { merged } = result;
+    if (merged.numTotalTests === 0 || merged.failures.length > 0) {
+        return false;
+    }
+    const count = Number((/breaks (\d+) test/.exec(body) || [])[1]);
     const files = [...body.matchAll(/`([^`]+\.test\.js)`/g)].map(match => match[1]);
-    return check.tests.length === 0 || files.every(file => check.tests.includes(file));
+    return (
+        check.tests.length === 0 ||
+        (count <= MAX_DISPLAY_ITEMS && files.every(file => check.tests.includes(file)))
+    );
+}
+
+// A manual check can finish after a check of a newer master, whose warning must stay.
+async function isWarningNewer({ github, context, body }) {
+    const [, warnedSha] = /latest `master` `([0-9a-f]{7,40})`/.exec(body) || [];
+    if (!warnedSha || context.sha.startsWith(warnedSha)) {
+        return false;
+    }
+    const { data } = await github.rest.repos.compareCommitsWithBasehead({
+        ...context.repo,
+        basehead: `${context.sha}...${warnedSha}`
+    });
+    return data.status === "ahead";
 }
 
 function describeResult({ result, newFailures, stillWarned }) {
@@ -664,9 +687,12 @@ function describeResult({ result, newFailures, stillWarned }) {
     if (newFailures > 0) {
         return { state: "failure", description: `${newFailures} test(s) break with latest master` };
     }
-    return stillWarned
-        ? { state: "failure", description: "An earlier warning is still open, see the comment" }
-        : { state: "success", description: "Related tests pass with the latest master" };
+    if (stillWarned) {
+        return { state: "failure", description: "An earlier warning is still open" };
+    }
+    return result.merged.numTotalTests > 0
+        ? { state: "success", description: "Related tests pass with the latest master" }
+        : { state: "success", description: "No related tests to run" };
 }
 
 /**
@@ -750,16 +776,20 @@ async function reportChecks({ github, context, core, checks }) {
             });
             const isWarned =
                 existingComment && existingComment.body.includes(`### ${WARNING_TITLE}`);
+            outcome.isWarned = Boolean(isWarned);
             if (isWarned && result.status === "tested" && outcome.newFailures === 0) {
-                if (
-                    result.merged.numTotalTests > 0 &&
-                    ranWarnedTests(check, existingComment.body)
-                ) {
+                const { body } = existingComment;
+                // Stays true if the lookup below fails, so an error never clears a warning.
+                outcome.stillWarned = true;
+                outcome.stillWarned =
+                    !isWarningSolved({ check, result, body }) ||
+                    (await isWarningNewer({ github, context, body }));
+                if (outcome.stillWarned) {
+                    note = null;
+                } else if (check.kind !== "recovery") {
                     note = formatAlert("TIP", "Works with master again", [
                         `The earlier warning is solved. The tests pass with \`master\` \`${context.sha.slice(0, 7)}\` ([recheck run](${runUrl})).`
                     ]);
-                } else {
-                    outcome.stillWarned = true;
                 }
             }
             if (!note) {
@@ -787,7 +817,8 @@ async function reportChecks({ github, context, core, checks }) {
             core.warning(`PR #${number}: ${err.message}`);
             outcomes.push({ number, action: "error" });
         } finally {
-            if (hasStatus(check)) {
+            // A PR with a warning already has a red status, so recovery checks update it too.
+            if (hasStatus(check) || outcome.isWarned) {
                 await setStatus({ github, context, core, check, ...describeResult(outcome) });
             }
         }

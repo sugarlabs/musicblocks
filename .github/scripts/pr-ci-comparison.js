@@ -27,6 +27,7 @@ const RECHECK_NOTE_START = "<!-- recheck-note:start -->";
 const RECHECK_NOTE_END = "<!-- recheck-note:end -->";
 const RECHECK_HEADING = "### CI Recheck";
 const REBASE_TITLE = "Please rebase your PR";
+const WARNING_TITLE = "Don't merge yet";
 const TRUSTED_BOT_AUTHOR = "github-actions[bot]";
 const MANIFEST_ARTIFACT_NAME = "jest-failure-manifest";
 const MANIFEST_ARTIFACT_PREFIX = "failure-manifest-";
@@ -1691,7 +1692,9 @@ function getAdvice(diff, latestManifest, author = null) {
             `${to}the failure(s) below happen on this PR but not on \`master\`. Please check them.`
         ]);
     }
-    const isOnlyShared = diff.existing.length > 0 && !diff.existing.some(item => item.errorChanged);
+    const isOnlyShared =
+        diff.existing.length > 0 &&
+        !diff.existing.some(item => item.errorChanged || item.errorNotCompared);
     if (!isOnlyShared || !latestManifest) {
         return null;
     }
@@ -1739,6 +1742,26 @@ function updateRecheckNote(body, note) {
         return recheckOnly;
     }
     return truncateComment(`${COMPARISON_MARKER}\n${block}\n\n${kept}`);
+}
+
+/**
+ * Finds a "Don't merge yet" note that this CI run cannot answer. Running a job again keeps its
+ * original merge commit, so a run created before the warning did not test the newer master.
+ *
+ * @param {Object|null} comment - Current bot comment.
+ * @param {Object} workflowRun - CI run that finished.
+ * @returns {string|null} Note to keep, or null.
+ */
+function getNewerWarning(comment, workflowRun) {
+    const body = comment ? comment.body : "";
+    const start = body.indexOf(RECHECK_NOTE_START);
+    const end = body.indexOf(RECHECK_NOTE_END);
+    if (start === -1 || end < start) {
+        return null;
+    }
+    const note = body.slice(start + RECHECK_NOTE_START.length, end).trim();
+    const isNewer = Date.parse(workflowRun.created_at) < Date.parse(comment.updated_at);
+    return isNewer && note.includes(`### ${WARNING_TITLE}`) ? note : null;
 }
 
 /**
@@ -1790,9 +1813,13 @@ async function handlePrCiComparison({ github, context, core }) {
         prNumber: pr.number
     });
 
+    const newerWarning = getNewerWarning(existingComment, workflowRun);
     if (isSuccess) {
         if (!existingComment) {
             return { action: "skipped-green-no-comment", prNumber: pr.number };
+        }
+        if (newerWarning) {
+            return { action: "kept-recheck-warning", prNumber: pr.number };
         }
         const body = formatSuccessComment(workflowRun);
         const op = await upsertComparisonComment({
@@ -1908,7 +1935,7 @@ async function handlePrCiComparison({ github, context, core }) {
         repo,
         prNumber: pr.number,
         existingComment,
-        body
+        body: newerWarning ? updateRecheckNote(body, newerWarning) : body
     });
 
     return {
@@ -1984,6 +2011,7 @@ module.exports = {
     formatAlert,
     getAuthorMention,
     REBASE_TITLE,
+    WARNING_TITLE,
     updateRecheckNote,
     upsertComparisonComment,
     resolvePullRequest,

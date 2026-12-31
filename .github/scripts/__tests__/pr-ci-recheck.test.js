@@ -1,3 +1,22 @@
+/**
+ * MusicBlocks
+ *
+ * @copyright 2026 Music Blocks Contributors
+ *
+ * @license
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
@@ -219,6 +238,24 @@ describe("pr-ci-recheck", () => {
             expect(checks).toEqual([]);
         });
 
+        test("runs every test when a PR has too many failing files", async () => {
+            const many = manifestOf("one");
+            const [failure] = many.failures;
+            many.failures = Array.from({ length: 41 }, (_, i) => {
+                const file = `js/__tests__/file${i}.test.js`;
+                return { ...failure, file, id: `${file} > one`, key: undefined };
+            });
+            many.failures.push(failure);
+            const { checks } = await select({
+                before: manifestOf("one"),
+                now: manifestOf(),
+                prs: [pr(10)],
+                prManifests: { 10: many }
+            });
+
+            expect(checks[0].tests).toEqual([]);
+        });
+
         test("does not look at any PR when nothing was fixed", async () => {
             const { checks, github, list } = await select({
                 before: manifestOf("one"),
@@ -325,6 +362,12 @@ describe("pr-ci-recheck", () => {
                     manifestOf("one")
                 )
             ).toBeNull();
+            expect(
+                getAdvice(
+                    { existing: [{ ...existing[0], errorNotCompared: true }], newFailures: [] },
+                    manifestOf("one")
+                )
+            ).toBeNull();
         });
 
         async function report({
@@ -333,7 +376,8 @@ describe("pr-ci-recheck", () => {
             result,
             kind = "clash",
             tests = [TEST_FILE],
-            comment = null
+            comment = null,
+            comparedMaster = "identical"
         }) {
             const createComment = jest.fn().mockResolvedValue({});
             const updateComment = jest.fn().mockResolvedValue({});
@@ -362,7 +406,12 @@ describe("pr-ci-recheck", () => {
                             }
                         })
                     },
-                    repos: { createCommitStatus },
+                    repos: {
+                        createCommitStatus,
+                        compareCommitsWithBasehead: async () => ({
+                            data: { status: comparedMaster }
+                        })
+                    },
                     issues: { listComments: jest.fn(), createComment, updateComment, deleteComment }
                 }
             };
@@ -466,6 +515,54 @@ describe("pr-ci-recheck", () => {
             expect(other.status[0].state).toBe("failure");
         });
 
+        test("keeps a warning while its test still fails, or a newer master gave it", async () => {
+            const { createComment } = await report({ result: clash });
+            const comment = createComment.mock.calls[0][0].body;
+            const working = { ...clash, merged: manifestOf() };
+            const brokenOnBoth = { ...clash, master: manifestOf("one") };
+            const newerWarning = comment.replace("`abcdef1`", "`1234567`");
+            const longWarning = comment.replace("breaks 1 test(s)", "breaks 16 test(s)");
+
+            for (const input of [
+                { result: brokenOnBoth, comment },
+                { result: working, comment: newerWarning, comparedMaster: "ahead" },
+                { result: working, comment: longWarning }
+            ]) {
+                const { updateComment, status } = await report(input);
+                expect(updateComment).not.toHaveBeenCalled();
+                expect(status[0].state).toBe("failure");
+            }
+
+            const cleared = [
+                { result: working, comment: newerWarning, comparedMaster: "behind" },
+                { result: working, comment: longWarning, tests: [], kind: "requested" }
+            ];
+            for (const input of cleared) {
+                expect((await report(input)).status[0].state).toBe("success");
+            }
+        });
+
+        test("updates the red status when a recovery check solves the warning", async () => {
+            const { createComment } = await report({ result: clash });
+            const { status, createComment: repost } = await report({
+                result: { ...clash, merged: manifestOf() },
+                kind: "recovery",
+                comment: createComment.mock.calls[0][0].body
+            });
+
+            expect(status).toEqual([expect.objectContaining({ state: "success" })]);
+            expect(repost.mock.calls[0][0].body).toContain("### Please rebase your PR");
+        });
+
+        test("does not claim that tests passed when none ran", async () => {
+            const nothing = buildJestFailureManifest({ testResults: [] });
+            const { status } = await report({
+                result: { status: "tested", master: nothing, merged: nothing }
+            });
+
+            expect(status[0].description).toBe("No related tests to run");
+        });
+
         test("marks selected PRs as pending, and continues if that fails", async () => {
             const createCommitStatus = jest.fn().mockRejectedValue(new Error("no access"));
             const core = createCore();
@@ -516,5 +613,7 @@ describe("pr-ci-recheck", () => {
         expect(job).toContain("persist-credentials: false");
         expect(job).toContain("package-manager-cache: false");
         expect(job).not.toMatch(/: write|secrets\.|GITHUB_TOKEN/);
+        // Runs after a cancelled run too, so no status stays pending.
+        expect(workflow.slice(workflow.indexOf("\n    report:"))).toContain("if: ${{ always() &&");
     });
 });

@@ -41,7 +41,8 @@ const {
     downloadManifestForRun,
     resolveTestedBaseSha,
     handlePrCiComparison,
-    runCli
+    runCli,
+    updateRecheckNote
 } = require("../pr-ci-comparison");
 
 function manifestZip(manifestObj) {
@@ -1651,6 +1652,45 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             expect(body).toContain("Verdict (Inconclusive baseline)");
             expect(body).toContain("reference only");
             expect(body).toContain("latest `master` run");
+        });
+
+        test("keeps a newer recheck warning when an older CI run finishes or is run again", async () => {
+            const warning = updateRecheckNote(null, "### Don't merge yet\nbreaks on master");
+            const finish = async (conclusion, createdAt) => {
+                const github = createMockGithub({
+                    comments: [
+                        {
+                            id: 51,
+                            user: { login: "github-actions[bot]" },
+                            body: warning,
+                            updated_at: "2026-12-31T10:00:00Z"
+                        }
+                    ]
+                });
+                const { action } = await handlePrCiComparison({
+                    github,
+                    context: createMockContext({
+                        conclusion,
+                        created_at: createdAt,
+                        pull_requests: [{ number: 420 }]
+                    }),
+                    core: createMockCore()
+                });
+                const [update] = github.rest.issues.updateComment.mock.calls;
+                return { action, body: update && update[0].body };
+            };
+
+            expect(await finish("success", "2026-12-31T09:00:00Z")).toEqual({
+                action: "kept-recheck-warning",
+                body: undefined
+            });
+            const failed = await finish("failure", "2026-12-31T09:00:00Z");
+            expect(failed.body).toContain("### Don't merge yet");
+            expect(failed.body).toContain("### CI Failure Comparison");
+
+            const newer = await finish("success", "2026-12-31T11:00:00Z");
+            expect(newer.action).toBe("updated-resolved-comment");
+            expect(newer.body).not.toContain("Don't merge yet");
         });
 
         test("updates existing bot sticky comment (ignoring spoofed comments) and resolves on green run", async () => {

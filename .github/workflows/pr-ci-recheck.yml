@@ -106,7 +106,8 @@ jobs:
     report:
         name: Update PRs
         needs: [select, test]
-        if: ${{ !cancelled() && needs.select.result == 'success' && needs.select.outputs.checks != '[]' }}
+        # Also runs after a cancelled run, so no status stays pending.
+        if: ${{ always() && needs.select.result == 'success' && needs.select.outputs.checks != '[]' }}
         runs-on: ubuntu-latest
         timeout-minutes: 10
         permissions:
