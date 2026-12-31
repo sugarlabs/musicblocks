@@ -47,6 +47,7 @@ beforeEach(() => {
     PracticeManager._progressStorageRaw = null;
     PracticeManager._progressSavePending = false;
     PracticeManager._pendingLevelBadges = new Map();
+    PracticeManager._pendingBigBadges = new Set();
     PracticeManager.journal = { version: 1, pages: {}, generalNotes: [] };
     PracticeManager._journalStorageRaw = null;
     PracticeManager._journalSaveFailed = false;
@@ -618,6 +619,45 @@ describe("PracticeManager across tabs", () => {
             expect(tab.awardLevelBadges(makeProblem(1), [])).toEqual([badge("first")]);
             expect(tab.awardLevelBadges(makeProblem(1), [])).toEqual([]);
             expect(write).toHaveBeenCalledTimes(2);
+        } finally {
+            write.mockRestore();
+        }
+    });
+
+    test("retrying the last lesson reports the island badge only after its save succeeds", () => {
+        const tab = openTab();
+        const lesson = makeProblem(1, { bigBadge: BIG_BADGE });
+        const setItem = Storage.prototype.setItem;
+        const write = jest
+            .spyOn(Storage.prototype, "setItem")
+            .mockImplementationOnce(setItem)
+            .mockImplementationOnce(() => {
+                throw new Error("QuotaExceededError");
+            });
+        try {
+            expect(tab.completeLevel(lesson, [], [lesson]).newBigBadges).toEqual([]);
+            const first = openTab();
+            expect(first.isLevelComplete(1)).toBe(true);
+            expect(first.getBigBadges()).toEqual([]);
+            expect(tab.completeLevel(lesson, [], [lesson]).newBigBadges).toEqual([BIG_BADGE]);
+            expect(openTab().getBigBadges()).toEqual([BIG_BADGE.id]);
+            expect(tab.completeLevel(lesson, [], [lesson]).newBigBadges).toEqual([]);
+        } finally {
+            write.mockRestore();
+        }
+    });
+
+    test("another tab's saved island badge cancels the pending announcement", () => {
+        const tab = openTab();
+        const lesson = makeProblem(1, { bigBadge: BIG_BADGE });
+        tab.completeLevel(makeProblem(1), [], [lesson]);
+        const write = jest.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+            throw new Error("QuotaExceededError");
+        });
+        try {
+            expect(tab.awardBigBadges(lesson, [lesson])).toEqual([]);
+            expect(openTab().awardBigBadges(lesson, [lesson])).toEqual([BIG_BADGE]);
+            expect(tab.awardBigBadges(lesson, [lesson])).toEqual([]);
         } finally {
             write.mockRestore();
         }

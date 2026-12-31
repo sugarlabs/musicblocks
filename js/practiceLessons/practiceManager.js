@@ -88,6 +88,7 @@ const PracticeManager = {
     _progressStorageRaw: undefined,
     _progressSavePending: false,
     _pendingLevelBadges: new Map(),
+    _pendingBigBadges: new Set(),
     journal: initialJournal.journal,
     _journalStorageRaw: initialJournal.raw,
     _journalSaveFailed: false,
@@ -122,6 +123,7 @@ const PracticeManager = {
                 // A change to a known baseline, including a reset, supersedes stale retries.
                 this._progressSavePending = false;
                 this._pendingLevelBadges.clear();
+                this._pendingBigBadges.clear();
             }
             this._progressStorageRaw = raw;
         } catch (e) {
@@ -507,6 +509,11 @@ const PracticeManager = {
         return this.getJournalPages();
     },
 
+    takePendingBigBadges(problem) {
+        if (this._progressSavePending || !problem.bigBadge) return [];
+        return this._pendingBigBadges.delete(problem.bigBadge.id) ? [problem.bigBadge] : [];
+    },
+
     awardBigBadges(problem, allProblems) {
         if (!problem.bigBadge || !problem.island) return [];
 
@@ -517,11 +524,17 @@ const PracticeManager = {
         if (!islandComplete) return [];
 
         const bigBadges = this.getBigBadges();
-        if (bigBadges.includes(problem.bigBadge.id)) return [];
+        const { id } = problem.bigBadge;
+        if (!bigBadges.includes(id)) {
+            bigBadges.push(id);
+            this.progress.bigBadges = bigBadges;
+            this._pendingBigBadges.add(id);
+            this._progressSavePending = true;
+        }
 
-        bigBadges.push(problem.bigBadge.id);
-        this.progress.bigBadges = bigBadges;
-        return this.save() ? [problem.bigBadge] : [];
+        // A lesson save or a monitor tick may already have persisted the badge.
+        if (this._progressSavePending && this._pendingBigBadges.has(id)) this.save();
+        return this.takePendingBigBadges(problem);
     }
 };
 
