@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34.131249 14.552089" width="129" height="55">
+  <style>.a{transform-box:fill-box;transform-origin:50% 100%}@keyframes bop{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}.bop{animation:bop .8s ease-in-out infinite}@media (prefers-reduced-motion: reduce){*{animation:none!important}}</style>
+  <defs>
+    <linearGradient id="cupG" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff7ab6"/>
+      <stop offset="1" stop-color="#d63384"/>
+    </linearGradient>
+  </defs>
+  <g class="bop" style="transform-origin:16.4px 0.1px">
+    <path d="M11.2 6.2C11.2 0.1 21.6 0.1 21.6 5.2" fill="none" stroke="#4d4d4d" stroke-width="0.7" stroke-linecap="round"/>
+    <path d="M11.2 6.2C11.2 0.1 21.6 0.1 21.6 5.2" fill="none" stroke="#2fc1e0" stroke-width="0.4" stroke-linecap="round"/>
+    <rect x="10.2" y="4.6" width="2" height="3.2" rx="0.9" fill="url(#cupG)" stroke="#4d4d4d" stroke-width="0.2"/>
+    <rect x="10.7" y="5.1" width="0.4" height="1.4" rx="0.2" fill="#fff" opacity=".45"/>
+    <rect x="20.6" y="3.6" width="2" height="3.2" rx="0.9" fill="url(#cupG)" stroke="#4d4d4d" stroke-width="0.2"/>
+    <rect x="21.1" y="4.1" width="0.4" height="1.4" rx="0.2" fill="#fff" opacity=".45"/>
+  </g>
+</svg>

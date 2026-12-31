@@ -1,0 +1,242 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3338 1442" width="3338" height="1442">
+  <style>.a{transform-box:fill-box;transform-origin:50% 100%}@keyframes drop{0%{transform:translateY(-40px);opacity:0}15%{opacity:1}80%{opacity:1}100%{transform:translateY(760px);opacity:0}}.drop{animation:drop linear infinite}@keyframes fall{from{transform:translateY(-60px)}to{transform:translateY(1520px)}}.fall{animation:fall linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.spin{transform-box:fill-box;transform-origin:center;animation:spin 2s linear infinite}@keyframes tw{0%,100%{opacity:.15;transform:scale(.4)}50%{opacity:1;transform:scale(1.1) rotate(45deg)}}.tw{transform-box:fill-box;transform-origin:center;animation:tw 1.6s ease-in-out infinite}@keyframes bob{0%,100%{transform:translateY(0) rotate(-5deg)}50%{transform:translateY(-18px) rotate(5deg)}}.bob{animation:bob 1.4s ease-in-out infinite}@keyframes sway{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}.sway{animation:sway 1.8s ease-in-out infinite}@keyframes hop{0%,60%,100%{transform:translateY(0) scale(1,1)}20%{transform:translateY(0) scale(1.1,.88)}38%{transform:translateY(-30px) scale(.95,1.06)}}.hop{animation:hop 1.5s ease-in-out infinite}@keyframes beat{0%,100%{transform:scale(1)}15%{transform:scale(1.08,.9)}35%{transform:scale(.96,1.08) translateY(-12px)}}.beat{animation:beat .8s ease-in-out infinite}@keyframes wave{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}.wave{animation:wave 1.2s ease-in-out infinite}@media (prefers-reduced-motion: reduce){*{animation:none!important}}</style>
+  <defs>
+    <path id="gB" d="M59.7 37.1Q59.7 45.6 56.6 51.8Q53.4 57.9 48.2 62.3Q42.9 66.6 36.1 69.3Q29.3 72 21.9 73.6Q14.5 75.1 7 75.6Q-0.4 76.1 -6.9 76.1Q-13.3 76.1 -20.1 75.7Q-26.9 75.2 -33.7 74.1Q-40.5 72.9 -47.1 71Q-53.6 69.1 -59.5 66.3L-59.7 -66.1Q-53.9 -68.4 -47.5 -70.3Q-41 -72.2 -34.3 -73.5Q-27.5 -74.8 -20.9 -75.5Q-14.2 -76.1 -7.9 -76.1Q-0.6 -76.1 6.8 -75.2Q14.3 -74.3 21.2 -72.1Q28 -70 34 -66.5Q40 -63.1 44.4 -58Q48.9 -53 51.4 -46.3Q53.9 -39.7 53.9 -30.9Q53.9 -25.2 52.3 -20.1Q50.7 -15.1 47.6 -11.1Q44.5 -7.1 40.1 -4.3Q35.7 -1.4 30.1 -0.1Q36.8 1.6 42.3 5Q47.8 8.4 51.6 13.3Q55.5 18.1 57.6 24.1Q59.7 30.2 59.7 37.1ZM7.5 -21.5Q7.5 -24.5 6.3 -26.6Q5 -28.7 3.2 -30Q1.4 -31.3 -0.7 -32Q-2.8 -32.6 -4.4 -32.6Q-6.5 -32.6 -8.4 -32Q-10.4 -31.3 -12.2 -30.5L-12.8 -7.7Q-10.5 -7.7 -7 -8.1Q-3.5 -8.5 -0.3 -9.9Q3 -11.3 5.2 -14Q7.5 -16.7 7.5 -21.5ZM-7.1 12Q-10.1 12 -12.8 12.6L-13.3 36.1Q-11.7 36.4 -10.2 36.6Q-8.7 36.9 -7.3 36.9Q-5.1 36.9 -2.6 36.4Q0 36 2.3 34.6Q4.5 33.2 6 30.8Q7.5 28.5 7.5 24.6Q7.5 20.7 6 18.2Q4.5 15.7 2.4 14.3Q0.2 12.9 -2.4 12.5Q-4.9 12 -7.1 12Z"/>
+    <clipPath id="kB">
+      <use href="#gB"/>
+    </clipPath>
+    <path id="gC" d="M52.8 -68.8 47.1 -25.5Q44.1 -26.3 41.1 -26.6Q38.1 -26.9 35.1 -26.9Q27.5 -26.9 20.7 -24.9Q13.8 -22.9 8.5 -18.8Q3.2 -14.7 0.1 -8.5Q-3.1 -2.4 -3.1 6Q-3.1 11.3 -1.4 15.2Q0.3 19.1 3.4 21.7Q6.5 24.2 10.7 25.5Q14.9 26.7 19.9 26.7Q23.7 26.7 27.8 25.9Q32 25.1 36 23.7Q40 22.4 43.8 20.7Q47.6 18.9 50.8 17.1L46.6 65.3Q42.6 67.4 38 69Q33.3 70.6 28.4 71.8Q23.4 72.9 18.5 73.6Q13.6 74.2 9 74.2Q-4 74.2 -15.3 69.3Q-26.6 64.5 -34.9 56.1Q-43.3 47.7 -48 36.2Q-52.8 24.8 -52.8 11.5Q-52.8 -6.1 -47.8 -21.6Q-42.7 -37.2 -33 -48.9Q-23.2 -60.6 -8.8 -67.4Q5.7 -74.2 24.5 -74.2Q31.5 -74.2 39 -73Q46.4 -71.9 52.8 -68.8Z"/>
+    <clipPath id="kC">
+      <use href="#gC"/>
+    </clipPath>
+    <path id="gI" d="M27.3 -71.1 16 68.8 -27.3 71.1V-68.2Z"/>
+    <clipPath id="kI">
+      <use href="#gI"/>
+    </clipPath>
+    <path id="gK" d="M65.5 -74.6 16 -6.2 57.7 66.6 10.1 75 -21.2 30.6 -22.8 77.1 -65.5 78.7 -62.3 -78.7 -14.4 -76 -18.1 -29.6 13.8 -78.7Z"/>
+    <clipPath id="kK">
+      <use href="#gK"/>
+    </clipPath>
+    <path id="gL" d="M45.4 18.9 41.1 64.5 -45.4 71.3Q-44.8 35.4 -44 0Q-43.3 -35.4 -42.1 -71.3H11.3Q8.9 -48.8 6.8 -26.4Q4.6 -3.9 3.7 18.9Q8.5 19.1 13.3 19.1Q18 19.1 22.8 19.1Q28.6 19.1 34.1 19Q39.7 18.9 45.4 18.9Z"/>
+    <clipPath id="kL">
+      <use href="#gL"/>
+    </clipPath>
+    <path id="gM" d="M79.5 -76.4 70.1 74.4 23.2 76.4 23.6 -3.1 2.5 61H-15.6L-31.8 3.7L-32.1 70.3L-79.5 71.7L-77.5 -70.3L-24.7 -72.3L-3.7 -4.3L24.2 -76.4Z"/>
+    <clipPath id="kM">
+      <use href="#gM"/>
+    </clipPath>
+    <path id="gS" d="M53.8 20.8Q53.8 34.8 49 45.4Q44.1 55.9 35.6 62.9Q27.1 69.9 15.8 73.4Q4.4 76.8 -8.6 76.8Q-13.7 76.8 -19.7 75.5Q-25.7 74.2 -31.8 72.2Q-38 70.2 -43.7 67.9Q-49.4 65.5 -53.8 63.5L-49.3 21.2Q-40.6 26.4 -29.9 29.1Q-19.3 31.8 -9 31.8Q-7.1 31.8 -4.3 31.7Q-1.5 31.5 1 30.8Q3.5 30 5.2 28.5Q7 26.9 7 24Q7 22.1 5.8 20.7Q4.5 19.3 2.6 18.4Q0.6 17.6 -1.8 17.1Q-4.3 16.6 -6.7 16.4Q-9 16.2 -11.1 16.2Q-13.2 16.2 -14.4 16.2Q-23.2 16.2 -30.5 13.2Q-37.7 10.1 -42.9 4.6Q-48.1 -0.9 -51 -8.5Q-53.8 -16 -53.8 -24.9Q-53.8 -37 -49 -46.6Q-44.1 -56.2 -35.9 -62.9Q-27.7 -69.7 -17.2 -73.3Q-6.6 -76.8 4.7 -76.8Q9.8 -76.8 15.1 -76.5Q20.4 -76.1 25.7 -75.2Q31 -74.3 36.1 -72.8Q41.1 -71.4 45.6 -69.2L41.7 -27.5Q34.7 -29.9 27.1 -31.5Q19.4 -33.1 12.1 -33.1Q10.8 -33.1 8.7 -33Q6.6 -33 4.3 -32.7Q2 -32.5 -0.4 -32Q-2.8 -31.4 -4.6 -30.6Q-6.5 -29.7 -7.6 -28.3Q-8.7 -26.8 -8.6 -24.9Q-8.5 -22.6 -6.9 -21.2Q-5.3 -19.8 -2.8 -19.1Q-0.3 -18.3 2.7 -18Q5.8 -17.7 8.7 -17.6Q11.7 -17.6 14.3 -17.6Q16.8 -17.7 18.5 -17.5Q26.7 -17 33.3 -14Q39.9 -11 44.4 -6.1Q49 -1.1 51.4 5.7Q53.8 12.5 53.8 20.8Z"/>
+    <clipPath id="kS">
+      <use href="#gS"/>
+    </clipPath>
+    <path id="gU" d="M62.4 -45.1Q62.4 -37.5 61.6 -28.4Q60.9 -19.2 59.3 -9.5Q57.6 0.3 55 10.3Q52.4 20.3 48.5 29.6Q44.6 38.8 39.4 46.9Q34.2 55 27.5 61Q20.8 67 12.4 70.4Q4.1 73.9 -6.1 73.9Q-18 73.9 -26.8 70Q-35.5 66.2 -41.8 59.6Q-48.1 53.1 -52.1 44.4Q-56.1 35.8 -58.4 26Q-60.6 16.3 -61.5 6.2Q-62.4 -3.9 -62.4 -13.3Q-62.4 -27.6 -60.9 -42Q-59.5 -56.3 -56.8 -70.6L-8.7 -68.7Q-11.5 -52.6 -13.5 -36.3Q-15.5 -20 -15.5 -3.6Q-15.5 -1.8 -15.4 1.6Q-15.2 5 -14.8 9.3Q-14.4 13.6 -13.6 18Q-12.8 22.5 -11.5 26.2Q-10.2 29.9 -8.3 32.3Q-6.4 34.6 -3.8 34.6Q-0.8 34.6 1.5 31.8Q3.9 29 5.7 24.2Q7.5 19.5 8.8 13.4Q10.2 7.2 11.1 0.5Q12 -6.2 12.6 -12.8Q13.2 -19.5 13.5 -25.3Q13.9 -31 14 -35.4Q14.1 -39.9 14.1 -42Q14.1 -50 13.8 -58Q13.6 -66 13 -73.9H61.1Q62.4 -59.7 62.4 -45.1Z"/>
+    <clipPath id="kU">
+      <use href="#gU"/>
+    </clipPath>
+  </defs>
+  <defs>
+    <path id="er" d="M2393 714L2375 712L2354 702L2324 674L2312 659L2302 637L2294 611L2294 577L2296 562L2285 556L2264 535L2260 527L2252 503L2252 484L2239 478L2231 472L2220 461L2210 447L2206 438L2206 425L2214 410L2191 404L2156 384L2140 370L2112 339L2106 328L2100 309L2102 292L2106 280L2093 282L2069 282L2041 274L2021 262L1994 236L1984 218L1979 204L1966 212L1951 218L1942 218L1917 210L1867 188L1848 178L1826 156L1822 144L1809 158L1801 162L1787 168L1765 172L1725 172L1707 170L1678 164L1666 158L1644 135L1636 111L1642 32L1650 13L1663 -0L1770 -0L1786 2L1807 12L1830 35L1838 47L1840 58L1863 34L1898 20L1920 20L1932 26L1950 43L1954 52L1958 69L1958 84L1956 100L1950 112L1974 124L1990 140L2020 112L2038 102L2054 98L2072 98L2092 100L2118 112L2133 122L2156 146L2170 173L2172 187L2172 206L2166 228L2188 224L2218 224L2237 230L2257 244L2280 269L2290 286L2296 307L2296 324L2294 337L2276 356L2304 344L2318 340L2333 342L2343 346L2360 364L2366 373L2370 391L2368 411L2384 420L2398 430L2416 449L2428 466L2430 481L2426 491L2411 506L2400 514L2422 528L2446 553L2458 569L2472 600L2474 610L2474 634L2466 659L2462 666L2450 678L2443 682L2437 682L2425 676L2422 687L2418 695L2405 708L2393 714ZM1004 686L981 686L951 682L931 674L907 660L878 632L868 619L862 603L862 586L866 577L872 566L894 544L904 538L922 530L914 510L910 488L914 471L924 456L943 438L965 426L978 426L1000 430L988 412L984 395L986 382L992 368L1007 354L1021 346L1038 346L1058 351L1048 338L1040 320L1038 306L1046 289L1061 274L1067 270L1080 266L1103 266L1128 276L1120 259L1120 248L1124 230L1130 217L1148 191L1171 168L1194 154L1218 146L1239 146L1253 150L1270 166L1272 171L1272 183L1287 184L1276 155L1272 136L1274 119L1280 103L1300 82L1310 78L1323 78L1333 82L1351 92L1377 120L1382 93L1392 68L1404 52L1420 36L1435 26L1459 16L1484 16L1509 22L1529 32L1548 52L1552 60L1552 74L1546 87L1560 101L1570 124L1568 135L1562 146L1533 172L1500 188L1472 196L1440 196L1431 194L1417 188L1402 176L1402 201L1398 213L1377 236L1367 240L1350 240L1335 234L1319 222L1316 245L1306 267L1296 281L1268 308L1249 322L1232 330L1211 336L1193 338L1196 349L1196 362L1192 377L1180 405L1170 420L1142 450L1126 464L1109 474L1086 480L1098 496L1102 508L1104 525L1102 532L1098 539L1078 558L1058 569L1062 578L1060 588L1056 595L1044 607L1054 629L1054 642L1050 654L1025 678L1015 684L1004 686Z"/>
+    <clipPath id="ell">
+      <ellipse cx="1673.9" cy="827.3" rx="700.8" ry="719.6"/>
+    </clipPath>
+    <clipPath id="out">
+      <path clip-rule="evenodd" d="M0 0H3338V1442H0ZM973.1 827.3A700.8 719.6 0 1 0 2374.7 827.3A700.8 719.6 0 1 0 973.1 827.3Z"/>
+    </clipPath>
+  </defs>
+  <use href="#er" fill="#fff" clip-path="url(#out)"/>
+  <use href="#er" fill="#a0b4c0" clip-path="url(#ell)"/>
+  <g transform="translate(960.4 546) rotate(-65)">
+    <g class="a sway" style="animation-delay:0.00s">
+      <use href="#gM" fill="none" stroke="#4d4d4d" stroke-width="36" stroke-linejoin="round"/>
+      <use href="#gM" fill="#e85d2a" stroke="#e85d2a" stroke-width="12" stroke-linejoin="round"/>
+      <g clip-path="url(#kM)">
+        <ellipse cx="-24" cy="-50" rx="46" ry="17" fill="#fff" opacity=".5"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(1093.7 348.3) rotate(-47)">
+    <g class="a sway" style="animation-delay:0.16s">
+      <use href="#gU" fill="none" stroke="#4d4d4d" stroke-width="36" stroke-linejoin="round"/>
+      <use href="#gU" fill="#f2a531" stroke="#f2a531" stroke-width="12" stroke-linejoin="round"/>
+      <g clip-path="url(#kU)">
+        <ellipse cx="-24" cy="-50" rx="46" ry="17" fill="#fff" opacity=".5"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(1224.9 236.3) rotate(-34)">
+    <g class="a sway" style="animation-delay:0.32s">
+      <use href="#gS" fill="none" stroke="#4d4d4d" stroke-width="36" stroke-linejoin="round"/>
+      <use href="#gS" fill="#b5452b" stroke="#b5452b" stroke-width="12" stroke-linejoin="round"/>
+      <g clip-path="url(#kS)">
+        <ellipse cx="-24" cy="-50" rx="46" ry="17" fill="#fff" opacity=".5"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(1353.3 166.6) rotate(-23)">
+    <g class="a sway" style="animation-delay:0.48s">
+      <use href="#gI" fill="none" stroke="#4d4d4d" stroke-width="36" stroke-linejoin="round"/>
+      <use href="#gI" fill="#d98b2b" stroke="#d98b2b" stroke-width="12" stroke-linejoin="round"/>
+      <g clip-path="url(#kI)">
+        <ellipse cx="-24" cy="-50" rx="46" ry="17" fill="#fff" opacity=".5"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(1492.6 122.7) rotate(-12)">
+    <g class="a sway" style="animation-delay:0.64s">
+      <use href="#gC" fill="none" stroke="#4d4d4d" stroke-width="36" stroke-linejoin="round"/>
+      <use href="#gC" fill="#8f3b1b" stroke="#8f3b1b" stroke-width="12" stroke-linejoin="round"/>
+      <g clip-path="url(#kC)">
+        <ellipse cx="-24" cy="-50" rx="46" ry="17" fill="#fff" opacity=".5"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(1743.9 111.7) rotate(7)">
+    <g class="a sway" style="animation-delay:0.80s">
+      <use href="#gB" fill="none" stroke="#4d4d4d" stroke-width="36" stroke-linejoin="round"/>
+      <use href="#gB" fill="#e85d2a" stroke="#e85d2a" stroke-width="12" stroke-linejoin="round"/>
+      <g clip-path="url(#kB)">
+        <ellipse cx="-24" cy="-50" rx="46" ry="17" fill="#fff" opacity=".5"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(1911.6 152) rotate(20)">
+    <g class="a sway" style="animation-delay:0.96s">
+      <use href="#gL" fill="none" stroke="#4d4d4d" stroke-width="36" stroke-linejoin="round"/>
+      <use href="#gL" fill="#f2a531" stroke="#f2a531" stroke-width="12" stroke-linejoin="round"/>
+      <g clip-path="url(#kL)">
+        <ellipse cx="-24" cy="-50" rx="46" ry="17" fill="#fff" opacity=".5"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(2066 228.9) rotate(33)">
+    <g class="a sway" style="animation-delay:1.12s">
+      <g class="spin" style="animation-duration:7s">
+        <path transform="scale(1.35)" d="M0-60L12-30 36-40 28-12 56-4 30 10 38 32 12 26 4 56 0 40-4 56-12 26-38 32-30 10-56-4-28-12-36-40-12-30Z" fill="#e85d2a" stroke="#4d4d4d" stroke-width="5.9" stroke-linejoin="round"/>
+        <path transform="scale(1.35)" d="M0-40V70" stroke="#4d4d4d" stroke-width="4.4" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(2199.1 338.7) rotate(46)">
+    <g class="a sway" style="animation-delay:1.28s">
+      <use href="#gC" fill="none" stroke="#4d4d4d" stroke-width="36" stroke-linejoin="round"/>
+      <use href="#gC" fill="#d98b2b" stroke="#d98b2b" stroke-width="12" stroke-linejoin="round"/>
+      <g clip-path="url(#kC)">
+        <ellipse cx="-24" cy="-50" rx="46" ry="17" fill="#fff" opacity=".5"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(2304.2 475.5) rotate(59)">
+    <g class="a sway" style="animation-delay:1.44s">
+      <use href="#gK" fill="none" stroke="#4d4d4d" stroke-width="36" stroke-linejoin="round"/>
+      <use href="#gK" fill="#8f3b1b" stroke="#8f3b1b" stroke-width="12" stroke-linejoin="round"/>
+      <g clip-path="url(#kK)">
+        <ellipse cx="-24" cy="-50" rx="46" ry="17" fill="#fff" opacity=".5"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(2375.7 632.5) rotate(72)">
+    <g class="a sway" style="animation-delay:1.60s">
+      <use href="#gS" fill="none" stroke="#4d4d4d" stroke-width="36" stroke-linejoin="round"/>
+      <use href="#gS" fill="#e85d2a" stroke="#e85d2a" stroke-width="12" stroke-linejoin="round"/>
+      <g clip-path="url(#kS)">
+        <ellipse cx="-24" cy="-50" rx="46" ry="17" fill="#fff" opacity=".5"/>
+      </g>
+    </g>
+  </g>
+  <g class="drop" style="animation-duration:5.5s;animation-delay:-3.8s">
+    <g transform="translate(1040.5 0)">
+      <g class="spin" style="animation-duration:3.0s">
+        <path transform="scale(0.5)" d="M0-60L12-30 36-40 28-12 56-4 30 10 38 32 12 26 4 56 0 40-4 56-12 26-38 32-30 10-56-4-28-12-36-40-12-30Z" fill="#e85d2a" stroke="#4d4d4d" stroke-width="16" stroke-linejoin="round"/>
+        <path transform="scale(0.5)" d="M0-40V70" stroke="#4d4d4d" stroke-width="12" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+  <g class="drop" style="animation-duration:5.6s;animation-delay:-4.5s">
+    <g transform="translate(2416.6 0)">
+      <g class="spin" style="animation-duration:3.0s">
+        <path transform="scale(0.5)" d="M0-60L12-30 36-40 28-12 56-4 30 10 38 32 12 26 4 56 0 40-4 56-12 26-38 32-30 10-56-4-28-12-36-40-12-30Z" fill="#f2a531" stroke="#4d4d4d" stroke-width="16" stroke-linejoin="round"/>
+        <path transform="scale(0.5)" d="M0-40V70" stroke="#4d4d4d" stroke-width="12" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+  <g class="drop" style="animation-duration:6.5s;animation-delay:-1.5s">
+    <g transform="translate(851 0)">
+      <g class="spin" style="animation-duration:2.7s">
+        <path transform="scale(0.5)" d="M0-60L12-30 36-40 28-12 56-4 30 10 38 32 12 26 4 56 0 40-4 56-12 26-38 32-30 10-56-4-28-12-36-40-12-30Z" fill="#b5452b" stroke="#4d4d4d" stroke-width="16" stroke-linejoin="round"/>
+        <path transform="scale(0.5)" d="M0-40V70" stroke="#4d4d4d" stroke-width="12" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+  <g class="drop" style="animation-duration:6.8s;animation-delay:-0.5s">
+    <g transform="translate(2411.9 0)">
+      <g class="spin" style="animation-duration:2.5s">
+        <path transform="scale(0.5)" d="M0-60L12-30 36-40 28-12 56-4 30 10 38 32 12 26 4 56 0 40-4 56-12 26-38 32-30 10-56-4-28-12-36-40-12-30Z" fill="#d98b2b" stroke="#4d4d4d" stroke-width="16" stroke-linejoin="round"/>
+        <path transform="scale(0.5)" d="M0-40V70" stroke="#4d4d4d" stroke-width="12" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+  <g class="drop" style="animation-duration:5.7s;animation-delay:-0.2s">
+    <g transform="translate(1149.3 0)">
+      <g class="spin" style="animation-duration:3.5s">
+        <path transform="scale(0.5)" d="M0-60L12-30 36-40 28-12 56-4 30 10 38 32 12 26 4 56 0 40-4 56-12 26-38 32-30 10-56-4-28-12-36-40-12-30Z" fill="#8f3b1b" stroke="#4d4d4d" stroke-width="16" stroke-linejoin="round"/>
+        <path transform="scale(0.5)" d="M0-40V70" stroke="#4d4d4d" stroke-width="12" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+  <g class="drop" style="animation-duration:7.6s;animation-delay:-4.7s">
+    <g transform="translate(2161.2 0)">
+      <g class="spin" style="animation-duration:2.7s">
+        <path transform="scale(0.5)" d="M0-60L12-30 36-40 28-12 56-4 30 10 38 32 12 26 4 56 0 40-4 56-12 26-38 32-30 10-56-4-28-12-36-40-12-30Z" fill="#e85d2a" stroke="#4d4d4d" stroke-width="16" stroke-linejoin="round"/>
+        <path transform="scale(0.5)" d="M0-40V70" stroke="#4d4d4d" stroke-width="12" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+  <g class="drop" style="animation-duration:6.5s;animation-delay:-0.8s">
+    <g transform="translate(1135.6 0)">
+      <g class="spin" style="animation-duration:2.7s">
+        <path transform="scale(0.5)" d="M0-60L12-30 36-40 28-12 56-4 30 10 38 32 12 26 4 56 0 40-4 56-12 26-38 32-30 10-56-4-28-12-36-40-12-30Z" fill="#f2a531" stroke="#4d4d4d" stroke-width="16" stroke-linejoin="round"/>
+        <path transform="scale(0.5)" d="M0-40V70" stroke="#4d4d4d" stroke-width="12" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+  <g class="drop" style="animation-duration:5.5s;animation-delay:-4.5s">
+    <g transform="translate(2191.2 0)">
+      <g class="spin" style="animation-duration:3.9s">
+        <path transform="scale(0.5)" d="M0-60L12-30 36-40 28-12 56-4 30 10 38 32 12 26 4 56 0 40-4 56-12 26-38 32-30 10-56-4-28-12-36-40-12-30Z" fill="#b5452b" stroke="#4d4d4d" stroke-width="16" stroke-linejoin="round"/>
+        <path transform="scale(0.5)" d="M0-40V70" stroke="#4d4d4d" stroke-width="12" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+  <g class="drop" style="animation-duration:6.4s;animation-delay:-3.5s">
+    <g transform="translate(952.9 0)">
+      <g class="spin" style="animation-duration:3.0s">
+        <path transform="scale(0.5)" d="M0-60L12-30 36-40 28-12 56-4 30 10 38 32 12 26 4 56 0 40-4 56-12 26-38 32-30 10-56-4-28-12-36-40-12-30Z" fill="#d98b2b" stroke="#4d4d4d" stroke-width="16" stroke-linejoin="round"/>
+        <path transform="scale(0.5)" d="M0-40V70" stroke="#4d4d4d" stroke-width="12" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+  <g class="drop" style="animation-duration:5.6s;animation-delay:-0.2s">
+    <g transform="translate(2435.7 0)">
+      <g class="spin" style="animation-duration:2.5s">
+        <path transform="scale(0.5)" d="M0-60L12-30 36-40 28-12 56-4 30 10 38 32 12 26 4 56 0 40-4 56-12 26-38 32-30 10-56-4-28-12-36-40-12-30Z" fill="#8f3b1b" stroke="#4d4d4d" stroke-width="16" stroke-linejoin="round"/>
+        <path transform="scale(0.5)" d="M0-40V70" stroke="#4d4d4d" stroke-width="12" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+  <g class="drop" style="animation-duration:7.3s;animation-delay:-1.5s">
+    <g transform="translate(1140.6 0)">
+      <g class="spin" style="animation-duration:3.8s">
+        <path transform="scale(0.5)" d="M0-60L12-30 36-40 28-12 56-4 30 10 38 32 12 26 4 56 0 40-4 56-12 26-38 32-30 10-56-4-28-12-36-40-12-30Z" fill="#e85d2a" stroke="#4d4d4d" stroke-width="16" stroke-linejoin="round"/>
+        <path transform="scale(0.5)" d="M0-40V70" stroke="#4d4d4d" stroke-width="12" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+  <g class="drop" style="animation-duration:7.3s;animation-delay:-5.5s">
+    <g transform="translate(2341.7 0)">
+      <g class="spin" style="animation-duration:3.5s">
+        <path transform="scale(0.5)" d="M0-60L12-30 36-40 28-12 56-4 30 10 38 32 12 26 4 56 0 40-4 56-12 26-38 32-30 10-56-4-28-12-36-40-12-30Z" fill="#f2a531" stroke="#4d4d4d" stroke-width="16" stroke-linejoin="round"/>
+        <path transform="scale(0.5)" d="M0-40V70" stroke="#4d4d4d" stroke-width="12" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+</svg>

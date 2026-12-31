@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34.131249 14.552089" width="129" height="55">
+  <style>.a{transform-box:fill-box;transform-origin:50% 100%}@media (prefers-reduced-motion: reduce){*{animation:none!important}}</style>
+  <defs/>
+  <g transform="translate(18.2 7.9) rotate(-7) scale(0.0138)">
+    <g>
+      <path d="M-62-10Q0-50 62-10" fill="none" stroke="#4d4d4d" stroke-width="22" stroke-linecap="round"/>
+      <circle cx="-150" r="100" fill="#cfefff" fill-opacity=".35" stroke="#4d4d4d" stroke-width="26"/>
+      <circle cx="150" r="100" fill="#cfefff" fill-opacity=".35" stroke="#4d4d4d" stroke-width="26"/>
+      <path d="M-200-50Q-170-80-130-78M100-50Q130-80 170-78" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" opacity=".8"/>
+      <path d="M-250-10L-330-40M250-10L330-40" stroke="#4d4d4d" stroke-width="22" stroke-linecap="round"/>
+      <rect x="-22" y="-40" width="44" height="34" rx="6" fill="#fff" stroke="#4d4d4d" stroke-width="7" transform="rotate(-8)"/>
+    </g>
+  </g>
+</svg>

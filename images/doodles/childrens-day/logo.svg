@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34.131249 14.552089" width="129" height="55">
+  <style>.a{transform-box:fill-box;transform-origin:50% 100%}@keyframes hat{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}.hat{transform-box:fill-box;transform-origin:50% 100%;animation:hat 2s ease-in-out infinite}@keyframes prop{0%{transform:scaleX(1)}50%{transform:scaleX(-1)}100%{transform:scaleX(1)}}.prop{animation:prop .35s linear infinite}@media (prefers-reduced-motion: reduce){*{animation:none!important}}</style>
+  <defs/>
+  <g transform="translate(16.4 4.2) rotate(-10) scale(0.019)">
+    <g class="hat">
+      <path d="M0 0L-110 0A110 110 0 0 1 -77.8 -77.8Z" fill="#ff5a5f"/>
+      <path d="M0 0L-77.8 -77.8A110 110 0 0 1 -0 -110Z" fill="#ffd23f"/>
+      <path d="M0 0L-0 -110A110 110 0 0 1 77.8 -77.8Z" fill="#2fc1e0"/>
+      <path d="M0 0L77.8 -77.8A110 110 0 0 1 110 -0Z" fill="#5fd35f"/>
+      <path d="M-110 0A110 110 0 0 1 110 0Z" fill="none" stroke="#4d4d4d" stroke-width="11" stroke-linejoin="round"/>
+      <path d="M-40-10Q-24-80 30-96" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" opacity=".45"/>
+      <path d="M-116 0H150Q160 22 120 22H-116Z" fill="#ff5a5f" stroke="#4d4d4d" stroke-width="10" stroke-linejoin="round"/>
+      <path d="M0-110V-140" stroke="#4d4d4d" stroke-width="12" stroke-linecap="round"/>
+      <g transform="translate(0 -144)">
+        <g class="prop">
+          <ellipse cx="-58" rx="58" ry="14" fill="#ffd23f" stroke="#4d4d4d" stroke-width="8"/>
+          <ellipse cx="58" rx="58" ry="14" fill="#2fc1e0" stroke="#4d4d4d" stroke-width="8"/>
+        </g>
+        <circle r="12" fill="#ff5a5f" stroke="#4d4d4d" stroke-width="6"/>
+      </g>
+    </g>
+  </g>
+</svg>
