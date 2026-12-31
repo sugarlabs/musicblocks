@@ -1208,6 +1208,13 @@ describe("Test 9: Degenerate input guards", () => {
         global._.mockClear();
     });
 
+    it("leaves the workspace alone when the file cannot be imported", async () => {
+        const beforeLoad = jest.fn();
+        const activity = makeActivity();
+        await activity.parseMXML("not xml at all <<<", beforeLoad);
+        expect(beforeLoad).not.toHaveBeenCalled();
+    });
+
     it("reports an error and does not throw for unparseable XML", async () => {
         const badXml = "not xml at all <<<";
         const expectedDetail = new DOMParser()

@@ -1492,7 +1492,7 @@ class ProjectManager {
     // MIDI import
     // -----------------------------------------------------------------------
 
-    _midiImportBlocks(midi, source) {
+    _midiImportBlocks(midi, source, replacement) {
         if (document.getElementById("import-midi")) return;
 
         const modal = document.createElement("div");
@@ -1535,12 +1535,29 @@ class ProjectManager {
         importConfirm.addEventListener("click", () => {
             const maxNoteBlocks = select.value;
             require(["activity/midi"], () => {
-                Promise.resolve(transcribeMidi(midi, maxNoteBlocks, source)).catch(error => {
+                const reportError = error => {
                     ErrorHandler.capture(error, { operation: "midiImport" });
                     this.activity.errorMsg(
                         _("Cannot load project from the file. Please check the file type.")
                     );
-                });
+                };
+                if (!replacement) {
+                    Promise.resolve(transcribeMidi(midi, maxNoteBlocks, source)).catch(reportError);
+                    return;
+                }
+                // Don't clear the workspace for a file with nothing to import.
+                if (!midi.tracks.some(track => track.notes.length > 0)) {
+                    reportError(new Error("The MIDI file has no notes."));
+                    return;
+                }
+                replacement
+                    .before()
+                    .then(async ready => {
+                        if (!ready) return;
+                        await transcribeMidi(midi, maxNoteBlocks, source);
+                        replacement.after();
+                    })
+                    .catch(reportError);
             });
             document.body.removeChild(modal);
         });
@@ -1705,16 +1722,8 @@ class ProjectManager {
         };
 
         let projectReplacementQueue = Promise.resolve();
-        const performProjectReplacementFromFile = async (
-            obj,
-            file,
-            errorOperation,
-            clearCanvas
-        ) => {
-            // Checked first: the steps below replace the project that is open.
-            if (!_isProjectData(obj) || that.blocks.constructor.isLoadable?.(obj) === false) {
-                throw new Error("The file does not contain a Music Blocks project.");
-            }
+        /** Saves the open project and leaves an empty one named after the file. */
+        const prepareProjectReplacement = async (file, errorOperation, clearCanvas) => {
             if (that.blocks.isLoading()) {
                 await new Promise((resolve, reject) => {
                     that.blocks.runAfterLoad(resolve, reject);
@@ -1727,7 +1736,7 @@ class ProjectManager {
                 } catch (error) {
                     ErrorHandler.capture(error, { operation: "saveProjectBeforeImport" });
                     finishLoading();
-                    return;
+                    return false;
                 }
                 that.planet.closePlanet();
             } else {
@@ -1737,7 +1746,7 @@ class ProjectManager {
                 } catch (error) {
                     ErrorHandler.capture(error, { operation: "saveProjectBeforeImport" });
                     finishLoading();
-                    return;
+                    return false;
                 }
             }
 
@@ -1763,25 +1772,56 @@ class ProjectManager {
                     : null;
 
                 await Promise.all([trashComplete, initialization]);
-
-                loadImportedBlocks(obj, errorOperation);
+                return true;
             } catch (error) {
                 that.stage.removeAllEventListeners("trashsignal");
+                ErrorHandler.capture(error, { operation: errorOperation });
+                that.errorMsg(_("Cannot load project from the file. Please check the file type."));
+                finishLoading();
+                return false;
+            }
+        };
+
+        const performProjectReplacementFromFile = async (
+            obj,
+            file,
+            errorOperation,
+            clearCanvas
+        ) => {
+            // Checked first: the steps below replace the project that is open.
+            if (!_isProjectData(obj) || that.blocks.constructor.isLoadable?.(obj) === false) {
+                throw new Error("The file does not contain a Music Blocks project.");
+            }
+            if (!(await prepareProjectReplacement(file, errorOperation, clearCanvas))) {
+                return;
+            }
+
+            try {
+                loadImportedBlocks(obj, errorOperation);
+            } catch (error) {
                 ErrorHandler.capture(error, { operation: errorOperation });
                 that.errorMsg(_("Cannot load project from the file. Please check the file type."));
                 finishLoading();
             }
         };
 
-        const replaceProjectFromFile = (obj, file, errorOperation, clearCanvas) => {
-            const replacement = projectReplacementQueue.then(() =>
+        const enqueueReplacement = task => {
+            const replacement = projectReplacementQueue.then(task);
+            projectReplacementQueue = replacement.catch(() => {});
+            return replacement;
+        };
+
+        const replaceProjectFromFile = (obj, file, errorOperation, clearCanvas) =>
+            enqueueReplacement(() =>
                 performProjectReplacementFromFile(obj, file, errorOperation, clearCanvas)
             );
 
-            projectReplacementQueue = replacement.catch(() => {});
+        // MIDI, ABC and MusicXML build their own blocks, so they only need the
+        // empty project. Call this once the file is known to be importable.
+        const startImportedProject = (file, errorOperation) =>
+            enqueueReplacement(() => prepareProjectReplacement(file, errorOperation, true));
 
-            return replacement;
-        };
+        const saveAfterImport = () => that.blocks.runAfterLoad(saveImportedProject, () => {});
 
         that.fileChooser.addEventListener("click", event => {
             event.currentTarget.value = "";
@@ -1855,7 +1895,19 @@ class ProjectManager {
                 midiReader.onload = e => {
                     try {
                         const midi = new Midi(e.target.result);
-                        pm._midiImportBlocks(midi, e.target.result);
+                        const file = that.fileChooser.files[0];
+                        const merge = that.merging;
+                        that.merging = false;
+                        pm._midiImportBlocks(
+                            midi,
+                            e.target.result,
+                            merge
+                                ? undefined
+                                : {
+                                      before: () => startImportedProject(file, "midiImport"),
+                                      after: saveAfterImport
+                                  }
+                        );
                     } catch (err) {
                         ErrorHandler.capture(err, { operation: "midiImport" });
                         if (that && typeof that.errorMsg === "function") {
@@ -1888,7 +1940,15 @@ class ProjectManager {
                             return;
                         }
 
+                        const merge = that.merging;
+                        that.merging = false;
+                        if (
+                            !merge &&
+                            !(await startImportedProject(that.fileChooser.files[0], "abcImport"))
+                        )
+                            return;
                         await Promise.all(playableTunes.map(tune => that.parseABC(tune)));
+                        if (!merge) saveAfterImport();
                         finishLoading();
                     } catch (e) {
                         ErrorHandler.capture(e, { operation: "abcImport" });
@@ -1951,7 +2011,14 @@ class ProjectManager {
                             ? await extractMXMLFromMXL(result)
                             : result;
 
-                        loadToken = await that.parseMXML(mxmlData);
+                        const file = that.fileChooser.files[0];
+                        const merge = that.merging;
+                        that.merging = false;
+                        loadToken = await that.parseMXML(
+                            mxmlData,
+                            merge ? undefined : () => startImportedProject(file, "mxmlImport")
+                        );
+                        if (!merge && loadToken !== null) saveAfterImport();
 
                         // A null token means parseMXML never reached
                         // loadNewBlocks() (malformed XML, no part found) --
@@ -2046,7 +2113,11 @@ class ProjectManager {
             midiReader.onload = e => {
                 try {
                     const midi = new Midi(e.target.result);
-                    pm._midiImportBlocks(midi, e.target.result);
+                    const file = files[0];
+                    pm._midiImportBlocks(midi, e.target.result, {
+                        before: () => startImportedProject(file, "midiImport"),
+                        after: saveAfterImport
+                    });
                 } catch (err) {
                     ErrorHandler.capture(err, { operation: "midiImportBlocks" });
                     if (that && typeof that.errorMsg === "function") {
@@ -2079,7 +2150,9 @@ class ProjectManager {
                         return;
                     }
 
+                    if (!(await startImportedProject(files[0], "abcImport"))) return;
                     await Promise.all(playableTunes.map(tune => that.parseABC(tune)));
+                    saveAfterImport();
                     finishLoading();
                 } catch (e) {
                     ErrorHandler.capture(e, { operation: "abcImport" });
@@ -2133,7 +2206,10 @@ class ProjectManager {
                         ? await extractMXMLFromMXL(event.target.result)
                         : event.target.result;
 
-                    loadToken = await that.parseMXML(mxmlData);
+                    loadToken = await that.parseMXML(mxmlData, () =>
+                        startImportedProject(files[0], "mxmlImport")
+                    );
+                    if (loadToken !== null) saveAfterImport();
 
                     if (loadToken === null && !settled) {
                         settled = true;
