@@ -3060,74 +3060,165 @@ describe("AST2BlockList Class", () => {
     });
 
     describe("for loop whose body uses the counter", () => {
-        const convert = body => {
-            const code = `
+        const wrap = body => `
             new Mouse(async mouse => {
                 ${body}
                 return mouse.ENDMOUSE;
             });
             MusicBlocks.run();`;
-            return AST2BlockList.toBlockList(acorn.parse(code, { ecmaVersion: 2020 }), config);
-        };
+        const convert = code =>
+            AST2BlockList.toBlockList(acorn.parse(code, { ecmaVersion: 2020 }), config);
         const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
-        const names = blockList =>
-            blockList.map(nameOf).filter(name => name !== "vspace" && name !== "hidden");
+        const valueOf = block => block[1][1].value;
 
-        test("keeps the counter in a box", () => {
-            const blockList = convert(
-                "for (let i = 0; i < 4; i++) { await mouse.goForward(i * 10); }"
-            );
-            expect(names(blockList)).toEqual([
-                "start",
-                "storein2",
-                "number",
-                "repeat",
-                "number",
-                "forward",
-                "multiply",
-                "namedbox",
-                "number",
-                "increment",
-                "namedbox",
-                "number"
-            ]);
-            const setCounter = blockList.find(block => nameOf(block) === "storein2");
-            expect(setCounter[1][1]).toEqual({ value: "i" });
-            expect(blockList[setCounter[4][1]][1]).toEqual(["number", { value: 0 }]);
-            const addOne = blockList.find(block => nameOf(block) === "increment");
-            expect(blockList[addOne[4][1]][1]).toEqual(["namedbox", { value: "i" }]);
-            expect(blockList[addOne[4][2]][1]).toEqual(["number", { value: 1 }]);
+        // Follows the connections of the blocks the way Music Blocks does, and returns the
+        // distances the mouse goes forward.
+        const run = code => {
+            const blockList = convert(code);
+            const boxes = {};
+            const distances = [];
+            const evaluate = index => {
+                const block = blockList[index];
+                const [, left, right] = block[4];
+                switch (nameOf(block)) {
+                    case "number":
+                        return valueOf(block);
+                    case "namedbox":
+                        if (!(valueOf(block) in boxes)) throw new Error("Cannot find box");
+                        return boxes[valueOf(block)];
+                    case "plus":
+                        return evaluate(left) + evaluate(right);
+                    case "multiply":
+                        return evaluate(left) * evaluate(right);
+                    default:
+                        throw new Error(`Unexpected argument ${nameOf(block)}`);
+                }
+            };
+            const flow = index => {
+                while (index !== null && index !== undefined) {
+                    const block = blockList[index];
+                    const [, first, second] = block[4];
+                    switch (nameOf(block)) {
+                        case "storein2":
+                            boxes[valueOf(block)] = evaluate(first);
+                            break;
+                        case "increment":
+                            boxes[valueOf(blockList[first])] += evaluate(second);
+                            break;
+                        case "forward":
+                            distances.push(evaluate(first));
+                            break;
+                        case "repeat":
+                            for (let n = evaluate(first); n > 0; n--) flow(second);
+                            break;
+                        case "nameddo": {
+                            const action = blockList.find(
+                                other =>
+                                    nameOf(other) === "action" &&
+                                    valueOf(blockList[other[4][1]]) === valueOf(block)
+                            );
+                            flow(action[4][2]);
+                            break;
+                        }
+                        case "hidden":
+                        case "vspace":
+                            break;
+                        default:
+                            throw new Error(`Unexpected block ${nameOf(block)}`);
+                    }
+                    index = block[4][block[4].length - 1];
+                }
+            };
+            blockList.filter(block => nameOf(block) === "start").forEach(b => flow(b[4][1]));
+            return distances;
+        };
+
+        test.each([
+            [
+                "counts from 0",
+                "for (let i = 0; i < 4; i++) { await mouse.goForward(i * 10); }",
+                [0, 10, 20, 30]
+            ],
+            [
+                "nested loops",
+                `for (let i = 0; i < 2; i++) {
+                    for (let j = 0; j < 3; j++) { await mouse.goForward(i + j); }
+                }`,
+                [0, 1, 2, 1, 2, 3]
+            ],
+            [
+                "nested loops with the same counter name",
+                `for (let i = 0; i < 2; i++) {
+                    for (let i = 0; i < 2; i++) { await mouse.goForward(i); }
+                    await mouse.goForward(i * 10);
+                }`,
+                [0, 1, 0, 0, 1, 10]
+            ],
+            [
+                "loops one after the other with the same counter name",
+                `for (var i = 0; i < 2; i++) { await mouse.goForward(i); }
+                for (var i = 0; i < 3; i++) { await mouse.goForward(i); }`,
+                [0, 1, 0, 1, 2]
+            ],
+            [
+                "a variable with the same name",
+                `var i = 42;
+                for (let i = 0; i < 2; i++) { await mouse.goForward(i); }
+                await mouse.goForward(i);`,
+                [0, 1, 42]
+            ],
+            [
+                "a variable with the same name and a loop that never runs",
+                `var i = 42;
+                for (let i = 0; i < 0; i++) { await mouse.goForward(i); }
+                await mouse.goForward(i);`,
+                [42]
+            ],
+            [
+                "a variable that has the name the counter would get",
+                `var i = 42; var i2 = 43;
+                for (let i = 0; i < 2; i++) { await mouse.goForward(i); }
+                await mouse.goForward(i); await mouse.goForward(i2);`,
+                [0, 1, 42, 43]
+            ]
+        ])("runs like the code: %s", (_, body, distances) => {
+            expect(run(wrap(body))).toEqual(distances);
         });
 
-        test("keeps the counters of nested loops in their own boxes", () => {
-            const blockList = convert(`
-                for (let i = 0; i < 2; i++) {
-                    for (let j = 0; j < 3; j++) { await mouse.goForward(i + j); }
-                }`);
-            const boxes = blockList
+        test("runs like the code: an action whose loop has the same counter name", () => {
+            const action = `
+            let act = async mouse => {
+                for (let i = 0; i < 2; i++) { await mouse.goForward(i); }
+                return mouse.ENDFLOW;
+            };`;
+            const loop = `for (let i = 0; i < 3; i++) {
+                await act(mouse);
+                await mouse.goForward(i * 10);
+            }`;
+            expect(run(action + wrap(loop))).toEqual([0, 1, 0, 0, 1, 10, 0, 1, 20]);
+        });
+
+        test("gives the counters of two mice their own boxes", () => {
+            const mouse = wrap("for (let i = 0; i < 2; i++) { await mouse.goForward(i); }");
+            const boxes = convert(mouse + mouse)
                 .filter(block => nameOf(block) === "storein2")
-                .map(block => block[1][1].value);
-            expect(boxes).toEqual(["i", "j"]);
-            expect(names(blockList).filter(name => name === "increment")).toHaveLength(2);
+                .map(valueOf);
+            expect(boxes).toEqual(["i", "i2"]);
         });
 
         test.each([
-            ["is not used", "for (let i = 0; i < 4; i++) { await mouse.goForward(10); }"],
-            [
-                "belongs to a loop inside it that does not use it either",
-                "for (let i = 0; i < 4; i++) { for (let i = 0; i < 2; i++) { await mouse.goForward(10); } }"
-            ]
-        ])("adds no box when the counter %s", (_, loop) => {
-            expect(names(convert(loop))).not.toContain("storein2");
+            "for (let i = 0; i < 4; i++) { await mouse.goForward(10); }",
+            "for (let i = 0; i < 4; i++) { for (let i = 0; i < 2; i++) { await mouse.goForward(10); } }"
+        ])("adds no box when the counter is not used: %s", loop => {
+            expect(convert(wrap(loop)).map(nameOf)).not.toContain("storein2");
         });
 
         test.each([
             "for (let i = 0; i < 4; i++) { i = i + 1; }",
-            "for (let i = 0; i < 4; i++) { await mouse.goForward(i); let i2 = 1; i = 3; }",
             "for (let i = 0; i < 4; i++) { let i = 5; await mouse.goForward(i); }",
-            "for (let i = 0; i < 4; i++) { await mouse.goForward(i); for (let i = 0; i < 2; i++) { await mouse.goForward(i); } }"
-        ])("rejects a loop that changes its counter: %s", loop => {
-            expect(() => convert(loop)).toThrow(
+            "for (var i = 0; i < 4; i++) { await mouse.goForward(i); } await mouse.goForward(i);"
+        ])("rejects a loop whose counter can't be a box: %s", loop => {
+            expect(() => convert(wrap(loop))).toThrow(
                 expect.objectContaining({ prefix: "Unsupported statement: " })
             );
         });

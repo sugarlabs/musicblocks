@@ -234,49 +234,138 @@ class AST2BlockList {
     }
 
     /**
-     * Returns whether a node uses the counter of the loop around it. A Repeat block has no
-     * counter, so the counter becomes a box. Boxes have no scope, so a body that also changes
-     * the counter, or declares the same name again, would not run as written and is rejected.
+     * Calls visit for every identifier in a node that can name a variable, with the node that
+     * holds it. Names of properties, as in `mouse.i` or `{ i: 1 }`, are left out. When visit
+     * returns false for a node, what is inside it is skipped.
      *
-     * @param {Object} loop - Acorn-generated ForStatement with a counter as its first variable
-     * @returns {Boolean} whether the body of the loop reads the counter
+     * @param {Object} node - Acorn-generated AST (or part of one)
+     * @param {Function} visit - called with each node and the node around it
+     * @param {Object} [parent] - node around this one
+     * @returns {void}
      */
-    static _usesLoopCounter(loop) {
-        const name = loop.init.declarations[0].id.name;
-        const isCounter = node => node && node.type === "Identifier" && node.name === name;
-        let read = false;
+    static _walkVariables(node, visit, parent = null) {
+        if (Array.isArray(node)) {
+            node.forEach(child => AST2BlockList._walkVariables(child, visit, parent));
+            return;
+        }
+        if (node === null || typeof node !== "object") return;
+        if (visit(node, parent) === false) return;
+        for (const [key, value] of Object.entries(node)) {
+            if ((key === "property" || key === "key") && !node.computed) continue;
+            AST2BlockList._walkVariables(value, visit, node);
+        }
+    }
+
+    /**
+     * Returns the counter of a for loop.
+     *
+     * @param {Object} node - Acorn-generated AST node
+     * @returns {Object|null} identifier the loop declares first, or null
+     */
+    static _loopCounter(node) {
+        if (node.type !== "ForStatement" || node.init?.type !== "VariableDeclaration") return null;
+        const { id } = node.init.declarations[0];
+        return id.type === "Identifier" ? id : null;
+    }
+
+    /**
+     * Returns the places where the body of a loop reads its counter. A loop inside it that
+     * declares a counter of the same name has its own, so it is skipped. A Repeat block sets
+     * how often it runs beforehand, so a body that changes its counter is rejected.
+     *
+     * @param {Object} loop - for loop with a counter
+     * @returns {Object[]} identifiers in the body that are the counter
+     */
+    static _loopCounterUses(loop) {
+        const { name } = AST2BlockList._loopCounter(loop);
+        const uses = [];
         let changed = false;
-        const visit = node => {
-            if (Array.isArray(node)) {
-                node.forEach(visit);
-                return;
-            }
-            if (node === null || typeof node !== "object") return;
-            if (node.type === "ForStatement" && isCounter(node.init?.declarations?.[0].id)) {
-                // A loop with its own counter of the same name only needs the box if it uses it
-                if (AST2BlockList._usesLoopCounter(node)) changed = true;
-                return;
-            }
+        AST2BlockList._walkVariables(loop.body, (node, parent) => {
+            if (AST2BlockList._loopCounter(node)?.name === name) return false;
+            if (node.type !== "Identifier" || node.name !== name) return true;
+            uses.push(node);
             if (
-                (isCounter(node.left) && node.type === "AssignmentExpression") ||
-                (isCounter(node.argument) && node.type === "UpdateExpression") ||
-                isCounter(node.id) ||
-                (node.params || []).some(isCounter)
+                (parent.type === "AssignmentExpression" && parent.left === node) ||
+                parent.type === "UpdateExpression" ||
+                (parent.type === "VariableDeclarator" && parent.id === node) ||
+                (parent.params || []).includes(node)
             ) {
                 changed = true;
             }
-            if (isCounter(node)) read = true;
-            for (const [key, value] of Object.entries(node)) {
-                // The name in `mouse.i` or `{ i: 1 }` is not the counter
-                if ((key === "property" || key === "key") && !node.computed) continue;
-                visit(value);
-            }
-        };
-        visit(loop.body);
-        if (read && changed) {
+            return true;
+        });
+        if (changed) {
             throw { prefix: "Unsupported statement: ", start: loop.start, end: loop.end };
         }
-        return read;
+        return uses;
+    }
+
+    /**
+     * A Repeat block has no counter, so a counter that is used becomes a box. Boxes are shared by
+     * the whole project, unlike a counter, so gives every such counter a name of its own:
+     * otherwise the loop would overwrite a variable, or a counter in an action or another
+     * mouse, that has the same name. Renames in place.
+     *
+     * @param {Object} AST - Acorn-generated AST of the program
+     * @returns {void}
+     */
+    static _nameLoopCounters(AST) {
+        const loops = [];
+        const inLoops = new Set();
+        const find = (node, scope) => {
+            AST2BlockList._walkVariables(node, child => {
+                if (child !== node && /Function/.test(child.type)) {
+                    find(child, child);
+                    return false;
+                }
+                const counter = AST2BlockList._loopCounter(child);
+                if (counter) {
+                    const uses = AST2BlockList._loopCounterUses(child);
+                    const own = [counter, child.test?.left, child.update?.argument, ...uses].filter(
+                        id => id?.type === "Identifier" && id.name === counter.name
+                    );
+                    own.forEach(id => inLoops.add(id));
+                    if (uses.length > 0) loops.push({ loop: child, own, scope });
+                }
+                return true;
+            });
+        };
+        find(AST, AST);
+        if (loops.length === 0) return;
+
+        // Names of everything else, including boxes named by a string
+        const taken = new Set();
+        const original = new Set(loops.map(({ own }) => own[0].name));
+        AST2BlockList._walkVariables(AST, node => {
+            if (node.type === "Identifier" && !inLoops.has(node)) taken.add(node.name);
+            if (node.type === "Literal" && typeof node.value === "string") taken.add(node.value);
+            return true;
+        });
+
+        for (const { loop, own, scope } of loops) {
+            const { name } = own[0];
+            if (loop.init.kind === "var") {
+                // Unlike `let`, `var` can be read outside the loop, where it is not renamed
+                AST2BlockList._walkVariables(scope, node => {
+                    if (node.type === "Identifier" && node.name === name && !inLoops.has(node)) {
+                        throw {
+                            prefix: "Unsupported statement: ",
+                            start: loop.start,
+                            end: loop.end
+                        };
+                    }
+                    return true;
+                });
+            }
+            let unique = name;
+            for (let n = 2; taken.has(unique) || (n > 2 && original.has(unique)); n++) {
+                unique = `${name}${n}`;
+            }
+            taken.add(unique);
+            own.forEach(id => {
+                id.name = unique;
+            });
+        }
     }
 
     /**
@@ -658,6 +747,7 @@ class AST2BlockList {
         // A rejected conversion throws before its functions pop their Stop flags.
         AST2BlockList._declaredStopFlags = [];
         AST2BlockList._normalizeStops(AST);
+        AST2BlockList._nameLoopCounters(AST);
         let trees = _astToTree(AST, config);
         return _treeToBlockList(trees, config);
 
@@ -855,7 +945,7 @@ class AST2BlockList {
 
                 // Keep a counter that the loop body reads in a box: set it to 0 before the
                 // Repeat block and add 1 to it at the end of the body.
-                if (pair.name === "repeat" && AST2BlockList._usesLoopCounter(bodyAST)) {
+                if (pair.name === "repeat" && AST2BlockList._loopCounterUses(bodyAST).length > 0) {
                     const { start, end } = bodyAST;
                     const counter = bodyAST.init.declarations[0];
                     _createNodeAndAddToTree(
