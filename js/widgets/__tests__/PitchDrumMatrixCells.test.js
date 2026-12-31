@@ -45,7 +45,13 @@ global.MATRIXSOLFEWIDTH = 80;
 global.DEFAULTVOICE = "electronic synth";
 
 const PitchDrumMatrixCells = global.PitchDrumMatrixCells;
-const METHODS = ["makeClickable", "_setCellPitchDrum", "_setPairCell"];
+const METHODS = [
+    "makeClickable",
+    "_setCellPitchDrum",
+    "_setPairCell",
+    "_cellAccessibleName",
+    "_setCellPressed"
+];
 
 describe("PitchDrumMatrixCells", () => {
     let pdm;
@@ -302,6 +308,95 @@ describe("PitchDrumMatrixCells", () => {
             expect(press("Tab").defaultPrevented).toBe(false);
             expect(onDocumentKey).toHaveBeenCalledTimes(1);
             document.removeEventListener("keydown", onDocumentKey);
+        });
+    });
+
+    describe("accessibility", () => {
+        const cellAt = (row, col) => document.getElementById(row + "," + col);
+        const pressed = () =>
+            pdm._pdmCellTables.map(table =>
+                [...table.rows[0].cells]
+                    .map(cell => (cell.getAttribute("aria-pressed") === "true" ? 1 : 0))
+                    .join("")
+            );
+
+        test("each cell is a named toggle button", () => {
+            grid([20, 21]);
+
+            expect(cellAt(0, 0).getAttribute("role")).toBe("button");
+            expect(cellAt(0, 0).getAttribute("aria-label")).toBe("C4, kick drum");
+            expect(cellAt(0, 0).getAttribute("aria-pressed")).toBe("false");
+            expect(cellAt(1, 1).getAttribute("role")).toBe("button");
+            expect(cellAt(1, 1).getAttribute("aria-label")).toBe("C4, snare drum");
+            expect(pressed()).toEqual(["00", "00"]);
+        });
+
+        test("uses the localized pitch and drum names", () => {
+            const original = global._;
+            global._ = s =>
+                ({ C: "do", "kick drum": "grosse caisse", "snare drum": "caisse claire" })[s] || s;
+            try {
+                grid([20]);
+                expect(cellAt(0, 0).getAttribute("aria-label")).toBe("do4, grosse caisse");
+                expect(cellAt(0, 1).getAttribute("aria-label")).toBe("do4, caisse claire");
+            } finally {
+                global._ = original;
+            }
+        });
+
+        test("toggling a cell updates aria-pressed", () => {
+            grid([20]);
+
+            click(0, 1);
+            expect(cellAt(0, 1).getAttribute("aria-pressed")).toBe("true");
+            expect(pressed()).toEqual(["01"]);
+
+            click(0, 1);
+            expect(cellAt(0, 1).getAttribute("aria-pressed")).toBe("false");
+            expect(pressed()).toEqual(["00"]);
+        });
+
+        test("replacing the drum in a row updates both cells", () => {
+            grid([20]);
+            click(0, 0);
+
+            click(0, 1);
+
+            expect(cellAt(0, 0).getAttribute("aria-pressed")).toBe("false");
+            expect(cellAt(0, 1).getAttribute("aria-pressed")).toBe("true");
+            expect(pressed()).toEqual(["01"]);
+        });
+
+        test("Clear resets aria-pressed on every cell", () => {
+            grid([20, 21]);
+            click(0, 0);
+            click(1, 1);
+
+            pdm._clear();
+
+            expect(pressed()).toEqual(["00", "00"]);
+        });
+
+        test("restored mappings set aria-pressed without playing", () => {
+            grid([20, 21], [[21, 31, 0]]);
+
+            expect(pressed()).toEqual(["00", "01"]);
+            expect(cellAt(1, 1).getAttribute("aria-pressed")).toBe("true");
+            expect(trigger).not.toHaveBeenCalled();
+        });
+
+        test("keyboard toggle keeps aria-pressed in sync", () => {
+            grid([20, 21]);
+            cellAt(1, 0).focus();
+            const event = new KeyboardEvent("keydown", {
+                key: "Enter",
+                bubbles: true,
+                cancelable: true
+            });
+            document.activeElement.dispatchEvent(event);
+
+            expect(pressed()).toEqual(["00", "10"]);
+            expect(cellAt(1, 0).getAttribute("aria-pressed")).toBe("true");
         });
     });
 });
