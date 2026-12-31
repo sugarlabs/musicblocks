@@ -273,11 +273,23 @@ class ServerInterface {
             if (!res.ok) {
                 const text = await res.text().catch(() => "");
                 console.warn(`[ServerInterface] ${method} ${path} → HTTP ${res.status}`, text);
+                let parsed = null;
                 try {
-                    return JSON.parse(text);
+                    parsed = JSON.parse(text);
                 } catch (_) {
-                    return null;
+                    parsed = null;
                 }
+                // Callers decide success by looking for an `error` property, so a
+                // backend that answers a failed request with `message` instead of
+                // `error` reads as a success. Name the failure here, whatever the
+                // body says.
+                if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                    return {
+                        ...parsed,
+                        error: parsed.error || parsed.message || `HTTP ${res.status}`
+                    };
+                }
+                return { error: `HTTP ${res.status}` };
             }
             return await res.json();
         } catch (err) {
