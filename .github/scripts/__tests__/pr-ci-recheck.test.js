@@ -335,6 +335,7 @@ describe("pr-ci-recheck", () => {
         }) {
             const createComment = jest.fn().mockResolvedValue({});
             const updateComment = jest.fn().mockResolvedValue({});
+            const deleteComment = jest.fn().mockResolvedValue({});
             const createCommitStatus = jest.fn().mockResolvedValue({});
             const comments = comment
                 ? [{ id: 8, user: { login: "github-actions[bot]", type: "Bot" }, body: comment }]
@@ -360,7 +361,7 @@ describe("pr-ci-recheck", () => {
                         })
                     },
                     repos: { createCommitStatus },
-                    issues: { listComments: jest.fn(), createComment, updateComment }
+                    issues: { listComments: jest.fn(), createComment, updateComment, deleteComment }
                 }
             };
             const outcomes = await reportChecks({
@@ -375,7 +376,13 @@ describe("pr-ci-recheck", () => {
                 checks: [{ kind, number: 1, headSha: "head1", tests, causes: [] }]
             });
             const status = createCommitStatus.mock.calls.map(call => call[0]);
-            return { action: outcomes[0].action, createComment, updateComment, status };
+            return {
+                action: outcomes[0].action,
+                createComment,
+                updateComment,
+                deleteComment,
+                status
+            };
         }
         const clash = { status: "tested", master: manifestOf(), merged: manifestOf("one") };
 
@@ -391,10 +398,32 @@ describe("pr-ci-recheck", () => {
         });
 
         test("keeps the related PR when a maintainer checks again", async () => {
-            const comment = updateRecheckNote(null, "Possibly related: #11368, #11.");
+            const comment = updateRecheckNote(
+                null,
+                "> **Don't merge yet:** Possibly related: #11368, #11."
+            );
             const { updateComment } = await report({ result: clash, kind: "requested", comment });
 
             expect(updateComment.mock.calls[0][0].body).toContain("Possibly related: #11368, #11.");
+        });
+
+        test("posts the comment again when the author has something new to do", async () => {
+            const fixed = { ...clash, merged: manifestOf() };
+            const input = { result: fixed, kind: "recovery" };
+            const first = await report({ ...input, comment: comparison });
+            const body = first.createComment.mock.calls[0][0].body;
+
+            expect(first.action).toBe("reposted");
+            expect(body).toContain("**Please rebase:**");
+            expect(body).toContain("table");
+            expect(first.deleteComment).toHaveBeenCalledWith(
+                expect.objectContaining({ comment_id: 8 })
+            );
+
+            const second = await report({ ...input, comment: body });
+            expect(second.action).toBe("updated");
+            expect(second.createComment).not.toHaveBeenCalled();
+            expect(second.deleteComment).not.toHaveBeenCalled();
         });
 
         test("never leaves a status pending", async () => {

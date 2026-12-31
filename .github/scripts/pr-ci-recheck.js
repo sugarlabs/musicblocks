@@ -51,6 +51,8 @@ const CI_WORKFLOW = "ci.yml";
 const RESULT_FILE = "recheck-result.json";
 const STATUS_CONTEXT = "Recheck with latest master";
 const WARNING_PREFIX = "> **Don't merge yet:**";
+const REBASE_PREFIX = "> **Please rebase:**";
+const NOT_FIXED_PREFIX = "> **Rebasing alone will not fix this PR:**";
 const CLASH_PRS_PER_MERGE = 10;
 const MAX_CLASH_PRS = 30;
 const MAX_RECOVERY_PRS = 20;
@@ -593,10 +595,10 @@ function buildRecheckNote({ check, result, masterSha, runUrl, author = null }) {
             return null;
         }
         if (result.merged.failures.length === 0) {
-            return `> **Please rebase:** \`master\` is fixed. The tests that failed here pass when this PR is combined with the latest \`master\` ${sha} (${run}).`;
+            return `${REBASE_PREFIX} \`master\` is fixed. The tests that failed here pass when this PR is combined with the latest \`master\` ${sha} (${run}).`;
         }
         return [
-            `> **Rebasing alone will not fix this PR:** \`master\` is fixed, but ${result.merged.failures.length} test(s) still fail when this PR is combined with the latest \`master\` ${sha} (${run}).`,
+            `${NOT_FIXED_PREFIX} \`master\` is fixed, but ${result.merged.failures.length} test(s) still fail when this PR is combined with the latest \`master\` ${sha} (${run}).`,
             "",
             list("Still failing with the latest master", result.merged.failures)
         ].join("\n");
@@ -619,6 +621,14 @@ function buildRecheckNote({ check, result, masterSha, runUrl, author = null }) {
     return check.kind === "requested" && result.merged.numTotalTests > 0
         ? `> **Checked with the latest \`master\` ${sha}:** no new Jest failures (${run}).`
         : null;
+}
+
+// GitHub does not notify anyone about an edited comment. When the author has something new to do,
+// the comment is posted again and the old one removed, so the PR still has a single bot comment.
+function needsNotification(note, oldBody) {
+    return [WARNING_PREFIX, REBASE_PREFIX, NOT_FIXED_PREFIX].some(
+        prefix => note.startsWith(prefix) && !oldBody.includes(prefix)
+    );
 }
 
 // An earlier warning may only be withdrawn when the tests it listed ran again.
@@ -740,15 +750,23 @@ async function reportChecks({ github, context, core, checks }) {
                 outcomes.push({ number, action: "nothing-to-report" });
                 continue;
             }
+            const isRepost = existingComment && needsNotification(note, existingComment.body);
             const op = await upsertComparisonComment({
                 github,
                 owner,
                 repo,
                 prNumber: number,
-                existingComment,
+                existingComment: isRepost ? null : existingComment,
                 body: updateRecheckNote(existingComment && existingComment.body, note)
             });
-            outcomes.push({ number, action: op });
+            if (isRepost) {
+                await github.rest.issues.deleteComment({
+                    owner,
+                    repo,
+                    comment_id: existingComment.id
+                });
+            }
+            outcomes.push({ number, action: isRepost ? "reposted" : op });
         } catch (err) {
             core.warning(`PR #${number}: ${err.message}`);
             outcomes.push({ number, action: "error" });
