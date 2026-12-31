@@ -68,6 +68,12 @@ const _MXML_DYNAMIC_VOLUMES = {
 const _MAX_FLATTENED_ENDING_REPETITIONS = 16;
 const _MAX_MXML_BLOCKS_AFTER_ENDING_EXPANSION = 20000;
 
+// The fewest blocks a note or rest is imported as, for estimating a score's size.
+const _MIN_BLOCKS_PER_NOTE = 7;
+
+// The tempo Music Blocks plays at until a block changes it.
+const _DEFAULT_TEMPO_BPM = 90;
+
 class MxmlEndingExpansionError extends Error {}
 
 // The sustain an imported slur adds to each note, as the denominator of the
@@ -2995,6 +3001,325 @@ function _scoreParts(doc) {
 }
 
 /**
+ * Reads the navigation marks (D.C., D.S., Fine, To Coda and their targets) and
+ * alternate endings of every measure. They apply to the whole score but are often
+ * written in one part only, so the parts are read together. Only the playback
+ * attributes of <sound> count; the printed words are free text in any language.
+ * @param {Element[]} partEls
+ * @returns {Array<object>} one entry per measure
+ */
+function _navigationMarks(partEls) {
+    const marks = [];
+
+    for (const partEl of partEls) {
+        partEl.querySelectorAll(":scope > measure").forEach((measureEl, index) => {
+            marks[index] ??= {
+                segnos: [],
+                codas: [],
+                fine: null,
+                toCoda: null,
+                jump: null,
+                // Counting one for the measure itself keeps empty ones from being free.
+                size: 1,
+                startsEnding: false,
+                stopsEnding: false,
+                repeatsBack: false
+            };
+            const mark = marks[index];
+            let offset = 0;
+
+            for (const child of measureEl.children) {
+                const length = Number(_text(child, "duration")) || 0;
+                if (child.tagName === "backup") offset -= length;
+                else if (child.tagName === "forward") offset += length;
+                else if (child.tagName === "note") {
+                    if (child.querySelector(":scope > chord") !== null) continue;
+                    mark.size++;
+                    offset += length;
+                } else if (child.tagName === "barline") {
+                    const ending = child.querySelector(":scope > ending")?.getAttribute("type");
+                    if (ending === "start") mark.startsEnding = true;
+                    if (ending === "stop" || ending === "discontinue") mark.stopsEnding = true;
+                    if (child.querySelector(':scope > repeat[direction="backward"]')) {
+                        mark.repeatsBack = true;
+                    }
+                } else if (child.tagName === "direction" || child.tagName === "sound") {
+                    const soundEl =
+                        child.tagName === "sound" ? child : child.querySelector(":scope > sound");
+                    if (soundEl === null) continue;
+
+                    // Fine and To Coda follow the last note to play, so one
+                    // written ahead of a measure's notes leaves that measure out.
+                    const includesMeasure = offset > 0;
+                    const segno = soundEl.getAttribute("segno");
+                    const coda = soundEl.getAttribute("coda");
+                    const toCoda = soundEl.getAttribute("tocoda");
+                    const dalSegno = soundEl.getAttribute("dalsegno");
+                    if (segno !== null) mark.segnos.push(segno);
+                    if (coda !== null) mark.codas.push(coda);
+                    if ((soundEl.getAttribute("fine") ?? "no") !== "no") {
+                        mark.fine = { includesMeasure };
+                    }
+                    if (toCoda !== null) mark.toCoda = { includesMeasure, id: toCoda };
+                    if (dalSegno !== null) mark.jump = { segno: dalSegno };
+                    else if (soundEl.getAttribute("dacapo") === "yes") mark.jump = { segno: null };
+                }
+            }
+        });
+    }
+
+    // An ending is left out after a jump, where repeats aren't taken, when another
+    // ending follows it, or when it is a first ending with no second one marked.
+    let endingStart = null;
+    let afterEnding = false;
+    marks.forEach((mark, index) => {
+        if (mark.startsEnding) endingStart = index;
+        if (endingStart === null) {
+            afterEnding = false;
+            return;
+        }
+        if (!mark.stopsEnding && !mark.repeatsBack) return;
+        if (mark.repeatsBack && (marks[index + 1]?.startsEnding || !afterEnding)) {
+            for (let i = endingStart; i <= index; i++) marks[i].skippedOnReturn = true;
+        }
+        endingStart = null;
+        afterEnding = true;
+    });
+
+    return marks;
+}
+
+/**
+ * Works out the order a score's measures are played in when it has a D.C. or D.S.
+ * Each jump, and each To Coda, is followed once, so a malformed score still ends.
+ * A jump whose segno is missing is ignored.
+ * @param {Element[]} partEls
+ * @returns {Array<{index: number, replayed: boolean}>|null} the measures in playing
+ *     order, or null when they are played as written
+ */
+function _navigationOrder(partEls) {
+    const marks = _navigationMarks(partEls);
+    const order = [];
+    const played = new Set();
+    const followed = new Set();
+    const writtenSize = marks.reduce((total, mark) => total + mark.size, 0);
+    let addedSize = 0;
+
+    // Some programs give a sign and the jump to it different ids. Fall back to the
+    // nearest segno behind, or the next coda ahead that hasn't been played yet.
+    const segnoIndex = (id, from) => {
+        if (id === null) return 0;
+        const before = marks.slice(0, from + 1);
+        const exact = before.findLastIndex(mark => mark.segnos.includes(id));
+        return exact !== -1 ? exact : before.findLastIndex(mark => mark.segnos.length > 0);
+    };
+    const codaIndex = (id, from) => {
+        const isAhead = (mark, index) => index > from && mark.codas.length > 0;
+        const exact = marks.findIndex(
+            (mark, index) => isAhead(mark, index) && mark.codas.includes(id) && !played.has(index)
+        );
+        if (exact !== -1) return exact;
+        const unplayed = marks.findIndex(
+            (mark, index) => isAhead(mark, index) && !played.has(index)
+        );
+        return unplayed !== -1 ? unplayed : marks.findIndex(isAhead);
+    };
+    const followToCoda = (toCoda, from) => {
+        if (toCoda === null || followed.has(toCoda)) return -1;
+        const target = codaIndex(toCoda.id, from);
+        if (target !== -1) followed.add(toCoda);
+        return target;
+    };
+
+    let returning = false;
+    let index = 0;
+    while (index < marks.length) {
+        const { fine, toCoda, jump, size, skippedOnReturn } = marks[index];
+        const replayed = played.has(index);
+        if (replayed && skippedOnReturn) {
+            index++;
+            continue;
+        }
+
+        if (returning) {
+            if (fine !== null && !fine.includesMeasure) break;
+            if (toCoda !== null && !toCoda.includesMeasure) {
+                const target = followToCoda(toCoda, index);
+                if (target !== -1) {
+                    index = target;
+                    continue;
+                }
+            }
+        }
+
+        order.push({ index, replayed });
+        played.add(index);
+        if (replayed) {
+            // One jump at most doubles the score. Only a longer chain of them
+            // can grow it out of proportion.
+            addedSize += size;
+            if (
+                addedSize > writtenSize &&
+                addedSize * _MIN_BLOCKS_PER_NOTE > _MAX_MXML_BLOCKS_AFTER_ENDING_EXPANSION
+            ) {
+                throw new MxmlEndingExpansionError();
+            }
+        }
+
+        if (returning) {
+            if (fine !== null) break;
+            const target = followToCoda(toCoda, index);
+            if (target !== -1) {
+                index = target;
+                continue;
+            }
+        }
+        if (jump !== null && !followed.has(jump)) {
+            followed.add(jump);
+            const target = segnoIndex(jump.segno, index);
+            if (target !== -1) {
+                returning = true;
+                index = target;
+                continue;
+            }
+        }
+        index++;
+    }
+
+    return returning ? order : null;
+}
+
+const _isJump = (order, position) =>
+    position > 0 && order[position].index !== order[position - 1].index + 1;
+
+/**
+ * Moves the score's tempo changes to where their measures are played, and after
+ * each jump goes back to the tempo in force where it lands.
+ * @param {Array<{measureIndex: number, offset: number, tempoBpm: number}>} tempoChanges
+ * @param {Array<{index: number, replayed: boolean}>} order - from _navigationOrder
+ * @returns {Array<{measureIndex: number, offset: number, tempoBpm: number}>}
+ */
+function _reorderTempoChanges(tempoChanges, order) {
+    if (tempoChanges.length === 0) return tempoChanges;
+
+    return order.flatMap(({ index }, position) => {
+        const changes = tempoChanges
+            .filter(change => change.measureIndex === index)
+            .map(change => ({ ...change, measureIndex: position }));
+        if (_isJump(order, position)) {
+            const inForce = tempoChanges.findLast(change => change.measureIndex < index);
+            changes.unshift({
+                measureIndex: position,
+                offset: 0,
+                tempoBpm: inForce?.tempoBpm ?? _DEFAULT_TEMPO_BPM
+            });
+        }
+        return changes;
+    });
+}
+
+// The volume in force before a measure, from the dynamics written ahead of it.
+function _volumeBefore(measures, index) {
+    for (let i = index - 1; i >= 0; i--) {
+        for (const child of [...(measures[i]?.children ?? [])].reverse()) {
+            let volume = null;
+            if (child.tagName === "direction") {
+                volume = _directionDynamicVolume(child);
+            } else if (child.tagName === "note") {
+                volume = _dynamicVolume(child.querySelector(":scope > notations > dynamics"));
+            }
+            if (volume !== null) return volume;
+        }
+    }
+    return _MXML_DYNAMIC_VOLUMES.mp;
+}
+
+/**
+ * Copies a part's measures into playing order. Where the order jumps, the key,
+ * transposition, divisions and volume in force at the target are written in again,
+ * since the measures now ahead of it can have changed them.
+ * @param {Element} partEl - a <part> element, or one voice of it
+ * @param {Array<{index: number, replayed: boolean}>} order - from _navigationOrder
+ * @returns {Element}
+ */
+function _reorderMeasures(partEl, order) {
+    const measures = [...partEl.querySelectorAll(":scope > measure")];
+    const part = partEl.cloneNode(false);
+    const create = (tag, children = []) => {
+        const el = partEl.ownerDocument.createElementNS(partEl.namespaceURI, tag);
+        el.append(...children);
+        return el;
+    };
+    const attributes = measures.map(measure => [
+        ...measure.querySelectorAll(":scope > attributes")
+    ]);
+    const createDefaults = {
+        divisions: () => create("divisions", ["1"]),
+        key: () => create("key", [create("fifths", ["0"])]),
+        transpose: () =>
+            create("transpose", [create("diatonic", ["0"]), create("chromatic", ["0"])])
+    };
+
+    const attributesBefore = index => {
+        const restored = create("attributes");
+        for (const [tag, createDefault] of Object.entries(createDefaults)) {
+            const holds = el =>
+                tag === "transpose"
+                    ? _staffOneTranspose(el) !== null
+                    : el.querySelector(`:scope > ${tag}`) !== null;
+            if (!attributes.flat().some(holds)) continue;
+            const inForce = attributes.slice(0, index).flat().findLast(holds);
+            if (inForce) {
+                for (const el of inForce.querySelectorAll(`:scope > ${tag}`)) {
+                    restored.appendChild(el.cloneNode(true));
+                }
+            } else {
+                restored.appendChild(createDefault());
+            }
+        }
+        return restored;
+    };
+
+    order.forEach(({ index, replayed }, position) => {
+        // A part can have fewer measures than the others. Keep its place in the
+        // order, which tempo changes are counted by.
+        const measure = measures[index]?.cloneNode(true) ?? create("measure");
+        part.appendChild(measure);
+
+        // Repeats aren't taken again after a jump.
+        if (replayed) {
+            measure
+                .querySelectorAll(":scope > barline > repeat, :scope > barline > ending")
+                .forEach(el => el.remove());
+        }
+        if (!_isJump(order, position)) return;
+
+        const restored = [attributesBefore(index)];
+        const volume = _volumeBefore(measures, index);
+        if (volume !== _volumeBefore(measures, order[position - 1].index + 1)) {
+            const marking = Object.keys(_MXML_DYNAMIC_VOLUMES).find(
+                name => _MXML_DYNAMIC_VOLUMES[name] === volume
+            );
+            restored.push(
+                create("direction", [
+                    create("direction-type", [create("dynamics", [create(marking)])])
+                ])
+            );
+        }
+        // A repeat in the coda with no start marked goes back to the coda, not
+        // into the measures replayed ahead of it.
+        if (!replayed) {
+            const repeat = create("repeat");
+            repeat.setAttribute("direction", "forward");
+            restored.push(create("barline", [repeat]));
+        }
+        measure.prepend(...restored);
+    });
+
+    return part;
+}
+
+/**
  * Attaches parseMXML to the activity instance, mirroring how
  * js/activity/abc-parser.js attaches parseABC. See the file header for what
  * this PR covers and what's deferred to follow-ups.
@@ -3020,8 +3345,6 @@ const setupActivityMxmlParser = activityInstance => {
             doc.querySelector("work > work-title")?.textContent ??
             doc.querySelector("movement-title")?.textContent ??
             "title";
-        const tempoChanges = _tempoChanges(partEls);
-        const tempoBpm = _initialTempo(tempoChanges);
         const instrumentMap = _buildInstrumentMap(doc);
 
         let blockId = 0;
@@ -3029,8 +3352,18 @@ const setupActivityMxmlParser = activityInstance => {
         let voiceIndex = 0;
         let slurBlocksSoFar = 0;
         try {
+            const order = _navigationOrder(partEls);
+            const writtenTempoChanges = _tempoChanges(partEls);
+            const tempoChanges =
+                order === null
+                    ? writtenTempoChanges
+                    : _reorderTempoChanges(writtenTempoChanges, order);
+            const tempoBpm = _initialTempo(tempoChanges);
+
             for (const partEl of partEls) {
-                for (const voicePart of _splitPartVoices(partEl)) {
+                for (const writtenPart of _splitPartVoices(partEl)) {
+                    const voicePart =
+                        order === null ? writtenPart : _reorderMeasures(writtenPart, order);
                     const instrumentName = _pitchedInstrumentName(doc, voicePart);
                     const { blocks, nextBlockId, slurBlockCount } = _buildPartBlocks(
                         voicePart,
