@@ -78,8 +78,10 @@ class RhythmRulerCircular {
                 // cleanup — extract to a named handler to avoid duplication
                 // and match the __mouseDownHandler/__mouseUpHandler convention.
                 this._circularDragEndHandler = () => {
-                    if (this._circularDragTo !== null) {
-                        this._circularDragTo = null;
+                    const hadHighlight = Boolean(this._circularDownHit && this._circularDragTo);
+                    this._circularDownHit = null;
+                    this._circularDragTo = null;
+                    if (hadHighlight) {
                         this._drawCircularView();
                     }
                 };
@@ -102,6 +104,8 @@ class RhythmRulerCircular {
             this._circularCanvas.style.display = "block";
             this._drawCircularView();
         } else {
+            this._circularDownHit = null;
+            this._circularDragTo = null;
             if (this._circularCanvas) {
                 this._circularCanvas.style.display = "none";
             }
@@ -155,6 +159,8 @@ class RhythmRulerCircular {
         this._circularPointerMoveHandler = null;
         this._circularPointerUpHandler = null;
         this._circularDragEndHandler = null;
+        this._circularDownHit = null;
+        this._circularDragTo = null;
     }
 
     /**
@@ -440,14 +446,20 @@ class RhythmRulerCircular {
      * @param {MouseEvent} event
      */
     _onCircularMouseUp(event) {
-        if (this._playing) return;
         const down = this._circularDownHit;
+        const hadHighlight = Boolean(down && this._circularDragTo);
         this._circularDownHit = null;
         this._circularDragTo = null;
+        if (this._playing) return;
         if (!down) return;
 
         const up = this._hitTestCircular(event);
-        if (!up) return;
+        if (!up) {
+            if (hadHighlight) {
+                this._drawCircularView();
+            }
+            return;
+        }
 
         if (this._tapMode) {
             const cell = this._rulers[down.rulerIndex].cells[down.cellIndex];
