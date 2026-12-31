@@ -2140,6 +2140,11 @@ class Logo {
      * @returns {void}
      */
     _cleanupAfterCompletion() {
+        // A stopped note must not delay the cleanup of the next run.
+        for (const turtle of this.turtles.turtleList) {
+            if (turtle?.singer) turtle.singer.activeNoteEndAt = 0;
+        }
+
         // Skip if cleanup already ran (two turtles finishing far apart).
         if (!this._synthsInitialized && this.sounds.length === 0) {
             return;
@@ -2236,10 +2241,6 @@ class Logo {
             this.synth.cancelPendingStarts();
         }
         this.turtles.markAllAsStopped();
-        // A stopped note must not delay the cleanup of the next run.
-        for (const turtle of this.turtles.turtleList) {
-            if (turtle?.singer) turtle.singer.activeNoteEndAt = 0;
-        }
         this._cancelSpeech();
 
         // Cancel all pending timers to prevent zombie graphics and sounds.

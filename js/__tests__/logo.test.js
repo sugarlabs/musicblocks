@@ -1572,12 +1572,16 @@ describe("Logo doStopTurtles", () => {
         expect(mockActivity.turtles.markAllAsStopped).toHaveBeenCalled();
     });
 
-    test("forgets the end time of a note that was still playing", () => {
+    test("forgets the end times of notes that were still playing on every mouse", () => {
+        const secondTurtle = createMockTurtle();
+        mockActivity.turtles.turtleList.push(secondTurtle);
         turtle.singer.activeNoteEndAt = Date.now() + 10000;
+        secondTurtle.singer.activeNoteEndAt = Date.now() + 20000;
 
         logo.doStopTurtles();
 
         expect(turtle.singer.activeNoteEndAt).toBe(0);
+        expect(secondTurtle.singer.activeNoteEndAt).toBe(0);
     });
 
     test("stops all sounds", () => {
@@ -3384,6 +3388,16 @@ describe("Logo runLogoCommands", () => {
 
         expect(stop).toHaveBeenCalledTimes(1);
         expect(logo.recording).toBe(false);
+    });
+
+    test("forgets the end time of the last note on re-run", () => {
+        const singer = logo.turtles.turtleList[0].singer;
+        singer.activeNoteEndAt = Date.now() + 10000;
+        logo._lastNoteTimeout = 42;
+
+        logo.runLogoCommands(null, null);
+
+        expect(singer.activeNoteEndAt).toBe(0);
     });
 
     test("pending _lastNoteTimeout triggers full synth teardown on re-run", () => {
