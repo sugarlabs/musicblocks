@@ -246,7 +246,12 @@ const KEPT_VALUE_BLOCKS = new Set([
     "pop",
     "indexHeap",
     "heapLength",
-    "heapEmpty"
+    "heapEmpty",
+    // The counts move on when the note is counted, before its graphics run.
+    "beatvalue",
+    "measurevalue",
+    "elapsednotes",
+    "elapsednotes2"
 ]);
 
 /**

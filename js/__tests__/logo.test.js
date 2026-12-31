@@ -4112,6 +4112,42 @@ describe("Logo runFromBlockNow", () => {
             expect(logo.parseArg(logo, 0, 1, 0)).toBe(72);
         });
 
+        test.each(["beatvalue", "measurevalue", "elapsednotes", "elapsednotes2"])(
+            "a graphics block in a Note keeps the %s read before the Note was counted",
+            name => {
+                const { EmbeddedGraphicsScheduler } = require("../embedded-graphics-scheduler");
+                const scheduler = new EmbeddedGraphicsScheduler(logo);
+                const graphics = [];
+                let count = 1;
+                turtle0.singer.inNoteBlock = [9];
+                turtle0.singer.embeddedGraphics = { 9: graphics };
+                logo.blockList = [
+                    {
+                        name: "forward",
+                        protoblock: {
+                            args: 1,
+                            dockTypes: ["out", "numberin", "in"],
+                            flow: () => void graphics.push(0)
+                        },
+                        connections: [null, 1, null],
+                        isValueBlock: () => false,
+                        isArgBlock: () => false
+                    },
+                    {
+                        name,
+                        protoblock: { args: 0, dockTypes: ["numberout"], arg: () => count },
+                        connections: [0],
+                        isValueBlock: () => true
+                    }
+                ];
+
+                logo.runFromBlockNow(logo, 0, 0, 0, null);
+                count = 2;
+
+                expect(scheduler._parseArg(0, graphics[0], 1)).toBe(1);
+            }
+        );
+
         test("a graphics block in a Note keeps action arguments, heap entries and Calculate's arguments", () => {
             const { EmbeddedGraphicsScheduler } = require("../embedded-graphics-scheduler");
             const scheduler = new EmbeddedGraphicsScheduler(logo);
