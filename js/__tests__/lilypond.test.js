@@ -1183,6 +1183,188 @@ describe("saveLilypondOutput", () => {
         );
     });
 
+    describe("notes inside a note", () => {
+        const { toFraction: exactFraction } = require("../utils/utils-logic");
+        const row = (pitch, duration, dots = 0, tuplet = null, roundDown = null) => [
+            [pitch],
+            duration,
+            dots,
+            tuplet,
+            roundDown,
+            -1,
+            false
+        ];
+        const triplet = pitch => row(pitch, 1, 0, [3, 4], 8);
+        const save = staging => {
+            activity.logo.notation.notationStaging = { 0: staging };
+            return saveLilypondOutput(activity).replace(/\s+/g, " ");
+        };
+
+        beforeEach(() => {
+            global.toFraction = jest.fn(exactFraction);
+        });
+
+        afterEach(() => {
+            global.toFraction = toFraction;
+        });
+
+        test("should follow each other in one voice", () => {
+            const inner = ["voice two", row("C4", 8), "voice two", row("D4", 8)];
+            expect(
+                save([
+                    ...inner,
+                    "voice one",
+                    row("G4", 4),
+                    "one voice",
+                    ...inner,
+                    ...inner,
+                    "voice one",
+                    row("G4", 2),
+                    "one voice"
+                ])
+            ).toContain(
+                "<< { \\voiceTwo c'8 d'8 } \\new Voice { \\voiceOne g'4 } >> \\oneVoice " +
+                    "<< { \\voiceTwo c'8 d'8 c'8 d'8 } \\new Voice { \\voiceOne g'2 } >> \\oneVoice"
+            );
+        });
+
+        test("should follow each other in the drum staff too", () => {
+            activity.logo.notation.notationDrumStaging = {
+                0: [
+                    "voice two",
+                    row("sn", 4),
+                    "voice two",
+                    row("hh", 4),
+                    "voice one",
+                    row("bd", 2),
+                    "one voice"
+                ]
+            };
+            expect(saveLilypondOutput(activity).replace(/\s+/g, " ")).toContain(
+                "<< { \\voiceTwo sn4 hh4 } \\new DrumVoice { \\voiceOne bd2 } >> \\oneVoice"
+            );
+        });
+
+        test("should start with the note they are in at every depth", () => {
+            // E4 is in C4, and F4 is in D4, which starts a quarter note later.
+            expect(
+                save([
+                    "voice three",
+                    row("E4", 8),
+                    "voice two",
+                    row("C4", 4),
+                    "voice three",
+                    row("F4", 8),
+                    "voice two",
+                    row("D4", 4),
+                    "voice one",
+                    row("G4", 2),
+                    "one voice"
+                ])
+            ).toContain(
+                "<< { \\voiceThree e'8 s1*1/8 f'8 } \\new Voice { \\voiceTwo c'4 d'4 } " +
+                    "\\new Voice { \\voiceOne g'2 } >> \\oneVoice"
+            );
+        });
+
+        test("should start after a dotted note and a tuplet note", () => {
+            expect(
+                save([
+                    "voice two",
+                    row("C4", 8, 1),
+                    "voice two",
+                    triplet("D4"),
+                    "voice three",
+                    row("F4", 16),
+                    "voice two",
+                    row("E4", 16),
+                    "voice one",
+                    row("G4", 2),
+                    "one voice"
+                ])
+            ).toContain("\\new Voice { \\voiceThree s1*13/48 f'16 }");
+        });
+
+        test("should share the tuplet, slur and tie between them", () => {
+            expect(
+                save([
+                    "voice two",
+                    triplet("C4"),
+                    "voice two",
+                    triplet("D4"),
+                    "voice two",
+                    triplet("E4"),
+                    "voice one",
+                    row("G4", 4),
+                    "one voice"
+                ])
+            ).toContain("<< { \\voiceTwo \\tuplet 3/2 { c' 8d' 8e' 8} } \\new Voice");
+            const fifth = ["voice two", row("C4", 1, 0, [5, 1], 4)];
+            expect(
+                save([
+                    ...fifth,
+                    ...fifth,
+                    ...fifth,
+                    ...fifth,
+                    ...fifth,
+                    "voice one",
+                    row("G4", 1),
+                    "one voice"
+                ])
+            ).toContain("<< { \\voiceTwo \\tuplet 5/4 { c' 4c' 4c' 4c' 4c' 4} } \\new Voice");
+            expect(
+                save([
+                    "begin slur",
+                    "voice two",
+                    row("C4", 8),
+                    "voice two",
+                    row("D4", 8),
+                    "end slur",
+                    "voice one",
+                    row("G4", 4),
+                    "one voice"
+                ])
+            ).toContain("<< { \\voiceTwo c'8 ( d'8 ) } \\new Voice");
+            expect(
+                save([
+                    "voice two",
+                    row("C4", 8),
+                    "tie",
+                    "voice two",
+                    row("C4", 8),
+                    "voice one",
+                    row("G4", 4),
+                    "one voice"
+                ])
+            ).toContain("<< { \\voiceTwo c'8 ~c'8 } \\new Voice");
+        });
+
+        test("should not delay the next notes when they play for longer", () => {
+            expect(
+                save([
+                    "voice two",
+                    row("C4", 2),
+                    "voice one",
+                    row("G4", 4),
+                    "one voice",
+                    "voice two",
+                    row("E4", 8),
+                    "voice one",
+                    row("A4", 4),
+                    "one voice",
+                    row("B4", 4)
+                ])
+            ).toContain(
+                "<< { \\voiceTwo c'2 } \\new Voice { \\voiceOne g'4 a'4 } " +
+                    "\\new Voice { \\voiceTwo s1*1/4 e'8 } >> \\oneVoice b'4"
+            );
+            // The last note ends before the one inside it, so nothing comes after them.
+            expect(
+                save(["voice two", row("C4", 2), "voice one", row("G4", 4), "one voice"])
+            ).toContain("<< { \\voiceTwo c'2 } \\new Voice { \\voiceOne g'4 } >> \\oneVoice");
+        });
+    });
+
     test.each([4, 5, 6])("should close the voices of notes nested %d deep once", depth => {
         const notation = new Notation(activity);
         notation._notationStaging[0] = [];
