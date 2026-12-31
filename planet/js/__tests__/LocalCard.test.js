@@ -154,16 +154,26 @@ describe("LocalCard", () => {
         it.each(["hover", "focus-visible"])("highlights dark project actions on %s", state => {
             const css = document.createElement("style");
             // jsdom does not reliably apply dynamic pseudo-classes on synthetic events.
-            css.textContent = require("fs")
+            // Start with Materialize's button:focus defaults so a missing override fails.
+            css.textContent = "button.focused { outline: 0; background-color: #2ab7a9; }";
+            css.textContent += require("fs")
                 .readFileSync(require("path").join(__dirname, "../../css/planetThemes.css"), "utf8")
-                .replaceAll(`:${state}`, ".active-action");
+                .replaceAll(`:${state}`, ".active-action")
+                .replaceAll(":focus", ".focused");
             document.head.appendChild(css);
             document.body.classList.add("dark");
             try {
                 prepareCard("dark").render();
                 const edit = document.getElementById("local-project-edit-dark");
                 edit.classList.add("active-action");
-                expect(getComputedStyle(edit).color).toBe("rgb(255, 216, 166)");
+                if (state === "focus-visible") edit.classList.add("focused");
+                const style = getComputedStyle(edit);
+                expect(style.color).toBe("rgb(255, 216, 166)");
+                if (state === "focus-visible") {
+                    expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+                    expect(style.outline).toMatch(/^2px solid currentcolor$/i);
+                    expect(style.outlineOffset).toBe("2px");
+                }
             } finally {
                 document.body.classList.remove("dark");
                 css.remove();

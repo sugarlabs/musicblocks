@@ -3,6 +3,16 @@
     color: #8bc34a; /* Materialize light-green fallback */
 }
 
+/* Override Materialize's teal button focus background and hidden outline. */
+#local-projects .card-action button.project-icon:focus {
+    background-color: transparent;
+}
+
+#local-projects .card-action button.project-icon:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
 /* Light mode, including the default before a theme is saved */
 body:not(.dark):not(.highcontrast) #localtitle {
     color: #48751c !important; /* Override Materialize's light-green-text utility. */
