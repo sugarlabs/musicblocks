@@ -1576,18 +1576,37 @@ window.widgetWindows.windowFor = (widget, title, saveAs, fullscreen) => {
     // Fall back on the next best thing we have
     else key = saveAs || title;
 
-    if (typeof window.widgetWindows.openWindows[key] === "undefined") {
-        const win = new WidgetWindow(key, title, fullscreen);
+    let win = window.widgetWindows.openWindows[key];
+    let isFirstOpen = false;
+    if (typeof win === "undefined") {
+        win = new WidgetWindow(key, title, fullscreen);
         // The constructor restores a previously saved position, so only center
         // the window the first time it is opened.
-        if (!window.widgetWindows._posCache[key] || window.widgetWindows._maximizedCache[key]) {
+        isFirstOpen =
+            !window.widgetWindows._posCache[key] || window.widgetWindows._maximizedCache[key];
+        if (isFirstOpen) {
             win.sendToCenter();
         }
         window.widgetWindows._maximizedCache[key] = false;
         window.widgetWindows.openWindows[key] = win;
     }
 
-    return window.widgetWindows.openWindows[key].unroll();
+    win.unroll();
+    if (isFirstOpen) {
+        // The window has no content yet, so it was centered for the wrong size.
+        // Center it again once the widget has filled it, unless it was closed
+        // or moved in the meantime.
+        const emptyPosition = window.widgetWindows._posCache[key];
+        requestAnimationFrame(() => {
+            if (
+                window.widgetWindows.openWindows?.[key] === win &&
+                window.widgetWindows._posCache[key] === emptyPosition
+            ) {
+                win.sendToCenter();
+            }
+        });
+    }
+    return win;
 };
 
 /**

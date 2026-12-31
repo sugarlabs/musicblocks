@@ -1207,6 +1207,45 @@ describe("widgetWindows", () => {
 
             expect(win._frame.style.left).toBe("200px");
         });
+
+        describe("when a widget opens for the first time", () => {
+            let frames;
+            let canvasRect;
+
+            beforeEach(() => {
+                frames = [];
+                requestAnimationFrame.mockImplementation(cb => frames.push(cb));
+                canvasRect = jest.spyOn(canvas, "getBoundingClientRect");
+                canvasRect.mockReturnValue({ width: 1366, height: 650 });
+            });
+
+            afterEach(() => {
+                requestAnimationFrame.mockImplementation(cb => cb());
+                canvasRect.mockRestore();
+            });
+
+            const fill = win => {
+                win._frame.getBoundingClientRect = () => ({ width: 470, height: 594 });
+                frames.forEach(cb => cb());
+            };
+
+            test("centers the window again once it has its content", () => {
+                const win = createTestWindow();
+                fill(win);
+
+                expect(win._frame.style.left).toBe("448px");
+                expect(win._frame.style.top).toBe("64px");
+            });
+
+            test("leaves the window where it is if it was moved before that", () => {
+                const win = createTestWindow();
+                win.setPosition(10, 200);
+                fill(win);
+
+                expect(win._frame.style.left).toBe("10px");
+                expect(win._frame.style.top).toBe("200px");
+            });
+        });
     });
 
     describe("viewport resize", () => {
