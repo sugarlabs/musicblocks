@@ -1926,6 +1926,9 @@ function _splitPartVoices(partEl) {
     };
 
     const voices = new Set();
+    // The voice each staff was given when it shares a voice number with another staff, so
+    // that it stays in that voice when a later measure writes the staves in another order.
+    const staffVoices = new Map();
     let divisions = 1;
     const timelines = measures.map(measure => {
         const events = new Map();
@@ -2023,8 +2026,14 @@ function _splitPartVoices(partEl) {
                     sectionVoices[implicitVoice - 1] ||
                     String(implicitVoice);
                 if (!ownVoices.has(voice)) {
-                    const overlaps = voiceEnds.get(voice) > position + 1 / 8;
-                    ownVoices.set(voice, overlaps ? `${voice} (${implicitVoice})` : voice);
+                    const staff = _text(child, "staff")?.trim();
+                    const staffKey = `${staff}|${voice}`;
+                    let ownVoice = staffVoices.get(staffKey) ?? voice;
+                    if (voiceEnds.get(ownVoice) > position + 1 / 8) {
+                        ownVoice = `${voice} (${implicitVoice})`;
+                        if (staff) staffVoices.set(staffKey, ownVoice);
+                    }
+                    ownVoices.set(voice, ownVoice);
                 }
                 voice = chord && lastVoice !== null ? lastVoice : ownVoices.get(voice);
                 lastVoice = voice;
@@ -3075,6 +3084,8 @@ function _measureLengths(voicePart) {
         m => m.querySelector(':scope > barline > repeat[direction="backward"]') !== null
     );
 
+    const beatsPerMeasure = ({ beats, beatType }) => (beats * 4) / beatType;
+    let fullLength = beatsPerMeasure(_initialTimeSignature(voicePart));
     let divisions = 1;
     return measures.map((measure, index) => {
         let length = 0;
@@ -3087,6 +3098,9 @@ function _measureLengths(voicePart) {
             if (child.tagName === "attributes") {
                 const value = Number(_text(child, "divisions"));
                 if (value > 0) divisions = value;
+                if (child.querySelector(":scope > time") !== null) {
+                    fullLength = beatsPerMeasure(_initialTimeSignature(child));
+                }
             } else if (child.tagName === "barline") {
                 // A repeat can also end in the middle of a measure.
                 const location = child.getAttribute("location");
@@ -3105,14 +3119,18 @@ function _measureLengths(voicePart) {
                 child.querySelector(":scope > chord, :scope > grace") === null
             ) {
                 const [numerator, denominator] = _noteDuration(child, divisions);
-                length += (numerator * 4) / denominator;
+                const beats = (numerator * 4) / denominator;
+                length += beats;
                 closingBarline = null;
                 const rest = child.querySelector(":scope > rest");
                 const type = _text(child, "type");
                 // A rest written as a half or a quarter is that long, whatever the measure is.
+                // One with no type is a full-measure rest when it is as long as the measure.
                 const fillsMeasure =
                     rest !== null &&
-                    (rest.getAttribute("measure") === "yes" || type === null || type === "whole");
+                    (rest.getAttribute("measure") === "yes" ||
+                        type === "whole" ||
+                        (type === null && beats > fullLength - 1e-6));
                 if (fillsMeasure) rests++;
                 else isTimed = true;
             }

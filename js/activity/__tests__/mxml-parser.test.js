@@ -2796,6 +2796,52 @@ describe("Parts with measures of different lengths", () => {
         expect(played[1]).toEqual(["G@2"]);
     });
 
+    it("keeps a rest with no type that is shorter than the time signature", async () => {
+        const { played } = await importScore([NOTE("C"), NOTE("D")], [REST(2), NOTE("G")]);
+
+        expect(played[0]).toEqual(["C@0", "D@2"]);
+        expect(played[1]).toEqual(["G@2"]);
+    });
+
+    it("cuts a full-measure rest with no type by the time signature it is in", async () => {
+        const time =
+            "<attributes><time><beats>3</beats><beat-type>4</beat-type></time></attributes>";
+        const { played } = await importScore(
+            [time + NOTE("C"), NOTE("D")],
+            [time + REST(3), NOTE("G")]
+        );
+
+        expect(played[0]).toEqual(["C@0", "D@1"]);
+        expect(played[1]).toEqual(["G@1"]);
+    });
+
+    it("keeps a staff in its voice when the next measure writes the staves in another order", async () => {
+        const onStaff = (staff, step, tie = "") =>
+            NOTE(step).replace(
+                "<type>quarter</type>",
+                `${tie}<voice>1</voice><type>quarter</type><staff>${staff}</staff>`
+            );
+        const backup = "<backup><duration>1</duration></backup>";
+        const { played } = await importScore([
+            onStaff(1, "C") + backup + onStaff(2, "E", '<tie type="start"/>'),
+            onStaff(2, "E", '<tie type="stop"/>') + backup + onStaff(1, "D")
+        ]);
+
+        expect(played).toEqual([["C@0", "D@1"], ["E@0"]]);
+    });
+
+    it("keeps a slur that runs through the rest filling a short measure", async () => {
+        const slur = type =>
+            NOTE("E").replace("</note>", `<notations><slur type="${type}"/></notations></note>`);
+        const { blocks, played } = await importScore(
+            [FOUR, FOUR],
+            [NOTE("E").repeat(2) + slur("start"), slur("stop") + NOTE("G")]
+        );
+
+        expect(played[0]).toHaveLength(8);
+        expect(blocks.filter(block => blockName(block) === "newslur")).toHaveLength(1);
+    });
+
     it("lines the parts up at a repeat even when the gap is small", async () => {
         const start = '<barline location="left"><repeat direction="forward"/></barline>';
         const end = '<barline location="right"><repeat direction="backward"/></barline>';
