@@ -475,7 +475,7 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
         if (typeof obj === "string") {
             switch (obj) {
                 case "swing":
-                    logo.notationNotes[turtle] += "\\tempo swing\n";
+                    logo.notationNotes[turtle] += '\\tempo "swing"\n';
                     break;
                 case "tempo": {
                     // The same tempo counted in the note the beat divides into, because

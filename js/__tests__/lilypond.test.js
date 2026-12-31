@@ -157,6 +157,13 @@ describe("processLilypondNotes", () => {
         expect(logo.notationNotes[turtle]).toContain("\\tempo 4 = 120");
     });
 
+    test("should quote the swing tempo text", () => {
+        logo.notation.notationStaging[turtle] = ["swing"];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toContain('\\tempo "swing"\n');
+        expect(logo.notationNotes[turtle]).not.toContain("\\tempo swing");
+    });
+
     test.each([
         ["4", "\\tempo 4 = 90\n"],
         ["4.", "\\tempo 4. = 90\n"],
