@@ -23,6 +23,7 @@ global.MusicKeyboardRendering = require("../MusicKeyboardRendering.js");
 global.MusicKeyboardPlayback = require("../MusicKeyboardPlayback.js");
 global.MusicKeyboardInput = require("../MusicKeyboardInput.js");
 global.MusicKeyboardLayout = MusicKeyboardLayout;
+global.MusicKeyboardSave = require("../MusicKeyboardSave.js");
 const MusicKeyboard = require("../musickeyboard.js");
 
 const names = list => list.map(note => note.noteName + String(note.noteOctave));
