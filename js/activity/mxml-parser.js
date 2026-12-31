@@ -2281,6 +2281,20 @@ function _applySlurs(
     return { blocks: slurBlocks, nextBlockId: blockId, firstBlockId };
 }
 
+// The voice a part's directions are read for: the one its first note is in.
+function _importedVoice(partEl) {
+    for (const measureEl of partEl.querySelectorAll(":scope > measure")) {
+        for (const child of measureEl.children) {
+            if (child.tagName === "backup") break;
+            if (child.tagName !== "note") continue;
+            if (child.querySelector(":scope > chord, :scope > grace") !== null) continue;
+
+            return _text(child, "voice")?.trim() || "1";
+        }
+    }
+    return "1";
+}
+
 /**
  * Walks one voice's <measure> elements in document order, building a
  * note/rest/drum block chain. <chord/>-marked notes join the note they sound
@@ -2364,18 +2378,7 @@ function _processPart(
     let currentKey = _keySignature(partEl);
     let pendingKey = null;
     let deferredKey = null;
-    let importedVoice = "1";
-
-    outer: for (const measureEl of partEl.querySelectorAll(":scope > measure")) {
-        for (const child of measureEl.children) {
-            if (child.tagName === "backup") break;
-            if (child.tagName !== "note") continue;
-            if (child.querySelector(":scope > chord, :scope > grace") !== null) continue;
-
-            importedVoice = _text(child, "voice")?.trim() || "1";
-            break outer;
-        }
-    }
+    const importedVoice = _importedVoice(partEl);
 
     const emitNote = (duration, content, lyrics = [], staccato = false, accent = false) => {
         let startId = blockId;
@@ -3050,7 +3053,10 @@ function _navigationMarks(partEls) {
 
                     // Fine and To Coda follow the last note to play, so one
                     // written ahead of a measure's notes leaves that measure out.
-                    const includesMeasure = offset > 0;
+                    const soundOffset =
+                        _text(soundEl, "offset") ??
+                        child.querySelector(':scope > offset[sound="yes"]')?.textContent;
+                    const includesMeasure = offset + (Number(soundOffset) || 0) > 0;
                     const segno = soundEl.getAttribute("segno");
                     const coda = soundEl.getAttribute("coda");
                     const toCoda = soundEl.getAttribute("tocoda");
@@ -3119,6 +3125,10 @@ function _navigationOrder(partEls) {
             (mark, index) => isAhead(mark, index) && mark.codas.includes(id) && !played.has(index)
         );
         if (exact !== -1) return exact;
+        const replayed = marks.findIndex(
+            (mark, index) => isAhead(mark, index) && mark.codas.includes(id)
+        );
+        if (replayed !== -1) return replayed;
         const unplayed = marks.findIndex(
             (mark, index) => isAhead(mark, index) && !played.has(index)
         );
@@ -3189,6 +3199,42 @@ function _navigationOrder(partEls) {
     return returning ? order : null;
 }
 
+/**
+ * How long each measure lasts, in quarter notes, in the part where it is longest.
+ * @param {Element[]} partEls
+ * @returns {number[]}
+ */
+function _measureLengths(partEls) {
+    const lengths = [];
+
+    for (const partEl of partEls) {
+        let divisions = 1;
+        partEl.querySelectorAll(":scope > measure").forEach((measureEl, index) => {
+            let offset = 0;
+            lengths[index] ??= 0;
+            for (const child of measureEl.children) {
+                if (child.tagName === "attributes") {
+                    const value = Number(_text(child, "divisions"));
+                    if (value > 0) divisions = value;
+                } else if (child.tagName === "backup") {
+                    offset -= (Number(_text(child, "duration")) || 0) / divisions;
+                } else if (child.tagName === "forward") {
+                    offset += (Number(_text(child, "duration")) || 0) / divisions;
+                } else if (
+                    child.tagName === "note" &&
+                    child.querySelector(":scope > chord, :scope > grace") === null
+                ) {
+                    const [numerator, denominator] = _noteDuration(child, divisions);
+                    offset += (numerator * 4) / denominator;
+                }
+                lengths[index] = Math.max(lengths[index], offset);
+            }
+        });
+    }
+
+    return lengths;
+}
+
 const _isJump = (order, position) =>
     position > 0 && order[position].index !== order[position - 1].index + 1;
 
@@ -3219,11 +3265,13 @@ function _reorderTempoChanges(tempoChanges, order) {
 }
 
 // The volume in force before a measure, from the dynamics written ahead of it.
-function _volumeBefore(measures, index) {
+function _volumeBefore(measures, index, importedVoice) {
     for (let i = index - 1; i >= 0; i--) {
         for (const child of [...(measures[i]?.children ?? [])].reverse()) {
             let volume = null;
             if (child.tagName === "direction") {
+                const directionVoice = _text(child, "voice")?.trim();
+                if (directionVoice && directionVoice !== importedVoice) continue;
                 volume = _directionDynamicVolume(child);
             } else if (child.tagName === "note") {
                 volume = _dynamicVolume(child.querySelector(":scope > notations > dynamics"));
@@ -3240,10 +3288,12 @@ function _volumeBefore(measures, index) {
  * since the measures now ahead of it can have changed them.
  * @param {Element} partEl - a <part> element, or one voice of it
  * @param {Array<{index: number, replayed: boolean}>} order - from _navigationOrder
+ * @param {number[]} measureLengths - from _measureLengths
  * @returns {Element}
  */
-function _reorderMeasures(partEl, order) {
+function _reorderMeasures(partEl, order, measureLengths) {
     const measures = [...partEl.querySelectorAll(":scope > measure")];
+    const importedVoice = _importedVoice(partEl);
     const part = partEl.cloneNode(false);
     const create = (tag, children = []) => {
         const el = partEl.ownerDocument.createElementNS(partEl.namespaceURI, tag);
@@ -3280,10 +3330,30 @@ function _reorderMeasures(partEl, order) {
         return restored;
     };
 
+    // A part can have fewer measures than the others. It rests through the ones it
+    // lacks, so that it is still in time with them after a jump.
+    const lastDivisions = Number(
+        [...partEl.querySelectorAll(":scope > measure > attributes > divisions")].at(-1)
+            ?.textContent
+    );
+    const createRest = index => {
+        const duration = measureLengths[index] * (lastDivisions > 0 ? lastDivisions : 1);
+        return create("measure", [create("forward", [create("duration", [String(duration)])])]);
+    };
+
+    // Whether the next repeat sign played from here on closes a repeat, rather
+    // than opening one.
+    const closesRepeat = position => {
+        for (let i = position; i < order.length && !order[i].replayed; i++) {
+            if (i > position && _isJump(order, i)) return false;
+            const repeat = measures[order[i].index]?.querySelector(":scope > barline > repeat");
+            if (repeat) return repeat.getAttribute("direction") === "backward";
+        }
+        return false;
+    };
+
     order.forEach(({ index, replayed }, position) => {
-        // A part can have fewer measures than the others. Keep its place in the
-        // order, which tempo changes are counted by.
-        const measure = measures[index]?.cloneNode(true) ?? create("measure");
+        const measure = measures[index]?.cloneNode(true) ?? createRest(index);
         part.appendChild(measure);
 
         // Repeats aren't taken again after a jump.
@@ -3295,8 +3365,9 @@ function _reorderMeasures(partEl, order) {
         if (!_isJump(order, position)) return;
 
         const restored = [attributesBefore(index)];
-        const volume = _volumeBefore(measures, index);
-        if (volume !== _volumeBefore(measures, order[position - 1].index + 1)) {
+        const volume = _volumeBefore(measures, index, importedVoice);
+        const previousIndex = order[position - 1].index;
+        if (volume !== _volumeBefore(measures, previousIndex + 1, importedVoice)) {
             const marking = Object.keys(_MXML_DYNAMIC_VOLUMES).find(
                 name => _MXML_DYNAMIC_VOLUMES[name] === volume
             );
@@ -3308,7 +3379,7 @@ function _reorderMeasures(partEl, order) {
         }
         // A repeat in the coda with no start marked goes back to the coda, not
         // into the measures replayed ahead of it.
-        if (!replayed) {
+        if (!replayed && closesRepeat(position)) {
             const repeat = create("repeat");
             repeat.setAttribute("direction", "forward");
             restored.push(create("barline", [repeat]));
@@ -3353,6 +3424,7 @@ const setupActivityMxmlParser = activityInstance => {
         let slurBlocksSoFar = 0;
         try {
             const order = _navigationOrder(partEls);
+            const measureLengths = order === null ? null : _measureLengths(partEls);
             const writtenTempoChanges = _tempoChanges(partEls);
             const tempoChanges =
                 order === null
@@ -3363,7 +3435,9 @@ const setupActivityMxmlParser = activityInstance => {
             for (const partEl of partEls) {
                 for (const writtenPart of _splitPartVoices(partEl)) {
                     const voicePart =
-                        order === null ? writtenPart : _reorderMeasures(writtenPart, order);
+                        order === null
+                            ? writtenPart
+                            : _reorderMeasures(writtenPart, order, measureLengths);
                     const instrumentName = _pitchedInstrumentName(doc, voicePart);
                     const { blocks, nextBlockId, slurBlockCount } = _buildPartBlocks(
                         voicePart,

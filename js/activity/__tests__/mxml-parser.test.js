@@ -6017,6 +6017,46 @@ describe("Navigation marks", () => {
         expect(steps(notes)).toBe("C D C E F E F");
     });
 
+    it.each([
+        [
+            "opens with one",
+            [`${CODA}${FORWARD}E`, `F${BACKWARD}`, `G${BACKWARD}`],
+            "C D C E F E F G G"
+        ],
+        [
+            "has one further on",
+            [`${CODA}E`, `${FORWARD}F${BACKWARD}`, `G${BACKWARD}`],
+            "C D C E F F G G"
+        ]
+    ])("adds no repeat start to a coda that %s", async (_name, coda, expected) => {
+        const [notes] = await importScore([`C${TO_CODA}`, `D${DA_CAPO}`, ...coda]);
+        expect(steps(notes)).toBe(expected);
+    });
+
+    it("follows a To Coda to its own coda, even one already played", async () => {
+        const [notes] = await importScore([
+            `C${sound('tocoda="c2"')}`,
+            `${sound('coda="c1"')}D`,
+            `${sound('coda="c2"')}E`,
+            `F${DA_CAPO}`
+        ]);
+        expect(steps(notes)).toBe("C D E F C E F");
+    });
+
+    it.each([
+        ["a direction", '<direction><sound fine="yes"/><offset sound="yes">2</offset></direction>'],
+        ["a sound", '<sound fine="yes"><offset>2</offset></sound>']
+    ])("counts the playback offset of %s", async (_name, fine) => {
+        const [notes] = await importScore(["C", `${fine}D`, `E${DA_CAPO}`]);
+        expect(steps(notes)).toBe("C D E C D");
+    });
+
+    it("ignores an offset that only moves the printed mark", async () => {
+        const fine = '<direction><offset>2</offset><sound fine="yes"/></direction>';
+        const [notes] = await importScore(["C", `${fine}D`, `E${DA_CAPO}`]);
+        expect(steps(notes)).toBe("C D E C");
+    });
+
     it("applies marks written in one part to every part and voice", async () => {
         const twoVoices = (first, second) =>
             `${note(first, "<voice>1</voice>")}<backup><duration>4</duration></backup>` +
@@ -6051,6 +6091,23 @@ describe("Navigation marks", () => {
         expect(notes[2]).toEqual({ step: "C", length: 1, key: "C", tempo: 90, volume: 50 });
     });
 
+    it("doesn't go back to the volume of another voice", async () => {
+        const voiced = (mark, voice) =>
+            dynamics(mark).replace("</direction>", `<voice>${voice}</voice></direction>`);
+        const [notes] = await importScore([
+            `${voiced("ff", 2)}${note("C", "<voice>1</voice>")}`,
+            `${SEGNO}${note("D", "<voice>1</voice>")}`,
+            `${voiced("p", 1)}${note("E", "<voice>1</voice>")}${DAL_SEGNO}`
+        ]);
+        expect(notes.map(({ step, volume }) => [step, volume])).toEqual([
+            ["C", undefined],
+            ["D", undefined],
+            ["E", 35],
+            ["D", 50],
+            ["E", 35]
+        ]);
+    });
+
     it("goes back to the transposition and divisions in force at the target", async () => {
         const [notes] = await importScore([
             `<attributes><divisions>1</divisions></attributes>C${FINE}`,
@@ -6064,9 +6121,14 @@ describe("Navigation marks", () => {
     });
 
     it("keeps parts together when one has fewer measures", async () => {
-        const [long, short] = await importScore(["C", "D", `E${DA_CAPO}`], ["F"]);
+        const divisions = value => `<attributes><divisions>${value}</divisions></attributes>`;
+        const [long, short] = await importScore(
+            ["C", note("D", "", 2), `E${DA_CAPO}`],
+            [`${divisions(2)}${note("F", "", 8)}`]
+        );
         expect(steps(long)).toBe("C D E C D E");
-        expect(steps(short)).toBe("F F");
+        expect(steps(short)).toBe("F rest rest F rest rest");
+        expect(short.map(({ length }) => length)).toEqual(long.map(({ length }) => length));
     });
 
     it("plays slurs again after a jump, and carries one into the coda", async () => {
@@ -6081,6 +6143,12 @@ describe("Navigation marks", () => {
         ]);
         expect(steps(notes)).toBe("C D E F C D E G A");
         expect(notes.map(({ slur: first }) => first)).toEqual([0, 0, 2, 2, 4, 4, 6, 6, undefined]);
+    });
+
+    it("accepts a long score with a single jump", async () => {
+        const measures = Array.from({ length: 1500 }, () => "C");
+        const { blocks } = await parseAndCapture(score([...measures, `D${DA_CAPO}`]));
+        expect(blocks.filter(block => blockName(block) === "newnote")).toHaveLength(3002);
     });
 
     it("rejects a chain of jumps that grows the score out of proportion", async () => {
