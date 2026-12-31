@@ -26,6 +26,7 @@ const {
     scoreRelation,
     pickTests,
     rankPullRequests,
+    findPreviousRoundSha,
     selectChecks,
     markPending,
     buildRecheckNote,
@@ -38,6 +39,7 @@ const {
     updateRecheckNote
 } = require("../pr-ci-comparison");
 
+const WORKFLOW = path.join(__dirname, "../../workflows/pr-ci-recheck.yml");
 const TEST_FILE = "js/__tests__/blocks.test.js";
 const diffOf = (file, ...lines) =>
     [
@@ -129,14 +131,14 @@ describe("pr-ci-recheck", () => {
         });
 
         test("runs tests changed by either side and tests named after changed files", () => {
-            const pr = parseDiff(diffOf("js/__tests__/other.test.js", "+x"));
+            const pr = parseDiff(diffOf("js/__tests__/other.spec.js", "+x"));
 
             expect(
                 pickTests(
                     [merged, pr],
                     ["js/__tests__/turtle-singer.test.js", "js/__tests__/unrelated.test.js"]
                 )
-            ).toEqual(["js/__tests__/other.test.js", "js/__tests__/turtle-singer.test.js"]);
+            ).toEqual(["js/__tests__/other.spec.js", "js/__tests__/turtle-singer.test.js"]);
         });
 
         test("puts the most related PR first and drops unrelated ones", () => {
@@ -159,6 +161,43 @@ describe("pr-ci-recheck", () => {
             expect(ranked.map(p => p.number)).toEqual([3, 2]);
             expect(ranked[0]).toMatchObject({ causes: [11368], mergedAt: 5 });
         });
+    });
+
+    test("starts from the last round that finished picking PRs", async () => {
+        const run = (id, conclusion) => ({
+            id,
+            conclusion,
+            head_sha: `sha${id}`,
+            head_branch: "master"
+        });
+        const picked = { 4: "failure", 3: "success" };
+        const github = {
+            paginate: async (endpoint, { run_id }) => [
+                { name: "Pick PRs to recheck", conclusion: picked[run_id] },
+                { name: "Recheck #1", conclusion: "failure" }
+            ],
+            rest: {
+                actions: {
+                    listJobsForWorkflowRun: jest.fn(),
+                    listWorkflowRuns: async () => ({
+                        data: {
+                            workflow_runs: [
+                                run(6, null),
+                                run(5, "cancelled"),
+                                run(4, "failure"),
+                                run(3, "failure"),
+                                run(2, "success")
+                            ]
+                        }
+                    })
+                }
+            }
+        };
+
+        expect(
+            await findPreviousRoundSha({ github, owner: "o", repo: "r", context: { runId: 6 } })
+        ).toBe("sha3");
+        expect(fs.readFileSync(WORKFLOW, "utf8")).toContain("name: Pick PRs to recheck");
     });
 
     describe("PRs to recheck after master is fixed", () => {
@@ -563,6 +602,29 @@ describe("pr-ci-recheck", () => {
             expect(status[0].description).toBe("No related tests to run");
         });
 
+        test("does not claim that tests passed when master has the same failure", async () => {
+            const shared = {
+                status: "tested",
+                master: manifestOf("one"),
+                merged: manifestOf("one")
+            };
+            const { status, createComment } = await report({ result: shared });
+
+            expect(status[0]).toMatchObject({
+                state: "success",
+                description: "No new failures, but 1 test(s) also fail on master"
+            });
+            expect(createComment).not.toHaveBeenCalled();
+        });
+
+        test("saves when a warning was given", async () => {
+            const { createComment } = await report({ result: clash });
+
+            expect(createComment.mock.calls[0][0].body).toMatch(
+                /<!-- warned-at:\d{4}-\d\d-\d\dT[\d:.]+Z -->/
+            );
+        });
+
         test("marks selected PRs as pending, and continues if that fails", async () => {
             const createCommitStatus = jest.fn().mockRejectedValue(new Error("no access"));
             const core = createCore();
@@ -600,10 +662,7 @@ describe("pr-ci-recheck", () => {
     });
 
     test("the job that runs PR code has no write access and no cache", () => {
-        const workflow = fs.readFileSync(
-            path.join(__dirname, "../../workflows/pr-ci-recheck.yml"),
-            "utf8"
-        );
+        const workflow = fs.readFileSync(WORKFLOW, "utf8");
         const job = workflow.slice(
             workflow.indexOf("\n    test:"),
             workflow.indexOf("\n    report:")

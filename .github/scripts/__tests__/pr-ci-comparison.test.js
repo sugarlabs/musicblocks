@@ -1655,7 +1655,10 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
         });
 
         test("keeps a newer recheck warning when an older CI run finishes or is run again", async () => {
-            const warning = updateRecheckNote(null, "### Don't merge yet\nbreaks on master");
+            const warning = updateRecheckNote(
+                null,
+                "### Don't merge yet\n<!-- warned-at:2026-12-31T10:00:00Z -->"
+            );
             const finish = async (conclusion, createdAt) => {
                 const github = createMockGithub({
                     comments: [
@@ -1663,7 +1666,8 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                             id: 51,
                             user: { login: "github-actions[bot]" },
                             body: warning,
-                            updated_at: "2026-12-31T10:00:00Z"
+                            // Later edits must not make the warning look newer.
+                            updated_at: "2026-12-31T12:00:00Z"
                         }
                     ]
                 });
@@ -1686,6 +1690,7 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             });
             const failed = await finish("failure", "2026-12-31T09:00:00Z");
             expect(failed.body).toContain("### Don't merge yet");
+            expect(failed.body).toContain("warned-at:2026-12-31T10:00:00Z");
             expect(failed.body).toContain("### CI Failure Comparison");
 
             const newer = await finish("success", "2026-12-31T11:00:00Z");

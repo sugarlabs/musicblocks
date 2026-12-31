@@ -1760,7 +1760,9 @@ function getNewerWarning(comment, workflowRun) {
         return null;
     }
     const note = body.slice(start + RECHECK_NOTE_START.length, end).trim();
-    const isNewer = Date.parse(workflowRun.created_at) < Date.parse(comment.updated_at);
+    // The comment's own date changes with every edit, so the note has its own.
+    const [, warnedAt] = /<!-- warned-at:(\S+) -->/.exec(note) || [];
+    const isNewer = Date.parse(workflowRun.created_at) < Date.parse(warnedAt);
     return isNewer && note.includes(`### ${WARNING_TITLE}`) ? note : null;
 }
 

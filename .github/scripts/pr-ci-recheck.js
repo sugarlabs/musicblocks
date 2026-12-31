@@ -52,6 +52,7 @@ const {
 } = require("./pr-ci-comparison");
 
 const CI_WORKFLOW = "ci.yml";
+const SELECT_JOB = "Pick PRs to recheck";
 const RESULT_FILE = "recheck-result.json";
 const STATUS_CONTEXT = "Recheck with latest master";
 const NOT_FIXED_TITLE = "Rebasing alone will not fix this PR";
@@ -67,7 +68,7 @@ const MIN_SCORE = 0.1;
 const MAX_FILES_PER_NAME = 40;
 const RECOVERY_WINDOW_DAYS = 14;
 
-const TEST_FILE_RE = /\.test\.js$/;
+const TEST_FILE_RE = /\.(?:spec|test)\.js$/;
 const CODE_FILE_RE = /\.m?js$/;
 const IGNORED_FILE_RE =
     /^(?:locales|po|dist|lib|sounds|node_modules|usermanual)\/|(?:^|\/)libs?\/|\.min\.js$/;
@@ -76,7 +77,7 @@ const NAME_RE = /[A-Za-z_$][A-Za-z0-9_$]{3,}/g;
 const GIT_BUFFER = 32 * 1024 * 1024;
 
 const isCodeFile = file => CODE_FILE_RE.test(file) && !IGNORED_FILE_RE.test(file);
-const getModuleName = file => path.posix.basename(file).replace(/(?:\.test)?\.m?js$/, "");
+const getModuleName = file => path.posix.basename(file).replace(/(?:\.(?:spec|test))?\.m?js$/, "");
 
 function git(...args) {
     return execFileSync("git", args, { encoding: "utf8", maxBuffer: GIT_BUFFER });
@@ -236,8 +237,8 @@ async function findPrRun({ github, owner, repo, headSha }) {
     );
 }
 
-// Everything merged since the last completed round, so merges that happened while a round was
-// running are not missed.
+// Everything merged since the last round that finished picking PRs, so merges that happened while a
+// round was running, or whose round could not start, are not missed.
 async function findPreviousRoundSha({ github, owner, repo, context }) {
     const res = await github.rest.actions.listWorkflowRuns({
         owner,
@@ -247,13 +248,27 @@ async function findPreviousRoundSha({ github, owner, repo, context }) {
         status: "completed",
         per_page: 20
     });
-    const previous = res.data.workflow_runs.find(
-        run =>
-            run.id !== context.runId &&
-            run.head_branch === "master" &&
-            ["success", "failure"].includes(run.conclusion)
-    );
-    return previous ? previous.head_sha : null;
+    for (const run of res.data.workflow_runs) {
+        if (run.id === context.runId || run.head_branch !== "master") {
+            continue;
+        }
+        if (run.conclusion === "success") {
+            return run.head_sha;
+        }
+        if (run.conclusion === "failure") {
+            // One PR's test job can fail too, which does not matter here.
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                owner,
+                repo,
+                run_id: run.id,
+                per_page: 100
+            });
+            if (jobs.some(job => job.name === SELECT_JOB && job.conclusion === "success")) {
+                return run.head_sha;
+            }
+        }
+    }
+    return null;
 }
 
 /**
@@ -628,7 +643,8 @@ function buildRecheckNote({ check, result, masterSha, runUrl, author = null }) {
                 `- **${contributor}:** please rebase on the latest \`master\` and fix the test(s) below.`
             ]),
             "",
-            list("New failures with the latest master", diff.newFailures)
+            list("New failures with the latest master", diff.newFailures),
+            `<!-- warned-at:${new Date().toISOString()} -->`
         ].join("\n");
     }
     return check.kind === "requested" && result.merged.numTotalTests > 0
@@ -654,7 +670,7 @@ function isWarningSolved({ check, result, body }) {
         return false;
     }
     const count = Number((/breaks (\d+) test/.exec(body) || [])[1]);
-    const files = [...body.matchAll(/`([^`]+\.test\.js)`/g)].map(match => match[1]);
+    const files = [...body.matchAll(/`([^`]+\.(?:spec|test)\.js)`/g)].map(match => match[1]);
     return (
         check.tests.length === 0 ||
         (count <= MAX_DISPLAY_ITEMS && files.every(file => check.tests.includes(file)))
@@ -689,6 +705,13 @@ function describeResult({ result, newFailures, stillWarned }) {
     }
     if (stillWarned) {
         return { state: "failure", description: "An earlier warning is still open" };
+    }
+    const shared = result.merged.failures.length;
+    if (shared > 0) {
+        return {
+            state: "success",
+            description: `No new failures, but ${shared} test(s) also fail on master`
+        };
     }
     return result.merged.numTotalTests > 0
         ? { state: "success", description: "Related tests pass with the latest master" }
@@ -836,6 +859,7 @@ module.exports = {
     scoreRelation,
     pickTests,
     rankPullRequests,
+    findPreviousRoundSha,
     selectChecks,
     markPending,
     runCheck,
