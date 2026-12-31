@@ -387,6 +387,35 @@ const variablesAndBoxes = [
             [8, "print", 0, 0, [5, 9, null]],
             [9, ["namedbox", { value: "score" }], 0, 0, [8]]
         ]
+    },
+    {
+        name: "box_incremented_through_another_box",
+        description: "Adds to the box whose name another box holds",
+        category: "variables",
+        blocks: [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, ["storein2", { value: "key" }], 0, 0, [0, 2, 3]],
+            [2, ["text", { value: "score" }], 0, 0, [1]],
+            [3, "increment", 0, 0, [1, 4, 6, null]],
+            [4, "box", 0, 0, [3, 5]],
+            [5, ["namedbox", { value: "key" }], 0, 0, [4]],
+            [6, ["number", { value: 2 }], 0, 0, [3]]
+        ]
+    },
+    {
+        name: "instrument_read_through_another_box",
+        description: "Sets the instrument held by the box whose name another box holds",
+        category: "variables",
+        blocks: [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, ["storein2", { value: "key" }], 0, 0, [0, 2, 3]],
+            [2, ["text", { value: "voice" }], 0, 0, [1]],
+            [3, "settimbre", 0, 0, [1, 4, 6, null]],
+            [4, "box", 0, 0, [3, 5]],
+            [5, ["namedbox", { value: "key" }], 0, 0, [4]],
+            [6, "forward", 0, 0, [3, 7, null]],
+            [7, ["number", { value: 100 }], 0, 0, [6]]
+        ]
     }
 ];
 

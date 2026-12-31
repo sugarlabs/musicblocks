@@ -825,6 +825,15 @@ class AST2BlockList {
                                   };
                     }
                     let args = _createArgNode(argArray);
+                    // `incrementBox(name, delta)` takes a name, but the `increment` block takes
+                    // the box itself, so a computed name goes in a `box` block.
+                    if (
+                        bodyAST.expression?.argument?.callee?.property?.name === "incrementBox" &&
+                        args[0] !== null &&
+                        typeof args[0] === "object"
+                    ) {
+                        args[0] = { name: "box", arguments: [args[0]] };
+                    }
                     if (args.length > 0) {
                         node["arguments"] = args;
                     }
@@ -1200,8 +1209,9 @@ class AST2BlockList {
                             blockList,
                             parentBlockNumber
                         );
-                    } else if (argConfig.type === "ValueExpression") {
-                        // Handle value expressions (like storein2)
+                    } else if (argConfig.type === "ValueExpression" || arg.name === "box") {
+                        // Handle value expressions (like storein2), and a box block, which can
+                        // supply the value of any argument
                         vspaces += _addNthValueArgToBlockList(
                             arg,
                             i + 1,

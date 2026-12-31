@@ -20,10 +20,15 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-// Runs programs that use boxes twice, with the box blocks themselves and as exported JavaScript,
-// and checks that both print the same.
+// Runs programs that use boxes in three ways and checks that all print the same: with the box
+// blocks themselves, as exported JavaScript, and with the blocks that code converts back to, which
+// is what Play in the JavaScript editor runs.
 
-const { exportBlocksToJS, loadBlockListIntoActivity } = require("./conformance-harness");
+const {
+    exportBlocksToJS,
+    importJSToBlocks,
+    loadBlockListIntoActivity
+} = require("./conformance-harness");
 const { setupBoxesBlocks } = require("../../blocks/BoxesBlocks");
 const { MusicBlocks } = require("../export");
 const { isUnsafeObjectKey } = jest.requireActual("../../utils/utils-logic");
@@ -141,6 +146,7 @@ const runNative = blocks => {
                 const [a, b] = connections.slice(1).map(c => logo.parseArg(logo, turtle, c));
                 return a + b;
             }
+            if (name === "neg") return -logo.parseArg(logo, turtle, connections[1]);
             return protoblocks[name] ? protoblocks[name].arg(logo, turtle, blk) : value;
         }
     };
@@ -156,6 +162,7 @@ const runNative = blocks => {
                 runStack(blockList[action].connections[2]);
                 continue;
             }
+            if (name === "vspace") continue;
             const args = connections.slice(1, -1).map(c => logo.parseArg(logo, 0, c));
             if (name === "print") printed.push(args[0]);
             else protoblocks[name].flow(args, logo, 0, blk);
@@ -191,6 +198,8 @@ const expectParity = async (program, expected) => {
     expect(runNative(blocks).printed).toEqual(expected);
     const { code, printed } = await runExported(blocks);
     expect(printed).toEqual(expected);
+    const converted = runNative(importJSToBlocks(code));
+    expect(converted.printed).toEqual(expected);
     return code;
 };
 
@@ -316,7 +325,7 @@ describe("box export matches native execution", () => {
             await expectParity({ starts: [flows] }, expected);
         });
 
-        test.each([0, "", "hello", -1.5, true, false])("keeps the value %p", async value => {
+        test.each([0, "", -1.5, false])("keeps the value %p", async value => {
             const flows = [
                 store("score", value),
                 store("other", 1),

@@ -154,7 +154,7 @@ The test corpus in `conformance-corpus.js` contains 59 deterministic programs ac
     - Comparisons: `equal`, `greater`.
     - Logical operations: `and`, `or`, `not`.
     - Boolean literals: `true`, `false`.
-2. **Variables and Boxes (`variablesAndBoxes`, 12 cases)**:
+2. **Variables and Boxes (`variablesAndBoxes`, 10 cases)**:
     - Variable assignment: `storein2` with integer literal, string literal, and arithmetic product.
     - Beginner variable assignment: `storein` with text slot.
     - Variable retrieval: `namedbox` references.
@@ -163,7 +163,6 @@ The test corpus in `conformance-corpus.js` contains 59 deterministic programs ac
     - Multiple distinct boxes: summing three boxes (`x + y + z`).
     - Parameter passing: box passed to command block (`forward stepSize`).
     - Comparison evaluation: box evaluated in comparison (`score > 50`).
-    - Computed names: reading and storing the box whose name another box holds.
 3. **Actions and Calls (`actionsAndCalls`, 7 cases)**:
     - Definition and invocation: `action` defined and called via `nameddo`.
     - Beginner invocation: `action` called via beginner `do` block with text slot.
