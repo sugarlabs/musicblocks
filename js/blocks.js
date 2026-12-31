@@ -9635,7 +9635,7 @@ class Blocks {
                 const splitsMerge = this.redoActionHistory.some(
                     action =>
                         action.type === "merge" &&
-                        action.blockIds[0] === this.trashStacks[0] &&
+                        action.blockIds.includes(this.trashStacks[0]) &&
                         action.blockIds.includes(oldestKept)
                 );
                 if (splitsMerge) break;
@@ -9718,10 +9718,16 @@ class Blocks {
             } else if (action.type === "merge") {
                 // Register the group before the first stack can trigger trash eviction.
                 redoHistory.push(action);
+                // Deleting an action marks loose callers as trashed. Give those
+                // callers their own restorable entries before deleting definitions.
+                const definitions = [];
                 for (const id of action.blockIds) {
                     const block = this.blockList[id];
-                    if (block && !block.trash) this.sendStackToTrash(block);
+                    if (!block || block.trash) continue;
+                    if (block.name === "action") definitions.push(block);
+                    else this.sendStackToTrash(block);
                 }
+                for (const block of definitions) this.sendStackToTrash(block);
             } else if (action.type === "restore") {
                 const block = this.blockList[action.blockId];
                 if (block) this.sendStackToTrash(block);

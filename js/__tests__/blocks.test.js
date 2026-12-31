@@ -1597,6 +1597,31 @@ describe("Blocks Foundation", () => {
                     });
                 });
 
+                it("restores a detached caller when its action was merged first", async () => {
+                    const [action, label, caller] = blocks.blockList;
+                    Object.assign(action, { name: "action", connections: [null, 1, null, null] });
+                    Object.assign(label, { name: "text", value: "example", connections: [0] });
+                    Object.assign(caller, {
+                        name: "nameddo",
+                        privateData: "example",
+                        connections: [null, null]
+                    });
+                    blocks.activity.palettes.removeActionPrototype = jest.fn();
+                    blocks.activity.palettes.updatePalettes = jest.fn();
+                    blocks.newNameddoBlock = jest.fn();
+                    blocks.actionHistory.push({ type: "merge", blockIds: [0, 2] });
+
+                    await blocks.undoAction();
+                    expect(blocks.trashStacks).toContain(2);
+                    expect(caller.hide).toHaveBeenCalled();
+
+                    await blocks.redoAction();
+                    expect(blocks.trashStacks).toEqual([]);
+                    expect(action.trash).toBe(false);
+                    expect(caller.trash).toBe(false);
+                    expect(caller.show).toHaveBeenCalled();
+                });
+
                 it("reconnects at the moved parent without losing the child, including redo", async () => {
                     blocks.sendStackToTrash(root);
                     parent.container.x = 350;
@@ -10322,6 +10347,22 @@ describe("Spatial grid indexing", () => {
             trimBlocks.trimTrashHistory();
             expect(trimBlocks.trashStacks).toEqual([102, ...newer]);
             expect(trimBlocks.redoActionHistory).toEqual([]);
+        });
+
+        it("protects the rest of a merge after restoring its first root manually", () => {
+            const trimBlocks = new Blocks(mockActivity);
+            const blockIds = Array.from({ length: 101 }, (_, i) => i + 1);
+            const merge = { type: "merge", blockIds };
+            trimBlocks.redoActionHistory = [merge];
+            // Root 1 is back on the canvas. Undoing an earlier paste adds root 0.
+            trimBlocks.trashStacks = [...blockIds.slice(1), 0];
+            trimBlocks.disposeBlock = jest.fn();
+
+            trimBlocks.trimTrashHistory();
+
+            expect(trimBlocks.trashStacks).toEqual([...blockIds.slice(1), 0]);
+            expect(trimBlocks.redoActionHistory).toEqual([merge]);
+            expect(trimBlocks.disposeBlock).not.toHaveBeenCalled();
         });
 
         it("keeps retained trash history restorable after trimming", async () => {
