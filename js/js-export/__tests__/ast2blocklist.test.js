@@ -3058,4 +3058,78 @@ describe("AST2BlockList Class", () => {
             expect.objectContaining({ prefix: "Unsupported statement: " })
         );
     });
+
+    describe("for loop whose body uses the counter", () => {
+        const convert = body => {
+            const code = `
+            new Mouse(async mouse => {
+                ${body}
+                return mouse.ENDMOUSE;
+            });
+            MusicBlocks.run();`;
+            return AST2BlockList.toBlockList(acorn.parse(code, { ecmaVersion: 2020 }), config);
+        };
+        const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+        const names = blockList =>
+            blockList.map(nameOf).filter(name => name !== "vspace" && name !== "hidden");
+
+        test("keeps the counter in a box", () => {
+            const blockList = convert(
+                "for (let i = 0; i < 4; i++) { await mouse.goForward(i * 10); }"
+            );
+            expect(names(blockList)).toEqual([
+                "start",
+                "storein2",
+                "number",
+                "repeat",
+                "number",
+                "forward",
+                "multiply",
+                "namedbox",
+                "number",
+                "increment",
+                "namedbox",
+                "number"
+            ]);
+            const setCounter = blockList.find(block => nameOf(block) === "storein2");
+            expect(setCounter[1][1]).toEqual({ value: "i" });
+            expect(blockList[setCounter[4][1]][1]).toEqual(["number", { value: 0 }]);
+            const addOne = blockList.find(block => nameOf(block) === "increment");
+            expect(blockList[addOne[4][1]][1]).toEqual(["namedbox", { value: "i" }]);
+            expect(blockList[addOne[4][2]][1]).toEqual(["number", { value: 1 }]);
+        });
+
+        test("keeps the counters of nested loops in their own boxes", () => {
+            const blockList = convert(`
+                for (let i = 0; i < 2; i++) {
+                    for (let j = 0; j < 3; j++) { await mouse.goForward(i + j); }
+                }`);
+            const boxes = blockList
+                .filter(block => nameOf(block) === "storein2")
+                .map(block => block[1][1].value);
+            expect(boxes).toEqual(["i", "j"]);
+            expect(names(blockList).filter(name => name === "increment")).toHaveLength(2);
+        });
+
+        test.each([
+            ["is not used", "for (let i = 0; i < 4; i++) { await mouse.goForward(10); }"],
+            [
+                "belongs to a loop inside it that does not use it either",
+                "for (let i = 0; i < 4; i++) { for (let i = 0; i < 2; i++) { await mouse.goForward(10); } }"
+            ]
+        ])("adds no box when the counter %s", (_, loop) => {
+            expect(names(convert(loop))).not.toContain("storein2");
+        });
+
+        test.each([
+            "for (let i = 0; i < 4; i++) { i = i + 1; }",
+            "for (let i = 0; i < 4; i++) { await mouse.goForward(i); let i2 = 1; i = 3; }",
+            "for (let i = 0; i < 4; i++) { let i = 5; await mouse.goForward(i); }",
+            "for (let i = 0; i < 4; i++) { await mouse.goForward(i); for (let i = 0; i < 2; i++) { await mouse.goForward(i); } }"
+        ])("rejects a loop that changes its counter: %s", loop => {
+            expect(() => convert(loop)).toThrow(
+                expect.objectContaining({ prefix: "Unsupported statement: " })
+            );
+        });
+    });
 });

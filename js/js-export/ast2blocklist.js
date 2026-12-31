@@ -234,6 +234,52 @@ class AST2BlockList {
     }
 
     /**
+     * Returns whether a node uses the counter of the loop around it. A Repeat block has no
+     * counter, so the counter becomes a box. Boxes have no scope, so a body that also changes
+     * the counter, or declares the same name again, would not run as written and is rejected.
+     *
+     * @param {Object} loop - Acorn-generated ForStatement with a counter as its first variable
+     * @returns {Boolean} whether the body of the loop reads the counter
+     */
+    static _usesLoopCounter(loop) {
+        const name = loop.init.declarations[0].id.name;
+        const isCounter = node => node && node.type === "Identifier" && node.name === name;
+        let read = false;
+        let changed = false;
+        const visit = node => {
+            if (Array.isArray(node)) {
+                node.forEach(visit);
+                return;
+            }
+            if (node === null || typeof node !== "object") return;
+            if (node.type === "ForStatement" && isCounter(node.init?.declarations?.[0].id)) {
+                // A loop with its own counter of the same name only needs the box if it uses it
+                if (AST2BlockList._usesLoopCounter(node)) changed = true;
+                return;
+            }
+            if (
+                (isCounter(node.left) && node.type === "AssignmentExpression") ||
+                (isCounter(node.argument) && node.type === "UpdateExpression") ||
+                isCounter(node.id) ||
+                (node.params || []).some(isCounter)
+            ) {
+                changed = true;
+            }
+            if (isCounter(node)) read = true;
+            for (const [key, value] of Object.entries(node)) {
+                // The name in `mouse.i` or `{ i: 1 }` is not the counter
+                if ((key === "property" || key === "key") && !node.computed) continue;
+                visit(value);
+            }
+        };
+        visit(loop.body);
+        if (read && changed) {
+            throw { prefix: "Unsupported statement: ", start: loop.start, end: loop.end };
+        }
+        return read;
+    }
+
+    /**
      * Rewrites, in place, the code JSGenerate writes for Stop blocks back to
      * plain `break` statements, which the config maps to the Stop block:
      * - `{ let f = false; loop { ...; f = true; ...; if (f) break; } }` becomes
@@ -805,6 +851,43 @@ class AST2BlockList {
                 }
                 if (!("name" in pair)) {
                     return;
+                }
+
+                // Keep a counter that the loop body reads in a box: set it to 0 before the
+                // Repeat block and add 1 to it at the end of the body.
+                if (pair.name === "repeat" && AST2BlockList._usesLoopCounter(bodyAST)) {
+                    const { start, end } = bodyAST;
+                    const counter = bodyAST.init.declarations[0];
+                    _createNodeAndAddToTree(
+                        {
+                            type: "VariableDeclaration",
+                            kind: "var",
+                            declarations: [counter],
+                            start,
+                            end
+                        },
+                        parent
+                    );
+                    const addOne = {
+                        type: "ExpressionStatement",
+                        expression: {
+                            type: "AssignmentExpression",
+                            operator: "=",
+                            left: counter.id,
+                            right: {
+                                type: "BinaryExpression",
+                                operator: "+",
+                                left: counter.id,
+                                right: { type: "Literal", value: 1, raw: "1" }
+                            }
+                        },
+                        start,
+                        end
+                    };
+                    bodyAST = {
+                        ...bodyAST,
+                        body: { ...bodyAST.body, body: [...bodyAST.body.body, addOne] }
+                    };
                 }
 
                 let node = {};
