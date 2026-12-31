@@ -4605,7 +4605,9 @@ const piemenuKey = activity => {
     modenameWheel.refreshWheel();
     // Wide glyphs can exceed the estimate and spill into the clickable key ring.
     const overflowing = modenameWheel.navItems.filter(
-        item => item.navTitle.node.getComputedTextLength() > maxLabelWidth
+        item =>
+            typeof item.navTitle.node.getComputedTextLength === "function" &&
+            item.navTitle.node.getComputedTextLength() > maxLabelWidth
     );
     for (const item of overflowing) {
         item.navTitle.node.setAttribute("lengthAdjust", "spacingAndGlyphs");
