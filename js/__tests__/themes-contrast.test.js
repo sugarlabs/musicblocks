@@ -541,6 +541,7 @@ describe("widget light-surface contrast in dark and highcontrast (#11075)", () =
         "#bottomRow td.pm-note-playing",
         "td.active",
         "#pdmTable td.headcol",
+        "#arpeggioTable td.headcol",
         'table[id^="rulerCellTable"] td',
         "#editOctave .editMenus",
         "#userEdit",
@@ -641,6 +642,9 @@ describe("widget light-surface contrast in dark and highcontrast (#11075)", () =
                                 <table id="pdmTable">
                                     <tbody><tr><td id="pdmHeadcol" class="headcol">sol4</td></tr></tbody>
                                 </table>
+                                <table id="arpeggioTable">
+                                    <tbody><tr><td id="arpeggioHeadcol" class="mb-bg-label headcol">12</td></tr></tbody>
+                                </table>
                                 <table id="rulerCellTable0">
                                     <tbody><tr><td id="rulerSubCell">1/2</td></tr></tbody>
                                 </table>
@@ -705,6 +709,7 @@ describe("widget light-surface contrast in dark and highcontrast (#11075)", () =
                 for (const id of [
                     "noteValueLabel",
                     "pdmHeadcol",
+                    "arpeggioHeadcol",
                     "rulerSubCell",
                     "editMenuTab",
                     "preview",
