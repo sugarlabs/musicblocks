@@ -526,9 +526,9 @@
       "hasRestParam": false,
       "isAsync": false,
       "isGenerator": false,
-      "returns": 7,
+      "returns": 8,
       "throws": 0,
-      "branches": 9
+      "branches": 12
     },
     {
       "name": "nearestBeat",
@@ -1004,8 +1004,8 @@
     }
   ],
   "totals": {
-    "branches": 223,
-    "returns": 113,
+    "branches": 226,
+    "returns": 114,
     "throws": 0
   }
 }

@@ -210,6 +210,12 @@ describe("Utility Logic Functions", () => {
             expect(mixedNumber(-1.9999999999)).toBe("-2");
         });
 
+        it("reads a sliver above a whole number as that whole number", () => {
+            expect(mixedNumber((0.1 + 0.2) * 10)).toBe("3");
+            expect(mixedNumber(-(0.1 + 0.2) * 10)).toBe("-3");
+            expect(mixedNumber(0.1 + 0.2 - 0.3)).toBe("0/1");
+        });
+
         it("falls back to two decimals for an awkward negative denominator", () => {
             expect(mixedNumber(-2.123456)).toBe("-2.12");
         });
