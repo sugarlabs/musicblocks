@@ -170,7 +170,11 @@ class JSGenerate {
                                 args.push([arg.name, ParseArg(arg)]);
                             }
                         } else {
-                            if (arg.name === "namedbox") {
+                            if (arg.name === "pop") {
+                                // Reading it removes the entry, so the call is exported,
+                                // not the value left on the block by the last run.
+                                args.push([arg.name, null]);
+                            } else if (arg.name === "namedbox") {
                                 args.push(["box", String(arg.privateData)]);
                             } else {
                                 args.push(arg.value);

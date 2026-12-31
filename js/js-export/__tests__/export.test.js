@@ -428,6 +428,23 @@ describe("MusicBlocks Class", () => {
             }
         );
 
+        test("should read heap entries like the index heap block", () => {
+            globalActivity.logo.turtleHeaps[musicBlocks.turIndex] = [10, 20, 30];
+            expect(musicBlocks.getHeapEntry(1)).toBe(10);
+            expect(musicBlocks.getHeapEntry(-1)).toBe(30);
+            expect(musicBlocks.getHeapEntry(5)).toBe(0);
+            expect(globalActivity.logo.turtleHeaps[musicBlocks.turIndex]).toEqual([
+                10, 20, 30, 0, 0
+            ]);
+        });
+
+        test("should pop from the heap and return 0 when it is empty", () => {
+            globalActivity.logo.turtleHeaps[musicBlocks.turIndex] = [7];
+            expect(musicBlocks.popHeap()).toBe(7);
+            expect(musicBlocks.popHeap()).toBe(0);
+            expect(JSEditor.logConsole).toHaveBeenCalledWith("empty heap", "maroon");
+        });
+
         test("should push to heap", () => {
             globalActivity.logo.turtleHeaps[musicBlocks.turIndex] = [1];
             musicBlocks.push(2);
