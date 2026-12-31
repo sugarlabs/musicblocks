@@ -762,13 +762,34 @@ class Notation {
     }
 
     /**
-     * Adds a tie.
+     * Ties the last note to the next one. The tie goes right after that note, ahead of any
+     * tempo, key, meter or other marker staged since.
      *
      * @param turtle
      * @returns {void}
      */
     notationInsertTie(turtle) {
-        this._notationStaging[turtle].push("tie");
+        const staging = this._notationStaging[turtle];
+        const lastNote = staging.findLastIndex(Array.isArray);
+        staging.splice(lastNote === -1 ? staging.length : lastNote + 1, 0, "tie");
+        this._pickupPoint[turtle] = null;
+    }
+
+    /**
+     * Stages the last note again in its place, keeping what was staged after it.
+     *
+     * @param turtle
+     * @param {Function} stageNote - stages the note
+     * @returns {void}
+     */
+    notationReplaceLastNote(turtle, stageNote) {
+        const stagings = [this._notationStaging[turtle], this._notationDrumStaging[turtle]];
+        const after = stagings.map(staging => {
+            const lastNote = staging.findLastIndex(Array.isArray);
+            return lastNote === -1 ? [] : staging.splice(lastNote).slice(1);
+        });
+        stageNote();
+        stagings.forEach((staging, i) => staging.push(...after[i]));
         this._pickupPoint[turtle] = null;
     }
 
@@ -784,17 +805,6 @@ class Notation {
         if (last(staging)[0][0] !== "R") {
             staging.push("tie");
         }
-    }
-
-    /**
-     * Removes the last tie.
-     *
-     * @param turtle
-     * @returns {void}
-     */
-    notationRemoveTie(turtle) {
-        this._notationStaging[turtle].pop();
-        this._pickupPoint[turtle] = null;
     }
 
     /**

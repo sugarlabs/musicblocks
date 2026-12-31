@@ -2767,13 +2767,6 @@ class Singer {
                         tur.singer.noteDrums[saveBlk] = tur.singer.tieNoteExtras[4];
                         tur.singer.embeddedGraphics[saveBlk] = tur.singer.tieNoteExtras[5];
 
-                        if (tur.singer.justCounting.length === 0) {
-                            // Remove the note from the Lilypond list
-                            for (let i = 0; i < tur.singer.notePitches[saveBlk].length; i++) {
-                                activity.logo.notation.notationRemoveTie(turtle);
-                            }
-                        }
-
                         // Play previous note
                         tur.singer.tie = false;
                         tieDelay = 0;
@@ -2782,14 +2775,17 @@ class Singer {
                         const nested = tur.singer.nestedNoteTime;
                         const innerDepth = tur.singer.inNoteBlock.length - 1;
                         const innerTime = nested[innerDepth] ?? 0;
-                        Singer.processNote(
-                            activity,
-                            tur.singer.tieNoteExtras[7], // rawDurationValue
-                            tur.singer.tieNoteExtras[6], // isOsc
-                            saveBlk,
-                            turtle,
-                            undefined,
-                            pendingBpmFactor
+                        // It was notated when the tie began, so this takes its place.
+                        activity.logo.notation.notationReplaceLastNote(turtle, () =>
+                            Singer.processNote(
+                                activity,
+                                tur.singer.tieNoteExtras[7], // rawDurationValue
+                                tur.singer.tieNoteExtras[6], // isOsc
+                                saveBlk,
+                                turtle,
+                                undefined,
+                                pendingBpmFactor
+                            )
                         );
                         // It was played inside the current note, but it comes before it.
                         nested[innerDepth - 1] =

@@ -142,7 +142,10 @@ const createActivityMock = turtleMock => {
                 trigger: jest.fn()
             },
             pitchDrumMatrix: { addRowBlock: jest.fn() },
-            notation: { notationInsertTie: jest.fn(), notationRemoveTie: jest.fn() },
+            notation: {
+                notationInsertTie: jest.fn(),
+                notationReplaceLastNote: jest.fn((_turtle, stageNote) => stageNote())
+            },
             firstNoteTime: null,
             stopTurtle: false,
             _timerManager: {
@@ -2729,7 +2732,7 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         activityMock.logo.synth.start = jest.fn();
         activityMock.logo.synth.trigger = jest.fn();
         activityMock.logo.notation = {
-            notationRemoveTie: jest.fn(),
+            notationReplaceLastNote: jest.fn((_turtle, stageNote) => stageNote()),
             notationInsertTie: jest.fn(),
             notationStaging: { 0: [] }
         };
@@ -6943,7 +6946,9 @@ describe("processNote — drum mode parent block traversal null and cycle safety
 
             it("keeps the first note of a Tie with two pitches in its place", () => {
                 activityMock.errorMsg = jest.fn();
-                activityMock.logo.notation = { notationRemoveTie: jest.fn() };
+                activityMock.logo.notation = {
+                    notationReplaceLastNote: jest.fn((_turtle, stageNote) => stageNote())
+                };
                 singer.tie = true;
                 singer.tieCarryOver = 0;
                 play(["before"], "G", 4);

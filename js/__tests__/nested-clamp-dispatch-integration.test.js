@@ -157,7 +157,7 @@ describe("nested clamps of the same kind", () => {
         logo = new Logo(activity);
         activity.logo = logo;
         activity.logo.notation = {
-            notationRemoveTie: jest.fn(),
+            notationReplaceLastNote: jest.fn((_turtle, stageNote) => stageNote()),
             notationStaging: { 0: [] }
         };
         turtle.doWait = jest.fn();
