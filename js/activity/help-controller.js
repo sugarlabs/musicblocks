@@ -93,8 +93,12 @@ class HelpController {
 
     async showCodeMap() {
         const focusCodeMap = widget => {
-            const frame = widget.widgetWindow.getWidgetFrame();
-            requestAnimationFrame(() => frame.focus({ preventScroll: true }));
+            const { widgetWindow } = widget;
+            requestAnimationFrame(() => {
+                if (window.widgetWindows.focused === widgetWindow) {
+                    widgetWindow.getWidgetFrame().focus({ preventScroll: true });
+                }
+            });
             return widget;
         };
 
