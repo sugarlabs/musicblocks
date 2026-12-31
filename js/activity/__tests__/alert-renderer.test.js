@@ -714,15 +714,26 @@ describe("AlertRenderer error message display logic", () => {
         }
     });
 
-    test("showErrorMsg includes missing box name and falls back when omitted", () => {
+    test("showErrorMsg includes missing box name without legacy artwork", () => {
         renderer.showErrorMsg("nobox", null, "score");
         expect(activity.errorArtwork.emptybox.visible).toBe(false);
         expect(activity.errorMsgText.text).toBe("nobox: score");
         expect(activity.errorTextContent.textContent).toBe("nobox: score");
+    });
 
-        renderer.showErrorMsg("nobox", null, null);
-        expect(activity.errorMsgText.text).toBe("nobox");
-        expect(activity.errorTextContent.textContent).toBe("nobox");
+    test.each([
+        ["noaction", null],
+        ["noaction", undefined],
+        ["noaction", ""],
+        ["noaction", " \t "],
+        ["nobox", null],
+        ["nobox", undefined],
+        ["nobox", ""],
+        ["nobox", " \t "]
+    ])("showErrorMsg keeps plain %s message when name is %j", (msg, name) => {
+        renderer.showErrorMsg(msg, null, name);
+        expect(activity.errorMsgText.text).toBe(msg);
+        expect(activity.errorTextContent.textContent).toBe(msg);
     });
 
     test("showErrorMsg preserves numeric missing action and box names", () => {
