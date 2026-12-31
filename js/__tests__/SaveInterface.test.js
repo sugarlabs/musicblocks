@@ -853,6 +853,23 @@ describe("afterSaveMIDI", () => {
         });
     });
 
+    it("writes the part of a staccato note that sounds and keeps the next note on time", () => {
+        // A quarter note in a 1/16 staccato sounds for a quarter of its length.
+        mockActivity.logo._midiData[0][0].sounding = 1 / 4;
+
+        instance.afterSaveMIDI();
+        jest.runAllTimers();
+
+        const tracks = Midi.mock.results[0].value.addTrack.mock.results.map(res => res.value);
+        const instrumentTrack = tracks.find(track => track.name === "Track 1 - guitar");
+        expect(
+            instrumentTrack.addNote.mock.calls.map(([n]) => [n.name, n.time, n.duration])
+        ).toEqual([
+            ["G4", 0, 0.6666666666666666 / 4],
+            ["E4", 0.6666666666666666, 0.6666666666666666]
+        ]);
+    });
+
     it("should convert ## to x for Tone.js Midi compatibility (Issue #10423)", () => {
         mockActivity.logo._midiData = {
             0: [
@@ -1313,6 +1330,21 @@ describe("afterSaveMIDI tempo and time signatures", () => {
             [ticksAt(0.5), [3, 4]]
         ]);
         expect(midi.header.tempos[1].time).toBeCloseTo(0.5);
+    });
+
+    it("keeps staccato notes inside a Note short and on time", () => {
+        // Note 1/2 { Staccato 1/32 { C 1/8, D 1/8 } }, then G 1/4.
+        const inner = name => ({ ...note(name, 8, 90, [4, 4]), depth: 1, sounding: 1 / 4 });
+        const midi = exportMidi({
+            0: [inner("C4"), inner("D4"), note("A4", 2, 90, [4, 4]), note("G4", 4, 90, [4, 4])]
+        });
+
+        expect(noteTicks(midi, "Track 1 - guitar")).toEqual([
+            [0, 60],
+            [0, 960],
+            [240, 60],
+            [960, 480]
+        ]);
     });
 
     it("writes a tempo change where it happens", () => {

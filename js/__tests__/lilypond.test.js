@@ -67,6 +67,7 @@ describe("getLilypondHeader", () => {
         expect(result).toContain('\\version "2.18.2"');
         expect(result).toContain("Made with LilyPond and Music Blocks");
         expect(result).toContain("Creative Commons Attribution ShareAlike 3.0");
+        expect(result).toContain("(https://frescobaldi.org/download.html)");
     });
 });
 
@@ -531,6 +532,67 @@ describe("processLilypondNotes", () => {
         expect(logo.notationNotes[turtle]).not.toContain("\\bar");
     });
 
+    test("should not treat markdown text reading 'begin repeat' as a repeat marker", () => {
+        logo.notation.notationStaging[turtle] = [
+            [["C4"], 4, 0, null, 0, -1, false],
+            "markdown",
+            "begin repeat",
+            [["D4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toBe("\\meter\nc'4 _\\markup { \"begin repeat\" } d'4 ");
+    });
+
+    test("should not treat markup text reading 'begin repeat' as a repeat marker", () => {
+        logo.notation.notationStaging[turtle] = [
+            [["C4"], 4, 0, null, 0, -1, false],
+            "markup",
+            "begin repeat",
+            [["D4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).not.toContain("\\bar");
+    });
+
+    test("should keep a real opening repeat bar when later markdown text reads 'begin repeat'", () => {
+        logo.notation.notationStaging[turtle] = [
+            "begin repeat",
+            [["C4"], 4, 0, null, 0, -1, false],
+            "markdown",
+            "begin repeat",
+            [["D4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toBe(
+            '\\meter\n\\bar ".|:" c\'4 _\\markup { "begin repeat" } d\'4 \\bar ":|." '
+        );
+    });
+
+    test("should skip key and mode arguments when scanning for 'begin repeat'", () => {
+        logo.notation.notationStaging[turtle] = [
+            "key",
+            "C",
+            "begin repeat",
+            [["C4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).not.toContain("\\bar");
+    });
+
+    test("should not let markdown text reading 'key' swallow a following 'begin repeat'", () => {
+        logo.notation.notationStaging[turtle] = [
+            [["C4"], 4, 0, null, 0, -1, false],
+            "markdown",
+            "key",
+            "begin repeat",
+            [["D4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toBe(
+            '\\meter\nc\'4 _\\markup { "key" } \\bar ".|:" d\'4 \\bar ":|." '
+        );
+    });
+
     test("should keep a crescendo that spans a tuplet inside the tuplet", () => {
         logo.notation.notationStaging[turtle] = [
             "begin crescendo",
@@ -967,6 +1029,63 @@ describe("saveLilypondOutput", () => {
         };
     });
 
+    test("should collapse a forever loop whose written passes are all the same", () => {
+        const notation = new Notation(activity);
+        const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+        notation._notationStaging = {
+            0: ["begin forever", ...Array.from({ length: 20 }, () => note("G4"))]
+        };
+        notation._notationDrumStaging = {};
+        activity.logo.notation = notation;
+
+        const result = saveLilypondOutput(activity);
+
+        expect(result).toContain('\\bar ".|:" g\'4 \\bar ":|." ');
+        expect(result.split("g'4").length - 1).toBe(1);
+    });
+
+    test("should write out a forever loop whose passes change", () => {
+        const notation = new Notation(activity);
+        const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+        notation._notationStaging = {
+            0: ["begin forever", ...Array.from({ length: 20 }, (_, i) => note(i % 2 ? "G4" : "E4"))]
+        };
+        notation._notationDrumStaging = {};
+        activity.logo.notation = notation;
+
+        const result = saveLilypondOutput(activity);
+        const openingRepeat = result.indexOf('\\bar ".|:"');
+        const closingRepeat = result.indexOf('\\bar ":|."');
+        const firstNote = Math.min(result.indexOf("g'4"), result.indexOf("e'4"));
+        const lastNote = Math.max(result.lastIndexOf("g'4"), result.lastIndexOf("e'4"));
+
+        expect(openingRepeat).toBeGreaterThanOrEqual(0);
+        expect(openingRepeat).toBeLessThan(firstNote);
+        expect(closingRepeat).toBeGreaterThan(lastNote);
+        expect(result.split("g'4").length - 1).toBe(10);
+        expect(result.split("e'4").length - 1).toBe(10);
+    });
+
+    test("ignores print text that looks like a repeat marker", () => {
+        const notation = new Notation(activity);
+        const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+        notation._notationStaging = {
+            0: [
+                "begin forever",
+                "markup",
+                "begin repeat",
+                ...Array.from({ length: 20 }, (_, i) => note(i % 2 ? "G4" : "E4"))
+            ]
+        };
+        notation._notationDrumStaging = {};
+        activity.logo.notation = notation;
+
+        const result = saveLilypondOutput(activity);
+
+        expect(result).toContain('\\bar ".|:"');
+        expect(result).toContain('\\bar ":|."');
+    });
+
     test("should generate LilyPond output correctly", () => {
         const result = saveLilypondOutput(activity);
         expect(result).toContain(
@@ -1139,7 +1258,7 @@ describe("saveLilypondOutput", () => {
         const result = saveLilypondOutput(activity);
         const expected =
             "% You can change the MIDI instruments below to anything on this list:\n" +
-            "% (http://lilypond.org/doc/v2.18/documentation/notation/midi-instruments)\n\n" +
+            "% (https://lilypond.org/doc/v2.18/Documentation/notation/midi-instruments)\n\n" +
             "\\score {\n" +
             " <<\n\n" +
             " >>" +
@@ -1156,7 +1275,8 @@ describe("saveLilypondOutput", () => {
         activity.logo.notationOutput = "";
         const result = saveLilypondOutput(activity);
         expect(result).toContain(
-            "% You can change the MIDI instruments below to anything on this list:"
+            "% You can change the MIDI instruments below to anything on this list:\n" +
+                "% (https://lilypond.org/doc/v2.18/Documentation/notation/midi-instruments)\n"
         );
     });
 
@@ -2373,5 +2493,34 @@ describe("processLilypondNotes - mixed-duration and equal-duration tuplets", () 
     test("handles empty staging array without throwing or emitting tuplets", () => {
         const output = exportStaged([]);
         expect(output).toBe("\\meter\n");
+    });
+});
+
+describe("global scope compatibility", () => {
+    test("loads alongside musicutils-modecore.js without redeclaring isBuiltInMode", () => {
+        const fs = require("fs");
+        const path = require("path");
+        const vm = require("vm");
+
+        const modeCoreSource = fs.readFileSync(
+            path.join(__dirname, "..", "utils", "musicutils-modecore.js"),
+            "utf8"
+        );
+        const lilypondSource = fs.readFileSync(path.join(__dirname, "..", "lilypond.js"), "utf8");
+
+        const context = vm.createContext({
+            console,
+            setTimeout,
+            clearTimeout,
+            TextEncoder,
+            document: { createElement: () => ({}) },
+            btoa: str => Buffer.from(str, "binary").toString("base64")
+        });
+        context.window = context;
+
+        expect(() => {
+            vm.runInContext(modeCoreSource, context, { filename: "musicutils-modecore.js" });
+            vm.runInContext(lilypondSource, context, { filename: "lilypond.js" });
+        }).not.toThrow();
     });
 });

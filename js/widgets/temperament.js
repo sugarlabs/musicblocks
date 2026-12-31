@@ -771,7 +771,11 @@ function TemperamentWidget() {
                     cy + 8
                 );
             } else {
-                ctx.fillText(that.inTemperament + " vs 12-EDO", cx, cy);
+                ctx.fillText(
+                    _("%s vs 12-EDO").replace("%s", () => _getTemperamentLabel(that.inTemperament)),
+                    cx,
+                    cy
+                );
             }
         };
 
