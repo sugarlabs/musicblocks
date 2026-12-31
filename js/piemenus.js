@@ -4582,6 +4582,7 @@ const piemenuKey = activity => {
     // These labels run radially. Limit their height by the space between spokes
     // and their length by the width of the mode ring (0.2 to 0.6 of the radius).
     const radius = modenameWheel.wheelRadius;
+    const maxLabelWidth = 0.36 * radius;
     const spokeSpacing = (2 * Math.PI * 0.3 * radius) / modes.length;
     for (const [i, item] of modenameWheel.navItems.entries()) {
         const size = Math.max(
@@ -4590,7 +4591,7 @@ const piemenuKey = activity => {
                 Math.min(
                     0.06 * radius,
                     spokeSpacing * 0.9,
-                    (0.36 * radius) / (0.55 * modes[i].length)
+                    maxLabelWidth / (0.55 * modes[i].length)
                 )
             )
         );
@@ -4602,6 +4603,14 @@ const piemenuKey = activity => {
         item.titleSelectedAttr.font = font;
     }
     modenameWheel.refreshWheel();
+    // Wide glyphs can exceed the estimate and spill into the clickable key ring.
+    const overflowing = modenameWheel.navItems.filter(
+        item => item.navTitle.node.getComputedTextLength() > maxLabelWidth
+    );
+    for (const item of overflowing) {
+        item.navTitle.node.setAttribute("lengthAdjust", "spacingAndGlyphs");
+        item.navTitle.node.setAttribute("textLength", maxLabelWidth);
+    }
     modenameWheel.setTooltips(modes);
 
     const exitWheel = new wheelnav("exitWheel", keyNameWheel.raphael);

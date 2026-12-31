@@ -106,6 +106,11 @@ global.wheelnav = jest.fn().mockImplementation(function (div) {
             this.navItems = labels.map((l, i) => {
                 const item = navItemTemplate();
                 item.title = l;
+                if (div === "modenameWheel") {
+                    const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                    text.getComputedTextLength = () => l.length * 12;
+                    item.navTitle.node = text;
+                }
                 return item;
             });
         }
@@ -1160,11 +1165,16 @@ describe("piemenuKey behavioral tests", () => {
         const names = Array.from({ length: 44 }, (_, i) => "mode " + i);
         names[0] = "minor pentatonic";
         names[1] = "a".repeat(60);
+        names[2] = "W".repeat(24);
         try {
             global.MODE_PIE_MENUS = { 7: names };
             piemenuKey(mockActivity);
             const ring = global.wheelnav.mock.instances.find(w => w.id === "modenameWheel");
             expect(ring.setTooltips).toHaveBeenCalledWith(names);
+            const wideLabel = ring.navItems[2].navTitle.node;
+            expect(wideLabel.getAttribute("textLength")).toBe(String(0.36 * ring.wheelRadius));
+            expect(wideLabel.getAttribute("lengthAdjust")).toBe("spacingAndGlyphs");
+            expect(ring.navItems[0].navTitle.node.hasAttribute("textLength")).toBe(false);
             for (const item of ring.navItems) {
                 expect(item.navTitle.node.style.pointerEvents).toBe("none");
                 const size = Number(item.titleAttr.font.match(/(\d+)px/)[1]);
