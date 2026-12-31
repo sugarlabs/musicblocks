@@ -2595,7 +2595,7 @@ describe("Parts with measures of different lengths", () => {
                         } else if (name === "repeat") {
                             const times = blocks[connections[1]][1][1].value;
                             for (let i = 0; i < times; i++) play(connections[2]);
-                        } else if (name === "settimbre") {
+                        } else if (name === "settimbre" || name === "newslur") {
                             play(connections[2]);
                         }
                         id = connections[connections.length - 1];
@@ -2839,7 +2839,23 @@ describe("Parts with measures of different lengths", () => {
         );
 
         expect(played[0]).toHaveLength(8);
+        expect(played[1]).toEqual(["E@0", "E@1", "E@2", "E@4", "G@5"]);
         expect(blocks.filter(block => blockName(block) === "newslur")).toHaveLength(1);
+    });
+
+    it("keeps a one-beat pickup when a backup voice has only a full-measure rest", async () => {
+        const restInVoice1 = REST(4).replace("</note>", "<voice>1</voice></note>");
+        const inVoice = (step, voice) =>
+            NOTE(step).replace("<type>", `<voice>${voice}</voice><type>`);
+        const { played } = await importScore(
+            [
+                `${restInVoice1}<backup><duration>4</duration></backup>${inVoice("E", 2)}`,
+                `${inVoice("A", 1)}<backup><duration>1</duration></backup>${inVoice("F", 2)}`
+            ],
+            [NOTE("C"), NOTE("D")]
+        );
+
+        expect(played).toEqual([["A@1"], ["E@0", "F@1"], ["C@0", "D@1"]]);
     });
 
     it("lines the parts up at a repeat even when the gap is small", async () => {

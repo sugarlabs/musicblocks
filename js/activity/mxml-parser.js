@@ -1910,19 +1910,21 @@ function _applyRepeats(
  * keeps the original measure attributes and barlines; gaps become <forward>
  * elements so _processPart can make rests without changing its note builder.
  * @param {Element} partEl - a MusicXML <part> element
+ * @param {WeakSet<Element>} [tailForwards] - collects synthetic tail-padding <forward> elements
  * @returns {Element[]} one part per voice, or the original part if unsplit
  */
-function _splitPartVoices(partEl) {
+function _splitPartVoices(partEl, tailForwards) {
     const measures = [...partEl.querySelectorAll(":scope > measure")];
     if (!measures.some(measure => measure.querySelector(":scope > backup"))) return [partEl];
 
     const appendForward = (measure, duration) => {
-        if (duration <= 0) return;
+        if (duration <= 0) return null;
         const forward = measure.ownerDocument.createElementNS(measure.namespaceURI, "forward");
         const length = measure.ownerDocument.createElementNS(measure.namespaceURI, "duration");
         length.textContent = String(duration);
         forward.appendChild(length);
         measure.appendChild(forward);
+        return forward;
     };
 
     const voices = new Set();
@@ -2134,7 +2136,11 @@ function _splitPartVoices(partEl) {
                 }
             }
             if (measureLength - position > 1e-10) {
-                appendForward(voiceMeasure, (measureLength - position) * voiceDivisions);
+                const forward = appendForward(
+                    voiceMeasure,
+                    (measureLength - position) * voiceDivisions
+                );
+                if (forward && tailForwards) tailForwards.add(forward);
             }
 
             for (const barline of barlines) {
@@ -3070,13 +3076,16 @@ function _scoreParts(doc) {
  * Measures how long each measure of a voice plays for, in quarter notes, reading it the
  * way _processPart does.
  * @param {Element} voicePart - a <part> element from _splitPartVoices
- * @returns {Array<{measure: Element, length: number, isFlexible: boolean,
+ * @param {WeakSet<Element>} [tailForwards] - synthetic tail-padding <forward> elements from
+ *     _splitPartVoices
+ * @returns {Array<{measure: Element, length: number, tail: Element[], isFlexible: boolean,
  *     needsAlignment: boolean, closingBarline: Element|null, divisions: number}>}
- *     isFlexible marks a pickup with nothing but a full-measure rest. closingBarline is the
+ *     isFlexible marks a pickup with nothing but a full-measure rest. tail holds synthetic
+ *     tail-padding <forward> elements excluded from a pickup's length. closingBarline is the
  *     barline that ends the measure, or null when there is none after the last note, and
  *     divisions is the value in force where a rest would be added.
  */
-function _measureLengths(voicePart) {
+function _measureLengths(voicePart, tailForwards) {
     const measures = Array.from(voicePart.querySelectorAll(":scope > measure"));
     // Once a voice has no more notes and no repeat to go back for, nothing can be late.
     const lastNote = measures.findLastIndex(m => m.querySelector(":scope > note") !== null);
@@ -3088,7 +3097,9 @@ function _measureLengths(voicePart) {
     let fullLength = beatsPerMeasure(_initialTimeSignature(voicePart));
     let divisions = 1;
     return measures.map((measure, index) => {
+        const isPickup = index === 0 || measure.getAttribute("implicit") === "yes";
         let length = 0;
+        const tail = [];
         let rests = 0;
         let isTimed = false;
         let closingBarline = null;
@@ -3112,6 +3123,10 @@ function _measureLengths(voicePart) {
             } else if (child.tagName === "forward") {
                 const beats = Number(_text(child, "duration")) / divisions;
                 if (!(beats > 0)) continue;
+                if (isPickup && tailForwards?.has(child)) {
+                    tail.push(child);
+                    continue;
+                }
                 length += beats;
                 closingBarline = null;
             } else if (
@@ -3135,10 +3150,10 @@ function _measureLengths(voicePart) {
                 else isTimed = true;
             }
         }
-        const isPickup = index === 0 || measure.getAttribute("implicit") === "yes";
         return {
             measure,
             length,
+            tail,
             isFlexible: isPickup && !isTimed && rests < 2,
             needsAlignment: index < lastNote || (lastNote !== -1 && index <= lastRepeat),
             closingBarline,
@@ -3159,9 +3174,14 @@ function _measureLengths(voicePart) {
  *
  * @param {Array<Element>} voiceParts - every voice in the score, as <part> elements from
  *     _splitPartVoices (changed in place)
+ * @param {WeakSet<Element>} [tailForwards] - synthetic tail-padding <forward> elements from
+ *     _splitPartVoices
  */
-function _alignMeasures(voiceParts) {
-    const voices = voiceParts.map(part => ({ measures: _measureLengths(part), position: 0 }));
+function _alignMeasures(voiceParts, tailForwards) {
+    const voices = voiceParts.map(part => ({
+        measures: _measureLengths(part, tailForwards),
+        position: 0
+    }));
     const measureCount = Math.max(...voices.map(({ measures }) => measures.length));
 
     const hasRepeat = (i, direction) =>
@@ -3186,8 +3206,9 @@ function _alignMeasures(voiceParts) {
         );
 
         for (const voice of row) {
-            const { measure, length, needsAlignment, closingBarline, divisions } =
+            const { measure, length, tail, needsAlignment, closingBarline, divisions } =
                 voice.measures[i];
+            tail.forEach(el => el.remove());
             let gap = end - voice.position - length;
             if (needsAlignment && Math.abs(gap) < tolerance) {
                 voice.position += length;
@@ -3243,8 +3264,9 @@ const setupActivityMxmlParser = activityInstance => {
             "title";
         const tempoChanges = _tempoChanges(partEls);
         const tempoBpm = _initialTempo(tempoChanges);
-        const voiceParts = partEls.flatMap(_splitPartVoices);
-        _alignMeasures(voiceParts);
+        const tailForwards = new WeakSet();
+        const voiceParts = partEls.flatMap(partEl => _splitPartVoices(partEl, tailForwards));
+        _alignMeasures(voiceParts, tailForwards);
         const instrumentMap = _buildInstrumentMap(doc);
 
         let blockId = 0;
