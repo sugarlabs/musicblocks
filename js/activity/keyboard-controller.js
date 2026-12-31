@@ -76,13 +76,13 @@ class KeyboardController {
         blocks.dragStartY = y;
         blocks.moveStackRelative(blk, dx, dy);
         const history = blocks.actionHistory ?? [];
-        const previous = history[history.length - 1];
+        const lastStep = history[history.length - 1];
         const moved = blocks.blockMoved(blk);
         if (typeof moved?.finally === "function") {
             this._moveInProgress = true;
             moved.finally(() => {
                 this._moveInProgress = false;
-                this._joinHeldMove(previous, repeat);
+                this._joinHeldMove(lastStep, repeat);
             });
             // Undo and redo wait for it too.
             blocks._queueHistoryStep(() => moved);
@@ -93,16 +93,17 @@ class KeyboardController {
     /**
      * Joins the moves of a held key into one step in the undo history. A move that starts
      * from a dock stays a step of its own, because undo has to restore that dock.
-     * @param {object|undefined} previous - The last step before this move.
+     * @param {object|undefined} lastStep - The last step before this move.
      * @param {boolean} repeat - The key is held down.
      * @returns {void}
      */
-    _joinHeldMove(previous, repeat) {
+    _joinHeldMove(lastStep, repeat) {
         const history = this.activity.blocks.actionHistory;
         const move = history?.[history.length - 1];
         if (!repeat) this._heldMove = null;
-        if (!move || move === previous) return;
+        if (!move || move === lastStep) return;
 
+        const previous = history[history.length - 2];
         if (
             previous &&
             previous === this._heldMove &&

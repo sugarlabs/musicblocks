@@ -402,6 +402,32 @@ describe("KeyboardController", () => {
             expect(blocks.actionHistory.length).toBe(6);
         });
 
+        it("keeps a step that is recorded while a held arrow key move is waiting", async () => {
+            const activity = makeActivity();
+            const { blocks } = activity;
+            blocks.activeBlock = 0;
+            blocks.actionHistory = [];
+            const loose = { parent: null, slot: null };
+            const edit = { type: "value_change", blockId: 5 };
+            const move = { blockId: 0, from: loose, to: loose, oldX: 0, newX: 10 };
+            const controller = createController(activity);
+
+            blocks.blockMoved.mockImplementationOnce(async () => {
+                blocks.actionHistory.push(move);
+            });
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.RIGHT }));
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            const next = { ...move, oldX: 10, newX: 20 };
+            blocks.blockMoved.mockImplementationOnce(async () => {
+                blocks.actionHistory.push(edit, next);
+            });
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.RIGHT, repeat: true }));
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            expect(blocks.actionHistory).toEqual([move, edit, next]);
+        });
+
         it("keeps a held arrow key that moves nothing out of earlier steps", async () => {
             const activity = makeActivity();
             const { blocks } = activity;
