@@ -904,7 +904,9 @@ function calculateInstrumentVolumeDb(instrumentName, volume, resolveFn) {
     if (Object.hasOwn(DEFAULTSYNTHVOLUME, instrumentName)) {
         const sv = DEFAULTSYNTHVOLUME[instrumentName];
         if (volume > 50) {
-            const d = 100 - sv;
+            // An instrument at 100 for the default volume of 50 has no room left below 100, so let
+            // it go on rising as it does below 50. Otherwise a crescendo on a piano is silent.
+            const d = Math.max(100 - sv, sv);
             nv = ((volume - 50) / 50) * d + sv;
         } else {
             nv = (volume / 50) * sv;
