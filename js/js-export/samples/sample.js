@@ -209,6 +209,7 @@ beat factor                 : BEATFACTOR
 current meter               : CURRENTMETER
 change in pitch vs previous : CHANGEINPITCH
 scalar change in pitch      : SCALARCHANGEINPITCH
+current pitch               : CURRENTPITCH
 scalar step up              : SCALARSTEPUP
 scalar step down            : SCALARSTEPDOWN
 is solfege movable          : MOVABLEDO
@@ -219,6 +220,10 @@ master volume               : MASTERVOLUME
 mouse X coordinate          : X
 mouse Y coordinate          : Y
 mouse head angle            : HEADING
+cursor X coordinate         : CURSORX
+cursor Y coordinate         : CURSORY
+mouse button pressed        : MOUSEBUTTON
+seconds since start         : TIME
 pen size                    : PENSIZE
 pen color                   : COLOR
 pen lightness               : SHADE
