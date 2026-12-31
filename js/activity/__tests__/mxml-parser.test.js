@@ -1208,6 +1208,36 @@ describe("Test 9: Degenerate input guards", () => {
         global._.mockClear();
     });
 
+    const score =
+        '<score-partwise><part id="P1"><measure number="1"><attributes><divisions>1</divisions>' +
+        "</attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration>" +
+        "<type>quarter</type></note></measure></part></score-partwise>";
+
+    it("loads no blocks until the workspace is ready", async () => {
+        let ready;
+        const activity = makeActivity();
+        const result = activity.parseMXML(score, () => new Promise(resolve => (ready = resolve)));
+        await Promise.resolve();
+        expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+
+        ready(true);
+        await result;
+        expect(activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+    });
+
+    it("returns null when the workspace could not be prepared", async () => {
+        const activity = makeActivity();
+        await expect(activity.parseMXML(score, async () => false)).resolves.toBeNull();
+        expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+    });
+
+    it("passes on a preparation error without loading blocks", async () => {
+        const activity = makeActivity();
+        const beforeLoad = () => Promise.reject(new Error("save failed"));
+        await expect(activity.parseMXML(score, beforeLoad)).rejects.toThrow("save failed");
+        expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+    });
+
     it("leaves the workspace alone when the file cannot be imported", async () => {
         const beforeLoad = jest.fn();
         const activity = makeActivity();

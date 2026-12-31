@@ -127,8 +127,9 @@ const makeActivity = (overrides = {}) => ({
     stage: {
         update: jest.fn(),
         dispatchEvent: jest.fn(),
-        // The workspace empties at once, so report the trash as done.
-        addEventListener: jest.fn((type, listener) => type === "trashsignal" && listener()),
+        addEventListener: jest.fn(function (type, listener) {
+            if (type === "trashsignal") this.onTrash = listener;
+        }),
         removeAllEventListeners: jest.fn()
     },
     storage: {
@@ -148,7 +149,11 @@ const makeActivity = (overrides = {}) => ({
     justLoadStart: jest.fn(),
     showContents: jest.fn(),
     loadStartWrapper: jest.fn(),
-    sendAllToTrash: jest.fn(),
+    // As in the app, "trashsignal" follows the clearing, not the registration.
+    sendAllToTrash: jest.fn(function () {
+        const { stage } = this;
+        Promise.resolve().then(() => stage.onTrash?.());
+    }),
     _doHardStopButton: jest.fn(),
     _cancelPendingRun: jest.fn(),
     _allClear: jest.fn(),
@@ -4786,7 +4791,11 @@ describe("_setupFileHandlers inner callbacks", () => {
         global.FileReader = MockFR;
 
         const activity = makeActivity();
-        activity.parseMXML.mockResolvedValueOnce(42);
+        // The real parser calls beforeLoad just before it loads the blocks.
+        activity.parseMXML.mockImplementationOnce(async (data, beforeLoad) => {
+            await beforeLoad?.();
+            return 42;
+        });
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();
@@ -4825,7 +4834,11 @@ describe("_setupFileHandlers inner callbacks", () => {
         global.FileReader = MockFR;
 
         const activity = makeActivity();
-        activity.parseMXML.mockResolvedValueOnce(42);
+        // The real parser calls beforeLoad just before it loads the blocks.
+        activity.parseMXML.mockImplementationOnce(async (data, beforeLoad) => {
+            await beforeLoad?.();
+            return 42;
+        });
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();
@@ -4868,7 +4881,11 @@ describe("_setupFileHandlers inner callbacks", () => {
         global.FileReader = MockFR;
 
         const activity = makeActivity();
-        activity.parseMXML.mockResolvedValueOnce(42);
+        // The real parser calls beforeLoad just before it loads the blocks.
+        activity.parseMXML.mockImplementationOnce(async (data, beforeLoad) => {
+            await beforeLoad?.();
+            return 42;
+        });
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();
@@ -5544,7 +5561,11 @@ describe("_setupFileHandlers inner callbacks", () => {
         jest.spyOn(window, "scroll").mockImplementation(() => {});
 
         const activity = makeActivity();
-        activity.parseMXML.mockResolvedValueOnce(42);
+        // The real parser calls beforeLoad just before it loads the blocks.
+        activity.parseMXML.mockImplementationOnce(async (data, beforeLoad) => {
+            await beforeLoad?.();
+            return 42;
+        });
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();
@@ -5585,7 +5606,11 @@ describe("_setupFileHandlers inner callbacks", () => {
         jest.spyOn(window, "scroll").mockImplementation(() => {});
 
         const activity = makeActivity();
-        activity.parseMXML.mockResolvedValueOnce(42);
+        // The real parser calls beforeLoad just before it loads the blocks.
+        activity.parseMXML.mockImplementationOnce(async (data, beforeLoad) => {
+            await beforeLoad?.();
+            return 42;
+        });
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();
@@ -5672,6 +5697,35 @@ describe("ABC and MusicXML import replace the open project", () => {
             activity.parseABC.mock.invocationCallOrder[0]
         );
         expect(activity.blocks.runAfterLoad).toHaveBeenCalled();
+    });
+
+    it("does not parse until the workspace reports it is empty", async () => {
+        global.ABCJS.parseOnly.mockReturnValueOnce([tune]);
+        // Clearing that never signals on its own.
+        const activity = makeActivity({ sendAllToTrash: jest.fn(() => {}) });
+        const loading = load("song.abc", activity);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(activity.parseABC).not.toHaveBeenCalled();
+
+        const [, onTrash] = activity.stage.addEventListener.mock.calls.find(
+            ([type]) => type === "trashsignal"
+        );
+        onTrash();
+        await loading;
+        expect(activity.parseABC).toHaveBeenCalledWith(tune);
+    });
+
+    it("ignores another load finishing while a MusicXML import is preparing", async () => {
+        const activity = makeActivity({
+            parseMXML: jest.fn(async (data, beforeLoad) => {
+                global.pubsub.emit("finishedLoading");
+                await beforeLoad();
+                global.pubsub.emit("loadFailed", { token: 1, error: new Error("chunk") });
+                return 1;
+            })
+        });
+        await load("song.musicxml", activity);
+        expect(activity.errorMsg).toHaveBeenCalledTimes(1);
     });
 
     it("keeps the workspace when merging an ABC file", async () => {

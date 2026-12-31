@@ -1971,7 +1971,7 @@ class ProjectManager {
                     // returns), rather than returning only once every block
                     // is in place. parseMXML's own promise resolving is not
                     // enough to know the import is actually finished.
-                    // Listeners are registered before parseMXML runs so a
+                    // Listeners are registered before the blocks load so a
                     // load that happens to finish synchronously (small
                     // scores) is still observed.
                     let loadToken = null;
@@ -2001,8 +2001,12 @@ class ProjectManager {
                         finishLoading();
                     };
 
-                    pubsub.on("finishedLoading", onFinished);
-                    pubsub.on("loadFailed", onFailed);
+                    // Called just before this import's own blocks load, so that
+                    // another load finishing first is not mistaken for this one.
+                    const startWatching = () => {
+                        pubsub.on("finishedLoading", onFinished);
+                        pubsub.on("loadFailed", onFailed);
+                    };
 
                     try {
                         const result =
@@ -2014,9 +2018,16 @@ class ProjectManager {
                         const file = that.fileChooser.files[0];
                         const merge = that.merging;
                         that.merging = false;
+                        if (merge) startWatching();
                         loadToken = await that.parseMXML(
                             mxmlData,
-                            merge ? undefined : () => startImportedProject(file, "mxmlImport")
+                            merge
+                                ? undefined
+                                : async () => {
+                                      const ready = await startImportedProject(file, "mxmlImport");
+                                      if (ready) startWatching();
+                                      return ready;
+                                  }
                         );
                         if (!merge && loadToken !== null) saveAfterImport();
 
@@ -2198,17 +2209,23 @@ class ProjectManager {
                     finishLoading();
                 };
 
-                pubsub.on("finishedLoading", onFinished);
-                pubsub.on("loadFailed", onFailed);
+                // Called just before this import's own blocks load, so that
+                // another load finishing first is not mistaken for this one.
+                const startWatching = () => {
+                    pubsub.on("finishedLoading", onFinished);
+                    pubsub.on("loadFailed", onFailed);
+                };
 
                 try {
                     const mxmlData = _isArrayBuffer(event.target.result)
                         ? await extractMXMLFromMXL(event.target.result)
                         : event.target.result;
 
-                    loadToken = await that.parseMXML(mxmlData, () =>
-                        startImportedProject(files[0], "mxmlImport")
-                    );
+                    loadToken = await that.parseMXML(mxmlData, async () => {
+                        const ready = await startImportedProject(files[0], "mxmlImport");
+                        if (ready) startWatching();
+                        return ready;
+                    });
                     if (loadToken !== null) saveAfterImport();
 
                     if (loadToken === null && !settled) {
