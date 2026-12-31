@@ -1260,14 +1260,85 @@ describe("PitchStaircase interval comparison", () => {
         expect(result.error).toContain("same starting pitch");
     });
 
-    test("compareIntervals rejects invalid or non-positive stair data", () => {
-        expect(PitchStaircase.compareIntervals(null, []).valid).toBe(false);
+    test.each([
+        ["empty tuples", [], ["E", 4, 330, 2, 3, 220, 220], false],
+        ["missing fields", ["A", 3, 220], ["E", 4, 330, 2, 3, 220, 220], false],
+        ["zero numerator", ["A", 3, 220, 1, 0, 220, 220], ["E", 4, 330, 2, 3, 220, 220], false],
+        ["zero denominator", ["A", 3, 220, 0, 1, 220, 220], ["E", 4, 330, 2, 3, 220, 220], false],
+        ["NaN ratio", ["A", 3, 220, NaN, 1, 220, 220], ["E", 4, 330, 2, 3, 220, 220], false],
+        [
+            "Infinity frequency",
+            ["A", 3, Infinity, 1, 1, 220, 220],
+            ["E", 4, 330, 2, 3, 220, 220],
+            false
+        ],
+        [
+            "negative frequency",
+            ["A", 3, -220, 1, 1, 220, 220],
+            ["E", 4, 330, 2, 3, 220, 220],
+            false
+        ],
+        [
+            "starting pitch inside tolerance",
+            ["A", 3, 220, 1, 1, 220, 220],
+            ["E", 4, 330, 2, 3, 220, 220 + 1e-7],
+            true
+        ],
+        [
+            "starting pitch outside tolerance",
+            ["A", 3, 220, 1, 1, 220, 220],
+            ["E", 4, 330, 2, 3, 220, 220 + 1e-3],
+            false
+        ]
+    ])("compareIntervals validates edge case: %s", (_label, s1, s2, expectedValid) => {
+        expect(PitchStaircase.compareIntervals(s1, s2).valid).toBe(expectedValid);
+    });
+
+    test("compareIntervals avoids quotient/1 for non-integer ratios and preserves selection on Stairs insert", () => {
+        const nonInt = PitchStaircase.compareIntervals(
+            ["A", 3, 220, 1, 1, 220, 220],
+            ["C#", 4, 275, 1, 1.25, 220, 220]
+        );
+        expect(nonInt.valid).toBe(true);
+        expect(nonInt.ratioExact).toBe(false);
+        expect(nonInt.ratioNum).toBeNull();
+
+        const psc = new PitchStaircase();
+        const synthTrigger = jest.fn();
+        psc.Stairs = [
+            ["C#", 4, 275, 4, 5, 220, 220],
+            ["C#", 4, 278.4375, 64, 81, 220, 220]
+        ];
+        psc.init({
+            textMsg: jest.fn(),
+            logo: {
+                synth: {
+                    setMasterVolume: jest.fn(),
+                    trigger: synthTrigger,
+                    stop: jest.fn(),
+                    stopSound: jest.fn()
+                }
+            }
+        });
+
+        psc._pscTable.rows[0].querySelector(".pitch-staircase-compare-btn").click();
+        psc._pscTable.rows[1].querySelector(".pitch-staircase-compare-btn").click();
         expect(
-            PitchStaircase.compareIntervals(
-                ["A", 3, -220, 1, 1, 220, 220],
-                ["E", 4, 330, 2, 3, 220, 220]
-            ).valid
-        ).toBe(false);
+            psc._pscTable.rows[0]
+                .querySelector(".pitch-staircase-compare-btn")
+                .getAttribute("aria-pressed")
+        ).toBe("true");
+
+        // Insert a higher stair at index 0; selection must remap to [1, 2]
+        psc.Stairs.unshift(["E", 4, 330, 2, 3, 220, 220]);
+        psc._makeStairs(true);
+        expect(psc._compareSelection).toEqual([1, 2]);
+        expect(psc._comparePanel.textContent).toContain("Interval difference: 81/80 (21.51 cents)");
+        expect(
+            psc._pscTable.rows[0]
+                .querySelector(".pitch-staircase-compare-btn")
+                .getAttribute("aria-pressed")
+        ).toBe("false");
     });
 
     test("selecting two rows updates comparison panel and auditions both pitches", () => {

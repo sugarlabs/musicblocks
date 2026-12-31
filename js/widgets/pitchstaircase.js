@@ -203,12 +203,16 @@ class PitchStaircase {
         }
 
         const f1 = Number(stair1[2]);
-        const d1 = Number(stair1[3]);
-        const n1 = Number(stair1[4]);
+        const rawD1 = stair1[3];
+        const rawN1 = stair1[4];
+        const d1 = Number(rawD1);
+        const n1 = Number(rawN1);
         const init1 = Number(stair1[6]);
         const f2 = Number(stair2[2]);
-        const d2 = Number(stair2[3]);
-        const n2 = Number(stair2[4]);
+        const rawD2 = stair2[3];
+        const rawN2 = stair2[4];
+        const d2 = Number(rawD2);
+        const n2 = Number(rawN2);
         const init2 = Number(stair2[6]);
 
         const values = [f1, d1, n1, init1, f2, d2, n2, init2];
@@ -230,16 +234,24 @@ class PitchStaircase {
         const cents = 1200 * Math.log2(f2 / f1);
         const centsFormatted = parseFloat(cents.toFixed(2));
 
-        let ratioNum;
-        let ratioDen;
-        if (
-            Number.isSafeInteger(n1) &&
-            Number.isSafeInteger(d1) &&
-            Number.isSafeInteger(n2) &&
-            Number.isSafeInteger(d2)
-        ) {
-            let num = BigInt(n2) * BigInt(d1);
-            let den = BigInt(d2) * BigInt(n1);
+        const toExactBigInt = val => {
+            if (typeof val === "bigint") return val;
+            if (typeof val === "number") return Number.isSafeInteger(val) ? BigInt(val) : null;
+            if (typeof val === "string" && /^\d+$/.test(val.trim())) return BigInt(val.trim());
+            return null;
+        };
+
+        const bn1 = toExactBigInt(rawN1);
+        const bd1 = toExactBigInt(rawD1);
+        const bn2 = toExactBigInt(rawN2);
+        const bd2 = toExactBigInt(rawD2);
+
+        let ratioNum = null;
+        let ratioDen = null;
+        let ratioExact = false;
+        if (bn1 !== null && bd1 !== null && bn2 !== null && bd2 !== null) {
+            let num = bn2 * bd1;
+            let den = bd2 * bn1;
             let a = num < 0n ? -num : num;
             let b = den < 0n ? -den : den;
             while (b !== 0n) {
@@ -252,13 +264,12 @@ class PitchStaircase {
             den /= gcd;
             ratioNum = num <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(num) : num.toString();
             ratioDen = den <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(den) : den.toString();
-        } else {
-            ratioNum = f2 / f1;
-            ratioDen = 1;
+            ratioExact = true;
         }
 
         return {
             valid: true,
+            ratioExact,
             ratioNum,
             ratioDen,
             cents,
@@ -279,14 +290,23 @@ class PitchStaircase {
         if (!Number.isInteger(index) || index < 0 || index >= this.Stairs.length) {
             return;
         }
-        const existingPos = this._compareSelection.indexOf(index);
+        const stair = this.Stairs[index];
+        const selectedStairs = Array.isArray(this._compareSelectedStairs)
+            ? [...this._compareSelectedStairs]
+            : (this._compareSelection || []).map(i => this.Stairs[i]).filter(Boolean);
+        const existingPos = selectedStairs.indexOf(stair);
         if (existingPos !== -1) {
-            this._compareSelection.splice(existingPos, 1);
-        } else if (this._compareSelection.length >= 2) {
-            this._compareSelection = [this._compareSelection[1], index];
+            selectedStairs.splice(existingPos, 1);
+        } else if (selectedStairs.length >= 2) {
+            selectedStairs.splice(0, selectedStairs.length - 1);
+            selectedStairs.push(stair);
         } else {
-            this._compareSelection.push(index);
+            selectedStairs.push(stair);
         }
+        this._compareSelectedStairs = selectedStairs;
+        this._compareSelection = selectedStairs
+            .map(s => this.Stairs.indexOf(s))
+            .filter(idx => idx !== -1);
         this._renderComparisonPanel();
     }
 
@@ -317,9 +337,25 @@ class PitchStaircase {
      * @returns {void}
      */
     _renderComparisonPanel() {
-        const validSelection = (this._compareSelection || []).filter(
-            idx => Number.isInteger(idx) && idx >= 0 && idx < this.Stairs.length
-        );
+        let validSelection;
+        if (Array.isArray(this._compareSelectedStairs)) {
+            const preservedStairs = [];
+            const preservedIndexes = [];
+            for (const stair of this._compareSelectedStairs) {
+                const idx = this.Stairs.indexOf(stair);
+                if (idx !== -1) {
+                    preservedStairs.push(stair);
+                    preservedIndexes.push(idx);
+                }
+            }
+            this._compareSelectedStairs = preservedStairs;
+            validSelection = preservedIndexes;
+        } else {
+            validSelection = (this._compareSelection || []).filter(
+                idx => Number.isInteger(idx) && idx >= 0 && idx < this.Stairs.length
+            );
+            this._compareSelectedStairs = validSelection.map(idx => this.Stairs[idx]);
+        }
         this._compareSelection = validSelection;
 
         if (this._pscTable && this._pscTable.rows) {
@@ -329,11 +365,15 @@ class PitchStaircase {
                     row && typeof row.querySelector === "function"
                         ? row.querySelector(".pitch-staircase-compare-btn")
                         : null;
+                const isSelected = validSelection.includes(i);
                 if (btn && btn.classList) {
-                    if (validSelection.includes(i)) {
+                    if (isSelected) {
                         btn.classList.add("active");
                     } else {
                         btn.classList.remove("active");
+                    }
+                    if (typeof btn.setAttribute === "function") {
+                        btn.setAttribute("aria-pressed", isSelected ? "true" : "false");
                     }
                 }
             }
@@ -370,10 +410,14 @@ class PitchStaircase {
             return;
         }
 
-        textSpan.textContent = _("Interval difference: %1/%2 (%3 cents)")
-            .replace("%1", () => String(result.ratioNum))
-            .replace("%2", () => String(result.ratioDen))
-            .replace("%3", () => String(result.centsFormatted));
+        textSpan.textContent = result.ratioExact
+            ? _("Interval difference: %1/%2 (%3 cents)")
+                  .replace("%1", () => String(result.ratioNum))
+                  .replace("%2", () => String(result.ratioDen))
+                  .replace("%3", () => String(result.centsFormatted))
+            : _("Interval difference: approximate (%1 cents)").replace("%1", () =>
+                  String(result.centsFormatted)
+              );
 
         const auditionBtn = document.createElement("button");
         auditionBtn.type = "button";

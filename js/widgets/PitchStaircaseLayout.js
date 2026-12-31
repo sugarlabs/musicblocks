@@ -429,6 +429,7 @@ class PitchStaircaseLayout {
             compareBtn.className = "pitch-staircase-compare-btn";
             compareBtn.textContent = _("Compare");
             compareBtn.title = _("Select stair for interval comparison");
+            compareBtn.setAttribute("aria-pressed", "false");
             compareBtn.onclick = () => {
                 if (typeof this._toggleCompareStair === "function") {
                     this._toggleCompareStair(i);

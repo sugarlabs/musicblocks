@@ -178,6 +178,45 @@ class PitchStaircaseSteps {
         const srcFrequency = this.Stairs[n][2];
         const srcInitialFrequency = this.Stairs[n][6];
 
+        const multiplyAndReduceRatio = (numA, numB, denA, denB) => {
+            const toExact = v => {
+                if (typeof v === "bigint") return v;
+                if (typeof v === "number") return Number.isSafeInteger(v) ? BigInt(v) : null;
+                if (typeof v === "string" && /^\d+$/.test(v.trim())) return BigInt(v.trim());
+                return null;
+            };
+            const bnA = toExact(numA);
+            const bnB = toExact(numB);
+            const bdA = toExact(denA);
+            const bdB = toExact(denB);
+            if (bnA !== null && bnB !== null && bdA !== null && bdB !== null) {
+                let num = bnA * bnB;
+                let den = bdA * bdB;
+                let a = num < 0n ? -num : num;
+                let b = den < 0n ? -den : den;
+                while (b !== 0n) {
+                    const t = b;
+                    b = a % b;
+                    a = t;
+                }
+                const gcd = a || 1n;
+                num /= gcd;
+                den /= gcd;
+                return [
+                    num <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(num) : num.toString(),
+                    den <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(den) : den.toString()
+                ];
+            }
+            return [Number(numA) * parseFloat(numB), Number(denA) * parseFloat(denB)];
+        };
+
+        const [nextNum, nextDen] = multiplyAndReduceRatio(
+            srcNumerator,
+            inputNum2,
+            srcDenominator,
+            inputNum1
+        );
+
         for (i = 0; i < this.Stairs.length; i++) {
             // Check if the frequency is effectively the same (within epsilon)
             if (Math.abs(this.Stairs[i][2] - newFrequency) < 0.001) {
@@ -185,8 +224,8 @@ class PitchStaircaseSteps {
                     obj[0],
                     obj[1],
                     newFrequency,
-                    srcNumerator * parseFloat(inputNum2),
-                    srcDenominator * parseFloat(inputNum1),
+                    nextNum,
+                    nextDen,
                     srcFrequency,
                     srcInitialFrequency
                 ]);
@@ -201,8 +240,8 @@ class PitchStaircaseSteps {
                     obj[0],
                     obj[1],
                     newFrequency,
-                    srcNumerator * parseFloat(inputNum2),
-                    srcDenominator * parseFloat(inputNum1),
+                    nextNum,
+                    nextDen,
                     srcFrequency,
                     srcInitialFrequency
                 ]);
@@ -216,8 +255,8 @@ class PitchStaircaseSteps {
                 obj[0],
                 obj[1],
                 newFrequency,
-                srcNumerator * parseFloat(inputNum2),
-                srcDenominator * parseFloat(inputNum1),
+                nextNum,
+                nextDen,
                 srcFrequency,
                 srcInitialFrequency
             ]);
