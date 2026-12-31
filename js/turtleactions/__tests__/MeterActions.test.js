@@ -1410,11 +1410,11 @@ describe("setupMeterActions", () => {
             expect(activity.logo.runFromBlockNow).toHaveBeenCalledTimes(1);
             expect(targetTurtle.queue).toHaveLength(3);
             expect(targetTurtle.queue.every(entry => entry.fromEvent)).toBe(true);
-            // The new batch queues in reverse, so it pops (runs) in
-            // registration order once the active run reaches it.
+            // The earlier batch's remaining action pops (runs) before
+            // the new batch, which then runs in registration order.
             expect([targetTurtle.queue.pop().action, targetTurtle.queue.pop().action]).toEqual([
-                "actionA",
-                "actionB"
+                "actionB",
+                "actionA"
             ]);
 
             // Re-registering while a batch is marked running invalidates
@@ -1426,6 +1426,55 @@ describe("setupMeterActions", () => {
                 "actionB"
             ]);
             expect(targetTurtle.running).toBe(true);
+        });
+
+        it("keeps later every-beat batches behind the earlier batch", () => {
+            Singer.MeterActions.onEveryBeatDo("actionA", false, null, 0, 11);
+            Singer.MeterActions.onEveryBeatDo("actionB", false, null, 0, 12);
+            targetTurtle.running = false;
+            targetTurtle.queue = [];
+            activity.logo.runFromBlockNow.mockClear();
+
+            // Beat 1 starts actionA; actionB waits in the queue while
+            // actionA outlasts the beat, so beat 2 lands mid-batch.
+            targetTurtle.listeners["__everybeat_1__"]();
+            expect(activity.logo.runFromBlockNow.mock.calls.map(call => call[2])).toEqual([
+                "actionA"
+            ]);
+            targetTurtle.listeners["__everybeat_1__"]();
+            // Beat 3 also lands before the first batch finishes.
+            targetTurtle.listeners["__everybeat_1__"]();
+
+            // Logo pops from the end, so pop order is run order: each
+            // batch finishes before the next batch starts.
+            const runOrder = [];
+            while (targetTurtle.queue.length > 0) {
+                runOrder.push(targetTurtle.queue.pop().action);
+            }
+            expect(runOrder).toEqual(["actionB", "actionA", "actionB", "actionA", "actionB"]);
+        });
+
+        it("skips an unresolved action instead of blocking the valid one", () => {
+            activity.logo.actions = { valid: "valid" };
+            Singer.MeterActions.onEveryBeatDo("missing", false, null, 0, 11);
+            Singer.MeterActions.onEveryBeatDo("valid", false, null, 0, 12);
+            targetTurtle.running = false;
+            targetTurtle.queue = [];
+            activity.logo.runFromBlockNow.mockClear();
+
+            // Idle beat: the unresolved first registration must not
+            // stop the valid action from starting.
+            targetTurtle.listeners["__everybeat_1__"]();
+            expect(activity.logo.runFromBlockNow.mock.calls.map(call => call[2])).toEqual([
+                "valid"
+            ]);
+            expect(targetTurtle.queue).toEqual([]);
+            expect(targetTurtle.running).toBe(true);
+
+            // While that run is active, the next beat queues only the
+            // valid action.
+            targetTurtle.listeners["__everybeat_1__"]();
+            expect(targetTurtle.queue.map(entry => entry.action)).toEqual(["valid"]);
         });
     });
 
