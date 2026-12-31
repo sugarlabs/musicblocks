@@ -151,6 +151,25 @@ describe("LocalCard", () => {
             return card;
         }
 
+        it.each(["hover", "focus-visible"])("highlights dark project actions on %s", state => {
+            const css = document.createElement("style");
+            // jsdom does not reliably apply dynamic pseudo-classes on synthetic events.
+            css.textContent = require("fs")
+                .readFileSync(require("path").join(__dirname, "../../css/planetThemes.css"), "utf8")
+                .replaceAll(`:${state}`, ".active-action");
+            document.head.appendChild(css);
+            document.body.classList.add("dark");
+            try {
+                prepareCard("dark").render();
+                const edit = document.getElementById("local-project-edit-dark");
+                edit.classList.add("active-action");
+                expect(getComputedStyle(edit).color).toBe("rgb(255, 216, 166)");
+            } finally {
+                document.body.classList.remove("dark");
+                css.remove();
+            }
+        });
+
         it("renders keyboard-accessible project actions with translated names", () => {
             prepareCard("actions").render();
             const actions = document.querySelectorAll("#local-projects .card-action .project-icon");

@@ -86,6 +86,11 @@ body:not(.dark):not(.highcontrast) #local-projects .card-action .project-icon:fo
     box-shadow: 0px 6px 8px rgba(0, 0, 0, 0.5);
 }
 
+.dark #local-projects .card-action button.project-icon:hover,
+.dark #local-projects .card-action button.project-icon:focus-visible {
+    color: #ffd8a6;
+}
+
 .dark #local-projects .card .btn {
     background-color: #2f6b2f;
     color: #ffffff;
