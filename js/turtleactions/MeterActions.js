@@ -150,6 +150,38 @@ function setupMeterActions(activity) {
         }
     }
 
+    // Inserting a batch below entries already waiting shifts those
+    // entries up, so the queue depths Logo saved against them must
+    // shift with them: a return boundary left at its old depth would
+    // unwind past the caller's continuation and discard it, and loop
+    // floors and backward-clamp boundaries would fire at the wrong
+    // depth. A depth only moves when it points above the insertion,
+    // since entries at or below it keep their positions.
+    function _shiftSavedQueueDepths(tur, insertAt) {
+        if (Array.isArray(tur.actionBoundaries)) {
+            tur.actionBoundaries = tur.actionBoundaries.map(boundary =>
+                boundary > insertAt ? boundary + 1 : boundary
+            );
+        }
+        if (Array.isArray(tur._backwardClampBoundaries)) {
+            for (const entry of tur._backwardClampBoundaries) {
+                if (entry.boundary > insertAt) {
+                    entry.boundary++;
+                }
+            }
+        }
+        if (Array.isArray(tur.loopFrames)) {
+            for (const frame of tur.loopFrames) {
+                if (frame.floor >= insertAt) {
+                    frame.floor++;
+                }
+                if (frame.ownerQueueStart > insertAt) {
+                    frame.ownerQueueStart++;
+                }
+            }
+        }
+    }
+
     // Queue a beat action as an event run of its own: Logo keeps
     // fromEvent entries when an earlier action returns, instead of
     // flushing them with that action's queue. An action name that does
@@ -166,6 +198,7 @@ function setupMeterActions(activity) {
         queueBlock.fromEvent = true;
         tur.parentFlowQueue.push(blk);
         if (typeof tur.beatQueueInsertAt === "number") {
+            _shiftSavedQueueDepths(tur, tur.beatQueueInsertAt);
             tur.queue.splice(tur.beatQueueInsertAt, 0, queueBlock);
             tur.beatQueueInsertAt++;
         } else {
@@ -611,17 +644,45 @@ function setupMeterActions(activity) {
 
             // Set up the event listener for every beat
             const eventName = "__everybeat_" + turtle + "__";
-            tur.queue = [];
-            // Re-registering invalidates any run still in flight (the
-            // queues above are reset and initTurtle cancels its timers),
-            // so a stale running flag must not queue the replacement
-            // action behind a run that will never consume it.
-            tur.running = false;
-            tur.parentFlowQueue = [];
-            tur.unhighlightQueue = [];
-            tur.parameterQueue = [];
-            activity.logo.initTurtle(turtle);
+            // A different block registering while the companion is
+            // still running its opening action must not reset that
+            // run: both blocks stay registered now, so clearing the
+            // queue would cut off the first block's remaining blocks.
+            // Only re-registering the same block replaces its run.
+            const existingEntries = tur.listeners?.[eventName]?.beatListeners;
+            const preserveRun =
+                tur.running &&
+                Array.isArray(existingEntries) &&
+                existingEntries.length > 0 &&
+                !existingEntries.some(entry => entry.key === (blk ?? action));
+            if (!preserveRun) {
+                tur.queue = [];
+                // Re-registering invalidates any run still in flight
+                // (the queues above are reset and initTurtle cancels
+                // its timers), so a stale running flag must not queue
+                // the replacement action behind a run that will never
+                // consume it.
+                tur.running = false;
+                tur.parentFlowQueue = [];
+                tur.unhighlightQueue = [];
+                tur.parameterQueue = [];
+                activity.logo.initTurtle(turtle);
+            }
             _addBeatListener(turtle, tur, eventName, blk ?? action, __listener, true, action);
+
+            if (preserveRun && tur.everyBeatActive) {
+                // The beat interval is already running; keep its phase
+                // and queue this block's opening action below everything
+                // already waiting, so it runs after the active action's
+                // remaining blocks instead of in the middle of them.
+                tur.beatQueueInsertAt = 0;
+                try {
+                    __listener();
+                } finally {
+                    delete tur.beatQueueInsertAt;
+                }
+                return;
+            }
 
             // Clear any existing beat timers and stale phase/duration metadata
             // before enabling synchronization and running the initial beat.
@@ -635,7 +696,16 @@ function setupMeterActions(activity) {
             tur.everyBeatEventName = eventName;
             // Only the new block's action runs on this first beat;
             // dispatching the event would run every registered block again.
-            __listener();
+            if (preserveRun) {
+                tur.beatQueueInsertAt = 0;
+                try {
+                    __listener();
+                } finally {
+                    delete tur.beatQueueInsertAt;
+                }
+            } else {
+                __listener();
+            }
             _scheduleBeatInterval(turOrg, tur, eventName);
         }
 

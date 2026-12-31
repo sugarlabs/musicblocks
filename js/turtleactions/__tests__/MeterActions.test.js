@@ -1351,6 +1351,9 @@ describe("setupMeterActions", () => {
                 targetTurtle.listeners[eventName]?.();
             });
             Singer.MeterActions.onEveryBeatDo("actionA", false, null, 0, 11);
+            // The first block's opening action has finished, so the
+            // companion is idle when the second block registers.
+            targetTurtle.running = false;
             Singer.MeterActions.onEveryBeatDo("actionB", false, null, 0, 12);
             // Each block runs once, on its own first beat.
             expect(activity.logo.runFromBlockNow.mock.calls.map(call => call[2])).toEqual([
@@ -1475,6 +1478,78 @@ describe("setupMeterActions", () => {
             // valid action.
             targetTurtle.listeners["__everybeat_1__"]();
             expect(targetTurtle.queue.map(entry => entry.action)).toEqual(["valid"]);
+        });
+
+        it("keeps saved queue depths valid when a batch inserts below them", () => {
+            Singer.MeterActions.onEveryBeatDo("actionA", false, null, 0, 11);
+            targetTurtle.running = false;
+            Singer.MeterActions.onEveryBeatDo("actionB", false, null, 0, 12);
+            targetTurtle.running = false;
+            targetTurtle.queue = [];
+            activity.logo.runFromBlockNow.mockClear();
+
+            // Beat 1 starts actionA and queues actionB behind it.
+            targetTurtle.listeners["__everybeat_1__"]();
+            // actionA calls a nested action, so Logo queues its
+            // continuation above actionB and records the return
+            // boundary as the queue length. A loop frame and a
+            // backward-clamp boundary hold depths into the same queue.
+            targetTurtle.queue.push({ action: "actionA-continuation" });
+            targetTurtle.actionBoundaries = [targetTurtle.queue.length];
+            targetTurtle.loopFrames = [{ floor: 1, ownerQueueStart: 0 }];
+            targetTurtle._backwardClampBoundaries = [
+                { boundary: targetTurtle.queue.length, listenerName: "x", runDepth: 0 }
+            ];
+
+            // Beat 2 lands while the nested action waits: its batch
+            // inserts below the waiting entries, which shifts them up,
+            // so every saved depth above the insertion must shift too.
+            targetTurtle.listeners["__everybeat_1__"]();
+            expect(targetTurtle.actionBoundaries).toEqual([4]);
+            expect(targetTurtle._backwardClampBoundaries[0].boundary).toBe(4);
+            expect(targetTurtle.loopFrames[0].floor).toBe(3);
+
+            // The nested action returns: Logo unwinds to the boundary,
+            // preserving event entries. The caller's continuation must
+            // survive and run next, then the rest in batch order.
+            const boundary = targetTurtle.actionBoundaries.pop();
+            const queuedEvents = [];
+            while (targetTurtle.queue.length > boundary) {
+                const popped = targetTurtle.queue.pop();
+                if (popped?.fromEvent) {
+                    queuedEvents.unshift(popped);
+                }
+            }
+            targetTurtle.queue.push(...queuedEvents);
+            const runOrder = [];
+            while (targetTurtle.queue.length > 0) {
+                runOrder.push(targetTurtle.queue.pop().action);
+            }
+            expect(runOrder).toEqual(["actionA-continuation", "actionB", "actionA", "actionB"]);
+        });
+
+        it("registering a second every-beat block keeps the first opening action", () => {
+            Singer.MeterActions.onEveryBeatDo("actionA", false, null, 0, 11);
+            // actionA is still waiting on its first note, with its
+            // remaining blocks queued as a continuation.
+            expect(targetTurtle.running).toBe(true);
+            targetTurtle.queue = [{ action: "actionA-continuation" }];
+            activity.logo.initTurtle.mockClear();
+            activity.logo.runFromBlockNow.mockClear();
+
+            Singer.MeterActions.onEveryBeatDo("actionB", false, null, 0, 12);
+
+            // The active run is not reset, and actionB's opening action
+            // queues behind actionA's remaining blocks instead of
+            // starting in the middle of them.
+            expect(activity.logo.initTurtle).not.toHaveBeenCalled();
+            expect(activity.logo.runFromBlockNow).not.toHaveBeenCalled();
+            expect(targetTurtle.running).toBe(true);
+            const runOrder = [];
+            while (targetTurtle.queue.length > 0) {
+                runOrder.push(targetTurtle.queue.pop().action);
+            }
+            expect(runOrder).toEqual(["actionA-continuation", "actionB"]);
         });
     });
 
