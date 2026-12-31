@@ -7175,6 +7175,58 @@ describe("Blocks Foundation", () => {
             delete global.pubsub;
         });
 
+        it("undoes a queued merge as one edit and leaves the previous paste alone", async () => {
+            const paste = { type: "restore", blockId: 0 };
+            blocks.actionHistory.push(paste);
+            blocks.redoActionHistory.push({ type: "restore", blockId: 10 });
+            blocks.adjustDocks = jest.fn();
+            blocks._processOneBlock = (b, blockObjs, offset) => {
+                const id = offset + b;
+                blocks.blockList[id] = { blockIndex: id, connections: blockObjs[b][4] };
+                if (blockObjs[b][4][0] === null) blocks._adjustTheseDocks.push(id);
+                setTimeout(() => blocks.cleanupAfterLoad(), 0);
+            };
+            blocks.sendStackToTrash = jest.fn();
+            mockActivity._restoreTrashById = jest.fn();
+
+            const first = nextLoadEvent("finishedLoading");
+            blocks.loadNewBlocks(makeBatch(1));
+            blocks.loadNewBlocks(
+                [
+                    [0, "print", 0, 0, [null, 1, null]],
+                    [1, ["text", { value: "hello" }], 0, 0, [0]],
+                    [2, "forward", 100, 100, [null, null, null]]
+                ],
+                true
+            );
+            await first;
+            expect(blocks.actionHistory).toEqual([paste]);
+            await nextLoadEvent("finishedLoading");
+            expect(blocks.redoActionHistory).toEqual([]);
+
+            await blocks.undoAction();
+            expect(blocks.actionHistory).toEqual([paste]);
+            expect(blocks.sendStackToTrash.mock.calls.map(([block]) => block.blockIndex)).toEqual([
+                1, 3
+            ]);
+
+            await blocks.redoAction();
+            expect(mockActivity._restoreTrashById.mock.calls).toEqual([[1], [3]]);
+            expect(blocks.actionHistory).toHaveLength(2);
+        });
+
+        it("preserves undo and redo on empty or rejected merges", async () => {
+            const paste = { type: "restore", blockId: 0 };
+            blocks.actionHistory.push(paste);
+            blocks.redoActionHistory.push(paste);
+            blocks.loadNewBlocks([], true);
+            const failed = nextLoadEvent("loadFailed");
+            blocks.loadNewBlocks([[0, "forward", 0, 0, [0, null, null]]], true);
+            await failed;
+            expect(blocks.actionHistory).toEqual([paste]);
+            expect(blocks.redoActionHistory).toEqual([paste]);
+        });
+
         it("ends a queued load whose first chunk throws with loadFailed for its token", async () => {
             const bad = makeBatch(1);
             const processOneBlock = blocks._processOneBlock;
@@ -10244,6 +10296,32 @@ describe("Spatial grid indexing", () => {
             expect(trimBlocks.disposeBlock).toHaveBeenCalledWith(1000);
             expect(trimBlocks.disposeBlock).toHaveBeenCalledWith(1);
             expect(trimBlocks.disposeBlock).toHaveBeenCalledWith(1001);
+        });
+
+        it("keeps a large merge together for redo and drops it if a root is evicted", () => {
+            const trimBlocks = new Blocks(mockActivity);
+            const blockIds = Array.from({ length: 101 }, (_, index) => index + 1);
+            const merge = { type: "merge", blockIds };
+            trimBlocks.trashStacks = [0, ...blockIds];
+            trimBlocks.redoActionHistory = [merge];
+            trimBlocks.findDragGroup = jest.fn(root => {
+                trimBlocks.dragGroup = [root];
+            });
+            trimBlocks.disposeBlock = jest.fn();
+
+            trimBlocks.trimTrashHistory();
+            expect(trimBlocks.trashStacks).toEqual(blockIds);
+            expect(trimBlocks.redoActionHistory).toEqual([merge]);
+
+            trimBlocks.trashStacks.push(102);
+            trimBlocks.trimTrashHistory();
+            expect(trimBlocks.redoActionHistory).toEqual([merge]);
+
+            const newer = Array.from({ length: 99 }, (_, index) => index + 103);
+            trimBlocks.trashStacks.push(...newer);
+            trimBlocks.trimTrashHistory();
+            expect(trimBlocks.trashStacks).toEqual([102, ...newer]);
+            expect(trimBlocks.redoActionHistory).toEqual([]);
         });
 
         it("keeps retained trash history restorable after trimming", async () => {

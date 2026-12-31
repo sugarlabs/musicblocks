@@ -832,6 +832,7 @@ class Blocks {
          * can find the stack that load made even if other blocks were added meanwhile.
          */
         this._activeLoadFirstBlock = null;
+        this._activeLoadIsMerge = false;
         /**
          * Unsupported block names encountered during active load session.
          * Used to notify the user upon load completion.
@@ -6549,6 +6550,7 @@ class Blocks {
             }
             this._loadInProgress = false;
             this._activeLoadToken = null;
+            this._activeLoadIsMerge = false;
 
             // A failed load leaves only part of the project behind, which is
             // exactly what the waiting callbacks were held back from seeing.
@@ -6638,6 +6640,7 @@ class Blocks {
             // current when it fires.
             this._activeLoadToken = loadToken;
             this._activeLoadFirstBlock = null;
+            this._activeLoadIsMerge = merge;
             this._unsupportedBlocksInCurrentLoad = new Set();
             // Set by _restoreCustomChord() when this load changes the chord.
             this._chordBeforeLoad = null;
@@ -8845,6 +8848,16 @@ class Blocks {
                     this._unsupportedBlocksInCurrentLoad.clear();
                 }
 
+                // Only the roots created by this load need to go to the trash.
+                // Their connected children travel with them on undo and redo.
+                if (this._activeLoadIsMerge && this._adjustTheseDocks.length > 0) {
+                    this.actionHistory.push({
+                        type: "merge",
+                        blockIds: [...this._adjustTheseDocks]
+                    });
+                    this.redoActionHistory = [];
+                }
+
                 // Tagged with the request token loadNewBlocks() returned for
                 // the load that just finished, the same way "loadFailed" is
                 // tagged, so a listener scoped to one particular
@@ -9608,8 +9621,7 @@ class Blocks {
         this.redoAction = () => this._queueHistoryStep(this._redoStep);
 
         /**
-         * Keep only the newest 100 trashed stacks and permanently dispose
-         * stacks that fall outside the restorable trash-history window.
+         * Keep the newest 100 trashed stacks without splitting a restorable merge.
          * @public
          * @returns {void}
          */
@@ -9617,6 +9629,16 @@ class Blocks {
             const MAX_TRASH_UNDO = 100;
 
             while (this.trashStacks.length > MAX_TRASH_UNDO) {
+                // Merged roots enter the trash together. Keep the whole group
+                // while any part of it falls inside the restore window.
+                const oldestKept = this.trashStacks[this.trashStacks.length - MAX_TRASH_UNDO];
+                const splitsMerge = this.redoActionHistory.some(
+                    action =>
+                        action.type === "merge" &&
+                        action.blockIds[0] === this.trashStacks[0] &&
+                        action.blockIds.includes(oldestKept)
+                );
+                if (splitsMerge) break;
                 const removed = this.trashStacks.shift();
 
                 if (removed === undefined) {
@@ -9635,6 +9657,7 @@ class Blocks {
                 const isStillRestorable = action =>
                     ![
                         action.blockId,
+                        ...(action.blockIds || []),
                         action.bottom,
                         action.displaced,
                         action.from?.parent,
@@ -9692,6 +9715,13 @@ class Blocks {
             } else if (action.type === "trash") {
                 this.activity._restoreTrashById(action.blockId);
                 await this._dockStack(action.blockId, action.from);
+            } else if (action.type === "merge") {
+                // Register the group before the first stack can trigger trash eviction.
+                redoHistory.push(action);
+                for (const id of action.blockIds) {
+                    const block = this.blockList[id];
+                    if (block && !block.trash) this.sendStackToTrash(block);
+                }
             } else if (action.type === "restore") {
                 const block = this.blockList[action.blockId];
                 if (block) this.sendStackToTrash(block);
@@ -9707,7 +9737,7 @@ class Blocks {
                 );
             }
 
-            redoHistory.push(action);
+            if (action.type !== "merge") redoHistory.push(action);
             this.isUndoingOrRedoing = false;
 
             // Cache DOM element reference for performance
@@ -9741,6 +9771,10 @@ class Blocks {
             } else if (action.type === "trash") {
                 const block = this.blockList[action.blockId];
                 if (block) this.sendStackToTrash(block);
+            } else if (action.type === "merge") {
+                for (const id of action.blockIds) {
+                    this.activity._restoreTrashById(id);
+                }
             } else if (action.type === "restore") {
                 const dock = this.trashPositions[action.blockId]?.dock;
                 this.activity._restoreTrashById(action.blockId);
