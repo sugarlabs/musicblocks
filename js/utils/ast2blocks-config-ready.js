@@ -11,12 +11,13 @@
 
 /* exported ast2blocklist_config_ready */
 
-// Loaded, not deferred, immediately after js/js-export/ast2blocks.config.js
-// in index.html so it runs in the same synchronous slot the inline version
-// occupied. window.ast2blocklist_config_ready is awaited by
-// js/widgets/jseditor.js whenever the JS editor widget resolves the AST2Block
-// config, so it must exist (and settle correctly) regardless of whether the
-// config script above loaded in time.
+// Deferred, immediately after js/js-export/ast2blocks.config.js in
+// index.html. Deferred scripts run in document order, so the config has
+// already been tried by the time this runs.
+// window.ast2blocklist_config_ready is awaited by js/widgets/jseditor.js
+// whenever the JS editor widget resolves the AST2Block config, so it must
+// exist (and settle correctly) regardless of whether the config script
+// above loaded in time.
 window.ast2blocklist_config_failed = false;
 window.ast2blocklist_config_ready = window.ast2blocklist_config
     ? Promise.resolve(window.ast2blocklist_config)
