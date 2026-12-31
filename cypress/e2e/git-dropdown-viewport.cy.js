@@ -20,9 +20,9 @@ describe("My Project viewport evidence", () => {
             });
             cy.waitForAppReady();
             cy.get(".windowFrame .wftButton.close").click({ multiple: true, force: true });
-            cy.wait(2000);
+            cy.get(".windowFrame:visible").should("not.exist");
             cy.get("#gitProjectBtn").scrollIntoView().click();
-            cy.wait(750);
+            cy.get("#gitdropdown").should("be.visible").and("have.css", "opacity", "1");
             cy.screenshot(`menu-${version}-pointer`, { capture: "viewport" });
             let pointer;
             const check = () =>
@@ -52,18 +52,21 @@ describe("My Project viewport evidence", () => {
                     pointer = [$m[0].style.top, $m[0].style.maxHeight];
                 });
             cy.get("#gitProjectBtn").click();
-            cy.wait(300);
+            cy.get("#gitdropdown").should("not.be.visible");
             cy.get("#gitProjectBtn").focus().trigger("keydown", { key: "Enter", keyCode: 13 });
-            cy.wait(750);
+            cy.get("#gitdropdown").should("be.visible").and("have.css", "opacity", "1");
             cy.screenshot(`menu-${version}-keyboard`, { capture: "viewport" });
             if (version === "after")
                 check().then($m =>
                     expect([$m[0].style.top, $m[0].style.maxHeight]).to.deep.equal(pointer)
                 );
+            cy.clock();
             cy.get("#gitProjectBtn").click();
-            cy.wait(100);
+            cy.tick(100);
             cy.get("#gitProjectBtn").click();
-            cy.wait(750);
+            cy.tick(500);
+            cy.clock().then(clock => clock.restore());
+            cy.get("#gitdropdown").should("be.visible").and("have.css", "opacity", "1");
             cy.screenshot(`menu-${version}-reopen`, { capture: "viewport" });
             if (version === "after") check();
         });
