@@ -773,6 +773,9 @@ class ChordBuilderWidget {
 
         const presetSelect = document.createElement("select");
         presetSelect.id = "chordPresetSelect";
+        // The stylesheet makes every select 20px wide, which hides its text.
+        presetSelect.style.width = "auto";
+        presetSelect.style.maxWidth = "160px";
         presetSelect.style.padding = "4px 8px";
         presetSelect.style.borderRadius = "4px";
         presetSelect.style.fontSize = "12px";
@@ -877,6 +880,7 @@ class ChordBuilderWidget {
         beatsLabel.textContent = `${_("Beats")}:`;
         const beatsSelect = document.createElement("select");
         beatsSelect.id = "chordBeatsSelect";
+        beatsSelect.style.width = "auto";
         beatsSelect.style.padding = "2px 4px";
         beatsSelect.style.borderRadius = "4px";
         beatsSelect.style.fontSize = "12px";
