@@ -1546,6 +1546,75 @@ describe("ASTUtils", () => {
             const { codes } = await run([{ flows: [["storein2_count", [5]]] }]);
             expect(codes[0]).toContain("var count = 5;");
         });
+
+        it("reads a box indirectly when another box supplies its name", async () => {
+            const { codes, printed } = await run([
+                {
+                    flows: [
+                        ["storein2_score", [42]],
+                        ["storein2_key", ["score"]]
+                    ],
+                    reads: [["box", [["box", "key"]]]]
+                }
+            ]);
+            expect(codes[0]).not.toContain("var ");
+            expect(codes[0]).toContain('mouse.getBox(mouse.getBox("key"))');
+            expect(printed).toEqual([42]);
+        });
+
+        it("uses runtime storage when a box is written indirectly and read directly", async () => {
+            const { codes, printed } = await run([
+                {
+                    flows: [
+                        ["storein2_score", [1]],
+                        ["storein2_key", ["score"]],
+                        ["storein", [["box", "key"], 42]]
+                    ],
+                    reads: [["box", "score"]]
+                }
+            ]);
+            expect(codes[0]).not.toContain("var ");
+            expect(codes[0]).toContain('mouse.setBox(mouse.getBox("key"), 42)');
+            expect(printed).toEqual([42]);
+        });
+
+        it("supports nested indirect box reads", async () => {
+            const { printed } = await run([
+                {
+                    flows: [
+                        ["storein2_score", [42]],
+                        ["storein2_ptr", ["score"]],
+                        ["storein2_key", ["ptr"]]
+                    ],
+                    reads: [["box", [["box", [["box", "key"]]]]]]
+                }
+            ]);
+            expect(printed).toEqual([42]);
+        });
+
+        it("resets dynamic box tracking between programs", async () => {
+            await run([
+                {
+                    flows: [
+                        ["storein2_score", [42]],
+                        ["storein2_key", ["score"]]
+                    ],
+                    reads: [["box", [["box", "key"]]]]
+                }
+            ]);
+            const { codes, printed } = await run([
+                {
+                    flows: [["storein2_score", [42]]],
+                    reads: [
+                        ["box", "score"],
+                        ["box", ["score"]]
+                    ]
+                }
+            ]);
+            expect(codes[0]).toContain("var score = 42;");
+            expect(codes[0]).not.toContain("Box(");
+            expect(printed).toEqual([42, 42]);
+        });
     });
 
     describe("getMouseAST", () => {
