@@ -1537,9 +1537,14 @@ describe("Logo setDispatchBlock", () => {
         expect(turtle0.endOfClampSignals[2]).toEqual(["sig-a"]);
 
         turtle0.singer.backward = [1];
+        turtle0.queue = [{}];
         mockActivity.blocks.sameGeneration.mockReturnValue(true);
         logo.setDispatchBlock(0, 0, "sig-b");
-        expect(turtle0.endOfClampSignals[2]).toEqual(["sig-a", "sig-b"]);
+        // The block above is queued and runs later, so the clamp ends before it.
+        expect(turtle0.endOfClampSignals[2]).toEqual(["sig-a"]);
+        expect(turtle0._backwardClampBoundaries).toEqual([
+            { boundary: 1, listenerName: "sig-b", runDepth: 0 }
+        ]);
     });
 
     test("ends a note in a Backward clamp at the block above it", () => {
