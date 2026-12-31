@@ -384,7 +384,15 @@ function setupVolumeActions(activity) {
             }
             if (!tur.singer.suppressOutput) {
                 Singer.setSynthVolume(activity.logo, turtle, synth, volume);
-                if (firstConnection === null && lastConnection === null) {
+                // Preview only when this is an actual lone block. Missing blk
+                // (JS API / programmatic calls) leaves both connections at their
+                // initial null, which is not a lone-block click.
+                if (
+                    activity.logo.blockList &&
+                    activity.logo.blockList[blk] &&
+                    firstConnection === null &&
+                    lastConnection === null
+                ) {
                     activity.logo._timerManager.setGuardedTimeout(
                         () => {
                             activity.logo.synth.trigger(
