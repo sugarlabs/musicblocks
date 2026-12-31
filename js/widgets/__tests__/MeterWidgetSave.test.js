@@ -68,6 +68,19 @@ describe("MeterWidgetSave", () => {
         expect(loadNewBlocks.mock.calls[1][0][2][1]).toEqual(["text", { value: "acción" }]);
     });
 
+    test("keeps calling an English action stack when there is no translated one", () => {
+        jest.spyOn(global, "_").mockImplementation(msg => (msg === "action" ? "acción" : msg));
+        widget.activity.blocks.blockList = [
+            { name: "action", connections: [null, 1, null, null] },
+            { name: "text", value: "action", connections: [0] }
+        ];
+        widget._strongBeats = [true, false];
+
+        widget._save();
+
+        expect(loadNewBlocks.mock.calls[0][0][2][1]).toEqual(["text", { value: "action" }]);
+    });
+
     test("makes one on strong beat do block for one strong beat", () => {
         widget._strongBeats = [false, false, true, false];
 
