@@ -741,7 +741,7 @@ class ChordBuilderWidget {
         const keyBadge = document.createElement("span");
         keyBadge.style.cssText = badgeStyle;
         const keyLabel = document.createElement("span");
-        keyLabel.style.color = "#666";
+        keyLabel.style.color = "var(--color-text-primary, #1f2937)";
         keyLabel.textContent = `${_("Key")}:`;
         this.keyDisplay = document.createElement("strong");
         this.keyDisplay.id = "chordKeyDisplay";
@@ -751,7 +751,7 @@ class ChordBuilderWidget {
         const modeBadge = document.createElement("span");
         modeBadge.style.cssText = badgeStyle;
         const modeLabel = document.createElement("span");
-        modeLabel.style.color = "#666";
+        modeLabel.style.color = "var(--color-text-primary, #1f2937)";
         modeLabel.textContent = `${_("Scale")}:`;
         this.modeDisplay = document.createElement("strong");
         this.modeDisplay.id = "chordModeDisplay";
@@ -769,7 +769,7 @@ class ChordBuilderWidget {
         const presetLabel = document.createElement("span");
         presetLabel.textContent = `${_("Preset")}:`;
         presetLabel.style.fontSize = "13px";
-        presetLabel.style.color = "#555";
+        presetLabel.style.color = "var(--color-text-primary, #1f2937)";
 
         const presetSelect = document.createElement("select");
         presetSelect.id = "chordPresetSelect";
@@ -814,7 +814,7 @@ class ChordBuilderWidget {
 
         const chordsHint = document.createElement("div");
         chordsHint.style.fontSize = "11px";
-        chordsHint.style.color = "#888";
+        chordsHint.style.color = "var(--color-text-primary, #1f2937)";
         chordsHint.textContent = _("Click card to audition · Click + to add");
 
         chordsHeaderRow.append(chordsTitle, chordsHint);
@@ -847,7 +847,7 @@ class ChordBuilderWidget {
         meterGroup.style.alignItems = "center";
         meterGroup.style.gap = "8px";
         meterGroup.style.fontSize = "12px";
-        meterGroup.style.color = "#555";
+        meterGroup.style.color = "var(--color-text-primary, #1f2937)";
 
         const barsLabel = document.createElement("span");
         barsLabel.textContent = `${_("Bars")}:`;
@@ -1078,7 +1078,7 @@ class ChordBuilderWidget {
         cornerTh.style.width = "42px";
         cornerTh.style.padding = "4px 6px";
         cornerTh.style.fontSize = "11px";
-        cornerTh.style.color = "#888";
+        cornerTh.style.color = "var(--color-text-primary, #1f2937)";
         cornerTh.style.textAlign = "center";
         cornerTh.textContent = _("Bar");
         headerRow.appendChild(cornerTh);
@@ -1087,7 +1087,7 @@ class ChordBuilderWidget {
             const th = document.createElement("th");
             th.style.padding = "4px";
             th.style.fontSize = "11px";
-            th.style.color = "#888";
+            th.style.color = "var(--color-text-primary, #1f2937)";
             th.style.textAlign = "center";
             th.style.fontWeight = "normal";
             th.textContent = `${_("Beat")} ${b}`;
@@ -1105,7 +1105,7 @@ class ChordBuilderWidget {
             const barLabelTd = document.createElement("td");
             barLabelTd.style.padding = "4px 6px";
             barLabelTd.style.fontSize = "11px";
-            barLabelTd.style.color = "#666";
+            barLabelTd.style.color = "var(--color-text-primary, #1f2937)";
             barLabelTd.style.textAlign = "center";
             barLabelTd.style.fontWeight = "bold";
             barLabelTd.style.background = "rgba(0,0,0,0.03)";
@@ -1163,7 +1163,7 @@ class ChordBuilderWidget {
                     removeBtn.style.lineHeight = "14px";
                     removeBtn.style.border = "none";
                     removeBtn.style.background = "transparent";
-                    removeBtn.style.color = "#999";
+                    removeBtn.style.color = "#555";
                     removeBtn.style.cursor = "pointer";
                     removeBtn.onclick = e => {
                         e.stopPropagation();
@@ -1178,7 +1178,7 @@ class ChordBuilderWidget {
                     td.style.background = "transparent";
                     td.style.cursor = "pointer";
                     td.style.textAlign = "center";
-                    td.style.color = "#bbb";
+                    td.style.color = "var(--color-text-primary, #1f2937)";
                     td.style.fontSize = "20px";
                     td.style.lineHeight = "50px";
                     td.title = _("Click to add chord");

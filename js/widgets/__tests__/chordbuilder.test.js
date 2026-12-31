@@ -759,6 +759,22 @@ describe("ChordBuilderWidget", () => {
             expect(filledCells.length).toBe(4);
         });
 
+        it("takes label colors from the theme so they are readable in every theme", () => {
+            const themed = "var(--color-text-primary, #1f2937)";
+            const labels = [
+                body.querySelector("#chordKeyDisplay").previousElementSibling,
+                body.querySelector("#chordModeDisplay").previousElementSibling,
+                body.querySelector("#chordPresetSelect").previousElementSibling,
+                body.querySelector("#chordNumBarsInput").parentElement,
+                ...body.querySelectorAll("#chordBarGridTable th"),
+                body.querySelector("#chordBarGridTable tbody td"),
+                body.querySelector(".bar-grid-cell")
+            ];
+            for (const label of labels) {
+                expect(label.style.color).toBe(themed);
+            }
+        });
+
         it("allows keyboard activation on chord card via Enter and Space", () => {
             const card = body.querySelector(".diatonic-chord-card");
             expect(card).not.toBeNull();
