@@ -81,7 +81,7 @@ You can customize your LilyPond output by adding your own name, the title of you
 }
 ```
 ### Editing other fields
-Similarly, you can change the meter, add [MIDI instruments](http://lilypond.org/doc/v2.18/documentation/notation/midi-instruments), add a Guitar Tab Section, and add MIDI Section.
+Similarly, you can change the meter, add [MIDI instruments](https://lilypond.org/doc/v2.18/Documentation/notation/midi-instruments), add a Guitar Tab Section, and add MIDI Section.
 **Note**: Comments in `.ly` files are made by using a `%` at the start of a line of text.
 
 ### References

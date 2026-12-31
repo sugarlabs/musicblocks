@@ -4658,6 +4658,7 @@ const piemenuKey = activity => {
         keyNameWheel2.removeWheel();
         modenameWheel.removeWheel();
         activity.storage.KeySignatureEnv = activity.KeySignatureEnv;
+        activity._refreshStaff();
         syncKeySignatureBlocks(activity);
     };
 
