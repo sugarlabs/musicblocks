@@ -94,7 +94,7 @@ global.wheelnav = jest.fn().mockImplementation(function (div) {
         selectedNavTitleMax: {},
         selectedNavTitleMin: {},
         initNavTitle: {},
-        navTitle: { attr: jest.fn() }
+        navTitle: { attr: jest.fn(), node: { style: {} } }
     });
     this.navItems = Array.from({ length: 40 }, navItemTemplate);
     this.selectedNavItemIndex = 0;
@@ -1159,14 +1159,19 @@ describe("piemenuKey behavioral tests", () => {
         const original = global.MODE_PIE_MENUS;
         const names = Array.from({ length: 44 }, (_, i) => "mode " + i);
         names[0] = "minor pentatonic";
+        names[1] = "a".repeat(60);
         try {
             global.MODE_PIE_MENUS = { 7: names };
             piemenuKey(mockActivity);
             const ring = global.wheelnav.mock.instances.find(w => w.id === "modenameWheel");
             expect(ring.setTooltips).toHaveBeenCalledWith(names);
             for (const item of ring.navItems) {
+                expect(item.navTitle.node.style.pointerEvents).toBe("none");
                 const size = Number(item.titleAttr.font.match(/(\d+)px/)[1]);
                 expect(size).toBeGreaterThan(0);
+                expect(size * 0.55 * item.title.length).toBeLessThanOrEqual(
+                    0.36 * ring.wheelRadius
+                );
                 expect(size).toBeLessThan((2 * Math.PI * 0.3 * ring.wheelRadius) / names.length);
                 expect(item.titleHoverAttr.font).toBe(item.titleAttr.font);
                 expect(item.titleSelectedAttr.font).toBe(item.titleAttr.font);

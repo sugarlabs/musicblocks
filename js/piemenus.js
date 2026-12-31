@@ -4595,6 +4595,8 @@ const piemenuKey = activity => {
             )
         );
         const font = `normal ${size}px sans-serif`;
+        // Let the slice handle hover and clicks even over the SVG text spans.
+        item.navTitle.node.style.pointerEvents = "none";
         item.titleAttr.font = font;
         item.titleHoverAttr.font = font;
         item.titleSelectedAttr.font = font;
