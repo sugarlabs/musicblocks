@@ -83,7 +83,7 @@ body:not(.dark):not(.highcontrast) #helpfulSearchDiv {
     box-shadow: 0px 4px 10px rgba(0, 0, 0, 0.2);
 }
 
-@media (max-width: 600px) {
+@media (max-width: 768px) {
     #newdropdown {
         position: fixed !important;
         left: 50% !important;
@@ -93,6 +93,7 @@ body:not(.dark):not(.highcontrast) #helpfulSearchDiv {
         max-width: calc(100vw - 16px) !important;
         padding: 16px !important;
         white-space: normal !important;
+        z-index: 10002 !important;
         box-sizing: border-box;
     }
 
