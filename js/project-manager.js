@@ -184,14 +184,15 @@ const _STANDARD_DURATIONS = [
 // Query parameters the app answers to, lowercased so matching stays
 // case-insensitive. start() acts on id, file, run, show, collapse and inurl.
 // The rest belong to other modules -- release config (music, turtle), the
-// debug log, the performance tracker, the loader, the sampler backend and the
-// save-to-URL block -- and are listed here only so that their links do not
-// trip the unknown-parameter warning.
+// debug log, the performance tracker, the loader, the sampler backend, the
+// doodle layer and the save-to-URL block -- and are listed here only so that
+// their links do not trip the unknown-parameter warning.
 const _KNOWN_URL_PARAMS = new Set([
     "backend",
     "backend_url",
     "collapse",
     "debug",
+    "doodle",
     "file",
     "id",
     "inurl",

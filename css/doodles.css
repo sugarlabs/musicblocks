@@ -1,3 +1,25 @@
+/**
+ * MusicBlocks v3.8.0
+ *
+ * @author Jaydeep Biswas
+ *
+ * @copyright 2027 Jaydeep Biswas
+ *
+ * @license
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
 /*
  * Music Blocks Doodles: overlay layer (loaded only on days a doodle is active).
  * See js/utils/doodle-loader.js.
@@ -24,6 +46,13 @@
     width: 90%;
     height: 100%;
     object-fit: contain;
+}
+
+/* The splash artwork paints over the old letters with the white page colour,
+   so it only fits the light theme. The toolbar logo doodle still shows. */
+.dark .mb-doodle-splash,
+.highcontrast .mb-doodle-splash {
+    display: none;
 }
 
 /* left / top / width / height are copied from the logo <img> by the loader. */

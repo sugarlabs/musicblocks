@@ -2,6 +2,28 @@
  * @jest-environment jsdom
  */
 
+/**
+ * MusicBlocks v3.8.0
+ *
+ * @author Jaydeep Biswas
+ *
+ * @copyright 2027 Jaydeep Biswas
+ *
+ * @license
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
 const { DOODLES, toKey, isInRange, findActive, pickDoodle, start } = require("../doodle-loader");
 
 const day = (m, d) => new Date(2027, m - 1, d, 12);
@@ -165,8 +187,17 @@ describe("start", () => {
             observe() {}
         };
         await start({ search: "", date: day(12, 25) });
-        expect(typeof onResize).toBe("function");
+        const logo = document.querySelector("#mb-logo img");
+        const layer = document.querySelector(".mb-doodle-logo");
+        const size = { offsetLeft: 4, offsetTop: 6, offsetWidth: 129, offsetHeight: 55 };
+        Object.entries(size).forEach(([key, value]) =>
+            Object.defineProperty(logo, key, { value, configurable: true })
+        );
         onResize();
+        expect(layer.style.left).toBe("4px");
+        expect(layer.style.top).toBe("6px");
+        expect(layer.style.width).toBe("129px");
+        expect(layer.style.height).toBe("55px");
         delete window.ResizeObserver;
     });
 
@@ -185,6 +216,27 @@ describe("start", () => {
             "images/doodles/rainy/splash.svg"
         );
         expect(document.querySelector(".mb-doodle-logo")).toBeNull();
+    });
+
+    test("skips the splash layer for a renamed splash video", async () => {
+        buildPage({ video: "loading-animation-v2.webm" });
+        autoLoad();
+        await start({ search: "", date: day(12, 25) });
+        expect(document.querySelector(".mb-doodle-splash")).toBeNull();
+        expect(document.querySelector(".mb-doodle-logo")).not.toBeNull();
+    });
+
+    test("skips the splash layer on dark and high-contrast themes", async () => {
+        for (const theme of ["dark", "highcontrast"]) {
+            buildPage();
+            autoLoad();
+            document.body.classList.add(theme);
+            await start({ search: "", date: day(12, 25) });
+            expect(document.querySelector(".mb-doodle-splash")).toBeNull();
+            expect(document.querySelector(".mb-doodle-logo")).not.toBeNull();
+            document.body.classList.remove(theme);
+            jest.restoreAllMocks();
+        }
     });
 
     test("skips the splash layer if the app finished loading first", async () => {

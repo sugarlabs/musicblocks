@@ -59,7 +59,11 @@
     ];
 
     // What each layer was drawn against. If these change, the layer is skipped.
-    const SPLASH_VIDEO = "loading-animation";
+    const SPLASH_VIDEOS = ["loading-animation.webm", "loading-animation.mp4"];
+    // The splash artwork paints over the old letters with white, so it only
+    // fits the light theme (css/doodles.css also hides it if the theme
+    // changes after it was added).
+    const DARK_THEMES = ["dark", "highcontrast"];
     const LOGO_SRC = "images/logo.svg";
 
     const pad = n => (n < 10 ? "0" : "") + n;
@@ -123,7 +127,11 @@
         const wrapper = video && video.parentElement;
         if (!wrapper) return Promise.resolve(null);
         const source = video.querySelector("source");
-        if (!source || source.getAttribute("src").indexOf(SPLASH_VIDEO) !== 0) {
+        if (!source || SPLASH_VIDEOS.indexOf(source.getAttribute("src")) === -1) {
+            return Promise.resolve(null);
+        }
+        const body = doc.body;
+        if (body && DARK_THEMES.some(theme => body.classList.contains(theme))) {
             return Promise.resolve(null);
         }
         const container = doc.getElementById("loading-image-container");
