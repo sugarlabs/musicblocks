@@ -3180,6 +3180,29 @@ describe("AST2BlockList Class", () => {
                 for (let i = 0; i < 2; i++) { await mouse.goForward(i); }
                 await mouse.goForward(i); await mouse.goForward(i2);`,
                 [0, 1, 42, 43]
+            ],
+            [
+                "a loop inside that has the name the counter would get",
+                `var i = 42;
+                for (let i = 0; i < 2; i++) {
+                    for (let i2 = 0; i2 < 2; i2++) { await mouse.goForward(i); }
+                }`,
+                [0, 0, 1, 1]
+            ],
+            [
+                "a counter that is used to set how often the loop runs",
+                `var i = 42;
+                for (let i = 0, limit = MathUtility.doRepeatCount(i + 2); i < limit; i++) {
+                    await mouse.goForward(i);
+                }`,
+                [0, 1]
+            ],
+            [
+                "a counter that is only used to set how often the loop runs",
+                `for (let i = 0, limit = MathUtility.doRepeatCount(i + 2); i < limit; i++) {
+                    await mouse.goForward(5);
+                }`,
+                [5, 5]
             ]
         ])("runs like the code: %s", (_, body, distances) => {
             expect(run(wrap(body))).toEqual(distances);
@@ -3196,6 +3219,18 @@ describe("AST2BlockList Class", () => {
                 await mouse.goForward(i * 10);
             }`;
             expect(run(action + wrap(loop))).toEqual([0, 1, 0, 0, 1, 10, 0, 1, 20]);
+        });
+
+        test.each([
+            "async () => { var i = 7; await mouse.goForward(i); return mouse.ENDFLOW; }",
+            "async () => { let i = 7; await mouse.goForward(i); return mouse.ENDFLOW; }"
+        ])("keeps a `var` counter apart from a variable of a function: %s", body => {
+            const blockList = convert(
+                wrap(`for (var i = 0; i < 2; i++) { await mouse.goForward(i); }
+                await mouse.playNote(1 / 4, ${body});`)
+            );
+            const boxes = blockList.filter(block => nameOf(block) === "storein2").map(valueOf);
+            expect(boxes).toEqual(["i2", "i"]);
         });
 
         test("gives the counters of two mice their own boxes", () => {
@@ -3216,7 +3251,10 @@ describe("AST2BlockList Class", () => {
         test.each([
             "for (let i = 0; i < 4; i++) { i = i + 1; }",
             "for (let i = 0; i < 4; i++) { let i = 5; await mouse.goForward(i); }",
-            "for (var i = 0; i < 4; i++) { await mouse.goForward(i); } await mouse.goForward(i);"
+            "for (var i = 0; i < 4; i++) { await mouse.goForward(i); } await mouse.goForward(i);",
+            "for (var i = 0; i < 4; i++) { await mouse.goForward(i); } await mouse.playNote(1 / 4, async () => { await mouse.goForward(i); return mouse.ENDFLOW; });",
+            "for (var i = 0; i < 3; i++) { for (var i = 0; i < 2; i++) { await mouse.goForward(i); } }",
+            "for (var i = 0; i < 3; i++) { for (var i = 0; i < 2; i++) { await mouse.goForward(5); } }"
         ])("rejects a loop whose counter can't be a box: %s", loop => {
             expect(() => convert(wrap(loop))).toThrow(
                 expect.objectContaining({ prefix: "Unsupported statement: " })

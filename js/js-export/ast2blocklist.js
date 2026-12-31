@@ -269,19 +269,59 @@ class AST2BlockList {
     }
 
     /**
-     * Returns the places where the body of a loop reads its counter. A loop inside it that
-     * declares a counter of the same name has its own, so it is skipped. A Repeat block sets
-     * how often it runs beforehand, so a body that changes its counter is rejected.
+     * Whether a function has a variable of its own with a name, so that the name can't mean a
+     * variable from outside it.
+     *
+     * @param {Object} node - Acorn-generated AST of a function
+     * @param {String} name - name of the variable
+     * @returns {Boolean}
+     */
+    static _declaresVariable(node, name) {
+        let declared = node.params.some(
+            param => param.type === "Identifier" && param.name === name
+        );
+        AST2BlockList._walkVariables(node.body, child => {
+            if (/Function/.test(child.type)) return false;
+            // `let` and `const` count only at the top of the function, `var` also in a block
+            if (
+                child.type === "VariableDeclaration" &&
+                (child.kind === "var" || (node.body.body || []).includes(child)) &&
+                child.declarations.some(({ id }) => id.type === "Identifier" && id.name === name)
+            ) {
+                declared = true;
+            }
+            return !declared;
+        });
+        return declared;
+    }
+
+    /**
+     * Returns the places where a loop reads its counter, in its body or to set how often it
+     * runs. A loop inside it that declares a counter of the same name has its own, so it is
+     * skipped. A Repeat block sets how often it runs beforehand, so a body that changes its
+     * counter is rejected.
      *
      * @param {Object} loop - for loop with a counter
-     * @returns {Object[]} identifiers in the body that are the counter
+     * @returns {Object[]} identifiers that are the counter
      */
     static _loopCounterUses(loop) {
         const { name } = AST2BlockList._loopCounter(loop);
         const uses = [];
+        const inFunction = new Set();
         let changed = false;
-        AST2BlockList._walkVariables(loop.body, (node, parent) => {
-            if (AST2BlockList._loopCounter(node)?.name === name) return false;
+        const parts = [...loop.init.declarations.slice(1), loop.body];
+        AST2BlockList._walkVariables(parts, (node, parent) => {
+            if (AST2BlockList._loopCounter(node)?.name === name) {
+                // `var` declares the same counter again, unless the loop is in a function
+                if (node.init.kind === "var" && !inFunction.has(node)) changed = true;
+                return false;
+            }
+            if (/Function/.test(node.type)) {
+                AST2BlockList._walkVariables(node, child => {
+                    inFunction.add(child);
+                    return true;
+                });
+            }
             if (node.type !== "Identifier" || node.name !== name) return true;
             uses.push(node);
             if (
@@ -312,6 +352,7 @@ class AST2BlockList {
     static _nameLoopCounters(AST) {
         const loops = [];
         const inLoops = new Set();
+        const original = new Set();
         const find = (node, scope) => {
             AST2BlockList._walkVariables(node, child => {
                 if (child !== node && /Function/.test(child.type)) {
@@ -325,6 +366,7 @@ class AST2BlockList {
                         id => id?.type === "Identifier" && id.name === counter.name
                     );
                     own.forEach(id => inLoops.add(id));
+                    original.add(counter.name);
                     if (uses.length > 0) loops.push({ loop: child, own, scope });
                 }
                 return true;
@@ -335,7 +377,6 @@ class AST2BlockList {
 
         // Names of everything else, including boxes named by a string
         const taken = new Set();
-        const original = new Set(loops.map(({ own }) => own[0].name));
         AST2BlockList._walkVariables(AST, node => {
             if (node.type === "Identifier" && !inLoops.has(node)) taken.add(node.name);
             if (node.type === "Literal" && typeof node.value === "string") taken.add(node.value);
@@ -347,6 +388,13 @@ class AST2BlockList {
             if (loop.init.kind === "var") {
                 // Unlike `let`, `var` can be read outside the loop, where it is not renamed
                 AST2BlockList._walkVariables(scope, node => {
+                    if (
+                        node !== scope &&
+                        /Function/.test(node.type) &&
+                        AST2BlockList._declaresVariable(node, name)
+                    ) {
+                        return false;
+                    }
                     if (node.type === "Identifier" && node.name === name && !inLoops.has(node)) {
                         throw {
                             prefix: "Unsupported statement: ",
