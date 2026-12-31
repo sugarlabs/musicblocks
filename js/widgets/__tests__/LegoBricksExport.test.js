@@ -128,6 +128,28 @@ describe("LegoBricksExport", () => {
             expect(octave).toBe(4);
         });
 
+        test.each([
+            ["do4", "do", 4],
+            ["re4", "re", 4],
+            ["mi4", "mi", 4],
+            ["fa4", "fa", 4],
+            ["sol4", "sol", 4],
+            ["la3", "la", 3],
+            ["ti5", "ti", 5],
+            ["fa♯4", "fa♯", 4],
+            ["ti♭3", "ti♭", 3]
+        ])("saves the solfege row %s as a pitch, not a rest", (note, name, expectedOctave) => {
+            widget.colorData = [row(note, [["red", 2000]])];
+
+            widget._savePhrase();
+
+            expect(loaded.some(block => block[1] === "rest2")).toBe(false);
+            const pitch = loaded.find(block => block[1] === "pitch");
+            const [solfege, octave] = pitch[4].slice(1, 3).map(i => loaded[i][1][1].value);
+            expect(solfege).toBe(name);
+            expect(octave).toBe(expectedOctave);
+        });
+
         test("saves a column that only shows the background as a rest", () => {
             widget.colorData = [row("C4", [["green", 2000]])];
             widget._savePhrase();
@@ -239,6 +261,37 @@ describe("LegoBricksExport", () => {
         ];
         // 1300 is within 500ms of 1000 and merges into it.
         expect(widget._analyzeColumnBoundaries()).toEqual([0, 1000, 2000, 2800]);
+    });
+
+    test.each([
+        ["a gap under 500ms", [2600, 3000], [0, 3000]],
+        ["a gap of exactly 500ms", [1500, 2000], [0, 2000]],
+        ["a gap over 500ms", [2400, 3000], [0, 2400, 3000]]
+    ])("_analyzeColumnBoundaries keeps the end of the scan after %s", (_name, ends, expected) => {
+        widget.colorData = [row("C4", [["red", ends[0]]]), row("D4", [["blue", ends[1]]])];
+        expect(widget._analyzeColumnBoundaries()).toEqual(expected);
+    });
+
+    test("saves the full length of rows that end within 500ms of each other", () => {
+        widget.colorData = [row("C4", [["red", 2600]]), row("D4", [["blue", 3000]])];
+        widget._collectNotesToPlay();
+        expect(widget._notesToPlay).toHaveLength(1);
+        expect(widget._notesToPlay[0]).toMatchObject({ duration: 3000, noteValue: 1 });
+    });
+
+    test("keeps a final column of exactly 1000ms audible", () => {
+        widget.colorData = [
+            row("C4", [["red", 1500]]),
+            row("D4", [["blue", 2400]]),
+            row("E4", [["red", 2500]])
+        ];
+        expect(widget._analyzeColumnBoundaries()).toEqual([0, 1500, 2500]);
+        widget._collectNotesToPlay();
+        expect(widget._notesToPlay).toHaveLength(2);
+        expect(widget._notesToPlay[1]).toMatchObject({
+            duration: 1000,
+            pitches: [{ solfege: "mi", octave: 4 }]
+        });
     });
 
     test("_exportPhrase reports the selected cells and rows", () => {

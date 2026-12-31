@@ -105,7 +105,6 @@ function createTurtle() {
         inTrash: false,
         singer: {
             inNoteBlock: [],
-            inDuplicate: false,
             backward: [],
             suppressOutput: true,
             justCounting: []

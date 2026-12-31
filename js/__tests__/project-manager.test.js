@@ -15,6 +15,7 @@ const { DecompressionStream } = require("node:stream/web");
 const { TextDecoder } = require("node:util");
 const { PubSub } = require("../pubsub");
 const { makeMXL } = require("./helpers/mxl.js");
+const Blocks = require("../blocks");
 
 const originalBlob = global.Blob;
 const originalDecompressionStream = global.DecompressionStream;
@@ -383,6 +384,16 @@ describe("showContents", () => {
         document.getElementById.mockRestore();
     });
 
+    it("stops the slow startup timer when Music Blocks opens", () => {
+        window.stopSlowBootTimer = jest.fn();
+
+        const pm = new ProjectManager(makeActivity());
+        pm.showContents();
+
+        expect(window.stopSlowBootTimer).toHaveBeenCalledTimes(1);
+        delete window.stopSlowBootTimer;
+    });
+
     it("clears fallback timer globals when stopSplashLoadingText is absent", () => {
         delete window.stopSplashLoadingText;
         const timeoutSpy = jest.fn();
@@ -585,7 +596,7 @@ describe("_loadStart", () => {
         // cleared before justLoadStart()/the fallback attempt runs, or the
         // new stack renders on top of the leftovers instead of replacing
         // them (reported against this fix).
-        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, false);
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, true);
         expect(activity.justLoadStart).toHaveBeenCalled();
     });
 
@@ -626,7 +637,7 @@ describe("_loadStart", () => {
             { operation: "loadSessionData" }
         );
         expect(removeItem).toHaveBeenCalledWith("SESSIONCorruptProject");
-        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, false);
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, true);
         expect(activity.errorMsg).toHaveBeenCalled();
         expect(activity.justLoadStart).toHaveBeenCalled();
     });
@@ -656,9 +667,45 @@ describe("_loadStart", () => {
         await new Promise(resolve => setTimeout(resolve, 50));
 
         expect(removeItem).not.toHaveBeenCalled();
-        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, false);
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, true);
         expect(activity.errorMsg).toHaveBeenCalled();
         expect(activity.justLoadStart).toHaveBeenCalled();
+    });
+
+    it("keeps a Planet project that fails to load and starts a new one", async () => {
+        const order = [];
+        const planet = {
+            openCurrentProject: jest
+                .fn()
+                .mockResolvedValue(JSON.stringify([[0, "forward", 0, 0, [null, 99]]])),
+            initialiseNewProject: jest.fn(() => {
+                order.push("new project");
+                return Promise.resolve("p2");
+            })
+        };
+        const activity = makeActivity({ planet });
+        activity.justLoadStart = jest.fn(() => order.push("start block"));
+        activity.blocks.loadNewBlocks = jest.fn(() => {
+            const token = 78;
+            const err = new Error("Out-of-range connection 99 in block 0");
+            err.preserveSession = true;
+            setTimeout(() => {
+                global.pubsub.emit("loadFailed", { token, error: err });
+            }, 0);
+            return token;
+        });
+
+        const pm = new ProjectManager(activity);
+        await pm._loadStart(activity);
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        // Clearing the failed load must not save the empty workspace over it.
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+        expect(activity.sendAllToTrash).not.toHaveBeenCalledWith(false, false);
+        // The new project gets its own slot before its start block loads.
+        expect(planet.initialiseNewProject).toHaveBeenCalledWith(undefined, false);
+        expect(order).toEqual(["new project", "start block"]);
+        expect(activity.errorMsg).toHaveBeenCalled();
     });
 
     it("deletes the session key when removeItem is not a function", async () => {
@@ -762,7 +809,7 @@ describe("_loadStart", () => {
             operation: "loadSessionData"
         });
         expect(removeItem).toHaveBeenCalledWith("SESSIONTest");
-        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, false);
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, true);
         expect(activity.errorMsg).toHaveBeenCalled();
         expect(activity.justLoadStart).toHaveBeenCalled();
     });
@@ -3248,6 +3295,63 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
         expect(activity.loading).toBe(false);
         expect(document.body.style.cursor).toBe("default");
+        expect(activity.stopLoadAnimation).toHaveBeenCalled();
+    });
+
+    it.each([
+        ["change", "a connection to a missing block", [[0, "start", 0, 0, [null, 5, null]]]],
+        ["change", "blocks connected in a loop", [[0, "forward", 0, 0, [null, null, 0]]]],
+        ["change", "a cut-off action block", [[0, "action", 0, 0, [null, null]]]],
+        ["change", "a block without a name", [[0, null, 0, 0, [null, null]]]],
+        ["drop", "a connection to a missing block", [[0, "start", 0, 0, [null, 5, null]]]],
+        ["drop", "a cut-off action block", [[0, "action", 0, 0, [null, null]]]]
+    ])("%s handler keeps the project when the file has %s", async (handler, _label, data) => {
+        origFileReader = global.FileReader;
+        class MockFR {
+            constructor() {
+                this.result = JSON.stringify(data);
+                this.onload = null;
+            }
+            readAsText() {
+                if (this.onload) this.onload();
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+
+        const planet = {
+            saveLocally: jest.fn().mockResolvedValue(),
+            closePlanet: jest.fn(),
+            initialiseNewProject: jest.fn().mockResolvedValue()
+        };
+        const activity = makeActivity({ planet });
+        activity.blocks.constructor = Blocks;
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        const files = [{ name: "broken.tb" }];
+        if (handler === "drop") {
+            handlers.drop({
+                stopPropagation: jest.fn(),
+                preventDefault: jest.fn(),
+                dataTransfer: { files }
+            });
+        } else {
+            activity.fileChooser.files = files;
+            handlers.change();
+        }
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Cannot load project from the file. Please check the file type."
+        );
+        expect(planet.saveLocally).not.toHaveBeenCalled();
+        expect(planet.initialiseNewProject).not.toHaveBeenCalled();
+        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        expect(activity.loading).toBe(false);
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
     });
 

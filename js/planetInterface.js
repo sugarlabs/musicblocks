@@ -79,7 +79,8 @@ class PlanetInterface {
             window.scroll(0, 0);
             const buttonContainerBottom = docById("buttoncontainerBOTTOM");
             if (buttonContainerBottom) buttonContainerBottom.style.display = "block";
-            docById("buttoncontainerTOP").style.display = "block";
+            const buttonContainerTop = docById("buttoncontainerTOP");
+            if (buttonContainerTop) buttonContainerTop.style.display = "block";
 
             if (
                 this.activity &&
@@ -204,14 +205,23 @@ class PlanetInterface {
                 return;
             }
 
-            this.closePlanet();
-            if (!merge) {
-                this.activity.sendAllToTrash(false, true);
-            }
-
+            // Check for undefined project data before clearing the current workspace,
+            // closing Planet first so the error message is visible on the canvas.
             if (data === undefined) {
+                this.closePlanet();
                 this.activity.errorMsg(_("project undefined"));
                 return;
+            }
+
+            // The current project has already changed: if the old blocks are not
+            // replaced now, the next save writes them over the opened project.
+            try {
+                this.closePlanet();
+            } catch (error) {
+                console.error("[PlanetInterface] could not close Planet:", error);
+            }
+            if (!merge) {
+                this.activity.sendAllToTrash(false, true);
             }
             this.activity.textMsg(this.getCurrentProjectName());
             this.activity.loading = true;
