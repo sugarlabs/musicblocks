@@ -6338,17 +6338,16 @@ class Blocks {
         };
 
         /**
-         * Registers the custom modes saved with a project's mode name blocks.
-         * The project's definition replaces a saved mode of the same name,
-         * but never a built-in mode.
-         * @param - blockObjs - Block Objects
+         * Resolve names before building the blocks. A merge must keep both
+         * projects' modes, whereas opening a project uses its own definitions.
+         * @param {Array} blockObjs - Incoming project blocks.
+         * @param {boolean} merge - Whether the current project stays open.
+         * @returns {Array} Validated modes to register.
          * @private
-         * @returns {void}
          */
-        this._restoreCustomModes = blockObjs => {
+        this._prepareCustomModes = (blockObjs, merge) => {
+            const modes = new Map();
             let builtIn = null;
-            let saved = null;
-            let changed = false;
             for (const blkData of blockObjs) {
                 if (!Array.isArray(blkData[1]) || blkData[1][0] !== "modename") continue;
 
@@ -6381,12 +6380,102 @@ class Blocks {
                 const lower = name.toLowerCase();
                 if (builtIn.includes(lower)) continue;
 
-                saved ??= getSavedCustomModes();
-
                 const mode = { name, pattern, edo };
                 if (typeof customMode.temperamentKey === "string") {
                     mode.temperamentKey = customMode.temperamentKey;
                 }
+                modes.set(lower, mode);
+            }
+
+            if (merge && modes.size) {
+                this._resolveMergedModeNames(blockObjs, modes, builtIn);
+            }
+            return Array.from(modes.values());
+        };
+
+        /**
+         * Rename only incoming mode references, including literal names on
+         * Define mode and Set key. Other text can have the same value.
+         * @private
+         */
+        this._resolveMergedModeNames = (blockObjs, modes, builtIn) => {
+            const saved = new Map(getSavedCustomModes().map(m => [m.name.toLowerCase(), m]));
+            const reserved = new Set([...builtIn, ...saved.keys(), ...modes.keys()]);
+            const live = new Map();
+            for (const [name, pattern] of Object.entries(MUSICALMODES)) {
+                const lower = name.toLowerCase();
+                reserved.add(lower);
+                if (modes.has(lower)) live.set(lower, pattern);
+            }
+
+            // A Define mode block can register a pattern without saving it.
+            // The default "custom" placeholder alone isn't a project definition.
+            const used = new Set();
+            const modeSlots = new Map([
+                ["definemode", 1],
+                ["setkey2", 2]
+            ]);
+            const isModeName = (type, slot) =>
+                type === "modename" || (slot && ["text", "string"].includes(type));
+            for (const block of this.blockList) {
+                if (!block || block.trash) continue;
+                const slot = modeSlots.get(block.name);
+                const arg = slot ? this.blockList[block.connections[slot]] : block;
+                if (!isModeName(arg?.name, slot)) continue;
+                if (typeof arg.value === "string") used.add(arg.value.toLowerCase());
+            }
+            for (const name of used) reserved.add(name);
+
+            const references = new Map();
+            for (const [, info, , , connections] of blockObjs) {
+                const type = Array.isArray(info) ? info[0] : info;
+                const slot = modeSlots.get(type);
+                const arg = slot ? blockObjs[connections[slot]]?.[1] : info;
+                if (!Array.isArray(arg) || !isModeName(arg[0], slot)) continue;
+
+                const value = typeof arg[1] === "string" ? arg[1] : arg[1]?.value;
+                if (typeof value !== "string") continue;
+                const lower = value.toLowerCase();
+                reserved.add(lower);
+                if (modes.has(lower)) references.set(arg, lower);
+            }
+
+            // Legacy modes omit the temperament key and use equal tuning.
+            const tuning = (mode, edo) =>
+                mode.temperamentKey || (edo === 12 ? "equal" : "equal" + edo);
+            for (const [lower, mode] of modes) {
+                const existing = saved.get(lower);
+                if (!existing && !used.has(lower)) continue;
+                const pattern = existing?.pattern ?? live.get(lower);
+                if (
+                    pattern?.length === mode.pattern.length &&
+                    pattern.every((step, i) => step === mode.pattern[i]) &&
+                    (!existing || tuning(existing, mode.edo) === tuning(mode, mode.edo))
+                ) {
+                    if (existing) modes.set(lower, existing);
+                    continue;
+                }
+                let suffix = 1;
+                while (reserved.has(lower + suffix)) suffix++;
+                mode.name += suffix;
+                reserved.add(mode.name.toLowerCase());
+            }
+
+            for (const [info, lower] of references) {
+                const { name } = modes.get(lower);
+                if (typeof info[1] === "string") info[1] = name;
+                else info[1].value = name;
+            }
+        };
+
+        /** Register the modes for playback and future project exports. */
+        this._restoreCustomModes = modes => {
+            if (!modes.length) return;
+            const saved = getSavedCustomModes();
+            let changed = false;
+            for (const mode of modes) {
+                const { name, pattern } = mode;
+                const lower = name.toLowerCase();
                 const i = saved.findIndex(m => m.name.toLowerCase() === lower);
                 if (i < 0 || JSON.stringify(saved[i]) !== JSON.stringify(mode)) {
                     saved[i < 0 ? saved.length : i] = mode;
@@ -7606,7 +7695,8 @@ class Blocks {
                     this.activity.logo.synth.preloadProjectSamples(blockObjs);
                 }
 
-                this._restoreCustomModes(blockObjs);
+                const customModes = this._prepareCustomModes(blockObjs, merge);
+                if (!merge) this._restoreCustomModes(customModes);
                 this._restoreCustomChord(blockObjs);
 
                 /** We add new blocks to the end of the block list. */
@@ -7689,6 +7779,9 @@ class Blocks {
                                 throw e;
                             }
                         }, 0);
+                    } else if (merge) {
+                        // A failed chunk must not leave imported modes in the library.
+                        this._restoreCustomModes(customModes);
                     }
                 };
 

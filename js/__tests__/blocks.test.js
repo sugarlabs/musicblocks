@@ -5430,7 +5430,7 @@ describe("Blocks Foundation", () => {
         describe("custom modes carried by a project", () => {
             const zelda = { pattern: [1, 3, 1, 2, 1, 2, 2], edo: 12, temperamentKey: "equal" };
 
-            const open = project => {
+            const open = (project, merge = false) => {
                 const blocks = new Blocks(mockActivity);
                 blocks.blockList = [];
                 blocks.protoBlockDict = {};
@@ -5440,7 +5440,7 @@ describe("Blocks Foundation", () => {
                 blocks.setActionProtoVisibility = jest.fn();
                 blocks._makeNewBlockWithConnections = jest.fn();
                 mockActivity._suppressRefresh = true;
-                blocks.loadNewBlocks(project);
+                blocks.loadNewBlocks(project, merge);
             };
 
             const setKey = (mode, customMode) => [
@@ -5491,6 +5491,96 @@ describe("Blocks Foundation", () => {
 
                 expect(MUSICALMODES.Zelda).toEqual(zelda.pattern);
                 expect(savedModes()).toEqual([{ name: "Zelda", ...zelda }]);
+            });
+
+            it("keeps both patterns when a merged mode differs only in case and intervals", () => {
+                const other = { ...zelda, pattern: [3, 1, 1, 2, 1, 2, 2] };
+                open(setKey("Zelda", zelda));
+                const incoming = setKey("zelda", other);
+
+                open(incoming, true);
+
+                expect(incoming[3][1][1].value).toBe("zelda1");
+                expect(MUSICALMODES.Zelda).toEqual(zelda.pattern);
+                expect(MUSICALMODES.zelda1).toEqual(other.pattern);
+                expect(savedModes()).toEqual([
+                    { name: "Zelda", ...zelda },
+                    { name: "zelda1", ...other }
+                ]);
+            });
+
+            it("uses one free name for incoming references and leaves unrelated text alone", () => {
+                open(setKey("Mine", { pattern: [6, 6] }));
+                open(setKey("Mine1", { pattern: [4, 4, 4] }));
+                const incoming = [
+                    [0, ["modename", { value: "MINE" }], 0, 0, [null]],
+                    [1, ["modename", { value: "Mine", customMode: zelda }], 0, 0, [null]],
+                    [2, ["modename", { value: "Mine", customMode: zelda }], 0, 0, [null]],
+                    [3, ["modename", { value: "mine2", customMode: zelda }], 0, 0, [null]],
+                    [4, ["text", { value: "Mine" }], 0, 0, [null]],
+                    [5, "definemode", 0, 0, [null, 6, null, 7]],
+                    [6, ["text", { value: "Mine" }], 0, 0, [5]],
+                    [7, "hidden", 0, 0, [5, null]],
+                    [8, "setkey2", 0, 0, [null, null, 9, null]],
+                    [9, ["text", "Mine"], 0, 0, [8]]
+                ];
+
+                open(incoming, true);
+
+                for (const id of [0, 1, 2, 6]) expect(incoming[id][1][1].value).toBe("Mine3");
+                expect(incoming[9][1][1]).toBe("Mine3");
+                expect(incoming[4][1][1].value).toBe("Mine");
+                expect(savedModes().map(m => m.name)).toEqual(["Mine", "Mine1", "Mine3", "mine2"]);
+            });
+
+            it("reuses the same mode when the incoming file omits the default tuning", () => {
+                open(setKey("Zelda", zelda));
+                const incoming = setKey("Zelda", { pattern: zelda.pattern });
+                open(incoming, true);
+                expect(incoming[3][1][1].value).toBe("Zelda");
+                expect(savedModes()).toEqual([{ name: "Zelda", ...zelda }]);
+            });
+
+            it("preserves different tunings even when the steps are identical", () => {
+                open(setKey("Zelda", zelda));
+                const incoming = setKey("Zelda", { ...zelda, temperamentKey: "tuned" });
+                open(incoming, true);
+                expect(savedModes().map(m => [m.name, m.temperamentKey])).toEqual([
+                    ["Zelda", "equal"],
+                    ["Zelda1", "tuned"]
+                ]);
+            });
+
+            it("reserves mode names in use even if their definitions are not in storage", () => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [
+                    { name: "definemode", connections: [null, 1, null, null] },
+                    { name: "text", value: "Mine", connections: [0] },
+                    { name: "modename", value: "mine1" },
+                    { name: "modename", value: "Mine2", trash: true }
+                ];
+                MUSICALMODES.mine = [6, 6];
+                const incoming = setKey("Mine", zelda);
+                blocks._processOneBlock = jest.fn();
+                blocks.loadNewBlocks(incoming, true);
+
+                expect(incoming[3][1][1].value).toBe("Mine2");
+                expect(MUSICALMODES.mine).toEqual([6, 6]);
+                expect(MUSICALMODES.mine2).toEqual(zelda.pattern);
+            });
+
+            it("does not register an incoming mode when building its blocks fails", () => {
+                open(setKey("Mine", { pattern: [6, 6] }));
+                const blocks = new Blocks(mockActivity);
+                blocks._processOneBlock = () => {
+                    throw new Error("failed to build block");
+                };
+                expect(() => blocks.loadNewBlocks(setKey("Mine", zelda), true)).toThrow(
+                    "failed to build block"
+                );
+                expect(MUSICALMODES.Mine).toEqual([6, 6]);
+                expect(MUSICALMODES.Mine1).toBeUndefined();
+                expect(savedModes()).toEqual([{ name: "Mine", pattern: [6, 6], edo: 12 }]);
             });
 
             it("keeps the other saved modes", () => {
