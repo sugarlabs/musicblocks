@@ -113,7 +113,14 @@ function setupBoxesBlocks(activity) {
                     // Look for a namedbox with this text value.
                     const name = normalizeBoxName(activity.blocks.blockList[cblk].value);
                     if (Object.prototype.hasOwnProperty.call(logo.boxes, name)) {
-                        logo.boxes[name] = logo.boxes[name] + i;
+                        const current = logo.boxes[name];
+                        const j = SOLFEGENAMES.indexOf(current);
+                        if (j !== -1 && Number.isInteger(i)) {
+                            const count = SOLFEGENAMES.length;
+                            logo.boxes[name] = SOLFEGENAMES[(((j + i) % count) + count) % count];
+                        } else {
+                            logo.boxes[name] = current + i;
+                        }
                         return;
                     }
                 }
@@ -121,12 +128,12 @@ function setupBoxesBlocks(activity) {
                 let value = args[0] + i;
 
                 // A special case for solfege stored in boxes.
-                if (activity.blocks.blockList[cblk].name === "namedbox") {
-                    let j = SOLFEGENAMES.indexOf(activity.blocks.blockList[cblk].value);
-                    if (j !== -1) {
+                if (["namedbox", "box"].includes(activity.blocks.blockList[cblk].name)) {
+                    let j = SOLFEGENAMES.indexOf(args[0]);
+                    if (j !== -1 && Number.isInteger(i)) {
                         // Use modular arithmetic to correctly wrap solfege values
                         // in both the increment and decrement directions.
-                        j = (j + i) % SOLFEGENAMES.length;
+                        j = (j + (i % SOLFEGENAMES.length)) % SOLFEGENAMES.length;
                         if (j < 0) j += SOLFEGENAMES.length;
                         value = SOLFEGENAMES[j];
                     }

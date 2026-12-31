@@ -471,11 +471,9 @@ class ModeWidget {
             this._rebuildWheel(newEDO, select);
             const tName = TEMPERAMENT[key]?.name || key;
             this.textMsg(
-                _(
-                    isEquallyTempered(key)
-                        ? `Switched to ${newEDO}-EDO tuning.`
-                        : `Switched to ${tName}.`
-                ),
+                isEquallyTempered(key)
+                    ? _("Switched to %s-EDO tuning.").replace(/%s/g, newEDO)
+                    : _("Switched to %s.").replace(/%s/g, () => tName),
                 3000
             );
 
@@ -502,15 +500,16 @@ class ModeWidget {
             this._setModeName();
 
             if (restoredFromCache && oldEDO !== newEDO) {
-                this.textMsg(_(`Restored your ${newEDO}-EDO selection.`), 3000);
+                this.textMsg(_("Restored your %s-EDO selection.").replace(/%s/g, newEDO), 3000);
             } else if (bothEqual && oldEDO > newEDO) {
                 // Only warn when going to a lesser EDO, where notes can be dropped
                 // by the rounding in _translateNotesToEDO. Lesser→greater only adds
                 // steps, so no message is needed.
                 this.textMsg(
-                    _(
-                        `Mode remapped from ${oldEDO}-EDO to ${newEDO}-EDO. Some notes may have changed.`
-                    ),
+                    //.TRANS: %1 and %2 are the old and new number of notes per octave.
+                    _("Mode remapped from %1-EDO to %2-EDO. Some notes may have changed.")
+                        .replace(/%1/g, oldEDO)
+                        .replace(/%2/g, newEDO),
                     3000
                 );
             }
@@ -1000,9 +999,11 @@ class ModeWidget {
                 : this._temperamentKeyForEDO(nativeEDO);
             this._rebuildWheel(nativeEDO, edoSelect);
             this.textMsg(
-                _(
-                    `Mode ${modeName} is ${nativeEDO}-EDO; tuning switched from ${oldEDO}-EDO to ${nativeEDO}-EDO.`
-                ),
+                //.TRANS: %1 is the mode name, %2 and %3 are the new and old number of notes per octave.
+                _("Mode %1 is %2-EDO; tuning switched from %3-EDO to %2-EDO.")
+                    .replace(/%2/g, nativeEDO)
+                    .replace(/%3/g, oldEDO)
+                    .replace(/%1/g, () => modeName),
                 3000
             );
         } else if (
@@ -1012,7 +1013,13 @@ class ModeWidget {
             const savedName = TEMPERAMENT[savedKey]?.name || savedKey;
             this._activeTemperamentKey = savedKey;
             this._rebuildWheel(modeEDO, edoSelect);
-            this.textMsg(_(`Mode ${modeName} restored temperament ${savedName}.`), 3000);
+            this.textMsg(
+                //.TRANS: %1 is the mode name, %2 is the temperament name.
+                _("Mode %1 restored temperament %2.").replace(/%[12]/g, match =>
+                    match === "%1" ? modeName : savedName
+                ),
+                3000
+            );
         }
         // Built-in mode patterns are resolved via _modeStepPattern so
         // non-EDO temperaments use ratio-derived steps. Custom modes carry

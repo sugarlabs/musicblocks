@@ -175,6 +175,7 @@ class EmbeddedGraphicsScheduler {
                 case "settranslucency":
                 case "setgrey":
                 case "setpensize":
+                case "setfont":
                     this._pen(tur, suppressOutput, turtle, name, b, waitTime);
                     break;
 
@@ -185,8 +186,16 @@ class EmbeddedGraphicsScheduler {
                     }
                     break;
 
+                case "background":
+                    this._background(tur, suppressOutput, turtle, waitTime);
+                    break;
+
                 case "clear":
                     this._clear(tur, suppressOutput, waitTime);
+                    break;
+
+                case "erasemedia":
+                    this._eraseMedia(tur, suppressOutput, waitTime);
                     break;
 
                 case "fill":
@@ -344,6 +353,9 @@ class EmbeddedGraphicsScheduler {
                 case "setpensize":
                     tur.painter.doSetPensize(arg);
                     break;
+                case "setfont":
+                    tur.painter.doSetFont(arg);
+                    break;
             }
         };
 
@@ -351,6 +363,20 @@ class EmbeddedGraphicsScheduler {
             _penSwitch(...readArgs());
         } else {
             this._runLater(tur, timeout, readArgs, _penSwitch);
+        }
+    }
+
+    _background(tur, suppressOutput, turtle, timeout) {
+        const logo = this._logo;
+        const _setBackground = () => {
+            logo.turtles.setBackgroundColor(turtle);
+            logo.svgOutput = "";
+        };
+
+        if (suppressOutput) {
+            _setBackground();
+        } else {
+            logo._timerManager.setGuardedTimeout(_setBackground, timeout, this._stopped(tur));
         }
     }
 
@@ -375,6 +401,16 @@ class EmbeddedGraphicsScheduler {
                 this._stopped(tur)
             );
         }
+    }
+
+    _eraseMedia(tur, suppressOutput, timeout) {
+        const logo = this._logo;
+        if (suppressOutput) return;
+        logo._timerManager.setGuardedTimeout(
+            () => tur.painter.doClearMedia(),
+            timeout,
+            this._stopped(tur)
+        );
     }
 
     _right(tur, suppressOutput, turtle, b, waitTime, stepTime, sign) {

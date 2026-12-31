@@ -34,6 +34,7 @@ const buildPainter = () => ({
     doClear: jest.fn(),
     doSetChroma: jest.fn(),
     doSetPensize: jest.fn(),
+    doSetFont: jest.fn(),
     doSetXY: jest.fn(),
     doSetHeading: jest.fn(),
     doRight: jest.fn(),
@@ -60,7 +61,8 @@ const buildTurtle = () => ({
 
 const buildLogo = turtle => ({
     turtles: {
-        ithTurtle: jest.fn(() => turtle)
+        ithTurtle: jest.fn(() => turtle),
+        setBackgroundColor: jest.fn()
     },
     blockList: [],
     parseArg: jest.fn(() => 9),
@@ -360,6 +362,41 @@ describe("EmbeddedGraphicsScheduler", () => {
         expect(turtle0.painter.doSetXY).not.toHaveBeenCalled();
     });
 
+    test("erasemedia in a note is scheduled after the note's earlier graphics", async () => {
+        const calls = [];
+        const timers = [];
+        mockLogo._timerManager.setGuardedTimeout = jest.fn((fn, ms) => {
+            timers.push([ms, fn]);
+            return timers.length;
+        });
+        turtle0.painter.doForward = jest.fn(() => calls.push("forward"));
+        turtle0.painter.doClearMedia = jest.fn(() => calls.push("erasemedia"));
+        mockLogo.blockList = [
+            null,
+            { name: "forward", connections: [null, 7] },
+            { name: "erasemedia", connections: [] }
+        ];
+        turtle0.singer.embeddedGraphics = { 3: [1, 2] };
+
+        await scheduler.schedule(0, 1, 3, 0);
+
+        expect(calls).toEqual([]);
+        timers.sort((a, b) => a[0] - b[0]).forEach(([, fn]) => fn());
+        expect(calls[calls.length - 1]).toBe("erasemedia");
+        expect(calls.filter(c => c === "forward").length).toBeGreaterThan(0);
+    });
+
+    test("erasemedia in a note is ignored when suppressOutput is true", async () => {
+        turtle0.singer.suppressOutput = true;
+        turtle0.painter.doClearMedia = jest.fn();
+        mockLogo.blockList = [null, { name: "erasemedia", connections: [] }];
+        turtle0.singer.embeddedGraphics = { 3: [1] };
+
+        await scheduler.schedule(0, 1, 3, 0);
+
+        expect(turtle0.painter.doClearMedia).not.toHaveBeenCalled();
+    });
+
     test("schedule covers broad graphics switch with deterministic timers", async () => {
         mockLogo.deps.utils.delayExecution = jest.fn(() => Promise.resolve());
 
@@ -627,4 +664,29 @@ describe("EmbeddedGraphicsScheduler", () => {
         await scheduler.schedule(0, 0.5, 3, 0);
         expect(mockLogo.deps.textMsg).toHaveBeenCalledWith(expected);
     });
+
+    test.each([false, true])(
+        "runs background and setfont in turn (suppressOutput %s)",
+        async suppressOutput => {
+            const turtle = buildTurtle();
+            const logo = buildLogo(turtle);
+            const order = [];
+            turtle.singer.suppressOutput = suppressOutput;
+            turtle.painter.doSetColor.mockImplementation(() => order.push("color"));
+            turtle.painter.doSetFont.mockImplementation(() => order.push("font"));
+            logo.turtles.setBackgroundColor.mockImplementation(() => order.push("background"));
+            logo.svgOutput = "<path/>";
+            logo.blockList = ["setcolor", "background", "setfont", "setcolor"].map(name => ({
+                name,
+                connections: [null, 1, null]
+            }));
+            turtle.singer.embeddedGraphics = { 9: [0, 1, 2, 3] };
+
+            await new EmbeddedGraphicsScheduler(logo).schedule(0, 1, 9, 0);
+
+            expect(order).toEqual(["color", "background", "font", "color"]);
+            expect(logo.turtles.setBackgroundColor).toHaveBeenCalledWith(0);
+            expect(logo.svgOutput).toBe("");
+        }
+    );
 });

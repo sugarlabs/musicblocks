@@ -442,6 +442,181 @@ describe("AST2BlockList Class", () => {
         });
     });
 
+    // A Case block runs only its own body, so a case that falls through into the next one
+    // can't become blocks without losing the code it falls into.
+    describe("switch fall-through", () => {
+        const wrap = body => `
+        new Mouse(async mouse => {
+            ${body}
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+
+        test.each([
+            [
+                "an empty case",
+                'switch (1) { case 1: case 2: await mouse.print("x"); break; }',
+                "case 1:"
+            ],
+            [
+                "a case without a break",
+                'switch (1) { case 1: await mouse.print("a"); case 2: await mouse.print("b"); break; }',
+                'case 1: await mouse.print("a");'
+            ],
+            [
+                "a default without a break",
+                'switch (5) { default: await mouse.print("d"); case 1: await mouse.print("a"); break; }',
+                'default: await mouse.print("d");'
+            ],
+            [
+                "an if without an else",
+                'switch (1) { case 1: if (true) { break; } case 2: await mouse.print("b"); break; }',
+                "case 1: if (true) { break; }"
+            ],
+            [
+                "an if/else without blocks",
+                "switch (1) { case 1: if (true) break; else break; case 2: break; }",
+                "case 1: if (true) break; else break;"
+            ],
+            [
+                "an else-if chain",
+                "switch (1) { case 1: if (true) { break; } else if (false) { break; } else { break; } case 2: break; }",
+                "case 1: if (true) { break; } else if (false) { break; } else { break; }"
+            ]
+        ])("rejects %s that falls into the next case", (_, body, unsupported) => {
+            const code = wrap(body);
+            let error;
+            try {
+                AST2BlockList.toBlockList(acorn.parse(code, { ecmaVersion: 2020 }), config);
+            } catch (e) {
+                error = e;
+            }
+            expect(error).toBeDefined();
+            expect(error.prefix + code.substring(error.start, error.end)).toBe(
+                "Unsupported statement: " + unsupported
+            );
+        });
+
+        test("still converts cases that end in a break, and a last case without one", () => {
+            const code = wrap(
+                'switch (1) { case 1: await mouse.print("a"); break; default: await mouse.print("d"); }'
+            );
+            const names = AST2BlockList.toBlockList(
+                acorn.parse(code, { ecmaVersion: 2020 }),
+                config
+            )
+                .map(block => (Array.isArray(block[1]) ? block[1][0] : block[1]))
+                .filter(name => name !== "vspace" && name !== "hidden");
+            expect(names).toEqual([
+                "start",
+                "switch",
+                "number",
+                "case",
+                "number",
+                "print",
+                "text",
+                "defaultcase",
+                "print",
+                "text"
+            ]);
+        });
+
+        // In JavaScript a `break` nested in a case only leaves the switch, so this prints
+        // "a" twice. As a Stop block it would end the Repeat after the first "a".
+        test.each([
+            [
+                "an if/else whose branches both break",
+                'case 1: if (true) { await mouse.print("a"); break; } else { break; }'
+            ],
+            [
+                "an if that breaks before the end of the case",
+                'case 1: if (true) { await mouse.print("a"); break; } await mouse.print("b"); break;'
+            ]
+        ])("rejects a case with %s, which only leaves the switch", (_, switchCase) => {
+            const code = wrap(
+                `for (let i0 = 0; i0 < 2; i0++) { switch (1) { ${switchCase} case 2: await mouse.print("c"); break; } }`
+            );
+            let error;
+            try {
+                AST2BlockList.toBlockList(acorn.parse(code, { ecmaVersion: 2020 }), config);
+            } catch (e) {
+                error = e;
+            }
+            expect(error).toBeDefined();
+            expect(error.prefix + code.substring(error.start, error.end)).toBe(
+                "Unsupported statement: " + switchCase
+            );
+        });
+
+        // A last case or default can't fall through, so these are rejected only because
+        // of the nested break, not as fall-through.
+        test.each([
+            [
+                "the last case",
+                'case 1: if (true) { await mouse.print("a"); break; } else { break; }'
+            ],
+            ["a last default", "default: if (true) { break; }"]
+        ])("rejects a nested break in %s, which can't fall through", (_, switchCase) => {
+            const code = wrap(
+                `for (let i0 = 0; i0 < 2; i0++) { switch (1) { case 2: await mouse.print("c"); break; ${switchCase} } }`
+            );
+            let error;
+            try {
+                AST2BlockList.toBlockList(acorn.parse(code, { ecmaVersion: 2020 }), config);
+            } catch (e) {
+                error = e;
+            }
+            expect(error).toBeDefined();
+            expect(error.prefix + code.substring(error.start, error.end)).toBe(
+                "Unsupported statement: " + switchCase
+            );
+        });
+
+        test("still converts a break that ends a loop inside a case", () => {
+            const code = wrap(
+                "switch (1) { case 1: for (let i0 = 0; i0 < 2; i0++) { if (true) { break; } } break; }"
+            );
+            const names = AST2BlockList.toBlockList(
+                acorn.parse(code, { ecmaVersion: 2020 }),
+                config
+            )
+                .map(block => (Array.isArray(block[1]) ? block[1][0] : block[1]))
+                .filter(name => name !== "vspace" && name !== "hidden");
+            expect(names).toEqual([
+                "start",
+                "switch",
+                "number",
+                "case",
+                "number",
+                "repeat",
+                "number",
+                "if",
+                "boolean",
+                "break"
+            ]);
+        });
+
+        test("does not carry Stop flags from a rejected import into the next one", () => {
+            const rejected = wrap(
+                'let stop0 = false; switch (1) { case 1: case 2: await mouse.print("x"); break; }'
+            );
+            expect(() =>
+                AST2BlockList.toBlockList(acorn.parse(rejected, { ecmaVersion: 2020 }), config)
+            ).toThrow();
+
+            // Without a declaration of its own, this assignment is hand-written code.
+            const code = wrap('if ((await action(mouse)) === "STOPFLOW") { stop0 = true; }');
+            let error;
+            try {
+                AST2BlockList.toBlockList(acorn.parse(code, { ecmaVersion: 2020 }), config);
+            } catch (e) {
+                error = e;
+            }
+            expect(error).toBeDefined();
+            expect(error.prefix).toMatch(/^Unsupported/);
+        });
+    });
+
     // The Stop block ends the loop around it once the current iteration has
     // finished (Logo.doBreak), and ends the stack when there is no loop.
     // A bare `break` did neither, and was a syntax error outside a loop (#8929).
@@ -2322,7 +2497,7 @@ describe("AST2BlockList Class", () => {
             [12, "pitchnumber", 0, 0, [9, 13, 14]],
             [13, ["number", { value: 7 }], 0, 0, [12]],
             [14, "accidental", 0, 0, [12, 15, 16, 24]],
-            [15, ["text", { value: "sharp ♯" }], 0, 0, [14]],
+            [15, ["accidentalname", { value: "sharp ♯" }], 0, 0, [14]],
             [16, "newnote", 0, 0, [14, 17, 20, null]],
             [17, "divide", 0, 0, [16, 18, 19]],
             [18, ["number", { value: 1 }], 0, 0, [17]],
@@ -2363,7 +2538,7 @@ describe("AST2BlockList Class", () => {
             [53, "invert1", 0, 0, [51, 54, 55, 56, 57, null]],
             [54, ["solfege", { value: "sol" }], 0, 0, [53]],
             [55, ["number", { value: 4 }], 0, 0, [53]],
-            [56, ["text", { value: "even" }], 0, 0, [53]],
+            [56, ["invertmode", { value: "even" }], 0, 0, [53]],
             [57, "setpitchnumberoffset", 0, 0, [53, 58, 59, 60]],
             [58, ["notename", { value: "C" }], 0, 0, [57]],
             [59, ["number", { value: 4 }], 0, 0, [57]],
@@ -2376,6 +2551,37 @@ describe("AST2BlockList Class", () => {
         const AST = acorn.parse(code, { ecmaVersion: 2020 });
         let blockList = AST2BlockList.toBlockList(AST, config);
         expect(blockList).toEqual(expectedBlockList);
+    });
+
+    // Test that accidental and invert get their picker blocks back, with any value they can pick.
+    test("should use picker blocks for accidental and invert values", () => {
+        const argumentOf = (call, parentName, nth) => {
+            const code = `
+            new Mouse(async mouse => {
+                await mouse.${call}, async () => {
+                    return mouse.ENDFLOW;
+                });
+                return mouse.ENDMOUSE;
+            });
+            MusicBlocks.run();`;
+            const AST = acorn.parse(code, { ecmaVersion: 2020 });
+            const blockList = AST2BlockList.toBlockList(AST, config);
+            const parent = blockList.find(block => block[1] === parentName);
+            return blockList[parent[4][nth]][1];
+        };
+        const accidental = arg => argumentOf(`setAccidental(${arg}`, "accidental", 1);
+        const invert = arg => argumentOf(`invert("sol", 4, ${arg}`, "invert1", 3);
+
+        for (const value of ["double sharp 𝄪", "sharp ♯", "natural ♮", "flat ♭", "double flat 𝄫"]) {
+            expect(accidental(`"${value}"`)).toEqual(["accidentalname", { value }]);
+        }
+        for (const value of ["even", "odd", "scalar"]) {
+            expect(invert(`"${value}"`)).toEqual(["invertmode", { value }]);
+        }
+
+        // The pickers can't show other values, so those stay in a text block.
+        expect(accidental('"sharp"')).toEqual(["text", { value: "sharp" }]);
+        expect(invert('"sideways"')).toEqual(["text", { value: "sideways" }]);
     });
 
     // Test all Interval Blocks.
