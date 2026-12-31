@@ -314,7 +314,7 @@ Subtracts bottom numeric input from top numeric input
 
 <img src='./neg.svg' />
 
-Negates a numeric input. Given text, it reverses the order of the characters, so "hello" becomes "olleh"; text that reads as a number, such as "12", is negated as a number.
+Negates a numeric input. Given text, it reverses the order of the characters, so "hello" becomes "olleh"; text that reads as a number, such as "12", is negated as a number. Blank text, and text that starts like a number but is not one, such as "2.7x", give a "Not a number" error.
 
 <img src='./multiply.svg' />
 
