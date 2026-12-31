@@ -1318,6 +1318,7 @@ describe("numberOfNotes — state restoration and tally logic", () => {
         turtleMock.butNotThese = {};
         turtleMock.running = false;
         turtleMock.painter = {
+            _processColor: jest.fn(),
             color: "red",
             value: 1,
             chroma: 2,
@@ -1385,6 +1386,24 @@ describe("numberOfNotes — state restoration and tally logic", () => {
 
         expect(turtleMock.painter.canvasColor).toBe("#ff0031");
     });
+
+    test.each(["numberOfNotes", "noteCounter"])(
+        "%s should put the restored color back on the canvas",
+        counter => {
+            let applied;
+            turtleMock.painter.canvasColor = "#ff0031";
+            turtleMock.painter._processColor = jest.fn(() => {
+                applied = turtleMock.painter.canvasColor;
+            });
+            logoMock.runFromBlockNow = jest.fn(() => {
+                turtleMock.painter.canvasColor = "#00c286";
+            });
+
+            Singer[counter](logoMock, 0, 123);
+
+            expect(applied).toBe("#ff0031");
+        }
+    );
 
     test("should return tally difference and restore state", () => {
         turtleMock.singer.tallyNotes = 2;
@@ -2168,6 +2187,7 @@ describe("noteCounter regression behavior", () => {
         turtleMock.singer = new Singer(turtleMock);
 
         turtleMock.painter = {
+            _processColor: jest.fn(),
             color: 0,
             value: 0,
             chroma: 0,

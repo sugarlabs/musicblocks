@@ -1077,6 +1077,8 @@ class Singer {
         tur.painter.canvasColor = saveCanvasColor;
         tur.painter.stroke = saveStroke;
         tur.painter.canvasAlpha = saveCanvasAlpha;
+        // The canvas context still holds the counted color; a hollow curve would stroke with it.
+        tur.painter._processColor();
         tur.painter.doSetHeading(saveOrientation);
         tur.painter.penState = savePenState;
 
@@ -1200,6 +1202,7 @@ class Singer {
             canvasAlpha: saveState.canvasAlpha,
             penState: saveState.penState
         });
+        tur.painter._processColor();
 
         activity.logo.boxes = saveState.boxes ?? {};
         activity.logo.turtleHeaps[turtle] = saveState.turtleHeaps ?? [];
