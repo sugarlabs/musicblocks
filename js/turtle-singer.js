@@ -2929,6 +2929,7 @@ class Singer {
                         tur.singer.tieNoteExtras[7] = noteBeatValue;
                         tur.singer.tieNoteExtras[8] = bpmFactor;
                         tur.singer.tieNoteExtras[9] = articulationBpmFactor;
+                        tur.singer.tieNoteExtras[10] = null;
                         noteBeatValue = 0;
                     } else {
                         tur.singer.tieCarryOver = 0;
@@ -3036,6 +3037,7 @@ class Singer {
 
             const chordNotes = [];
             const chordDrums = [];
+            let insertedTie = false;
             const __playnote = () => {
                 const thisBlk = last(tur.singer.inNoteBlock);
                 // Rest?
@@ -3245,6 +3247,7 @@ class Singer {
                             if (carry > 0) {
                                 if (i === 0 && tur.singer.justCounting.length === 0) {
                                     activity.logo.notation.notationInsertTie(turtle);
+                                    insertedTie = true;
                                 }
                             }
 
@@ -3465,13 +3468,81 @@ class Singer {
                                     }
                                 }
                                 if (exporting || tur.singer.recordingNotation) {
-                                    activity.logo.updateNotation(
-                                        playedBySetDrum ? ["R"] : chordNotes,
-                                        d,
-                                        turtle,
-                                        -1,
-                                        playedDrums
-                                    );
+                                    const noteToStage = playedBySetDrum ? ["R"] : chordNotes;
+                                    const notation = activity.logo.notation;
+                                    const melodyStaging = notation?.notationStaging?.[turtle];
+                                    const drumStaging = notation?.notationDrumStaging?.[turtle];
+                                    const hasStaging =
+                                        Array.isArray(melodyStaging) && Array.isArray(drumStaging);
+                                    const isFirstTieNote =
+                                        duration === 0 && tur.singer.tieCarryOver > 0;
+                                    const isSecondTieNote = duration > 0 && carry > 0;
+                                    const isRestNote = !noteToStage.some(note => note !== "R");
+                                    const pendingTie =
+                                        isSecondTieNote && tur.singer.justCounting.length === 0
+                                            ? tur.singer.tieNoteExtras[10]
+                                            : null;
+
+                                    if (isSecondTieNote) {
+                                        tur.singer.tieNoteExtras[10] = null;
+                                    }
+
+                                    const combinedDrums = pendingTie
+                                        ? [...new Set([...pendingTie.drums, ...playedDrums])]
+                                        : playedDrums;
+                                    const tieResult =
+                                        hasStaging &&
+                                        pendingTie &&
+                                        typeof notation.applyTiedDrums === "function"
+                                            ? notation.applyTiedDrums(
+                                                  turtle,
+                                                  pendingTie,
+                                                  combinedDrums,
+                                                  isRestNote,
+                                                  insertedTie,
+                                                  () =>
+                                                      activity.logo.updateNotation(
+                                                          noteToStage,
+                                                          duration,
+                                                          turtle,
+                                                          -1,
+                                                          combinedDrums
+                                                      )
+                                              )
+                                            : "none";
+
+                                    if (tieResult !== "collapsed") {
+                                        const melodyStart = hasStaging ? melodyStaging.length : -1;
+                                        const drumStart = hasStaging ? drumStaging.length : -1;
+                                        activity.logo.updateNotation(
+                                            noteToStage,
+                                            d,
+                                            turtle,
+                                            -1,
+                                            tieResult === "tied" ? combinedDrums : playedDrums
+                                        );
+                                        if (
+                                            isFirstTieNote &&
+                                            hasStaging &&
+                                            !continuedTieDuration &&
+                                            tur.singer.justCounting.length === 0 &&
+                                            tur.singer.tieNoteExtras.length > 0
+                                        ) {
+                                            tur.singer.tieNoteExtras[10] = {
+                                                melodyStart,
+                                                melodyEnd: melodyStaging.length,
+                                                drumStart,
+                                                drumEnd: drumStaging.length,
+                                                drums: [
+                                                    ...new Set([
+                                                        ...tur.singer.tieFirstDrums,
+                                                        ...playedDrums
+                                                    ])
+                                                ],
+                                                isRest: isRestNote
+                                            };
+                                        }
+                                    }
                                 }
                             }
                         }

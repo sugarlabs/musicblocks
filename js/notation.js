@@ -224,6 +224,109 @@ class Notation {
     }
 
     /**
+     * Filters out noise patches, which are not written on the drum staff.
+     *
+     * @param {string[]} drums
+     * @returns {string[]}
+     */
+    _notatedDrums(drums) {
+        return drums.filter(name => !["noise1", "noise2", "noise3"].includes(name));
+    }
+
+    /**
+     * Applies combined drums to the first staged note of a tie pair.
+     * Drum-only pairs (when no meter change sits between them) are replaced
+     * with one note at the start of the tie via `stageCombined`.
+     *
+     * @param turtle
+     * @param {{melodyStart: number, melodyEnd: number, drumStart: number, drumEnd: number, isRest: boolean}} slice
+     * @param {string[]} drums
+     * @param {boolean} isRest - whether the second note has no pitches
+     * @param {boolean} insertedTie - whether "tie" was just pushed to melody staging
+     * @param {Function} stageCombined - stages the collapsed note with combined length
+     * @returns {string} "collapsed", "tied", or "none"
+     */
+    applyTiedDrums(turtle, slice, drums, isRest, insertedTie, stageCombined) {
+        const notatedDrums = this._notatedDrums(drums);
+        if (notatedDrums.length === 0) return "none";
+
+        const melody = this._notationStaging[turtle];
+        const drumStaging = this._notationDrumStaging[turtle];
+        if (!Array.isArray(melody) || !Array.isArray(drumStaging)) {
+            return "none";
+        }
+        const melodyBetweenEnd = insertedTie ? melody.length - 1 : melody.length;
+        if (
+            slice.melodyStart < 0 ||
+            slice.drumStart < 0 ||
+            slice.melodyStart > slice.melodyEnd ||
+            slice.drumStart > slice.drumEnd ||
+            slice.melodyEnd > melodyBetweenEnd ||
+            slice.drumEnd > drumStaging.length
+        ) {
+            return "none";
+        }
+
+        const ARGUMENTS = { key: 2, tempo: 2, meter: 2, pickup: 1, markup: 1, markdown: 1 };
+        const melodyBetween = melody.slice(slice.melodyEnd, melodyBetweenEnd);
+        let crossesMeter = false;
+        for (let i = 0; i < melodyBetween.length; i++) {
+            const entry = melodyBetween[i];
+            if (entry === "meter") {
+                crossesMeter = true;
+                break;
+            }
+            if (typeof entry === "string" && Object.hasOwn(ARGUMENTS, entry)) {
+                i += ARGUMENTS[entry];
+            }
+        }
+
+        if (slice.isRest && isRest && !crossesMeter) {
+            if (insertedTie) {
+                this.notationRemoveTie(turtle);
+            }
+            const melodyTrailing = melody.splice(slice.melodyEnd);
+            const drumTrailing = drumStaging.splice(slice.drumEnd);
+            const removedMelody = melody.splice(slice.melodyStart);
+            drumStaging.splice(slice.drumStart);
+            const firstMarkup = [];
+            for (let i = 0; i < removedMelody.length; i++) {
+                if (removedMelody[i] === "markup" || removedMelody[i] === "markdown") {
+                    firstMarkup.push(removedMelody[i], removedMelody[i + 1]);
+                    i += 1;
+                }
+            }
+            stageCombined();
+            if (firstMarkup.length > 0) {
+                melody.push(...firstMarkup);
+            }
+            melody.push(...melodyTrailing);
+            drumStaging.push(...drumTrailing);
+            return "collapsed";
+        }
+
+        const drumSymbols = [...new Set(notatedDrums.map(name => getDrumSymbol(name)))];
+        for (let i = slice.melodyStart; i < slice.melodyEnd; i++) {
+            if (Array.isArray(melody[i])) {
+                melody[i][7] = notatedDrums.slice();
+            }
+        }
+        let inserted = 0;
+        for (let i = slice.drumStart; i < slice.drumEnd; i++) {
+            const idx = i + inserted;
+            if (Array.isArray(drumStaging[idx])) {
+                drumStaging[idx][0] = drumSymbols.slice();
+                if (i + 1 < slice.drumEnd && Array.isArray(drumStaging[idx + 1])) {
+                    drumStaging.splice(idx + 1, 0, "tie");
+                    inserted += 1;
+                }
+            }
+        }
+        this.notationInsertDrumTie(turtle);
+        return "tied";
+    }
+
+    /**
      * Updates the music notation used for Lilypond output.
      *
      * @param note
@@ -239,9 +342,7 @@ class Notation {
         const obj = durationToNoteValue(duration);
 
         const tur = this.activity.turtles.ithTurtle(turtle);
-        const notatedDrums = [...drum].filter(
-            name => !["noise1", "noise2", "noise3"].includes(name)
-        );
+        const notatedDrums = this._notatedDrums([...drum]);
         const isNotatedDrum = notatedDrums.length > 0;
         const instrumentName = tur.singer.instrumentNames?.length
             ? last(tur.singer.instrumentNames)

@@ -3761,6 +3761,181 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
 
         expect(getScheduledEvents()[0].note).toBeCloseTo(expected, 6);
     });
+
+    describe("tied drum notation staging", () => {
+        const Notation = require("../notation");
+        let savedGlobals;
+
+        const attachRealNotation = () => {
+            const notation = new Notation(activityMock);
+            notation._notationStaging[0] = [];
+            notation._notationDrumStaging[0] = [];
+            activityMock.logo.notation = notation;
+            activityMock.logo.runningLilypond = true;
+            activityMock.logo.notationMIDI = jest.fn();
+            activityMock.logo.updateNotation = (note, dur, turtle, insideChord, drum) => {
+                notation.doUpdateNotation(note, dur, turtle, insideChord, drum);
+            };
+            return notation;
+        };
+
+        beforeEach(() => {
+            savedGlobals = {
+                durationToNoteValue: global.durationToNoteValue,
+                getDrumSymbol: global.getDrumSymbol,
+                last: global.last
+            };
+            global.durationToNoteValue = musicUtils.durationToNoteValue;
+            global.getDrumSymbol = name =>
+                ({
+                    "snare drum": "sn",
+                    "bass drum": "bd",
+                    "kick drum": "bd",
+                    "hi hat": "hh"
+                })[name] || "hh";
+            global.last = arr => arr[arr.length - 1];
+        });
+
+        afterEach(() => {
+            Object.assign(global, savedGlobals);
+        });
+
+        test("writes tied snare and bass drum as one half-note chord before the next kick", () => {
+            const notation = attachRealNotation();
+            Singer.RhythmActions.doTie(0, "tie1");
+
+            seedNoteBlock(singer, "note1", "rest", 4, 4, ["snare drum"]);
+            singer.inNoteBlock = ["note1"];
+            Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
+
+            seedNoteBlock(singer, "note2", "rest", 4, 4, ["bass drum"]);
+            singer.inNoteBlock = ["note2"];
+            Singer.processNote(activityMock, 4, false, "note2", 0, jest.fn());
+
+            singer.tie = false;
+            seedNoteBlock(singer, "note3", "rest", 4, 4, ["kick drum"]);
+            singer.inNoteBlock = ["note3"];
+            Singer.processNote(activityMock, 4, false, "note3", 0, jest.fn());
+
+            expect(
+                notation.notationStaging[0].map(entry => [entry[0], entry[1], entry[7]])
+            ).toEqual([
+                [["R"], 2, ["snare drum", "bass drum"]],
+                [["R"], 4, ["kick drum"]]
+            ]);
+            expect(notation.notationDrumStaging[0].map(entry => [entry[0], entry[1]])).toEqual([
+                [["sn", "bd"], 2],
+                [["bd"], 4]
+            ]);
+        });
+
+        test("writes tied kick and kick as one half-note kick before the next hi hat", () => {
+            const notation = attachRealNotation();
+            Singer.RhythmActions.doTie(0, "tie1");
+
+            seedNoteBlock(singer, "note1", "rest", 4, 4, ["kick drum"]);
+            singer.inNoteBlock = ["note1"];
+            Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
+
+            seedNoteBlock(singer, "note2", "rest", 4, 4, ["kick drum"]);
+            singer.inNoteBlock = ["note2"];
+            Singer.processNote(activityMock, 4, false, "note2", 0, jest.fn());
+
+            singer.tie = false;
+            seedNoteBlock(singer, "note3", "rest", 4, 4, ["hi hat"]);
+            singer.inNoteBlock = ["note3"];
+            Singer.processNote(activityMock, 4, false, "note3", 0, jest.fn());
+
+            expect(
+                notation.notationStaging[0].map(entry => [entry[0], entry[1], entry[7]])
+            ).toEqual([
+                [["R"], 2, ["kick drum"]],
+                [["R"], 4, ["hi hat"]]
+            ]);
+            expect(notation.notationDrumStaging[0].map(entry => [entry[0], entry[1]])).toEqual([
+                [["bd"], 2],
+                [["hh"], 4]
+            ]);
+        });
+
+        test("writes combined drums on the start of the tie when only one side has a drum", () => {
+            const notation = attachRealNotation();
+            Singer.RhythmActions.doTie(0, "tie1");
+
+            seedNoteBlock(singer, "note1", "rest", 4, 4, ["snare drum"]);
+            singer.inNoteBlock = ["note1"];
+            Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
+
+            seedNoteBlock(singer, "note2", "rest", 4, 4, []);
+            singer.inNoteBlock = ["note2"];
+            Singer.processNote(activityMock, 4, false, "note2", 0, jest.fn());
+
+            expect(notation.notationDrumStaging[0].map(entry => [entry[0], entry[1]])).toEqual([
+                [["sn"], 2]
+            ]);
+
+            singer.tieCarryOver = 0;
+            seedNoteBlock(singer, "note3", "rest", 4, 4, []);
+            singer.inNoteBlock = ["note3"];
+            Singer.processNote(activityMock, 4, false, "note3", 0, jest.fn());
+
+            seedNoteBlock(singer, "note4", "rest", 4, 4, ["hi hat"]);
+            singer.inNoteBlock = ["note4"];
+            Singer.processNote(activityMock, 4, false, "note4", 0, jest.fn());
+
+            expect(notation.notationDrumStaging[0].map(entry => [entry[0], entry[1]])).toEqual([
+                [["sn"], 2],
+                [["hh"], 2]
+            ]);
+        });
+
+        test("keeps pitched tie intact while combining and tying drums on both sides", () => {
+            const notation = attachRealNotation();
+            Singer.RhythmActions.doTie(0, "tie1");
+
+            seedNoteBlock(singer, "note1", "C", 4, 4, ["snare drum"]);
+            singer.inNoteBlock = ["note1"];
+            Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
+
+            seedNoteBlock(singer, "note2", "C", 4, 4, ["bass drum"]);
+            singer.inNoteBlock = ["note2"];
+            Singer.processNote(activityMock, 4, false, "note2", 0, jest.fn());
+
+            expect(notation.notationStaging[0]).toHaveLength(3);
+            expect(notation.notationStaging[0][0][0]).toEqual(["C4"]);
+            expect(notation.notationStaging[0][0][7]).toEqual(["snare drum", "bass drum"]);
+            expect(notation.notationStaging[0][1]).toBe("tie");
+            expect(notation.notationStaging[0][2][0]).toEqual(["C4"]);
+            expect(notation.notationStaging[0][2][7]).toEqual(["snare drum", "bass drum"]);
+            expect(notation.notationDrumStaging[0]).toHaveLength(3);
+            expect(notation.notationDrumStaging[0][0][0]).toEqual(["sn", "bd"]);
+            expect(notation.notationDrumStaging[0][1]).toBe("tie");
+            expect(notation.notationDrumStaging[0][2][0]).toEqual(["sn", "bd"]);
+        });
+
+        test("collapses tied Set Drum notes into one combined drum hit", () => {
+            const notation = attachRealNotation();
+            singer.drumStyle = ["snare drum"];
+            Singer.RhythmActions.doTie(0, "tie1");
+
+            seedNoteBlock(singer, "note1", "C", 4, 4, []);
+            singer.oscList.note1 = [];
+            singer.inNoteBlock = ["note1"];
+            Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
+
+            seedNoteBlock(singer, "note2", "C", 4, 4, []);
+            singer.oscList.note2 = [];
+            singer.inNoteBlock = ["note2"];
+            Singer.processNote(activityMock, 4, false, "note2", 0, jest.fn());
+
+            expect(
+                notation.notationStaging[0].map(entry => [entry[0], entry[1], entry[7]])
+            ).toEqual([[["R"], 2, ["snare drum"]]]);
+            expect(notation.notationDrumStaging[0].map(entry => [entry[0], entry[1]])).toEqual([
+                [["sn"], 2]
+            ]);
+        });
+    });
 });
 
 describe("processNote notation and MIDI emission guards against non-positive durations", () => {

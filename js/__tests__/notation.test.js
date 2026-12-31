@@ -564,6 +564,144 @@ describe("Notation Class", () => {
         });
     });
 
+    describe("applyTiedDrums", () => {
+        it("collapses a drum-only tie while preserving markup and trailing markers", () => {
+            const turtle = "turtle1";
+            notation.doUpdateNotation(["R"], 4, turtle, -1, []);
+            notation._notationStaging[turtle].push("markup", "hit");
+            const slice = {
+                melodyStart: 0,
+                melodyEnd: notation._notationStaging[turtle].length,
+                drumStart: 0,
+                drumEnd: notation._notationDrumStaging[turtle].length,
+                isRest: true
+            };
+            notation._notationStaging[turtle].push("tempo", 120, 4);
+            notation.notationInsertTie(turtle);
+
+            getDrumSymbol.mockReturnValueOnce("sn").mockReturnValueOnce("bd");
+            const result = notation.applyTiedDrums(
+                turtle,
+                slice,
+                ["snare drum", "bass drum"],
+                true,
+                true,
+                () => notation.doUpdateNotation(["R"], 2, turtle, -1, ["snare drum", "bass drum"])
+            );
+
+            expect(result).toBe("collapsed");
+            expect(notation._notationStaging[turtle]).toHaveLength(6);
+            expect(notation._notationStaging[turtle][0][0]).toEqual(["R"]);
+            expect(notation._notationStaging[turtle][0][7]).toEqual(["snare drum", "bass drum"]);
+            expect(notation._notationStaging[turtle].slice(1)).toEqual([
+                "markup",
+                "hit",
+                "tempo",
+                120,
+                4
+            ]);
+            expect(notation._notationDrumStaging[turtle]).toHaveLength(1);
+            expect(notation._notationDrumStaging[turtle][0][0]).toEqual(["sn", "bd"]);
+        });
+
+        it("returns none and leaves staging intact for noise-only drums or invalid slices", () => {
+            const turtle = "turtle1";
+            notation.doUpdateNotation(["R"], 4, turtle, -1, []);
+            notation.notationInsertTie(turtle);
+            const slice = {
+                melodyStart: 0,
+                melodyEnd: 1,
+                drumStart: 0,
+                drumEnd: 1,
+                isRest: true
+            };
+            const stageCombined = jest.fn();
+
+            expect(
+                notation.applyTiedDrums(turtle, slice, ["noise1"], true, true, stageCombined)
+            ).toBe("none");
+            expect(stageCombined).not.toHaveBeenCalled();
+            expect(notation._notationStaging[turtle]).toContain("tie");
+
+            expect(
+                notation.applyTiedDrums(
+                    turtle,
+                    { ...slice, melodyEnd: 5 },
+                    ["snare drum"],
+                    true,
+                    true,
+                    stageCombined
+                )
+            ).toBe("none");
+            expect(stageCombined).not.toHaveBeenCalled();
+        });
+
+        it("does not mistake a markup argument named meter for a meter change", () => {
+            const turtle = "turtle1";
+            notation.doUpdateNotation(["R"], 4, turtle, -1, []);
+            const slice = {
+                melodyStart: 0,
+                melodyEnd: 1,
+                drumStart: 0,
+                drumEnd: 1,
+                isRest: true
+            };
+            notation._notationStaging[turtle].push("markup", "meter");
+            notation.notationInsertTie(turtle);
+
+            getDrumSymbol.mockReturnValueOnce("bd");
+            const result = notation.applyTiedDrums(turtle, slice, ["kick drum"], true, true, () =>
+                notation.doUpdateNotation(["R"], 2, turtle, -1, ["kick drum"])
+            );
+
+            expect(result).toBe("collapsed");
+            expect(notation._notationStaging[turtle]).toEqual([
+                expect.arrayContaining([["R"]]),
+                "markup",
+                "meter"
+            ]);
+            expect(notation._notationDrumStaging[turtle][0][0]).toEqual(["bd"]);
+        });
+
+        it("updates split first-note pieces and ties them instead of collapsing across a meter change", () => {
+            const turtle = "turtle1";
+            notation.doUpdateNotation(["R"], 4, turtle, -1, []);
+            notation.notationInsertTie(turtle);
+            notation.doUpdateNotation(["R"], 4, turtle, -1, []);
+            const slice = {
+                melodyStart: 0,
+                melodyEnd: notation._notationStaging[turtle].length,
+                drumStart: 0,
+                drumEnd: notation._notationDrumStaging[turtle].length,
+                isRest: true
+            };
+            notation._notationStaging[turtle].push("meter", 3, 4);
+            notation.notationInsertTie(turtle);
+
+            getDrumSymbol.mockReturnValueOnce("sn").mockReturnValueOnce("bd");
+            const stageCombined = jest.fn();
+            const result = notation.applyTiedDrums(
+                turtle,
+                slice,
+                ["snare drum", "bass drum"],
+                true,
+                true,
+                stageCombined
+            );
+
+            expect(result).toBe("tied");
+            expect(stageCombined).not.toHaveBeenCalled();
+            expect(notation._notationStaging[turtle][0][7]).toEqual(["snare drum", "bass drum"]);
+            expect(notation._notationStaging[turtle][2][7]).toEqual(["snare drum", "bass drum"]);
+            expect(notation._notationDrumStaging[turtle].map(entry => entry[0])).toEqual([
+                ["sn", "bd"],
+                "t",
+                ["sn", "bd"],
+                "t"
+            ]);
+        });
+    });
+
     describe("setStagingAside and restoreStaging", () => {
         it("should drop everything notated in between", () => {
             const turtle = "turtle1";
