@@ -614,6 +614,22 @@ describe("Palettes Class", () => {
 
             expect(palettes._getPaletteNameFromRow(row)).toBe("rhythm");
         });
+
+        test("falls back to the label when the stored name is empty", () => {
+            const row = document.createElement("tr");
+            row.insertCell(-1);
+            row.insertCell(-1).textContent = " Rhythm ";
+            row.dataset.paletteName = "";
+
+            expect(palettes._getPaletteNameFromRow(row)).toBe("rhythm");
+        });
+
+        test("returns null for a row with no label cell and no stored name", () => {
+            const row = document.createElement("tr");
+            row.insertCell(-1);
+
+            expect(palettes._getPaletteNameFromRow(row)).toBeNull();
+        });
     });
 
     describe("deltaY method", () => {
