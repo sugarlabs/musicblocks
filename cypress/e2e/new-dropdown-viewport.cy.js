@@ -65,9 +65,11 @@ describe("New project dropdown viewport", () => {
             });
 
             cy.get(confirmationMessage).should($msg => {
-                const rect = $msg[0].getBoundingClientRect();
+                const msg = $msg[0];
+                const rect = msg.getBoundingClientRect();
                 expect(rect.left, "message left bound").to.be.at.least(0);
                 expect(rect.right, "message right bound").to.be.at.most(width);
+                expect(msg.scrollWidth, "message text not clipped").to.be.at.most(msg.clientWidth);
             });
 
             [confirmButton, cancelButton].forEach(selector => {
