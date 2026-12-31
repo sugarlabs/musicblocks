@@ -58,6 +58,7 @@ global.docById = jest.fn(() => ({
 global.docByName = jest.fn(() => []);
 const ManagedTimer = require("../../utils/ManagedTimer.js");
 global.ManagedTimer = ManagedTimer;
+global.pubsub = require("../../pubsub.js").pubsub;
 global.announceToScreenReader = jest.fn();
 
 global.window = {
@@ -2340,6 +2341,7 @@ describe("TimbreWidget", () => {
                         );
                         mockBlocks.blockList.push(createBlock(blockName, connections, value));
                     }
+                    pubsub.emit("finishedLoading", { firstBlock: blockOffset });
                 })
             };
 
@@ -4108,6 +4110,8 @@ describe("TimbreWidget", () => {
 describe("TimbreWidget with a real DOM", () => {
     let timbre;
     let blockList;
+    let loadQueue;
+    let holdLoads;
     const saved = {};
 
     const makeBlock = (name, value, connections) => ({
@@ -4118,6 +4122,30 @@ describe("TimbreWidget with a real DOM", () => {
         updateCache: jest.fn(),
         isClampBlock: () => false
     });
+
+    // Runs the waiting loads in order and reports each by its token, as Blocks does.
+    const runLoads = () => {
+        while (loadQueue.length > 0) {
+            const { stack, token } = loadQueue.shift();
+            if (!Array.isArray(stack)) {
+                pubsub.emit("loadFailed", { token, error: new Error("Invalid block data") });
+                continue;
+            }
+            const firstBlock = blockList.length;
+            for (const [, spec, , , connections] of stack) {
+                const name = Array.isArray(spec) ? spec[0] : spec;
+                const value = Array.isArray(spec) ? spec[1].value : undefined;
+                blockList.push(
+                    makeBlock(
+                        name,
+                        value,
+                        connections.map(c => (c === null ? null : c + firstBlock))
+                    )
+                );
+            }
+            pubsub.emit("finishedLoading", { token, firstBlock });
+        }
+    };
 
     beforeEach(() => {
         for (const name of [
@@ -4139,6 +4167,9 @@ describe("TimbreWidget with a real DOM", () => {
         jsdomDocument.body.textContent = "";
 
         blockList = [makeBlock("timbre", undefined, [null, null, null, null])];
+        loadQueue = [];
+        holdLoads = false;
+        let lastToken = 0;
         const blocks = {
             blockList,
             clampBlocksToCheck: [],
@@ -4147,18 +4178,12 @@ describe("TimbreWidget with a real DOM", () => {
             adjustExpandableClampBlock: jest.fn(),
             sendStackToTrash: jest.fn(),
             loadNewBlocks: jest.fn(stack => {
-                const offset = blockList.length;
-                for (const [, spec, , , connections] of stack) {
-                    const name = Array.isArray(spec) ? spec[0] : spec;
-                    const value = Array.isArray(spec) ? spec[1].value : undefined;
-                    blockList.push(
-                        makeBlock(
-                            name,
-                            value,
-                            connections.map(c => (c === null ? null : c + offset))
-                        )
-                    );
+                const token = ++lastToken;
+                loadQueue.push({ stack, token });
+                if (!holdLoads) {
+                    runLoads();
                 }
+                return token;
             })
         };
 
@@ -4286,6 +4311,138 @@ describe("TimbreWidget with a real DOM", () => {
 
         expect(blockList[blockList[1].connections[2]].name).toBe("divide");
         expect(blockList[2].connections[2]).toBe(6);
+    });
+
+    test("moving the rate slider updates a vibrato whose rate is not yet a / b", async () => {
+        blockList.push(makeBlock("vibrato", undefined, [0, 2, 3, null, null])); // 1
+        blockList.push(makeBlock("number", 5, [1]), makeBlock("number", 0.25, [1])); // 2, 3
+        timbre.vibratoEffect = [1];
+        timbre.vibratoParams = [5, 4];
+        timbre._effects();
+        await pick("effectsName", "Vibrato");
+
+        slide("myRangeFx1", "12"); // 1/8
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        const divide = blockList[blockList[1].connections[2]];
+        expect(divide.name).toBe("divide");
+        expect(divide.connections.slice(1).map(blk => blockList[blk].value)).toEqual([1, 8]);
+        expect(instrumentsEffects[0].custom.vibratoRate).toBe(8);
+        expect(blockList.filter(block => block.name === "divide")).toHaveLength(1);
+    });
+
+    describe("editing a vibrato rate of 0.25 while blocks load", () => {
+        const settled = () => new Promise(resolve => setTimeout(resolve, 0));
+        const rate = () => {
+            const divide = blockList[blockList[1].connections[2]];
+            return divide.connections.slice(1).map(blk => blockList[blk]?.value);
+        };
+
+        beforeEach(async () => {
+            blockList.push(makeBlock("vibrato", undefined, [0, 2, 3, null, null])); // 1
+            blockList.push(makeBlock("number", 5, [1]), makeBlock("number", 0.25, [1])); // 2, 3
+            timbre.vibratoEffect = [1];
+            timbre.vibratoParams = [5, 4];
+            timbre._effects();
+            await pick("effectsName", "Vibrato");
+            holdLoads = true;
+        });
+
+        test("the edit survives blocks that are slow to load", async () => {
+            slide("myRangeFx1", "12"); // 1/8
+            await settled();
+            runLoads();
+            await settled();
+
+            expect(rate()).toEqual([1, 8]);
+        });
+
+        test("blocks from a load ahead of it are left alone", async () => {
+            timbre.activity.blocks.loadNewBlocks([[0, ["number", { value: 9 }], 0, 0, [null]]]);
+            slide("myRangeFx1", "12");
+            runLoads();
+            await settled();
+
+            expect(blockList[4]).toMatchObject({ value: 9, connections: [null] });
+            expect(rate()).toEqual([1, 8]);
+        });
+
+        test("another load failing does not lose the edit", async () => {
+            timbre.activity.blocks.loadNewBlocks(42);
+            slide("myRangeFx1", "12");
+            runLoads();
+            await settled();
+
+            expect(rate()).toEqual([1, 8]);
+        });
+
+        test.each(["throws", "reports a failure"])(
+            "the next edit works after a load that %s",
+            async how => {
+                const logged = jest.spyOn(console, "error").mockImplementation(() => {});
+                if (how === "throws") {
+                    timbre.activity.blocks.loadNewBlocks.mockImplementationOnce(() => {
+                        throw new Error("load failed");
+                    });
+                }
+                const failed = timbre._update(0, 8, 1);
+                loadQueue.forEach(load => (load.stack = null));
+                runLoads();
+                await expect(failed).resolves.toBeUndefined();
+                expect(blockList[1].connections[2]).toBe(3);
+                expect(logged).toHaveBeenCalledTimes(1);
+                logged.mockRestore();
+
+                slide("myRangeFx1", "12");
+                runLoads();
+                await settled();
+
+                expect(rate()).toEqual([1, 8]);
+            }
+        );
+
+        test.each([
+            ["deleted", () => (blockList[1].trash = true)],
+            ["purged from the trash", () => (blockList[1] = null)],
+            ["given another rate", () => (blockList[1].connections[2] = 2)]
+        ])("a vibrato %s meanwhile drops the new blocks", async (_how, change) => {
+            const edit = timbre._update(0, 8, 1);
+            change();
+            const connections = blockList[1]?.connections.slice();
+            runLoads();
+            await edit;
+
+            const { sendStackToTrash } = timbre.activity.blocks;
+            expect(sendStackToTrash).toHaveBeenCalledWith(blockList[4], false);
+            expect(blockList[4].name).toBe("divide");
+            expect(blockList[1]?.connections).toEqual(connections);
+        });
+
+        test("an intensity edit does not wait for the rate", () => {
+            slide("myRangeFx0", "9");
+
+            expect(blockList[2].value).toBe(9);
+            expect(timbre.activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        });
+    });
+
+    test("a rate edit still converting leaves the effect opened after it alone", async () => {
+        blockList.push(makeBlock("vibrato", undefined, [0, 2, 3, null, null])); // 1
+        blockList.push(makeBlock("number", 5, [1]), makeBlock("number", 0.25, [1])); // 2, 3
+        blockList.push(makeBlock("chorus", undefined, [0, 5, 6, 7, null, null])); // 4
+        for (const value of [1, 2, 30]) blockList.push(makeBlock("number", value, [4])); // 5-7
+        timbre.vibratoEffect = [1];
+        timbre.vibratoParams = [5, 4];
+        timbre.chorusEffect = [4];
+        timbre.chorusParams = [1, 2, 30];
+        timbre._effects();
+        await pick("effectsName", "Vibrato");
+
+        slide("myRangeFx1", "12");
+        await pick("effectsName", "Chorus");
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect([5, 6, 7].map(blk => blockList[blk].value)).toEqual([1, 2, 30]);
     });
 
     test.each([1, 2])("reopening the panel keeps edited frequencies for %i filters", count => {
