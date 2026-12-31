@@ -972,20 +972,41 @@ describe("piemenus behavioral tests", () => {
 
             test("closing clears pending _triggerLock timer and resets _triggerLock to false", () => {
                 piemenuIntervals(mockBlock, "perfect 4");
+                // Flush the 50ms setup timers before triggering audio so only the unlock timer is pending.
+                jest.advanceTimersByTime(60);
+                expect(jest.getTimerCount()).toBe(0);
+
                 // Trigger a valid interval preview to arm _triggerLock and its 125ms timeout.
                 mockBlock._intervalNameWheel.selectedNavItemIndex = 0;
                 mockBlock._intervalWheel.selectedNavItemIndex = 3; // perfect 4
                 mockBlock._intervalWheel.navItems[3].navigateFunction();
 
                 expect(mockBlock._triggerLock).toBe(true);
-                expect(jest.getTimerCount()).toBeGreaterThan(0);
+                expect(jest.getTimerCount()).toBe(1);
 
                 mockBlock._exitWheel.navigateWheel(0);
 
                 expect(mockBlock._triggerLock).toBe(false);
-                // Re-running after advancing timers must not cause stale lock flips or errors.
-                jest.advanceTimersByTime(200);
+                expect(jest.getTimerCount()).toBe(0);
+            });
+
+            test("suppressed selection while _triggerLock is active does not extend the 125ms unlock timer", () => {
+                piemenuIntervals(mockBlock, "perfect 4");
+                jest.advanceTimersByTime(60);
+
+                mockBlock._intervalNameWheel.selectedNavItemIndex = 0;
+                mockBlock._intervalWheel.selectedNavItemIndex = 3;
+                mockBlock._intervalWheel.navItems[3].navigateFunction();
+                expect(mockBlock._triggerLock).toBe(true);
+
+                // A rapid selection at +60ms is suppressed and must not push back the 125ms unlock.
+                jest.advanceTimersByTime(60);
+                mockBlock._intervalWheel.navItems[3].navigateFunction();
+                expect(mockBlock._triggerLock).toBe(true);
+
+                jest.advanceTimersByTime(65);
                 expect(mockBlock._triggerLock).toBe(false);
+                expect(jest.getTimerCount()).toBe(0);
             });
         });
     });

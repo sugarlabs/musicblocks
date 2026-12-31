@@ -3866,15 +3866,15 @@ const piemenuIntervals = (block, selectedInterval) => {
                 null,
                 null
             );
-        }
 
-        if (triggerLockTimer !== null) {
-            clearTimeout(triggerLockTimer);
+            if (triggerLockTimer !== null) {
+                clearTimeout(triggerLockTimer);
+            }
+            triggerLockTimer = setTimeout(() => {
+                triggerLockTimer = null;
+                that._triggerLock = false;
+            }, 125); // 1/8 second in milliseconds
         }
-        triggerLockTimer = setTimeout(() => {
-            triggerLockTimer = null;
-            that._triggerLock = false;
-        }, 125); // 1/8 second in milliseconds
     };
 
     // Set up handlers for preview.
