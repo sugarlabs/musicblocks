@@ -45,6 +45,30 @@ class AST2BlockList {
     }
 
     /**
+     * Returns whether a value can be shown by the picker block of an argument type. The
+     * accidentalname and invertmode blocks only know the values in their pie menus.
+     *
+     * @param {String} type - argument type, which is also the name of its block
+     * @param {*} value - candidate value
+     * @returns {Boolean} false if the block is a picker that does not have the value
+     */
+    static _isPickerValue(type, value) {
+        if (type === "accidentalname") {
+            const constants =
+                (typeof window !== "undefined" && window.MusicUtilsConstants) ||
+                require("../utils/musicutils-constants");
+            return constants.ACCIDENTALNAMES.includes(value);
+        }
+        if (type === "invertmode") {
+            const i18n =
+                (typeof window !== "undefined" && window.MusicUtilsI18n) ||
+                require("../utils/musicutils-i18n");
+            return i18n.INVERTMODES.some(mode => mode[1] === value);
+        }
+        return true;
+    }
+
+    /**
      * Returns whether a pitch name is solfege (sol, ti♭, ...) rather than a note name (G, B♭, ...),
      * using the same test as the rest of Music Blocks. Microtonal prefixes (e.g. "^C", "vvD♭")
      * are stripped first, so a note name keeps its block.
@@ -1225,9 +1249,12 @@ class AST2BlockList {
                             argConfig.type === "IntervalExpression"
                         );
                     } else {
+                        // A value its picker block does not have stays editable as text.
                         vspaces += _addNthArgToBlockList(
                             [
-                                argConfig.type,
+                                AST2BlockList._isPickerValue(argConfig.type, arg)
+                                    ? argConfig.type
+                                    : "text",
                                 { value: typeof arg === "object" ? arg.identifier : arg }
                             ],
                             i + 1,
