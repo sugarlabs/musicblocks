@@ -346,6 +346,20 @@ describe("processABCNotes - Control Strings", () => {
         processABCNotes(logo, "0");
         expect(logo.notationNotes["0"]).toBe("(C4) [Q:1/4=90]D4 ");
     });
+
+    it("should close a slur before a crescendo that starts inside a tuplet", () => {
+        const tupletNote = pitch => [[pitch], 1, 0, [3, 1], 2, -1, false];
+        logo.notation.notationStaging["0"] = [
+            "begin slur",
+            tupletNote("C4"),
+            "begin crescendo",
+            "end slur",
+            tupletNote("D4"),
+            tupletNote("E4")
+        ];
+        processABCNotes(logo, "0");
+        expect(logo.notationNotes["0"]).toBe("((3:2C8)!<(!D8E8 | ");
+    });
 });
 
 describe("processABCNotes - Chords", () => {
