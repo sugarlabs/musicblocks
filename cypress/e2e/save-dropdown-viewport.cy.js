@@ -17,8 +17,11 @@ const expectReachable = item => {
     const rect = item.getBoundingClientRect();
     const doc = item.ownerDocument;
     const target = doc.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    // Disabled options (e.g. #save-png-beg before artwork is drawn) use
+    // .inactiveLink (pointer-events: none), so hit-testing lands on the <li>.
+    const container = item.classList.contains("inactiveLink") ? item.parentElement : item;
 
-    expect(item.contains(target), item.id).to.equal(true);
+    expect(container.contains(target), item.id).to.equal(true);
 };
 
 // Materialize 0.100.2 opens dropdowns with a 300ms slideDown that clears
