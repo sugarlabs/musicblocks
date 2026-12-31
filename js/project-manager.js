@@ -1139,6 +1139,81 @@ class ProjectManager {
         this._doLoad(true);
     }
 
+    /**
+     * Empty the canvas and start a fresh project for a file that is about to be
+     * imported, so the import opens on its own instead of on top of the blocks that
+     * are already there. The open project is saved first. A .tb file and an imported
+     * MIDI, ABC or MusicXML file go through the same steps.
+     *
+     * Resolves false when the open project could not be saved; the caller then leaves
+     * the workspace alone.
+     *
+     * @param {File} file - the file being imported, used for the new project's name.
+     * @param {object} options - finishLoading, projectName, saveSession and
+     *   initialiseLocalProject come from the file-chooser handler, which owns the
+     *   local-session helpers; clearCanvas keeps the .tb path's behaviour.
+     * @returns {Promise<boolean>} whether the project was replaced.
+     */
+    async _prepareProjectForImport(file, options = {}) {
+        const that = this.activity;
+        const {
+            clearCanvas = false,
+            finishLoading = () => {},
+            projectName,
+            saveSession = null,
+            initialiseLocalProject = null
+        } = options;
+
+        if (that.blocks.isLoading()) {
+            await new Promise((resolve, reject) => {
+                that.blocks.runAfterLoad(resolve, reject);
+            });
+        }
+
+        if (that.planet) {
+            try {
+                await that.planet.saveLocally({ rejectOnProjectSaveError: true });
+            } catch (error) {
+                ErrorHandler.capture(error, { operation: "saveProjectBeforeImport" });
+                finishLoading();
+                return false;
+            }
+            that.planet.closePlanet();
+        } else if (saveSession && initialiseLocalProject) {
+            try {
+                await saveSession();
+                await initialiseLocalProject(file);
+            } catch (error) {
+                ErrorHandler.capture(error, { operation: "saveProjectBeforeImport" });
+                finishLoading();
+                return false;
+            }
+        }
+
+        const trashComplete = new Promise(resolve => {
+            const onTrash = () => {
+                that.stage.removeAllEventListeners("trashsignal");
+                resolve();
+            };
+            that.stage.removeAllEventListeners("trashsignal");
+            that.stage.addEventListener("trashsignal", onTrash, false);
+        });
+        that.sendAllToTrash(false, true);
+        if (clearCanvas) {
+            that._allClear(false, true);
+        }
+        if (that.gitDropdownUI && typeof that.gitDropdownUI.clearForNewProject === "function") {
+            that.gitDropdownUI.clearForNewProject();
+        }
+
+        const initialization = that.planet
+            ? that.planet.initialiseNewProject(projectName, false)
+            : null;
+
+        await Promise.all([trashComplete, initialization]);
+        return true;
+    }
+
     // -----------------------------------------------------------------------
     // Export / save
     // -----------------------------------------------------------------------
@@ -1492,7 +1567,7 @@ class ProjectManager {
     // MIDI import
     // -----------------------------------------------------------------------
 
-    _midiImportBlocks(midi, source) {
+    _midiImportBlocks(midi, source, beforeImport) {
         if (document.getElementById("import-midi")) return;
 
         const modal = document.createElement("div");
@@ -1534,15 +1609,34 @@ class ProjectManager {
         importConfirm.style.marginRight = "16px";
         importConfirm.addEventListener("click", () => {
             const maxNoteBlocks = select.value;
-            require(["activity/midi"], () => {
-                Promise.resolve(transcribeMidi(midi, maxNoteBlocks, source)).catch(error => {
+            const startImport = () => {
+                require(["activity/midi"], () => {
+                    Promise.resolve(transcribeMidi(midi, maxNoteBlocks, source)).catch(error => {
+                        ErrorHandler.capture(error, { operation: "midiImport" });
+                        this.activity.errorMsg(
+                            _("Cannot load project from the file. Please check the file type.")
+                        );
+                    });
+                });
+            };
+            document.body.removeChild(modal);
+            if (typeof beforeImport !== "function") {
+                startImport();
+                return;
+            }
+            // The project is replaced before the transcription runs, so the notes land
+            // in a project of their own. A false result means the open project could
+            // not be saved, and the import is dropped.
+            Promise.resolve(beforeImport())
+                .then(ready => {
+                    if (ready !== false) startImport();
+                })
+                .catch(error => {
                     ErrorHandler.capture(error, { operation: "midiImport" });
                     this.activity.errorMsg(
                         _("Cannot load project from the file. Please check the file type.")
                     );
                 });
-            });
-            document.body.removeChild(modal);
         });
         modal.appendChild(importConfirm);
 
@@ -1715,55 +1809,17 @@ class ProjectManager {
             if (!_isProjectData(obj) || that.blocks.constructor.isLoadable?.(obj) === false) {
                 throw new Error("The file does not contain a Music Blocks project.");
             }
-            if (that.blocks.isLoading()) {
-                await new Promise((resolve, reject) => {
-                    that.blocks.runAfterLoad(resolve, reject);
-                });
-            }
 
-            if (that.planet) {
-                try {
-                    await that.planet.saveLocally({ rejectOnProjectSaveError: true });
-                } catch (error) {
-                    ErrorHandler.capture(error, { operation: "saveProjectBeforeImport" });
-                    finishLoading();
-                    return;
-                }
-                that.planet.closePlanet();
-            } else {
-                try {
-                    await saveLocalSession();
-                    await initialiseLocalImportedProject(file);
-                } catch (error) {
-                    ErrorHandler.capture(error, { operation: "saveProjectBeforeImport" });
-                    finishLoading();
-                    return;
-                }
-            }
-
-            const trashComplete = new Promise(resolve => {
-                const onTrash = () => {
-                    that.stage.removeAllEventListeners("trashsignal");
-                    resolve();
-                };
-                that.stage.removeAllEventListeners("trashsignal");
-                that.stage.addEventListener("trashsignal", onTrash, false);
+            const ready = await pm._prepareProjectForImport(file, {
+                clearCanvas,
+                finishLoading,
+                projectName: file ? getProjectName(file) : undefined,
+                saveSession: saveLocalSession,
+                initialiseLocalProject: initialiseLocalImportedProject
             });
-            that.sendAllToTrash(false, true);
-            if (clearCanvas) {
-                that._allClear(false, true);
-            }
-            if (that.gitDropdownUI && typeof that.gitDropdownUI.clearForNewProject === "function") {
-                that.gitDropdownUI.clearForNewProject();
-            }
+            if (!ready) return;
 
             try {
-                const initialization = that.planet
-                    ? that.planet.initialiseNewProject(getProjectName(file), false)
-                    : null;
-
-                await Promise.all([trashComplete, initialization]);
-
                 loadImportedBlocks(obj, errorOperation);
             } catch (error) {
                 that.stage.removeAllEventListeners("trashsignal");
@@ -1783,6 +1839,24 @@ class ProjectManager {
             return replacement;
         };
 
+        // An imported MIDI, ABC or MusicXML file opens on its own, the same way a .tb
+        // file does: the open project is saved and the canvas emptied first. "Merge
+        // with current project" keeps the current behaviour and adds the imported
+        // blocks to what is already there. Shared by the file chooser and the drop
+        // handler.
+        const prepareImport = async target => {
+            if (that.merging) {
+                that.merging = false;
+                return true;
+            }
+            return pm._prepareProjectForImport(target, {
+                finishLoading,
+                projectName: target ? getProjectName(target) : undefined,
+                saveSession: saveLocalSession,
+                initialiseLocalProject: initialiseLocalImportedProject
+            });
+        };
+
         that.fileChooser.addEventListener("click", event => {
             event.currentTarget.value = "";
         });
@@ -1790,6 +1864,7 @@ class ProjectManager {
         that.fileChooser.addEventListener(
             "change",
             () => {
+                const file = that.fileChooser.files[0];
                 const reader = new FileReader();
                 const midiReader = new FileReader();
                 const abcReader = new FileReader();
@@ -1855,7 +1930,7 @@ class ProjectManager {
                 midiReader.onload = e => {
                     try {
                         const midi = new Midi(e.target.result);
-                        pm._midiImportBlocks(midi, e.target.result);
+                        pm._midiImportBlocks(midi, e.target.result, () => prepareImport(file));
                     } catch (err) {
                         ErrorHandler.capture(err, { operation: "midiImport" });
                         if (that && typeof that.errorMsg === "function") {
@@ -1887,6 +1962,9 @@ class ProjectManager {
                             finishLoading();
                             return;
                         }
+
+                        const ready = await prepareImport(file);
+                        if (!ready) return;
 
                         await Promise.all(playableTunes.map(tune => that.parseABC(tune)));
                         finishLoading();
@@ -1945,6 +2023,9 @@ class ProjectManager {
                     pubsub.on("loadFailed", onFailed);
 
                     try {
+                        const ready = await prepareImport(file);
+                        if (!ready) return;
+
                         const result =
                             (event && event.target && event.target.result) || mxmlReader.result;
                         const mxmlData = _isArrayBuffer(result)
@@ -1975,7 +2056,6 @@ class ProjectManager {
                     }
                 };
 
-                const file = that.fileChooser.files[0];
                 if (file) {
                     const extension = file.name.split(".").pop().toLowerCase();
                     const isMidi = extension === "mid" || extension === "midi";
@@ -2046,7 +2126,7 @@ class ProjectManager {
             midiReader.onload = e => {
                 try {
                     const midi = new Midi(e.target.result);
-                    pm._midiImportBlocks(midi, e.target.result);
+                    pm._midiImportBlocks(midi, e.target.result, () => prepareImport(files[0]));
                 } catch (err) {
                     ErrorHandler.capture(err, { operation: "midiImportBlocks" });
                     if (that && typeof that.errorMsg === "function") {
@@ -2078,6 +2158,9 @@ class ProjectManager {
                         finishLoading();
                         return;
                     }
+
+                    const ready = await prepareImport(files[0]);
+                    if (!ready) return;
 
                     await Promise.all(playableTunes.map(tune => that.parseABC(tune)));
                     finishLoading();
@@ -2129,6 +2212,9 @@ class ProjectManager {
                 pubsub.on("loadFailed", onFailed);
 
                 try {
+                    const ready = await prepareImport(files[0]);
+                    if (!ready) return;
+
                     const mxmlData = _isArrayBuffer(event.target.result)
                         ? await extractMXMLFromMXL(event.target.result)
                         : event.target.result;

@@ -3103,6 +3103,28 @@ describe("_setupFileHandlers inner callbacks", () => {
         }
     });
 
+    // An imported MIDI, ABC or MusicXML file replaces the open project before it
+    // imports, and the replacement waits for the stage's trashsignal. A mocked stage
+    // never fires it, so the mock does.
+    const withTrashSignal = activity => {
+        const listeners = {};
+        activity.stage.addEventListener = jest.fn((evt, handler) => {
+            listeners[evt] = handler;
+        });
+        activity.stage.removeAllEventListeners = jest.fn(evt => {
+            if (evt) {
+                delete listeners[evt];
+                return;
+            }
+            for (const key of Object.keys(listeners)) delete listeners[key];
+        });
+        activity.stage.dispatchEvent = jest.fn(evt => {
+            if (listeners[evt]) listeners[evt]();
+        });
+        activity.sendAllToTrash = jest.fn(() => activity.stage.dispatchEvent("trashsignal"));
+        return activity;
+    };
+
     const captureHandlers = activity => {
         const handlers = {};
         activity.fileChooser.addEventListener = jest
@@ -4263,7 +4285,11 @@ describe("_setupFileHandlers inner callbacks", () => {
                 dataTransfer: { files: activity.fileChooser.files }
             });
 
-        expect(pm._midiImportBlocks).toHaveBeenCalledWith(expect.any(global.Midi), source);
+        expect(pm._midiImportBlocks).toHaveBeenCalledWith(
+            expect.any(global.Midi),
+            source,
+            expect.any(Function)
+        );
     });
 
     it("change handler handles midi reader error", () => {
@@ -4292,7 +4318,8 @@ describe("_setupFileHandlers inner callbacks", () => {
         activity.fileChooser.files = [{ name: "broken.mid" }];
         handlers.change();
 
-        expect(global.ErrorHandler.capture).toHaveBeenCalledWith(expect.any(Error), {
+        expect(global.ErrorHandler.capture).toHaveBeenCalledTimes(1);
+        expect(global.ErrorHandler.capture.mock.calls[0][1]).toEqual({
             operation: "midiImport"
         });
         global.Midi = class {
@@ -4348,7 +4375,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         };
         global.ABCJS.parseOnly.mockReturnValueOnce([mockTune]);
 
-        const activity = makeActivity();
+        const activity = withTrashSignal(makeActivity());
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();
@@ -4390,10 +4417,11 @@ describe("_setupFileHandlers inner callbacks", () => {
             global.ABCJS = { parseOnly: realABCJS.parseOnly };
 
             const captured = [];
-            const activity = makeActivity();
+            const activity = withTrashSignal(makeActivity());
             activity.blocks = {
                 loadNewBlocks: jest.fn(blocks => captured.push(blocks)),
-                clear: jest.fn()
+                clear: jest.fn(),
+                isLoading: jest.fn(() => false)
             };
             setupActivityAbcParser(activity);
             const handlers = captureHandlers(activity);
@@ -4488,7 +4516,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         global.ensureABCJS.mockResolvedValueOnce(undefined);
         global.ABCJS.parseOnly.mockReturnValueOnce([tune]);
 
-        const activity = makeActivity();
+        const activity = withTrashSignal(makeActivity());
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();
@@ -4528,7 +4556,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         const empty = { lines: [] };
         global.ABCJS.parseOnly.mockReturnValueOnce([empty, playable]);
 
-        const activity = makeActivity();
+        const activity = withTrashSignal(makeActivity());
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();
@@ -4564,7 +4592,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         };
         global.ABCJS.parseOnly.mockReturnValueOnce([restOnly]);
 
-        const activity = makeActivity();
+        const activity = withTrashSignal(makeActivity());
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();
@@ -4636,7 +4664,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         }
         global.FileReader = MockFR;
 
-        const activity = makeActivity();
+        const activity = withTrashSignal(makeActivity());
         activity.parseMXML.mockResolvedValueOnce(null);
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
@@ -4675,7 +4703,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         }
         global.FileReader = MockFR;
 
-        const activity = makeActivity();
+        const activity = withTrashSignal(makeActivity());
         activity.parseMXML.mockResolvedValueOnce(null);
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
@@ -4736,7 +4764,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         }
         global.FileReader = MockFR;
 
-        const activity = makeActivity();
+        const activity = withTrashSignal(makeActivity());
         const mxmlError = new Error("MusicXML import failed");
         activity.parseMXML.mockRejectedValueOnce(mxmlError);
         const handlers = captureHandlers(activity);
@@ -4776,7 +4804,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         }
         global.FileReader = MockFR;
 
-        const activity = makeActivity();
+        const activity = withTrashSignal(makeActivity());
         activity.parseMXML.mockResolvedValueOnce(42);
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
@@ -4815,7 +4843,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         }
         global.FileReader = MockFR;
 
-        const activity = makeActivity();
+        const activity = withTrashSignal(makeActivity());
         activity.parseMXML.mockResolvedValueOnce(42);
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
@@ -4858,7 +4886,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         }
         global.FileReader = MockFR;
 
-        const activity = makeActivity();
+        const activity = withTrashSignal(makeActivity());
         activity.parseMXML.mockResolvedValueOnce(42);
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
@@ -5197,7 +5225,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         const droppedTune = { lines: [{ staff: [{ voices: [[{ el_type: "note" }]] }] }] };
         global.ABCJS.parseOnly.mockReturnValueOnce([droppedTune]);
 
-        const activity = makeActivity();
+        const activity = withTrashSignal(makeActivity());
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();
@@ -5241,7 +5269,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         global.ensureABCJS.mockResolvedValueOnce(undefined);
         global.ABCJS.parseOnly.mockReturnValueOnce([tune]);
 
-        const activity = makeActivity();
+        const activity = withTrashSignal(makeActivity());
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();
@@ -5285,7 +5313,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         const empty = { lines: [] };
         global.ABCJS.parseOnly.mockReturnValueOnce([empty, playable]);
 
-        const activity = makeActivity();
+        const activity = withTrashSignal(makeActivity());
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();
@@ -5325,7 +5353,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         };
         global.ABCJS.parseOnly.mockReturnValueOnce([restOnly]);
 
-        const activity = makeActivity();
+        const activity = withTrashSignal(makeActivity());
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();
@@ -5405,7 +5433,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         global.FileReader = MockFR;
         jest.spyOn(window, "scroll").mockImplementation(() => {});
 
-        const activity = makeActivity();
+        const activity = withTrashSignal(makeActivity());
         activity.parseMXML.mockResolvedValueOnce(null);
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
@@ -5448,7 +5476,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         global.FileReader = MockFR;
         jest.spyOn(window, "scroll").mockImplementation(() => {});
 
-        const activity = makeActivity();
+        const activity = withTrashSignal(makeActivity());
         activity.parseMXML.mockResolvedValueOnce(null);
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
@@ -5487,7 +5515,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         global.FileReader = MockFR;
         jest.spyOn(window, "scroll").mockImplementation(() => {});
 
-        const activity = makeActivity();
+        const activity = withTrashSignal(makeActivity());
         const mxmlError = new Error("MusicXML import failed");
         activity.parseMXML.mockRejectedValueOnce(mxmlError);
         const handlers = captureHandlers(activity);
@@ -5531,7 +5559,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         global.FileReader = MockFR;
         jest.spyOn(window, "scroll").mockImplementation(() => {});
 
-        const activity = makeActivity();
+        const activity = withTrashSignal(makeActivity());
         activity.parseMXML.mockResolvedValueOnce(42);
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
@@ -5572,7 +5600,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         global.FileReader = MockFR;
         jest.spyOn(window, "scroll").mockImplementation(() => {});
 
-        const activity = makeActivity();
+        const activity = withTrashSignal(makeActivity());
         activity.parseMXML.mockResolvedValueOnce(42);
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
@@ -5599,6 +5627,279 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.loading).toBe(false);
         expect(document.body.style.cursor).toBe("default");
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
+    });
+
+    // Imports replace the open project unless the user chose to merge
+    // -----------------------------------------------------------------------
+
+    const makeImportPlanet = (calls, overrides = {}) => ({
+        saveLocally: jest.fn(async () => {
+            calls.push("save");
+        }),
+        closePlanet: jest.fn(),
+        initialiseNewProject: jest.fn((name, flag) => {
+            calls.push(`init:${name}:${flag}`);
+        }),
+        ...overrides
+    });
+
+    const abcMockFileReader = rawAbc => {
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = rawAbc;
+                this.onload = null;
+                readers.push(this);
+            }
+            readAsText() {
+                this.promise = this.onload({ target: { result: this.result } });
+                return this.promise;
+            }
+            readAsArrayBuffer() {}
+        }
+        return { MockFR, readers };
+    };
+
+    it("importing an ABC file saves the open project and empties the canvas first", async () => {
+        origFileReader = global.FileReader;
+        const { MockFR, readers } = abcMockFileReader("X:1\nK:C\nC");
+        global.FileReader = MockFR;
+        global.ensureABCJS.mockResolvedValueOnce(undefined);
+        const tune = { lines: [{ staff: [{ voices: [[{ el_type: "note" }]] }] }] };
+        global.ABCJS.parseOnly.mockReturnValueOnce([tune]);
+
+        const calls = [];
+        const activity = withTrashSignal(makeActivity());
+        activity.planet = makeImportPlanet(calls);
+        activity.sendAllToTrash = jest.fn(() => {
+            calls.push("trash");
+            activity.stage.dispatchEvent("trashsignal");
+        });
+        activity.parseABC = jest.fn(async () => {
+            calls.push("parse");
+        });
+
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "song.abc" }];
+        handlers.change();
+        await readers[2].promise;
+
+        expect(calls).toEqual(["save", "trash", "init:song:false", "parse"]);
+        expect(activity.planet.saveLocally).toHaveBeenCalledWith({
+            rejectOnProjectSaveError: true
+        });
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+        expect(activity.parseABC).toHaveBeenCalledWith(tune);
+    });
+
+    it("merging keeps the open project and adds the imported blocks to it", async () => {
+        origFileReader = global.FileReader;
+        const { MockFR, readers } = abcMockFileReader("X:1\nK:C\nC");
+        global.FileReader = MockFR;
+        global.ensureABCJS.mockResolvedValueOnce(undefined);
+        const tune = { lines: [{ staff: [{ voices: [[{ el_type: "note" }]] }] }] };
+        global.ABCJS.parseOnly.mockReturnValueOnce([tune]);
+
+        const calls = [];
+        const activity = withTrashSignal(makeActivity({ merging: true }));
+        activity.planet = makeImportPlanet(calls);
+        activity.parseABC = jest.fn(async () => {
+            calls.push("parse");
+        });
+
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "song.abc" }];
+        handlers.change();
+        await readers[2].promise;
+
+        expect(calls).toEqual(["parse"]);
+        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(activity.merging).toBe(false);
+    });
+
+    it("leaves the workspace alone when the open project cannot be saved", async () => {
+        origFileReader = global.FileReader;
+        const { MockFR, readers } = abcMockFileReader("X:1\nK:C\nC");
+        global.FileReader = MockFR;
+        global.ensureABCJS.mockResolvedValueOnce(undefined);
+        const tune = { lines: [{ staff: [{ voices: [[{ el_type: "note" }]] }] }] };
+        global.ABCJS.parseOnly.mockReturnValueOnce([tune]);
+
+        const saveError = new Error("save failed");
+        const activity = withTrashSignal(makeActivity());
+        activity.planet = makeImportPlanet([], {
+            saveLocally: jest.fn(async () => {
+                throw saveError;
+            })
+        });
+
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "song.abc" }];
+        handlers.change();
+        await readers[2].promise;
+
+        expect(global.ErrorHandler.capture).toHaveBeenCalledWith(saveError, {
+            operation: "saveProjectBeforeImport"
+        });
+        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(activity.parseABC).not.toHaveBeenCalled();
+        expect(activity.loading).toBe(false);
+    });
+
+    it("importing a MIDI file replaces the project before the notes are written", async () => {
+        origFileReader = global.FileReader;
+        const source = new Uint8Array([1, 2, 3]).buffer;
+        class MockFR {
+            constructor() {
+                this.onload = null;
+            }
+            readAsText() {}
+            readAsArrayBuffer() {
+                if (this.onload) this.onload({ target: { result: source } });
+            }
+        }
+        global.FileReader = MockFR;
+
+        const calls = [];
+        const activity = withTrashSignal(makeActivity());
+        activity.planet = makeImportPlanet(calls);
+        activity.sendAllToTrash = jest.fn(() => {
+            calls.push("trash");
+            activity.stage.dispatchEvent("trashsignal");
+        });
+
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        let beforeImport;
+        pm._midiImportBlocks = jest.fn((midi, src, before) => {
+            beforeImport = before;
+        });
+
+        activity.fileChooser.files = [{ name: "song.mid" }];
+        handlers.change();
+
+        expect(pm._midiImportBlocks).toHaveBeenCalledWith(
+            expect.any(global.Midi),
+            source,
+            expect.any(Function)
+        );
+        expect(calls).toEqual([]);
+
+        await expect(beforeImport()).resolves.toBe(true);
+        expect(calls).toEqual(["save", "trash", "init:song:false"]);
+    });
+
+    it("drops a MIDI import when the open project cannot be saved", async () => {
+        const pm = new ProjectManager(makeActivity());
+        const saveError = new Error("save failed");
+        const activity = withTrashSignal(makeActivity());
+        activity.planet = makeImportPlanet([], {
+            saveLocally: jest.fn(async () => {
+                throw saveError;
+            })
+        });
+        pm.activity = activity;
+
+        await expect(
+            pm._prepareProjectForImport({ name: "song.mid" }, { finishLoading: jest.fn() })
+        ).resolves.toBe(false);
+        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(global.ErrorHandler.capture).toHaveBeenCalledWith(saveError, {
+            operation: "saveProjectBeforeImport"
+        });
+    });
+
+    it("the MIDI import modal runs the replacement before transcribing", async () => {
+        const appendChildSpy = jest
+            .spyOn(document.body, "appendChild")
+            .mockImplementation(() => {});
+        const removeChildSpy = jest
+            .spyOn(document.body, "removeChild")
+            .mockImplementation(() => {});
+        jest.spyOn(document, "getElementById").mockReturnValue(null);
+        const created = [];
+        const origCreateElement = document.createElement;
+        const createElementSpy = jest.spyOn(document, "createElement").mockImplementation(tag => {
+            const el = origCreateElement.call(document, tag);
+            el.addEventListener = jest.fn((evt, handler) => {
+                el.handlers = { ...(el.handlers || {}), [evt]: handler };
+            });
+            created.push(el);
+            return el;
+        });
+
+        const order = [];
+        const beforeImport = jest.fn(async () => {
+            order.push("replace");
+        });
+        const pm = new ProjectManager(makeActivity());
+        pm._midiImportBlocks({ tracks: [] }, "bytes", beforeImport);
+
+        const confirm = created.find(el => el.classList.contains("confirm-button"));
+        expect(confirm).toBeDefined();
+        confirm.handlers.click();
+        expect(global.transcribeMidi).not.toHaveBeenCalled();
+
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(order).toEqual(["replace"]);
+        // The import path is entered only after the replacement resolves: the AMD
+        // require for the transcriber is what runs next, and it fails here.
+        expect(global.ErrorHandler.capture).toHaveBeenCalledTimes(1);
+        expect(global.ErrorHandler.capture.mock.calls[0][1]).toEqual({
+            operation: "midiImport"
+        });
+
+        createElementSpy.mockRestore();
+        removeChildSpy.mockRestore();
+        appendChildSpy.mockRestore();
+    });
+
+    it("the MIDI import modal does not transcribe when the replacement aborts", async () => {
+        const appendChildSpy = jest
+            .spyOn(document.body, "appendChild")
+            .mockImplementation(() => {});
+        const removeChildSpy = jest
+            .spyOn(document.body, "removeChild")
+            .mockImplementation(() => {});
+        jest.spyOn(document, "getElementById").mockReturnValue(null);
+        const created = [];
+        const origCreateElement = document.createElement;
+        const createElementSpy = jest.spyOn(document, "createElement").mockImplementation(tag => {
+            const el = origCreateElement.call(document, tag);
+            el.addEventListener = jest.fn((evt, handler) => {
+                el.handlers = { ...(el.handlers || {}), [evt]: handler };
+            });
+            created.push(el);
+            return el;
+        });
+
+        const pm = new ProjectManager(makeActivity());
+        pm._midiImportBlocks({ tracks: [] }, "bytes", async () => false);
+
+        const confirm = created.find(el => el.classList.contains("confirm-button"));
+        confirm.handlers.click();
+
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+        // Nothing was imported, and nothing was reported as a failed import.
+        expect(global.ErrorHandler.capture).not.toHaveBeenCalled();
+
+        createElementSpy.mockRestore();
+        removeChildSpy.mockRestore();
+        appendChildSpy.mockRestore();
     });
 });
 
