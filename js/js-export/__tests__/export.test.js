@@ -120,6 +120,67 @@ describe("Mouse Class", () => {
         mouse = new Mouse(mockFlow);
     });
 
+    test("screen dimension getters use canvas dimensions, pixel ratio and turtle scale", () => {
+        const originalCanvas = globalActivity.turtles._canvas;
+        const originalScale = globalActivity.turtles.scale;
+        const originalRatio = globalActivity.turtleBlocksScale;
+        try {
+            globalActivity.turtles._canvas = { width: 1200, height: 800 };
+            globalActivity.turtles.scale = 2;
+
+            // The canvas is measured in device pixels, so the ratio has to come out of it.
+            for (const ratio of [1, 2]) {
+                globalActivity.turtleBlocksScale = ratio;
+
+                expect(mouse.MB.TOPPOS).toBe(200 / ratio);
+                expect(mouse.MB.BOTTOMPOS).toBe(-200 / ratio);
+                expect(mouse.MB.LEFTPOS).toBe(-300 / ratio);
+                expect(mouse.MB.RIGHTPOS).toBe(300 / ratio);
+                expect(mouse.MB.WIDTH).toBe(600 / ratio);
+                expect(mouse.MB.HEIGHT).toBe(400 / ratio);
+            }
+
+            // An unset ratio counts as 1, the way the rest of the app treats it.
+            globalActivity.turtleBlocksScale = undefined;
+            expect(mouse.MB.TOPPOS).toBe(200);
+            expect(mouse.MB.BOTTOMPOS).toBe(-200);
+            expect(mouse.MB.LEFTPOS).toBe(-300);
+            expect(mouse.MB.RIGHTPOS).toBe(300);
+            expect(mouse.MB.WIDTH).toBe(600);
+            expect(mouse.MB.HEIGHT).toBe(400);
+
+            globalActivity.turtleBlocksScale = 2;
+            globalActivity.turtles.scale = 0;
+            expect(mouse.MB.TOPPOS).toBe(0);
+            expect(mouse.MB.BOTTOMPOS).toBe(0);
+            expect(mouse.MB.LEFTPOS).toBe(0);
+            expect(mouse.MB.RIGHTPOS).toBe(0);
+            expect(mouse.MB.WIDTH).toBe(0);
+            expect(mouse.MB.HEIGHT).toBe(0);
+
+            globalActivity.turtles.scale = 2;
+            globalActivity.turtles._canvas = { width: 0, height: 0 };
+            expect(mouse.MB.TOPPOS).toBe(0);
+            expect(mouse.MB.BOTTOMPOS).toBe(0);
+            expect(mouse.MB.LEFTPOS).toBe(0);
+            expect(mouse.MB.RIGHTPOS).toBe(0);
+            expect(mouse.MB.WIDTH).toBe(0);
+            expect(mouse.MB.HEIGHT).toBe(0);
+
+            globalActivity.turtles._canvas = null;
+            expect(mouse.MB.TOPPOS).toBe(0);
+            expect(mouse.MB.BOTTOMPOS).toBe(0);
+            expect(mouse.MB.LEFTPOS).toBe(0);
+            expect(mouse.MB.RIGHTPOS).toBe(0);
+            expect(mouse.MB.WIDTH).toBe(0);
+            expect(mouse.MB.HEIGHT).toBe(0);
+        } finally {
+            globalActivity.turtles._canvas = originalCanvas;
+            globalActivity.turtles.scale = originalScale;
+            globalActivity.turtleBlocksScale = originalRatio;
+        }
+    });
+
     test("should create a new Mouse instance", () => {
         expect(mouse).toBeInstanceOf(Mouse);
         expect(Mouse.MouseList).toContain(mouse);
