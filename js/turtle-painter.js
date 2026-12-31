@@ -1502,6 +1502,7 @@ class Painter {
 
         this.turtle.media = [];
         this.turtle._activeGifId = null;
+        this.activity.refreshCanvas();
     }
 
     /**

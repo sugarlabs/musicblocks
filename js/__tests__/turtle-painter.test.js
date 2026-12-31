@@ -1809,6 +1809,7 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
         expect(painter.turtles.stage.removeChild).toHaveBeenCalledWith(mockGif);
         expect(painter.turtles.stage.removeChild).toHaveBeenCalledWith(mockImg);
         expect(painter.turtle.media).toEqual([]);
+        expect(painter.activity.refreshCanvas).toHaveBeenCalled();
     });
 
     test("doClear should reset properties based on flags", () => {
