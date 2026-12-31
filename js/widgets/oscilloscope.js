@@ -356,6 +356,10 @@ class Oscilloscope {
     }
 
     draw() {
+        // Clear fired/pending handle IDs before scheduling the next tick so mode transitions
+        // between idle setTimeout and active RAF never leave stale non-null IDs behind.
+        this._rafId = null;
+        this._timeoutId = null;
         if (!this._running) return;
 
         // Render the current frame
@@ -366,7 +370,7 @@ class Oscilloscope {
             this._isIdle ||
             (this.activity && this.activity.isAppIdle) ||
             document.visibilityState === "hidden" ||
-            this.widgetWindow._rolled
+            this.widgetWindow?._rolled
         ) {
             // Use setTimeout for idle mode (1 FPS)
             this._timeoutId = setTimeout(this.draw, Oscilloscope.DRAW_TIMEOUT);
@@ -381,9 +385,15 @@ class Oscilloscope {
     _scale() {
         let width, height;
 
-        const canvases = document.getElementsByClassName("oscilloscopeCanvas");
+        const widgetBody = this.widgetWindow.getWidgetBody();
+        const canvases =
+            typeof widgetBody.querySelectorAll === "function"
+                ? widgetBody.querySelectorAll(".oscilloscopeCanvas")
+                : typeof widgetBody.getElementsByClassName === "function"
+                  ? widgetBody.getElementsByClassName("oscilloscopeCanvas")
+                  : [];
         Array.from(canvases).forEach(ele => {
-            this.widgetWindow.getWidgetBody().removeChild(ele);
+            widgetBody.removeChild(ele);
         });
 
         this._canvasState = {};

@@ -236,6 +236,8 @@ class RhythmRulerEditing {
                     break;
             }
 
+            const targetDuration = 1 / Math.abs(noteValues[this._tapCell.cellIndex]);
+            const durationEpsilon = 1e-9;
             const newNoteValues = [];
             let sum = 0;
             let obj;
@@ -247,10 +249,9 @@ class RhythmRulerEditing {
                     obj = nearestBeat((100 * dtime) / this._bpmFactor, minimumBeat);
                     if (obj[0] === 0) {
                         obj[0] = 1;
-                        obj[1] = obj[1] / 2;
                     }
 
-                    if (sum + obj[0] / obj[1] < 1) {
+                    if (obj[1] > 0 && sum + obj[0] / obj[1] < targetDuration - durationEpsilon) {
                         sum += obj[0] / obj[1];
                         newNoteValues.push(obj[1] / obj[0]);
                     }
@@ -258,12 +259,19 @@ class RhythmRulerEditing {
                     // Since the fractional value is noisy,
                     // ensure that the final beat make the
                     // total add up to the proper note value.
-                    obj = rationalToFraction(1 / noteValues[this._tapCell.cellIndex] - sum);
-                    newNoteValues.push(obj[1] / obj[0]);
+                    const remaining = targetDuration - sum;
+                    if (remaining > durationEpsilon) {
+                        obj = rationalToFraction(remaining);
+                        if (obj[0] > 0) {
+                            newNoteValues.push(obj[1] / obj[0]);
+                        }
+                    }
                 }
             }
 
-            this.__divideFromList(this._tapCell, newNoteValues, true);
+            if (newNoteValues.length > 0) {
+                this.__divideFromList(this._tapCell, newNoteValues, true);
+            }
         }
 
         this._tapTimes = [];
@@ -310,9 +318,46 @@ class RhythmRulerEditing {
             cell.textContent = "";
         };
 
+        // A press can end on a different cell, so its owner and color belong to the widget.
+        const ownsPress = event => this._cellPress && this._cellPress.pointerId === event.pointerId;
+
+        const finishPress = () => {
+            const press = this._cellPress;
+            document.removeEventListener("pointerup", press.cancel);
+            document.removeEventListener("pointercancel", press.cancel);
+            this._clearWidgetTimeout(this._longPressBeep);
+            this._longPressBeep = null;
+            this._cellPress = null;
+            return press;
+        };
+
+        // Only a completed press on this cell can produce a pointer click.
+        let releasedPointerId = null;
+        const cancelPress = event => {
+            if (event && !ownsPress(event)) return;
+
+            const press = finishPress();
+            press.cell.style.backgroundColor = press.backgroundColor;
+            this._mouseDownCell = null;
+            this._mouseUpCell = null;
+            this._longPressStartTime = null;
+            this._inLongPress = false;
+        };
+
         const __mouseDownHandler = event => {
+            this._cellPress?.cancel();
+            releasedPointerId = null;
             const cell = event.currentTarget;
             this._mouseDownCell = cell;
+            this._cellPress = {
+                cell,
+                pointerId: event.pointerId,
+                backgroundColor: cell.style.backgroundColor,
+                cancel: cancelPress
+            };
+            // Cell handlers finish valid releases before they bubble to the document.
+            document.addEventListener("pointerup", cancelPress);
+            document.addEventListener("pointercancel", cancelPress);
 
             const d = new Date();
             this._longPressStartTime = d.getTime();
@@ -325,8 +370,7 @@ class RhythmRulerEditing {
 
                 // this.activity.logo.synth.trigger(0, 'C4', 1 / 32, 'chime', null, null);
 
-                const cell = this._mouseDownCell;
-                if (cell !== null && cell.parentNode !== null) {
+                if (cell.parentNode !== null) {
                     this._rulerSelected = cell.parentNode.getAttribute("data-row");
                     // const noteValues = this.Rulers[this._rulerSelected][0];
                     cell.style.backgroundColor = platformColor.selectorBackground;
@@ -341,21 +385,31 @@ class RhythmRulerEditing {
          * @returns {void}
          */
         const __mouseUpHandler = event => {
-            this._clearWidgetTimeout(this._longPressBeep);
-            this._longPressBeep = null;
+            if (!ownsPress(event)) return;
+
             // On touch with Pointer Events, the browser implicitly captures the
             // pointer to the pointerdown target, so event.target is always the
             // cell that received pointerdown — meaning drag-across-cells-to-tie
             // would never fire on mobile. elementFromPoint resolves the actual
             // element under the finger at release time for both mouse and touch.
-            const cell = document.elementFromPoint(event.clientX, event.clientY) || event.target;
+            const target =
+                typeof document.elementFromPoint === "function"
+                    ? document.elementFromPoint(event.clientX, event.clientY)
+                    : event.target;
+            // The tap-mode progress bar is inside the ruler cell.
+            const cell = target?.closest("td");
+            if (!cell || !this._rulers.includes(cell.parentNode) || cell.cellIndex < 0) {
+                this._cellPress.cancel();
+                return;
+            }
+
+            this._mouseDownCell = finishPress().cell;
             this._mouseUpCell = cell;
             if (this._mouseDownCell !== this._mouseUpCell) {
                 this._tieRuler(event, cell.parentNode.getAttribute("data-row"));
-            } else if (this._longPressStartTime !== null && !this._tapMode) {
-                const d = new Date();
-                const elapseTime = d.getTime() - this._longPressStartTime;
-                if (elapseTime > 1500) {
+            } else {
+                releasedPointerId = event.pointerId;
+                if (!this._tapMode && Date.now() - this._longPressStartTime > 1500) {
                     this._inLongPress = true;
                     this.__toggleRestState(cell, true);
                 }
@@ -374,6 +428,12 @@ class RhythmRulerEditing {
          */
         const __clickHandler = event => {
             if (event === undefined) return;
+            // Keyboard and programmatic clicks have detail zero.
+            if (event.detail > 0) {
+                if (releasedPointerId === null) return;
+                if (event.pointerId !== undefined && event.pointerId !== releasedPointerId) return;
+                releasedPointerId = null;
+            }
             if (!this.__getLongPressStatus()) {
                 const cell = event.currentTarget;
                 if (cell !== null && cell.parentNode !== null) {
@@ -407,6 +467,7 @@ class RhythmRulerEditing {
         const handlers = {
             pointerdown: __mouseDownHandler,
             pointerup: __mouseUpHandler,
+            pointercancel: cancelPress,
             click: __clickHandler
         };
         for (const [type, handler] of Object.entries(handlers)) {
@@ -596,7 +657,8 @@ class RhythmRulerEditing {
             const noteValues = this.Rulers[this._rulerSelected][0];
 
             const noteValue = noteValues[newCellIndex];
-            if (inputNum * noteValue > 256) {
+            const effectiveNoteValue = addToUndoList ? Math.abs(noteValue) : noteValue;
+            if (inputNum * effectiveNoteValue > 256) {
                 this.activity.errorMsg(_("Maximum value of 256 has been exceeded."));
                 return;
             } else {
@@ -691,6 +753,15 @@ class RhythmRulerEditing {
             let upCellIndex = this._mouseUpCell.cellIndex;
 
             if (downCellIndex === -1 || upCellIndex === -1) {
+                return;
+            }
+
+            // A tie only joins cells of the same ruler.
+            const pressedRuler = this._mouseDownCell.parentNode;
+            if (pressedRuler !== this._mouseUpCell.parentNode) {
+                // Redraw the pressed ruler to clear any long press highlight.
+                this._rulerSelected = pressedRuler.getAttribute("data-row");
+                this._calculateZebraStripes(this._rulerSelected);
                 return;
             }
 
@@ -890,6 +961,8 @@ class RhythmRulerEditing {
         }
 
         divisionHistory.pop();
+        // The stripe colors depend on the selected ruler.
+        this._rulerSelected = lastRuler;
         this._calculateZebraStripes(lastRuler);
         this._refreshCircularView();
         this.saveDissectHistory();

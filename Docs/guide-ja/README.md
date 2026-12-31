@@ -65,7 +65,7 @@
 2. 音の関係 [前のトピック (1. 初めに)](#初めに) | [目次に戻す](#目次) |
 [次のトピック (3. 音楽でプログラミング)](#音楽でプログラミング)
 
-ミュージック・ブロックスは音楽の基本の色々があります。例えば、[ピッチ](#ピッチ), [リズム](#リズム・ブロック), [音量](#他の転化),[音色とシンセ](#シンセ)のツールもあります。
+ミュージック・ブロックスは音楽の基本の色々があります。例えば、[ピッチ](#ピッチ), [リズム](#リズム・ブロック), [音量](#他の転化),[音色とシンセ](#音色と調の設定)のツールもあります。
 
 ### <a name="音価"></a>
 2.1 音価のブロック
@@ -325,7 +325,7 @@ note.
 
 (needs to be changed in English version as well: Set synth and set keys has been moved, right???)
 
-*シンセを設定*ブロックで入られているスタート(声部)の[シンセ](#シンセ)を決めます。例えばバイオリンとチェロの音色のシンセを選ぶことができます。
+*シンセを設定*ブロックで入られているスタート(声部)の[シンセ](#音色と調の設定)を決めます。例えばバイオリンとチェロの音色のシンセを選ぶことができます。
 
 ![alt tag](./transform10.svg "音階/モードを設定")
 
@@ -805,7 +805,7 @@ counter-clockwise, transforming it into *Locrian*.
 In the above example, the *Major* mode has been 転回ed, transforming
 it into *Phrygian*.
 
-Note: The build-in 音階とモード in ミュージック・ブロックス can be found in [musicutils.js](https://github.com/sugarlabs/musicblocks/blob/master/js/utils/musicutils.js#L68).
+Note: The build-in 音階とモード in ミュージック・ブロックス can be found in [musicutils-constants.js](https://github.com/sugarlabs/musicblocks/blob/master/js/utils/musicutils-constants.js) (`PITCH_COLLECTIONS`).
 
 ![alt tag](./mode6.svg "ピッチ・タイム行列 block")
 

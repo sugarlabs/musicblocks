@@ -79,7 +79,8 @@ class PlanetInterface {
             window.scroll(0, 0);
             const buttonContainerBottom = docById("buttoncontainerBOTTOM");
             if (buttonContainerBottom) buttonContainerBottom.style.display = "block";
-            docById("buttoncontainerTOP").style.display = "block";
+            const buttonContainerTop = docById("buttoncontainerTOP");
+            if (buttonContainerTop) buttonContainerTop.style.display = "block";
 
             if (
                 this.activity &&
@@ -194,15 +195,33 @@ class PlanetInterface {
                 merge = false;
             }
 
-            this.closePlanet();
-            if (!merge) {
-                this.activity.sendAllToTrash(false, true);
-                this._resetTrashHistory();
+            if (!merge && this.activity.blocks.isLoading()) {
+                this.activity.blocks.runAfterLoad(
+                    () => this.loadProjectFromData(data, merge),
+                    error => {
+                        this.activity.errorMsg(error);
+                    }
+                );
+                return;
             }
 
+            // Check for undefined project data before clearing the current workspace,
+            // closing Planet first so the error message is visible on the canvas.
             if (data === undefined) {
+                this.closePlanet();
                 this.activity.errorMsg(_("project undefined"));
                 return;
+            }
+
+            // The current project has already changed: if the old blocks are not
+            // replaced now, the next save writes them over the opened project.
+            try {
+                this.closePlanet();
+            } catch (error) {
+                console.error("[PlanetInterface] could not close Planet:", error);
+            }
+            if (!merge) {
+                this.activity.sendAllToTrash(false, true);
             }
             this.activity.textMsg(this.getCurrentProjectName());
             this.activity.loading = true;
@@ -237,7 +256,7 @@ class PlanetInterface {
                     ) {
                         this.activity.justLoadStart();
                     } else {
-                        this.activity.blocks.loadNewBlocks(obj);
+                        this.activity.blocks.loadNewBlocks(obj, merge);
                     }
                 }
             } catch (e) {
@@ -286,21 +305,11 @@ class PlanetInterface {
                 this.activity.sendAllToTrash();
                 this.activity.refreshCanvas();
             }
-            this._resetTrashHistory();
+
             return initialization.then(projectID => {
                 document.title = this.getCurrentProjectName();
                 return projectID;
             });
-        };
-
-        /**
-         * Forgets the trash and undo history of the project being replaced, so
-         * it cannot be restored into the next one or grow across project switches.
-         */
-        this._resetTrashHistory = () => {
-            this.activity.blocks.trashStacks = [];
-            this.activity.blocks.actionHistory = [];
-            this.activity.blocks.redoActionHistory = [];
         };
 
         /**
@@ -360,7 +369,7 @@ class PlanetInterface {
                       this.activity.turtles,
                       320,
                       240,
-                      320 / this.activity.canvas.width
+                      (320 * this.activity.turtleBlocksScale) / this.activity.canvas.width
                   );
             const isQuotaError = e =>
                 e?.name === "QuotaExceededError" ||

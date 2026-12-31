@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global ErrorHandler, debugLog, _ */
+/* global Synth, ErrorHandler, debugLog, _ */
 
 /* exported doRecordButton, setupActivityRecorder */
 
@@ -49,6 +49,38 @@ const doRecordButton = activity => {
  * @param {object} activityInstance - The activity instance.
  */
 const setupActivityRecorder = activityInstance => {
+    let sharedDisplayStream = null;
+    let activeRecorderStop = null;
+
+    const isStreamActive = stream => {
+        if (!stream) {
+            return false;
+        }
+        if (typeof stream.active === "boolean" && !stream.active) {
+            return false;
+        }
+        const tracks = typeof stream.getTracks === "function" ? stream.getTracks() : [];
+        return tracks.length > 0 && tracks.every(track => track.readyState !== "ended");
+    };
+
+    const stopStreamTracks = stream => {
+        if (!stream) {
+            return;
+        }
+        stream.oninactive = null;
+        const tracks = typeof stream.getTracks === "function" ? stream.getTracks() : [];
+        tracks.forEach(track => track.stop());
+        if (stream === sharedDisplayStream) {
+            sharedDisplayStream = null;
+        }
+    };
+
+    const releaseSharedDisplayStream = () => {
+        stopStreamTracks(sharedDisplayStream);
+    };
+
+    activityInstance.releaseSharedDisplayStream = releaseSharedDisplayStream;
+
     activityInstance._doRecordButton = () => {
         const that = activityInstance;
         const start = document.getElementById("record");
@@ -58,6 +90,7 @@ const setupActivityRecorder = activityInstance => {
         let currentStream = null;
         let audioDestination = null;
         let startupPending = false;
+        let activeMode = "screen";
 
         /**
          * Dispatches to canvas-only or full-screen recording based on
@@ -73,8 +106,11 @@ const setupActivityRecorder = activityInstance => {
             }
 
             if (mode === "canvas") {
+                activeMode = "canvas";
+                releaseSharedDisplayStream();
                 return await recordCanvasOnly();
             } else {
+                activeMode = "screen";
                 return await recordScreenWithTools();
             }
         }
@@ -87,7 +123,9 @@ const setupActivityRecorder = activityInstance => {
             }
 
             const toolbar = document.getElementById("toolbars");
-            const toolbarHeight = toolbar ? toolbar.offsetHeight : 0;
+            // The canvas has devicePixelRatio pixels per CSS pixel; crop in canvas pixels.
+            const pixelRatio = canvas.width / (canvas.clientWidth || canvas.width);
+            const toolbarHeight = (toolbar ? toolbar.offsetHeight : 0) * pixelRatio;
             const canvasWidth = canvas.width;
             const canvasHeight = canvas.height;
             const visibleHeight = canvasHeight - toolbarHeight;
@@ -101,13 +139,17 @@ const setupActivityRecorder = activityInstance => {
             let animationFrameId;
 
             const copyFrame = () => {
+                // Re-read the crop each frame: the canvas is resized when the window
+                // or its pixel density changes; scale it into the fixed recording size.
+                const ratio = canvas.width / (canvas.clientWidth || canvas.width);
+                const top = (toolbar ? toolbar.offsetHeight : 0) * ratio;
                 recordCtx.fillRect(0, 0, canvasWidth, canvasHeight);
                 recordCtx.drawImage(
                     canvas,
                     0,
-                    toolbarHeight,
-                    canvasWidth,
-                    visibleHeight,
+                    top,
+                    canvas.width,
+                    canvas.height - top,
                     0,
                     0,
                     canvasWidth,
@@ -147,8 +189,15 @@ const setupActivityRecorder = activityInstance => {
         async function recordScreenWithTools() {
             flag = 1;
 
+            if (isStreamActive(sharedDisplayStream)) {
+                currentStream = sharedDisplayStream;
+                return currentStream;
+            }
+
+            stopStreamTracks(sharedDisplayStream);
+
             try {
-                currentStream = await navigator.mediaDevices.getDisplayMedia({
+                const stream = await navigator.mediaDevices.getDisplayMedia({
                     preferCurrentTab: "True",
                     systemAudio: "include",
                     audio: "True",
@@ -161,6 +210,26 @@ const setupActivityRecorder = activityInstance => {
                     },
                     preferredVideoCodecs: "auto"
                 });
+                sharedDisplayStream = stream;
+                currentStream = stream;
+
+                const tracks = typeof stream.getTracks === "function" ? stream.getTracks() : [];
+                tracks.forEach(track => {
+                    if (typeof track.addEventListener === "function") {
+                        track.addEventListener("ended", () => {
+                            if (sharedDisplayStream !== stream) {
+                                return;
+                            }
+                            if (activeRecorderStop) {
+                                sharedDisplayStream = null;
+                                activeRecorderStop();
+                            } else {
+                                stopStreamTracks(stream);
+                            }
+                        });
+                    }
+                });
+
                 return currentStream;
             } catch (error) {
                 ErrorHandler.capture(error, { operation: "screenCapture" });
@@ -170,11 +239,23 @@ const setupActivityRecorder = activityInstance => {
         }
 
         /**
-         * Cleans up all active media tracks and recorder state.
+         * Cleans up active media tracks and recorder state.
+         * @param {object} [options] - Cleanup options.
+         * @param {boolean} [options.preserveDisplayStream=false] - Keep the
+         *     shared display-capture stream alive so subsequent screen
+         *     recordings do not re-prompt for permission.
          */
-        function cleanupStreams() {
+        function cleanupStreams(options = {}) {
+            const preserveDisplayStream =
+                Boolean(options.preserveDisplayStream) &&
+                currentStream &&
+                currentStream === sharedDisplayStream;
+
             if (currentStream) {
-                currentStream.getTracks().forEach(track => track.stop());
+                currentStream.oninactive = null;
+                if (!preserveDisplayStream) {
+                    stopStreamTracks(currentStream);
+                }
                 currentStream = null;
             }
             if (audioDestination) {
@@ -194,29 +275,48 @@ const setupActivityRecorder = activityInstance => {
                 }
                 audioDestination = null;
             }
+            activeRecorderStop = null;
             mediaRecorder = null;
         }
 
         /**
-         * Saves the recorded chunks as a .webm file using a single
+         * Saves the recorded chunks in the format selected by the browser using a single
          * prompt/download flow (MBDialog when available, native prompt
          * otherwise). isExecuting is reset here so subsequent recordings
          * are allowed.
          * @param {Blob[]} recordedChunks - The accumulated recorded chunks.
+         * @param {string} recorderType - MIME type reported by the recorder.
          */
-        function saveFile(recordedChunks) {
+        function saveFile(recordedChunks, recorderType) {
             start.classList.remove("recording");
 
             const showAlert = message => {
-                if (window.MBDialog && typeof window.MBDialog.alert === "function") {
-                    window.MBDialog.alert(message, _("Save recording"));
-                } else {
-                    alert(message);
+                try {
+                    if (window.MBDialog && typeof window.MBDialog.alert === "function") {
+                        Promise.resolve(window.MBDialog.alert(message, _("Save recording"))).catch(
+                            alertError => {
+                                if (
+                                    typeof ErrorHandler !== "undefined" &&
+                                    ErrorHandler.recoverable
+                                ) {
+                                    ErrorHandler.recoverable(alertError, {
+                                        operation: "saveRecordingAlert"
+                                    });
+                                }
+                            }
+                        );
+                    } else {
+                        alert(message);
+                    }
+                } catch (alertError) {
+                    if (typeof ErrorHandler !== "undefined" && ErrorHandler.recoverable) {
+                        ErrorHandler.recoverable(alertError, { operation: "saveRecordingAlert" });
+                    }
                 }
             };
 
             if (!recordedChunks || recordedChunks.length === 0) {
-                cleanupStreams();
+                cleanupStreams({ preserveDisplayStream: activeMode === "screen" });
                 showAlert(_("Recorded file is empty. File not saved."));
                 flag = 0;
                 isExecuting = false;
@@ -225,10 +325,13 @@ const setupActivityRecorder = activityInstance => {
             }
 
             // Create blob once and reuse throughout this function
-            const blob = new Blob(recordedChunks, { type: "video/webm" });
+            const type =
+                recordedChunks.find(chunk => chunk.type)?.type || recorderType || "video/webm";
+            const extension = Synth.recordingExtension(type, "video");
+            const blob = new Blob(recordedChunks, { type });
 
             if (blob.size === 0) {
-                cleanupStreams();
+                cleanupStreams({ preserveDisplayStream: activeMode === "screen" });
                 showAlert(_("Recorded file is empty. File not saved."));
                 flag = 0;
                 isExecuting = false;
@@ -236,41 +339,61 @@ const setupActivityRecorder = activityInstance => {
                 return;
             }
 
-            cleanupStreams();
+            cleanupStreams({ preserveDisplayStream: activeMode === "screen" });
 
             const finalizeSave = filename => {
-                if (filename === null || filename === undefined || filename.trim() === "") {
-                    showAlert(_("File save canceled"));
+                try {
+                    if (filename === null || filename === undefined || filename.trim() === "") {
+                        showAlert(_("File save canceled"));
+                        return;
+                    }
+
+                    try {
+                        const url = URL.createObjectURL(blob);
+                        const downloadLink = document.createElement("a");
+                        downloadLink.href = url;
+                        downloadLink.download = `${filename}${extension}`;
+                        document.body.appendChild(downloadLink);
+                        downloadLink.click();
+                        URL.revokeObjectURL(url);
+                        document.body.removeChild(downloadLink);
+
+                        that.textMsg(_("Recording stopped. File saved."));
+                    } catch (saveError) {
+                        if (typeof ErrorHandler !== "undefined" && ErrorHandler.recoverable) {
+                            ErrorHandler.recoverable(saveError, { operation: "saveRecordingFile" });
+                        }
+                        showAlert(_("Could not save recording."));
+                    }
+                } finally {
                     flag = 0;
                     isExecuting = false;
                     recording();
-                    return;
                 }
-
-                const url = URL.createObjectURL(blob);
-                const downloadLink = document.createElement("a");
-                downloadLink.href = url;
-                downloadLink.download = `${filename}.webm`;
-                document.body.appendChild(downloadLink);
-                downloadLink.click();
-                URL.revokeObjectURL(url);
-                document.body.removeChild(downloadLink);
-
-                that.textMsg(_("Recording stopped. File saved."));
-                flag = 0;
-                isExecuting = false;
-                recording();
             };
 
             // Single save flow: prefer MBDialog, fall back to native prompt
             if (window.MBDialog && typeof window.MBDialog.prompt === "function") {
-                window.MBDialog.prompt({
-                    title: _("Save recording"),
-                    message: _("Filename:"),
-                    defaultValue: _("recording"),
-                    okText: _("Save"),
-                    cancelText: _("Cancel")
-                }).then(result => finalizeSave(result));
+                const handlePromptFailure = error => {
+                    if (typeof ErrorHandler !== "undefined" && ErrorHandler.recoverable) {
+                        ErrorHandler.recoverable(error, { operation: "saveRecordingPrompt" });
+                    }
+                    finalizeSave(null);
+                };
+
+                try {
+                    Promise.resolve(
+                        window.MBDialog.prompt({
+                            title: _("Save recording"),
+                            message: _("Filename:"),
+                            defaultValue: _("recording"),
+                            okText: _("Save"),
+                            cancelText: _("Cancel")
+                        })
+                    ).then(result => finalizeSave(result), handlePromptFailure);
+                } catch (error) {
+                    handlePromptFailure(error);
+                }
             } else {
                 const filename = window.prompt(_("Enter file name"));
                 finalizeSave(filename);
@@ -278,17 +401,22 @@ const setupActivityRecorder = activityInstance => {
         }
 
         /**
-         * Stops the media recorder and cleans up the canvas stream.
+         * Stops the media recorder and tears down the current stream.
          */
         function stopRec() {
             flag = 0;
+            activeRecorderStop = null;
 
-            if (mediaRecorder && typeof mediaRecorder.stop === "function") {
+            if (
+                mediaRecorder &&
+                mediaRecorder.state !== "inactive" &&
+                typeof mediaRecorder.stop === "function"
+            ) {
                 mediaRecorder.stop();
             }
 
             if (currentStream) {
-                currentStream.getTracks().forEach(track => track.stop());
+                stopStreamTracks(currentStream);
             }
 
             debugLog("Stopped recording");
@@ -297,23 +425,31 @@ const setupActivityRecorder = activityInstance => {
         /**
          * Creates and starts a MediaRecorder for the given stream.
          * @param {MediaStream} stream - The stream to record.
+         * @param {boolean} resizeBeforeStart - Whether to sync canvas size
+         *     before starting the recorder (for screen-share banners).
          * @returns {MediaRecorder}
          */
-        function createRecorder(stream) {
+        function createRecorder(stream, resizeBeforeStart) {
             flag = 1;
             start.classList.add("recording");
             that.textMsg(_("Recording started. Click stop to finish."));
             start.removeEventListener("click", createRecorder, true);
             let recordedChunks = [];
             mediaRecorder = new MediaRecorder(stream);
+            activeRecorderStop = () => {
+                stopRec();
+            };
             stream.oninactive = function () {
                 debugLog("Recording stream ended; saving.");
+                if (sharedDisplayStream === stream) {
+                    sharedDisplayStream = null;
+                }
                 stopRec();
                 flag = 0;
             };
 
             mediaRecorder.onstop = function () {
-                saveFile(recordedChunks);
+                saveFile(recordedChunks, this.mimeType);
                 recordedChunks = [];
             };
 
@@ -323,11 +459,12 @@ const setupActivityRecorder = activityInstance => {
                 }
             };
 
-            mediaRecorder.start(200);
-            setTimeout(() => {
-                debugLog("Resizing for Record", that.canvas.height);
+            if (resizeBeforeStart && typeof that._onResize === "function") {
+                debugLog("Resizing for Record", that.canvas && that.canvas.height);
                 that._onResize();
-            }, 500);
+            }
+
+            mediaRecorder.start(200);
             return mediaRecorder;
         }
 
@@ -348,7 +485,7 @@ const setupActivityRecorder = activityInstance => {
                 startupPending = true;
                 try {
                     const stream = await recordScreen();
-                    mediaRecorder = createRecorder(stream);
+                    mediaRecorder = createRecorder(stream, activeMode !== "canvas");
                     if (flag === 1) {
                         start.removeEventListener("click", handler);
 
@@ -357,7 +494,9 @@ const setupActivityRecorder = activityInstance => {
                                 mediaRecorder.stop();
                                 start.classList.remove("recording");
                                 flag = 0;
-                                cleanupStreams();
+                                cleanupStreams({
+                                    preserveDisplayStream: activeMode === "screen"
+                                });
                             }
                             start.removeEventListener("click", stopHandler);
                             // Do NOT call recording() here — onstop fires saveFile

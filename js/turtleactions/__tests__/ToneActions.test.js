@@ -75,6 +75,10 @@ describe("setupToneActions", () => {
             },
             logo: {
                 setDispatchBlock: jest.fn(_name => {}),
+                // The real one appends a counter; the old fixed name keeps these lookups readable.
+                constructListenerName: jest.fn(
+                    (prefix, blk, turtle) => `_${prefix}_${turtle}_${blk}`
+                ),
                 setTurtleListener: jest.fn((_, _name, callback) => {
                     listenerCallbacks[_name] = callback;
                 }),
@@ -216,6 +220,28 @@ describe("setupToneActions", () => {
             expect(mouse.MB.listeners).not.toContain("_settimbre_0_999");
             MusicBlocks.isRun = true;
         });
+
+        it.each([
+            ["Piano", "grand-piano"],
+            ["PIANO", "grand-piano"],
+            ["  piano  ", "grand-piano"],
+            ["Grand-Piano", "grand-piano"],
+            ["acoustic-VIOLIN", "acoustic-violin"],
+            ["Violin", "acoustic-violin"]
+        ])("should match the typed name %j regardless of case and spaces", (typed, expected) => {
+            Singer.ToneActions.setTimbre(typed, 0, 1);
+            expect(targetTurtle.singer.instrumentNames).toEqual([expected]);
+            expect(activity.logo.synth.loadSynth).toHaveBeenCalledWith(0, expected);
+        });
+
+        it.each(["not-a-voice", "  Not-A-Voice  ", "", "   "])(
+            "should keep the unknown or blank name %j as typed",
+            typed => {
+                Singer.ToneActions.setTimbre(typed, 0, 1);
+                expect(targetTurtle.singer.instrumentNames).toEqual([typed]);
+                expect(activity.logo.synth.loadSynth).toHaveBeenCalledWith(0, typed);
+            }
+        );
 
         it("should handle direct synth name", () => {
             Singer.ToneActions.setTimbre("grand-piano", 0, 1);
@@ -371,6 +397,216 @@ describe("setupToneActions", () => {
             expect(targetTurtle.inSetTimbre).toBe(true);
 
             listenerCallbacks["_settimbre_0_1"]();
+            expect(targetTurtle.singer.instrumentNames).toEqual([]);
+            expect(targetTurtle.inSetTimbre).toBe(false);
+        });
+
+        describe("volume clamp integration", () => {
+            const setupVolumeActions = require("../VolumeActions");
+            let savedGlobals;
+
+            beforeEach(() => {
+                savedGlobals = {
+                    DEFAULTVOLUME: global.DEFAULTVOLUME,
+                    clampNumber: global.clampNumber,
+                    VolumeActions: global.Singer.VolumeActions,
+                    setSynthVolume: global.Singer.setSynthVolume
+                };
+                global.DEFAULTVOLUME = 50;
+                global.clampNumber = require("../../utils/utils-logic").clampNumber;
+                global.Singer.VolumeActions = {};
+                global.Singer.setSynthVolume = jest.fn();
+
+                targetTurtle.singer.synthVolume = { "default-voice": [50] };
+                targetTurtle.singer.crescendoInitialVolume = { "default-voice": [50] };
+                targetTurtle.singer.volumeClamps = [];
+                targetTurtle.singer.crescendoDelta = [];
+                targetTurtle.singer.inCrescendo = [];
+                targetTurtle.singer.justCounting = [];
+                targetTurtle.singer.suppressOutput = false;
+                targetTurtle.singer.instrumentNames = [];
+                activity.logo.constructListenerName = (name, blk, turtle) =>
+                    `_${name}_${turtle}_${blk}`;
+                activity.logo.notation = {
+                    notationBeginArticulation: jest.fn(),
+                    notationEndCrescendo: jest.fn(),
+                    notationEndArticulation: jest.fn()
+                };
+                activity.logo.unsetTurtleListener = jest.fn();
+                setupVolumeActions(activity);
+            });
+
+            afterEach(() => {
+                global.DEFAULTVOLUME = savedGlobals.DEFAULTVOLUME;
+                global.clampNumber = savedGlobals.clampNumber;
+                global.Singer.VolumeActions = savedGlobals.VolumeActions;
+                global.Singer.setSynthVolume = savedGlobals.setSynthVolume;
+            });
+
+            it("registers a newly loaded instrument with an active decrescendo and restores its base volume", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                Singer.VolumeActions.doCrescendo("decrescendo", 50, 0, 10);
+                Singer.ToneActions.setTimbre("piano", 0, 11);
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 50]);
+                expect(targetTurtle.singer.volumeClamps[0].synths).toContain(synthName);
+
+                // Simulate a note mutating the active clamp level to 0.
+                targetTurtle.singer.synthVolume[synthName][1] = 0;
+
+                listenerCallbacks["_settimbre_0_11"]();
+                listenerCallbacks["_crescendo_0_10"]();
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
+                expect(global.Singer.setSynthVolume).toHaveBeenCalledWith(
+                    activity.logo,
+                    0,
+                    synthName,
+                    50
+                );
+            });
+
+            it("applies an enclosing setRelativeVolume clamp once without double-scaling", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                Singer.VolumeActions.setRelativeVolume(-50, 0, 20);
+                expect(targetTurtle.singer.synthVolume["default-voice"]).toEqual([50, 25]);
+
+                Singer.ToneActions.setTimbre("piano", 0, 21);
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 25]);
+                expect(targetTurtle.singer.volumeClamps[0].synths).toContain(synthName);
+
+                listenerCallbacks["_settimbre_0_21"]();
+                listenerCallbacks["_articulation_0_20"]();
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
+            });
+
+            it("plays a newly loaded instrument at the enclosing setRelativeVolume level", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                Singer.VolumeActions.setRelativeVolume(-80, 0, 30);
+                global.Singer.setSynthVolume.mockClear();
+
+                Singer.ToneActions.setTimbre("piano", 0, 31);
+
+                expect(global.Singer.setSynthVolume).toHaveBeenCalledWith(
+                    activity.logo,
+                    0,
+                    synthName,
+                    10
+                );
+            });
+
+            it("does not set the volume of a newly loaded instrument during a silent run", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                Singer.VolumeActions.setRelativeVolume(-80, 0, 32);
+                targetTurtle.singer.suppressOutput = true;
+
+                Singer.ToneActions.setTimbre("piano", 0, 33);
+
+                expect(global.Singer.setSynthVolume).not.toHaveBeenCalledWith(
+                    activity.logo,
+                    0,
+                    synthName,
+                    expect.anything()
+                );
+            });
+
+            it("preserves an explicit default-voice baseline pushed before setRelativeVolume", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                targetTurtle.singer.synthVolume["default-voice"] = [50, 80];
+                Singer.VolumeActions.setRelativeVolume(-50, 0, 22);
+                expect(targetTurtle.singer.synthVolume["default-voice"]).toEqual([50, 80, 40]);
+
+                Singer.ToneActions.setTimbre("piano", 0, 23);
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 80, 40]);
+
+                listenerCallbacks["_settimbre_0_23"]();
+                listenerCallbacks["_articulation_0_22"]();
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 80]);
+                expect(global.Singer.setSynthVolume).toHaveBeenCalledWith(
+                    activity.logo,
+                    0,
+                    synthName,
+                    80
+                );
+            });
+
+            it("preserves decrescendo progress when setTimbre runs after earlier notes", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                Singer.VolumeActions.doCrescendo("decrescendo", 10, 0, 24);
+                // Simulate one note advancing the active decrescendo from 50 to 40.
+                targetTurtle.singer.synthVolume["default-voice"][1] = 40;
+
+                Singer.ToneActions.setTimbre("piano", 0, 25);
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 40]);
+                expect(targetTurtle.singer.volumeClamps[0].synths).toContain(synthName);
+
+                listenerCallbacks["_settimbre_0_25"]();
+                listenerCallbacks["_crescendo_0_24"]();
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
+            });
+
+            it("falls back to DEFAULTVOLUME when default-voice entry is missing or empty", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                delete targetTurtle.singer.synthVolume["default-voice"];
+
+                Singer.ToneActions.setTimbre("piano", 0, 27);
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
+
+                delete targetTurtle.singer.synthVolume[synthName];
+                targetTurtle.singer.instrumentNames = [];
+                targetTurtle.singer.synthVolume["default-voice"] = [];
+                Singer.ToneActions.setTimbre("piano", 0, 29);
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
+            });
+
+            it("registers with nested volume clamps and restores each level on exit", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                Singer.VolumeActions.setRelativeVolume(-50, 0, 32);
+                Singer.VolumeActions.doCrescendo("decrescendo", 10, 0, 33);
+                // Simulate one note advancing the inner decrescendo from 25 to 15.
+                targetTurtle.singer.synthVolume["default-voice"][2] = 15;
+
+                Singer.ToneActions.setTimbre("piano", 0, 34);
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 25, 15]);
+                expect(targetTurtle.singer.volumeClamps[0].synths).toContain(synthName);
+                expect(targetTurtle.singer.volumeClamps[1].synths).toContain(synthName);
+
+                listenerCallbacks["_settimbre_0_34"]();
+                listenerCallbacks["_crescendo_0_33"]();
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 25]);
+
+                listenerCallbacks["_articulation_0_32"]();
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
+            });
+        });
+
+        it("should unwind a Set Instrument block that runs inside itself", () => {
+            // An action that calls itself runs the same block again before the first run ends.
+            let count = 0;
+            activity.logo.constructListenerName.mockImplementation(
+                (prefix, blk, turtle) => `_${prefix}_${turtle}_${blk}_${++count}`
+            );
+            Singer.ToneActions.setTimbre("violin", 0, 1);
+            // Violin is already last, so the inner run pushes nothing and must pop nothing.
+            Singer.ToneActions.setTimbre("violin", 0, 1);
+            expect(targetTurtle.singer.instrumentNames).toEqual(["acoustic-violin"]);
+
+            // setTurtleListener keeps one listener per name, as the map does.
+            const outerEnd = listenerCallbacks["_settimbre_0_1_1"];
+            const innerEnd = listenerCallbacks["_settimbre_0_1_2"];
+            expect(Object.keys(listenerCallbacks)).toHaveLength(2);
+            expect(typeof outerEnd).toBe("function");
+            expect(typeof innerEnd).toBe("function");
+            // Logo ends one run per visit by the block the listeners belong to.
+            expect([outerEnd.clampBlock, innerEnd.clampBlock]).toEqual([1, 1]);
+            innerEnd();
+            expect(targetTurtle.singer.instrumentNames).toEqual(["acoustic-violin"]);
+            outerEnd();
             expect(targetTurtle.singer.instrumentNames).toEqual([]);
             expect(targetTurtle.inSetTimbre).toBe(false);
         });
@@ -653,6 +889,70 @@ describe("setupToneActions", () => {
             expect(targetTurtle.singer.delayTime).toEqual([]);
             expect(targetTurtle.singer.chorusDepth).toEqual([]);
         });
+
+        it.each([0, -2])("should reject non-positive chorusRate %p", rate => {
+            Singer.ToneActions.doChorus(rate, 2, 50, 0, 1);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Chorus rate must be greater than 0.",
+                1
+            );
+            expect(activity.logo.stopTurtle).toBe(true);
+            expect(targetTurtle.singer.chorusRate).toEqual([]);
+        });
+
+        it("should reject negative delayTime", () => {
+            Singer.ToneActions.doChorus(1.5, -1, 50, 0, 1);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Chorus delay time must be greater than or equal to 0.",
+                1
+            );
+            expect(activity.logo.stopTurtle).toBe(true);
+            expect(targetTurtle.singer.delayTime).toEqual([]);
+        });
+
+        it("should accept delayTime of 0", () => {
+            Singer.ToneActions.doChorus(1.5, 0, 50, 0, 1);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(activity.logo.stopTurtle).toBe(false);
+            expect(targetTurtle.singer.chorusRate).toEqual([1.5]);
+            expect(targetTurtle.singer.delayTime).toEqual([0]);
+            expect(targetTurtle.singer.chorusDepth).toEqual([0.5]);
+        });
+
+        it("should keep JS API listener stack balanced when nested chorus, phaser, or tremolo rejects", () => {
+            const mouse = Mouse.getMouseFromTurtle(targetTurtle);
+            mouse.MB.listeners = [];
+
+            // Outer tremolo registers its listener on mouse.MB.listeners
+            Singer.ToneActions.doTremolo(5, 50, 0);
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+
+            // Inner rejected chorus, phaser, and tremolo push null placeholders for ENDFLOWCOMMAND
+            Singer.ToneActions.doChorus(0, 2, 50, 0);
+            expect(mouse.MB.listeners.pop()).toBeNull();
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+
+            Singer.ToneActions.doPhaser(0, 3, 100, 0);
+            expect(mouse.MB.listeners.pop()).toBeNull();
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+
+            Singer.ToneActions.doTremolo(0, 50, 0);
+            expect(mouse.MB.listeners.pop()).toBeNull();
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+
+            // Non-finite (NaN) rejections also push null placeholders
+            Singer.ToneActions.doChorus(NaN, 2, 50, 0);
+            expect(mouse.MB.listeners.pop()).toBeNull();
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+
+            Singer.ToneActions.doPhaser(NaN, 3, 100, 0);
+            expect(mouse.MB.listeners.pop()).toBeNull();
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+
+            Singer.ToneActions.doTremolo(NaN, 50, 0);
+            expect(mouse.MB.listeners.pop()).toBeNull();
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+        });
     });
 
     describe("doPhaser", () => {
@@ -712,6 +1012,45 @@ describe("setupToneActions", () => {
             listenerCallbacks["_phaser_0_1"]();
             expect(targetTurtle.singer.rate).toEqual([]);
             expect(targetTurtle.singer.octaves).toEqual([]);
+            expect(targetTurtle.singer.baseFrequency).toEqual([]);
+        });
+
+        it.each([0, -1])("should reject non-positive phaser rate %p", rate => {
+            Singer.ToneActions.doPhaser(rate, 3, 100, 0, 1);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Phaser rate must be greater than 0.",
+                1
+            );
+            expect(activity.logo.stopTurtle).toBe(true);
+            expect(targetTurtle.singer.rate).toEqual([]);
+        });
+
+        it("should reject negative phaser octaves", () => {
+            Singer.ToneActions.doPhaser(2, -1, 100, 0, 1);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Phaser octaves must be greater than or equal to 0.",
+                1
+            );
+            expect(activity.logo.stopTurtle).toBe(true);
+            expect(targetTurtle.singer.octaves).toEqual([]);
+        });
+
+        it("should accept phaser octaves of 0", () => {
+            Singer.ToneActions.doPhaser(2, 0, 100, 0, 1);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(activity.logo.stopTurtle).toBe(false);
+            expect(targetTurtle.singer.rate).toEqual([2]);
+            expect(targetTurtle.singer.octaves).toEqual([0]);
+            expect(targetTurtle.singer.baseFrequency).toEqual([100]);
+        });
+
+        it.each([0, -100])("should reject non-positive phaser baseFrequency %p", freq => {
+            Singer.ToneActions.doPhaser(2, 3, freq, 0, 1);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Phaser base frequency must be greater than 0.",
+                1
+            );
+            expect(activity.logo.stopTurtle).toBe(true);
             expect(targetTurtle.singer.baseFrequency).toEqual([]);
         });
     });
@@ -796,6 +1135,16 @@ describe("setupToneActions", () => {
             listenerCallbacks["_tremolo_0_1"]();
             expect(targetTurtle.singer.tremoloFrequency).toEqual([]);
             expect(targetTurtle.singer.tremoloDepth).toEqual([]);
+        });
+
+        it.each([0, -5])("should reject non-positive tremolo frequency %p", freq => {
+            Singer.ToneActions.doTremolo(freq, 50, 0, 1);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Tremolo frequency must be greater than 0.",
+                1
+            );
+            expect(activity.logo.stopTurtle).toBe(true);
+            expect(targetTurtle.singer.tremoloFrequency).toEqual([]);
         });
     });
 
@@ -968,6 +1317,13 @@ describe("setupToneActions", () => {
             expect(targetTurtle.singer.inHarmonic.length).toBe(0);
             expect(targetTurtle.singer.partials.length).toBe(0);
         });
+
+        it("should reject fractional harmonic values", () => {
+            Singer.ToneActions.doHarmonic(1.5, 0, 1);
+            expect(activity.errorMsg).toHaveBeenCalledWith("Partial must be a whole number.", 1);
+            expect(activity.logo.stopTurtle).toBe(true);
+            expect(targetTurtle.singer.partials).toHaveLength(0);
+        });
     });
 
     describe("defFMSynth", () => {
@@ -993,6 +1349,21 @@ describe("setupToneActions", () => {
             expect(activity.errorMsg).toHaveBeenCalledWith("Missing input", 1);
             expect(activity.logo.timbre.FMSynthParams).toEqual([10]);
         });
+
+        it.each([NaN, Infinity, -Infinity])(
+            "reports Missing input and falls back to 10 for non-finite modulationIndex %p",
+            nonFinite => {
+                Singer.ToneActions.defFMSynth(nonFinite, 0, 1);
+                expect(activity.errorMsg).toHaveBeenCalledWith("Missing input", 1);
+                expect(activity.logo.timbre.FMSynthParams).toEqual([10]);
+                expect(activity.logo.synth.createSynth).toHaveBeenCalledWith(
+                    0,
+                    "default-voice",
+                    "fmsynth",
+                    { modulationIndex: 10 }
+                );
+            }
+        );
 
         it("should handle negative modulationIndex", () => {
             Singer.ToneActions.defFMSynth(-10, 0, 1);
@@ -1053,6 +1424,21 @@ describe("setupToneActions", () => {
             expect(activity.errorMsg).toHaveBeenCalledWith("Missing input", 1);
             expect(activity.logo.timbre.AMSynthParams).toEqual([1]);
         });
+
+        it.each([NaN, Infinity, -Infinity])(
+            "reports Missing input and falls back to 1 for non-finite harmonicity %p",
+            nonFinite => {
+                Singer.ToneActions.defAMSynth(nonFinite, 0, 1);
+                expect(activity.errorMsg).toHaveBeenCalledWith("Missing input", 1);
+                expect(activity.logo.timbre.AMSynthParams).toEqual([1]);
+                expect(activity.logo.synth.createSynth).toHaveBeenCalledWith(
+                    0,
+                    "default-voice",
+                    "amsynth",
+                    { harmonicity: 1 }
+                );
+            }
+        );
 
         it("should handle negative harmonicity", () => {
             Singer.ToneActions.defAMSynth(-5, 0, 1);
@@ -1130,6 +1516,57 @@ describe("setupToneActions", () => {
         it("should handle negative inputs correctly", () => {
             Singer.ToneActions.defDuoSynth(-10, -20, 0, 1);
             expect(activity.logo.timbre.duoSynthParams).toEqual([10, 20]);
+        });
+
+        it.each([NaN, Infinity, -Infinity])(
+            "falls back to finite defaults when Duo synth inputs are non-finite %p",
+            nonFinite => {
+                Singer.ToneActions.defDuoSynth(nonFinite, nonFinite, 0, 1);
+                expect(activity.errorMsg).toHaveBeenCalledWith("Missing input", 1);
+                expect(activity.logo.timbre.duoSynthParams).toEqual([10, 50]);
+                expect(activity.logo.synth.createSynth).toHaveBeenCalledWith(
+                    0,
+                    "default-voice",
+                    "duosynth",
+                    { vibratoRate: 10, vibratoAmount: 0.5 }
+                );
+            }
+        );
+
+        it("falls back only vibratoRate when vibratoRate is NaN and vibratoAmount is valid", () => {
+            Singer.ToneActions.defDuoSynth(NaN, 20, 0, 1);
+            expect(activity.errorMsg).toHaveBeenCalledWith("Missing input", 1);
+            expect(activity.logo.timbre.duoSynthParams).toEqual([10, 20]);
+            expect(activity.logo.synth.createSynth).toHaveBeenCalledWith(
+                0,
+                "default-voice",
+                "duosynth",
+                { vibratoRate: 10, vibratoAmount: 0.2 }
+            );
+        });
+
+        it("falls back only vibratoAmount when vibratoAmount is Infinity and vibratoRate is valid", () => {
+            Singer.ToneActions.defDuoSynth(7, Infinity, 0, 1);
+            expect(activity.errorMsg).toHaveBeenCalledWith("Missing input", 1);
+            expect(activity.logo.timbre.duoSynthParams).toEqual([7, 50]);
+            expect(activity.logo.synth.createSynth).toHaveBeenCalledWith(
+                0,
+                "default-voice",
+                "duosynth",
+                { vibratoRate: 7, vibratoAmount: 0.5 }
+            );
+        });
+
+        it("preserves zero inputs without falling back to defaults", () => {
+            Singer.ToneActions.defDuoSynth(0, 0, 0, 1);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(activity.logo.timbre.duoSynthParams).toEqual([0, 0]);
+            expect(activity.logo.synth.createSynth).toHaveBeenCalledWith(
+                0,
+                "default-voice",
+                "duosynth",
+                { vibratoRate: 0, vibratoAmount: 0 }
+            );
         });
 
         it("should show error and halt when oscillators exist", () => {

@@ -407,8 +407,10 @@ class JSInterface {
 
             if (typeof arg !== props["type"]) {
                 if (typeof arg === "string" && props["type"] === "number") {
-                    if (!isNaN(Number(arg))) {
-                        arg = Number(arg);
+                    const trimmed = arg.trim();
+                    const parsed = trimmed === "" ? NaN : Number(trimmed);
+                    if (!Number.isNaN(parsed)) {
+                        arg = parsed;
                     } else {
                         const error = 'TypeMismatch error: expected "number" but found "string"';
                         JSEditor.logConsole(error, "maroon");
@@ -434,6 +436,11 @@ class JSInterface {
 
             switch (props["type"]) {
                 case "number":
+                    if (Number.isNaN(arg)) {
+                        const error = `TypeMismatch error: expected "number" but found "${arg}"`;
+                        JSEditor.logConsole(error, "maroon");
+                        throw error;
+                    }
                     if (arg < props["constraints"]["min"]) {
                         JSEditor.logConsole(
                             `${arg} in "${methodName}" reset to ${props["constraints"]["min"]}`
@@ -550,7 +557,7 @@ class JSInterface {
                     } else if (props["constraints"]["type"] === "synth") {
                         const instruments = [
                             "piano",
-                            "harmonuium",
+                            "harmonium",
                             "mandolin",
                             "violin",
                             "viola",
@@ -617,6 +624,14 @@ class JSInterface {
                             "triangle bell",
                             "chime",
                             "gong",
+                            "electronic soft kick",
+                            "electronic hollow kick",
+                            "electronic snare",
+                            "electronic hi snare",
+                            "electronic cymbal",
+                            "electronic triangle",
+                            "electronic blip",
+                            "electronic tick",
                             "clang",
                             "crash",
                             "clap",
@@ -1657,24 +1672,6 @@ class JSInterface {
                 }
             }
         ],
-        // setBezierControlPoint1: [
-        //     {
-        //         type: "number",
-        //         constraints: {
-        //             min: -100000,
-        //             max: 100000,
-        //             integer: false
-        //         }
-        //     },
-        //     {
-        //         type: "number",
-        //         constraints: {
-        //             min: -100000,
-        //             max: 100000,
-        //             integer: false
-        //         }
-        //     }
-        // ],
         scrollXY: [
             {
                 type: "number",
@@ -1751,6 +1748,22 @@ class JSInterface {
                     min: 0,
                     max: 100,
                     integer: true
+                }
+            }
+        ],
+        fillShape: [
+            {
+                type: "function",
+                constraints: {
+                    async: true
+                }
+            }
+        ],
+        hollowLine: [
+            {
+                type: "function",
+                constraints: {
+                    async: true
                 }
             }
         ],

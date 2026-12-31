@@ -257,6 +257,7 @@ describe("Sampler Widget", () => {
                 isMaximized: jest.fn(() => false),
                 clear: jest.fn(),
                 show: jest.fn(),
+                unroll: jest.fn(),
                 sendToCenter: jest.fn(),
                 destroy: jest.fn(),
                 _buttons: buttons
@@ -372,14 +373,14 @@ describe("Sampler Widget", () => {
             widget._parseSamplePitch();
             expect(widget.pitchCenter).toBe(1);
             expect(widget.accidentalCenter).toBe(3);
-            expect(widget.octaveCenter).toBe("3");
+            expect(widget.octaveCenter).toBe(3);
 
             widget.samplePitch = "sobb";
             widget.sampleOctave = "5";
             widget._parseSamplePitch();
             expect(widget.pitchCenter).toBe(4);
             expect(widget.accidentalCenter).toBe(1);
-            expect(widget.octaveCenter).toBe("5");
+            expect(widget.octaveCenter).toBe(5);
         });
 
         test("_calculateFrequency uses pitch centers to compute frequency", () => {
@@ -960,6 +961,64 @@ describe("Sampler Widget", () => {
             expect(announceToScreenReader).toHaveBeenCalledWith("Sampler closed");
         });
 
+        describe("Upload sample file dialog", () => {
+            let fileChooser;
+            let uploadButton;
+            let originalScroll;
+
+            beforeEach(() => {
+                originalScroll = window.scroll;
+                window.scroll = jest.fn();
+                widget.handleFiles = jest.fn();
+                widget.init(mockActivity, 1);
+                uploadButton = widgetWindow._buttons.find(btn => btn.tip === "Upload sample");
+                fileChooser = docById("myOpenAll");
+                fileChooser.click = jest.fn();
+                Object.defineProperty(fileChooser, "files", { value: [{ name: "notes.txt" }] });
+            });
+
+            afterEach(() => {
+                window.scroll = originalScroll;
+            });
+
+            test("loads the chosen file once", () => {
+                uploadButton.onclick();
+                fileChooser.dispatchEvent(new Event("change"));
+                fileChooser.dispatchEvent(new Event("change"));
+
+                expect(widget.handleFiles).toHaveBeenCalledTimes(1);
+                expect(widget.handleFiles).toHaveBeenCalledWith({ name: "notes.txt" });
+            });
+
+            test("does not take a later upload after the dialog was cancelled", () => {
+                // Dismissing the OS dialog fires "cancel" and no "change".
+                uploadButton.onclick();
+                fileChooser.dispatchEvent(new Event("cancel"));
+
+                // An Open file block then uploads through the same shared input.
+                fileChooser.dispatchEvent(new Event("change"));
+
+                expect(widget.handleFiles).not.toHaveBeenCalled();
+            });
+
+            test("loads a file chosen after an earlier dialog was cancelled", () => {
+                uploadButton.onclick();
+                fileChooser.dispatchEvent(new Event("cancel"));
+                uploadButton.onclick();
+                fileChooser.dispatchEvent(new Event("change"));
+
+                expect(widget.handleFiles).toHaveBeenCalledTimes(1);
+            });
+
+            test("does not take an upload after the Sampler is closed", () => {
+                uploadButton.onclick();
+                widgetWindow.onclose();
+                fileChooser.dispatchEvent(new Event("change"));
+
+                expect(widget.handleFiles).not.toHaveBeenCalled();
+            });
+        });
+
         test("init save button debounces and onclose cleans up", () => {
             widget.init(mockActivity, 1);
             const saveButton = widgetWindow._buttons.find(btn => btn.tip === "Save sample");
@@ -1162,6 +1221,35 @@ describe("Sampler Widget", () => {
             expect(mockActivity.logo.synth.playRecording).toHaveBeenCalled();
         });
 
+        test("prefers synth.audioDataURL over revocable blob audioURL on stop and playback", async () => {
+            widget.init(mockActivity, 1);
+            widget._addSample = jest.fn();
+            mockActivity.logo.synth.playRecording = jest.fn();
+            mockActivity.logo.synth.stopRecording = jest.fn(async () => {
+                mockActivity.logo.synth.audioURL = "blob:http://localhost/take-1";
+                mockActivity.logo.synth.audioDataURL = "data:audio/wav;base64,dGFrZTE=";
+                return mockActivity.logo.synth.audioURL;
+            });
+
+            widget.is_recording = true;
+            await widget._recordBtn.onclick();
+
+            expect(widget.recordingURL).toBe("data:audio/wav;base64,dGFrZTE=");
+            expect(widget.sampleData).toBe("data:audio/wav;base64,dGFrZTE=");
+            expect(widget.sampleName).toMatch(/^Recorded Audio [0-9a-f]{8}$/);
+            expect(widget.sampleName).not.toContain("data:");
+
+            // Even after blob URL is revoked, playback uses persistent data URL
+            mockActivity.logo.synth.audioURL = null;
+            widget._playbackBtn.onclick();
+
+            expect(widget.recordingURL).toBe("data:audio/wav;base64,dGFrZTE=");
+            expect(widget.sampleData).toBe("data:audio/wav;base64,dGFrZTE=");
+            expect(widget.sampleName).toMatch(/^Recorded Audio [0-9a-f]{8}$/);
+            expect(widget.sampleName).not.toContain("data:");
+            expect(widget._addSample).toHaveBeenCalled();
+        });
+
         test("rapid start-cancel-start prevents stale request rejection from clearing active start request", async () => {
             let rejectA;
             const pendingA = new Promise((_, reject) => {
@@ -1241,6 +1329,78 @@ describe("Sampler Widget", () => {
             expect(widget.drawVisualIDs[0]).toBeNull();
             expect(global.cancelAnimationFrame).toHaveBeenCalledWith(77);
             expect(img.src).toContain("header-icons/mic.svg");
+        });
+
+        test("Save exports the newly selected block after recording", async () => {
+            mockActivity.blocks = { loadNewBlocks: jest.fn() };
+            widget.timbreBlock = 0;
+            widget.init(mockActivity);
+            widget._setWidgetTimeout = fn => fn();
+            await widget._recordBtn.onclick();
+            mockActivity.logo.synth.audioURL = "recording-url";
+            await widget._recordBtn.onclick();
+            expect(widget._isRecordedSample).toBe(true);
+
+            widget.init(mockActivity);
+            expect(widget._isRecordedSample).toBe(true);
+
+            widget.timbreBlock = 1;
+            widget.sampleName = "piano.wav";
+            widget.sampleData = "piano-data";
+            widget.init(mockActivity);
+            widget.__save();
+
+            const stack = mockActivity.blocks.loadNewBlocks.mock.calls[0][0];
+            expect(stack[2][1][1].value).toEqual(["piano.wav", "piano-data"]);
+        });
+
+        test.each([
+            [1, "piano-data"],
+            [1, "original-data"],
+            [0, "piano-data"]
+        ])("a pending stop cannot replace block %i with data %s", async (block, data) => {
+            widget.timbreBlock = 0;
+            widget.sampleData = "original-data";
+            widget.init(mockActivity);
+            await widget._recordBtn.onclick();
+            const stopping = widget._recordBtn.onclick();
+
+            widget.timbreBlock = block;
+            widget.sampleName = "piano.wav";
+            widget.sampleData = data;
+            widget.init(mockActivity);
+            await stopping;
+
+            expect(widget.sampleData).toBe(data);
+            expect(widget.sampleName).toBe("piano.wav");
+            expect(widget._isRecordedSample).toBe(false);
+        });
+
+        test("showing the same sample allows a pending stop to finish", async () => {
+            widget.timbreBlock = 0;
+            widget.init(mockActivity);
+            await widget._recordBtn.onclick();
+            const stopping = widget._recordBtn.onclick();
+            widget.timbreBlock = 0;
+            widget.init(mockActivity);
+            await stopping;
+
+            expect(widget.sampleData).toBe("recording-url");
+            expect(widget._isRecordedSample).toBe(true);
+        });
+
+        test("reusing the window updates the pitch and frequency", () => {
+            widget.samplePitch = "do";
+            widget.sampleOctave = 4;
+            widget.init(mockActivity, 0);
+            expect(widget.pitchBtn.value).toBe("C4");
+
+            widget.samplePitch = "sol";
+            widget.sampleOctave = 5;
+            widget.init(mockActivity, 1);
+            expect(widget.pitchBtn.value).toBe("G5");
+            expect(widget.frequencyDisplay.textContent).toBe("783 Hz");
+            expect(window.widgetWindows.windowFor).toHaveBeenCalledTimes(1);
         });
 
         test("preserves sample imported via handleFiles while stopRecording is pending", async () => {
@@ -1379,6 +1539,145 @@ describe("Sampler Widget", () => {
             expect(widget.is_recording).toBe(false);
             expect(widget.is_recording_starting).toBe(false);
             expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        test("tuner button reports a denied microphone and removes the tuner panel", async () => {
+            widget.init(mockActivity, 1);
+            document.body.appendChild(widgetWindow.getWidgetBody());
+            const samplerCanvas = document.createElement("canvas");
+            samplerCanvas.className = "samplerCanvas";
+            document.body.prepend(samplerCanvas);
+
+            let displayDuringStartup;
+            widget.tuner.startTuner.mockImplementationOnce(() => {
+                displayDuringStartup = samplerCanvas.style.display;
+                return Promise.reject(new DOMException("Permission denied", "NotAllowedError"));
+            });
+
+            await widget._tunerBtn.onclick();
+
+            expect(displayDuringStartup).toBe("none");
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(_("Microphone access denied."));
+            expect(docById("tunerContainer")).toBeNull();
+            expect(widget.tunerSegments).toEqual([]);
+            expect(samplerCanvas.style.display).toBe("block");
+
+            // The tuner is not running, so clicking again will start it.
+            await widget._tunerBtn.onclick();
+            expect(widget.tuner.startTuner).toHaveBeenCalledTimes(2);
+        });
+
+        test("a stale tuner startup failure does not clear a newer tuner attempt", async () => {
+            widget.init(mockActivity, 1);
+            document.body.appendChild(widgetWindow.getWidgetBody());
+            const samplerCanvas = document.createElement("canvas");
+            samplerCanvas.className = "samplerCanvas";
+            document.body.prepend(samplerCanvas);
+
+            let rejectFirst;
+            widget.tuner.startTuner.mockImplementationOnce(
+                () =>
+                    new Promise((_resolve, reject) => {
+                        rejectFirst = reject;
+                    })
+            );
+
+            const firstClick = widget._tunerBtn.onclick(); // attempt 1, still pending
+            await widget._tunerBtn.onclick(); // stops the tuner
+            await widget._tunerBtn.onclick(); // attempt 2 succeeds
+
+            rejectFirst(new Error("Permission denied"));
+            await firstClick;
+
+            expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+            expect(docById("tunerContainer")).not.toBeNull();
+            expect(widget.tunerSegments.length).toBeGreaterThan(0);
+            expect(samplerCanvas.style.display).toBe("none");
+
+            // The newer attempt is still running, so closing the widget stops it.
+            widget.tuner.stopTuner.mockClear();
+            widgetWindow.onclose();
+            expect(widget.tuner.stopTuner).toHaveBeenCalled();
+        });
+
+        test("a tuner start cancelled by stopping does not report a denied microphone", async () => {
+            widget.init(mockActivity, 1);
+            document.body.appendChild(widgetWindow.getWidgetBody());
+
+            let rejectStart;
+            widget.tuner.startTuner.mockImplementationOnce(
+                () =>
+                    new Promise((_resolve, reject) => {
+                        rejectStart = reject;
+                    })
+            );
+
+            const startClick = widget._tunerBtn.onclick(); // start, permission prompt pending
+            await widget._tunerBtn.onclick(); // user stops the tuner
+
+            rejectStart(new Error("Permission denied"));
+            await startClick;
+
+            expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        test("tuner button reports a missing microphone with the failure message", async () => {
+            widget.init(mockActivity, 1);
+            document.body.appendChild(widgetWindow.getWidgetBody());
+            widget.tuner.startTuner.mockRejectedValueOnce(
+                new DOMException("Requested device not found", "NotFoundError")
+            );
+
+            await widget._tunerBtn.onclick();
+
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                _("Microphone access failed: %s").replace(/%s/g, "Requested device not found")
+            );
+            expect(mockActivity.errorMsg).not.toHaveBeenCalledWith(_("Microphone access denied."));
+            expect(docById("tunerContainer")).toBeNull();
+        });
+
+        test("closing the widget during a pending tuner start does not report a denial", async () => {
+            widget.init(mockActivity, 1);
+            document.body.appendChild(widgetWindow.getWidgetBody());
+
+            let rejectStart;
+            widget.tuner.startTuner.mockImplementationOnce(
+                () =>
+                    new Promise((_resolve, reject) => {
+                        rejectStart = reject;
+                    })
+            );
+
+            const startClick = widget._tunerBtn.onclick();
+            widgetWindow.onclose();
+
+            rejectStart(new DOMException("Permission denied", "NotAllowedError"));
+            await startClick;
+
+            expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        test("a tuner start that finishes after being stopped does not report started", async () => {
+            widget.init(mockActivity, 1);
+            document.body.appendChild(widgetWindow.getWidgetBody());
+
+            let resolveStart;
+            widget.tuner.startTuner.mockImplementationOnce(
+                () =>
+                    new Promise(resolve => {
+                        resolveStart = resolve;
+                    })
+            );
+
+            const startClick = widget._tunerBtn.onclick();
+            await widget._tunerBtn.onclick(); // user stops the tuner
+            mockActivity.textMsg.mockClear();
+
+            resolveStart();
+            await startClick;
+
+            expect(mockActivity.textMsg).not.toHaveBeenCalledWith(_("Tuner started."), 3000);
         });
 
         test("onclose does not call stopRecording/stopTuner when neither is active", () => {
@@ -1715,6 +2014,154 @@ describe("Sampler Widget", () => {
 
             await Promise.resolve();
             expect(mockActivity.errorMsg).toHaveBeenCalledWith("Microphone access failed: no mic");
+            errorSpy.mockRestore();
+        });
+
+        test("releases stream tracks and skips animation loop if stopped while getUserMedia is pending", async () => {
+            widget.widgetWindow = widgetWindow;
+            const trackStop = jest.fn();
+            const stream = { getTracks: jest.fn(() => [{ stop: trackStop }]) };
+            const audioContext = {
+                sampleRate: 44100,
+                createMediaStreamSource: jest.fn(() => ({ connect: jest.fn() })),
+                createAnalyser: jest.fn(() => ({
+                    fftSize: 0,
+                    getFloatTimeDomainData: jest.fn()
+                })),
+                close: jest.fn().mockResolvedValue()
+            };
+            global.AudioContext = jest.fn(() => audioContext);
+
+            let resolveMic;
+            Object.defineProperty(window, "navigator", {
+                value: {
+                    mediaDevices: {
+                        getUserMedia: jest.fn(
+                            () =>
+                                new Promise(resolve => {
+                                    resolveMic = resolve;
+                                })
+                        )
+                    }
+                },
+                configurable: true
+            });
+            global.requestAnimationFrame = jest.fn(() => 1);
+
+            widget.makeTuner(400, 300);
+            document.getElementById("start").click();
+
+            widget.stopPitchDetection();
+            resolveMic(stream);
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(trackStop).toHaveBeenCalledTimes(1);
+            expect(audioContext.close).toHaveBeenCalledTimes(1);
+            expect(widget.isPitchDetectionRunning).toBe(false);
+            expect(widget.pitchDetectionStream).toBeNull();
+            expect(global.requestAnimationFrame).not.toHaveBeenCalled();
+        });
+
+        test("ignores late stale resolution and rejection after pitch detection restarts", async () => {
+            widget.widgetWindow = widgetWindow;
+            mockActivity.errorMsg = jest.fn();
+            widget.activity = mockActivity;
+            const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+            const createdContexts = [];
+            const makeCtx = () => {
+                const ctx = {
+                    sampleRate: 44100,
+                    createMediaStreamSource: jest.fn(() => ({ connect: jest.fn() })),
+                    createAnalyser: jest.fn(() => ({
+                        fftSize: 0,
+                        getFloatTimeDomainData: jest.fn()
+                    })),
+                    close: jest.fn().mockResolvedValue()
+                };
+                createdContexts.push(ctx);
+                return ctx;
+            };
+            global.AudioContext = jest.fn(makeCtx);
+            global.requestAnimationFrame = jest.fn(() => 1);
+
+            const deferred = [];
+            Object.defineProperty(window, "navigator", {
+                value: {
+                    mediaDevices: {
+                        getUserMedia: jest.fn(
+                            () =>
+                                new Promise((resolve, reject) => {
+                                    deferred.push({ resolve, reject });
+                                })
+                        )
+                    }
+                },
+                configurable: true
+            });
+
+            widget.makeTuner(400, 300);
+            const startButton = document.getElementById("start");
+            startButton.click();
+            startButton.click();
+            startButton.click();
+
+            const stream1 = { getTracks: jest.fn(() => [{ stop: jest.fn() }]) };
+            deferred[0].resolve(stream1);
+            await Promise.resolve();
+            await Promise.resolve();
+
+            const stream3 = { getTracks: jest.fn(() => [{ stop: jest.fn() }]) };
+            deferred[2].resolve(stream3);
+            await Promise.resolve();
+            await Promise.resolve();
+
+            deferred[1].reject(new Error("late failure"));
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(createdContexts[0].close).toHaveBeenCalledTimes(1);
+            expect(createdContexts[1].close).toHaveBeenCalledTimes(1);
+            expect(createdContexts[2].close).not.toHaveBeenCalled();
+            expect(widget.isPitchDetectionRunning).toBe(true);
+            expect(widget.pitchDetectionStream).toBe(stream3);
+            expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+
+            widget.stopPitchDetection();
+            expect(createdContexts[2].close).toHaveBeenCalledTimes(1);
+            errorSpy.mockRestore();
+        });
+
+        test("preserves $ replacement tokens literally in microphone error messages", async () => {
+            widget.widgetWindow = widgetWindow;
+            mockActivity.errorMsg = jest.fn();
+            widget.activity = mockActivity;
+            const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+            global.AudioContext = jest.fn(() => ({
+                sampleRate: 44100,
+                createMediaStreamSource: jest.fn(() => ({ connect: jest.fn() })),
+                createAnalyser: jest.fn(() => ({
+                    fftSize: 0,
+                    getFloatTimeDomainData: jest.fn()
+                })),
+                close: jest.fn().mockResolvedValue()
+            }));
+            Object.defineProperty(window, "navigator", {
+                value: {
+                    mediaDevices: {
+                        getUserMedia: jest.fn().mockRejectedValue(new Error("bad $& $1 path"))
+                    }
+                },
+                configurable: true
+            });
+            widget.makeTuner(400, 300);
+            document.getElementById("start").click();
+
+            await Promise.resolve();
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                "Microphone access failed: bad $& $1 path"
+            );
             errorSpy.mockRestore();
         });
     });

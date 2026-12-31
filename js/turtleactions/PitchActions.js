@@ -57,6 +57,22 @@
  */
 function setupPitchActions(activity) {
     /**
+     * Adds to a transposition, or takes away from it with a negative change. Sums of
+     * fractional values can miss a whole number by a tiny amount (0.1 + 0.2 - 0.2 - 0.1
+     * is 2.8e-17), which a scalar transposition would count as one more step.
+     *
+     * @param {Number} total - Transposition in effect
+     * @param {Number} change - Transposition to add
+     * @returns {Number} New transposition
+     */
+    const _addTransposition = (total, change) => {
+        const sum = total + change;
+        const whole = Math.round(sum);
+        // Adding 0 turns -0 into 0.
+        return Math.abs(sum - whole) < 1e-9 ? whole + 0 : sum;
+    };
+
+    /**
      * Returns a unique stage listener name for a turtle by appending a numeric
      * suffix if an active listener with the same base name already exists.
      *
@@ -74,6 +90,19 @@ function setupPitchActions(activity) {
         }
         return name;
     }
+
+    /**
+     * Returns [name, octave] for a played note, which is a pitch string or a
+     * frequency in Hertz. A Hertz note snaps to its nearest pitch name in the current
+     * temperament; cents are dropped.
+     *
+     * @param {string|number} note - The note as stored in lastNotePlayed[0].
+     * @returns {Array} [name, octave]
+     */
+    const _noteNameOctave = note =>
+        typeof note === "number"
+            ? frequencyToPitch(note, activity.logo.synth.inTemperament).slice(0, 2)
+            : noteToObj(note);
 
     Singer.PitchActions = class {
         /**
@@ -256,14 +285,12 @@ function setupPitchActions(activity) {
             // Position of a note within the octave, in EDO steps counted from C (0-based),
             // since octave numbers change at C. pitchToNumber counts from A, so measure the
             // distance from C in the same octave rather than taking it modulo the EDO.
+            // It is not wrapped: B♯ is one octave of steps above C and C♭ is one step
+            // below it, so the octave follows the letter the note is written with.
             const temperament = activity.logo.synth.inTemperament;
-            const edo = getCurrentEDO(temperament);
             const cNumber = pitchToNumber("C", 4, tur.singer.keySignature, temperament);
-            const positionInOctave = pitch => {
-                const steps =
-                    pitchToNumber(pitch, 4, tur.singer.keySignature, temperament) - cNumber;
-                return ((steps % edo) + edo) % edo;
-            };
+            const positionInOctave = pitch =>
+                pitchToNumber(pitch, 4, tur.singer.keySignature, temperament) - cNumber;
 
             // Reference position of the key note within the octave.
             const ref = positionInOctave(obj[0]);
@@ -398,14 +425,15 @@ function setupPitchActions(activity) {
                 }
             }
 
-            Singer.processPitch(activity, note, octave, cents, turtle, blk);
+            Singer.processPitch(activity, note, octave, cents, turtle, blk, hertz);
             if (tur.singer.inNoteBlock.length > 0) {
-                if (activity.logo.runningLilypond) {
+                const { runningLilypond, runningAbc, runningMxml } = activity.logo;
+                if (runningLilypond || runningAbc || runningMxml) {
                     let transformedHertz = hertz;
                     // processPitch applies all pitch transformations (transpose, scalar, invert, etc.)
                     // and stores the resulting pitch in the note block buffers.
                     // The original hertz input may not match the rendered pitch, so
-                    // Lilypond export must use the transformed pitch instead of raw input.
+                    // the exports must use the transformed pitch instead of raw input.
                     if (
                         blockId !== null &&
                         tur.singer.notePitches &&
@@ -419,13 +447,15 @@ function setupPitchActions(activity) {
                         const p = tur.singer.notePitches[blockId][startLength];
                         const o = tur.singer.noteOctaves[blockId][startLength];
                         const c = tur.singer.noteCents[blockId][startLength];
-                        transformedHertz = pitchToFrequency(
-                            p,
-                            o,
-                            c,
-                            tur.singer.keySignature,
-                            activity.logo.synth.inTemperament
-                        );
+                        transformedHertz =
+                            tur.singer.noteHertz?.[blockId]?.[startLength] ||
+                            pitchToFrequency(
+                                p,
+                                o,
+                                c,
+                                tur.singer.keySignature,
+                                activity.logo.synth.inTemperament
+                            );
 
                         if (c !== 0) {
                             const formattedHertz = Number(transformedHertz.toFixed(2));
@@ -554,7 +584,10 @@ function setupPitchActions(activity) {
             const tur = activity.turtles.ithTurtle(turtle);
 
             const applied = tur.singer.invertList.length > 0 ? -transValue : transValue;
-            tur.singer.scalarTransposition += applied;
+            tur.singer.scalarTransposition = _addTransposition(
+                tur.singer.scalarTransposition,
+                applied
+            );
             tur.singer.scalarTranspositionValues.push(transValue);
 
             const baseListenerName = "_scalar_transposition_" + turtle + "_" + blk;
@@ -584,7 +617,10 @@ function setupPitchActions(activity) {
                 if (index !== -1) {
                     tur.singer.scalarTranspositionValues.splice(index, 1);
                 }
-                tur.singer.scalarTransposition -= applied;
+                tur.singer.scalarTransposition = _addTransposition(
+                    tur.singer.scalarTransposition,
+                    -applied
+                );
             };
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
@@ -603,7 +639,7 @@ function setupPitchActions(activity) {
             const tur = activity.turtles.ithTurtle(turtle);
 
             const applied = tur.singer.invertList.length > 0 ? -transValue : transValue;
-            tur.singer.transposition += applied;
+            tur.singer.transposition = _addTransposition(tur.singer.transposition, applied);
             tur.singer.transpositionValues.push(transValue);
 
             const baseListenerName = "_transposition_" + turtle + "_" + blk;
@@ -633,7 +669,7 @@ function setupPitchActions(activity) {
                 if (index !== -1) {
                     tur.singer.transpositionValues.splice(index, 1);
                 }
-                tur.singer.transposition -= applied;
+                tur.singer.transposition = _addTransposition(tur.singer.transposition, -applied);
             };
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
@@ -648,7 +684,7 @@ function setupPitchActions(activity) {
          * @returns {void}
          */
         static setRatioTranspose(value, turtle, blk) {
-            if (!Number.isFinite(value)) return;
+            if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return;
             const tur = activity.turtles.ithTurtle(turtle);
             tur.singer.transpositionRatios.push(value);
 
@@ -782,12 +818,12 @@ function setupPitchActions(activity) {
          */
         static numToPitch(number, outType, turtle) {
             if (number !== null && typeof number === "number") {
+                const { pitchNumberOffset } = activity.turtles.ithTurtle(turtle).singer;
                 const obj = numberToPitch(
-                    Math.floor(number) +
-                        activity.turtles.ithTurtle(turtle).singer.pitchNumberOffset,
+                    Math.floor(number) + pitchNumberOffset,
                     activity.logo.synth.inTemperament,
-                    undefined,
-                    undefined,
+                    activity.logo.synth.startingPitch,
+                    pitchNumberOffset,
                     activity
                 );
                 if (outType === "pitch") {
@@ -819,12 +855,17 @@ function setupPitchActions(activity) {
                     activity.logo.synth.inTemperament
                 )
             );
-            tur.singer.pitchNumberOffset = pitchToNumber(
-                pitch,
-                _octave,
-                tur.singer.keySignature,
-                activity.logo.synth.inTemperament
-            );
+            // Kept as a pitch, so it stays this pitch if the temperament changes.
+            if (typeof tur.singer.setPitchNumberOffsetPitch === "function") {
+                tur.singer.setPitchNumberOffsetPitch(pitch, _octave, tur.singer.keySignature);
+            } else {
+                tur.singer.pitchNumberOffset = pitchToNumber(
+                    pitch,
+                    _octave,
+                    tur.singer.keySignature,
+                    activity.logo.synth.inTemperament
+                );
+            }
         }
 
         /**
@@ -837,11 +878,13 @@ function setupPitchActions(activity) {
         static deltaPitch(outType, turtle) {
             const tur = activity.turtles.ithTurtle(turtle);
 
-            // eslint-disable-next-line eqeqeq
-            if (tur.singer.previousNotePlayed == null) {
+            if (
+                tur.singer.previousNotePlayed === null ||
+                tur.singer.previousNotePlayed === undefined
+            ) {
                 return 0;
             } else {
-                const prevObj = noteToObj(tur.singer.previousNotePlayed[0]);
+                const prevObj = _noteNameOctave(tur.singer.previousNotePlayed[0]);
                 const previousValue = pitchToNumber(
                     prevObj[0],
                     prevObj[1],
@@ -851,7 +894,7 @@ function setupPitchActions(activity) {
 
                 let [pitch, octave] = prevObj;
 
-                const lastObj = noteToObj(tur.singer.lastNotePlayed[0]);
+                const lastObj = _noteNameOctave(tur.singer.lastNotePlayed[0]);
                 let delta =
                     pitchToNumber(
                         lastObj[0],
@@ -860,8 +903,18 @@ function setupPitchActions(activity) {
                         activity.logo.synth.inTemperament
                     ) - previousValue;
                 if (outType === "deltapitch") {
-                    // half-step difference
-                    return delta;
+                    const temperament = activity.logo.synth.inTemperament;
+                    if (getCurrentEDO(temperament) === 12) return delta;
+                    // Outside twelve steps delta counts steps of the temperament, not half steps.
+                    const semitones = ([note, oct]) =>
+                        Singer.semitonesFromA4(
+                            activity.logo.synth,
+                            note,
+                            oct,
+                            0,
+                            tur.singer.keySignature
+                        );
+                    return Math.round(semitones(lastObj) - semitones(prevObj));
                 } else {
                     // convert to scalar steps
                     let scalarDelta = 0;
@@ -935,7 +988,7 @@ function setupPitchActions(activity) {
             };
 
             if (tur.singer.lastNotePlayed !== null) {
-                return _step(stepType, noteToObj(tur.singer.lastNotePlayed[0])[0]);
+                return _step(stepType, _noteNameOctave(tur.singer.lastNotePlayed[0])[0]);
             } else {
                 return _step(stepType, "G");
             }

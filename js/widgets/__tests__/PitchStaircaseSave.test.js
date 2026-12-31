@@ -173,4 +173,33 @@ describe("PitchStaircaseSave", () => {
         psc._save_lock = false;
         expect(psc._get_save_lock()).toBe(false);
     });
+
+    test("_save preserves finite ratio numbers in JSON after repeated 1e16/1e16 steps at 441 Hz", () => {
+        psc._history = [];
+        psc._musicRatio1 = { value: "10000000000000000" };
+        psc._musicRatio2 = { value: "10000000000000000" };
+        psc._makeStairs = jest.fn();
+        psc.Stairs = [];
+        psc.addStair("A", 4, 441, 1);
+
+        for (let k = 0; k < 20; k++) {
+            psc._dissectStair({ target: { getAttribute: () => "441" } });
+        }
+
+        // Force a derived-stair save branch (non-1/1 parent or second stair) and verify JSON has no nulls.
+        psc._musicRatio1.value = "3";
+        psc._musicRatio2.value = "2";
+        psc._dissectStair({ target: { getAttribute: () => "441" } });
+
+        psc._save();
+
+        expect(psc.activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+        const savedStack = psc.activity.blocks.loadNewBlocks.mock.calls[0][0];
+        const serialized = JSON.stringify(savedStack);
+        const parsed = JSON.parse(serialized);
+        const numberValues = parsed
+            .filter(node => Array.isArray(node[1]) && node[1][0] === "number")
+            .map(node => node[1][1].value);
+        expect(numberValues.every(v => v !== null && Number.isFinite(Number(v)))).toBe(true);
+    });
 });

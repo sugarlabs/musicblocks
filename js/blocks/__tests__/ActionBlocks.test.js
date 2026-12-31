@@ -159,6 +159,7 @@ describe("ActionBlocks", () => {
 
         logo = {
             returns: { 0: [] },
+            returned: { 0: false },
             runFromBlock: jest.fn(),
             runFromBlockNow: jest.fn(),
             runCalculation: jest.fn(),
@@ -222,6 +223,16 @@ describe("ActionBlocks", () => {
             block.flow([42], logo, 0);
 
             expect(logo.returns[0]).toContain(42);
+            expect(logo.returned[0]).toBe(true);
+        });
+
+        test("does not mark a Return reached inside a Do's action", () => {
+            activity.turtles.ithTurtle.mockReturnValueOnce({ actionBoundaries: [0] });
+            const block = getBlock("return");
+            block.flow([3], logo, 0);
+
+            expect(logo.returns[0]).toContain(3);
+            expect(logo.returned[0]).toBe(false);
         });
 
         test("handles string return value", () => {
@@ -237,6 +248,7 @@ describe("ActionBlocks", () => {
             block.flow([], logo, 0);
 
             expect(logo.returns[0]).toHaveLength(0);
+            expect(logo.returned[0]).toBe(false);
         });
     });
 
@@ -381,11 +393,15 @@ describe("ActionBlocks", () => {
             expect(logo.eventList).toHaveProperty("event1");
         });
 
-        test("handles null event name", () => {
+        test("halts on an empty event name instead of broadcasting one", () => {
             const block = getBlock("dispatch");
+            logo.stopTurtle = false;
+
             block.flow([null], logo, 0, 15);
 
-            expect(activity.stage.dispatchEvent).toHaveBeenCalledWith(null);
+            expect(activity.stage.dispatchEvent).not.toHaveBeenCalled();
+            expect(logo.eventList).toEqual({});
+            expect(logo.stopTurtle).toBe(true);
         });
     });
 
@@ -759,6 +775,15 @@ describe("ActionBlocks", () => {
             expect(result).toBe(0);
         });
 
+        test("calls errorMsg when the arg block is clicked on its own", () => {
+            // Clicking a lone arg block runs it with no received args.
+            const block = activity.registeredBlocks["namedarg"];
+            activity.blocks.blockList[95] = { privateData: "1" };
+            const result = block.arg(logo, 0, 95, undefined);
+            expect(activity.errorMsg).toHaveBeenCalledWith(_("Invalid argument"), 95);
+            expect(result).toBe(0);
+        });
+
         test("calls errorMsg when index out of range", () => {
             const block = activity.registeredBlocks["namedarg"];
             activity.blocks.blockList[95] = { privateData: "5" };
@@ -984,11 +1009,13 @@ describe("ActionBlocks", () => {
                 singer: { justCounting: [] }
             };
             activity.turtles.ithTurtle = jest.fn(() => tur);
-            block.flow(["event1", "testAction"], logo, 0, 10);
+            block.flow(["event1", "testAction"], logo, 0, 10, [7]);
             const listenerCall = logo.setTurtleListener.mock.calls[0];
             const listenerFn = listenerCall[2];
             listenerFn({});
             expect(tur.queue.length).toBe(1);
+            expect(tur.queue[0].receivedArg).toEqual([7]);
+            expect(tur.queue[0].fromEvent).toBe(true);
             expect(tur.parentFlowQueue).toContain(10);
         });
 
@@ -1008,6 +1035,7 @@ describe("ActionBlocks", () => {
             const listenerFn = listenerCall[2];
             listenerFn({});
             expect(tur.singer.runningFromEvent).toBe(true);
+            expect(tur.running).toBe(true);
             expect(logo.runFromBlockNow).toHaveBeenCalled();
         });
 
@@ -1053,6 +1081,101 @@ describe("ActionBlocks", () => {
             expect(tur.singer.runningFromEvent).toBe(false);
             expect(tur.singer.turtleTime).toBe(0);
             expect(logo.runFromBlockNow).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("Prototype-named actions are not treated as defined actions", () => {
+        test("DoArg reports a missing action for 'toString' with no such action", () => {
+            const block = getBlock("doArg");
+            activity.blocks.blockList[65] = { argClampSlots: [], connections: [null, null] };
+            activity.turtles.ithTurtle = jest.fn(() => ({
+                singer: { justCounting: [] }
+            }));
+            const result = block.flow(["toString"], logo, 0, 65, null, []);
+            expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, 65, "toString");
+            expect(result).toBeUndefined();
+        });
+
+        test("DoArg still runs an action actually named 'toString'", () => {
+            const block = getBlock("doArg");
+            activity.blocks.blockList[65] = { argClampSlots: [], connections: [null, null] };
+            activity.turtles.ithTurtle = jest.fn(() => ({
+                singer: { justCounting: [] }
+            }));
+            logo.actions = { toString: 7 };
+            const result = block.flow(["toString"], logo, 0, 65, null, []);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(result).toEqual([7, 1]);
+        });
+
+        test("Do reports a missing action for 'toString' with no such action", () => {
+            const block = getBlock("do");
+            block.flow(["toString", null], logo, 0, 5);
+            expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, 5, "toString");
+        });
+
+        test("Calc reports a missing action for 'toString' with no such action", () => {
+            const block = getBlock("calc");
+            activity.blocks.blockList[110] = { connections: [null, "c1"] };
+            logo.parseArg = jest.fn(() => "toString");
+            const result = block.arg(logo, 0, 110, null);
+            expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, 110, "toString");
+            expect(logo.runFromBlockNow).not.toHaveBeenCalled();
+            expect(result).toBe(0);
+        });
+
+        test("Listen reports a missing action for 'toString' with no such action", () => {
+            const block = getBlock("listen");
+            block.flow(["event1", "toString"], logo, 0, 10);
+            expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, 10, "toString");
+            expect(logo.setTurtleListener).not.toHaveBeenCalled();
+        });
+
+        test("Dispatch creates an Event for a broadcast named 'toString'", () => {
+            const block = getBlock("dispatch");
+            block.flow(["toString"], logo, 0, 15);
+            expect(Object.prototype.hasOwnProperty.call(logo.eventList, "toString")).toBe(true);
+            expect(activity.stage.dispatchEvent).toHaveBeenCalledWith("toString");
+        });
+
+        test("Dispatch stores a broadcast named '__proto__' as an own event entry", () => {
+            const block = getBlock("dispatch");
+            block.flow(["__proto__"], logo, 0, 16);
+            block.flow(["__proto__"], logo, 0, 16);
+            expect(Object.prototype.hasOwnProperty.call(logo.eventList, "__proto__")).toBe(true);
+            expect(logo.eventList["__proto__"]).toBeInstanceOf(Event);
+            expect(Object.getPrototypeOf(logo.eventList)).toBe(Object.prototype);
+            expect(activity.stage.dispatchEvent).toHaveBeenCalledTimes(2);
+            expect(activity.stage.dispatchEvent).toHaveBeenCalledWith("__proto__");
+        });
+
+        test("NamedDo reports a missing action and runs nothing for 'toString'", () => {
+            const block = activity.registeredBlocks["nameddo"];
+            activity.blocks.blockList[100] = { privateData: "toString" };
+            activity.turtles.ithTurtle = jest.fn(() => ({
+                queue: [],
+                singer: { justCounting: [], backward: [] },
+                parentFlowQueue: [],
+                endOfClampSignals: {}
+            }));
+            const result = block.flow([], logo, 0, 100);
+            expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, 100, "toString");
+            expect(result).toBeUndefined();
+        });
+
+        test("NamedDo still runs an action actually named 'toString'", () => {
+            const block = activity.registeredBlocks["nameddo"];
+            activity.blocks.blockList[100] = { privateData: "toString" };
+            logo.actions = { toString: [] };
+            activity.turtles.ithTurtle = jest.fn(() => ({
+                queue: [],
+                singer: { justCounting: [], backward: [] },
+                parentFlowQueue: [],
+                endOfClampSignals: {}
+            }));
+            const result = block.flow([], logo, 0, 100);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(result).toEqual([[], 1]);
         });
     });
 });

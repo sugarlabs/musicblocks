@@ -50,6 +50,7 @@ global.SVG = jest.fn(() => {
         booleanBlock: jest.fn(() => "<svg></svg>"),
         booleanCompare: jest.fn(() => "<svg></svg>"),
         booleanNot: jest.fn(() => "<svg></svg>"),
+        booleanAndOr: jest.fn(() => "<svg></svg>"),
         basicBlock: jest.fn(() => "<svg></svg>"),
         docks: [...mockSvgDocks],
         getWidth: jest.fn(() => 100),
@@ -979,6 +980,44 @@ describe("BaseBlock.formBlock", () => {
             expect(block.dockTypes).toEqual([]);
             expect(block.defaults).toEqual([]);
         });
+    });
+
+    it("generates the correct shape for a zero-argument boolean output block", () => {
+        const block = form({
+            name: "boolean",
+            flows: { left: true, type: "value" },
+            outType: "booleanout"
+        });
+
+        block.generator();
+
+        expect(lastMockSvgInstance.setExpand).toHaveBeenLastCalledWith(60, 0, 0, 4);
+    });
+
+    it("does not add bottom expansion to boolean output blocks with arguments", () => {
+        const notBlock = form({
+            name: "not",
+            flows: { left: true, type: "value" },
+            args: 1,
+            argTypes: ["booleanin"],
+            outType: "booleanout"
+        });
+
+        notBlock.generator();
+
+        expect(lastMockSvgInstance.setExpand).toHaveBeenLastCalledWith(55, 0, 0, 0);
+
+        const andBlock = form({
+            name: "and",
+            flows: { left: true, type: "value" },
+            args: 2,
+            argTypes: ["booleanin", "booleanin"],
+            outType: "booleanout"
+        });
+
+        andBlock.generator();
+
+        expect(lastMockSvgInstance.setExpand).toHaveBeenLastCalledWith(30, 0, 0, 0);
     });
 
     describe("two-argument block generators with dual slot expansion", () => {

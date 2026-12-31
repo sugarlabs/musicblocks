@@ -50,7 +50,9 @@ describe("LegoWidget Core Logic", () => {
             loadSamples: jest.fn(),
             createSynth: jest.fn(),
             trigger: jest.fn(),
-            stopSound: jest.fn()
+            stopSound: jest.fn(),
+            disposeOwnedInstruments: jest.fn(),
+            disposeAllInstruments: jest.fn()
         }));
         legoWidget = new LegoWidget();
     });
@@ -2442,7 +2444,9 @@ describe("LegoWidget — BUG-1: shared off-screen canvas (_buildOffscreenCanvas)
             loadSamples: jest.fn(),
             createSynth: jest.fn(),
             trigger: jest.fn(),
-            stopSound: jest.fn()
+            stopSound: jest.fn(),
+            disposeOwnedInstruments: jest.fn(),
+            disposeAllInstruments: jest.fn()
         }));
         legoWidget = new LegoWidget();
     });
@@ -3212,5 +3216,289 @@ describe("LegoWidget — a module that fails to load", () => {
         const widget = new LegoWidget();
         expect(typeof widget.addRowBlock).toBe("function");
         expect(typeof widget._startWebcam).toBe("function");
+    });
+});
+
+describe("LegoWidget — re-initialization cleanup and updateParams safety", () => {
+    let legoWidget;
+    let mockWindow;
+    let originalWidgetWindows;
+
+    beforeEach(() => {
+        global._ = val => val;
+        global.platformColor = {
+            background: "#ffffff",
+            strokeColor: "#333333",
+            selectorSelected: "#0066FF",
+            textColor: "#000000",
+            selectorBackgroundHOFF: "#f8f8f8"
+        };
+        global.Synth = jest.fn().mockImplementation(() => ({
+            loadSamples: jest.fn(),
+            createSynth: jest.fn(),
+            trigger: jest.fn(),
+            stopSound: jest.fn(),
+            disposeOwnedInstruments: jest.fn(),
+            disposeAllInstruments: jest.fn()
+        }));
+
+        mockWindow = {
+            clear: jest.fn(),
+            show: jest.fn(),
+            addButton: jest.fn(() => document.createElement("button")),
+            getWidgetBody: jest.fn(() => document.createElement("div")),
+            sendToCenter: jest.fn(),
+            destroy: jest.fn(),
+            onclose: null,
+            onmaximize: null
+        };
+        originalWidgetWindows = window.widgetWindows;
+        window.widgetWindows = {
+            windowFor: jest.fn(() => mockWindow)
+        };
+
+        legoWidget = new LegoWidget();
+        legoWidget._initAudio = jest.fn();
+        legoWidget.createMainContainer = jest.fn();
+        legoWidget._generateRowsFromPitchBlocks = jest.fn();
+        legoWidget._initializeRowHeaders = jest.fn();
+        legoWidget._scale = jest.fn();
+    });
+
+    afterEach(() => {
+        window.widgetWindows = originalWidgetWindows;
+        delete global._;
+        delete global.platformColor;
+        delete global.Synth;
+        jest.restoreAllMocks();
+    });
+
+    it("cleans up active resources and resets session state when init is called while already running", () => {
+        legoWidget.init({ textMsg: jest.fn() });
+        expect(legoWidget.running).toBe(true);
+
+        legoWidget._stopPlayback = jest.fn();
+        legoWidget._clearWidgetTimers = jest.fn();
+        legoWidget._stopWebcam = jest.fn();
+        legoWidget._deactivateEyeDropper = jest.fn();
+        legoWidget._cleanupDragListeners = jest.fn();
+
+        const fileInput = document.createElement("input");
+        document.body.appendChild(fileInput);
+        legoWidget._fileInput = fileInput;
+        legoWidget._animationFrameId = 42;
+        legoWidget.isDragging = true;
+        legoWidget.eyeDropperMode = true;
+        legoWidget.eyeDropperCursor = document.createElement("div");
+        legoWidget.imageWrapper = document.createElement("div");
+        legoWidget.webcamVideo = document.createElement("video");
+        legoWidget._offscreenCanvas = document.createElement("canvas");
+        legoWidget._offscreenCtx = {};
+        legoWidget._offscreenIsVideo = true;
+        legoWidget._offscreenMediaElement = legoWidget.webcamVideo;
+        legoWidget.scanningLines = [{ element: document.createElement("div") }];
+        legoWidget.colorData = [{ colorSegments: [{ color: "red", duration: 1.5 }] }];
+        legoWidget._notesToPlay = [{ note: "C4", duration: 1 }];
+        legoWidget._playingNotes.add("C4");
+        legoWidget.hasGeneratedVisualization = true;
+        legoWidget.matrixData.selectedCells.add("0-0");
+
+        const cancelSpy = jest.spyOn(global, "cancelAnimationFrame").mockImplementation(() => {});
+
+        legoWidget.init({ textMsg: jest.fn() });
+
+        expect(legoWidget._stopPlayback).toHaveBeenCalledTimes(1);
+        expect(legoWidget._clearWidgetTimers).toHaveBeenCalledTimes(1);
+        expect(legoWidget._stopWebcam).toHaveBeenCalledTimes(1);
+        expect(legoWidget._deactivateEyeDropper).toHaveBeenCalledTimes(1);
+        expect(legoWidget._cleanupDragListeners).toHaveBeenCalledTimes(1);
+        expect(cancelSpy).toHaveBeenCalledWith(42);
+        expect(legoWidget._animationFrameId).toBeNull();
+        expect(fileInput.parentNode).toBeNull();
+        expect(legoWidget._fileInput).toBeNull();
+        expect(legoWidget.isDragging).toBe(false);
+        expect(legoWidget.eyeDropperMode).toBe(false);
+        expect(legoWidget.eyeDropperCursor).toBeNull();
+        expect(legoWidget.imageWrapper).toBeNull();
+        expect(legoWidget.webcamVideo).toBeNull();
+        expect(legoWidget._offscreenCanvas).toBeNull();
+        expect(legoWidget._offscreenCtx).toBeNull();
+        expect(legoWidget._offscreenIsVideo).toBe(false);
+        expect(legoWidget._offscreenMediaElement).toBeNull();
+        expect(legoWidget.scanningLines).toBeNull();
+        expect(legoWidget.colorData).toEqual([]);
+        expect(legoWidget._notesToPlay).toEqual([]);
+        expect(legoWidget._playingNotes.size).toBe(0);
+        expect(legoWidget.hasGeneratedVisualization).toBe(false);
+        expect(legoWidget.matrixData.selectedCells.size).toBe(0);
+    });
+
+    it("disposes the previous Synth instruments before creating a new instance on re-init and _initAudio", () => {
+        const freshWidget = new LegoWidget();
+        freshWidget.createMainContainer = jest.fn();
+        freshWidget._generateRowsFromPitchBlocks = jest.fn();
+        freshWidget._initializeRowHeaders = jest.fn();
+        freshWidget._scale = jest.fn();
+
+        freshWidget.init({ textMsg: jest.fn(), hideMsgs: jest.fn() });
+        const firstSynth = freshWidget.synth;
+        expect(firstSynth).toBeTruthy();
+        expect(firstSynth.disposeOwnedInstruments).not.toHaveBeenCalled();
+
+        freshWidget.init({ textMsg: jest.fn(), hideMsgs: jest.fn() });
+        const secondSynth = freshWidget.synth;
+        expect(firstSynth.disposeOwnedInstruments).toHaveBeenCalledTimes(1);
+        expect(firstSynth.disposeAllInstruments).not.toHaveBeenCalled();
+        expect(secondSynth).not.toBe(firstSynth);
+        expect(secondSynth.disposeOwnedInstruments).not.toHaveBeenCalled();
+
+        freshWidget._initAudio();
+        const thirdSynth = freshWidget.synth;
+        expect(secondSynth.disposeOwnedInstruments).toHaveBeenCalledTimes(1);
+        expect(secondSynth.disposeAllInstruments).not.toHaveBeenCalled();
+        expect(thirdSynth).not.toBe(secondSynth);
+    });
+
+    it("disposes Synth instruments and resets session state when closed via onclose", () => {
+        const freshWidget = new LegoWidget();
+        freshWidget.createMainContainer = jest.fn();
+        freshWidget._generateRowsFromPitchBlocks = jest.fn();
+        freshWidget._initializeRowHeaders = jest.fn();
+        freshWidget._scale = jest.fn();
+
+        freshWidget.init({ textMsg: jest.fn(), hideMsgs: jest.fn() });
+        const initialSynth = freshWidget.synth;
+        freshWidget.eyeDropperMode = true;
+        freshWidget._offscreenIsVideo = true;
+        freshWidget.colorData = [{ colorSegments: [{ color: "blue", duration: 1 }] }];
+        freshWidget._notesToPlay = [{ note: "G4", duration: 1 }];
+        freshWidget.hasGeneratedVisualization = true;
+
+        mockWindow.onclose();
+
+        expect(initialSynth.disposeOwnedInstruments).toHaveBeenCalledTimes(1);
+        expect(initialSynth.disposeAllInstruments).not.toHaveBeenCalled();
+        expect(freshWidget.synth).toBeNull();
+        expect(freshWidget.running).toBe(false);
+        expect(freshWidget.eyeDropperMode).toBe(false);
+        expect(freshWidget._offscreenIsVideo).toBe(false);
+        expect(freshWidget.colorData).toEqual([]);
+        expect(freshWidget._notesToPlay).toEqual([]);
+        expect(freshWidget.hasGeneratedVisualization).toBe(false);
+    });
+
+    it("does not run re-init cleanup on initial init", () => {
+        legoWidget._stopPlayback = jest.fn();
+        legoWidget._clearWidgetTimers = jest.fn();
+        legoWidget._stopWebcam = jest.fn();
+
+        legoWidget.init({ textMsg: jest.fn() });
+
+        expect(legoWidget._stopPlayback).not.toHaveBeenCalled();
+        expect(legoWidget._clearWidgetTimers).not.toHaveBeenCalled();
+        expect(legoWidget._stopWebcam).not.toHaveBeenCalled();
+    });
+
+    it("handles null or undefined params safely in updateParams", () => {
+        legoWidget.zoomSlider = { value: "1" };
+        legoWidget._handleZoom = jest.fn();
+
+        expect(() => legoWidget.updateParams(undefined)).not.toThrow();
+        expect(() => legoWidget.updateParams(null)).not.toThrow();
+        expect(legoWidget._handleZoom).not.toHaveBeenCalled();
+
+        legoWidget.updateParams({ zoom: "1.5" });
+        expect(legoWidget.zoomSlider.value).toBe("1.5");
+        expect(legoWidget._handleZoom).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("LegoWidget — show, init, and DOM helpers", () => {
+    let legoWidget;
+    let mockWindow;
+    let originalWidgetWindows;
+
+    beforeEach(() => {
+        global._ = val => val;
+        global.platformColor = {
+            background: "#ffffff",
+            strokeColor: "#333333",
+            selectorSelected: "#0066FF",
+            textColor: "#000000",
+            selectorBackgroundHOFF: "#f8f8f8"
+        };
+        global.Synth = jest.fn().mockImplementation(() => ({
+            loadSamples: jest.fn(),
+            createSynth: jest.fn(),
+            trigger: jest.fn(),
+            stopSound: jest.fn()
+        }));
+
+        mockWindow = {
+            clear: jest.fn(),
+            show: jest.fn(),
+            addButton: jest.fn(() => document.createElement("button")),
+            getWidgetBody: jest.fn(() => document.createElement("div")),
+            sendToCenter: jest.fn(),
+            destroy: jest.fn(),
+            onclose: null,
+            onmaximize: null
+        };
+        originalWidgetWindows = window.widgetWindows;
+        window.widgetWindows = {
+            windowFor: jest.fn(() => mockWindow)
+        };
+
+        legoWidget = new LegoWidget();
+        legoWidget._initAudio = jest.fn();
+        legoWidget.createMainContainer = jest.fn();
+        legoWidget._generateRowsFromPitchBlocks = jest.fn();
+        legoWidget._initializeRowHeaders = jest.fn();
+        legoWidget._scale = jest.fn();
+    });
+
+    afterEach(() => {
+        window.widgetWindows = originalWidgetWindows;
+        delete global._;
+        delete global.platformColor;
+        delete global.Synth;
+        jest.restoreAllMocks();
+    });
+
+    it("show() delegates to widgetWindow.show() and is a no-op when widgetWindow is null", () => {
+        legoWidget.widgetWindow = null;
+        expect(() => legoWidget.show()).not.toThrow();
+
+        legoWidget.widgetWindow = mockWindow;
+        legoWidget.show();
+        expect(mockWindow.show).toHaveBeenCalledTimes(1);
+    });
+
+    it("init() centers the window, scales, and announces the pitch row count", () => {
+        const textMsg = jest.fn();
+        legoWidget.rowLabels = ["C", "E", "G"];
+
+        legoWidget.init({ textMsg });
+
+        expect(mockWindow.sendToCenter).toHaveBeenCalledTimes(1);
+        expect(legoWidget._scale).toHaveBeenCalledTimes(1);
+        expect(textMsg).toHaveBeenCalledWith(
+            "LEGO Bricks - Phrase Maker with 3 pitch rows (sorted by frequency, Instrument)"
+        );
+    });
+
+    it("createControlSeparator and createImageWrapper return styled DOM elements", () => {
+        const separator = LegoWidget.createControlSeparator();
+        expect(separator.tagName).toBe("SPAN");
+        expect(separator.textContent).toBe("|");
+        expect(separator.style.margin).toBe("0px 8px");
+
+        const wrapper = LegoWidget.createImageWrapper();
+        expect(wrapper.tagName).toBe("DIV");
+        expect(wrapper.style.position).toBe("absolute");
+        expect(wrapper.style.left).toBe("0px");
+        expect(wrapper.style.top).toBe("0px");
+        expect(wrapper.style.transformOrigin).toBe("top left");
+        expect(wrapper.style.cursor).toBe("grab");
     });
 });

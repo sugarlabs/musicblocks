@@ -32,6 +32,78 @@
 
 /* exported PitchStaircaseSteps */
 
+const _bigGcd = (a, b) => {
+    let x = a < 0n ? -a : a;
+    let y = b < 0n ? -b : b;
+    while (y !== 0n) {
+        const t = x % y;
+        x = y;
+        y = t;
+    }
+    return x;
+};
+
+const MAX_RATIO_INT = BigInt(Number.MAX_SAFE_INTEGER);
+
+/**
+ * Reduces each ratio, cross-cancels common factors, and multiplies
+ * (srcNum / srcDenom) * (stepNum / stepDenom). Returns null if the exact
+ * reduced numerator or denominator exceeds Number.MAX_SAFE_INTEGER.
+ *
+ * @param {number} srcDenom
+ * @param {number} srcNum
+ * @param {number} stepDenom
+ * @param {number} stepNum
+ * @returns {{ denominator: number, numerator: number } | null}
+ */
+const reduceAndMultiplyRatio = (srcDenom, srcNum, stepDenom, stepNum) => {
+    if (
+        !Number.isFinite(srcDenom) ||
+        !Number.isFinite(srcNum) ||
+        !Number.isFinite(stepDenom) ||
+        !Number.isFinite(stepNum) ||
+        srcDenom <= 0 ||
+        srcNum <= 0 ||
+        stepDenom <= 0 ||
+        stepNum <= 0
+    ) {
+        return null;
+    }
+
+    let sDen = BigInt(Math.trunc(srcDenom));
+    let sNum = BigInt(Math.trunc(srcNum));
+    let tDen = BigInt(Math.trunc(stepDenom));
+    let tNum = BigInt(Math.trunc(stepNum));
+
+    const gSrc = _bigGcd(sNum, sDen);
+    sNum /= gSrc;
+    sDen /= gSrc;
+
+    const gStep = _bigGcd(tNum, tDen);
+    tNum /= gStep;
+    tDen /= gStep;
+
+    const g1 = _bigGcd(sNum, tDen);
+    sNum /= g1;
+    tDen /= g1;
+
+    const g2 = _bigGcd(tNum, sDen);
+    tNum /= g2;
+    sDen /= g2;
+
+    const nextNum = sNum * tNum;
+    const nextDen = sDen * tDen;
+
+    if (nextNum > MAX_RATIO_INT || nextDen > MAX_RATIO_INT) {
+        return null;
+    }
+
+    return {
+        denominator: Number(nextDen),
+        numerator: Number(nextNum)
+    };
+};
+
 /**
  * @file PitchStaircaseSteps.js
  * @description Pitch Staircase steps: adding the stairs from the blocks in the clamp, making a
@@ -165,57 +237,32 @@ class PitchStaircaseSteps {
             return;
         }
 
+        // Snapshot the source stair's metadata before any splice so that
+        // inserting at index i < n does not shift n and corrupt the values.
+        const srcDenominator = this.Stairs[n][3];
+        const srcNumerator = this.Stairs[n][4];
+        const srcFrequency = this.Stairs[n][2];
+        const srcInitialFrequency = this.Stairs[n][6];
+
+        const nextRatio = reduceAndMultiplyRatio(
+            srcDenominator,
+            srcNumerator,
+            inputNum2,
+            inputNum1
+        );
+        if (nextRatio === null) {
+            const act = this.activity || (typeof activity !== "undefined" ? activity : null);
+            if (act && typeof act.textMsg === "function") {
+                act.textMsg(_("Ratio exceeds maximum supported precision."), 3000);
+            }
+            return;
+        }
+
         const obj = frequencyToPitch(newFrequency);
         let foundStep = false;
         let repeatStep = false;
         let isStepDeleted = true;
         let i;
-
-        // Snapshot the source stair's metadata before any splice so that
-        // inserting at index i < n does not shift n and corrupt the values.
-        const srcNumerator = this.Stairs[n][3];
-        const srcDenominator = this.Stairs[n][4];
-        const srcFrequency = this.Stairs[n][2];
-        const srcInitialFrequency = this.Stairs[n][6];
-
-        const multiplyAndReduceRatio = (numA, numB, denA, denB) => {
-            const toExact = v => {
-                if (typeof v === "bigint") return v;
-                if (typeof v === "number") return Number.isSafeInteger(v) ? BigInt(v) : null;
-                if (typeof v === "string" && /^\d+$/.test(v.trim())) return BigInt(v.trim());
-                return null;
-            };
-            const bnA = toExact(numA);
-            const bnB = toExact(numB);
-            const bdA = toExact(denA);
-            const bdB = toExact(denB);
-            if (bnA !== null && bnB !== null && bdA !== null && bdB !== null) {
-                let num = bnA * bnB;
-                let den = bdA * bdB;
-                let a = num < 0n ? -num : num;
-                let b = den < 0n ? -den : den;
-                while (b !== 0n) {
-                    const t = b;
-                    b = a % b;
-                    a = t;
-                }
-                const gcd = a || 1n;
-                num /= gcd;
-                den /= gcd;
-                return [
-                    num <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(num) : num.toString(),
-                    den <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(den) : den.toString()
-                ];
-            }
-            return [Number(numA) * parseFloat(numB), Number(denA) * parseFloat(denB)];
-        };
-
-        const [nextNum, nextDen] = multiplyAndReduceRatio(
-            srcNumerator,
-            inputNum2,
-            srcDenominator,
-            inputNum1
-        );
 
         for (i = 0; i < this.Stairs.length; i++) {
             // Check if the frequency is effectively the same (within epsilon)
@@ -224,8 +271,8 @@ class PitchStaircaseSteps {
                     obj[0],
                     obj[1],
                     newFrequency,
-                    nextNum,
-                    nextDen,
+                    nextRatio.denominator,
+                    nextRatio.numerator,
                     srcFrequency,
                     srcInitialFrequency
                 ]);
@@ -240,8 +287,8 @@ class PitchStaircaseSteps {
                     obj[0],
                     obj[1],
                     newFrequency,
-                    nextNum,
-                    nextDen,
+                    nextRatio.denominator,
+                    nextRatio.numerator,
                     srcFrequency,
                     srcInitialFrequency
                 ]);
@@ -255,8 +302,8 @@ class PitchStaircaseSteps {
                 obj[0],
                 obj[1],
                 newFrequency,
-                nextNum,
-                nextDen,
+                nextRatio.denominator,
+                nextRatio.numerator,
                 srcFrequency,
                 srcInitialFrequency
             ]);

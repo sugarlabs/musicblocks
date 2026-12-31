@@ -31,6 +31,7 @@ class KeyboardController {
     constructor(activity) {
         this.activity = activity;
         this._disposed = false;
+        this._moveInProgress = false;
         this._handleKeyDown = event => this.__keyPressed(event);
         document.addEventListener("keydown", this._handleKeyDown);
     }
@@ -47,6 +48,41 @@ class KeyboardController {
             typeof window.widgetWindows.isOpen === "function" &&
             window.widgetWindows.isOpen(name)
         );
+    }
+
+    /**
+     * Moves the active block and the stack below it, as one step in the undo history.
+     * @param {number} dx - Horizontal distance.
+     * @param {number} dy - Vertical distance.
+     * @returns {void}
+     */
+    _moveActiveBlock(dx, dy) {
+        // Replacing a box or action name takes a moment. Skip key presses until it is
+        // recorded, so the undo history keeps the order of the moves.
+        if (this._moveInProgress) return;
+
+        const blocks = this.activity.blocks;
+        const blk = blocks.activeBlock;
+        // A mouse drag records its own move when it ends, and blockMoved() records nothing
+        // while an undo or redo is running.
+        if (blocks.blockList[blk]._dragPointerDown || blocks.isUndoingOrRedoing) return;
+
+        const { x, y } = blocks.blockList[blk].container;
+
+        // blockMoved() records the move for undo from this start position.
+        blocks.dragStartX = x;
+        blocks.dragStartY = y;
+        blocks.moveStackRelative(blk, dx, dy);
+        const moved = blocks.blockMoved(blk);
+        if (typeof moved?.finally === "function") {
+            this._moveInProgress = true;
+            moved.finally(() => {
+                this._moveInProgress = false;
+            });
+            // Undo and redo wait for it too.
+            blocks._queueHistoryStep(() => moved);
+        }
+        blocks.adjustDocks(blk, true);
     }
 
     /**
@@ -183,9 +219,6 @@ class KeyboardController {
             return;
         }
         const ESC = 27;
-        // const ALT = 18;
-        // const CTRL = 17;
-        // const SHIFT = 16;
         const RETURN = 13;
         const SPACE = 32;
         const HOME = 36;
@@ -197,22 +230,25 @@ class KeyboardController {
         const KEYCODE_UP = 38;
         const KEYCODE_DOWN = 40;
         const DEL = 46;
+        const F = 70;
         const V = 86;
         const lilypondModal = document.getElementById("lilypondModal");
         const samplerPrompt = document.getElementById("samplerPrompt");
         const planetIframe = document.getElementById("planet-iframe");
         const pasteEl = activity.paste;
         const wheelDiv = document.getElementById("wheelDiv");
-        const disableKeys =
+        const searchVisible = activity.searchWidget.style.visibility === "visible";
+        const disableWorkspaceKeys =
             lilypondModal.style.display === "block" ||
-            activity.searchWidget.style.visibility === "visible" ||
             activity.helpfulSearchWidget.style.visibility === "visible" ||
             activity.isInputON ||
             samplerPrompt ||
             planetIframe.style.display === "" ||
             pasteEl.style.visibility === "visible" ||
             wheelDiv.style.display === "" ||
-            activity.turtles.running();
+            activity.turtles.running() ||
+            activity.blocks?.isLoading?.();
+        const disableKeys = searchVisible || disableWorkspaceKeys;
         activity.inTempoWidget = this._isWidgetOpen("tempo");
         if (event.keyCode === RETURN) {
             if (activity.isInputON) return;
@@ -221,6 +257,10 @@ class KeyboardController {
                 return;
             }
             if (pasteEl.style.visibility === "visible") {
+                if (activity.blocks?.isLoading?.()) {
+                    event.preventDefault();
+                    return;
+                }
                 if (pasteEl.value.length > 0) {
                     activity.pasted();
                 }
@@ -277,7 +317,8 @@ class KeyboardController {
                         !activity.beginnerMode &&
                         disableHorizScrollIcon.style.display === "block"
                     ) {
-                        activity.blocksContainer.x += activity.canvas.width / 10;
+                        activity.blocksContainer.x +=
+                            activity.canvas.width / activity.turtleBlocksScale / 10;
                         activity.stageDirty = true;
                     }
                 // fall through
@@ -287,9 +328,27 @@ class KeyboardController {
                         !activity.beginnerMode &&
                         disableHorizScrollIcon.style.display === "block"
                     ) {
-                        activity.blocksContainer.x -= activity.canvas.width / 10;
+                        activity.blocksContainer.x -=
+                            activity.canvas.width / activity.turtleBlocksScale / 10;
                         activity.stageDirty = true;
                     }
+            }
+        } else if (
+            (event.ctrlKey || event.metaKey) &&
+            !event.altKey &&
+            !event.shiftKey &&
+            event.keyCode === F
+        ) {
+            if (!disableWorkspaceKeys && !this._hasOpenWidget()) {
+                event.preventDefault();
+                if (searchVisible) {
+                    activity.searchWidget.focus();
+                } else if (
+                    activity.searchController &&
+                    typeof activity.searchController.showSearchWidget === "function"
+                ) {
+                    activity.searchController.showSearchWidget();
+                }
             }
         } else if (
             (event.ctrlKey &&
@@ -317,9 +376,9 @@ class KeyboardController {
                     activity.pasteBox.createBox(activity.turtleBlocksScale, 200, 200);
                     activity.pasteBox.show();
                     pasteEl.style.left =
-                        (activity.pasteBox.getPos()[0] + 10) * activity.turtleBlocksScale + "px";
+                        (activity.pasteBox.getPos()[0] + 10) * activity.getStageScale() + "px";
                     pasteEl.style.top =
-                        (activity.pasteBox.getPos()[1] + 10) * activity.turtleBlocksScale + "px";
+                        (activity.pasteBox.getPos()[1] + 10) * activity.getStageScale() + "px";
                     pasteEl.focus();
                     pasteEl.style.visibility = "visible";
                     activity.update = true;
@@ -366,17 +425,20 @@ class KeyboardController {
                     case END:
                         activity.textMsg("END " + _("Jumping to the bottom of the page."));
                         activity.blocksContainer.y =
-                            -activity.blocks.bottomMostBlock() + activity.canvas.height / 2;
+                            -activity.blocks.bottomMostBlock() +
+                            activity.canvas.height / activity.turtleBlocksScale / 2;
                         activity.stageDirty = true;
                         break;
                     case PAGE_UP:
                         activity.textMsg("PAGE_UP " + _("Scrolling up."));
-                        activity.blocksContainer.y += activity.canvas.height / 2;
+                        activity.blocksContainer.y +=
+                            activity.canvas.height / activity.turtleBlocksScale / 2;
                         activity.stageDirty = true;
                         break;
                     case PAGE_DOWN:
                         activity.textMsg("PAGE_DOWN " + _("Scrolling down."));
-                        activity.blocksContainer.y -= activity.canvas.height / 2;
+                        activity.blocksContainer.y -=
+                            activity.canvas.height / activity.turtleBlocksScale / 2;
                         activity.stageDirty = true;
                         break;
                     case DEL:
@@ -392,13 +454,7 @@ class KeyboardController {
                         } else {
                             if (activity.blocks.activeBlock !== null) {
                                 activity.textMsg("UP ARROW " + _("Moving block up."));
-                                activity.blocks.moveStackRelative(
-                                    activity.blocks.activeBlock,
-                                    0,
-                                    -STANDARDBLOCKHEIGHT / 2
-                                );
-                                activity.blocks.blockMoved(activity.blocks.activeBlock);
-                                activity.blocks.adjustDocks(activity.blocks.activeBlock, true);
+                                this._moveActiveBlock(0, -STANDARDBLOCKHEIGHT / 2);
                             } else if (activePalette !== null) {
                                 activePalette.scrollEvent(STANDARDBLOCKHEIGHT, 1);
                             } else {
@@ -416,13 +472,7 @@ class KeyboardController {
                         } else {
                             if (activity.blocks.activeBlock !== null) {
                                 activity.textMsg(`DOWN ARROW ${_("Moving block down.")}`);
-                                activity.blocks.moveStackRelative(
-                                    activity.blocks.activeBlock,
-                                    0,
-                                    STANDARDBLOCKHEIGHT / 2
-                                );
-                                activity.blocks.blockMoved(activity.blocks.activeBlock);
-                                activity.blocks.adjustDocks(activity.blocks.activeBlock, true);
+                                this._moveActiveBlock(0, STANDARDBLOCKHEIGHT / 2);
                             } else if (activePalette !== null) {
                                 activePalette.scrollEvent(-STANDARDBLOCKHEIGHT, 1);
                             } else {
@@ -435,13 +485,7 @@ class KeyboardController {
                         if (!activity.inTempoWidget) {
                             if (activity.blocks.activeBlock !== null) {
                                 activity.textMsg(`LEFT ARROW ${_("Moving block left.")}`);
-                                activity.blocks.moveStackRelative(
-                                    activity.blocks.activeBlock,
-                                    -STANDARDBLOCKHEIGHT / 2,
-                                    0
-                                );
-                                activity.blocks.blockMoved(activity.blocks.activeBlock);
-                                activity.blocks.adjustDocks(activity.blocks.activeBlock, true);
+                                this._moveActiveBlock(-STANDARDBLOCKHEIGHT / 2, 0);
                             } else if (activity.scrollBlockContainer) {
                                 activity.blocksContainer.x += 20;
                             }
@@ -452,13 +496,7 @@ class KeyboardController {
                         if (!activity.inTempoWidget) {
                             if (activity.blocks.activeBlock !== null) {
                                 activity.textMsg(`RIGHT ARROW ${_("Moving block right.")}`);
-                                activity.blocks.moveStackRelative(
-                                    activity.blocks.activeBlock,
-                                    STANDARDBLOCKHEIGHT / 2,
-                                    0
-                                );
-                                activity.blocks.blockMoved(activity.blocks.activeBlock);
-                                activity.blocks.adjustDocks(activity.blocks.activeBlock, true);
+                                this._moveActiveBlock(STANDARDBLOCKHEIGHT / 2, 0);
                             } else if (activity.scrollBlockContainer) {
                                 activity.blocksContainer.x -= 20;
                             }

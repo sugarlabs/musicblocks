@@ -53,8 +53,12 @@ global._ = jest.fn(str => str);
 global.last = jest.fn(array => array[array.length - 1]);
 global.getCurrentEDO = jest.fn(() => 12);
 global.plainUnwritableTuplets = require("../utils/musicutils-rhythm").plainUnwritableTuplets;
+const { PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES } = require("../utils/musicutils-constants");
+global.PITCH_COLLECTIONS = PITCH_COLLECTIONS;
+global.PITCH_COLLECTION_ALIASES = PITCH_COLLECTION_ALIASES;
 
 const { getLilypondHeader, processLilypondNotes, saveLilypondOutput } = require("../lilypond");
+const Notation = require("../notation");
 
 describe("getLilypondHeader", () => {
     test("should return the LilyPond header as a string", () => {
@@ -63,6 +67,7 @@ describe("getLilypondHeader", () => {
         expect(result).toContain('\\version "2.18.2"');
         expect(result).toContain("Made with LilyPond and Music Blocks");
         expect(result).toContain("Creative Commons Attribution ShareAlike 3.0");
+        expect(result).toContain("(https://frescobaldi.org/download.html)");
     });
 });
 
@@ -385,6 +390,94 @@ describe("processLilypondNotes", () => {
         expect(logo.notationNotes[turtle]).toContain("f'4 ");
     });
 
+    // Lilypond has one kind of slur, ( ), that can go inside one other kind, \( \).
+    describe("a slur inside another slur", () => {
+        const quarter = pitch => [[pitch], 4, 0, null, 0, -1, false];
+        const written = staged => {
+            logo.notation.notationStaging[turtle] = staged;
+            processLilypondNotes(lilypond, logo, turtle);
+            return logo.notationNotes[turtle].replace("\\meter\n", "").replace(/ +/g, " ").trim();
+        };
+
+        test("should write the outer slur as a phrasing slur", () => {
+            expect(
+                written([
+                    "begin slur",
+                    "begin slur",
+                    quarter("C4"),
+                    quarter("D4"),
+                    "end slur",
+                    quarter("E4"),
+                    "end slur",
+                    quarter("F4")
+                ])
+            ).toBe("c'4 \\( ( d'4 ) e'4 \\) f'4");
+        });
+
+        test("should keep every slur inside the outer one", () => {
+            expect(
+                written([
+                    "begin slur",
+                    quarter("C4"),
+                    "begin slur",
+                    quarter("D4"),
+                    quarter("E4"),
+                    "end slur",
+                    "begin slur",
+                    quarter("F4"),
+                    quarter("G4"),
+                    "end slur",
+                    "end slur"
+                ])
+            ).toBe("c'4 \\( d'4 ( e'4 ) f'4 ( g'4 ) \\)");
+        });
+
+        test("should leave out a slur inside two others", () => {
+            expect(
+                written([
+                    "begin slur",
+                    quarter("C4"),
+                    "begin slur",
+                    quarter("D4"),
+                    "begin slur",
+                    quarter("E4"),
+                    quarter("F4"),
+                    "end slur",
+                    "end slur",
+                    "end slur"
+                ])
+            ).toBe("c'4 \\( d'4 ( e'4 f'4 ) \\)");
+        });
+
+        test("should write an ordinary slur when the one inside it covers a single note", () => {
+            expect(
+                written([
+                    "begin slur",
+                    "begin slur",
+                    quarter("C4"),
+                    "end slur",
+                    quarter("D4"),
+                    "end slur"
+                ])
+            ).toBe("c'4 ( d'4 )");
+        });
+
+        test("should end both slurs inside the tuplet they end on", () => {
+            expect(
+                written([
+                    "begin slur",
+                    "begin slur",
+                    tripletNote("C4"),
+                    tripletNote("D4"),
+                    tripletNote("E4"),
+                    "end slur",
+                    "end slur",
+                    quarter("F4")
+                ])
+            ).toContain("{ c' 8\\( ( d' 8e' 8) \\) } f'4");
+        });
+    });
+
     test("should wrap a forever loop in repeat bars that run to the end of the voice", () => {
         logo.notation.notationStaging[turtle] = [
             [["C4"], 4, 0, null, 0, -1, false],
@@ -439,6 +532,67 @@ describe("processLilypondNotes", () => {
         expect(logo.notationNotes[turtle]).not.toContain("\\bar");
     });
 
+    test("should not treat markdown text reading 'begin repeat' as a repeat marker", () => {
+        logo.notation.notationStaging[turtle] = [
+            [["C4"], 4, 0, null, 0, -1, false],
+            "markdown",
+            "begin repeat",
+            [["D4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toBe("\\meter\nc'4 _\\markup { \"begin repeat\" } d'4 ");
+    });
+
+    test("should not treat markup text reading 'begin repeat' as a repeat marker", () => {
+        logo.notation.notationStaging[turtle] = [
+            [["C4"], 4, 0, null, 0, -1, false],
+            "markup",
+            "begin repeat",
+            [["D4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).not.toContain("\\bar");
+    });
+
+    test("should keep a real opening repeat bar when later markdown text reads 'begin repeat'", () => {
+        logo.notation.notationStaging[turtle] = [
+            "begin repeat",
+            [["C4"], 4, 0, null, 0, -1, false],
+            "markdown",
+            "begin repeat",
+            [["D4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toBe(
+            '\\meter\n\\bar ".|:" c\'4 _\\markup { "begin repeat" } d\'4 \\bar ":|." '
+        );
+    });
+
+    test("should skip key and mode arguments when scanning for 'begin repeat'", () => {
+        logo.notation.notationStaging[turtle] = [
+            "key",
+            "C",
+            "begin repeat",
+            [["C4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).not.toContain("\\bar");
+    });
+
+    test("should not let markdown text reading 'key' swallow a following 'begin repeat'", () => {
+        logo.notation.notationStaging[turtle] = [
+            [["C4"], 4, 0, null, 0, -1, false],
+            "markdown",
+            "key",
+            "begin repeat",
+            [["D4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toBe(
+            '\\meter\nc\'4 _\\markup { "key" } \\bar ".|:" d\'4 \\bar ":|." '
+        );
+    });
+
     test("should keep a crescendo that spans a tuplet inside the tuplet", () => {
         logo.notation.notationStaging[turtle] = [
             "begin crescendo",
@@ -462,6 +616,33 @@ describe("processLilypondNotes", () => {
         ];
         processLilypondNotes(lilypond, logo, turtle);
         expect(logo.notationNotes[turtle]).toContain("{ c' 8->d' 8->e' 8->} ");
+    });
+
+    test("should not accent rests or mark them staccato", () => {
+        const staccato = pitches => [pitches, 4, 0, null, 0, -1, true];
+        logo.notation.notationStaging[turtle] = [
+            "begin articulation",
+            staccato(["C4"]),
+            staccato(["R"]),
+            staccato([]),
+            staccato(["E4"]),
+            "end articulation"
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toContain("c'4-> \\staccato r4 r4 e'4-> \\staccato ");
+    });
+
+    test("should not accent rests or mark them staccato inside a tuplet", () => {
+        const staccato = pitches => [pitches, 4, 8, [3, 2], 8, -1, true];
+        logo.notation.notationStaging[turtle] = [
+            "begin articulation",
+            staccato(["C4"]),
+            staccato(["R"]),
+            staccato(["E4"]),
+            "end articulation"
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toContain("{ c' 8-> \\staccato r 8e' 8-> \\staccato } ");
     });
 
     test("should place staccato after the chord on notes inside a tuplet", () => {
@@ -504,6 +685,38 @@ describe("processLilypondNotes", () => {
         expect(logo.notationNotes[turtle]).toContain("->");
     });
 
+    test("should keep accenting the notes of an articulation after a nested one ends", () => {
+        const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+        logo.notation.notationStaging[turtle] = [
+            "begin articulation",
+            note("C4"),
+            "begin articulation",
+            note("D4"),
+            "end articulation",
+            note("E4"),
+            "end articulation",
+            note("F4")
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toContain("c'4-> d'4-> e'4-> f'4 ");
+    });
+
+    test("should not accent a rest or a chord after nested articulations end", () => {
+        const note = (...pitches) => [pitches, 4, 0, null, 0, -1, false];
+        logo.notation.notationStaging[turtle] = [
+            "begin articulation",
+            "begin articulation",
+            note("C4", "E4"),
+            "end articulation",
+            note("D4", "F4"),
+            "end articulation",
+            note("R"),
+            note("E4", "G4")
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toContain("<c' e'>4-> <d' f'>4-> r4 <e' g'>4 ");
+    });
+
     test("should write a rest for a staged note with no pitches inside a tuplet", () => {
         const tupletNote = pitches => [pitches, 1, 0, [3, 2], 4, -1, false];
         logo.notation.notationStaging[turtle] = [
@@ -532,7 +745,9 @@ describe("processLilypondNotes", () => {
         ["4 16", "\\partial 16*5\n"],
         ["2 4 8 16", "\\partial 16*15\n"],
         // Two eighths add up to a quarter, which needs no multiplier.
-        ["8 8", "\\partial 4\n"]
+        ["8 8", "\\partial 4\n"],
+        // A triplet eighth, which no note value or sum of them gives.
+        ["1*1/12", "\\partial 1*1/12\n"]
     ])("should write a pickup of %s as a duration Lilypond reads", (beat, expected) => {
         logo.notation.notationStaging[turtle] = ["pickup", beat];
         processLilypondNotes(lilypond, logo, turtle);
@@ -568,6 +783,29 @@ describe("processLilypondNotes", () => {
         expect(logo.notationNotes[turtle]).toContain("~");
     });
 
+    test("writes no tie between rests, or from a note to a rest", () => {
+        const rest = [["R"], 4, 0, null, 0, -1, false];
+        const c = [["C4"], 4, 0, null, 0, -1, false];
+        logo.notation.notationStaging[turtle] = [rest, "tie", rest, c, "tie", rest];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).not.toContain("~");
+
+        const empty = [[], 4, 0, null, 0, -1, false];
+        const e = [["E4"], 4, 0, null, 0, -1, false];
+        logo.notationNotes[turtle] = "";
+        logo.notation.notationStaging[turtle] = [empty, "tie", c, "tie", empty, e];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toContain("r4 c'4 r4 e'4 ");
+        expect(logo.notationNotes[turtle]).not.toContain("~");
+    });
+
+    test("still ties two notes", () => {
+        const c = [["C4"], 4, 0, null, 0, -1, false];
+        logo.notation.notationStaging[turtle] = [c, "tie", c];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toContain("~");
+    });
+
     test("should append unrecognized command as is", () => {
         logo.notation.notationStaging[turtle] = ["unrecognized"];
         processLilypondNotes(lilypond, logo, turtle);
@@ -591,14 +829,14 @@ describe("processLilypondNotes", () => {
         processLilypondNotes(lilypond, logo, turtle);
         expect(logo.notationNotes[turtle]).toContain("r4 ");
     });
-    test("should process custom key modes (freygish) correctly", () => {
+    test("should process saved key modes correctly", () => {
         getScaleAndHalfSteps.mockReturnValueOnce([
             ["C", "D", "E", "F", "G", "A", "B"],
             ["", "♭", "", "", "", "♭", ""]
         ]);
         logo.notation.notationStaging[turtle] = ["key", "C", "myCustomMode"];
         processLilypondNotes(lilypond, logo, turtle);
-        expect(logo.notationNotes[turtle]).toContain("\\myCustomMode");
+        expect(logo.notationNotes[turtle]).toContain("\\key c #`((0 . ,NATURAL)");
     });
     test("should insert newline after 8 notes", () => {
         const notesArray = [];
@@ -678,6 +916,30 @@ describe("processLilypondNotes", () => {
         ];
         processLilypondNotes(lilypond, logo, turtle);
         expect(logo.notationNotes[turtle]).toContain("\\tuplet");
+    });
+
+    test.each([
+        [
+            "one-note incomplete tuplet followed by a key change",
+            [[["G4"], 4, 0, [3, 2], 2, -1, false], "key", "G", "major"],
+            ["\\tuplet", "g' 2}", "\\key g \\major"]
+        ],
+        [
+            "two-note incomplete tuplet followed by a key change",
+            [tripletNote("C4"), tripletNote("D4"), "key", "D", "minor"],
+            ["\\tuplet", "c' 8d' 8}", "\\key d \\minor"]
+        ],
+        [
+            "key change between tuplet notes",
+            [tripletNote("C4"), "key", "G", "major", tripletNote("D4"), tripletNote("E4")],
+            ["c' 8}", "\\key g \\major", "d' 8e' 8}"]
+        ]
+    ])("should handle %s", (_, staging, expected) => {
+        logo.notation.notationStaging[turtle] = staging;
+        processLilypondNotes(lilypond, logo, turtle);
+        for (const fragment of expected) {
+            expect(logo.notationNotes[turtle]).toContain(fragment);
+        }
     });
     test("should break tuplet when tuplet factor changes", () => {
         logo.notation.notationStaging[turtle] = [
@@ -767,6 +1029,63 @@ describe("saveLilypondOutput", () => {
         };
     });
 
+    test("should collapse a forever loop whose written passes are all the same", () => {
+        const notation = new Notation(activity);
+        const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+        notation._notationStaging = {
+            0: ["begin forever", ...Array.from({ length: 20 }, () => note("G4"))]
+        };
+        notation._notationDrumStaging = {};
+        activity.logo.notation = notation;
+
+        const result = saveLilypondOutput(activity);
+
+        expect(result).toContain('\\bar ".|:" g\'4 \\bar ":|." ');
+        expect(result.split("g'4").length - 1).toBe(1);
+    });
+
+    test("should write out a forever loop whose passes change", () => {
+        const notation = new Notation(activity);
+        const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+        notation._notationStaging = {
+            0: ["begin forever", ...Array.from({ length: 20 }, (_, i) => note(i % 2 ? "G4" : "E4"))]
+        };
+        notation._notationDrumStaging = {};
+        activity.logo.notation = notation;
+
+        const result = saveLilypondOutput(activity);
+        const openingRepeat = result.indexOf('\\bar ".|:"');
+        const closingRepeat = result.indexOf('\\bar ":|."');
+        const firstNote = Math.min(result.indexOf("g'4"), result.indexOf("e'4"));
+        const lastNote = Math.max(result.lastIndexOf("g'4"), result.lastIndexOf("e'4"));
+
+        expect(openingRepeat).toBeGreaterThanOrEqual(0);
+        expect(openingRepeat).toBeLessThan(firstNote);
+        expect(closingRepeat).toBeGreaterThan(lastNote);
+        expect(result.split("g'4").length - 1).toBe(10);
+        expect(result.split("e'4").length - 1).toBe(10);
+    });
+
+    test("ignores print text that looks like a repeat marker", () => {
+        const notation = new Notation(activity);
+        const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+        notation._notationStaging = {
+            0: [
+                "begin forever",
+                "markup",
+                "begin repeat",
+                ...Array.from({ length: 20 }, (_, i) => note(i % 2 ? "G4" : "E4"))
+            ]
+        };
+        notation._notationDrumStaging = {};
+        activity.logo.notation = notation;
+
+        const result = saveLilypondOutput(activity);
+
+        expect(result).toContain('\\bar ".|:"');
+        expect(result).toContain('\\bar ":|."');
+    });
+
     test("should generate LilyPond output correctly", () => {
         const result = saveLilypondOutput(activity);
         expect(result).toContain(
@@ -811,6 +1130,95 @@ describe("saveLilypondOutput", () => {
         expect(result).toContain("<bd sn>4 bd4");
     });
 
+    test("should write the drums of nested notes as simultaneous drum voices", () => {
+        const nested = (inner, outer, next) => [
+            "voice two",
+            [[inner], 4, 0, null, 0, -1, false],
+            "voice one",
+            [[outer], 2, 0, null, 0, -1, false],
+            "one voice",
+            [[next], 2, 0, null, 0, -1, false]
+        ];
+        activity.logo.notation.notationStaging = { 0: nested("E4", "C4", "D4") };
+        activity.logo.notation.notationDrumStaging = { 0: nested("sn", "bd", "bd") };
+        const result = saveLilypondOutput(activity).replace(/\s+/g, " ");
+        expect(result).toContain(
+            "<< { \\voiceTwo e'4 } \\new Voice { \\voiceOne c'2 } >> \\oneVoice d'2"
+        );
+        // A DrumStaff does not accept a plain Voice.
+        expect(result).toContain(
+            "<< { \\voiceTwo sn4 } \\new DrumVoice { \\voiceOne bd2 } >> \\oneVoice bd2"
+        );
+    });
+
+    test("should write every level of nested drums as a drum voice", () => {
+        const drum = name => [[name], 4, 0, null, 0, -1, false];
+        activity.logo.notation.notationDrumStaging = {
+            0: [
+                "voice four",
+                drum("hh"),
+                "voice four",
+                drum("hh"),
+                "voice three",
+                drum("cb"),
+                "voice two",
+                drum("sn"),
+                "voice one",
+                drum("bd"),
+                "one voice"
+            ]
+        };
+        const result = saveLilypondOutput(activity).replace(/\s+/g, " ");
+        expect(result).toContain(
+            "<< { \\voiceFour hh4 } \\new DrumVoice { \\voiceFour hh4 } " +
+                "\\new DrumVoice { \\voiceThree cb4 } \\new DrumVoice { \\voiceTwo sn4 } " +
+                "\\new DrumVoice { \\voiceOne bd4 } >> \\oneVoice"
+        );
+    });
+
+    test.each([4, 5, 6])("should close the voices of notes nested %d deep once", depth => {
+        const notation = new Notation(activity);
+        notation._notationStaging[0] = [];
+        notation._notationDrumStaging[0] = [];
+        // The innermost note is staged first.
+        for (let level = depth; level > 0; level--) {
+            notation.notationVoices(0, level);
+            notation._notationStaging[0].push([["C4"], 4, 0, null, 0, -1, false]);
+            notation._notationDrumStaging[0].push([["sn"], 4, 0, null, 0, -1, false]);
+        }
+        notation.notationVoices(0, 0);
+        activity.logo.notation.notationStaging = { 0: notation._notationStaging[0] };
+        activity.logo.notation.notationDrumStaging = { 0: notation._notationDrumStaging[0] };
+
+        const result = saveLilypondOutput(activity);
+        const count = text => result.split(text).length - 1;
+        // Once for the melody and once for the drums.
+        expect(count("<< { \\voice")).toBe(2);
+        expect(count(">> \\oneVoice")).toBe(2);
+        expect(count("\\new DrumVoice {")).toBe(depth - 1);
+    });
+
+    test("should keep the rests of nested notes without drums simultaneous", () => {
+        const nestedRests = [
+            "voice two",
+            [["R"], 4, 0, null, 0, -1, false],
+            "voice one",
+            [["R"], 2, 0, null, 0, -1, false],
+            "one voice"
+        ];
+        activity.logo.notation.notationDrumStaging = {
+            0: [...nestedRests, [["bd"], 2, 0, null, 0, -1, false]]
+        };
+        expect(saveLilypondOutput(activity).replace(/\s+/g, " ")).toContain(
+            "<< { \\voiceTwo r4 } \\new DrumVoice { \\voiceOne r2 } >> \\oneVoice bd2"
+        );
+
+        // Voice markers and rests alone do not make a drum staff.
+        activity.logo.notation.notationDrumStaging = { 0: nestedRests };
+        activity.logo.notationOutput = "";
+        expect(saveLilypondOutput(activity)).not.toContain("\\drummode {");
+    });
+
     test("should keep drum voices out of the guitar tablature", () => {
         activity.logo.notation.notationDrumStaging = {
             0: [[["sn"], 4, 0, null, 0, -1, false]]
@@ -850,7 +1258,7 @@ describe("saveLilypondOutput", () => {
         const result = saveLilypondOutput(activity);
         const expected =
             "% You can change the MIDI instruments below to anything on this list:\n" +
-            "% (http://lilypond.org/doc/v2.18/documentation/notation/midi-instruments)\n\n" +
+            "% (https://lilypond.org/doc/v2.18/Documentation/notation/midi-instruments)\n\n" +
             "\\score {\n" +
             " <<\n\n" +
             " >>" +
@@ -867,7 +1275,8 @@ describe("saveLilypondOutput", () => {
         activity.logo.notationOutput = "";
         const result = saveLilypondOutput(activity);
         expect(result).toContain(
-            "% You can change the MIDI instruments below to anything on this list:"
+            "% You can change the MIDI instruments below to anything on this list:\n" +
+                "% (https://lilypond.org/doc/v2.18/Documentation/notation/midi-instruments)\n"
         );
     });
 
@@ -1141,6 +1550,150 @@ describe("saveLilypondOutput", () => {
         expect(result).toContain('shortInstrumentName = "aab"');
     });
 
+    test("should generate non-empty short names for two-character instrument names", () => {
+        activity.turtles.turtleList = {
+            0: { name: "do" },
+            1: { name: "re" }
+        };
+        activity.logo.notation.notationStaging = {
+            0: ["note"],
+            1: ["note"]
+        };
+        const result = saveLilypondOutput(activity);
+        expect(result).toContain('shortInstrumentName = "do"');
+        expect(result).toContain('shortInstrumentName = "re"');
+        expect(result).not.toContain('shortInstrumentName = ""');
+    });
+
+    test("should generate unique non-empty short names for duplicate one-character names", () => {
+        activity.turtles.turtleList = {
+            0: { name: "A" },
+            1: { name: "A" }
+        };
+        activity.logo.notation.notationStaging = {
+            0: ["note"],
+            1: ["note"]
+        };
+        const result = saveLilypondOutput(activity);
+        expect(result).toContain('shortInstrumentName = "A"');
+        expect(result).toContain('shortInstrumentName = "Ao"');
+        expect(result).not.toContain('shortInstrumentName = ""');
+    });
+
+    test("should generate unique non-empty short names for duplicate full instrument names", () => {
+        activity.turtles.turtleList = {
+            0: { name: "Piano" },
+            1: { name: "Piano" },
+            2: { name: "Piano" },
+            3: { name: "do" },
+            4: { name: "do" }
+        };
+        activity.logo.notation.notationStaging = {
+            0: ["note"],
+            1: ["note"],
+            2: ["note"],
+            3: ["note"],
+            4: ["note"]
+        };
+        const result = saveLilypondOutput(activity);
+        const shortNames = Array.from(
+            result.matchAll(/shortInstrumentName = "([^"]*)"/g),
+            m => m[1]
+        );
+        expect(shortNames).toEqual(["Pi", "Pia", "Pian", "do", "dof"]);
+        expect(new Set(shortNames).size).toBe(5);
+    });
+
+    test("should generate unique non-empty short names for empty or blank instrument names", () => {
+        activity.turtles.turtleList = {
+            0: { name: "" },
+            1: { name: "" },
+            2: { name: "   " }
+        };
+        activity.logo.notation.notationStaging = {
+            0: ["note"],
+            1: ["note"],
+            2: ["note"]
+        };
+        const result = saveLilypondOutput(activity);
+        const shortNames = Array.from(
+            result.matchAll(/shortInstrumentName = "([^"]*)"/g),
+            m => m[1]
+        );
+        expect(shortNames).toEqual(["mo", "br", "mol"]);
+        expect(shortNames.every(name => name.length > 0)).toBe(true);
+        expect(new Set(shortNames).size).toBe(3);
+
+        const origTranslate = global._;
+        global._ = jest.fn(() => "");
+        try {
+            activity.logo.notationOutput = "";
+            activity.turtles.turtleList = {
+                0: { name: "" },
+                1: { name: "" }
+            };
+            activity.logo.notation.notationStaging = {
+                0: ["note"],
+                1: ["note"]
+            };
+            const translatedEmpty = saveLilypondOutput(activity);
+            const fallbackShortNames = Array.from(
+                translatedEmpty.matchAll(/shortInstrumentName = "([^"]*)"/g),
+                m => m[1]
+            );
+            expect(fallbackShortNames).toEqual(["vo", "voi"]);
+            expect(new Set(fallbackShortNames).size).toBe(2);
+        } finally {
+            global._ = origTranslate;
+        }
+    });
+
+    test("should reach full instrument name on prefix collisions", () => {
+        activity.turtles.turtleList = {
+            0: { name: "Capybara" },
+            1: { name: "Cat" },
+            2: { name: "aa_bb" },
+            3: { name: "aa_b" },
+            4: { name: "a_b" }
+        };
+        activity.logo.notation.notationStaging = {
+            0: ["note"],
+            1: ["note"],
+            2: ["note"],
+            3: ["note"],
+            4: ["note"]
+        };
+        const result = saveLilypondOutput(activity);
+        const shortNames = Array.from(
+            result.matchAll(/shortInstrumentName = "([^"]*)"/g),
+            m => m[1]
+        );
+        expect(shortNames).toEqual(["Ca", "Cat", "ab", "aab", "a_b"]);
+        expect(new Set(shortNames).size).toBe(5);
+    });
+
+    test("should run numeric fallback when the complete instrument name is already occupied", () => {
+        // Turtle 0 ("a_b") claims short name "ab" via underscore initials.
+        // Turtle 1 ("ab") then finds its entire name "ab" already in occupiedShortNames,
+        // forcing the numeric fallback loop to append suffix 1 -> "ab1".
+        activity.turtles.turtleList = {
+            0: { name: "a_b" },
+            1: { name: "ab" }
+        };
+        activity.logo.notation.notationStaging = {
+            0: ["note"],
+            1: ["note"]
+        };
+        const result = saveLilypondOutput(activity);
+        const shortNames = Array.from(
+            result.matchAll(/shortInstrumentName = "([^"]*)"/g),
+            m => m[1]
+        );
+        expect(shortNames).toEqual(["ab", "ab1"]);
+        expect(shortNames.every(name => name.length > 0)).toBe(true);
+        expect(new Set(shortNames).size).toBe(2);
+    });
+
     test("should spell out digits and drop punctuation in voice identifiers", () => {
         activity.turtles.turtleList = {
             0: { name: "Voice 1" },
@@ -1261,6 +1814,140 @@ describe("saveLilypondOutput - drum staff numbering", () => {
 
         expect(result).toContain('shortInstrumentName = "d1"');
     });
+
+    it.each([1, 2, 3])("plays the drum staff as drums in MIDI above %i melodic staves", n => {
+        const result = saveLilypondOutput(build(n));
+
+        // "drums" is LilyPond's name for the MIDI percussion channel;
+        // "snare drum" is not a LilyPond MIDI instrument.
+        expect(result.match(/midiInstrument = "[^"]*"/g)).toEqual([
+            ...Array(n).fill('midiInstrument = "acoustic grand"'),
+            'midiInstrument = "drums"'
+        ]);
+    });
+
+    it("plays every drum staff as drums in MIDI when two turtles play drums", () => {
+        const activity = build(2);
+        activity.logo.notation.notationDrumStaging[0] = [[["sn"], 4, 0, null, 0, -1, false]];
+        const result = saveLilypondOutput(activity);
+
+        expect(result).toContain("drumtwo = {");
+        expect(result.match(/midiInstrument = "[^"]*"/g)).toEqual([
+            'midiInstrument = "acoustic grand"',
+            'midiInstrument = "acoustic grand"',
+            'midiInstrument = "drums"',
+            'midiInstrument = "drums"'
+        ]);
+    });
+});
+
+describe("saveLilypondOutput - turtle that only plays drums", () => {
+    const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+
+    // Turtle 0 plays a melody; turtle 1 plays drum blocks inside notes, which
+    // stages a rest for each note and the drum in the drum staging.
+    const build = drummerStaging => {
+        const turtleList = { 0: { name: "melody" }, 1: { name: "drummer" } };
+        return {
+            logo: {
+                notation: {
+                    notationStaging: { 0: [note("C4"), note("D4")], 1: drummerStaging },
+                    notationDrumStaging: { 0: [], 1: [note("bd"), note("sn")] }
+                },
+                notationNotes: {},
+                notationOutput: "",
+                guitarOutputHead: "",
+                guitarOutputEnd: "",
+                MIDIOutput: "",
+                synth: { inTemperament: "equal" }
+            },
+            turtles: { turtleList, getTurtle: t => turtleList[t] },
+            prepareExport: jest.fn(() => "{}")
+        };
+    };
+    const staves = result => result.match(/\\new (Drum)?Staff/g);
+
+    it("writes only its drum staff, not a staff of rests", () => {
+        const result = saveLilypondOutput(build([note("R"), note("R")]));
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new DrumStaff"]);
+        expect(result).not.toContain("drummer");
+        expect(result).toContain("bd4 sn4");
+    });
+
+    it("keeps its pitched staff when it also plays notes", () => {
+        const result = saveLilypondOutput(build([note("E4"), note("R")]));
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new Staff", "\\new DrumStaff"]);
+        expect(result).toContain("drummerVoice");
+    });
+
+    it("keeps its staff of rests when it carries a tempo mark", () => {
+        const result = saveLilypondOutput(build(["tempo", 90, 4, note("R"), note("R")]));
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new Staff", "\\new DrumStaff"]);
+        expect(result).toContain("drummerVoice");
+    });
+
+    it("keeps its staff of rests when it carries text", () => {
+        const result = saveLilypondOutput(build(["markup", "hello", note("R"), note("R")]));
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new Staff", "\\new DrumStaff"]);
+        expect(result).toContain("drummerVoice");
+    });
+
+    it.each([
+        ["a meter", ["meter", 3, 4], "\\time 3/4"],
+        ["a pickup", ["pickup", 4], "\\partial 4"],
+        ["swing", ["swing"], "swing"]
+    ])("keeps its staff of rests when it carries %s", (_label, command, written) => {
+        const result = saveLilypondOutput(build([...command, note("R"), note("R")]));
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new Staff", "\\new DrumStaff"]);
+        expect(result).toContain(written);
+    });
+
+    it("keeps its staff of rests when a tempo mark follows a key", () => {
+        const result = saveLilypondOutput(
+            build(["key", "C", "major", "tempo", 90, 4, note("R"), note("R")])
+        );
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new Staff", "\\new DrumStaff"]);
+    });
+
+    it("keeps its staff of rests when it carries markdown text", () => {
+        const result = saveLilypondOutput(build(["markdown", "hello", note("R"), note("R")]));
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new Staff", "\\new DrumStaff"]);
+    });
+
+    it.each(["crescendo", "decrescendo"])("keeps its staff of rests for a %s hairpin", kind => {
+        const result = saveLilypondOutput(
+            build([`begin ${kind}`, note("R"), note("R"), `end ${kind}`])
+        );
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new Staff", "\\new DrumStaff"]);
+        expect(result).toContain(kind === "crescendo" ? "\\<" : "\\>");
+    });
+
+    it("drops its staff of rests when it carries only a slur", () => {
+        const result = saveLilypondOutput(build(["begin slur", note("R"), note("R"), "end slur"]));
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new DrumStaff"]);
+    });
+
+    it("drops its staff of rests when a note has no pitches", () => {
+        const empty = [[], 4, 0, null, 0, -1, false];
+        const result = saveLilypondOutput(build([empty, note("R")]));
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new DrumStaff"]);
+    });
+
+    it("drops its staff of rests when its key's mode shares a marker's name", () => {
+        const result = saveLilypondOutput(build(["key", "C", "tempo", note("R"), note("R")]));
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new DrumStaff"]);
+    });
 });
 
 describe("processLilypondNotes - fractional tuplets", () => {
@@ -1313,7 +2000,7 @@ describe("saveLilypondOutput - strict mode and staging preservation", () => {
                 notationNotes: {},
                 notation: {
                     notationStaging: {
-                        0: ["key", "C", "freygish", [["C4"], 4, 0, null, 0, -1, false]]
+                        0: ["key", "C", "byzantine", [["C4"], 4, 0, null, 0, -1, false]]
                     },
                     notationDrumStaging: {}
                 },
@@ -1330,7 +2017,7 @@ describe("saveLilypondOutput - strict mode and staging preservation", () => {
         const bareSave = saveLilypondOutput;
         const result = bareSave(activity);
 
-        expect(result).toContain("freygish =");
+        expect(result).toContain("byzantine =");
         expect(global.freygish).toBeUndefined();
     });
 
@@ -1367,5 +2054,473 @@ describe("saveLilypondOutput - strict mode and staging preservation", () => {
 
         const second = saveLilypondOutput(activity);
         expect(second).toBe(first);
+    });
+});
+
+describe("processLilypondNotes - custom modes in any key", () => {
+    const { getScaleAndHalfSteps: realScaleAndHalfSteps } = jest.requireActual(
+        "../utils/musicutils-pitchscale"
+    );
+    const { NOTESSHARP, NOTENAMES, NOTESTEP } = jest.requireActual("../utils/musicutils-constants");
+
+    beforeEach(() => {
+        getScaleAndHalfSteps.mockImplementation(realScaleAndHalfSteps);
+        global.NOTESSHARP = NOTESSHARP;
+        global.NOTENAMES = NOTENAMES;
+        global.NOTESTEP = NOTESTEP;
+    });
+
+    afterEach(() => {
+        getScaleAndHalfSteps.mockReset();
+        delete global.NOTESSHARP;
+        delete global.NOTENAMES;
+        delete global.NOTESTEP;
+    });
+
+    const exportKey = (key, mode) => {
+        const lilypond = { freygish: "" };
+        const logo = {
+            notationNotes: { 0: "" },
+            notation: { notationStaging: { 0: ["key", key, mode] } },
+            synth: { inTemperament: "equal" }
+        };
+        processLilypondNotes(lilypond, logo, "0");
+        return { notes: logo.notationNotes["0"], modes: lilypond.freygish };
+    };
+
+    it("writes a harmonic minor key in a sharp key", () => {
+        const { notes, modes } = exportKey("F♯", "harmonic minor");
+        expect(notes).toContain("\\key fis \\harmonic_minor");
+        expect(modes).toContain(
+            "harmonic_minor = #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,FLAT) (3 . ,NATURAL) (4 . ,NATURAL) (5 . ,FLAT) (6 . ,NATURAL) )"
+        );
+    });
+
+    it("spells a custom mode with sharps where flats repeat a letter", () => {
+        const { notes, modes } = exportKey("G", "chinese");
+        expect(notes).toContain("\\key g \\chinese");
+        expect(modes).toContain(
+            "chinese = #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,NATURAL) (3 . ,SHARP) (4 . ,NATURAL) (5 . ,NATURAL) (6 . ,NATURAL) )"
+        );
+    });
+
+    it.each([
+        [
+            "hungarian",
+            "hungarian = #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,FLAT) (3 . ,SHARP) (4 . ,NATURAL) (5 . ,FLAT) (6 . ,NATURAL) )"
+        ],
+        [
+            "romanian minor",
+            "romanian_minor = #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,FLAT) (3 . ,SHARP) (4 . ,NATURAL) (5 . ,NATURAL) (6 . ,FLAT) )"
+        ],
+        [
+            "enigmatic",
+            "enigmatic = #`((0 . ,NATURAL) (1 . ,FLAT) (2 . ,NATURAL) (3 . ,SHARP) (4 . ,SHARP) (5 . ,SHARP) (6 . ,NATURAL) )"
+        ]
+    ])("spells %s with one letter a step where flats and sharps repeat one", (mode, definition) => {
+        const { notes, modes } = exportKey("D", mode);
+        expect(notes).toContain("\\key d \\" + mode.replace(/ /g, "_"));
+        expect(modes).toContain(definition);
+    });
+
+    it.each(["major", "hungarian"])("clears a %s key before a mode that has no key", mode => {
+        const logo = {
+            notationNotes: { 0: "" },
+            notation: {
+                notationStaging: {
+                    0: ["key", "D", mode, "key", "C", "bebop", "key", "D", "bebop"]
+                }
+            },
+            synth: { inTemperament: "equal" }
+        };
+        processLilypondNotes({ freygish: "" }, logo, "0");
+        // Once: after that there is no key left to clear.
+        expect(logo.notationNotes["0"].match(/\\key .*/g)).toEqual([
+            "\\key d \\" + mode,
+            "\\key c \\major"
+        ]);
+    });
+
+    it("leaves out the key of a mode that has more than seven notes", () => {
+        const { notes, modes } = exportKey("C", "bebop");
+        expect(notes).not.toContain("\\key");
+        expect(modes).toBe("");
+    });
+
+    it.each([
+        // C D♭ D E♭ E F G: E would be D, two semitones from its letter.
+        ["a step two semitones from its letter", [1, 1, 1, 1, 1, 2, 5]],
+        // A 24-EDO mode whose last note lands on the octave in 12-EDO.
+        ["its last note on the octave", [4, 4, 2, 4, 4, 5, 1]]
+    ])("leaves out the key of a seven-note mode with %s", (_, pattern) => {
+        const { MUSICALMODES } = jest.requireActual("../utils/musicutils-modecore");
+        MUSICALMODES["seven steps"] = pattern;
+        try {
+            const { notes, modes } = exportKey("C", "seven steps");
+            expect(notes).not.toContain("\\key");
+            expect(modes).toBe("");
+        } finally {
+            delete MUSICALMODES["seven steps"];
+        }
+    });
+
+    it("defines a custom mode the same way whatever the key", () => {
+        for (const mode of [
+            "harmonic minor",
+            "natural minor",
+            "minor pentatonic",
+            "whole tone",
+            "chinese",
+            "hungarian"
+        ]) {
+            const onC = exportKey("C", mode).modes;
+            for (const key of ["F♯", "C♯", "G♯", "D♯", "A♯", "B♭", "G"]) {
+                expect(exportKey(key, mode).modes).toBe(onC);
+            }
+        }
+    });
+
+    it("leaves out the key of a saved mode that reaches past the octave in 12-EDO", () => {
+        // A 24-EDO mode, as a saved project loads it: in 12-EDO its last note
+        // lands one step past B, where there is no note name.
+        const { MUSICALMODES } = jest.requireActual("../utils/musicutils-modecore");
+        MUSICALMODES["quarter tone"] = [6, 2, 2, 4, 4, 4, 1, 1];
+        try {
+            const { notes, modes } = exportKey("C", "quarter tone");
+            expect(notes).not.toContain("\\key");
+            expect(modes).toBe("");
+        } finally {
+            delete MUSICALMODES["quarter tone"];
+        }
+    });
+
+    it("writes the steps of a saved mode in its key, whatever its name", () => {
+        const { MUSICALMODES } = jest.requireActual("../utils/musicutils-modecore");
+        const dorian =
+            "#`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,FLAT) (3 . ,NATURAL) (4 . ,NATURAL) (5 . ,NATURAL) (6 . ,FLAT) )";
+        // "meter" is a name the header defines.
+        for (const name of ["my mode 1", "my-mode!", "meter"]) {
+            MUSICALMODES[name] = [2, 1, 2, 2, 2, 1, 2];
+            try {
+                const { notes, modes } = exportKey("D", name);
+                expect(notes).toContain(" \\key d " + dorian + "\n");
+                expect(modes).toBe("");
+            } finally {
+                delete MUSICALMODES[name];
+            }
+        }
+    });
+
+    it("keeps saved modes apart when their names differ only by an underscore", () => {
+        const { MUSICALMODES } = jest.requireActual("../utils/musicutils-modecore");
+        MUSICALMODES["my mode"] = [2, 2, 1, 2, 2, 1, 2];
+        MUSICALMODES["my_mode"] = [2, 1, 2, 2, 1, 3, 1];
+        try {
+            expect(exportKey("C", "my mode").notes).toContain(
+                "\\key c #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,NATURAL) (3 . ,NATURAL) (4 . ,NATURAL) (5 . ,NATURAL) (6 . ,FLAT) )"
+            );
+            expect(exportKey("C", "my_mode").notes).toContain(
+                "\\key c #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,FLAT) (3 . ,NATURAL) (4 . ,NATURAL) (5 . ,FLAT) (6 . ,NATURAL) )"
+            );
+        } finally {
+            delete MUSICALMODES["my mode"];
+            delete MUSICALMODES["my_mode"];
+        }
+    });
+
+    it.each([
+        ["B", "b"],
+        ["F#", "fis"],
+        ["Bb", "bes"],
+        ["Bbb", "beses"],
+        ["C##", "cisis"],
+        ["B♭", "bes"],
+        ["B♭♭", "beses"],
+        ["C♯♯", "cisis"],
+        ["G𝄪", "gisis"],
+        ["D𝄫", "deses"],
+        ["E♮", "e"]
+    ])("formats key %s as LilyPond pitch %s", (inputKey, expectedPitch) => {
+        const { notes } = exportKey(inputKey, "major");
+        expect(notes).toContain(`\\key ${expectedPitch} \\major`);
+    });
+});
+
+describe("processLilypondNotes - mixed-duration and equal-duration tuplets", () => {
+    const { durationToNoteValue } = require("../utils/musicutils-rhythm");
+    const { toFraction: realToFraction } = require("../utils/utils-logic");
+    let previousToFraction;
+
+    beforeEach(() => {
+        previousToFraction = global.toFraction;
+        global.toFraction = realToFraction;
+    });
+
+    afterEach(() => {
+        global.toFraction = previousToFraction;
+    });
+
+    const stageDurations = durations => {
+        const pitches = ["C4", "D4", "E4", "F4", "G4", "A4", "B4"];
+        return durations.map((d, idx) => {
+            const obj = durationToNoteValue(d);
+            return [
+                [pitches[idx % pitches.length]],
+                obj[0],
+                obj[1],
+                obj[2],
+                obj[3],
+                -1,
+                false,
+                null
+            ];
+        });
+    };
+
+    const exportStaged = staged => {
+        const logo = {
+            notationNotes: { 0: "" },
+            notation: { notationStaging: { 0: staged } },
+            synth: { inTemperament: "equal" }
+        };
+        processLilypondNotes("", logo, 0);
+        return logo.notationNotes[0];
+    };
+
+    test("writes complete mixed-duration triplet [1/3, 1/12, 1/12] with \\tuplet 3/2", () => {
+        const output = exportStaged(stageDurations([3, 12, 12]));
+        expect(output).toBe("\\meter\n\\tuplet 3/2 { c' 2d' 8e' 8} ");
+    });
+
+    test("writes complete mixed-duration triplet [1/3, 1/12, 1/6] with \\tuplet 3/2", () => {
+        const output = exportStaged(stageDurations([3, 12, 6]));
+        expect(output).toBe("\\meter\n\\tuplet 3/2 { c' 2d' 8e' 4} ");
+    });
+
+    test("writes mixed-duration quintuplet [1/5, 1/5, 1/10, 1/10, 1/10] with \\tuplet 5/4", () => {
+        const output = exportStaged(stageDurations([5, 5, 10, 10, 10]));
+        expect(output).toBe("\\meter\n\\tuplet 5/4 { c' 4d' 4e' 8} \\tuplet 5/4 { f' 8g' 8} ");
+    });
+
+    test("writes complete mixed-duration quintuplet [1/5, 1/10, 1/10, 1/5, 1/10] with \\tuplet 5/4", () => {
+        const output = exportStaged(stageDurations([5, 10, 10, 5, 10]));
+        expect(output).toBe("\\meter\n\\tuplet 5/4 { c' 4d' 8e' 8f' 4g' 8} ");
+    });
+
+    test("writes complete mixed-duration quintuplet [1/5, 1/5, 1/5, 1/10, 1/10] with \\tuplet 5/4", () => {
+        const output = exportStaged(stageDurations([5, 5, 5, 10, 10]));
+        expect(output).toBe("\\meter\n\\tuplet 5/4 { c' 4d' 4e' 4f' 8g' 8} ");
+    });
+
+    test("writes complete mixed-duration septuplet [1/7, 1/7, 1/14, 1/14, 1/14, 1/14, 1/7] with \\tuplet 7/4", () => {
+        const output = exportStaged(stageDurations([7, 7, 14, 14, 14, 14, 7]));
+        expect(output).toBe("\\meter\n\\tuplet 7/4 { c' 4d' 4e' 8f' 8g' 8a' 8b' 4} ");
+    });
+
+    test.each([
+        ["[1/3, 1/3, 1/3]", [3, 3, 3], "\\tuplet 3/2 { c' 2d' 2e' 2} "],
+        ["[1/5 x 5]", [5, 5, 5, 5, 5], "\\tuplet 5/4 { c' 4d' 4e' 4f' 4g' 4} "],
+        ["[1/10 x 5]", [10, 10, 10, 10, 10], "\\tuplet 5/4 { c' 8d' 8e' 8f' 8g' 8} "],
+        ["[1/7 x 7]", [7, 7, 7, 7, 7, 7, 7], "\\tuplet 7/4 { c' 4d' 4e' 4f' 4g' 4a' 4b' 4} "],
+        [
+            "[1/14 x 7]",
+            [14, 14, 14, 14, 14, 14, 14],
+            "\\tuplet 7/4 { c' 8d' 8e' 8f' 8g' 8a' 8b' 8} "
+        ]
+    ])("preserves equal-duration tuplet %s", (_label, durations, expected) => {
+        const output = exportStaged(stageDurations(durations));
+        expect(output).toBe("\\meter\n" + expected);
+    });
+
+    test("handles normal notes before and after consecutive mixed-duration tuplets", () => {
+        const output = exportStaged(stageDurations([4, 3, 12, 6, 8, 5, 10, 10, 5, 10, 2]));
+        expect(output).toBe(
+            "\\meter\nc'4 \\tuplet 3/2 { d' 2e' 8f' 4} g'8 \\tuplet 5/4 { a' 4b' 8c' 8d' 4e' 8} f'2 "
+        );
+    });
+
+    test.each([
+        ["incomplete mixed triplet [1/6, 1/12]", [6, 12], "\\tuplet 3/2 { c' 4d' 8} "],
+        ["incomplete equal triplet [1/6, 1/6, 1/6]", [6, 6, 6], "\\tuplet 3/2 { c' 4d' 4e' 4} "]
+    ])("preserves %s", (_label, durations, expected) => {
+        const output = exportStaged(stageDurations(durations));
+        expect(output).toBe("\\meter\n" + expected);
+    });
+
+    test.each([
+        [
+            "zero total tuplet duration (canceling factors)",
+            [
+                [["C4"], 1, 0, [3, 1], 2, -1, false, null],
+                [["D4"], 1, 0, [3, -2], 2, -1, false, null],
+                [["E4"], 1, 0, [3, -2], 2, -1, false, null]
+            ]
+        ],
+        [
+            "zero total tuplet duration (product overflow)",
+            [
+                [["C4"], 1, 0, [3, 1e308], 2, -1, false, null],
+                [["D4"], 1, 0, [3, 1e308], 2, -1, false, null],
+                [["E4"], 1, 0, [3, 1e308], 2, -1, false, null]
+            ]
+        ],
+        [
+            "NaN total tuplet duration",
+            [
+                [["C4"], 1, 0, [3, 1], 2, -1, false, null],
+                [["D4"], 1, 0, [3, NaN], 8, -1, false, null],
+                [["E4"], 1, 0, [3, 4], 8, -1, false, null]
+            ]
+        ],
+        [
+            "infinite total tuplet duration",
+            [
+                [["C4"], 1, 0, [3, 1], 2, -1, false, null],
+                [["D4"], 1, 0, [3, 0], 8, -1, false, null],
+                [["E4"], 1, 0, [3, 4], 8, -1, false, null]
+            ]
+        ],
+        ["zero tuplet numerator", [[["C4"], 1, 0, [0, 1], 2, -1, false, null]]],
+        ["negative tuplet numerator", [[["C4"], 1, 0, [-3, 1], 2, -1, false, null]]],
+        ["NaN tuplet numerator", [[["C4"], 1, 0, [NaN, 1], 2, -1, false, null]]],
+        ["infinite tuplet numerator", [[["C4"], 1, 0, [Infinity, 1], 2, -1, false, null]]],
+        ["non-numeric tuplet numerator", [[["C4"], 1, 0, ["3", 1], 2, -1, false, null]]],
+        ["zero tuplet denominator factor", [[["C4"], 1, 0, [3, 0], 2, -1, false, null]]],
+        ["negative tuplet denominator factor", [[["C4"], 1, 0, [3, -2], 2, -1, false, null]]],
+        ["NaN tuplet denominator factor", [[["C4"], 1, 0, [3, NaN], 2, -1, false, null]]],
+        ["infinite tuplet denominator factor", [[["C4"], 1, 0, [3, Infinity], 2, -1, false, null]]],
+        ["non-numeric tuplet denominator factor", [[["C4"], 1, 0, [3, "2"], 2, -1, false, null]]],
+        ["truncated tuplet tuple", [[["C4"], 1, 0, [3], 2, -1, false, null]]],
+        ["non-array tuplet value", [[["C4"], 1, 0, "triplet", 2, -1, false, null]]],
+        [
+            "complete tuplet with zero roundDown duration",
+            [
+                [["C4"], 1, 0, [3, 1], 0, -1, false, null],
+                [["D4"], 1, 0, [3, 4], 8, -1, false, null],
+                [["E4"], 1, 0, [3, 4], 8, -1, false, null]
+            ]
+        ],
+        [
+            "complete tuplet with NaN roundDown duration",
+            [
+                [["C4"], 1, 0, [3, 1], NaN, -1, false, null],
+                [["D4"], 1, 0, [3, 4], 8, -1, false, null],
+                [["E4"], 1, 0, [3, 4], 8, -1, false, null]
+            ]
+        ],
+        [
+            "incomplete tuplet with NaN roundDown duration",
+            [[["C4"], 1, 0, [3, 1], NaN, -1, false, null]]
+        ],
+        [
+            "incomplete tuplet with zero roundDown under real toFraction",
+            [[["C4"], 1, 0, [3, 2], 0, -1, false, null]]
+        ]
+    ])(
+        "rejects malformed tuplet (%s) with a controlled error and emits no invalid ratio",
+        (_label, malformed) => {
+            const staged = [[["G4"], 4, 0, null, 0, -1, false, null], ...malformed];
+            const logo = {
+                notationNotes: { 0: "" },
+                notation: { notationStaging: { 0: staged } },
+                synth: { inTemperament: "equal" }
+            };
+
+            expect(() => processLilypondNotes("", logo, 0)).toThrow(
+                /Invalid tuplet (duration|fraction) in LilyPond export\./
+            );
+            expect(logo.notationNotes[0]).toBe("");
+            expect(logo.notationNotes[0]).not.toMatch(/\\tuplet\s+(?:0\/|NaN|Infinity|-)/);
+        }
+    );
+
+    test("saveLilypondOutput rejects malformed tuplets cleanly without corrupting output or breaking subsequent exports", () => {
+        const turtleList = [{ name: "start" }, { name: "flute" }];
+        const initialPrefix = "% preserved header\n";
+        const invalidActivity = {
+            logo: {
+                notation: {
+                    notationStaging: {
+                        0: [[["C4"], 4, 0, null, 0, -1, false, null]],
+                        1: [
+                            [["C4"], 1, 0, [3, 1], 2, -1, false, null],
+                            [["D4"], 1, 0, [3, 0], 8, -1, false, null],
+                            [["E4"], 1, 0, [3, 4], 8, -1, false, null]
+                        ]
+                    },
+                    notationDrumStaging: {}
+                },
+                notationNotes: {},
+                notationOutput: initialPrefix,
+                guitarOutputHead: "",
+                guitarOutputEnd: "",
+                MIDIOutput: "",
+                synth: { inTemperament: "equal" }
+            },
+            turtles: { turtleList, getTurtle: t => turtleList[t] },
+            prepareExport: jest.fn(() => "{}")
+        };
+
+        expect(() => saveLilypondOutput(invalidActivity)).toThrow(
+            /Invalid tuplet duration in LilyPond export\./
+        );
+        expect(invalidActivity.logo.notationOutput).toBe(initialPrefix);
+        expect(invalidActivity.logo.notationOutput).not.toContain("\\tuplet 0/1");
+
+        invalidActivity.logo.notation.notationStaging = {
+            0: stageDurations([3, 12, 12])
+        };
+
+        const recoveredResult = saveLilypondOutput(invalidActivity);
+        expect(recoveredResult.startsWith(initialPrefix)).toBe(true);
+        expect(recoveredResult).toContain("\\tuplet 3/2 { c' 2d' 8e' 8}");
+    });
+
+    test.each([
+        ["[1/12, 1/12, 1/3]", [12, 12, 3], "\\tuplet 3/2 { c' 8d' 8e' 2} "],
+        ["[1/12, 1/3, 1/12]", [12, 3, 12], "\\tuplet 3/2 { c' 8d' 2e' 8} "],
+        ["[1/6, 1/6, 1/3]", [6, 6, 3], "\\tuplet 3/2 { c' 4d' 4e' 2} "],
+        [
+            "[1/10, 1/5, 1/10, 1/5, 1/10]",
+            [10, 5, 10, 5, 10],
+            "\\tuplet 5/4 { c' 8d' 4e' 8f' 4g' 8} "
+        ]
+    ])("writes reordered mixed-duration tuplet %s accurately", (_label, durations, expected) => {
+        const output = exportStaged(stageDurations(durations));
+        expect(output).toBe("\\meter\n" + expected);
+    });
+
+    test("handles empty staging array without throwing or emitting tuplets", () => {
+        const output = exportStaged([]);
+        expect(output).toBe("\\meter\n");
+    });
+});
+
+describe("global scope compatibility", () => {
+    test("loads alongside musicutils-modecore.js without redeclaring isBuiltInMode", () => {
+        const fs = require("fs");
+        const path = require("path");
+        const vm = require("vm");
+
+        const modeCoreSource = fs.readFileSync(
+            path.join(__dirname, "..", "utils", "musicutils-modecore.js"),
+            "utf8"
+        );
+        const lilypondSource = fs.readFileSync(path.join(__dirname, "..", "lilypond.js"), "utf8");
+
+        const context = vm.createContext({
+            console,
+            setTimeout,
+            clearTimeout,
+            TextEncoder,
+            document: { createElement: () => ({}) },
+            btoa: str => Buffer.from(str, "binary").toString("base64")
+        });
+        context.window = context;
+
+        expect(() => {
+            vm.runInContext(modeCoreSource, context, { filename: "musicutils-modecore.js" });
+            vm.runInContext(lilypondSource, context, { filename: "lilypond.js" });
+        }).not.toThrow();
     });
 });

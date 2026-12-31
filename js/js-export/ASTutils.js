@@ -29,8 +29,20 @@
  * JavaScript based Music Blocks code.
  */
 class ASTUtils {
+    /**
+     * Whether a box can be exported as a plain variable of the same name. Reserved words and the
+     * names the generated code relies on can't be, so those boxes use setBox/getBox instead.
+     *
+     * @static
+     * @param {*} name - box name
+     * @returns {Boolean}
+     */
     static _isValidIdentifier(name) {
-        return typeof name === "string" && /^[A-Za-z_$][0-9A-Za-z_$]*$/.test(name);
+        return (
+            typeof name === "string" &&
+            /^[A-Za-z_$][0-9A-Za-z_$]*$/.test(name) &&
+            !ASTUtils._RESERVED_NAMES.has(name)
+        );
     }
 
     /**
@@ -116,12 +128,17 @@ class ASTUtils {
             if (typeof node[0] === "string") {
                 if (node[0].startsWith("storein2_")) {
                     names.push(node[0].slice("storein2_".length));
-                } else if (
-                    node[0] === "storein" &&
-                    Array.isArray(node[1]) &&
-                    typeof node[1][0] === "string"
-                ) {
-                    names.push(node[1][0]);
+                } else if (node[0] === "storein" && Array.isArray(node[1])) {
+                    if (typeof node[1][0] === "string") {
+                        names.push(node[1][0]);
+                    } else if (
+                        Array.isArray(node[1][0]) &&
+                        node[1][0][0] === "text" &&
+                        Array.isArray(node[1][0][1]) &&
+                        typeof node[1][0][1][0] === "string"
+                    ) {
+                        names.push(node[1][0][1][0]);
+                    }
                 }
             }
             node.forEach(walk);
@@ -129,6 +146,65 @@ class ASTUtils {
         trees.forEach(walk);
         return names;
     }
+
+    /**
+     * Finds the boxes that can't be a `var` in a single flow. A box is shared by every stack in
+     * the program, but a `var` is only visible in the action or mouse that declares it, so a box
+     * used in more than one stack, or read in a stack that never stores it, is exported through
+     * setBox/getBox instead.
+     *
+     * @static
+     * @param {Object[]} trees - every action and start stack tree, as built by JSGenerate
+     * @returns {void}
+     */
+    static setSharedBoxes(trees) {
+        const users = new Map();
+        const local = new Set();
+        trees.forEach((tree, index) => {
+            const used = new Set();
+            const walk = node => {
+                if (!Array.isArray(node)) return;
+                if (node[0] === "box" && typeof node[1] === "string") {
+                    used.add(node[1]);
+                } else if (
+                    // A box block, or an increment naming its box with text rather than a box block
+                    ["box", "increment", "incrementOne", "decrementOne"].includes(node[0]) &&
+                    Array.isArray(node[1]) &&
+                    typeof node[1][0] === "string"
+                ) {
+                    used.add(node[1][0]);
+                }
+                node.forEach(walk);
+            };
+            walk(tree);
+            const stored = ASTUtils.getBoxNames([tree]);
+            stored.forEach(name => used.add(name));
+            for (const name of used) {
+                if (!users.has(name)) users.set(name, new Set());
+                users.get(name).add(index);
+            }
+            stored.forEach(name => local.add(name));
+        });
+        ASTUtils._sharedBoxes = new Set(
+            [...users]
+                .filter(([name, stacks]) => stacks.size > 1 || !local.has(name))
+                .map(([n]) => n)
+        );
+    }
+
+    /**
+     * Whether a box is exported as a plain variable rather than through setBox/getBox.
+     *
+     * @static
+     * @param {*} name - box name
+     * @returns {Boolean}
+     */
+    static _isBoxVariable(name) {
+        return ASTUtils._isValidIdentifier(name) && !ASTUtils._sharedBoxes.has(name);
+    }
+
+    /** Boxes used across stacks in the program being generated; see setSharedBoxes. */
+    static _sharedBoxes = new Set();
 
     /** Action name → identifier for the program being generated; see setActionNames. */
     static _actionIdentifiers = new Map();
@@ -155,6 +231,12 @@ class ASTUtils {
             ASTUtils._loopDepth--;
         }
     }
+
+    /**
+     * Names of blocks the exporter has no mapping for when skipUnsupportedBlocks is enabled.
+     * Reset by JSGenerate.generateCode before each run.
+     */
+    static skippedBlocks = new Set();
 
     /**
      * Records which actions have a Stop block directly in their own stack (not inside a
@@ -376,15 +458,16 @@ class ASTUtils {
      * @param {[*]} ifFlow - tree of flow statements for if condition
      * @param {[*]} [elseFlow] - tree of flow statements for else condition
      * @param {Number} iteratorNum - iterator index number
+     * @param {Object} [options] - generation options
      * @returns {Object} Abstract Syntax Tree of if/if-else block
      */
-    static _getIfAST(args, ifFlow, elseFlow, iteratorNum) {
+    static _getIfAST(args, ifFlow, elseFlow, iteratorNum, options = {}) {
         const AST = {
             type: "IfStatement",
             test: ASTUtils._getArgsAST(args)[0],
             consequent: {
                 type: "BlockStatement",
-                body: ASTUtils._getBlockAST(ifFlow, iteratorNum)
+                body: ASTUtils._getBlockAST(ifFlow, iteratorNum, options)
             },
             alternate: null
         };
@@ -392,7 +475,7 @@ class ASTUtils {
         if (elseFlow !== undefined) {
             AST["alternate"] = {
                 type: "BlockStatement",
-                body: ASTUtils._getBlockAST(elseFlow, iteratorNum)
+                body: ASTUtils._getBlockAST(elseFlow, iteratorNum, options)
             };
         }
 
@@ -406,17 +489,33 @@ class ASTUtils {
      * @param {[*]} args - tree of arguments (for repeat limit)
      * @param {[*]} flow - tree of flow statements
      * @param {Number} iteratorNum - iterator index number
+     * @param {Object} [options] - generation options
      * @returns {Object} Abstract Syntax Tree of for-loop
      */
-    static _getForLoopAST(args, flow, iteratorNum) {
+    static _getForLoopAST(args, flow, iteratorNum, options = {}) {
         if (iteratorNum === undefined) iteratorNum = 0;
+
+        // Repeat works out its count once, as MathUtility.doRepeatCount(n),
+        // but `i < n` re-evaluates n every pass and runs Math.ceil(n) times.
+        // Only a non-negative integer literal can stay as it is (a negative
+        // one prints as a unary minus, which doesn't convert back to Repeat).
+        const body = ASTUtils._getBlockAST(flow, iteratorNum + 1, options);
+        let limit = ASTUtils._getArgsAST(args)[0];
+
+        // A box or action can have any valid name, including the one the
+        // iterator would take; `for (let i0 = 0; ...) { var i0 = 5; }`
+        // doesn't parse, and a count read from box i0 would be shadowed.
+        // Pick an iterator name the count and the body don't use.
+        const used = ASTUtils._getIdentifierNames(limit, body);
+        let iteratorName = "i" + iteratorNum;
+        while (used.has(iteratorName)) iteratorName = "_" + iteratorName;
 
         const declarations = [
             {
                 type: "VariableDeclarator",
                 id: {
                     type: "Identifier",
-                    name: "i" + iteratorNum
+                    name: iteratorName
                 },
                 init: {
                     type: "Literal",
@@ -425,18 +524,13 @@ class ASTUtils {
             }
         ];
 
-        // Repeat works out its count once, as MathUtility.doRepeatCount(n),
-        // but `i < n` re-evaluates n every pass and runs Math.ceil(n) times.
-        // Only a non-negative integer literal can stay as it is (a negative
-        // one prints as a unary minus, which doesn't convert back to Repeat).
-        const body = ASTUtils._getBlockAST(flow, iteratorNum + 1);
-        let limit = ASTUtils._getArgsAST(args)[0];
         if (!(limit.type === "Literal" && Number.isInteger(limit.value) && limit.value >= 0)) {
-            // A box can have any valid name, so pick one the count and the
-            // body don't use; otherwise the limit would shadow that box.
-            const used = ASTUtils._getIdentifierNames(limit, body);
+            // Same for the limit: pick a name the count and the body don't
+            // use, so it doesn't shadow that box either.
             let limitName = "limit" + iteratorNum;
-            while (used.has(limitName)) limitName = "_" + limitName;
+            while (used.has(limitName) || limitName === iteratorName) {
+                limitName = "_" + limitName;
+            }
 
             declarations.push({
                 type: "VariableDeclarator",
@@ -470,7 +564,7 @@ class ASTUtils {
                 type: "BinaryExpression",
                 left: {
                     type: "Identifier",
-                    name: "i" + iteratorNum
+                    name: iteratorName
                 },
                 right: limit,
                 operator: "<"
@@ -479,7 +573,7 @@ class ASTUtils {
                 type: "UpdateExpression",
                 argument: {
                     type: "Identifier",
-                    name: "i" + iteratorNum
+                    name: iteratorName
                 },
                 operator: "++",
                 prefix: false
@@ -498,15 +592,16 @@ class ASTUtils {
      * @param {[*]} args - tree of arguments (for test condition)
      * @param {[*]} flow - tree of flow statements
      * @param {Number} iteratorNum - iterator index number
+     * @param {Object} [options] - generation options
      * @returns {Object} Abstract Syntax Tree of while-loop
      */
-    static _getWhileLoopAST(args, flow, iteratorNum) {
+    static _getWhileLoopAST(args, flow, iteratorNum, options = {}) {
         return {
             type: "WhileStatement",
             test: ASTUtils._getArgsAST(args)[0],
             body: {
                 type: "BlockStatement",
-                body: ASTUtils._getBlockAST(flow, iteratorNum)
+                body: ASTUtils._getBlockAST(flow, iteratorNum, options)
             }
         };
     }
@@ -518,9 +613,10 @@ class ASTUtils {
      * @param {[*]} args - tree of arguments (for test condition)
      * @param {[*]} flow - tree of flow statements
      * @param {Number} iteratorNum - iterator index number
+     * @param {Object} [options] - generation options
      * @returns {Object} Abstract Syntax Tree of do-while-loop
      */
-    static _getDoWhileLoopAST(args, flow, iteratorNum) {
+    static _getDoWhileLoopAST(args, flow, iteratorNum, options = {}) {
         // The `until` block repeats while its condition is FALSE, so it maps to
         // `do { ... } while (!condition)`. Emit the negated condition, collapsing
         // an existing `!x` back to `x` to avoid a double negation.
@@ -538,9 +634,70 @@ class ASTUtils {
             type: "DoWhileStatement",
             body: {
                 type: "BlockStatement",
-                body: ASTUtils._getBlockAST(flow, iteratorNum)
+                body: ASTUtils._getBlockAST(flow, iteratorNum, options)
             },
             test
+        };
+    }
+
+    /**
+     * Resolves an increment/decrement box target into either a valid local JS
+     * identifier or an expression AST for `mouse.incrementBox(nameAst, delta)`.
+     *
+     * @static
+     * @param {*} target - First argument from `increment` / `incrementOne` / `decrementOne`
+     * @returns {{ identifier: ?String, nameAst: ?Object }} resolved target
+     */
+    static _getIncrementTargetAST(target) {
+        const resolveFromAST = expr => {
+            const nameAst = ASTUtils._getArgsAST([expr])[0];
+            if (
+                nameAst &&
+                nameAst.type === "Literal" &&
+                typeof nameAst.value === "string" &&
+                ASTUtils._isValidIdentifier(nameAst.value)
+            ) {
+                return { identifier: nameAst.value, nameAst: null };
+            }
+            return { identifier: null, nameAst };
+        };
+
+        if (Array.isArray(target)) {
+            if (target[0] === "box") {
+                if (typeof target[1] === "string" || typeof target[1] === "number") {
+                    // A named box, tagged by JSGenerate as ["box", name]. The
+                    // "box" block itself arrives as ["box", [args]] below.
+                    const name = String(target[1]);
+                    if (ASTUtils._isValidIdentifier(name)) {
+                        return { identifier: name, nameAst: null };
+                    }
+                    return { identifier: null, nameAst: { type: "Literal", value: name } };
+                }
+                const boxArg =
+                    Array.isArray(target[1]) && target[1].length > 0 ? target[1][0] : undefined;
+                if (boxArg !== undefined && boxArg !== null) {
+                    return resolveFromAST(boxArg);
+                }
+                return { identifier: null, nameAst: { type: "Literal", value: "" } };
+            }
+            if (target[0] === "text") {
+                return resolveFromAST(target);
+            }
+            return { identifier: null, nameAst: ASTUtils._getArgsAST([target])[0] };
+        }
+
+        // A plain string is literal text naming the box; named boxes arrive
+        // tagged as ["box", name], so no prefix is stripped here.
+        const identifier = target;
+        if (ASTUtils._isValidIdentifier(identifier)) {
+            return { identifier, nameAst: null };
+        }
+        return {
+            identifier: null,
+            nameAst: {
+                type: "Literal",
+                value: identifier
+            }
         };
     }
 
@@ -553,11 +710,11 @@ class ASTUtils {
      * @returns {Object} Abstract Syntax Tree of increment assignment statement
      */
     static _getIncrementStmntAST(args, isIncrement) {
-        const identifier =
-            typeof args[0] === "string" && args[0].startsWith("box_") ? args[0].slice(4) : args[0];
+        const { identifier, nameAst } = ASTUtils._getIncrementTargetAST(args[0]);
         const arg = ASTUtils._getArgsAST([args[1]])[0];
 
-        if (!ASTUtils._isValidIdentifier(identifier)) {
+        if (!ASTUtils._isBoxVariable(identifier)) {
+            const boxNameAst = nameAst ?? { type: "Literal", value: identifier };
             const deltaAst = isIncrement
                 ? arg
                 : {
@@ -571,10 +728,7 @@ class ASTUtils {
                 expression: {
                     type: "AwaitExpression",
                     argument: ASTUtils._getMouseCallExpression("incrementBox", [
-                        {
-                            type: "Literal",
-                            value: identifier
-                        },
+                        boxNameAst,
                         deltaAst
                     ])
                 }
@@ -793,6 +947,13 @@ class ASTUtils {
      * @returns {Object} - Abstract Syntax Tree of method call
      */
     static _getArgExpAST(methodName, args) {
+        if (methodName === "text") {
+            return {
+                type: "Literal",
+                value: Array.isArray(args) && args.length > 0 ? args[0] : ""
+            };
+        }
+
         if (methodName === "arg") {
             const indexAst = ASTUtils._getArgsAST(args)[0] || {
                 type: "Literal",
@@ -815,7 +976,7 @@ class ASTUtils {
                 return nameAst;
             }
             if (nameAst && nameAst.type === "Literal" && typeof nameAst.value === "string") {
-                if (ASTUtils._isValidIdentifier(nameAst.value)) {
+                if (ASTUtils._isBoxVariable(nameAst.value)) {
                     return {
                         type: "Identifier",
                         name: nameAst.value
@@ -912,6 +1073,29 @@ class ASTUtils {
                     type: "Literal",
                     value: null
                 });
+            } else if (Array.isArray(arg) && arg[0] === "bool" && typeof arg[1] === "boolean") {
+                ASTs.push({
+                    type: "Literal",
+                    value: arg[1]
+                });
+            } else if (Array.isArray(arg) && arg[0] === "box" && typeof arg[1] === "string") {
+                // A named box, tagged by JSGenerate. The "box" block itself
+                // arrives as ["box", [args]], so a string name can't be one.
+                if (ASTUtils._isBoxVariable(arg[1])) {
+                    ASTs.push({
+                        type: "Identifier",
+                        name: arg[1]
+                    });
+                } else {
+                    ASTs.push(
+                        ASTUtils._getMouseCallExpression("getBox", [
+                            {
+                                type: "Literal",
+                                value: arg[1]
+                            }
+                        ])
+                    );
+                }
             } else if (typeof arg === "object") {
                 if (JSInterface.isGetter(arg[0])) {
                     ASTs.push(ASTUtils._getGetAST(JSInterface.getGetterName(arg[0])));
@@ -923,43 +1107,10 @@ class ASTUtils {
                     );
                 }
             } else {
-                if (typeof arg === "string" && arg.includes("_")) {
-                    const sepIndex = arg.indexOf("_");
-                    const type = arg.slice(0, sepIndex);
-                    const argVal = arg.slice(sepIndex + 1);
-                    if (type === "bool") {
-                        ASTs.push({
-                            type: "Literal",
-                            value: argVal === "true"
-                        });
-                    } else if (type === "box") {
-                        if (ASTUtils._isValidIdentifier(argVal)) {
-                            ASTs.push({
-                                type: "Identifier",
-                                name: argVal
-                            });
-                        } else {
-                            ASTs.push(
-                                ASTUtils._getMouseCallExpression("getBox", [
-                                    {
-                                        type: "Literal",
-                                        value: argVal
-                                    }
-                                ])
-                            );
-                        }
-                    } else {
-                        ASTs.push({
-                            type: "Literal",
-                            value: arg
-                        });
-                    }
-                } else {
-                    ASTs.push({
-                        type: "Literal",
-                        value: arg
-                    });
-                }
+                ASTs.push({
+                    type: "Literal",
+                    value: arg
+                });
             }
         }
 
@@ -974,9 +1125,10 @@ class ASTUtils {
      * @param {[*]} args - tree of arguments
      * @param {[*]} flows - tree of flow statements
      * @param {Number} iteratorNum - iterator index number
+     * @param {Object} [options] - generation options
      * @returns {Object} - Abstract Syntax Tree of method call
      */
-    static _getMethodCallClampAST(methodName, args, flows, iteratorNum) {
+    static _getMethodCallClampAST(methodName, args, flows, iteratorNum, options = {}) {
         const AST = ASTUtils._getMethodCallAST(methodName, args);
 
         AST["expression"]["argument"]["arguments"].push({
@@ -984,7 +1136,7 @@ class ASTUtils {
             params: [],
             body: {
                 type: "BlockStatement",
-                body: ASTUtils._getBlockAST(flows, iteratorNum)
+                body: ASTUtils._getBlockAST(flows, iteratorNum, options)
             },
             async: true,
             expression: false
@@ -1330,45 +1482,50 @@ class ASTUtils {
      * @static
      * @param {[*]} flows - tree of flow statements
      * @param {Number} iterMax - highest iterator number in block
+     * @param {Object} [options] - generation options
+     * @param {Boolean} [options.skipUnsupportedBlocks=false] - skip unmapped blocks instead of throwing
      * @returns {[Object]} list of Abstract Syntax Trees
      * @throws {String} INVALID BLOCK Error
      */
-    static _getBlockAST(flows, iterMax) {
+    static _getBlockAST(flows, iterMax, options = {}) {
         if (flows === undefined || flows === null) return [];
+        const skipUnsupportedBlocks = Boolean(options?.skipUnsupportedBlocks);
 
         const ASTs = [];
         for (const flow of flows) {
-            if (flow[0] === "comment") {
-                // Comment blocks have no effect in JS output.
-                continue;
-            }
             if (flow[0] === "if") {
-                ASTs.push(ASTUtils._getIfAST(flow[1], flow[2], undefined, iterMax));
+                ASTs.push(ASTUtils._getIfAST(flow[1], flow[2], undefined, iterMax, options));
             } else if (flow[0] === "ifthenelse") {
-                ASTs.push(ASTUtils._getIfAST(flow[1], flow[2], flow[3], iterMax));
+                ASTs.push(ASTUtils._getIfAST(flow[1], flow[2], flow[3], iterMax, options));
             } else if (flow[0] === "repeat") {
                 ASTs.push(
                     ASTUtils._getStoppableLoopAST(
-                        ASTUtils._inLoop(() => ASTUtils._getForLoopAST(flow[1], flow[2], iterMax))
+                        ASTUtils._inLoop(() =>
+                            ASTUtils._getForLoopAST(flow[1], flow[2], iterMax, options)
+                        )
                     )
                 );
             } else if (flow[0] === "while") {
                 ASTs.push(
                     ASTUtils._getStoppableLoopAST(
-                        ASTUtils._inLoop(() => ASTUtils._getWhileLoopAST(flow[1], flow[2], iterMax))
+                        ASTUtils._inLoop(() =>
+                            ASTUtils._getWhileLoopAST(flow[1], flow[2], iterMax, options)
+                        )
                     )
                 );
             } else if (flow[0] === "forever") {
                 ASTs.push(
                     ASTUtils._getStoppableLoopAST(
-                        ASTUtils._inLoop(() => ASTUtils._getWhileLoopAST([1000], flow[2], iterMax))
+                        ASTUtils._inLoop(() =>
+                            ASTUtils._getWhileLoopAST([1000], flow[2], iterMax, options)
+                        )
                     )
                 );
             } else if (flow[0] === "until") {
                 ASTs.push(
                     ASTUtils._getStoppableLoopAST(
                         ASTUtils._inLoop(() =>
-                            ASTUtils._getDoWhileLoopAST(flow[1], flow[2], iterMax)
+                            ASTUtils._getDoWhileLoopAST(flow[1], flow[2], iterMax, options)
                         )
                     )
                 );
@@ -1381,10 +1538,25 @@ class ASTUtils {
                     stopBlock: true
                 });
             } else if (flow[0] === "switch") {
+                // A Switch can hold more than one Default block. Music
+                // Blocks runs the last one when no Case matches, and
+                // JavaScript allows only one default clause, so keep
+                // only the last Default and drop the earlier ones.
+                const flows = Array.isArray(flow[2]) ? flow[2] : [];
+                let lastDefault = -1;
+                flows.forEach((entry, index) => {
+                    if (Array.isArray(entry) && entry[0] === "defaultcase") {
+                        lastDefault = index;
+                    }
+                });
+                const cases = flows.filter(
+                    (entry, index) =>
+                        !Array.isArray(entry) || entry[0] !== "defaultcase" || index === lastDefault
+                );
                 ASTs.push({
                     type: "SwitchStatement",
                     discriminant: ASTUtils._getArgsAST(flow[1])[0],
-                    cases: ASTUtils._getBlockAST(flow[2], iterMax)
+                    cases: ASTUtils._getBlockAST(cases, iterMax, options)
                 });
             } else if (flow[0] === "case") {
                 const AST = {
@@ -1398,7 +1570,7 @@ class ASTUtils {
                     ]
                 };
 
-                const flowASTs = ASTUtils._getBlockAST(flow[2], iterMax);
+                const flowASTs = ASTUtils._getBlockAST(flow[2], iterMax, options);
                 for (const i in flowASTs) {
                     AST["consequent"].splice(i, 0, flowASTs[i]);
                 }
@@ -1409,7 +1581,7 @@ class ASTUtils {
                     type: "SwitchCase",
                     test: null,
                     consequent: [
-                        ...ASTUtils._getBlockAST(flow[2], iterMax),
+                        ...ASTUtils._getBlockAST(flow[2], iterMax, options),
                         {
                             type: "BreakStatement",
                             label: null
@@ -1428,7 +1600,7 @@ class ASTUtils {
                 if (
                     nameAst &&
                     nameAst.type === "Literal" &&
-                    ASTUtils._isValidIdentifier(nameAst.value)
+                    ASTUtils._isBoxVariable(nameAst.value)
                 ) {
                     ASTs.push({
                         type: "VariableDeclaration",
@@ -1461,7 +1633,7 @@ class ASTUtils {
                 const instruction = flow[0].slice(0, splitIndex);
                 const idName = flow[0].slice(splitIndex + 1);
                 if (instruction === "storein2") {
-                    if (ASTUtils._isValidIdentifier(idName)) {
+                    if (ASTUtils._isBoxVariable(idName)) {
                         ASTs.push({
                             type: "VariableDeclaration",
                             kind: "var",
@@ -1495,6 +1667,16 @@ class ASTUtils {
                     ASTs.push(ASTUtils._getActionCallAST(idName, flow[1]));
                 } else if (instruction === "nameddoArg") {
                     ASTs.push(ASTUtils._getActionCallAST(idName, flow[1]));
+                } else if (skipUnsupportedBlocks) {
+                    ASTUtils.skippedBlocks.add(String(flow[0]));
+                    if (Array.isArray(flow[2])) {
+                        ASTs.push(...ASTUtils._getBlockAST(flow[2], iterMax, options));
+                    }
+                    if (Array.isArray(flow[3])) {
+                        ASTs.push(...ASTUtils._getBlockAST(flow[3], iterMax, options));
+                    }
+                } else {
+                    throw `CANNOT PROCESS "${flow[0]}" BLOCK`;
                 }
             } else {
                 if (JSInterface.isSetter(flow[0])) {
@@ -1502,10 +1684,27 @@ class ASTUtils {
                 } else if (JSInterface.isMethod(flow[0])) {
                     if (JSInterface.isClampBlock(flow[0])) {
                         // has inner flow
-                        ASTs.push(ASTUtils._getMethodCallClampAST(...flow, iterMax));
+                        ASTs.push(
+                            ASTUtils._getMethodCallClampAST(
+                                flow[0],
+                                flow[1],
+                                flow[2],
+                                iterMax,
+                                options
+                            )
+                        );
                     } else {
                         // no inner flow
                         ASTs.push(ASTUtils._getMethodCallAST(...flow));
+                    }
+                } else if (skipUnsupportedBlocks) {
+                    // Opt-in partial export: skip the unmapped block and preserve any inner clamp flows.
+                    ASTUtils.skippedBlocks.add(String(flow[0]));
+                    if (Array.isArray(flow[2])) {
+                        ASTs.push(...ASTUtils._getBlockAST(flow[2], iterMax, options));
+                    }
+                    if (Array.isArray(flow[3])) {
+                        ASTs.push(...ASTUtils._getBlockAST(flow[3], iterMax, options));
                     }
                 } else {
                     throw `CANNOT PROCESS "${flow[0]}" BLOCK`;
@@ -1522,12 +1721,13 @@ class ASTUtils {
      * @static
      * @param {String} methodName - method name
      * @param {[*]} tree - stacks tree for the mouse
+     * @param {Object} [options] - generation options
      * @returns {Object} mouse Abstract Syntax Tree for the tree
      */
-    static getMethodAST(methodName, tree) {
+    static getMethodAST(methodName, tree, options = {}) {
         const AST = ASTUtils._getMethodDefAST(methodName);
 
-        const ASTs = ASTUtils._getBlockAST(tree);
+        const ASTs = ASTUtils._getBlockAST(tree, undefined, options);
         for (const i in ASTs) {
             AST["declarations"][0]["init"]["body"]["body"].splice(i, 0, ASTs[i]);
         }
@@ -1553,12 +1753,13 @@ class ASTUtils {
      *
      * @static
      * @param {[*]} tree - stacks tree for the mouse
+     * @param {Object} [options] - generation options
      * @returns {Object} mouse Abstract Syntax Tree for the tree
      */
-    static getMouseAST(tree) {
+    static getMouseAST(tree, options = {}) {
         const AST = deepClone(ASTUtils._mouseAST);
 
-        const ASTs = ASTUtils._getBlockAST(tree);
+        const ASTs = ASTUtils._getBlockAST(tree, undefined, options);
         for (const i in ASTs) {
             AST["expression"]["arguments"][0]["body"]["body"].splice(i, 0, ASTs[i]);
         }

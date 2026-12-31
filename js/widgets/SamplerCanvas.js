@@ -212,8 +212,14 @@ const SamplerCanvas = {
                                             this.activity.logo.synth.stopRecording();
                                         if (stopPromise && typeof stopPromise.then === "function") {
                                             stopPromise.then(url => {
-                                                if (url) {
-                                                    this.recordingURL = url;
+                                                const recordedURL =
+                                                    (this.activity &&
+                                                        this.activity.logo &&
+                                                        this.activity.logo.synth &&
+                                                        this.activity.logo.synth.audioDataURL) ||
+                                                    url;
+                                                if (recordedURL) {
+                                                    this.recordingURL = recordedURL;
                                                     if (
                                                         this._playbackBtn &&
                                                         this._playbackBtn.classList

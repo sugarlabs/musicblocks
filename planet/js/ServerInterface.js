@@ -93,6 +93,8 @@ class ServerInterface {
         });
 
         this.cacheInitialized = false;
+        this.projectVersions = new Map();
+        this.metadataWrites = new Map();
 
         // Number of repos sampled when building the topic manifest
         this._TOPIC_SAMPLE_LIMIT = 200;
@@ -188,6 +190,10 @@ class ServerInterface {
         try {
             const res = await fetch(this.BaseURL + path, {
                 method: "GET",
+                cache:
+                    path.startsWith("/allRepos?") || path.startsWith("/search?")
+                        ? "no-store"
+                        : "default",
                 headers: { Accept: "application/json" },
                 signal: controller.signal
             });
@@ -316,7 +322,12 @@ class ServerInterface {
      * @returns {string}
      */
     getThumbnailUrl(repoName) {
-        return `${this.BaseURL}/thumbnail/${encodeURIComponent(repoName)}`;
+        const updatedAt = this.Planet.GlobalPlanet?.cache[repoName]?.ProjectLastUpdated;
+        const version =
+            updatedAt === null || updatedAt === undefined
+                ? ""
+                : `?v=${encodeURIComponent(updatedAt)}`;
+        return `${this.BaseURL}/thumbnail/${encodeURIComponent(repoName)}${version}`;
     }
 
     // ── Response normalisers ───────────────────────────────────────────────
@@ -387,16 +398,29 @@ class ServerInterface {
         const Planet = this.Planet;
 
         // Pre-populate GlobalPlanet.cache from the list response
-        if (Planet.GlobalPlanet && Planet.GlobalPlanet.cache) {
+        const cache = Planet.GlobalPlanet?.cache;
+        if (cache) {
             for (const row of apiResponse.data) {
-                const existing = Planet.GlobalPlanet.cache[row.repoName];
-                if (!existing || existing.ProjectLastUpdated !== row.updatedAt) {
-                    Planet.GlobalPlanet.cache[row.repoName] = this._normaliseProjectRow(row);
+                const existing = cache[row.repoName];
+                if (
+                    !existing ||
+                    existing.metadataStale ||
+                    (row.updatedAt !== undefined &&
+                        row.updatedAt !== null &&
+                        (existing.ProjectLastUpdated === undefined ||
+                            existing.ProjectLastUpdated === null ||
+                            row.updatedAt > existing.ProjectLastUpdated))
+                ) {
+                    cache[row.repoName] = this._normaliseProjectRow(row);
                 }
             }
         }
 
-        const list = apiResponse.data.map(row => [row.repoName, row.updatedAt]);
+        // Use the winning version so an older overlap cannot trigger a stale detail fetch.
+        const list = apiResponse.data.map(row => [
+            row.repoName,
+            cache?.[row.repoName]?.ProjectLastUpdated ?? row.updatedAt
+        ]);
         return { success: true, data: list };
     }
 
@@ -480,20 +504,22 @@ class ServerInterface {
      * Maps the legacy signature (tags, sort, start, end) to the REST API.
      *
      * @param {string|null}  tags      "ALL_PROJECTS" | "USER_PROJECTS" | JSON tag array
-     * @param {string}       sort      "RECENT" | "LIKED" | "DOWNLOADED" | "ALPHABETICAL"
+     * @param {string} sort "RECENT" | "CREATED" | "LIKED" | "DOWNLOADED" | "ALPHABETICAL"
      * @param {number}       start     zero-based start index
      * @param {number}       end       exclusive end index
      * @param {Function}     callback  called with { success, data: [[repoName, updatedAt], ...] }
      */
     async downloadProjectList(tags, sort, start, end, callback) {
+        const requestId = this.Planet.GlobalPlanet?._requestId;
         try {
             const sortMap = {
-                RECENT: "createdAt",
+                RECENT: "updatedAt",
+                CREATED: "createdAt",
                 LIKED: "likes",
                 DOWNLOADED: "downloads",
                 ALPHABETICAL: "projectName"
             };
-            const sortParam = sortMap[sort] || "createdAt";
+            const sortParam = sortMap[sort] || "updatedAt";
 
             // Resolve topic filter from tag array (JSON string, Array, or comma-separated string)
             let topicParam = "";
@@ -532,6 +558,7 @@ class ServerInterface {
                 end
             );
 
+            if (requestId !== this.Planet.GlobalPlanet?._requestId) return;
             callback(this._normaliseProjectList(response));
         } catch (err) {
             console.error("[ServerInterface] downloadProjectList error:", err);
@@ -576,6 +603,7 @@ class ServerInterface {
      * @param {Function} callback  called with { success, data }
      */
     async searchProjects(query, sort, start, end, callback) {
+        const requestId = this.Planet.GlobalPlanet?._requestId;
         if (!query || !query.trim()) {
             callback({ success: true, data: [] });
             return;
@@ -589,6 +617,7 @@ class ServerInterface {
                 end
             );
 
+            if (requestId !== this.Planet.GlobalPlanet?._requestId) return;
             callback(this._normaliseProjectList(response));
         } catch (err) {
             console.error("[ServerInterface] searchProjects error:", err);
@@ -607,10 +636,16 @@ class ServerInterface {
      * @param {boolean}  [skipCache=false] if true, bypasses metadata cache
      */
     async getProjectDetails(repoName, callback, skipCache = false) {
+        const version = this.projectVersions.get(repoName);
+        const superseded = () => version !== this.projectVersions.get(repoName);
         try {
             await this._initCache();
+            const pending = this.metadataWrites.get(repoName);
+            if (pending) await pending;
+            if (superseded()) return callback(this.ConnectionFailureData);
             if (!skipCache) {
                 const cached = await this.cacheManager.getMetadata(repoName);
+                if (superseded()) return callback(this.ConnectionFailureData);
                 if (cached) {
                     callback({ success: true, data: cached });
                     return;
@@ -618,9 +653,13 @@ class ServerInterface {
             }
 
             const response = await this._get(`/project/${encodeURIComponent(repoName)}`, true);
+            if (superseded()) return callback(this.ConnectionFailureData);
 
             if (response?.__httpError && response.status === 404) {
-                await this.cacheManager.deleteMetadata(repoName);
+                await this._queueMetadataWrite(repoName, () =>
+                    this.cacheManager.deleteMetadata(repoName)
+                );
+                if (superseded()) return callback(this.ConnectionFailureData);
 
                 callback({
                     success: false,
@@ -632,7 +671,7 @@ class ServerInterface {
             if (!response || response.error || response.__httpError) {
                 if (skipCache) {
                     const fallback = await this.cacheManager.getMetadata(repoName);
-                    if (fallback) {
+                    if (fallback && !superseded()) {
                         callback({ success: true, data: fallback });
                         return;
                     }
@@ -642,15 +681,18 @@ class ServerInterface {
             }
 
             const normalised = this._normaliseProjectRow(response);
-            await this.cacheManager.cacheMetadata(repoName, normalised);
+            await this._queueMetadataWrite(repoName, () =>
+                this.cacheManager.cacheMetadata(repoName, normalised)
+            );
+            if (superseded()) return callback(this.ConnectionFailureData);
 
             callback({ success: true, data: normalised });
         } catch (err) {
             console.error("[ServerInterface] getProjectDetails error:", err);
-            if (skipCache) {
+            if (skipCache && !superseded()) {
                 try {
                     const fallback = await this.cacheManager.getMetadata(repoName);
-                    if (fallback) {
+                    if (fallback && !superseded()) {
                         callback({ success: true, data: fallback });
                         return;
                     }
@@ -673,6 +715,8 @@ class ServerInterface {
      * @param {string}   [expectedUpdatedAt] expected updatedAt timestamp to validate against cache
      */
     async downloadProject(repoName, callback, expectedUpdatedAt) {
+        const version = this.projectVersions.get(repoName);
+        const superseded = () => version !== this.projectVersions.get(repoName);
         try {
             await this._initCache();
             const updatedAt =
@@ -680,9 +724,11 @@ class ServerInterface {
                     ? expectedUpdatedAt
                     : this.Planet?.GlobalPlanet?.cache?.[repoName]?.ProjectLastUpdated || null;
 
-            const cached = updatedAt
-                ? await this.cacheManager.getProject(repoName, updatedAt)
-                : await this.cacheManager.getProject(repoName);
+            // After an edit, an unversioned cache hit cannot establish freshness.
+            let cached;
+            if (updatedAt) cached = await this.cacheManager.getProject(repoName, updatedAt);
+            else if (!version) cached = await this.cacheManager.getProject(repoName);
+            if (superseded()) return callback(this.ConnectionFailureData);
             if (cached) {
                 callback({ success: true, data: cached });
                 return;
@@ -692,7 +738,7 @@ class ServerInterface {
                 `/getProjectData?repoName=${encodeURIComponent(repoName)}`
             );
 
-            if (!response || !response.content) {
+            if (superseded() || !response || !response.content) {
                 callback(this.ConnectionFailureData);
                 return;
             }
@@ -704,6 +750,7 @@ class ServerInterface {
                 await this.cacheManager.cacheProject(repoName, projectData);
             }
 
+            if (superseded()) return callback(this.ConnectionFailureData);
             callback({ success: true, data: projectData });
         } catch (err) {
             console.error("[ServerInterface] downloadProject error:", err);
@@ -893,14 +940,59 @@ class ServerInterface {
                 return;
             }
 
-            // Invalidate the IDB cache entry for this project
-            await this._initCache();
-            await this.cacheManager.cacheProject(repoName, null);
-
+            await this.refreshProjectGallery(repoName);
             callback({ success: true });
         } catch (err) {
             console.error("[ServerInterface] editProject error:", err);
             callback(this.ConnectionFailureData);
+        }
+    }
+
+    // Finish any in-flight write before invalidating the same project's metadata.
+    async _queueMetadataWrite(repoName, write) {
+        const previous = this.metadataWrites.get(repoName);
+        const pending = previous ? previous.then(write, write) : write();
+        this.metadataWrites.set(repoName, pending);
+        try {
+            await pending;
+        } finally {
+            if (this.metadataWrites.get(repoName) === pending) this.metadataWrites.delete(repoName);
+        }
+    }
+
+    async refreshProjectGallery(repoName) {
+        this.projectVersions.set(repoName, (this.projectVersions.get(repoName) || 0) + 1);
+        const gallery = this.Planet.GlobalPlanet;
+        if (gallery) gallery._requestId = (gallery._requestId ?? 0) + 1;
+        // Keep display fields available to an open viewer while the list reloads.
+        const cached = gallery?.cache?.[repoName];
+        if (cached) {
+            gallery.cache[repoName] = {
+                ...cached,
+                ProjectData: null,
+                ProjectLastUpdated: null,
+                metadataStale: true
+            };
+        }
+        try {
+            await this._queueMetadataWrite(repoName, async () => {
+                await this._initCache();
+                await Promise.all([
+                    this.cacheManager.cacheProject(repoName, null),
+                    this.cacheManager.deleteMetadata(repoName)
+                ]);
+            });
+        } catch (err) {
+            console.warn("[ServerInterface] Could not invalidate project cache:", err);
+        }
+
+        // An offline startup can leave Planet without a gallery after a successful edit.
+        try {
+            if (gallery && document.getElementById("global-projects")) {
+                await gallery.refreshProjects({ preserveCards: true });
+            }
+        } catch (err) {
+            console.warn("[ServerInterface] Could not refresh gallery:", err);
         }
     }
 
@@ -949,7 +1041,7 @@ class ServerInterface {
     async likeProject(repoName, like, callback) {
         try {
             const userId = this.Planet.UserID || "anon";
-            const response = await this._post("/like", { repoName, userId, like });
+            const response = await this._post("/like", { repoName, userId, like }, "POST", true);
 
             if (!response || response.error) {
                 callback({ success: false, error: response?.error || "LIKE_FAILED" });

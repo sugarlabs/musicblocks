@@ -63,9 +63,9 @@ const MusicKeyboardInput = {
             const temp1 = {};
             const temp2 = {};
             const current = new Set();
-            let chordBuffer = {};
-            let extraNoteCount = 0;
-            let startTimeNotes = 0;
+            const chordStartTimes = {};
+            const chordKeys = new Set();
+            let chordStart = null;
 
             const isTextEntryActive = () => {
                 const activeElement = document.activeElement;
@@ -129,17 +129,17 @@ const MusicKeyboardInput = {
                         return;
                     }
 
-                    // Check if it is a chord
-                    if (Object.keys(chordBuffer).length === 0) {
-                        chordBuffer[id] = temp2[id];
-                        startTimeNotes = Math.floor(startTime[id] / 100);
-                    } else if (startTimeNotes === Math.floor(startTime[id] / 100)) {
-                        chordBuffer[id] = temp2[id];
-                        extraNoteCount++;
-                    } else {
-                        extraNoteCount = 0;
-                        chordBuffer = {};
+                    if (
+                        Object.keys(chordStartTimes).length === 0 ||
+                        chordStart === null ||
+                        startTime[id] - chordStart >= 100 ||
+                        chordKeys.has(id)
+                    ) {
+                        chordStart = startTime[id];
+                        chordKeys.clear();
                     }
+                    chordKeys.add(id);
+                    chordStartTimes[id] = chordStart;
 
                     this.activity.logo.synth.trigger(
                         0,
@@ -231,40 +231,20 @@ const MusicKeyboardInput = {
                         });
                     } else {
                         this.activity.logo.synth.stopSound(0, this.instrumentMapper[id], temp2[id]);
-                        // Handle Chord
-                        if (id in chordBuffer) {
-                            Object.entries(chordBuffer).forEach(([id, noteOctave]) => {
-                                this._notesPlayed.push({
-                                    startTime: startTimeNotes * 100,
-                                    noteOctave: noteOctave,
-                                    objId: id,
-                                    duration: processedDuration,
-                                    voice: this.instrumentMapper[id],
-                                    blockNumber: this.blockNumberMapper[id]
-                                });
-                                delete chordBuffer[id];
-                            });
-                        } else if (extraNoteCount > 0) {
-                            extraNoteCount--;
-                        }
-                        // Handle Single Notes
-                        else {
-                            this._notesPlayed.push({
-                                startTime: startTime[id],
-                                noteOctave: temp2[id],
-                                objId: id,
-                                duration: processedDuration,
-                                voice: this.instrumentMapper[id],
-                                blockNumber: this.blockNumberMapper[id]
-                            });
-                            chordBuffer = {};
-                        }
+                        this._notesPlayed.push({
+                            startTime: chordStartTimes[id],
+                            noteOctave: temp2[id],
+                            objId: id,
+                            duration: processedDuration,
+                            voice: this.instrumentMapper[id],
+                            blockNumber: this.blockNumberMapper[id]
+                        });
                     }
 
                     this._createTable();
                     this._updateWidgetWindowSize();
                     this.endTime = noteEndTime;
-                    startTimeNotes = 0;
+                    delete chordStartTimes[id];
                     delete startTime[id];
                     delete temp1[id];
                     delete temp2[id];
@@ -431,7 +411,10 @@ const MusicKeyboardInput = {
                 const currentEDO = getCurrentEDO(this.activity.logo.synth.inTemperament);
                 const octave = offset + Math.floor((num - 60) / currentEDO);
                 const noteNames = generateNoteNames(currentEDO);
-                const pitch1 = noteNames[num % currentEDO];
+                // Anchor the pitch class at middle C (60) too, like the
+                // octave above: num % currentEDO only lands on C when the
+                // EDO divides 60, so in 19-EDO middle C came out as D.
+                const pitch1 = noteNames[(((num - 60) % currentEDO) + currentEDO) % currentEDO];
                 return [pitch1, pitch1, octave];
             };
 
@@ -518,7 +501,7 @@ const MusicKeyboardInput = {
                 onMIDIFailure();
                 return;
             }
-            navigator.requestMIDIAccess({ sysex: true }).then(onMIDISuccess, onMIDIFailure);
+            navigator.requestMIDIAccess().then(onMIDISuccess, onMIDIFailure);
         };
 
         /**

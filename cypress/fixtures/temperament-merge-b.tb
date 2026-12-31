@@ -1,0 +1,9 @@
+[
+    [0, "settemperament", 100, 300, [null, 1, 2, 3, null]],
+    [1, ["temperamentname", { "value": "custom" }], 0, 0, [0]],
+    [2, ["notename", { "value": "C" }], 0, 0, [0]],
+    [3, ["number", { "value": 4 }], 0, 0, [0]],
+    [4, ["temperament1", { "collapsed": true, "customName": "custom", "customTemperamentNotes": {"0": [1, "C", 4], "1": [1.0717734625362931, "D♭", 4], "2": [1.148698354997035, "D", 4], "3": [1.2311444133449163, "E", 4], "4": [1.3195079107728942, "F", 4], "5": [1.4142135623730951, "G♭", 4], "6": [1.515716566510398, "G", 4], "7": [1.624504792712471, "A♭", 4], "8": [1.7411011265922482, "B♭", 4], "9": [1.8660659830736148, "B", 4], "pitchNumber": 10, "octaveRatio": 2}, "startingPitch": "C4", "octaveSpace": 2 }], 400, 300, [null, 5, 6, null]],
+    [5, ["text", { "value": "custom" }], 0, 0, [4]],
+    [6, "hidden", 0, 0, [4, null]]
+]

@@ -359,6 +359,27 @@ describe("setupHeapBlocks", () => {
             expect(result).toEqual(10);
         });
 
+        it.each([1001, -1])("reads an existing entry beyond the growth limit at %i", index => {
+            setTurtleHeap(0, Array(1000).fill(0));
+            createdBlocks["push"].flow([42], logo, 0, blk);
+            logo.parseArg.mockReturnValue(index);
+
+            expect(indexHeapBlock.arg(logo, 0, blk, null)).toBe(42);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        it("allows the last index but prevents growth on a full heap", () => {
+            setTurtleHeap(0, [...Array(999).fill(0), 42]);
+            logo.parseArg.mockReturnValueOnce(1000).mockReturnValueOnce(1001);
+
+            expect(indexHeapBlock.arg(logo, 0, blk, null)).toBe(42);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+
+            expect(indexHeapBlock.arg(logo, 0, blk, null)).toBe(42);
+            expect(activity.errorMsg).toHaveBeenCalledWith("Maximum heap size is 1000.");
+            expect(logo.turtleHeaps[0]).toHaveLength(1000);
+        });
+
         it("should adjust index > 1000 and call errorMsg", () => {
             logo.parseArg.mockReturnValue(1500);
             setTurtleHeap(0, []);
@@ -382,6 +403,29 @@ describe("setupHeapBlocks", () => {
             expect(result).toEqual(0);
             expect(logo.turtleHeaps[0]).toEqual([10, 20, 30]);
         });
+
+        it.each([Infinity, -Infinity])(
+            "should call errorMsg and leave the heap alone if the index is %s",
+            nonFinite => {
+                logo.parseArg.mockReturnValue(nonFinite);
+                const result = indexHeapBlock.arg(logo, 0, blk, nonFinite);
+                expect(activity.errorMsg).toHaveBeenCalledWith("Not a number", blk);
+                expect(result).toEqual(0);
+                expect(logo.turtleHeaps[0]).toEqual([10, 20, 30]);
+            }
+        );
+
+        it.each([NaN, Infinity, -Infinity])(
+            "should call errorMsg and keep an absent heap absent if the index is %s",
+            nonFinite => {
+                delete logo.turtleHeaps[0];
+                logo.parseArg.mockReturnValue(nonFinite);
+                const result = indexHeapBlock.arg(logo, 0, blk, nonFinite);
+                expect(activity.errorMsg).toHaveBeenCalledWith("Not a number", blk);
+                expect(result).toEqual(0);
+                expect(0 in logo.turtleHeaps).toBe(false);
+            }
+        );
     });
 
     describe("SetHeapEntryBlock", () => {
@@ -408,6 +452,26 @@ describe("setupHeapBlocks", () => {
             expect(logo.turtleHeaps[0]).toEqual([1, 2, 3]);
             expect(Object.keys(logo.turtleHeaps[0])).toEqual(["0", "1", "2"]);
         });
+
+        it.each([Infinity, -Infinity])(
+            "should call errorMsg and leave the heap alone if index is %s",
+            nonFinite => {
+                setHeapEntryBlock.flow([nonFinite, 99], logo, 0, blk);
+                expect(activity.errorMsg).toHaveBeenCalledWith("Not a number", blk);
+                expect(logo.turtleHeaps[0]).toEqual([1, 2, 3]);
+                expect(Object.keys(logo.turtleHeaps[0])).toEqual(["0", "1", "2"]);
+            }
+        );
+
+        it.each([NaN, Infinity, -Infinity])(
+            "should call errorMsg and keep an absent heap absent if index is %s",
+            nonFinite => {
+                delete logo.turtleHeaps[0];
+                setHeapEntryBlock.flow([nonFinite, 99], logo, 0, blk);
+                expect(activity.errorMsg).toHaveBeenCalledWith("Not a number", blk);
+                expect(0 in logo.turtleHeaps).toBe(false);
+            }
+        );
 
         it("should allow string values", () => {
             setHeapEntryBlock.flow([2, "test"], logo, 0, blk);
@@ -436,6 +500,28 @@ describe("setupHeapBlocks", () => {
             setHeapEntryBlock.flow([0, 55], logo, 0, blk);
             expect(activity.errorMsg).toHaveBeenCalledWith("Index must be > 0.");
             expect(logo.turtleHeaps[0][0]).toEqual(55);
+        });
+
+        it.each([1001, -1])("updates only the requested existing entry at %i", index => {
+            setTurtleHeap(0, Array(1001).fill(0));
+
+            setHeapEntryBlock.flow([index, 42], logo, 0, blk);
+
+            expect(logo.turtleHeaps[0].slice(999)).toEqual([0, 42]);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        it("updates the last entry and clamps writes past a full heap", () => {
+            setTurtleHeap(0, Array(1000).fill(0));
+
+            setHeapEntryBlock.flow([1000, 42], logo, 0, blk);
+            expect(logo.turtleHeaps[0][999]).toBe(42);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+
+            setHeapEntryBlock.flow([1001, 77], logo, 0, blk);
+            expect(activity.errorMsg).toHaveBeenCalledWith("Maximum heap size is 1000.");
+            expect(logo.turtleHeaps[0]).toHaveLength(1000);
+            expect(logo.turtleHeaps[0][999]).toBe(77);
         });
 
         it("should adjust index > 1000 and set the value at index 1000", () => {

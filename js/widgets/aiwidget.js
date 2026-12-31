@@ -383,7 +383,7 @@ function AIWidget() {
                         cancelText: _("Cancel")
                     });
                 } else {
-                    key = prompt(_("Enter your Groq API Key: %s").replace(/%s/g, currentKey));
+                    key = prompt(_("Enter your Groq API Key:"), currentKey);
                 }
 
                 if (key !== null) {
@@ -453,7 +453,7 @@ function AIWidget() {
             }
         } catch (error) {
             console.warn("synth error", error);
-            this.activity.errorMsg(_("Synth error: %s").replace(/%s/g, error.message));
+            this.activity.errorMsg(_("Synth error: %s").replace(/%s/g, () => error.message));
             this._resetPlayButton();
         }
     };
@@ -677,7 +677,7 @@ function AIWidget() {
         const inputField = document.createElement("input");
         inputField.type = "text";
         inputField.className = "inputField";
-        inputField.placeholder = "Enter text here";
+        inputField.placeholder = _("Enter text here");
         inputField.style.cssText =
             "font-size:20px;margin-right:2px;margin-left:64px;" +
             "padding:10px;margin-bottom:10px;width:60%";
@@ -689,7 +689,7 @@ function AIWidget() {
 
         const submitButton = document.createElement("button");
         submitButton.className = "submitButton";
-        submitButton.textContent = "Submit";
+        submitButton.textContent = _("Submit");
         submitButton.style.fontSize = "20px";
         submitButton.style.padding = "10px 20px";
         submitButton.style.marginBottom = "20px";

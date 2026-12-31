@@ -19,6 +19,7 @@
 
 global.clampNumber = require("../../utils/utils-logic").clampNumber;
 const setupVolumeActions = require("../VolumeActions");
+const setupDrumActions = require("../DrumActions");
 const { Logo } = require("../../logo");
 
 describe("setupVolumeActions", () => {
@@ -153,6 +154,7 @@ describe("setupVolumeActions", () => {
                 },
                 crescendoDelta: [],
                 inCrescendo: [],
+                volumeClamps: [],
                 instrumentNames: ["default", "piano"],
                 suppressOutput: false,
                 justCounting: [],
@@ -768,6 +770,7 @@ describe("setupVolumeActions", () => {
                     crescendoInitialVolume: { default: [80] },
                     crescendoDelta: [],
                     inCrescendo: [],
+                    volumeClamps: [],
                     backward: [],
                     instrumentNames: ["default"],
                     suppressOutput: false,
@@ -954,6 +957,51 @@ describe("setupVolumeActions", () => {
             expect(targetTurtle.singer.inCrescendo).toEqual([]);
             expect(stageListeners.size).toBe(0);
             expect(targetTurtle.listeners).toEqual({});
+        });
+
+        test("set synth volume inside a clamp lasts until the clamp ends, however often it runs", () => {
+            for (let run = 0; run < 4; run++) {
+                relative(25);
+                expectVolumes({ default: [50, 62.5] });
+                Singer.VolumeActions.setSynthVolume("default", 60, 0, 2);
+                expectVolumes({ default: [50, 60] });
+
+                dispatch(targetTurtle.endOfClampSignals[3].pop());
+                expectVolumes({ default: [50] });
+                expect(synthVolumeSpy).toHaveBeenLastCalledWith(activity.logo, 0, "default", 50);
+            }
+        });
+
+        test("set synth volume inside a crescendo lasts until the crescendo ends", () => {
+            crescendo(5);
+            Singer.VolumeActions.setSynthVolume("default", 80, 0, 2);
+            expectVolumes({ default: [50, 80] });
+
+            dispatch(targetTurtle.endOfClampSignals[3].pop());
+            expectVolumes({ default: [50] });
+            expect(synthVolumeSpy).toHaveBeenLastCalledWith(activity.logo, 0, "default", 50);
+        });
+
+        test("set synth volume inside nested clamps leaves the outer clamp's volume alone", () => {
+            relative(20, 1);
+            relative(50, 2);
+            Singer.VolumeActions.setSynthVolume("default", 30, 0, 2);
+            expectVolumes({ default: [50, 60, 30] });
+
+            dispatch(targetTurtle.endOfClampSignals[4].pop());
+            expectVolumes({ default: [50, 60] });
+            dispatch(targetTurtle.endOfClampSignals[3].pop());
+            expectVolumes({ default: [50] });
+        });
+
+        test("set synth volume inside a clamp works the same for a synth not used before", () => {
+            relative(20);
+            Singer.VolumeActions.setSynthVolume("violin", 80, 0, 2);
+            expectVolumes({ default: [50, 60], violin: [50, 80] });
+
+            dispatch(targetTurtle.endOfClampSignals[3].pop());
+            expectVolumes({ default: [50], violin: [50] });
+            expect(synthVolumeSpy).toHaveBeenCalledWith(activity.logo, 0, "violin", 50);
         });
 
         test("supports block number 0 and null/undefined block numbers without collisions", () => {
@@ -1242,6 +1290,11 @@ describe("setupVolumeActions", () => {
             expect(targetTurtle.singer.synthVolume[DEFAULTVOICE]).toContain(70);
         });
 
+        it("treats $-replacement tokens in invalid synth names as literal text", () => {
+            Singer.VolumeActions.setSynthVolume("bad$&$$$1", 70, 0, "testBlock");
+            expect(activity.errorMsg).toHaveBeenCalledWith("Synth not found: bad$&$$$1");
+        });
+
         it("loads a synth the turtle doesn't have yet", () => {
             Singer.VolumeActions.setSynthVolume("violin", 70, 0, "testBlock");
 
@@ -1457,6 +1510,146 @@ describe("setupVolumeActions", () => {
             Singer.VolumeActions.doCrescendo("crescendo", 10, 0);
 
             expect(activity.logo.setTurtleListener).toHaveBeenCalled();
+        });
+    });
+
+    describe("a drum first played inside a volume clamp", () => {
+        let playKick;
+
+        beforeEach(() => {
+            setupDrumActions(activity);
+            Object.assign(targetTurtle.singer, {
+                synthVolume: { default: [50] },
+                crescendoInitialVolume: { default: [50] },
+                drumStyle: [],
+                inNoteBlock: [],
+                noteDrums: {}
+            });
+            // note 1/4 { kick drum }, without the processNote call
+            playKick = blk => {
+                targetTurtle.singer.inNoteBlock.push(blk);
+                targetTurtle.singer.noteDrums[blk] = [];
+                Singer.DrumActions.playDrum("kick", 0, blk);
+                targetTurtle.singer.inNoteBlock.pop();
+            };
+        });
+
+        it("is restored when a decrescendo ends, like the synths that were already there", () => {
+            Singer.VolumeActions.doCrescendo("decrescendo", 10, 0, 1);
+            const listener = activity.logo.setTurtleListener.mock.calls.pop()[2];
+            playKick(10);
+
+            // simulate processNote fading every synth during the clamp
+            targetTurtle.singer.synthVolume.default[1] = 10;
+            targetTurtle.singer.synthVolume.kick[targetTurtle.singer.synthVolume.kick.length - 1] =
+                10;
+            synthVolumeSpy.mockClear();
+
+            listener();
+
+            expect(targetTurtle.singer.synthVolume.default).toEqual([50]);
+            expect(targetTurtle.singer.synthVolume.kick).toEqual([50]);
+            expect(synthVolumeSpy).toHaveBeenCalledWith(activity.logo, 0, "default", 50);
+            expect(synthVolumeSpy).toHaveBeenCalledWith(activity.logo, 0, "kick", 50);
+            expect(targetTurtle.singer.volumeClamps).toEqual([]);
+        });
+
+        it("is made equally quiet by set relative volume on every pass and restored after", () => {
+            const heard = [];
+            for (let pass = 0; pass < 2; pass++) {
+                Singer.VolumeActions.setRelativeVolume(-50, 0, 1);
+                const listener = activity.logo.setTurtleListener.mock.calls.pop()[2];
+                synthVolumeSpy.mockClear();
+                playKick(10 + pass);
+                heard.push(last(targetTurtle.singer.synthVolume.kick));
+                if (pass === 0) {
+                    expect(synthVolumeSpy).toHaveBeenCalledWith(activity.logo, 0, "kick", 25);
+                }
+                listener();
+                expect(targetTurtle.singer.synthVolume.kick).toEqual([50]);
+                expect(targetTurtle.singer.synthVolume.default).toEqual([50]);
+            }
+
+            expect(heard).toEqual([25, 25]);
+            expect(synthVolumeSpy).toHaveBeenLastCalledWith(activity.logo, 0, "kick", 50);
+        });
+
+        it("gets an entry for each nested clamp and unwinds with them", () => {
+            Singer.VolumeActions.setRelativeVolume(-50, 0, 1);
+            const outerListener = activity.logo.setTurtleListener.mock.calls.pop()[2];
+            Singer.VolumeActions.doCrescendo("crescendo", 10, 0, 2);
+            const innerListener = activity.logo.setTurtleListener.mock.calls.pop()[2];
+            playKick(10);
+
+            expect(targetTurtle.singer.synthVolume.kick).toEqual([50, 25, 25]);
+
+            innerListener();
+            expect(targetTurtle.singer.synthVolume.kick).toEqual([50, 25]);
+            outerListener();
+            expect(targetTurtle.singer.synthVolume.kick).toEqual([50]);
+            expect(targetTurtle.singer.synthVolume.default).toEqual([50]);
+        });
+
+        it.each([
+            [-150, 0],
+            [150, 100]
+        ])(
+            "keeps a drum first played inside set relative volume %i between 0 and 100",
+            (change, level) => {
+                Singer.VolumeActions.setRelativeVolume(change, 0, 1);
+                const listener = activity.logo.setTurtleListener.mock.calls.pop()[2];
+                synthVolumeSpy.mockClear();
+                playKick(10);
+
+                expect(targetTurtle.singer.synthVolume.kick).toEqual([50, level]);
+                expect(synthVolumeSpy).toHaveBeenCalledWith(activity.logo, 0, "kick", level);
+
+                listener();
+                expect(targetTurtle.singer.synthVolume.kick).toEqual([50]);
+                expect(synthVolumeSpy).toHaveBeenLastCalledWith(activity.logo, 0, "kick", 50);
+            }
+        );
+
+        it("is handled the same when the drum block is on its own, not inside a Note", () => {
+            const savedProcessNote = Singer.processNote;
+            Singer.processNote = jest.fn();
+            activity.logo.clearNoteParams = jest.fn((tur, blk, drums) => {
+                tur.singer.noteDrums[blk] = drums;
+            });
+            try {
+                Singer.VolumeActions.setRelativeVolume(-50, 0, 1);
+                const listener = activity.logo.setTurtleListener.mock.calls.pop()[2];
+                synthVolumeSpy.mockClear();
+                // A kick drum block straight inside the clamp, which plays as a quarter note.
+                Singer.DrumActions.playDrum("kick", 0, 10);
+
+                expect(Singer.processNote).toHaveBeenCalled();
+                expect(targetTurtle.singer.synthVolume.kick).toEqual([50, 25]);
+                expect(synthVolumeSpy).toHaveBeenCalledWith(activity.logo, 0, "kick", 25);
+
+                listener();
+                expect(targetTurtle.singer.synthVolume.kick).toEqual([50]);
+                expect(synthVolumeSpy).toHaveBeenLastCalledWith(activity.logo, 0, "kick", 50);
+            } finally {
+                Singer.processNote = savedProcessNote;
+                delete activity.logo.clearNoteParams;
+            }
+        });
+
+        it("leaves a drum heard before the clamp, and drums never played, as they were", () => {
+            playKick(9);
+            expect(targetTurtle.singer.synthVolume.kick).toEqual([50]);
+
+            Singer.VolumeActions.setRelativeVolume(-50, 0, 1);
+            const listener = activity.logo.setTurtleListener.mock.calls.pop()[2];
+            expect(targetTurtle.singer.synthVolume.kick).toEqual([50, 25]);
+            playKick(10);
+            expect(targetTurtle.singer.synthVolume.kick).toEqual([50, 25]);
+
+            listener();
+            expect(targetTurtle.singer.synthVolume.kick).toEqual([50]);
+            expect(targetTurtle.singer.synthVolume.default).toEqual([50]);
+            expect(targetTurtle.singer.synthVolume.snare).toBeUndefined();
         });
     });
 });

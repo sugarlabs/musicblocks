@@ -47,6 +47,16 @@ class JSGenerate {
     static code = "";
     /** whether code generation has failed */
     static generateFailed = false;
+    /** list of the Block index numbers of the stacks the generated code stands for */
+    static convertedStacks = [];
+    /** stacks left out of the code because they can't be written in JavaScript */
+    static skippedStacks = [];
+    /** action names by the JavaScript identifiers the code calls them by */
+    static actionIdentifiers = new Map();
+    /** Abstract Syntax Tree of each stack in the code as JSON, by its top block */
+    static stackASTs = new Map();
+    /** methods that run an action named by a string argument on each note or beat */
+    static EVENT_METHODS = ["onEveryNoteDo", "onEveryBeatDo", "onStrongBeatDo", "onWeakBeatDo"];
 
     /**
      * Generates a tree representation of the "start" and "action" block stacks.
@@ -77,7 +87,12 @@ class JSGenerate {
                 const c = globalActivity.blocks.blockList[blk].connections[1];
                 // is there a block in the action clamp?
                 const b = globalActivity.blocks.blockList[blk].connections[2];
-                if (c !== null && b !== null) {
+                if (
+                    c !== null &&
+                    b !== null &&
+                    globalActivity.blocks.blockList[c].value !== null &&
+                    globalActivity.blocks.blockList[c].value !== undefined
+                ) {
                     JSGenerate.actionBlocks.push(blk);
                 }
             }
@@ -150,13 +165,13 @@ class JSGenerate {
                             arg.protoblock instanceof window.BooleanBlock
                         ) {
                             if (arg.name === "boolean") {
-                                args.push("bool_" + arg.value);
+                                args.push(["bool", String(arg.value) === "true"]);
                             } else {
                                 args.push([arg.name, ParseArg(arg)]);
                             }
                         } else {
                             if (arg.name === "namedbox") {
-                                args.push("box_" + arg.privateData);
+                                args.push(["box", String(arg.privateData)]);
                             } else {
                                 args.push(arg.value);
                             }
@@ -231,12 +246,10 @@ class JSGenerate {
         }
 
         for (const blk of JSGenerate.actionBlocks) {
-            const actionName =
+            JSGenerate.actionNames.push(
                 globalActivity.blocks.blockList[globalActivity.blocks.blockList[blk].connections[1]]
-                    .value;
-            if (actionName === null || actionName === undefined) continue;
-
-            JSGenerate.actionNames.push(actionName);
+                    .value
+            );
             JSGenerate.actionTrees.push(
                 GenerateStackTree(globalActivity.blocks.blockList[blk], [])
             );
@@ -270,6 +283,13 @@ class JSGenerate {
                 for (const arg of args) {
                     if (arg === null) {
                         str += "null";
+                    } else if (
+                        Array.isArray(arg) &&
+                        ((arg[0] === "bool" && typeof arg[1] === "boolean") ||
+                            (arg[0] === "box" && typeof arg[1] === "string"))
+                    ) {
+                        // Tagged scalar from ParseArg, not a nested arg list.
+                        str += arg[0] + "(" + arg[1] + ")";
                     } else if (typeof arg === "object") {
                         str += arg[0] + PrintArgs(arg[1]);
                     } else {
@@ -334,35 +354,92 @@ class JSGenerate {
      * different Abstract Syntax Trees.
      *
      * @static
+     * @param {Object} [options] - generation options
+     * @param {Boolean} [options.skipUnsupportedBlocks=false] - skip unmapped blocks inside stacks
      * @returns {void}
      */
-    static generateCode() {
+    static generateCode(options = {}) {
+        const skipUnsupportedBlocks = Boolean(options?.skipUnsupportedBlocks);
         JSGenerate.generateFailed = false;
+        JSGenerate.convertedStacks = [];
+        JSGenerate.skippedStacks = [];
+        JSGenerate.actionIdentifiers = new Map();
+        JSGenerate.stackASTs = new Map();
+        ASTUtils.skippedBlocks?.clear?.();
 
         JSGenerate.AST = ASTUtils.BAREBONE_AST;
+
+        // A stack with a block JavaScript can't express is left out, not the whole program.
+        const stacks = [];
+        const addStack = (blk, name, getAST) => {
+            try {
+                stacks.push({ blk, name, ast: getAST() });
+            } catch (e) {
+                console.error("CANNOT GENERATE ABSTRACT SYNTAX TREE\nError:", e);
+                JSGenerate.skippedStacks.push({
+                    blk,
+                    name,
+                    error: e instanceof Error ? e.message : String(e)
+                });
+            }
+        };
 
         try {
             ASTUtils.setActionNames(
                 JSGenerate.actionNames,
                 ASTUtils.getBoxNames([...JSGenerate.actionTrees, ...JSGenerate.startTrees])
             );
+            JSGenerate.actionIdentifiers = new Map(
+                JSGenerate.actionNames.map(name => [ASTUtils._getActionIdentifier(name), name])
+            );
             ASTUtils.setStoppingActions(JSGenerate.actionNames, JSGenerate.actionTrees);
-            for (let i = 0; i < JSGenerate.actionTrees.length; i++) {
-                JSGenerate.AST["body"].splice(
-                    i,
-                    0,
-                    ASTUtils.getMethodAST(JSGenerate.actionNames[i], JSGenerate.actionTrees[i])
-                );
-            }
+            ASTUtils.setSharedBoxes([...JSGenerate.actionTrees, ...JSGenerate.startTrees]);
+            JSGenerate.actionTrees.forEach((tree, i) =>
+                addStack(JSGenerate.actionBlocks[i], JSGenerate.actionNames[i], () =>
+                    skipUnsupportedBlocks
+                        ? ASTUtils.getMethodAST(JSGenerate.actionNames[i], tree, {
+                              skipUnsupportedBlocks: true
+                          })
+                        : ASTUtils.getMethodAST(JSGenerate.actionNames[i], tree)
+                )
+            );
+            JSGenerate.startTrees.forEach((tree, i) =>
+                addStack(JSGenerate.startBlocks[i], null, () =>
+                    skipUnsupportedBlocks
+                        ? ASTUtils.getMouseAST(tree, { skipUnsupportedBlocks: true })
+                        : ASTUtils.getMouseAST(tree)
+                )
+            );
 
-            const offset = JSGenerate.actionTrees.length;
-            for (let i = 0; i < JSGenerate.startTrees.length; i++) {
-                JSGenerate.AST["body"].splice(
-                    i + offset,
-                    0,
-                    ASTUtils.getMouseAST(JSGenerate.startTrees[i])
-                );
+            // A stack calling a left out action stays as blocks with it, so the code calls
+            // only what it defines.
+            for (let i = 0; i < JSGenerate.skippedStacks.length; i++) {
+                const { name } = JSGenerate.skippedStacks[i];
+                if (name === null) continue;
+                for (const stack of stacks.filter(({ ast }) => JSGenerate._calls(ast, name))) {
+                    stacks.splice(stacks.indexOf(stack), 1);
+                    JSGenerate.skippedStacks.push({
+                        blk: stack.blk,
+                        name: stack.name,
+                        error: `CALLS "${name}" WHICH IS KEPT AS BLOCKS`
+                    });
+                }
             }
+            JSGenerate.AST["body"].splice(0, 0, ...stacks.map(({ ast }) => ast));
+            JSGenerate.convertedStacks = stacks.map(({ blk }) => blk);
+            // An action's identifier hangs on every other action name, so keep its name instead.
+            // Boxes may share an action's identifier, so only definitions and calls are named.
+            function named(key, node) {
+                const action =
+                    (key === "callee" && this.type === "CallExpression") ||
+                    (key === "id" && this.init?.type === "ArrowFunctionExpression");
+                return action && JSGenerate.actionIdentifiers.has(node.name)
+                    ? { ...node, name: JSGenerate.actionIdentifiers.get(node.name) }
+                    : node;
+            }
+            JSGenerate.stackASTs = new Map(
+                stacks.map(({ blk, ast }) => [blk, JSON.stringify(ast, named)])
+            );
         } catch (e) {
             JSGenerate.generateFailed = true;
             console.error("CANNOT GENERATE ABSTRACT SYNTAX TREE\nError:", e);
@@ -378,10 +455,40 @@ class JSGenerate {
         }
 
         if (JSGenerate.generateFailed) {
+            JSGenerate.convertedStacks = [];
+            JSGenerate.stackASTs = new Map();
             const AST = ASTUtils.BAREBONE_AST;
             AST["body"].splice(0, 0, ASTUtils.getMouseAST([]));
             JSGenerate.code = astring.generate(AST);
+        } else if (ASTUtils.skippedBlocks?.size > 0) {
+            console.warn(
+                "JAVASCRIPT EXPORT IS INCOMPLETE\nNo mapping for: " +
+                    [...ASTUtils.skippedBlocks].sort().join(", ")
+            );
         }
+    }
+
+    /**
+     * Whether an Abstract Syntax Tree calls the named action, directly or on each note or beat.
+     *
+     * @static
+     * @param {Object} node - Abstract Syntax Tree node
+     * @param {String} name - action name
+     * @param {String} id - identifier the code calls the action by
+     * @returns {Boolean}
+     */
+    static _calls(node, name, id = ASTUtils._getActionIdentifier(name)) {
+        if (node === null || typeof node !== "object") return false;
+        if (node.type === "CallExpression") {
+            if (node.callee.name === id) return true;
+            if (
+                JSGenerate.EVENT_METHODS.includes(node.callee.property?.name) &&
+                node.arguments.some(arg => arg.value === name)
+            ) {
+                return true;
+            }
+        }
+        return Object.values(node).some(child => JSGenerate._calls(child, name, id));
     }
 
     /**
@@ -394,9 +501,10 @@ class JSGenerate {
      * @param {Object} activity - the Activity object
      * @param {Boolean} printStacksTree - whether to print the stacks tree in the browser console
      * @param {Boolean} printCode - whether to print the generated code in the browser console
+     * @param {Object} [options] - options forwarded to JSGenerate.generateCode
      * @returns {void}
      */
-    static run(printStacksTree, printCode) {
+    static run(printStacksTree, printCode, options = {}) {
         JSGenerate.generateStacksTree();
         if (printStacksTree) {
             console.log(
@@ -406,7 +514,7 @@ class JSGenerate {
             JSGenerate.printStacksTree();
         }
 
-        JSGenerate.generateCode();
+        JSGenerate.generateCode(options);
 
         if (printStacksTree & printCode) {
             console.log("%c _______________________________________", "color: darkorange");

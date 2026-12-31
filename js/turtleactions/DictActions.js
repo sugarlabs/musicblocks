@@ -153,7 +153,10 @@ function setupDictActions(activity) {
                 let obj;
                 if (targetTur.singer.lastNotePlayed !== null) {
                     if (typeof targetTur.singer.lastNotePlayed[0] === "number") {
-                        obj = frequencyToPitch(targetTur.singer.lastNotePlayed[0]);
+                        obj = frequencyToPitch(
+                            targetTur.singer.lastNotePlayed[0],
+                            activity.logo.synth.inTemperament
+                        );
                     } else {
                         obj = noteToObj(targetTur.singer.lastNotePlayed[0]);
                     }
@@ -180,8 +183,12 @@ function setupDictActions(activity) {
                 }
 
                 return (
-                    pitchToNumber(obj[0], obj[1], targetTur.singer.keySignature) -
-                    targetTur.singer.pitchNumberOffset
+                    pitchToNumber(
+                        obj[0],
+                        obj[1],
+                        targetTur.singer.keySignature,
+                        activity.logo.synth.inTemperament
+                    ) - targetTur.singer.pitchNumberOffset
                 );
             } else {
                 activity.errorMsg(

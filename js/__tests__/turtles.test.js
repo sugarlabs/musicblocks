@@ -19,10 +19,13 @@
 
 const Turtles = require("../turtles");
 const { setupGridController } = require("../activity/grid-controller.js");
+const ManagedTimer = require("../utils/ManagedTimer");
+global.ManagedTimer = ManagedTimer;
 
 global.createjs = {
     Container: jest.fn().mockImplementation(() => ({
         addChild: jest.fn(),
+        removeChild: jest.fn(),
         removeAllChildren: jest.fn(),
         on: jest.fn(),
         removeAllEventListeners: jest.fn()
@@ -157,6 +160,52 @@ describe("Turtles Class", () => {
         expect(turtles.createHitArea).toHaveBeenCalled();
         expect(turtles.addTurtleGraphicProps).toHaveBeenCalled();
         expect(turtles.isShrunk).toHaveBeenCalled();
+    });
+
+    test("should handle null infoDict in add without throwing", () => {
+        expect(() => turtles.add({}, null)).not.toThrow();
+        expect(turtles.pushTurtle).toHaveBeenCalled();
+        expect(turtles.addTurtleStageProps).toHaveBeenCalledWith(expect.anything(), false, null);
+        expect(turtles.addTurtleGraphicProps).toHaveBeenCalledWith(expect.anything(), false, null);
+    });
+
+    test("addTurtleStageProps and addTurtleGraphicProps handle null infoDict with false flag", () => {
+        const realTurtles = new Turtles(activityMock);
+        realTurtles.activity = activityMock;
+        mixinPrototypes(realTurtles);
+        realTurtles._stage = activityMock.turtleContainer;
+        realTurtles._canvas = { width: 1200, height: 900, style: {} };
+        realTurtles._scale = 1.0;
+
+        const stageTurtle = { x: 10, y: 20 };
+        expect(() => realTurtles.addTurtleStageProps(stageTurtle, false, null)).not.toThrow();
+        expect(stageTurtle.x).toBe(10);
+        expect(stageTurtle.y).toBe(20);
+        expect(stageTurtle.imageContainer).toBeDefined();
+        expect(stageTurtle.penstrokes).toBeDefined();
+        expect(stageTurtle.container).toBeDefined();
+        expect(stageTurtle.container.x).toBe(realTurtles.turtleX2screenX(10));
+        expect(stageTurtle.container.y).toBe(realTurtles.turtleY2screenY(20));
+        expect(realTurtles._stage.addChild).toHaveBeenCalledTimes(3);
+
+        const graphicTurtle = new global.Turtle();
+        const rafSpy = jest.spyOn(window, "requestAnimationFrame").mockImplementation(cb => {
+            cb();
+            return 1;
+        });
+        try {
+            expect(() =>
+                realTurtles.addTurtleGraphicProps(graphicTurtle, false, null)
+            ).not.toThrow();
+        } finally {
+            rafSpy.mockRestore();
+        }
+        expect(graphicTurtle.painter.doSetHeading).not.toHaveBeenCalled();
+        expect(graphicTurtle.painter.doSetPensize).not.toHaveBeenCalled();
+        expect(graphicTurtle.painter.doSetChroma).not.toHaveBeenCalled();
+        expect(graphicTurtle.painter.doSetValue).not.toHaveBeenCalled();
+        expect(graphicTurtle.painter.doSetColor).not.toHaveBeenCalled();
+        expect(graphicTurtle.rename).not.toHaveBeenCalled();
     });
 
     test("should toggle running state correctly", () => {
@@ -512,6 +561,15 @@ describe("doScale", () => {
 
         expect(turtles._scale).toBe(originalScale);
     });
+
+    test("should clear queue when applying a new scale while unlocked", () => {
+        turtles._queue = [640, 480, 1.5];
+        turtles._locked = false;
+        turtles.doScale(800, 600, 2.0);
+
+        expect(turtles._queue).toEqual([]);
+        expect(turtles._scale).toBe(2.0);
+    });
 });
 
 describe("setStageScale", () => {
@@ -675,6 +733,43 @@ describe("aux toolbar collapse and expand", () => {
         delete global.window.widgetWindows;
     });
 
+    test.each([
+        ["hidden while the project is still loading", "", "none"],
+        ["visible once the loading screen is gone", "none", "block"]
+    ])("first build of the top buttons is %s", (_, loading, expected) => {
+        // showContents() hides the loading screen once, then shows only the buttons
+        // that already exist. A tab loaded in the background builds them afterwards.
+        const originalPlatformColor = global.platformColor;
+        const originalMakeKeyboardAccessible = global.makeKeyboardAccessible;
+        global.platformColor = { ruleColor: "#000" };
+        global.makeKeyboardAccessible = jest.fn();
+        global.Image = class extends originalImage {
+            constructor() {
+                super();
+                Object.defineProperty(this, "src", {
+                    configurable: true,
+                    set: () => {
+                        this.onload?.();
+                    }
+                });
+            }
+        };
+
+        try {
+            activityMock.toolbarHeight = 0;
+            document.body.innerHTML = `<div id="aux-toolbar"></div>
+                <div id="load-container" style="display: ${loading}"></div>`;
+            turtles._locked = false;
+
+            turtles.makeBackground();
+
+            expect(document.getElementById("buttoncontainerTOP").style.display).toBe(expected);
+        } finally {
+            global.platformColor = originalPlatformColor;
+            global.makeKeyboardAccessible = originalMakeKeyboardAccessible;
+        }
+    });
+
     test("collapse removes highlight classes from auxiliary toolbar button", () => {
         const btn = document.getElementById("toggleAuxBtn");
         btn.className = "blue darken-1";
@@ -688,6 +783,26 @@ describe("aux toolbar collapse and expand", () => {
         expect(turtles.setStageScale).toHaveBeenCalledWith(0.25);
         expect(activityMock.hideGrids).toHaveBeenCalled();
         expect(activityMock.__tick).toHaveBeenCalled();
+    });
+
+    test("collapsed canvas drag reads the pixel ratio on each mousedown", () => {
+        activityMock.turtleBlocksScale = 1;
+        turtles.collapse();
+        const handler = type =>
+            activityMock.stage.on.mock.calls.filter(([evt]) => evt === type).pop()[1];
+        const mousedown = handler("mousedown");
+        const pressmove = handler("pressmove");
+
+        // The window moved to a devicePixelRatio 2 screen after the drag was set up.
+        activityMock.turtleBlocksScale = 2;
+        activityMock.stage.x = 100;
+        activityMock.stage.y = 100;
+        mousedown({ stageX: 400, stageY: 400 });
+        pressmove({ stageX: 600, stageY: 500 });
+
+        // Moved by (600 - 400) / 2 and (500 - 400) / 2 CSS pixels.
+        expect(activityMock.stage.x).toBe(200);
+        expect(activityMock.stage.y).toBe(150);
     });
 
     test("collapse does not resize widget windows when auxiliary toolbar is already hidden", () => {
@@ -782,6 +897,393 @@ describe("aux toolbar collapse and expand", () => {
         }
     });
 
+    test("debounces canvas button rebuild during rapid resize events", () => {
+        const originalPlatformColor = global.platformColor;
+        const originalMakeKeyboardAccessible = global.makeKeyboardAccessible;
+        const originalWindowWidth = window.innerWidth;
+
+        global.platformColor = { ruleColor: "#000" };
+        global.makeKeyboardAccessible = jest.fn();
+        global.Image = class extends originalImage {
+            constructor() {
+                super();
+                Object.defineProperty(this, "src", {
+                    configurable: true,
+                    set: () => {
+                        this.onload?.();
+                    }
+                });
+            }
+        };
+        jest.useFakeTimers();
+
+        try {
+            turtles._locked = false;
+            turtles.makeBackground();
+
+            const initialGrid = document.getElementById("Grid");
+            const initialWidth = turtles._w;
+            window.innerWidth = initialWidth + 100;
+
+            // Fire multiple resize events in rapid succession (simulating window drag)
+            turtles._resizeHandler();
+            turtles._resizeHandler();
+            turtles._resizeHandler();
+
+            // Several animation frames pass, but the debounce has not settled
+            jest.advanceTimersByTime(100);
+            expect(turtles._w).toBe(window.innerWidth);
+            expect(turtles._w).not.toBe(initialWidth);
+            expect(document.getElementById("Grid")).toBe(initialGrid);
+
+            // Once debounce timer settles, button rebuild should have executed
+            jest.advanceTimersByTime(50);
+            expect(document.getElementById("Grid")).not.toBe(initialGrid);
+        } finally {
+            jest.useRealTimers();
+            global.platformColor = originalPlatformColor;
+            global.makeKeyboardAccessible = originalMakeKeyboardAccessible;
+            window.innerWidth = originalWindowWidth;
+        }
+    });
+
+    test("preserves collapsed state and button visibility when resize settles", () => {
+        const originalPlatformColor = global.platformColor;
+        const originalMakeKeyboardAccessible = global.makeKeyboardAccessible;
+
+        global.platformColor = { ruleColor: "#000" };
+        global.makeKeyboardAccessible = jest.fn();
+        global.Image = class extends originalImage {
+            constructor() {
+                super();
+                Object.defineProperty(this, "src", {
+                    configurable: true,
+                    set: () => {
+                        this.onload?.();
+                    }
+                });
+            }
+        };
+        jest.useFakeTimers();
+
+        try {
+            turtles._locked = false;
+            turtles.makeBackground();
+
+            // Set canvas to collapsed state
+            turtles._isShrunk = true;
+
+            // Trigger resize
+            turtles._resizeHandler();
+            jest.advanceTimersByTime(150);
+
+            // Collapsed boundary and expand button should be visible, others hidden
+            expect(turtles._collapsedBoundary.visible).toBe(true);
+            expect(turtles._expandedBoundary.visible).toBe(false);
+            expect(turtles._expandButton.style.visibility).toBe("visible");
+            expect(turtles._collapseButton.style.visibility).toBe("hidden");
+            expect(turtles.gridButton.style.visibility).toBe("hidden");
+        } finally {
+            jest.useRealTimers();
+            global.platformColor = originalPlatformColor;
+            global.makeKeyboardAccessible = originalMakeKeyboardAccessible;
+        }
+    });
+
+    test("replays queued resize from _queue through doScale when __makeAllButtons unlocks", () => {
+        const originalPlatformColor = global.platformColor;
+        const originalMakeKeyboardAccessible = global.makeKeyboardAccessible;
+
+        let pendingOnload = null;
+        global.platformColor = { ruleColor: "#000" };
+        global.makeKeyboardAccessible = jest.fn();
+        global.Image = class extends originalImage {
+            constructor() {
+                super();
+                Object.defineProperty(this, "src", {
+                    configurable: true,
+                    set: () => {
+                        pendingOnload = () => this.onload?.();
+                    }
+                });
+            }
+        };
+
+        try {
+            turtles._locked = false;
+            turtles.makeBackground();
+            // Trigger first boundary image load
+            pendingOnload?.();
+            // Trigger second boundary image load -> completes initial build and unlocks
+            pendingOnload?.();
+            expect(turtles._locked).toBe(false);
+
+            // Now start a new background build so that _locked becomes true
+            turtles.makeBackground();
+            expect(turtles._locked).toBe(true);
+
+            // While locked, a doScale call arrives and gets queued
+            turtles.doScale(800, 600, 2.0);
+            expect(turtles._queue).toEqual([800, 600, 2.0]);
+            expect(turtles._scale).not.toBe(2.0);
+
+            // First image loads -> calls __makeBoundary2
+            pendingOnload?.();
+            // Second image loads -> calls __makeAllButtons, which clears queue and replays doScale
+            pendingOnload?.();
+
+            expect(turtles._queue).toEqual([]);
+            expect(turtles._scale).toBe(2.0);
+            expect(turtles._w).toBe(400); // 800 / 2.0
+            expect(turtles._h).toBe(300); // 600 / 2.0
+        } finally {
+            global.platformColor = originalPlatformColor;
+            global.makeKeyboardAccessible = originalMakeKeyboardAccessible;
+        }
+    });
+
+    test("ignores out-of-order image callbacks from superseded boundary builds", () => {
+        const originalPlatformColor = global.platformColor;
+        const originalMakeKeyboardAccessible = global.makeKeyboardAccessible;
+
+        const onloads = [];
+        global.platformColor = { ruleColor: "#000" };
+        global.makeKeyboardAccessible = jest.fn();
+        global.Image = class extends originalImage {
+            constructor() {
+                super();
+                Object.defineProperty(this, "src", {
+                    configurable: true,
+                    set: () => {
+                        const cb = () => this.onload?.();
+                        onloads.push(cb);
+                    }
+                });
+            }
+        };
+
+        try {
+            turtles._locked = false;
+            // Build 1 starts
+            turtles.makeBackground();
+            const build1Image1 = onloads.shift();
+
+            // Build 2 starts before Build 1 loads
+            turtles._locked = false;
+            turtles.makeBackground();
+            const build2Image1 = onloads.shift();
+
+            // Build 2 image 1 finishes
+            build2Image1?.();
+            const build2Image2 = onloads.shift();
+            // Build 2 image 2 finishes -> completes build 2
+            build2Image2?.();
+
+            const latestExpanded = turtles._expandedBoundary;
+            const latestCollapsed = turtles._collapsedBoundary;
+
+            // Delayed Build 1 image 1 loads out of order
+            build1Image1?.();
+
+            // Boundaries must NOT have been replaced by the superseded build
+            expect(turtles._expandedBoundary).toBe(latestExpanded);
+            expect(turtles._collapsedBoundary).toBe(latestCollapsed);
+        } finally {
+            global.platformColor = originalPlatformColor;
+            global.makeKeyboardAccessible = originalMakeKeyboardAccessible;
+        }
+    });
+
+    test("cancels pending resize timeout when makeBackground re-renders", () => {
+        const originalPlatformColor = global.platformColor;
+        const originalMakeKeyboardAccessible = global.makeKeyboardAccessible;
+
+        global.platformColor = { ruleColor: "#000" };
+        global.makeKeyboardAccessible = jest.fn();
+        global.Image = class extends originalImage {
+            constructor() {
+                super();
+                Object.defineProperty(this, "src", {
+                    configurable: true,
+                    set: () => {
+                        this.onload?.();
+                    }
+                });
+            }
+        };
+        jest.useFakeTimers();
+
+        try {
+            turtles._locked = false;
+            turtles.makeBackground();
+
+            // Fire resize to schedule 150ms timeout
+            turtles._resizeHandler();
+            expect(turtles._resizeTimeout).not.toBeNull();
+            if (turtles._timerManager) {
+                expect(turtles._timerManager.activeTimeoutCount).toBe(1);
+            }
+
+            // Re-render occurs within debounce window (e.g. via setBackgroundColor or doScale)
+            turtles._locked = false;
+            turtles.makeBackground();
+
+            // The pending timeout must have been cancelled and cleared
+            expect(turtles._resizeTimeout).toBeNull();
+            if (turtles._timerManager) {
+                expect(turtles._timerManager.activeTimeoutCount).toBe(0);
+            }
+        } finally {
+            jest.useRealTimers();
+            global.platformColor = originalPlatformColor;
+            global.makeKeyboardAccessible = originalMakeKeyboardAccessible;
+        }
+    });
+
+    test("tracks debounced resize through ManagedTimer when available", () => {
+        const originalPlatformColor = global.platformColor;
+        const originalMakeKeyboardAccessible = global.makeKeyboardAccessible;
+
+        global.platformColor = { ruleColor: "#000" };
+        global.makeKeyboardAccessible = jest.fn();
+        global.Image = class extends originalImage {
+            constructor() {
+                super();
+                Object.defineProperty(this, "src", {
+                    configurable: true,
+                    set: () => {
+                        this.onload?.();
+                    }
+                });
+            }
+        };
+        jest.useFakeTimers();
+
+        try {
+            turtles._locked = false;
+            turtles.makeBackground();
+
+            expect(turtles._timerManager).toBeInstanceOf(ManagedTimer);
+
+            turtles._resizeHandler();
+            expect(turtles._timerManager.activeTimeoutCount).toBe(1);
+
+            // A second rapid resize clears previous timer and schedules a new one
+            turtles._resizeHandler();
+            expect(turtles._timerManager.activeTimeoutCount).toBe(1);
+
+            jest.advanceTimersByTime(150);
+            expect(turtles._timerManager.activeTimeoutCount).toBe(0);
+        } finally {
+            jest.useRealTimers();
+            global.platformColor = originalPlatformColor;
+            global.makeKeyboardAccessible = originalMakeKeyboardAccessible;
+        }
+    });
+
+    test("removes previous expanded and collapsed boundaries from borderContainer when replacing them", () => {
+        const originalPlatformColor = global.platformColor;
+        const originalMakeKeyboardAccessible = global.makeKeyboardAccessible;
+
+        global.platformColor = { ruleColor: "#000" };
+        global.makeKeyboardAccessible = jest.fn();
+        global.Image = class extends originalImage {
+            constructor() {
+                super();
+                Object.defineProperty(this, "src", {
+                    configurable: true,
+                    set: () => {
+                        this.onload?.();
+                    }
+                });
+            }
+        };
+
+        try {
+            const firstExpanded = turtles._expandedBoundary;
+            const firstCollapsed = turtles._collapsedBoundary;
+
+            turtles._borderContainer.removeChild.mockClear();
+
+            // Re-render occurs (e.g. on settled resize)
+            turtles._locked = false;
+            turtles.makeBackground();
+
+            // Previous boundaries must have been removed from borderContainer
+            expect(turtles._borderContainer.removeChild).toHaveBeenCalledWith(firstExpanded);
+            expect(turtles._borderContainer.removeChild).toHaveBeenCalledWith(firstCollapsed);
+        } finally {
+            global.platformColor = originalPlatformColor;
+            global.makeKeyboardAccessible = originalMakeKeyboardAccessible;
+        }
+    });
+
+    test("restores expanded boundary if detached by makeBackground during collapsed boundary load", () => {
+        const originalPlatformColor = global.platformColor;
+        const originalMakeKeyboardAccessible = global.makeKeyboardAccessible;
+        global.platformColor = { background: "#ffffff", ruleColor: "#000000" };
+        global.makeKeyboardAccessible = jest.fn();
+
+        const imageInstances = [];
+        global.Image = class extends originalImage {
+            constructor() {
+                super();
+                this.onload = null;
+                imageInstances.push(this);
+            }
+            set src(_val) {
+                // Do not auto-fire onload, control manually
+            }
+            get src() {
+                return "";
+            }
+        };
+
+        const children = [];
+        turtles._borderContainer = {
+            children,
+            addChild: jest.fn(child => children.push(child)),
+            removeChild: jest.fn(child => {
+                const idx = children.indexOf(child);
+                if (idx !== -1) children.splice(idx, 1);
+            }),
+            removeAllChildren: jest.fn(() => {
+                children.length = 0;
+            })
+        };
+
+        try {
+            turtles._locked = false;
+            turtles.makeBackground();
+
+            // First image is the expanded boundary
+            expect(imageInstances.length).toBe(1);
+            const expandedImg = imageInstances[0];
+            expandedImg.onload();
+
+            // At this point, expanded boundary is in borderContainer and second image is created
+            expect(turtles._expandedBoundary).not.toBeNull();
+            expect(children).toContain(turtles._expandedBoundary);
+            expect(imageInstances.length).toBe(2);
+            const collapsedImg = imageInstances[1];
+
+            // An intervening makeBackground() runs while _locked is still true
+            turtles.makeBackground();
+            expect(children).not.toContain(turtles._expandedBoundary);
+
+            // Now collapsed boundary image finishes loading
+            collapsedImg.onload();
+
+            // Expanded boundary must have been restored into borderContainer
+            expect(children).toContain(turtles._expandedBoundary);
+            expect(turtles._expandedBoundary.visible).toBe(true);
+            expect(children).toContain(turtles._collapsedBoundary);
+        } finally {
+            global.platformColor = originalPlatformColor;
+            global.makeKeyboardAccessible = originalMakeKeyboardAccessible;
+        }
+    });
+
     test("Escape key on canvas buttons exits keyboard navigation", () => {
         const listeners = [];
         const originalCreateElement = document.createElement;
@@ -839,7 +1341,11 @@ describe("aux toolbar collapse and expand", () => {
         const turtles = new Turtles(activityMock);
         mixinPrototypes(turtles);
         turtles.activity = activityMock; // Manually assign activity just in case importMembers is mocked
-        turtles._borderContainer = { removeAllChildren: jest.fn(), addChild: jest.fn() };
+        turtles._borderContainer = {
+            removeAllChildren: jest.fn(),
+            addChild: jest.fn(),
+            removeChild: jest.fn()
+        };
         turtles._canvas = { style: {}, getContext: jest.fn(), width: 1200, height: 900 };
         turtles.stage = { addChild: jest.fn() };
         turtles._backgroundColor = "white"; // Add to prevent crash
@@ -946,6 +1452,7 @@ describe("turtleCount", () => {
         turtles = {
             getTurtleCount: jest.fn(),
             getTurtle: jest.fn(),
+            getCountableTurtles: Turtles.TurtlesModel.prototype.getCountableTurtles,
             turtleCount: Turtles.TurtlesModel.prototype.turtleCount
         };
     });
@@ -997,6 +1504,34 @@ describe("turtleCount", () => {
         });
 
         expect(turtles.turtleCount()).toBe(1);
+    });
+
+    test("getCountableTurtles lists the counted turtles in order", () => {
+        const list = [
+            { name: "Yertle", companionTurtle: 1, inTrash: false },
+            { name: "Companion", companionTurtle: undefined, inTrash: false },
+            { name: "Trashed", companionTurtle: undefined, inTrash: true },
+            { name: "Turtle2", companionTurtle: undefined, inTrash: false }
+        ];
+        turtles.getTurtleCount.mockReturnValue(list.length);
+        turtles.getTurtle.mockImplementation(t => list[t]);
+
+        expect(turtles.getCountableTurtles().map(turtle => turtle.name)).toEqual([
+            "Yertle",
+            "Turtle2"
+        ]);
+        expect(turtles.turtleCount()).toBe(2);
+    });
+
+    test("getCountableTurtles is empty when every turtle is in trash", () => {
+        turtles.getTurtleCount.mockReturnValue(2);
+        turtles.getTurtle.mockImplementation(() => ({
+            companionTurtle: undefined,
+            inTrash: true
+        }));
+
+        expect(turtles.getCountableTurtles()).toEqual([]);
+        expect(turtles.turtleCount()).toBe(0);
     });
 });
 
@@ -1064,6 +1599,20 @@ describe("TurtlesModel.removeTurtle", () => {
         expect(model._turtleList).toEqual([b]);
     });
 
+    it("invalidates pending images and stops its active GIF before detaching", () => {
+        const turtle = makeTurtle({ _imageRequestId: 7, _stopActiveGif: jest.fn() });
+        turtle._stopActiveGif.mockImplementation(() => {
+            expect(turtle._imageRequestId).toBe(8);
+            expect(stage.removeChild).not.toHaveBeenCalled();
+        });
+        model._turtleList = [turtle];
+
+        model.removeTurtle(0);
+
+        expect(turtle._stopActiveGif).toHaveBeenCalledTimes(1);
+        expect(stage.removeChild).toHaveBeenCalledWith(turtle.imageContainer);
+    });
+
     it("keeps a companion reference valid when an earlier turtle is removed", () => {
         const a = makeTurtle();
         const b = makeTurtle();
@@ -1109,6 +1658,27 @@ describe("TurtlesModel.removeTurtle", () => {
         expect(clearSpy).toHaveBeenCalledWith(4242);
         expect(turtle.interval).toBeUndefined();
         clearSpy.mockRestore();
+    });
+
+    it("clears pending everyBeatTimeout and everyBeatPendingSyncTimeout on removeTurtle", () => {
+        const clearTimeoutSpy = jest.spyOn(global, "clearTimeout");
+        const turtle = makeTurtle({
+            everyBeatActive: true,
+            everyBeatSyncPending: true,
+            everyBeatTimeout: 1111,
+            everyBeatPendingSyncTimeout: 2222
+        });
+        model._turtleList = [turtle];
+
+        model.removeTurtle(0);
+
+        expect(clearTimeoutSpy).toHaveBeenCalledWith(1111);
+        expect(clearTimeoutSpy).toHaveBeenCalledWith(2222);
+        expect(turtle.everyBeatActive).toBe(false);
+        expect(turtle.everyBeatSyncPending).toBe(false);
+        expect(turtle.everyBeatTimeout).toBeUndefined();
+        expect(turtle.everyBeatPendingSyncTimeout).toBeUndefined();
+        clearTimeoutSpy.mockRestore();
     });
 
     it("skips children the turtle never had", () => {
@@ -2043,6 +2613,30 @@ describe("TurtlesModel stage and graphic properties", () => {
             expect(turtle.painter.doSetValue).toHaveBeenCalledWith(40);
             expect(turtle.painter.doSetColor).toHaveBeenCalledWith(25);
             expect(turtle.rename).toHaveBeenCalledWith("Mr. Mouse");
+        });
+
+        it("keeps the saved shade and grey, which setting the color replaces", () => {
+            const turtle = makeTurtle();
+            const painter = turtle.painter;
+            // Like Painter.doSetColor, which gives the pen the color's own shade and grey.
+            painter.doSetColor.mockImplementation(color => {
+                painter.color = color;
+                painter.value = 60;
+                painter.chroma = 92.86;
+            });
+            painter.doSetValue.mockImplementation(shade => {
+                painter.value = shade;
+            });
+            painter.doSetChroma.mockImplementation(grey => {
+                painter.chroma = grey;
+            });
+
+            model.addTurtleGraphicProps(turtle, true, { color: 10, shade: 50, grey: 100 });
+            rafCallbacks[0]();
+
+            expect(painter.color).toBe(10);
+            expect(painter.value).toBe(50);
+            expect(painter.chroma).toBe(100);
         });
 
         it("restores only the properties that were saved", () => {

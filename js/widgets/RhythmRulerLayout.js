@@ -73,6 +73,7 @@ class RhythmRulerLayout {
          * @private
          */
         this.widgetWindow = widgetWindow;
+        this._cellPress?.cancel();
         widgetWindow.clear();
         widgetWindow.show();
 
@@ -83,6 +84,7 @@ class RhythmRulerLayout {
          * @private
          */
         widgetWindow.onclose = () => {
+            this._cellPress?.cancel();
             if (this._keyHandler) {
                 document.removeEventListener("keydown", this._keyHandler, true);
                 this._keyHandler = null;
@@ -581,8 +583,10 @@ class RhythmRulerLayout {
         const selectorWidth = 150;
 
         docById("wheelDiv").style.left =
-            Math.min(Math.max(x - (300 - selectorWidth) / 2, 0), this.activity.canvas.width - 300) +
-            "px";
+            Math.min(
+                Math.max(x - (300 - selectorWidth) / 2, 0),
+                this.activity.canvas.width / this.activity.turtleBlocksScale - 300
+            ) + "px";
         if (y - 300 < 0) {
             docById("wheelDiv").style.top = y + 60 + "px";
         } else {

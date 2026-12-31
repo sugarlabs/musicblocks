@@ -538,7 +538,9 @@ describe("real DrumBlocks instances - direct method coverage", () => {
             formBlock() {}
             setup() {}
             beginnerBlock() {}
-            makeMacro() {}
+            makeMacro(fn) {
+                this.macroFn = fn;
+            }
             setCapability(name, value = true) {
                 this.capabilities[name] = !!value;
                 return this;
@@ -572,7 +574,9 @@ describe("real DrumBlocks instances - direct method coverage", () => {
             formBlock() {}
             setup() {}
             beginnerBlock() {}
-            makeMacro() {}
+            makeMacro(fn) {
+                this.macroFn = fn;
+            }
             setCapability(name, value = true) {
                 this.capabilities[name] = !!value;
                 return this;
@@ -765,5 +769,13 @@ describe("real DrumBlocks instances - direct method coverage", () => {
 
         expect(own.instruments).toContain("snare");
         expect(lastActive.instruments).not.toContain("snare");
+    });
+
+    test("floortom macro emits canonical 'floor tom' drumname", () => {
+        expect(instances["floortom"]).toBeDefined();
+        expect(instances["floortom"].macroFn(10, 20)).toEqual([
+            [0, "playdrum", 10, 20, [null, 1, null]],
+            [1, ["drumname", { value: "floor tom" }], 0, 0, [0]]
+        ]);
     });
 });

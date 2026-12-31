@@ -54,6 +54,9 @@ class Turtle {
         importMembers(this, "", [activity, id, name, turtles, startBlock]);
 
         this.activity = activity;
+        if (activity.gifAnimator && this.canvas) {
+            activity.gifAnimator.attachCanvas(this.canvas, () => activity.refreshCanvas());
+        }
         this.singer = new Singer(this); // for music logic
         this.painter = new Painter(this); // for drawing logic
 
@@ -117,7 +120,13 @@ class Turtle {
                 return that.bounds;
             },
             onSuccess: bounds => {
-                that.container.cache(bounds.x, bounds.y, bounds.width, bounds.height);
+                that.container.cache(
+                    bounds.x,
+                    bounds.y,
+                    bounds.width,
+                    bounds.height,
+                    that.activity.turtleBlocksScale
+                );
             },
             maxRetries: MAX_RETRIES,
             initialDelay: INITIAL_DELAY,
@@ -160,8 +169,10 @@ class Turtle {
      * (if they have not been already changed).
      */
     stopBlink() {
-        // eslint-disable-next-line eqeqeq
-        if (this._blinkTimeout != null || !this._blinkFinished) {
+        if (
+            (this._blinkTimeout !== null && this._blinkTimeout !== undefined) ||
+            !this._blinkFinished
+        ) {
             const timerManager =
                 this.activity && this.activity.logo ? this.activity.logo._timerManager : null;
             if (timerManager && typeof timerManager.clearTimeout === "function") {
@@ -220,6 +231,7 @@ class Turtle {
     initTurtle(suppressOutput) {
         this.doWait(0);
         this.endOfClampSignals = {};
+        this._backwardClampBoundaries = [];
         this.butNotThese = {};
 
         this.embeddedGraphicsPending = 0;
@@ -605,6 +617,7 @@ Turtle.TurtleModel = class {
         this._listeners = {}; // Event listeners
         // When we leave a clamp block, we need to dispatch a signal
         this.endOfClampSignals = {};
+        this._backwardClampBoundaries = [];
         // Don't dispatch these signals (when exiting note counter or
         // interval measure).
         this.butNotThese = {};
@@ -634,11 +647,9 @@ Turtle.TurtleModel = class {
 
         const startBlock = this._startBlock;
         // Use the name on the label of the start block
-        // eslint-disable-next-line eqeqeq
-        if (startBlock != null) {
+        if (startBlock !== null && startBlock !== undefined) {
             startBlock.overrideName = this._name;
-            // eslint-disable-next-line eqeqeq
-            if (startBlock.collapseText != null) {
+            if (startBlock.collapseText !== null && startBlock.collapseText !== undefined) {
                 startBlock.collapseText.text = this._name;
             }
             startBlock.regenerateArtwork(false);
@@ -672,6 +683,7 @@ Turtle.TurtleView = class {
         this._penstrokes = null;
 
         this._skinChanged = false; // should we reskin the turtle on clear?
+        this._shellRequestId = 0;
         this._orientation = 0; // orientation of the turtle sprite
 
         this._canvas = document.getElementById("overlayCanvas");
@@ -681,6 +693,11 @@ Turtle.TurtleView = class {
         // can tell -- once its await resolves -- that a newer one already
         // won and back off instead of clobbering it.
         this._imageRequestId = 0;
+
+        // Live camera video is drawn into one canvas and one Bitmap per
+        // turtle, reused for every frame (see doShowVideoFrame).
+        this._videoCanvas = null;
+        this._videoBitmap = null;
     }
 
     /**
@@ -698,33 +715,11 @@ Turtle.TurtleView = class {
         }
 
         const gifAnimator = this.activity.gifAnimator;
+        const animatorGeneration = gifAnimator ? gifAnimator.generation : undefined;
         const requestId = ++this._imageRequestId;
 
         // HARD CLEANUP: kill previous GIF before loading a new one
-        if (this._activeGifId && gifAnimator) {
-            gifAnimator.stopAnimation(this._activeGifId);
-
-            // Drop this turtle's own bookkeeping record for the GIF we just
-            // stopped, too -- stopAnimation() only frees GIFAnimator's side.
-            // Left in place, it lingers in _media until an explicit "clear"
-            // (many looping-animation projects never call one), and every
-            // turtle move iterates the whole array via _updateMediaPositions().
-            this._media = this._media.filter(
-                item => !(item.type === "gif" && item.id === this._activeGifId)
-            );
-
-            //Clear the old GIF pixels from overlay canvas
-            const ctx = this._ctx;
-            ctx.save();
-            ctx.translate(this.container.x, this.container.y);
-            ctx.rotate((this.orientation * Math.PI) / 180);
-
-            // Clear slightly larger region to remove ghosts
-            ctx.clearRect(-500, -500, 1000, 1000);
-            ctx.restore();
-
-            this._activeGifId = null;
-        }
+        this._stopActiveGif();
 
         // Check if it's a GIF and try to animate it
         if (gifAnimator && gifAnimator.isAnimatedGIF(myImage)) {
@@ -732,13 +727,18 @@ Turtle.TurtleView = class {
                 const scaledSize = Number(size);
                 const gifId = await gifAnimator.createAnimation(
                     myImage,
-                    this._canvas, // overlay canvas
+                    this._canvas,
                     this.container.x,
                     this.container.y,
                     scaledSize,
                     scaledSize,
-                    this.orientation
+                    this.orientation,
+                    () => this.activity.refreshCanvas()
                 );
+
+                if (gifAnimator.generation !== animatorGeneration) {
+                    return;
+                }
 
                 // If animation was created successfully
                 if (gifId !== null) {
@@ -751,6 +751,13 @@ Turtle.TurtleView = class {
                         return;
                     }
 
+                    // Movement may have occurred while the decoder was loading.
+                    gifAnimator.updatePosition(
+                        gifId,
+                        this.container.x,
+                        this.container.y,
+                        this.orientation
+                    );
                     // Register as the ONLY active GIF for this turtle
                     this._activeGifId = gifId;
 
@@ -775,7 +782,10 @@ Turtle.TurtleView = class {
         image.onload = () => {
             // Same overlap guard as the GIF path above: don't add a stale
             // static image on top of whatever a newer request set up.
-            if (requestId !== this._imageRequestId) {
+            if (
+                requestId !== this._imageRequestId ||
+                (gifAnimator && gifAnimator.generation !== animatorGeneration)
+            ) {
                 return;
             }
 
@@ -794,6 +804,91 @@ Turtle.TurtleView = class {
         };
         image.src = myImage;
     }
+
+    /**
+     * Stops this turtle's animated GIF, if any, and restores its underlying artwork.
+     * @private
+     */
+    _stopActiveGif() {
+        const gifAnimator = this.activity.gifAnimator;
+        if (!this._activeGifId || !gifAnimator) {
+            return;
+        }
+
+        gifAnimator.stopAnimation(this._activeGifId);
+
+        // Drop this turtle's own bookkeeping record for the GIF we just
+        // stopped, too -- stopAnimation() only frees GIFAnimator's side.
+        // Left in place, it lingers in _media until an explicit "clear"
+        // (many looping-animation projects never call one), and every
+        // turtle move iterates the whole array via _updateMediaPositions().
+        this._media = this._media.filter(
+            item => !(item.type === "gif" && item.id === this._activeGifId)
+        );
+
+        this._activeGifId = null;
+    }
+
+    /**
+     * Shows the latest camera video frame on the turtle.
+     *
+     * Video frames used to go through doShowImage, which encoded each frame
+     * to a PNG data URL and added a new Bitmap ten times a second. Nothing
+     * removed the old ones until Clear, so the image layer kept growing and
+     * every stage redraw got slower (#7868). Here each turtle keeps one
+     * canvas and one Bitmap for video and redraws the frame in place.
+     *
+     * The canvas belongs to this turtle, not the shared #camCanvas, so when
+     * capture stops or moves to another turtle the last frame stays as it is,
+     * and a still photo taken later does not change it.
+     *
+     * @param {number} size - width of the frame on the turtle canvas
+     * @param {CanvasImageSource} source - the camera video element
+     * @param {number} width - frame width in pixels
+     * @param {number} height - frame height in pixels
+     */
+    doShowVideoFrame(size, source, width, height) {
+        // Each frame replaces whatever image was showing, as doShowImage
+        // did: newer than any image or GIF still loading, so their guards
+        // drop them, and an animated GIF on this turtle stops.
+        ++this._imageRequestId;
+        this._stopActiveGif();
+
+        if (!this._videoCanvas) {
+            this._videoCanvas = document.createElement("canvas");
+        }
+        const canvas = this._videoCanvas;
+        if (canvas.width !== width) {
+            canvas.width = width;
+        }
+        if (canvas.height !== height) {
+            canvas.height = height;
+        }
+        canvas.getContext("2d").drawImage(source, 0, 0, width, height);
+
+        // Clear empties _media and the image layer, so start a new Bitmap
+        // when ours is no longer there.
+        let bitmap = this._videoBitmap;
+        if (!bitmap || !this._media.includes(bitmap)) {
+            bitmap = new createjs.Bitmap(canvas);
+            this._videoBitmap = bitmap;
+            this._media.push(bitmap);
+        }
+
+        // addChild moves an existing child to the top, so the video stays
+        // above anything shown since, as a new Bitmap per frame used to.
+        this.imageContainer.addChild(bitmap);
+        bitmap.scaleX = Number(size) / width;
+        bitmap.scaleY = bitmap.scaleX;
+        bitmap.scale = bitmap.scaleX;
+        bitmap.x = this.container.x;
+        bitmap.y = this.container.y;
+        bitmap.regX = width / 2;
+        bitmap.regY = height / 2;
+        bitmap.rotation = this.orientation;
+        this.activity.refreshCanvas();
+    }
+
     /**
      * Updates positions of all media (including GIFs) when turtle moves
      * @private
@@ -835,10 +930,15 @@ Turtle.TurtleView = class {
         }
 
         const shellSize = Number(size);
+        const requestId = ++this._shellRequestId;
         const image = new Image();
         image.src = myImage;
 
         image.onload = () => {
+            if (requestId !== this._shellRequestId) {
+                return;
+            }
+
             this.container.removeChild(this._bitmap);
             this._bitmap = new createjs.Bitmap(image);
             this.container.addChild(this._bitmap);
@@ -854,7 +954,13 @@ Turtle.TurtleView = class {
 
             this.container.uncache();
             const bounds = this.container.getBounds();
-            this.container.cache(bounds.x, bounds.y, bounds.width, bounds.height);
+            this.container.cache(
+                bounds.x,
+                bounds.y,
+                bounds.width,
+                bounds.height,
+                this.activity.turtleBlocksScale
+            );
 
             // Recalculate the hit area as well
             const hitArea = new createjs.Shape();
@@ -864,10 +970,8 @@ Turtle.TurtleView = class {
             this.container.hitArea = hitArea;
 
             const startBlock = this._startBlock;
-            // eslint-disable-next-line eqeqeq
-            if (startBlock != null) {
-                // eslint-disable-next-line eqeqeq
-                if (this._decorationBitmap != null) {
+            if (startBlock !== null && startBlock !== undefined) {
+                if (this._decorationBitmap !== null && this._decorationBitmap !== undefined) {
                     startBlock.container.removeChild(this._decorationBitmap);
                 }
                 this._decorationBitmap = new createjs.Bitmap(myImage);
@@ -1025,7 +1129,11 @@ Turtle.TurtleView = class {
                     escapeHTML(this.painter.font) +
                     '" font-size = "' +
                     sizeScaled +
-                    '">' +
+                    '"' +
+                    (isRotated
+                        ? ` transform="rotate(${text.rotation}, ${xScaled}, ${yScaled})"`
+                        : "") +
+                    ">" +
                     escapeHTML(lineContent) +
                     "</text>";
             }
@@ -1060,10 +1168,8 @@ Turtle.TurtleView = class {
             this._createCache();
 
             const startBlock = this._startBlock;
-            // eslint-disable-next-line eqeqeq
-            if (useTurtleArtwork && startBlock != null) {
-                // eslint-disable-next-line eqeqeq
-                if (this._decorationBitmap != null) {
+            if (useTurtleArtwork && startBlock !== null && startBlock !== undefined) {
+                if (this._decorationBitmap !== null && this._decorationBitmap !== undefined) {
                     startBlock.container.removeChild(this._decorationBitmap);
                 }
                 startBlock.updateCache();

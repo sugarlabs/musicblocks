@@ -165,7 +165,9 @@ const MusicKeyboardRendering = {
             const ele = this._mkbEl(j + ":" + colIndex);
             this._notesPlayed.push({
                 startTime: parseInt(start, 10),
-                noteOctave: temp2,
+                // Record a drum the way pressing its key does, as "drumnull", so Save
+                // writes a Play Drum block. "c2" is only what the synth plays it as.
+                noteOctave: temp1 === "drum" ? "drumnull" : temp2,
                 blockNumber: this.layout[n - j - 1].blockNumber,
                 duration: parseFloat(ele.getAttribute("alt")),
                 objId: this.displayLayout[n - j - 1].objId,
@@ -244,6 +246,7 @@ const MusicKeyboardRendering = {
                     const target = (event && event.currentTarget) || cell;
                     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
                         if (typeof event.preventDefault === "function") event.preventDefault();
+                        if (typeof event.stopPropagation === "function") event.stopPropagation();
                         const dir = event.key === "ArrowRight" ? 1 : -1;
                         const next = rowNote.cells[i + dir];
                         if (next) focusRoving(next);
@@ -944,26 +947,35 @@ const MusicKeyboardRendering = {
                         this.displayLayout[p].blockNumber
                     ]);
 
-                    if (this.displayLayout[p].blockNumber <= FAKEBLOCKNUMBER) {
-                        if (SOLFEGENAMES.includes(this.displayLayout[p].noteName)) {
-                            setKeyboardCellLabel(
-                                newel,
-                                i18nSolfege(this.displayLayout[p].noteName),
-                                this.displayLayout[p].noteOctave,
-                                myrowId < WHITEKEYS.length
-                                    ? String.fromCharCode(WHITEKEYS[myrowId])
-                                    : null
-                            );
-                        } else {
-                            setKeyboardCellLabel(
-                                newel,
-                                this.displayLayout[p].noteName,
-                                this.displayLayout[p].noteOctave,
-                                myrowId < WHITEKEYS.length
-                                    ? String.fromCharCode(WHITEKEYS[myrowId])
-                                    : null
-                            );
-                        }
+                    if (this.displayLayout[p].blockNumber >= FAKEBLOCKNUMBER) {
+                        // Padding keys still play from the computer keyboard,
+                        // so show their shortcut letter, as the black padding keys do.
+                        setKeyboardCellLabel(
+                            newel,
+                            "",
+                            "",
+                            myrowId < WHITEKEYS.length
+                                ? String.fromCharCode(WHITEKEYS[myrowId])
+                                : null
+                        );
+                    } else if (SOLFEGENAMES.includes(this.displayLayout[p].noteName)) {
+                        setKeyboardCellLabel(
+                            newel,
+                            i18nSolfege(this.displayLayout[p].noteName),
+                            this.displayLayout[p].noteOctave,
+                            myrowId < WHITEKEYS.length
+                                ? String.fromCharCode(WHITEKEYS[myrowId])
+                                : null
+                        );
+                    } else {
+                        setKeyboardCellLabel(
+                            newel,
+                            this.displayLayout[p].noteName,
+                            this.displayLayout[p].noteOctave,
+                            myrowId < WHITEKEYS.length
+                                ? String.fromCharCode(WHITEKEYS[myrowId])
+                                : null
+                        );
                     }
                     this.displayLayout[p].objId = "whiteRow" + myrowId.toString();
                     if (this.layout[p]) {

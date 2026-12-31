@@ -546,5 +546,59 @@ describe("StatsWindow", () => {
 
             expect(global.analyzeProject).toHaveBeenCalledTimes(1);
         });
+
+        test("missing canvas element releases busy state without throwing and recovers on Refresh", () => {
+            const sw = new StatsWindow(activity);
+            capturedCb();
+            global.docById.mockReturnValueOnce(null);
+            global.analyzeProject.mockClear();
+
+            expect(() => sw.refresh()).not.toThrow();
+            expect(activity.loading).toBe(false);
+            expect(document.body.style.cursor).toBe("default");
+            expect(sw._inFlight).toBe(false);
+            expect(global.analyzeProject).not.toHaveBeenCalled();
+
+            sw.refresh();
+            expect(global.analyzeProject).toHaveBeenCalledTimes(1);
+        });
+
+        test("null 2D canvas context releases busy state and recovers on Refresh", () => {
+            const sw = new StatsWindow(activity);
+            capturedCb();
+            myChartMock.getContext.mockReturnValueOnce(null);
+            global.analyzeProject.mockClear();
+
+            expect(() => sw.refresh()).not.toThrow();
+            expect(activity.loading).toBe(false);
+            expect(document.body.style.cursor).toBe("default");
+            expect(sw._inFlight).toBe(false);
+            expect(global.analyzeProject).not.toHaveBeenCalled();
+
+            sw.refresh();
+            expect(global.analyzeProject).toHaveBeenCalledTimes(1);
+        });
+
+        test("maximizing with an unavailable canvas releases prior loading state", () => {
+            const sw = new StatsWindow(activity);
+            sw._inFlight = true;
+            expect(activity.loading).toBe(true);
+            global.docById.mockReturnValueOnce(null);
+
+            expect(() => widgetWin.onmaximize()).not.toThrow();
+            expect(activity.loading).toBe(false);
+            expect(document.body.style.cursor).toBe("default");
+            expect(sw._inFlight).toBe(false);
+        });
+
+        test("displayInfo ignores calls when jsonObject or stats are unavailable", () => {
+            const sw = new StatsWindow(activity);
+            sw.jsonObject = null;
+
+            expect(() => sw.displayInfo({})).not.toThrow();
+
+            sw.doAnalytics();
+            expect(() => sw.displayInfo(null)).not.toThrow();
+        });
     });
 });

@@ -86,8 +86,22 @@ describe("normalizeLanguageCode", () => {
         ["zh-Hans-CN-x-tw", "zh_CN"],
         ["zh-TW-u-nu-hanidec", "zh_TW"],
         ["pt-BR", "pt"],
+        ["PT-br", "pt"],
+        ["FR-CA", "fr"],
+        ["FR", "fr"],
+        ["FR_CA", "fr"],
+        ["EN_GB", "en_GB"],
+        ["ZH_CN", "zh_CN"],
+        ["ZH_CN_x_TW", "zh_CN"],
+        ["JA_JP", "ja"],
+        ["EN-US", "en"],
+        ["JA-JP", "ja"],
         ["fr-CA", "fr"],
         ["en-US", "en"],
+        ["en-GB", "en_GB"],
+        ["en-Latn-GB", "en_GB"],
+        ["en-gb-u-nu-latn", "en_GB"],
+        ["en-US-x-gb", "en"],
         ["ja-JP", "ja"]
     ])("maps the browser language %s onto %s, a locale file that exists", (tag, locale) => {
         expect(normalizeLanguageCode(tag)).toBe(locale);

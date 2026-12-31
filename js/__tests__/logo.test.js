@@ -25,7 +25,8 @@ global.Notation = jest.fn().mockImplementation(() => ({
     pickupPoint: {},
     pickupPOW2: {},
     doUpdateNotation: jest.fn(),
-    notationInsertTie: jest.fn()
+    notationInsertTie: jest.fn(),
+    notationInsertDrumTie: jest.fn()
 }));
 global.Synth = jest.fn().mockImplementation(() => ({
     newTone: jest.fn(),
@@ -190,7 +191,6 @@ function createMockTurtle(overrides = {}) {
         singer: {
             synthVolume: {},
             backward: [],
-            inDuplicate: false,
             notesPlayed: [5, 1],
             pickup: 0,
             noteValuePerBeat: 1,
@@ -426,6 +426,14 @@ describe("Queue Class", () => {
         expect(queue2.parentBlk).toBe(1);
         expect(queue2.args).toEqual(["b"]);
         expect(Queue._pool.length).toBe(0);
+    });
+
+    test("a reused entry is not marked as an event run", () => {
+        const queue1 = new Queue(1, 1, 0, null);
+        queue1.fromEvent = true;
+        Queue.recycle(queue1);
+
+        expect(Queue.obtain(2, 1, 0, null).fromEvent).toBe(false);
     });
 
     test("recycle ignores invalid items and caps pool at 512", () => {
@@ -1110,6 +1118,395 @@ describe("Logo doBreak", () => {
         expect(tur.parentFlowQueue).toEqual([0]);
         expect(tur.queue[0].blk).toBe(3);
     });
+
+    test("handles queue entries with null parentBlk or null blk without throwing TypeError", () => {
+        const tur = {
+            queue: [
+                { blk: 0, parentBlk: null },
+                { blk: null, parentBlk: 0 },
+                { blk: null, parentBlk: null },
+                null
+            ],
+            parentFlowQueue: []
+        };
+        logo.blockList = [{ name: "print" }];
+
+        expect(() => logo.doBreak(tur)).not.toThrow();
+        expect(tur.queue).toEqual([
+            { blk: 0, parentBlk: null },
+            { blk: null, parentBlk: 0 }
+        ]);
+    });
+
+    test("removes malformed entries before loop break and no-loop pop", () => {
+        logo.blockList = [
+            { name: "repeat", connections: [null, 1, 2] },
+            { name: "if", connections: [0, 2] },
+            { name: "print" }
+        ];
+
+        const loopTurtle = {
+            queue: [new Queue(9, 1, 99), null, new Queue(1, 1, 0)],
+            parentFlowQueue: [0]
+        };
+        logo.doBreak(loopTurtle);
+        expect(loopTurtle.queue).toEqual([expect.objectContaining({ blk: 9, parentBlk: 99 })]);
+
+        const noLoopTurtle = {
+            queue: [new Queue(2, 1, 1), undefined],
+            parentFlowQueue: []
+        };
+        logo.doBreak(noLoopTurtle);
+        expect(noLoopTurtle.queue).toEqual([]);
+    });
+
+    test("handles out-of-bounds or missing block indices without throwing", () => {
+        const tur = {
+            queue: [{ blk: 999, parentBlk: 888 }],
+            parentFlowQueue: []
+        };
+        logo.blockList = [{ name: "print" }];
+
+        expect(() => logo.doBreak(tur)).not.toThrow();
+        expect(tur.queue).toEqual([]);
+    });
+
+    test("breaks repeat loop immediately, preserving post-loop blocks and dropping pending iteration blocks", () => {
+        Queue._pool.length = 0;
+        const postLoop = new Queue(9, 1, 99);
+        const ifEntry = new Queue(1, 1, 0);
+        const noteEntry = new Queue(2, 1, 1);
+        const tur = {
+            queue: [postLoop, ifEntry, noteEntry],
+            parentFlowQueue: [0, 1]
+        };
+        logo.blockList = [
+            { name: "repeat", connections: [null, 1, 2] },
+            { name: "if", connections: [0, 2] },
+            { name: "note" }
+        ];
+
+        logo.doBreak(tur);
+
+        expect(tur.queue).toEqual([expect.objectContaining({ blk: 9, parentBlk: 99 })]);
+        expect(Queue._pool).toEqual(expect.arrayContaining([ifEntry, noteEntry]));
+        expect(tur.parentFlowQueue).toEqual([]);
+    });
+
+    test("ends only the inner run of a clamp when a break drops its end block", () => {
+        logo.stage = { dispatchEvent: jest.fn() };
+        const tur = {
+            queue: [new Queue(9, 1, 99), new Queue(2, 1, 0)],
+            parentFlowQueue: [0],
+            // Block 5 runs twice, so both runs end at block 2.
+            endOfClampSignals: { 2: ["_vibrato_0_5_1", "_vibrato_0_5_2"] },
+            listeners: {
+                _vibrato_0_5_1: Object.assign(jest.fn(), { clampBlock: 5 }),
+                _vibrato_0_5_2: Object.assign(jest.fn(), { clampBlock: 5 })
+            }
+        };
+        logo.blockList = [{ name: "repeat", connections: [null, 1, 2] }];
+
+        logo.doBreak(tur);
+
+        expect(logo.stage.dispatchEvent.mock.calls).toEqual([["_vibrato_0_5_2"]]);
+        expect(tur.endOfClampSignals[2]).toEqual(["_vibrato_0_5_1"]);
+    });
+
+    test("dispatches endOfClampSignals for blocks dropped by immediate loop break", () => {
+        const signalSpy = jest.fn();
+        logo.stage = { dispatchEvent: signalSpy };
+        const tur = {
+            queue: [
+                { blk: 1, parentBlk: 0 },
+                { blk: 2, parentBlk: 1 }
+            ],
+            endOfClampSignals: {
+                2: ["end-of-clamp-signal"]
+            },
+            parentFlowQueue: []
+        };
+        logo.blockList = [
+            { name: "repeat", connections: [null, 1, 2] },
+            { name: "if" },
+            { name: "note" }
+        ];
+
+        logo.doBreak(tur);
+
+        expect(tur.queue).toEqual([]);
+        expect(signalSpy).toHaveBeenCalledWith("end-of-clamp-signal");
+    });
+
+    test("breaks forever loop identified by parentBlk and flushes from queue", () => {
+        const tur = {
+            queue: [{ blk: 1, parentBlk: 0 }],
+            parentFlowQueue: []
+        };
+        logo.blockList = [{ name: "forever", connections: [null, 1] }, { name: "print" }];
+
+        logo.doBreak(tur);
+
+        expect(tur.queue.length).toBe(0);
+    });
+
+    test("handles until-loop parent and enqueues child flow", () => {
+        const tur = { queue: [{ blk: 0, parentBlk: null }], parentFlowQueue: [] };
+        logo.blockList = [
+            { name: "until", connections: [null, 1, 2, 3] },
+            { name: "boolean" },
+            { name: "print" },
+            { name: "forward" }
+        ];
+
+        logo.doBreak(tur);
+
+        expect(tur.parentFlowQueue).toEqual([0]);
+        expect(tur.queue[0].blk).toBe(3);
+    });
+
+    test("returns safely when turtle or turtle.queue is null or undefined", () => {
+        expect(() => logo.doBreak(null)).not.toThrow();
+        expect(() => logo.doBreak({})).not.toThrow();
+        expect(() => logo.doBreak({ queue: null })).not.toThrow();
+    });
+
+    test("keeps an action that On event queued while the loop was running", () => {
+        logo.blockList = [
+            { name: "repeat", connections: [null, 1, 2] },
+            { name: "if", connections: [0, 2] },
+            { name: "print" }
+        ];
+        const eventRun = new Queue(7, 1, 5);
+        eventRun.fromEvent = true;
+        const tur = {
+            queue: [new Queue(9, 1, 99), new Queue(1, 1, 0), eventRun],
+            parentFlowQueue: [0]
+        };
+
+        logo.doBreak(tur);
+
+        expect(tur.queue).toEqual([
+            expect.objectContaining({ blk: 9, parentBlk: 99 }),
+            expect.objectContaining({ blk: 7, parentBlk: 5, fromEvent: true })
+        ]);
+    });
+
+    test("keeps a queued On event action when the loop is found through loopFrames", () => {
+        logo.blockList = [
+            { name: "forever", connections: [null, 1, null] },
+            { name: "wait", connections: [0, null] }
+        ];
+        const bodyEntry = new Queue(1, 1, 0);
+        const eventRun = new Queue(7, 1, 5);
+        eventRun.fromEvent = true;
+        const tur = {
+            queue: [new Queue(9, 1, 99), bodyEntry, eventRun],
+            loopFrames: [{ blk: 0, bodyEntry, floor: 1 }],
+            parentFlowQueue: [0]
+        };
+
+        logo.doBreak(tur);
+
+        expect(tur.queue).toEqual([
+            expect.objectContaining({ blk: 9, parentBlk: 99 }),
+            expect.objectContaining({ blk: 7, fromEvent: true })
+        ]);
+    });
+
+    test("stops the child flow under a queued On event action when no loop is found", () => {
+        logo.blockList = [{ name: "if" }, { name: "print" }, { name: "print" }];
+        const eventRun = new Queue(7, 1, 5);
+        eventRun.fromEvent = true;
+        const tur = { queue: [new Queue(2, 1, 0), eventRun], parentFlowQueue: [] };
+
+        logo.doBreak(tur);
+
+        expect(tur.queue).toEqual([expect.objectContaining({ blk: 7, fromEvent: true })]);
+    });
+
+    test("does not take a queued On event action that starts with while as the loop", () => {
+        logo.blockList = [
+            { name: "if" },
+            { name: "print" },
+            { name: "while", connections: [null, 3, 4, 5] },
+            { name: "boolean", value: true },
+            { name: "stop" },
+            { name: "print" }
+        ];
+        const eventRun = new Queue(2, 1, null);
+        eventRun.fromEvent = true;
+        const tur = { queue: [new Queue(1, 1, 0), eventRun], parentFlowQueue: [] };
+
+        logo.doBreak(tur);
+
+        expect(tur.queue).toEqual([expect.objectContaining({ blk: 2, fromEvent: true })]);
+    });
+
+    test("preserves post-loop continuation whose parentBlk is repeat on Repeat 1 and final iteration", () => {
+        // Real RepeatBlock connections: [parent, countArg, bodyStart, postLoopOutflow]
+        logo.blockList = [
+            { name: "repeat", connections: [null, 1, 2, 4] },
+            { name: "number", value: 1 },
+            { name: "if", connections: [0, 3, 5, null] },
+            { name: "boolean", value: true },
+            { name: "print" },
+            { name: "stop" }
+        ];
+
+        // Repeat 1: body entry (count === 1) already popped before Stop runs, leaving only post-loop entry.
+        const repeatOneTurtle = {
+            queue: [new Queue(4, 1, 0)],
+            parentFlowQueue: [0, 2]
+        };
+        logo.doBreak(repeatOneTurtle);
+        expect(repeatOneTurtle.queue).toEqual([expect.objectContaining({ blk: 4, parentBlk: 0 })]);
+
+        // Repeat > 1 final iteration with an inner sibling still queued above the post-loop entry.
+        const finalIterTurtle = {
+            queue: [new Queue(4, 1, 0), new Queue(5, 1, 2)],
+            parentFlowQueue: [0, 2]
+        };
+        logo.doBreak(finalIterTurtle);
+        expect(finalIterTurtle.queue).toEqual([expect.objectContaining({ blk: 4, parentBlk: 0 })]);
+    });
+
+    describe("runtime runFromBlockNow integration", () => {
+        let mockActivity;
+        let turtle0;
+
+        beforeEach(() => {
+            setupLogoEnv();
+            turtle0 = createMockTurtle();
+            mockActivity = createMockActivity(turtle0);
+            logo = new Logo(mockActivity);
+            logo.turtleDelay = 0;
+            mockActivity.logo = logo;
+        });
+
+        const makeStep = (name, connections, onFlow) => ({
+            name,
+            connections,
+            isValueBlock: () => false,
+            isArgBlock: () => false,
+            protoblock: {
+                args: 0,
+                dockTypes: ["flow"],
+                flow: (args, lg, turIdx, blk) => (onFlow ? onFlow(lg, turIdx, blk) : null)
+            }
+        });
+
+        test("preserves post-loop continuation on Repeat 1 when Stop runs inside the body", () => {
+            const log = [];
+            // 0: start -> 1: repeat(1) [2: if -> 3: stop; 4: printInside] -> 5: printOutside
+            const blocks = [
+                makeStep("start", [null, 1]),
+                makeStep("repeat", [0, null, 2, 5], () => [2, 1]),
+                makeStep("if", [1, null, 3, 4], () => [3, 1]),
+                makeStep("stop", [2, null], (lg, t) => lg.doBreak(lg.turtles.ithTurtle(t))),
+                makeStep("print", [2, null], () => {
+                    log.push("inside");
+                }),
+                makeStep("print", [1, null], () => {
+                    log.push("outside");
+                })
+            ];
+            logo.blockList = blocks;
+            mockActivity.blocks.blockList = blocks;
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(log).toEqual(["outside"]);
+            expect(turtle0.loopFrames).toEqual([]);
+        });
+
+        test("preserves post-loop continuation when breaking on final iteration of Repeat 2", () => {
+            const log = [];
+            let iter = 0;
+            // 0: start -> 1: repeat(2) [2: if(iter === 2) -> 3: stop; 4: printInside] -> 5: printOutside
+            const blocks = [
+                makeStep("start", [null, 1]),
+                makeStep("repeat", [0, null, 2, 5], () => [2, 2]),
+                makeStep("if", [1, null, 3, 4], () => {
+                    iter += 1;
+                    return iter === 2 ? [3, 1] : null;
+                }),
+                makeStep("stop", [2, null], (lg, t) => lg.doBreak(lg.turtles.ithTurtle(t))),
+                makeStep("print", [2, null], () => {
+                    log.push(`inside-${iter}`);
+                }),
+                makeStep("print", [1, null], () => {
+                    log.push("outside");
+                })
+            ];
+            logo.blockList = blocks;
+            mockActivity.blocks.blockList = blocks;
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(log).toEqual(["inside-1", "outside"]);
+            expect(turtle0.loopFrames).toEqual([]);
+        });
+
+        test("breaking inner Repeat 1 keeps outer Repeat 2 and after-inner blocks running", () => {
+            const log = [];
+            // 0: start -> 1: repeat(2) [2: repeat(1) [3: stop] -> 4: afterInner] -> 5: afterOuter
+            const blocks = [
+                makeStep("start", [null, 1]),
+                makeStep("repeat", [0, null, 2, 5], () => [2, 2]),
+                makeStep("repeat", [1, null, 3, 4], () => [3, 1]),
+                makeStep("stop", [2, null], (lg, t) => lg.doBreak(lg.turtles.ithTurtle(t))),
+                makeStep("print", [2, null], () => {
+                    log.push("afterInner");
+                }),
+                makeStep("print", [1, null], () => {
+                    log.push("afterOuter");
+                })
+            ];
+            logo.blockList = blocks;
+            mockActivity.blocks.blockList = blocks;
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(log).toEqual(["afterInner", "afterInner", "afterOuter"]);
+            expect(turtle0.loopFrames).toEqual([]);
+        });
+
+        test("drops actionBoundaries from discarded inner actions while keeping outer action boundary for Return", () => {
+            const log = [];
+            // 0: start -> 1: do(outer) -> 9: afterOuterStart
+            // outer: 2: repeat(1) [3: do(inner) -> 6: skippedAfterInner] -> 7: return -> 8: skippedAfterReturn
+            // inner: 4: stop -> 5: skippedAfterStopInInner
+            const blocks = [
+                makeStep("start", [null, 1]),
+                makeStep("do", [0, null, 2, 9], () => [2, 1]),
+                makeStep("repeat", [1, null, 3, 7], () => [3, 1]),
+                makeStep("do", [2, null, 4, 6], () => [4, 1]),
+                makeStep("stop", [3, null], (lg, t) => lg.doBreak(lg.turtles.ithTurtle(t))),
+                makeStep("print", [4, null], () => {
+                    log.push("skippedAfterStopInInner");
+                }),
+                makeStep("print", [3, null], () => {
+                    log.push("skippedAfterInner");
+                }),
+                makeStep("return", [2, null], () => [null, 0, true]),
+                makeStep("print", [7, null], () => {
+                    log.push("skippedAfterReturn");
+                }),
+                makeStep("print", [1, null], () => {
+                    log.push("afterOuter");
+                })
+            ];
+            logo.blockList = blocks;
+            mockActivity.blocks.blockList = blocks;
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(log).toEqual(["afterOuter"]);
+            expect(turtle0.actionBoundaries).toEqual([]);
+            expect(turtle0.loopFrames).toEqual([]);
+        });
+    });
 });
 
 // ─── Logo setDispatchBlock ────────────────────────────────────────────────────
@@ -1143,6 +1540,20 @@ describe("Logo setDispatchBlock", () => {
         mockActivity.blocks.sameGeneration.mockReturnValue(true);
         logo.setDispatchBlock(0, 0, "sig-b");
         expect(turtle0.endOfClampSignals[2]).toEqual(["sig-a", "sig-b"]);
+    });
+
+    test("ends a note in a Backward clamp at the block above it", () => {
+        logo.blockList = [
+            { name: "backward", connections: [null, 1, null] },
+            { name: "hidden", connections: [0, 2] },
+            { name: "newnote", connections: [1, null, null, 3] },
+            { name: "hidden", connections: [2, null] }
+        ];
+        mockActivity.blocks.sameGeneration.mockImplementation(first => first === 1);
+        turtle0.singer.backward = [0];
+
+        logo.setDispatchBlock(2, 0, "_playnote");
+        expect(turtle0.endOfClampSignals).toEqual({ 1: ["_playnote"] });
     });
 });
 
@@ -1401,6 +1812,26 @@ describe("Logo doStopTurtles", () => {
             mockListener,
             false
         );
+    });
+
+    test("doStopTurtles restores painter.wrap baseline and clears _wrapStack", () => {
+        turtle.painter.wrap = true;
+        turtle.painter._wrapStack = [null, false];
+        const wrapListener = jest.fn();
+        turtle.listeners = { _wrap_0_10: wrapListener };
+
+        logo.doStopTurtles();
+
+        expect(turtle.painter.wrap).toBeNull();
+        expect(turtle.painter._wrapStack).toEqual([]);
+        expect(turtle.listeners).toEqual({});
+
+        turtle.painter.wrap = false;
+        turtle.painter._wrapStack = [true];
+        logo.doStopTurtles();
+
+        expect(turtle.painter.wrap).toBe(true);
+        expect(turtle.painter._wrapStack).toEqual([]);
     });
 
     test("unhighlights all blocks on stop when blocks are visible", () => {
@@ -1951,6 +2382,22 @@ describe("Logo doStopTurtles", () => {
 
         // Cleanup after completion MUST NOT be called because execution resumed after the loop
         expect(logo._cleanupAfterCompletion).not.toHaveBeenCalled();
+    });
+
+    test("global Stop clears interrupted Glides before another mouse can reuse the singer", () => {
+        const other = createMockTurtle();
+        logo.turtles.turtleList = [turtle, other];
+        other.singer.glide = [1 / 16, 1 / 8];
+        other.singer.glideOverride = 3;
+        other.endOfClampSignals = { 20: ["outer", "inner"] };
+        other.listeners = { outer: jest.fn(), inner: jest.fn() };
+
+        logo.doStopTurtles();
+
+        expect(other.singer.glide).toEqual([]);
+        expect(other.singer.glideOverride).toBe(0);
+        expect(other.endOfClampSignals).toEqual({});
+        expect(other.listeners).toEqual({});
     });
 
     test("multi-turtle cleanup on stop: resets tie state and clamp signals across all turtles", () => {
@@ -2785,6 +3232,44 @@ describe("Logo runLogoCommands", () => {
         expect(document.body.style.cursor).toBe("default");
     });
 
+    test("says there is nothing to run and resets the Stop button without a Start block", () => {
+        jest.useFakeTimers();
+        logo.blockList = [];
+        mockActivity.blocks.stackList = [];
+
+        const prepSynths = jest.spyOn(logo, "prepSynths");
+
+        logo.runLogoCommands(null, null);
+        jest.runOnlyPendingTimers();
+
+        expect(mockActivity.textMsg).toHaveBeenCalledWith(
+            "There is nothing to run. Add a Start block."
+        );
+        expect(prepSynths).not.toHaveBeenCalled();
+        expect(mockActivity.blocks.findStacks).toHaveBeenCalledTimes(1);
+        expect(mockActivity.onStopTurtle).toHaveBeenCalled();
+        jest.useRealTimers();
+    });
+
+    test.each([
+        ["sets up audio for a Start block", false, 1],
+        ["skips audio setup when the only Start block is in the trash", true, 0]
+    ])("%s", (_name, trash, calls) => {
+        jest.useFakeTimers();
+        logo.blockList = [{ name: "start", trash, value: 0, connections: [null, null, null] }];
+        mockActivity.blocks.stackList = [0];
+        const prepSynths = jest.spyOn(logo, "prepSynths").mockImplementation(() => {});
+        const runFromBlock = jest.spyOn(logo, "runFromBlock").mockImplementation(() => {});
+
+        logo.runLogoCommands(null, null);
+        jest.runOnlyPendingTimers();
+
+        expect(prepSynths).toHaveBeenCalledTimes(calls);
+        expect(runFromBlock).toHaveBeenCalledTimes(calls);
+        expect(mockActivity.blocks.findStacks).toHaveBeenCalledTimes(1);
+        jest.useRealTimers();
+    });
+
     test("clears all notation export flags and restores default cursor when there are no turtles", () => {
         mockActivity.turtles.turtleCount.mockReturnValue(0);
         logo.runningMIDI = true;
@@ -3310,45 +3795,163 @@ describe("Logo runFromBlock", () => {
         });
     });
 
-    describe("fast-export synchronous scheduling", () => {
-        test("runs runFromBlockNow synchronously while exporting notation", () => {
-            timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(fn => {
-                fn();
-                return 5;
-            });
-            logo.runFromBlockNow = jest.fn();
+    describe("notation export scheduling", () => {
+        let turtle1;
+        let ran;
+
+        beforeEach(() => {
+            jest.useFakeTimers();
+            turtle1 = createMockTurtle();
+            for (const tur of [turtle0, turtle1]) {
+                tur.singer.turtleTime = 0;
+                tur.runGeneration = 0;
+            }
+            mockActivity.turtles.turtleList = [turtle0, turtle1];
+            mockActivity.turtles.ithTurtle = jest.fn(i => (String(i) === "1" ? turtle1 : turtle0));
+            ran = [];
+            logo.runFromBlockNow = jest.fn((l, turtle, blk) => ran.push([turtle, blk]));
             logo.turtleDelay = 25;
             logo.stopTurtle = false;
+            logo.runningAbc = true;
+        });
+
+        afterEach(() => {
+            jest.useRealTimers();
+        });
+
+        test("queues the block and runs it on the next tick, without the turtle delay", () => {
             turtle0.waitTime = 10;
-            logo.runningLilypond = true;
 
             logo.runFromBlock(logo, 0, 3, 1, "x");
+            expect(logo.runFromBlockNow).not.toHaveBeenCalled();
 
-            expect(timeoutSpy).not.toHaveBeenCalled();
+            jest.advanceTimersByTime(0);
             expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, 3, 1, "x");
         });
 
-        test("yields via setGuardedTimeout every _EXPORT_YIELD_AFTER_SYNC_RUNS transitions", () => {
-            const guardedSpy = jest.spyOn(logo.timerManager, "setGuardedTimeout");
-            logo.runFromBlockNow = jest.fn();
-            logo.turtleDelay = 25;
-            logo.stopTurtle = false;
-            turtle0.waitTime = 10;
-            logo.runningMxml = true;
+        test("runs the turtle that is earliest in the music first", () => {
+            turtle0.singer.turtleTime = 2;
+            turtle1.singer.turtleTime = 1;
 
-            for (let i = 0; i < logo._EXPORT_YIELD_AFTER_SYNC_RUNS; i++) {
-                logo.runFromBlock(logo, 0, 3, 1, "x");
+            logo.runFromBlock(logo, 0, 3, 0, null);
+            logo.runFromBlock(logo, 1, 7, 0, null);
+            jest.runAllTimers();
+
+            expect(ran).toEqual([
+                [1, 7],
+                [0, 3]
+            ]);
+        });
+
+        test("takes turns between turtles at the same time, in queue order", () => {
+            turtle0.singer.turtleTime = 1;
+            turtle1.singer.turtleTime = 1;
+            logo.runFromBlockNow = jest.fn((l, turtle, blk) => {
+                ran.push([turtle, blk]);
+                if (blk < 3) logo.runFromBlock(logo, turtle, blk + 1, 0, null);
+            });
+
+            logo.runFromBlock(logo, 0, 1, 0, null);
+            logo.runFromBlock(logo, 1, 1, 0, null);
+            jest.runAllTimers();
+
+            expect(ran).toEqual([
+                [0, 1],
+                [1, 1],
+                [0, 2],
+                [1, 2],
+                [0, 3],
+                [1, 3]
+            ]);
+        });
+
+        test("moves a turtle on by a wait its notes do not cover", () => {
+            turtle1.singer.turtleTime = 0.25;
+            turtle0.waitTime = 500;
+
+            logo.runFromBlock(logo, 0, 3, 0, null);
+            logo.runFromBlock(logo, 1, 7, 0, null);
+            jest.runAllTimers();
+
+            expect(turtle0.doWait).toHaveBeenCalledWith(0);
+            expect(ran).toEqual([
+                [1, 7],
+                [0, 3]
+            ]);
+        });
+
+        test("counts a wait once when it also moves the turtle time", () => {
+            turtle0.singer.turtleTime = 1;
+            turtle1.singer.turtleTime = 1.5;
+            turtle0.waitTime = 1000;
+
+            logo.runFromBlock(logo, 0, 3, 0, null);
+            logo.runFromBlock(logo, 1, 7, 0, null);
+            jest.runAllTimers();
+
+            expect(ran).toEqual([
+                [0, 3],
+                [1, 7]
+            ]);
+        });
+
+        test("yields every _EXPORT_YIELD_AFTER_SYNC_RUNS steps", () => {
+            const steps = logo._EXPORT_YIELD_AFTER_SYNC_RUNS + 5;
+            for (let i = 0; i < steps; i++) {
+                logo.runFromBlock(logo, 0, i, 0, null);
             }
 
-            expect(logo.runFromBlockNow).toHaveBeenCalledTimes(
-                logo._EXPORT_YIELD_AFTER_SYNC_RUNS - 1
-            );
-            expect(guardedSpy).toHaveBeenCalledTimes(1);
-            expect(guardedSpy).toHaveBeenCalledWith(expect.any(Function), 0, expect.any(Function));
+            jest.advanceTimersByTime(0);
+            expect(ran).toHaveLength(logo._EXPORT_YIELD_AFTER_SYNC_RUNS);
 
-            logo.runFromBlock(logo, 0, 3, 1, "x");
-            expect(logo.runFromBlockNow).toHaveBeenCalledTimes(logo._EXPORT_YIELD_AFTER_SYNC_RUNS);
-            expect(guardedSpy).toHaveBeenCalledTimes(1);
+            jest.runAllTimers();
+            expect(ran).toHaveLength(steps);
+        });
+
+        test("keeps running the other turtles when a block throws", () => {
+            logo.runFromBlockNow = jest.fn((l, turtle, blk) => {
+                ran.push([turtle, blk]);
+                if (turtle === 0) throw new Error("bad block");
+            });
+
+            logo.runFromBlock(logo, 0, 3, 0, null);
+            logo.runFromBlock(logo, 1, 7, 0, null);
+            expect(() => jest.advanceTimersByTime(0)).toThrow("bad block");
+            jest.runAllTimers();
+
+            expect(ran).toEqual([
+                [0, 3],
+                [1, 7]
+            ]);
+        });
+
+        test("drops the steps of a mouse that was stopped", () => {
+            logo.runFromBlock(logo, 0, 3, 0, null);
+            logo.runFromBlock(logo, 1, 7, 0, null);
+            turtle1.runGeneration += 1;
+            jest.runAllTimers();
+
+            expect(ran).toEqual([[0, 3]]);
+        });
+
+        test("drops the queued steps when the run is reset", () => {
+            logo.runFromBlock(logo, 0, 3, 0, null);
+            logo._resetExportSteps();
+            jest.runAllTimers();
+
+            expect(ran).toEqual([]);
+        });
+
+        test("leaves the steps of a new run to its own timer", () => {
+            logo.runFromBlock(logo, 0, 3, 0, null);
+            logo.runGeneration += 1;
+            logo._resetExportSteps();
+            for (let i = 0; i < logo._EXPORT_YIELD_AFTER_SYNC_RUNS + 5; i++) {
+                logo.runFromBlock(logo, 1, i, 0, null);
+            }
+
+            jest.advanceTimersByTime(0);
+            expect(ran).toHaveLength(logo._EXPORT_YIELD_AFTER_SYNC_RUNS);
         });
 
         test("_exportingNotation is false outside exports", () => {
@@ -3454,6 +4057,344 @@ describe("Logo runFromBlockNow", () => {
 
             expect(() => logo.runFromBlockNow(logo, 0, 0, 0, null)).not.toThrow();
             expect(mockActivity.textMsg).toHaveBeenCalledWith("3");
+        });
+
+        test("a graphics block in a Note keeps the value of a box but not of the mouse", () => {
+            const value = (name, arg) => ({
+                name,
+                protoblock: { args: 0, dockTypes: ["anyout"], arg },
+                connections: [1],
+                isValueBlock: () => true
+            });
+            let box = 10;
+            let x = 1;
+            const graphics = [];
+            turtle0.singer.inNoteBlock = [9];
+            turtle0.singer.embeddedGraphics = { 9: graphics };
+            logo.blockList = [
+                {
+                    name: "forward",
+                    protoblock: {
+                        args: 1,
+                        dockTypes: ["out", "numberin", "in"],
+                        flow: () => void graphics.push(0)
+                    },
+                    connections: [null, 1, null],
+                    isValueBlock: () => false,
+                    isArgBlock: () => false
+                },
+                {
+                    name: "plus",
+                    protoblock: {
+                        args: 2,
+                        dockTypes: ["anyout", "anyin", "anyin"],
+                        arg: () => logo.parseArg(logo, 0, 2, 1) + logo.parseArg(logo, 0, 3, 1)
+                    },
+                    connections: [0, 2, 3],
+                    isValueBlock: () => false
+                },
+                value("namedbox", () => box),
+                value("x", () => x)
+            ];
+
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+            box = 40;
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+            box = 70;
+            x = 2;
+
+            expect(graphics.map(entry => entry.blk)).toEqual([0, 0]);
+            const { EmbeddedGraphicsScheduler } = require("../embedded-graphics-scheduler");
+            const scheduler = new EmbeddedGraphicsScheduler(logo);
+            // The box as it was, x as it is when the note plays.
+            expect(graphics.map(entry => scheduler._parseArg(0, entry, 1))).toEqual([12, 42]);
+            // Outside the scheduler the box reads as usual.
+            expect(logo.parseArg(logo, 0, 1, 0)).toBe(72);
+        });
+
+        test("a graphics block in a Note keeps action arguments, heap entries and Calculate's arguments", () => {
+            const { EmbeddedGraphicsScheduler } = require("../embedded-graphics-scheduler");
+            const scheduler = new EmbeddedGraphicsScheduler(logo);
+            const value = (name, arg) => ({
+                name,
+                protoblock: { args: 0, dockTypes: ["anyout"], arg },
+                connections: [0],
+                isValueBlock: () => true
+            });
+            const heap = [30, 20, 10];
+            const graphics = [];
+            const forward = child => {
+                logo.blockList = [
+                    {
+                        name: "forward",
+                        protoblock: {
+                            args: 1,
+                            dockTypes: ["out", "numberin", "in"],
+                            flow: () => void graphics.push(0)
+                        },
+                        connections: [null, 1, null],
+                        isValueBlock: () => false,
+                        isArgBlock: () => false
+                    },
+                    ...child
+                ];
+                graphics.length = 0;
+                logo.runFromBlockNow(logo, 0, 0, 0, [1]);
+                logo.runFromBlockNow(logo, 0, 0, 0, [2]);
+                logo.receivedArg = null;
+                return graphics.map(entry => scheduler._parseArg(0, entry, 1));
+            };
+            turtle0.singer.inNoteBlock = [9];
+            turtle0.singer.embeddedGraphics = { 9: graphics };
+            const namedarg = value("namedarg", (l, turtle, blk, received) => received?.[0]);
+
+            expect(forward([namedarg])).toEqual([1, 2]);
+
+            // Playing the note does not take more from the heap.
+            expect(forward([value("pop", () => heap.pop())])).toEqual([10, 20]);
+            expect(heap).toEqual([30]);
+
+            // The heap and its empty check are the ones the block saw.
+            const later = [[1], [1, 2], [1, 2, 3]];
+            expect(forward([value("heap", () => JSON.stringify(later.shift()))])).toEqual([
+                "[1]",
+                "[1,2]"
+            ]);
+            const empty = [true, false, true];
+            expect(forward([value("heapEmpty", () => empty.shift())])).toEqual([true, false]);
+
+            const calculate = {
+                name: "namedcalcArg",
+                protoblock: {
+                    args: 0,
+                    dockTypes: ["anyout", "anyin"],
+                    arg: (l, turtle, blk, received) =>
+                        logo.parseArg(logo, turtle, 2, blk, received) +
+                        logo.parseArg(logo, turtle, 3, blk, received)
+                },
+                connections: [0, 2, 3],
+                isValueBlock: () => false,
+                isArgClamp: () => true
+            };
+            expect(forward([calculate, namedarg, { ...namedarg }])).toEqual([2, 4]);
+        });
+
+        test("a graphics block that Calculate runs again keeps the value of each run", () => {
+            const { EmbeddedGraphicsScheduler } = require("../embedded-graphics-scheduler");
+            const scheduler = new EmbeddedGraphicsScheduler(logo);
+            const graphics = [];
+            let box = 2;
+            logo.returns = { 0: [] };
+            logo.returned = {};
+            turtle0.singer.inNoteBlock = [9];
+            turtle0.singer.embeddedGraphics = { 9: graphics };
+            const value = (name, arg) => ({
+                name,
+                protoblock: { args: 0, dockTypes: ["anyout"], arg },
+                connections: [0],
+                isValueBlock: () => true
+            });
+            logo.blockList = [
+                {
+                    name: "setxy",
+                    protoblock: {
+                        args: 2,
+                        dockTypes: ["out", "numberin", "numberin", "in"],
+                        flow: () => void graphics.push(0)
+                    },
+                    connections: [null, 1, 2, null],
+                    isValueBlock: () => false,
+                    isArgBlock: () => false
+                },
+                value("namedbox", () => box),
+                // Runs the Set XY block once more with the box at 1.
+                value("namedcalc", (l, turtle, blk, received) => {
+                    if (box === 2) {
+                        box = 1;
+                        logo.runCalculation(0, 0, ["inner"]);
+                        box = 2;
+                    }
+                    return received[0];
+                })
+            ];
+
+            logo.runFromBlockNow(logo, 0, 0, 0, ["outer"]);
+            box = 5;
+            logo.receivedArg = ["later"];
+
+            expect(graphics.map(entry => scheduler._parseArg(0, entry, 1))).toEqual([1, 2]);
+            expect(graphics.map(entry => scheduler._parseArg(0, entry, 2))).toEqual([
+                "inner",
+                "outer"
+            ]);
+        });
+
+        test("a graphics block in a Note keeps a box read before its notes are counted", () => {
+            const { EmbeddedGraphicsScheduler } = require("../embedded-graphics-scheduler");
+            const scheduler = new EmbeddedGraphicsScheduler(logo);
+            const graphics = [];
+            let box = 10;
+            let counts = 0;
+            logo.notation.setStagingAside = jest.fn();
+            logo.notation.restoreStaging = jest.fn();
+            turtle0.singer.inNoteBlock = [9];
+            turtle0.singer.embeddedGraphics = { 9: graphics };
+            const value = (name, arg) => ({
+                name,
+                protoblock: { args: 0, dockTypes: ["anyout"], arg },
+                connections: [0],
+                isValueBlock: () => true
+            });
+            const flow = (name, args, run) => ({
+                name,
+                protoblock: { args, dockTypes: ["out", "numberin", "numberin", "in"], flow: run },
+                connections: [null, 1, 2, null].slice(0, args + 1).concat(null),
+                isValueBlock: () => false,
+                isArgBlock: () => false
+            });
+            logo.blockList = [
+                flow("setxy", 2, () => void graphics.push(0)),
+                value("namedbox", () => box),
+                value("notecounter", () => {
+                    logo.runWithoutNotation(0, () => logo.runFromBlockNow(logo, 0, 3, 1, null));
+                    return ++counts;
+                }),
+                flow("wait", 0, () => {})
+            ];
+
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+            box = 50;
+
+            expect(scheduler._parseArg(0, graphics[0], 1)).toBe(10);
+
+            // The counted blocks read their own values while the note plays.
+            logo._keptValues = new Map([[1, 10]]);
+            let counted;
+            logo.runWithoutNotation(0, () => (counted = logo.parseArg(logo, 0, 1, 0)));
+            expect(counted).toBe(50);
+            expect(logo.parseArg(logo, 0, 1, 0)).toBe(10);
+        });
+
+        test.each([
+            ["the mouse that set the beat", 0],
+            ["the beat's own mouse", 1]
+        ])(
+            "a beat action keeps the value of a box for a graphics block in a Note of %s",
+            (_, to) => {
+                const { EmbeddedGraphicsScheduler } = require("../embedded-graphics-scheduler");
+                const scheduler = new EmbeddedGraphicsScheduler(logo);
+                const graphics = [];
+                let box = 10;
+                const turtle1 = createMockTurtle();
+                const receiver = [turtle0, turtle1][to];
+                logo.turtles.ithTurtle = jest.fn(i => [turtle0, turtle1][i]);
+                turtle0.companionTurtle = 1;
+                logo.turtles.turtleList = [turtle0, turtle1];
+                receiver.singer.inNoteBlock = [9];
+                receiver.singer.embeddedGraphics = { 9: graphics };
+                logo.blockList = [
+                    {
+                        name: "forward",
+                        protoblock: {
+                            args: 1,
+                            dockTypes: ["out", "numberin", "in"],
+                            flow: () => void graphics.push(0)
+                        },
+                        connections: [null, 1, null],
+                        isValueBlock: () => false,
+                        isArgBlock: () => false
+                    },
+                    {
+                        name: "namedbox",
+                        protoblock: { args: 0, dockTypes: ["anyout"], arg: () => box },
+                        connections: [0],
+                        isValueBlock: () => true
+                    }
+                ];
+
+                logo.runFromBlockNow(logo, 1, 0, 0, null);
+                box = 50;
+
+                expect(graphics).toHaveLength(1);
+                expect(scheduler._parseArg(to, graphics[0], 1)).toBe(10);
+            }
+        );
+
+        test("a graphics block that fails in a Note leaves no value for its repeats or the next Note", async () => {
+            const { EmbeddedGraphicsScheduler } = require("../embedded-graphics-scheduler");
+            const scheduler = new EmbeddedGraphicsScheduler(logo);
+            const value = (name, arg) => ({
+                name,
+                protoblock: { args: 0, dockTypes: ["anyout"], arg },
+                connections: [1],
+                isValueBlock: () => true
+            });
+            let box = 0;
+            let fails = false;
+            const embedded = { 8: [], 9: [] };
+            const inNote = note => {
+                turtle0.singer.inNoteBlock = [note];
+                logo.runFromBlockNow(logo, 0, 0, 0, null);
+            };
+            logo.blockList = [
+                {
+                    name: "setcolor",
+                    protoblock: {
+                        args: 1,
+                        dockTypes: ["out", "numberin", "in"],
+                        flow: () => void embedded[last(turtle0.singer.inNoteBlock)].push(0)
+                    },
+                    connections: [null, 1, null],
+                    isValueBlock: () => false,
+                    isArgBlock: () => false
+                },
+                {
+                    name: "plus",
+                    protoblock: {
+                        args: 2,
+                        dockTypes: ["anyout", "anyin", "anyin"],
+                        arg: () => logo.parseArg(logo, 0, 2, 1) + logo.parseArg(logo, 0, 3, 1)
+                    },
+                    connections: [0, 2, 3],
+                    isValueBlock: () => false
+                },
+                value("namedbox", () => box),
+                value("x", () => {
+                    if (fails) throw new Error("bad input");
+                    return 0;
+                })
+            ];
+            turtle0.singer.embeddedGraphics = embedded;
+            turtle0.singer.suppressOutput = false;
+            turtle0.painter.doSetColor = jest.fn();
+
+            // The same block twice in one Note, then once in the next.
+            for (const [note, amount] of [
+                [8, 10],
+                [8, 40],
+                [9, 70]
+            ]) {
+                box = amount;
+                inNote(note);
+            }
+            box = 100;
+
+            const timers = [];
+            logo._timerManager.setGuardedTimeout = jest.fn(fn => timers.push(fn));
+            logo.deps.utils.delayExecution = jest.fn(() => Promise.resolve());
+            await scheduler.schedule(0, 0.5, 8, 0);
+            await scheduler.schedule(0, 0.5, 9, 0);
+            const [first, second, next] = timers;
+
+            fails = true;
+            expect(first).toThrow("bad input");
+            expect(logo._keptValues).toBeNull();
+            fails = false;
+            expect(logo.parseArg(logo, 0, 1, 0)).toBe(100);
+
+            second();
+            next();
+            expect(turtle0.painter.doSetColor.mock.calls).toEqual([[40], [70]]);
         });
 
         test("standalone arg-block echo forwards the real receivedArg, not a stale logo.receivedArg (#8690)", () => {
@@ -4213,6 +5154,20 @@ describe("Logo runFromBlockNow", () => {
         expect(mockActivity.blocks.updateParameterBlock).toHaveBeenCalledWith(logo, 0, 10);
         expect(mockActivity.refreshCanvas).toHaveBeenCalledTimes(1);
     });
+
+    test("updates parameter displays after the last block of the program", () => {
+        timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(() => 33);
+        // A flow block with nothing below it, like the last print in a start stack.
+        logo.blockList = [makeFlowBlock("print")];
+        turtle0.parameterQueue = [10];
+        logo.turtleDelay = 10;
+        mockActivity.blocks.updateParameterBlock.mockReturnValue(true);
+
+        logo.runFromBlockNow(logo, 0, 0, 0, null);
+
+        expect(mockActivity.blocks.updateParameterBlock).toHaveBeenCalledWith(logo, 0, 10);
+        expect(mockActivity.refreshCanvas).toHaveBeenCalledTimes(1);
+    });
 });
 
 // ─── Logo runCalculation ──────────────────────────────────────────────────────
@@ -4227,6 +5182,7 @@ describe("Logo runCalculation", () => {
         block.connections = [null, null, next];
         block.protoblock.flow = jest.fn(() => {
             logo.returns[0].push(value);
+            logo.returned[0] = true;
             return [null, null, true];
         });
         return block;
@@ -4239,6 +5195,7 @@ describe("Logo runCalculation", () => {
         logo = new Logo(mockActivity);
         mockActivity.logo = logo;
         logo.returns = { 0: [] };
+        logo.returned = { 0: false };
         logo.onStopTurtle = jest.fn();
     });
 
@@ -4251,6 +5208,103 @@ describe("Logo runCalculation", () => {
 
         expect(logo.runCalculation(0, 0, [])).toBe(0.25);
         expect(logo.returns[0]).toEqual([]);
+    });
+
+    test("does not return a value left by an action run with Do", () => {
+        logo.returns[0] = [7];
+        logo.blockList = [makeFlowBlock("print")];
+
+        expect(logo.runCalculation(0, 0, [])).toBeUndefined();
+        expect(logo.returns[0]).toEqual([7]);
+    });
+
+    test("returns its own value even when an earlier value is on the stack", () => {
+        logo.returns[0] = [7];
+        logo.blockList = [returnBlock(3)];
+
+        expect(logo.runCalculation(0, 0, [])).toBe(3);
+        expect(logo.returns[0]).toEqual([7]);
+    });
+
+    test("drops extra values pushed while the action runs", () => {
+        jest.spyOn(logo, "runFromBlockNow").mockImplementation(() => {
+            logo.returns[0].push(4, 5);
+            logo.returned[0] = true;
+        });
+
+        expect(logo.runCalculation(0, 0, [])).toBe(5);
+        expect(logo.returns[0]).toEqual([]);
+    });
+
+    test("returns its value when the action reads an old value with returnValue first", () => {
+        logo.returns[0] = [7];
+        jest.spyOn(logo, "runFromBlockNow").mockImplementation(() => {
+            // returnValue pops the 7, then Return pushes 3: [7] -> [] -> [3]
+            logo.returns[0].pop();
+            logo.returns[0].push(3);
+            logo.returned[0] = true;
+        });
+
+        expect(logo.runCalculation(0, 0, [])).toBe(3);
+        expect(logo.returns[0]).toEqual([]);
+    });
+
+    test("does not return an old value when a nested Do's value is read with returnValue", () => {
+        logo.returns[0] = [7];
+        jest.spyOn(logo, "runFromBlockNow").mockImplementation(() => {
+            // A Do inside the action returns 3 (its Return doesn't mark this
+            // Calculate), then returnValue reads it: [7] -> [7, 3] -> [7]
+            logo.returns[0].push(3);
+            logo.returns[0].pop();
+        });
+
+        expect(logo.runCalculation(0, 0, [])).toBeUndefined();
+        expect(logo.returns[0]).toEqual([7]);
+    });
+
+    test("does not count a Return reached by a nested Calculate", () => {
+        logo.blockList = [makeFlowBlock("print"), returnBlock(3)];
+        jest.spyOn(logo, "runFromBlockNow").mockImplementation((_, turtle, blk) => {
+            if (blk === 0) {
+                expect(logo.runCalculation(turtle, 1, [])).toBe(3);
+            } else {
+                logo.blockList[blk].protoblock.flow();
+            }
+        });
+
+        expect(logo.runCalculation(0, 0, [])).toBeUndefined();
+        expect(logo.returns[0]).toEqual([]);
+    });
+
+    test("returns after nested Do calls that end together", () => {
+        // A: Do B; Return 100. B: Do C. C: Print 1.
+        // B and C end at the same time, so both of their boundaries must go
+        // before A's Return runs, or the Return is taken as one of theirs.
+        const doB = { ...makeFlowBlock("do", [1, 1]), connections: [null, null, 2] };
+        const doC = { ...makeFlowBlock("do", [3, 1]), connections: [null, null, null] };
+        const ret100 = returnBlock(100);
+        ret100.connections = [0, null, null];
+        ret100.protoblock.flow = jest.fn(() => {
+            logo.returns[0].push(100);
+            if (turtle0.actionBoundaries.length === 0) {
+                logo.returned[0] = true;
+            }
+            return [null, null, true];
+        });
+        const print1 = { ...makeFlowBlock("print"), connections: [1, null, null] };
+        logo.blockList = [doB, doC, ret100, print1];
+
+        expect(logo.runCalculation(0, 0, [])).toBe(100);
+        expect(print1.protoblock.flow).toHaveBeenCalled();
+        expect(logo.returns[0]).toEqual([]);
+    });
+
+    test("restores the Return flag after it runs", () => {
+        logo.returned[0] = true;
+        logo.blockList = [returnBlock(3)];
+
+        logo.runCalculation(0, 0, []);
+        expect(logo.returned[0]).toBe(true);
     });
 
     test("passes the action args to the action", () => {
@@ -4333,6 +5387,42 @@ describe("Logo runCalculation", () => {
         expect(turtle0.calculating).toBe(0);
         expect(turtle0.actionBoundaries).toBe(actionBoundaries);
         expect(turtle0.butNotThese).toBe(butNotThese);
+    });
+});
+
+describe("Logo counted runs", () => {
+    let logo;
+    let turtle0;
+
+    beforeEach(() => {
+        setupLogoEnv();
+        turtle0 = createMockTurtle({ running: true });
+        const activity = createMockActivity(turtle0);
+        logo = new Logo(activity);
+        activity.logo = logo;
+        const first = makeFlowBlock("print");
+        first.connections = [null, 1];
+        const last = makeFlowBlock("print");
+        last.connections = [0, null];
+        logo.blockList = [first, last];
+        logo._syncCounter = logo._YIELD_AFTER_SYNC_RUNS - 1;
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    test.each([
+        ["runs the whole stack while counting", [true], 1, 0],
+        ["still yields otherwise", [], 0, 1]
+    ])("%s when the engine is due to yield", (_label, justCounting, ran, yields) => {
+        turtle0.singer.justCounting = justCounting;
+        const yieldSpy = jest
+            .spyOn(logo._timerManager, "setGuardedTimeout")
+            .mockImplementation(() => {});
+
+        logo.runFromBlockNow(logo, 0, 0, true, [], 0);
+
+        expect(logo.blockList[1].protoblock.flow).toHaveBeenCalledTimes(ran);
+        expect(yieldSpy).toHaveBeenCalledTimes(yields);
     });
 });
 
@@ -4647,6 +5737,32 @@ describe("Logo parseArg", () => {
     });
 
     describe("block type branches", () => {
+        test.each([
+            ["dectofrac", null, "0.5"],
+            ["dectofrac", 99, "0.5"],
+            ["hue", null, 75],
+            ["hue", 99, 75]
+        ])("evaluates %s in status mode with no parent block (%s)", (name, parent, expected) => {
+            logo.inStatusMatrix = true;
+            logo.blockList = [
+                {
+                    name,
+                    connections: name === "dectofrac" ? [parent, 1] : [parent],
+                    protoblock: { parameter: false, dockTypes: ["numberout"] },
+                    isValueBlock: () => false
+                },
+                {
+                    name: "number",
+                    value: 0.5,
+                    protoblock: { parameter: false },
+                    isValueBlock: () => true
+                }
+            ];
+
+            expect(logo.parseArg(logo, 0, 0, null, null)).toBe(expected);
+            expect(logo.statusFields).toEqual([]);
+        });
+
         test("covers dectofrac, hue status mode, and returnValue branches", () => {
             logo.statusFields = [];
             logo.inStatusMatrix = false;
@@ -5132,6 +6248,25 @@ describe("Logo updateNotation", () => {
             expect(stage(["C4"], 1, 2)).toEqual({ pieces: [1, 1], ties: 1 });
         });
 
+        test("does not split a note that ends on the barline", () => {
+            // 4/4, the last of six 1/6 notes: 1 - 1/6 leaves 0.16666666666666663,
+            // a hair less than the note's 0.16666666666666666.
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            const { pieces, ties } = stage(["C4"], 5 / 6, 1 / 6);
+            expect(pieces).toHaveLength(1);
+            expect(pieces[0]).toBeCloseTo(1 / 6);
+            expect(ties).toBe(0);
+        });
+
+        test("does not split the last of five 1/5 notes in 4/4", () => {
+            // 1 - 4/5 leaves 0.19999999999999996, a hair less than 1/5.
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            const { pieces, ties } = stage(["C4"], 4 / 5, 1 / 5);
+            expect(pieces).toHaveLength(1);
+            expect(pieces[0]).toBeCloseTo(1 / 5);
+            expect(ties).toBe(0);
+        });
+
         test("does not tie rests", () => {
             Object.assign(singer, { beatsPerMeasure: 2, noteValuePerBeat: 4 });
             expect(stage(["R"], 0.25, 1)).toEqual({ pieces: [0.25, 0.5, 0.25], ties: 0 });
@@ -5162,6 +6297,183 @@ describe("Logo updateNotation", () => {
             expect(ties).toBe(0);
         });
 
+        test.each([
+            ["5/8", 5 / 8, [1 / 2, 1 / 8]],
+            ["5/16", 5 / 16, [1 / 4, 1 / 16]],
+            ["9/16", 9 / 16, [1 / 2, 1 / 16]],
+            ["11/16", 11 / 16, [1 / 2, 3 / 16]],
+            ["13/16", 13 / 16, [3 / 4, 1 / 16]],
+            ["21/32", 21 / 32, [1 / 2, 1 / 8, 1 / 32]]
+        ])("ties the notes that make up a length of %s", (_name, length, pieces) => {
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            expect(stage(["C4"], 0, length)).toEqual({ pieces, ties: pieces.length - 1 });
+            expect(logo.notation.notationInsertDrumTie).toHaveBeenCalledTimes(pieces.length - 1);
+        });
+
+        test.each([3 / 4, 7 / 8, 3 / 8, 7 / 16, 1 / 128, 1 / 6, 1 / 20, 1 / 7])(
+            "keeps a length of %d whole",
+            length => {
+                Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+                const { pieces, ties } = stage(["C4"], 0, length);
+                expect(pieces).toHaveLength(1);
+                expect(pieces[0]).toBeCloseTo(length, 10);
+                expect(ties).toBe(0);
+            }
+        );
+
+        test("keeps a breve whole and ties a longer note to it", () => {
+            // 9/4, so neither note crosses a barline
+            Object.assign(singer, { beatsPerMeasure: 9, noteValuePerBeat: 4 });
+            expect(stage(["C4"], 0, 2)).toEqual({ pieces: [2], ties: 0 });
+            logo.notation.doUpdateNotation.mockClear();
+            expect(stage(["C4"], 0, 9 / 4)).toEqual({ pieces: [2, 1 / 4], ties: 1 });
+        });
+
+        test.each([
+            ["just under two dots on a breve", 447 / 128, true],
+            ["just over two dots on a breve", 449 / 128, false],
+            ["5/8 with rounding noise", 5 / 8 + 1e-9, true],
+            ["slightly more than 5/8", 5 / 8 + 1e-7, false]
+        ])("decides whether to split a length of %s", (_name, length, isSplit) => {
+            // 16/4, so the note doesn't cross a barline
+            Object.assign(singer, { beatsPerMeasure: 16, noteValuePerBeat: 4 });
+            const { pieces, ties } = stage(["C4"], 0, length);
+            expect(pieces.length > 1).toBe(isSplit);
+            expect(ties).toBe(pieces.length - 1);
+            expect(pieces.reduce((sum, piece) => sum + piece, 0)).toBeCloseTo(length, 8);
+        });
+
+        test("marks every part before the last as continuing", () => {
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            stage(["C4"], 0, 21 / 32);
+            const calls = logo.notation.doUpdateNotation.mock.calls;
+            expect(calls.map(call => call[5])).toEqual([true, true, false]);
+        });
+
+        test("ties the notes of each part cut at a barline", () => {
+            // 4/4, a note of 9/8 starting on beat 3: 1/2 before the barline and 5/8 after
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            expect(stage(["C4"], 1 / 2, 9 / 8)).toEqual({
+                pieces: [1 / 2, 1 / 2, 1 / 8],
+                ties: 2
+            });
+        });
+
+        test.each([
+            ["7/12 after two triplet eighths", 5 / 12, 7 / 12, [1 / 12, 1 / 2]],
+            ["7/12 from the barline", 0, 7 / 12, [1 / 2, 1 / 12]],
+            ["7/12 after a triplet quarter", 1 / 6, 7 / 12, [1 / 3, 1 / 4]],
+            ["5/12 from the barline", 0, 5 / 12, [1 / 4, 1 / 6]],
+            ["11/12 after a triplet eighth", 1 / 12, 11 / 12, [1 / 6, 3 / 4]],
+            ["13/24 after a triplet sixteenth", 1 / 24, 13 / 24, [1 / 12, 3 / 8, 1 / 12]]
+        ])("ties triplet and plain notes to write %s", (_name, start, length, expected) => {
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            const { pieces, ties } = stage(["C4"], start, length);
+            expect(pieces).toHaveLength(expected.length);
+            pieces.forEach((piece, i) => expect(piece).toBeCloseTo(expected[i], 10));
+            expect(ties).toBe(expected.length - 1);
+        });
+
+        test("ties the triplet part of a note cut at a barline", () => {
+            // 4/4, a whole note after a triplet quarter: 5/6 before the barline and 1/6 after
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            const { pieces, ties } = stage(["C4"], 1 / 6, 1);
+            expect(pieces).toHaveLength(3);
+            [1 / 3, 1 / 2, 1 / 6].forEach((piece, i) => expect(pieces[i]).toBeCloseTo(piece, 10));
+            expect(ties).toBe(2);
+        });
+
+        test.each([
+            ["the last triplet eighth of a group", 5 / 12, 1 / 12],
+            ["7/12 after a quintuplet note", 1 / 5, 7 / 12]
+        ])("keeps %s whole", (_name, start, length) => {
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            const { pieces, ties } = stage(["C4"], start, length);
+            expect(pieces).toHaveLength(1);
+            expect(pieces[0]).toBeCloseTo(length, 10);
+            expect(ties).toBe(0);
+        });
+
+        test("strikes a drum once when its note is written as several rests", () => {
+            Object.assign(singer, {
+                beatsPerMeasure: 4,
+                noteValuePerBeat: 4,
+                notesPlayed: [5, 8]
+            });
+            logo.updateNotation(["R"], 8 / 5, 0, -1, ["snare drum"]);
+
+            const calls = logo.notation.doUpdateNotation.mock.calls;
+            expect(calls.map(call => [call[0], 1 / call[1], call[4]])).toEqual([
+                [["R"], 1 / 2, ["snare drum"]],
+                [["R"], 1 / 8, []]
+            ]);
+            expect(logo.notation.notationInsertTie).not.toHaveBeenCalled();
+        });
+
+        test("ends a note once when it is cut at a barline and then tied", () => {
+            // 4/4, a note of 9/8 starting on beat 3: 1/2 before the barline and 5/8 after
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            stage(["C4"], 1 / 2, 9 / 8);
+            const calls = logo.notation.doUpdateNotation.mock.calls;
+            expect(calls.map(call => [1 / call[1], call[5]])).toEqual([
+                [1 / 2, true],
+                [1 / 2, true],
+                [1 / 8, false]
+            ]);
+        });
+
+        test.each([
+            ["a barline", 1, [1 / 2, 1 / 2]],
+            ["a barline and a tie", 9 / 8, [1 / 2, 1 / 2, 1 / 8]],
+            ["two barlines", 7 / 4, [1 / 2, 1, 1 / 4]]
+        ])("strikes a drum once when its note is cut by %s", (_name, length, pieces) => {
+            Object.assign(singer, {
+                beatsPerMeasure: 4,
+                noteValuePerBeat: 4,
+                notesPlayed: [(1 / 2 + length) * 8, 8]
+            });
+            logo.updateNotation(["R"], 1 / length, 0, -1, ["snare drum"]);
+
+            const calls = logo.notation.doUpdateNotation.mock.calls;
+            expect(calls.map(call => 1 / call[1])).toEqual(pieces);
+            expect(calls.map(call => call[4])).toEqual(
+                pieces.map((_piece, i) => (i === 0 ? ["snare drum"] : []))
+            );
+            expect(logo.notation.notationInsertTie).not.toHaveBeenCalled();
+        });
+
+        test.each([
+            ["halfway through the bar", 1 / 2, [1 / 2, 1 / 12]],
+            ["after two triplet eighths", 5 / 12, [1 / 12, 1 / 2]]
+        ])(
+            "writes a 7/12 drum note starting %s as two tied parts that end with the last",
+            (_name, start, pieces) => {
+                Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+                singer.notesPlayed = [start + 7 / 12, 1];
+                logo.updateNotation(["C4"], 12 / 7, 0, false, ["snare drum"], true);
+
+                const calls = logo.notation.doUpdateNotation.mock.calls;
+                expect(calls.map(call => 1 / call[1])).toEqual(
+                    pieces.map(p => expect.closeTo(p, 10))
+                );
+                expect(calls.reduce((sum, call) => sum + 1 / call[1], 0)).toBeCloseTo(7 / 12, 10);
+                // The drum is on both parts and tied, so it is struck once. The first part is
+                // marked as continuing: Notation puts a staccato only on the part that isn't.
+                expect(calls.map(call => call[4])).toEqual([["snare drum"], ["snare drum"]]);
+                expect(calls.map(call => call[5])).toEqual([true, false]);
+                // Each tie joins the two parts, so it has to be staged between them.
+                const [first, last] = logo.notation.doUpdateNotation.mock.invocationCallOrder;
+                for (const tie of [
+                    logo.notation.notationInsertTie,
+                    logo.notation.notationInsertDrumTie
+                ]) {
+                    expect(tie.mock.calls).toEqual([[0]]);
+                    expect(tie.mock.invocationCallOrder[0]).toBeGreaterThan(first);
+                    expect(tie.mock.invocationCallOrder[0]).toBeLessThan(last);
+                }
+            }
+        );
+
         test("does not hang on a very small meter", () => {
             // Each measure is too short to change the remaining time when subtracted.
             Object.assign(singer, { beatsPerMeasure: 1e-20, noteValuePerBeat: 4 });
@@ -5184,26 +6496,156 @@ describe("Logo notationMIDI", () => {
         logo._midiData = {};
 
         logo.notationMIDI(["C4", "E4"], ["kick", "snare drum"], 0.5, 0, 90, "piano", [3, 4]);
-        logo.notationMIDI("D4", null, 0.25, 0, 120, "flute", [6, 8]);
+        logo.notationMIDI(
+            "D4",
+            null,
+            0.25,
+            0,
+            120,
+            "flute",
+            [6, 8],
+            { note: 30, drums: {} },
+            "B♭ minor"
+        );
 
         expect(logo._midiData[0]).toEqual([
             {
+                depth: 0,
                 note: ["C4", "E4"],
                 duration: 0.5,
                 bpm: 90,
                 instrument: "piano",
                 drum: ["kick", "snare drum"],
-                meter: [3, 4]
+                meter: [3, 4],
+                volume: undefined,
+                key: undefined
             },
             {
+                depth: 0,
                 note: "D4",
                 duration: 0.25,
                 bpm: 120,
                 instrument: "flute",
                 drum: null,
-                meter: [6, 8]
+                meter: [6, 8],
+                volume: { note: 30, drums: {} },
+                key: "B♭ minor"
             }
         ]);
+    });
+
+    test("records how many notes a note is inside", () => {
+        logo._midiData = {};
+        const { singer } = logo.turtles.ithTurtle(0);
+        const depthOf = state => {
+            Object.assign(singer, { tie: false, tieCarryOver: 0 }, state);
+            logo.notationMIDI(["C4"], null, 4, 0, 90, "piano");
+            return logo._midiData[0].at(-1).depth;
+        };
+
+        expect(depthOf({ inNoteBlock: [1] })).toBe(0);
+        expect(depthOf({ inNoteBlock: [1, 2, 3] })).toBe(2);
+        // The held note of a Tie, played because note 2 has another pitch.
+        expect(depthOf({ inNoteBlock: [2, 1], tieCarryOver: 4 })).toBe(0);
+        expect(depthOf({ inNoteBlock: [9, 1], tie: true, tieCarryOver: 4 })).toBe(1);
+    });
+});
+
+describe("Logo notationMIDI articulation", () => {
+    let logo;
+    let singer;
+
+    beforeEach(() => {
+        setupLogoEnv();
+        const activity = createMockActivity();
+        singer = { inNoteBlock: [], staccato: [] };
+        activity.turtles.ithTurtle = jest.fn(() => ({ singer }));
+        logo = new Logo(activity);
+        logo._midiData = {};
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    test.each([
+        ["a 1/32 staccato on an 1/8 note", [32], 8, 1 / 4],
+        ["a staccato longer than the note", [4], 8, undefined],
+        ["a slur", [-16], 8, undefined],
+        ["no articulation", [], 8, undefined]
+    ])("records how much of the note sounds for %s", (_label, staccato, noteValue, sounding) => {
+        singer.staccato = staccato;
+        logo.notationMIDI(["C4"], null, noteValue, 0, 90, "piano");
+        expect(logo._midiData[0][0].sounding).toBe(sounding);
+    });
+});
+
+describe("Logo runWithoutNotation", () => {
+    let logo;
+
+    beforeEach(() => {
+        setupLogoEnv();
+        const activity = createMockActivity();
+        logo = new Logo(activity);
+        const Notation = jest.requireActual("../notation");
+        logo._notation = new Notation(activity);
+        logo.notation.notationStaging = { 0: ["tie"] };
+        logo.notation.notationDrumStaging = { 0: [] };
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    const note = name => logo.notationMIDI([name], null, 4, 0, 90, "piano");
+
+    test("drops what the stack notates and keeps what came before", () => {
+        note("C4");
+
+        logo.runWithoutNotation(0, () => {
+            note("G4");
+            logo.notation.notationSwing(0);
+        });
+
+        expect(logo._midiData[0].map(record => record.note)).toEqual([["C4"]]);
+        expect(logo.notation.notationStaging[0]).toEqual(["tie"]);
+    });
+
+    test("keeps a key the stack sets, since it still plays after it", () => {
+        logo.runWithoutNotation(0, () => {
+            logo.notation.notationKey(0, "D", "major");
+            note("F4");
+        });
+
+        expect(logo._midiData).not.toHaveProperty("0");
+        expect(logo.notation.notationStaging[0]).toEqual(["tie", "key", "D", "major"]);
+    });
+
+    test("leaves the notation empty when the stack restarts the turtle", () => {
+        logo.runWithoutNotation(0, () => {
+            logo.notation.notationSwing(0);
+            logo.notation.notationMarkup(0, "counted");
+            logo.initTurtle(0);
+        });
+
+        expect(logo.notation.notationStaging[0]).toEqual([]);
+        expect(logo.notation._markup[0]).toEqual([]);
+    });
+
+    test("keeps the notation when the turtle is stopped during the stack", () => {
+        logo.runWithoutNotation(0, () => logo._invalidateTurtleRun(logo.turtles.ithTurtle(0)));
+
+        expect(logo.notation.notationStaging[0]).toEqual(["tie"]);
+    });
+
+    test("puts the notation back for nested runs and for a stack that throws", () => {
+        expect(() =>
+            logo.runWithoutNotation(0, () => {
+                note("G4");
+                logo.runWithoutNotation(0, () => note("A4"));
+                expect(logo._midiData[0]).toHaveLength(1);
+                throw new Error("stack failed");
+            })
+        ).toThrow("stack failed");
+
+        expect(logo._midiData).not.toHaveProperty("0");
+        expect(logo.notation.notationStaging[0]).toEqual(["tie"]);
     });
 });
 
@@ -5243,6 +6685,78 @@ describe("Logo initMediaDevices", () => {
             undefined
         );
         expect(logo.mic).toBeNull();
+    });
+
+    test("reports a blocked microphone instead of leaving the rejection unhandled", async () => {
+        // A denied permission rejects the promise from open(), it does not throw.
+        const denied = Promise.reject(new Error("NotAllowedError: Permission denied"));
+        // Keep Jest itself from failing on the rejection; the check below is
+        // whether initMediaDevices handles it.
+        denied.catch(() => {});
+        logo.deps.Tone = { UserMedia: jest.fn(() => ({ open: jest.fn(() => denied) })) };
+
+        logo.initMediaDevices();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+            "The microphone is not available.",
+            undefined
+        );
+        expect(logo.mic).toBeNull();
+    });
+
+    test("keeps the newer mic when an older one is rejected after being replaced", async () => {
+        let rejectFirst;
+        logo.deps.Tone = {
+            UserMedia: jest.fn(() => ({
+                open: jest.fn(() => new Promise((resolve, reject) => (rejectFirst = reject))),
+                close: jest.fn()
+            }))
+        };
+        logo.initMediaDevices();
+
+        const second = { open: jest.fn(), close: jest.fn() };
+        logo.deps.Tone = { UserMedia: jest.fn(() => second) };
+        logo.initMediaDevices();
+
+        rejectFirst(new Error("NotAllowedError: Permission denied"));
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(logo.mic).toBe(second);
+    });
+
+    test("drops analysers connected to the previous mic", () => {
+        logo.deps.Tone = { UserMedia: jest.fn(() => ({ open: jest.fn() })) };
+        logo.volumeAnalyser = { connected: "old mic" };
+        logo.pitchAnalyser = { connected: "old mic" };
+
+        logo.initMediaDevices();
+
+        expect(logo.volumeAnalyser).toBeNull();
+        expect(logo.pitchAnalyser).toBeNull();
+    });
+
+    test("closes a mic that finishes opening after a newer one replaced it", async () => {
+        let finishOpening;
+        const firstClose = jest.fn();
+        logo.deps.Tone = {
+            UserMedia: jest.fn(() => ({
+                open: jest.fn(() => new Promise(resolve => (finishOpening = resolve))),
+                close: firstClose
+            }))
+        };
+        logo.initMediaDevices();
+
+        logo.deps.Tone = {
+            UserMedia: jest.fn(() => ({ open: jest.fn(), close: jest.fn() }))
+        };
+        logo.initMediaDevices();
+        firstClose.mockClear();
+
+        finishOpening();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(firstClose).toHaveBeenCalledTimes(1);
     });
 
     test("closes the previous mic stream instead of dropping the reference", () => {
@@ -5295,7 +6809,10 @@ describe("Logo processShow", () => {
         expect(turtle0.doShowImage).toHaveBeenCalledWith(100, "data:image/png;base64,AAAA");
 
         logo.processShow(0, null, 100, "https://example.com/a.png");
-        expect(turtle0.doShowURL).toHaveBeenCalledWith(100, "https://example.com/a.png");
+        expect(turtle0.doShowImage).toHaveBeenCalledWith(100, "https://example.com/a.png");
+
+        logo.processShow(0, null, 100, "http://example.com/a.png");
+        expect(turtle0.doShowImage).toHaveBeenCalledWith(100, "http://example.com/a.png");
 
         logo.blockList = [{ connections: [null, null, 1] }, { name: "loadFile" }];
         logo.processShow(0, 0, 55, ["file", "hello-world"]);
@@ -5303,6 +6820,17 @@ describe("Logo processShow", () => {
 
         logo.processShow(0, null, 20, 999);
         expect(turtle0.doShowText).toHaveBeenCalledWith(20, 999);
+    });
+
+    test("treats bare image URL prefixes as text", () => {
+        const values = ["data:image", "https://", "http://", "file://"];
+
+        for (const value of values) {
+            logo.processShow(0, null, 100, value);
+            expect(turtle0.doShowText).toHaveBeenCalledWith(100, value);
+        }
+
+        expect(turtle0.doShowImage).not.toHaveBeenCalled();
     });
 
     test("covers camera/video/file-url and missing file object branches", () => {
@@ -5316,7 +6844,7 @@ describe("Logo processShow", () => {
         logo.processShow(0, null, 3, "file://tmp/a.png");
         expect(doUseCamera.mock.calls.some(call => call[3] === false)).toBe(true);
         expect(doUseCamera.mock.calls.some(call => call[3] === true)).toBe(true);
-        expect(turtle0.doShowURL).toHaveBeenCalledWith(3, "file://tmp/a.png");
+        expect(turtle0.doShowImage).toHaveBeenCalledWith(3, "file://tmp/a.png");
 
         logo.blockList = [{ connections: [null, null, 1] }, { name: "loadFile" }];
         logo.processShow(0, 0, 12, null);
@@ -5776,6 +7304,33 @@ describe("Logo.processSpeak", () => {
 
             expect(logo.stage.dispatchEvent).toHaveBeenCalledWith("restore_volume_signal");
             expect(tur.queue).toEqual([]);
+        });
+
+        test("ends only the inner run of a clamp when a recursive action returns", () => {
+            const order = [];
+            const returnBlock = {
+                ...makeFlowBlock("return", [null, null, true]),
+                connections: [null, null, 1]
+            };
+            const afterClamp = { ...makeFlowBlock("hidden"), connections: [0, null] };
+            const callerBlock = makeFlowBlock("caller");
+            callerBlock.protoblock.flow = () => order.push("caller goes on") && [];
+            logo.blockList = [returnBlock, afterClamp, callerBlock];
+            const tur = logo.turtles.ithTurtle(0);
+            tur.queue = [new Queue(2, 1, null, null)];
+            tur.actionBoundaries = [1];
+            // Block 5 runs twice, so both runs end at block 1.
+            tur.endOfClampSignals[1] = ["_vibrato_0_5_1", "_vibrato_0_5_2"];
+            tur.listeners = {
+                _vibrato_0_5_1: Object.assign(jest.fn(), { clampBlock: 5 }),
+                _vibrato_0_5_2: Object.assign(jest.fn(), { clampBlock: 5 })
+            };
+            logo.stage = { dispatchEvent: name => order.push(name) };
+
+            logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
+
+            // The outer run ends later, when the program does.
+            expect(order).toEqual(["_vibrato_0_5_2", "caller goes on", "_vibrato_0_5_1"]);
         });
     });
 });

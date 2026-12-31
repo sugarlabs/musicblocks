@@ -76,6 +76,12 @@ global.docById = jest.fn(id => document.getElementById(id));
 global.docByClass = jest.fn(classname => document.getElementsByClassName(classname));
 global.mockRunLogoCommands = jest.fn();
 global.mockDownload = jest.fn();
+const {
+    MIDI_MAJOR_KEY_SHARPS,
+    MIDI_MODE_SHARPS,
+    MIDI_MINOR_MODES
+} = require("../utils/musicutils-constants");
+Object.assign(global, { MIDI_MAJOR_KEY_SHARPS, MIDI_MODE_SHARPS, MIDI_MINOR_MODES });
 // Load SaveInterface using CommonJS export (added for Jest compatibility)
 // Jest's CommonJS require does not support the RequireJS pattern:
 //     require(["module"], callback)
@@ -85,7 +91,9 @@ global.mockDownload = jest.fn();
 const {
     SaveInterface,
     restoreRecordedNotation,
-    prepareFreshNotation
+    prepareFreshNotation,
+    keySignatureForMidi,
+    addMidiKeySignatures
 } = require("../SaveInterface");
 const { escapeHTML } = require("../utils/utils");
 global.escapeHTML = escapeHTML;
@@ -107,6 +115,7 @@ describe("SaveInterface", () => {
     beforeEach(() => {
         mockActivity = {
             beginnerMode: false,
+            turtleBlocksScale: 1,
             PlanetInterface: {
                 getCurrentProjectName: jest.fn(() => "My Project")
             }
@@ -231,6 +240,79 @@ describe("download", () => {
         await cancelled;
         expect(mockDownloadURL).not.toHaveBeenCalled();
         expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:mock-svg");
+    });
+
+    it.each(["", "   ", ".", "..", "...", " . ", ".html", "  .HTML  "])(
+        "cancels download and revokes Blob URL when prompt receives blank, dot-only, or extension-only filename %j (#10051)",
+        async blankName => {
+            global.URL.revokeObjectURL = jest.fn();
+            const onSuccess = jest.fn();
+            const showToastSpy = jest.spyOn(instance, "showToast");
+            let promptPromise;
+            window.MBDialog = {
+                prompt: jest.fn(() => (promptPromise = Promise.resolve(blankName)))
+            };
+
+            instance.download("html", "blob:mock-html", null, onSuccess);
+            await promptPromise;
+
+            expect(mockDownloadURL).not.toHaveBeenCalled();
+            expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:mock-html");
+            expect(showToastSpy).not.toHaveBeenCalled();
+            expect(onSuccess).not.toHaveBeenCalled();
+        }
+    );
+
+    it("preserves numeric and valid direct defaultfilenames (#10051)", () => {
+        global.URL.revokeObjectURL = jest.fn();
+        const onSuccess = jest.fn();
+
+        instance.download("json", "blob:num", 123, onSuccess);
+        expect(mockDownloadURL).toHaveBeenCalledWith("123.json", "blob:num");
+
+        instance.download("json", "blob:heap", "heap", onSuccess);
+        expect(mockDownloadURL).toHaveBeenCalledWith("heap.json", "blob:heap");
+        expect(onSuccess).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([".json", " .JSON ", ".", "   "])(
+        "cancels download and revokes Blob URL once for invalid direct defaultfilename %j (#10051)",
+        invalid => {
+            global.URL.revokeObjectURL = jest.fn();
+            const onSuccess = jest.fn();
+
+            instance.download("json", "blob:bad", invalid, onSuccess);
+
+            expect(mockDownloadURL).not.toHaveBeenCalled();
+            expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+            expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:bad");
+            expect(onSuccess).not.toHaveBeenCalled();
+        }
+    );
+
+    it("cancels download cleanly when native prompt returns empty or whitespace string (#10051)", () => {
+        global.URL.revokeObjectURL = jest.fn();
+        const onSuccess = jest.fn();
+        window.prompt = jest.fn(() => "   ");
+
+        instance.download("abc", "blob:mock-abc", null, onSuccess);
+
+        expect(mockDownloadURL).not.toHaveBeenCalled();
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:mock-abc");
+        expect(onSuccess).not.toHaveBeenCalled();
+    });
+
+    it("falls back to 'My Project' when planet project name is only whitespace (#10051)", () => {
+        const other = new SaveInterface({
+            PlanetInterface: { getCurrentProjectName: () => "   " }
+        });
+        window.prompt = jest.fn((_msg, def) => def);
+        const spy = jest.spyOn(other, "downloadURL");
+
+        other.download("html", "data", null);
+
+        expect(window.prompt).toHaveBeenCalledWith("Filename:", "My Project.html");
+        expect(spy).toHaveBeenCalledWith("My Project.html", "data");
     });
 
     it("should handle empty extension gracefully", () => {
@@ -468,6 +550,26 @@ describe("save HTML methods", () => {
         expect(unescapeHTML(extracted)).toBe(data);
     });
 
+    it("should not expand placeholders written inside project text in prepareHTML", () => {
+        const si = new SaveInterface({
+            PlanetInterface: {
+                getCurrentProjectName: jest.fn(() => "{{ data }} tune"),
+                getCurrentProjectDescription: jest.fn(
+                    () => "see {{ project_name }} and {{ project_image }}"
+                ),
+                getCurrentProjectImage: jest.fn(() => "mock-image.png")
+            },
+            prepareExport: jest.fn(() => "Mock Exported Data")
+        });
+
+        const html = si.prepareHTML();
+
+        expect(html).toContain("<title>{{ data }} tune</title>");
+        expect(html).toContain("<p>see {{ project_name }} and {{ project_image }}</p>");
+        expect(html.split("Mock Exported Data")).toHaveLength(2);
+        expect(html).toContain('src="mock-image.png"');
+    });
+
     it("escapeHTML should encode all five HTML special characters", () => {
         expect(escapeHTML("&<>\"'")).toBe("&amp;&lt;&gt;&quot;&#039;");
     });
@@ -573,7 +675,6 @@ describe("save HTML methods", () => {
         };
 
         instance.saveHTMLNoPrompt(activity);
-        jest.runAllTimers();
 
         expect(mockPrepareHTML).toHaveBeenCalled();
         expect(mockGetProjectName).toHaveBeenCalled();
@@ -592,7 +693,6 @@ describe("save HTML methods", () => {
         };
 
         instance.saveHTMLNoPrompt(activity);
-        jest.runAllTimers();
 
         expect(activity.save.downloadURL).toHaveBeenCalledWith(
             "Planet Project.html",
@@ -609,7 +709,6 @@ describe("save HTML methods", () => {
         };
 
         instance.saveHTMLNoPrompt(activity);
-        jest.runAllTimers();
 
         expect(activity.save.downloadURL).toHaveBeenCalledWith("My_Project.html", "blob:mock-html");
     });
@@ -752,6 +851,23 @@ describe("afterSaveMIDI", () => {
             duration: 0.6666666666666666,
             velocity: 0.8
         });
+    });
+
+    it("writes the part of a staccato note that sounds and keeps the next note on time", () => {
+        // A quarter note in a 1/16 staccato sounds for a quarter of its length.
+        mockActivity.logo._midiData[0][0].sounding = 1 / 4;
+
+        instance.afterSaveMIDI();
+        jest.runAllTimers();
+
+        const tracks = Midi.mock.results[0].value.addTrack.mock.results.map(res => res.value);
+        const instrumentTrack = tracks.find(track => track.name === "Track 1 - guitar");
+        expect(
+            instrumentTrack.addNote.mock.calls.map(([n]) => [n.name, n.time, n.duration])
+        ).toEqual([
+            ["G4", 0, 0.6666666666666666 / 4],
+            ["E4", 0.6666666666666666, 0.6666666666666666]
+        ]);
     });
 
     it("should convert ## to x for Tone.js Midi compatibility (Issue #10423)", () => {
@@ -963,6 +1079,43 @@ describe("afterSaveMIDI", () => {
         });
     });
 
+    it("starts the notes inside a note with it", () => {
+        const note = (name, duration, depth) => ({
+            note: [name],
+            duration,
+            bpm: 60,
+            instrument: "guitar",
+            depth
+        });
+        mockActivity.logo._midiData = {
+            // F, then a half note A with C and a quarter note D in it. D has E and E in it.
+            0: [
+                note("F4", 4, 0),
+                note("C4", 4, 1),
+                note("E4", 8, 2),
+                note("E4", 8, 2),
+                note("D4", 4, 1),
+                note("A4", 2, 0),
+                note("G4", 4, 0)
+            ]
+        };
+
+        instance.afterSaveMIDI();
+        jest.runAllTimers();
+
+        const tracks = Midi.mock.results[0].value.addTrack.mock.results.map(res => res.value);
+        const track = tracks.find(t => t.name === "Track 1 - guitar");
+        expect(track.addNote.mock.calls.map(([written]) => [written.name, written.time])).toEqual([
+            ["F4", 0],
+            ["C4", 1],
+            ["E4", 2],
+            ["E4", 2.5],
+            ["D4", 2],
+            ["A4", 1],
+            ["G4", 3]
+        ]);
+    });
+
     it("writes both the pitch and the drum of a note that plays both", () => {
         mockActivity.logo._midiData = {
             0: [
@@ -1151,6 +1304,45 @@ describe("afterSaveMIDI tempo and time signatures", () => {
         expect(noteTicks(midi, "Track 1 - guitar")).toEqual([
             [0, 480],
             [480, 480],
+            [960, 480]
+        ]);
+    });
+
+    it("writes a tempo change inside a note at the second it happens", () => {
+        const meter = [4, 4];
+        const inner = (name, bpm, innerMeter) => ({ ...note(name, 4, bpm, innerMeter), depth: 1 });
+        const midi = exportMidi({
+            // A half note at 60 bpm holding a quarter note at 120 bpm, then one at 240 in 3/4.
+            0: [
+                inner("C4", 120, meter),
+                inner("D4", 240, [3, 4]),
+                { ...note("A4", 2, 60, meter), depth: 0 }
+            ]
+        });
+
+        const ticksAt = seconds => midi.header.secondsToTicks(seconds);
+        expect(midi.header.tempos.map(t => [t.ticks, Math.round(t.bpm)])).toEqual([
+            [0, 120],
+            [ticksAt(0.5), 240]
+        ]);
+        expect(midi.header.timeSignatures.map(t => [t.ticks, t.timeSignature])).toEqual([
+            [0, [4, 4]],
+            [ticksAt(0.5), [3, 4]]
+        ]);
+        expect(midi.header.tempos[1].time).toBeCloseTo(0.5);
+    });
+
+    it("keeps staccato notes inside a Note short and on time", () => {
+        // Note 1/2 { Staccato 1/32 { C 1/8, D 1/8 } }, then G 1/4.
+        const inner = name => ({ ...note(name, 8, 90, [4, 4]), depth: 1, sounding: 1 / 4 });
+        const midi = exportMidi({
+            0: [inner("C4"), inner("D4"), note("A4", 2, 90, [4, 4]), note("G4", 4, 90, [4, 4])]
+        });
+
+        expect(noteTicks(midi, "Track 1 - guitar")).toEqual([
+            [0, 60],
+            [0, 960],
+            [240, 60],
             [960, 480]
         ]);
     });
@@ -1559,6 +1751,204 @@ describe("afterSaveMIDI instrument channels", () => {
     });
 });
 
+describe("afterSaveMIDI key signatures", () => {
+    const { Midi: ToneMidi } = require("@tonejs/midi");
+    const { parseMidi } = require("midi-file");
+    let mockMidi;
+    let mockBlob;
+    let instance;
+    let written;
+    let saved;
+
+    // Exports the notes through the real MIDI library and returns the file that is saved.
+    const exportMidi = data => {
+        instance.activity.logo._midiData = data;
+        instance.afterSaveMIDI();
+        jest.runAllTimers();
+        return saved;
+    };
+
+    const note = (name, key, meter = [4, 4]) => ({
+        note: [name],
+        duration: 4,
+        bpm: 90,
+        instrument: "guitar",
+        meter,
+        key
+    });
+
+    // The key signature events in the first track, as [ticks, sharps, minor].
+    const keyEvents = file => {
+        let ticks = 0;
+        return parseMidi(file)
+            .tracks[0].map(event => {
+                ticks += event.deltaTime;
+                return { ...event, ticks };
+            })
+            .filter(event => event.type === "keySignature")
+            .map(event => [event.ticks, event.key, event.scale === 1]);
+    };
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        mockMidi = global.Midi;
+        mockBlob = global.Blob;
+        global.Midi = class extends ToneMidi {
+            toArray() {
+                written = super.toArray();
+                return written;
+            }
+        };
+        global.Blob = class {
+            constructor(parts) {
+                saved = parts[0];
+            }
+        };
+        const activity = { logo: {}, save: { download: jest.fn() } };
+        instance = new SaveInterface(activity);
+        instance.activity = activity;
+        global.URL.createObjectURL = jest.fn(() => "mockURL");
+        global.getMidiInstrument = jest.fn(() => ({ default: 0, guitar: 25 }));
+        global.getMidiDrum = jest.fn(() => ({}));
+    });
+
+    afterEach(() => {
+        global.Midi = mockMidi;
+        global.Blob = mockBlob;
+        jest.useRealTimers();
+    });
+
+    it("writes the key, so the file reads back in F major", () => {
+        const file = exportMidi({ 0: [note("A4", "F major"), note("B♭4", "F major")] });
+
+        expect(keyEvents(file)).toEqual([[0, -1, false]]);
+        expect(new ToneMidi(file).header.keySignatures).toEqual([
+            { key: "F", scale: "major", ticks: 0 }
+        ]);
+    });
+
+    it("writes a key change where it happens", () => {
+        const file = exportMidi({
+            0: [
+                note("C4", "C major"),
+                note("D4", "C major"),
+                note("D♭4", "B♭ minor"),
+                note("F4", "B♭ minor")
+            ]
+        });
+
+        expect(keyEvents(file)).toEqual([
+            [0, 0, false],
+            [960, -5, true]
+        ]);
+    });
+
+    it("keeps the notes, tempo and meter of the file", () => {
+        const file = exportMidi({
+            0: [note("A4", "A major", [3, 4]), note("C#5", "A major", [3, 4])]
+        });
+        const midi = new ToneMidi(file);
+
+        expect(keyEvents(file)).toEqual([[0, 3, false]]);
+        expect(midi.header.tempos.map(t => Math.round(t.bpm))).toEqual([90]);
+        expect(midi.header.timeSignatures.map(t => t.timeSignature)).toEqual([[3, 4]]);
+        expect(midi.tracks.find(t => t.name === "Track 1 - guitar").notes.map(n => n.name)).toEqual(
+            ["A4", "C#5"]
+        );
+        // Only the first track changed.
+        expect(parseMidi(file).tracks.slice(1)).toEqual(parseMidi(written).tracks.slice(1));
+    });
+
+    it("writes the file unchanged when no note has a key", () => {
+        const file = exportMidi({ 0: [note("A4", undefined), note("B4", undefined)] });
+
+        expect(file).toBe(written);
+        expect(keyEvents(file)).toEqual([]);
+    });
+
+    it("takes the key from the first mouse that plays pitches, not one with only drums", () => {
+        const drum = { ...note("R", "C major", [3, 4]), drum: "kick drum" };
+        const file = exportMidi({
+            0: [drum, drum],
+            1: [note("A4", "F major"), note("B♭4", "F major"), note("C5", "D minor")]
+        });
+        const midi = new ToneMidi(file);
+
+        expect(keyEvents(file)).toEqual([
+            [0, -1, false],
+            [960, -1, true]
+        ]);
+        // The tempo and meter still come from the first mouse.
+        expect(midi.header.timeSignatures.map(t => t.timeSignature)).toEqual([[3, 4]]);
+    });
+
+    it("writes no key signature when only drums play", () => {
+        const drum = { ...note("R", "F major"), drum: "kick drum" };
+        const file = exportMidi({ 0: [drum, drum] });
+
+        expect(file).toBe(written);
+        expect(keyEvents(file)).toEqual([]);
+    });
+
+    it("writes no key signature for a mode that has none", () => {
+        const file = exportMidi({
+            0: [note("C4", "C chromatic"), note("D4", "D dorian"), note("E4", "C chromatic")]
+        });
+
+        expect(keyEvents(file)).toEqual([[480, 0, false]]);
+    });
+});
+
+describe("keySignatureForMidi", () => {
+    it.each([
+        ["C major", { sharps: 0, minor: false }],
+        ["G major", { sharps: 1, minor: false }],
+        ["C♯ major", { sharps: 7, minor: false }],
+        ["Bb major", { sharps: -2, minor: false }],
+        ["E♭ minor", { sharps: -6, minor: true }],
+        ["G♯ minor", { sharps: 5, minor: true }],
+        ["A harmonic minor", { sharps: 0, minor: true }],
+        ["C natural minor", { sharps: -3, minor: true }],
+        ["D jazz minor", { sharps: -1, minor: true }],
+        ["D dorian", { sharps: 0, minor: false }],
+        ["F lydian", { sharps: 0, minor: false }],
+        ["E phrygian", { sharps: 0, minor: false }]
+    ])("reads %s", (key, signature) => {
+        expect(keySignatureForMidi(key)).toEqual(signature);
+    });
+
+    it.each([["C chromatic"], ["G# major"], ["H major"], ["major"], [""], [undefined]])(
+        "gives no key signature for %p",
+        key => {
+            expect(keySignatureForMidi(key)).toBeNull();
+        }
+    );
+});
+
+describe("addMidiKeySignatures", () => {
+    const header = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, 1, 1, 0xe0];
+    const track = data => [0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, data.length, ...data];
+
+    it("leaves a file whose first track has a channel event unchanged", () => {
+        const bytes = new Uint8Array([...header, ...track([0, 0x90, 60, 100, 0, 0xff, 0x2f, 0])]);
+        expect(addMidiKeySignatures(bytes, [{ ticks: 0, sharps: 1, minor: false }])).toBe(bytes);
+    });
+
+    it("leaves a file with no track after the header unchanged", () => {
+        const bytes = new Uint8Array([...header, 0x4d, 0x54, 0x68, 0x64]);
+        expect(addMidiKeySignatures(bytes, [{ ticks: 0, sharps: 1, minor: false }])).toBe(bytes);
+    });
+
+    it("writes a key signature after a long delta time", () => {
+        const bytes = new Uint8Array([...header, ...track([0, 0xff, 0x2f, 0])]);
+        const result = addMidiKeySignatures(bytes, [{ ticks: 200000, sharps: -3, minor: true }]);
+
+        expect(Array.from(result.subarray(header.length))).toEqual(
+            track([0x8c, 0x9a, 0x40, 0xff, 0x59, 2, 0xfd, 1, 0, 0xff, 0x2f, 0])
+        );
+    });
+});
+
 describe("save artwork methods", () => {
     let instance;
     const mockActivity = { PlanetInterface: { getCurrentProjectName: jest.fn(() => "Test") } };
@@ -1593,6 +1983,7 @@ describe("save artwork methods", () => {
                 download: mockDownload
             },
             canvas: { width: 500, height: 500 },
+            turtleBlocksScale: 1,
             logo: "mockLogo",
             turtles: "mockTurtles"
         };
@@ -1610,6 +2001,31 @@ describe("save artwork methods", () => {
         expect(mockDownload).toHaveBeenCalledWith("svg", "blob:mock-svg", null);
     });
 
+    it("should size the SVG in CSS pixels at device pixel ratio 2", () => {
+        const mockDoSVG = jest.fn(() => "<svg>Mock SVG</svg>");
+        global.doSVG = mockDoSVG;
+        // A 500x500 CSS canvas with a 1000x1000 backing store.
+        const activity = {
+            save: {
+                download: mockDownload
+            },
+            canvas: { width: 1000, height: 1000 },
+            turtleBlocksScale: 2,
+            logo: "mockLogo",
+            turtles: "mockTurtles"
+        };
+
+        instance.saveSVG(activity);
+        expect(mockDoSVG).toHaveBeenCalledWith(
+            activity.canvas,
+            activity.logo,
+            activity.turtles,
+            500,
+            500,
+            1.0
+        );
+    });
+
     it("should keep the whole SVG when it has '#' colours", async () => {
         const svgData =
             '<svg><rect fill="#ffffff"/><text fill="#ff0031">C#</text>' +
@@ -1620,6 +2036,7 @@ describe("save artwork methods", () => {
                 download: mockDownload
             },
             canvas: { width: 500, height: 500 },
+            turtleBlocksScale: 1,
             logo: "mockLogo",
             turtles: "mockTurtles"
         };
@@ -1637,6 +2054,7 @@ describe("save artwork methods", () => {
                 download: mockDownload
             },
             canvas: { width: 500, height: 500 },
+            turtleBlocksScale: 1,
             logo: "mockLogo",
             turtles: "mockTurtles"
         };
@@ -2444,6 +2862,185 @@ describe("saveLilypond Methods", () => {
         expect(instance.notationConvert).toBe("");
         expect(instance.activity.logo.notationOutput).toBe("");
         expect(instance.activity.logo.recordingBuffer.hasData).toBe(false);
+    });
+
+    it("preserves buffered recording and notationOutput when saveLilypondOutput throws, allowing retry", () => {
+        const preservedOutput = "% preserved lilypond header\n";
+        const bufferedStaging = {
+            0: [[["C4"], 4, 0, null, 0, -1, false, null]]
+        };
+        instance.activity.logo.notationOutput = preservedOutput;
+        instance.activity.logo.recordingBuffer = {
+            hasData: true,
+            notationOutput: preservedOutput,
+            notationNotes: { 0: "c4" },
+            notationStaging: bufferedStaging,
+            notationDrumStaging: {}
+        };
+        instance.activity.turtles = {
+            getTurtleCount: jest.fn(() => 1)
+        };
+        instance.activity.logo.notation = {
+            notationStaging: bufferedStaging,
+            notationDrumStaging: {}
+        };
+        instance.notationConvert = "pdf";
+        instance.afterSaveLilypondPDF = jest.fn();
+
+        const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        try {
+            mockSaveLilypondOutput.mockImplementationOnce(() => {
+                throw new Error("Invalid tuplet duration in LilyPond export.");
+            });
+
+            instance.afterSaveLilypond("song.ly");
+
+            expect(instance.afterSaveLilypondPDF).not.toHaveBeenCalled();
+            expect(instance.afterSaveLilypondLY).not.toHaveBeenCalled();
+            expect(instance.activity.errorMsg).toHaveBeenCalledWith(
+                "Error generating Lilypond output. Invalid tuplet duration in LilyPond export."
+            );
+            expect(instance.notationConvert).toBe("");
+            expect(instance.activity.logo.notationOutput).toBe(preservedOutput);
+            expect(instance.activity.logo.recordingBuffer.hasData).toBe(true);
+            expect(instance.activity.logo.recordingBuffer.notationStaging).toBe(bufferedStaging);
+            expect(document.body.style.cursor).toBe("default");
+            expect(instance.activity.logo.runLogoCommands).not.toHaveBeenCalled();
+
+            // Retry with the same recording without rerunning the project.
+            instance.afterSaveLilypond("song.ly");
+
+            expect(instance.activity.logo.runLogoCommands).not.toHaveBeenCalled();
+            expect(instance.afterSaveLilypondLY).toHaveBeenCalledWith("Lilypond Data", "song.ly");
+            expect(instance.activity.logo.notationOutput).toBe("");
+            expect(instance.activity.logo.recordingBuffer.hasData).toBe(false);
+        } finally {
+            consoleErrorSpy.mockRestore();
+        }
+    });
+
+    it("preserves buffered recording for consecutive failed LilyPond exports and lets saveAbc reuse it", done => {
+        const preservedOutput = "% original interactive recording\n";
+        const bufferedStaging = {
+            0: [[["C4"], 4, 0, null, 0, -1, false, null]]
+        };
+        instance.activity.logo.notationOutput = preservedOutput;
+        instance.activity.logo.notationNotes = {};
+        instance.activity.logo.notation = {
+            notationStaging: {},
+            notationDrumStaging: {}
+        };
+        instance.activity.logo.recordingBuffer = {
+            hasData: true,
+            notationOutput: preservedOutput,
+            notationNotes: { 0: "c4" },
+            notationStaging: bufferedStaging,
+            notationDrumStaging: {}
+        };
+        instance.activity.turtles = {
+            getTurtleCount: jest.fn(() => 1)
+        };
+        instance.activity.save.afterSaveAbc = jest.fn();
+        mockSaveLilypondOutput.mockImplementation(() => {
+            throw new Error("Invalid tuplet duration in LilyPond export.");
+        });
+
+        const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        try {
+            instance.afterSaveLilypond("first.ly");
+            instance.afterSaveLilypond("second.ly");
+
+            expect(instance.activity.logo.recordingBuffer.hasData).toBe(true);
+            expect(instance.activity.logo.notationOutput).toBe(preservedOutput);
+            expect(instance.activity.logo.runLogoCommands).not.toHaveBeenCalled();
+            expect(instance.activity.errorMsg).toHaveBeenCalledTimes(2);
+
+            instance.saveAbc(instance.activity);
+
+            expect(instance.activity.logo.runLogoCommands).not.toHaveBeenCalled();
+            expect(instance.activity.logo.notationOutput).toBe(preservedOutput);
+            expect(instance.activity.logo.notation.notationStaging[0]).toBe(bufferedStaging[0]);
+
+            setTimeout(() => {
+                expect(instance.activity.save.afterSaveAbc).toHaveBeenCalledTimes(1);
+                done();
+            }, 150);
+        } finally {
+            consoleErrorSpy.mockRestore();
+        }
+    });
+
+    it("preserves buffered recording when afterSaveLilypondLY throws synchronously", () => {
+        const preservedOutput = "% preserved before handler error\n";
+        instance.activity.logo.notationOutput = preservedOutput;
+        instance.activity.logo.recordingBuffer.hasData = true;
+        mockSaveLilypondOutput.mockImplementationOnce(act => {
+            act.logo.notationOutput += "% appended lilypond score\n";
+            return act.logo.notationOutput;
+        });
+        instance.afterSaveLilypondLY = jest.fn(() => {
+            throw new Error("Download failed");
+        });
+
+        const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        try {
+            instance.afterSaveLilypond("song.ly");
+
+            expect(instance.activity.errorMsg).toHaveBeenCalledWith(
+                "Error generating Lilypond output. Download failed"
+            );
+            expect(instance.activity.logo.notationOutput).toBe(preservedOutput);
+            expect(instance.activity.logo.recordingBuffer.hasData).toBe(true);
+            expect(instance.notationConvert).toBe("");
+            expect(document.body.style.cursor).toBe("default");
+        } finally {
+            consoleErrorSpy.mockRestore();
+        }
+    });
+
+    it("preserves buffered recording when afterSaveLilypondPDF throws synchronously", () => {
+        const preservedOutput = "% preserved before pdf handler error\n";
+        instance.activity.logo.notationOutput = preservedOutput;
+        instance.activity.logo.recordingBuffer.hasData = true;
+        instance.notationConvert = "pdf";
+        mockSaveLilypondOutput.mockImplementationOnce(act => {
+            act.logo.notationOutput += "% appended pdf score\n";
+            return act.logo.notationOutput;
+        });
+        instance.afterSaveLilypondPDF = jest.fn(() => {
+            throw new Error("PDF converter unavailable");
+        });
+
+        const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        try {
+            instance.afterSaveLilypond("song.ly");
+
+            expect(instance.activity.errorMsg).toHaveBeenCalledWith(
+                "Error generating Lilypond output. PDF converter unavailable"
+            );
+            expect(instance.activity.logo.notationOutput).toBe(preservedOutput);
+            expect(instance.activity.logo.recordingBuffer.hasData).toBe(true);
+            expect(instance.notationConvert).toBe("");
+            expect(document.body.style.cursor).toBe("default");
+        } finally {
+            consoleErrorSpy.mockRestore();
+        }
+    });
+
+    it("clears buffered recording when PDF export handler succeeds", () => {
+        instance.activity.logo.notationOutput = "% pending pdf export\n";
+        instance.activity.logo.recordingBuffer.hasData = true;
+        instance.notationConvert = "pdf";
+        instance.afterSaveLilypondPDF = jest.fn();
+
+        instance.afterSaveLilypond("song.ly");
+
+        expect(instance.afterSaveLilypondPDF).toHaveBeenCalledWith("Lilypond Data", "song.ly");
+        expect(instance.afterSaveLilypondLY).not.toHaveBeenCalled();
+        expect(instance.activity.logo.notationOutput).toBe("");
+        expect(instance.activity.logo.recordingBuffer.hasData).toBe(false);
+        expect(instance.notationConvert).toBe("");
+        expect(document.body.style.cursor).toBe("default");
     });
 
     it("should save Lilypond under the file name it is given", () => {

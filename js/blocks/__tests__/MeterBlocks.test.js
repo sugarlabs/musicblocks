@@ -132,7 +132,9 @@ describe("MeterBlocks setup", () => {
                 setMasterBPM: jest.fn(tempoInUse),
                 setBPM: jest.fn(tempoInUse),
                 setPickup: jest.fn(),
-                setMeter: jest.fn()
+                setMeter: jest.fn(),
+                syncBeatInterval: jest.fn(),
+                syncAllBeatIntervals: jest.fn()
             },
             noteCounter: jest.fn(() => 11),
             numberOfNotes: jest.fn(() => 12),
@@ -201,6 +203,16 @@ describe("MeterBlocks setup", () => {
         expectedBlocks.forEach(name => {
             expect(getBlock(name)).toBeDefined();
         });
+    });
+
+    it("uses the translated action name in the on-every-beat macro", () => {
+        global._ = message => (message === "action" ? "acción" : message);
+        setupMeterBlocks(activity);
+
+        const block = getBlock("everybeatdonew");
+        const [, textBlock] = block.macroFactory(0, 0);
+
+        expect(textBlock[1][1].value).toBe(block.schema.defaults[0]);
     });
 
     it("returns stored values via updateParameter for parameterized blocks", () => {
@@ -890,6 +902,80 @@ describe("MeterBlocks setup", () => {
         expect(Singer.MeterActions.onEveryNoteDo).not.toHaveBeenCalled();
     });
 
+    it("offbeatdo shows error for 'toString' with no such action", () => {
+        const block = getBlock("offbeatdo");
+        logo.actions = {};
+        block.flow(["toString"], logo, 0, "blk", null, [], false);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, "blk", "toString");
+        expect(Singer.MeterActions.onWeakBeatDo).not.toHaveBeenCalled();
+    });
+
+    it("onbeatdo shows error for 'toString' with no such action", () => {
+        const block = getBlock("onbeatdo");
+        logo.actions = {};
+        block.flow([1, "toString"], logo, 0, "blk", null, [], false);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, "blk", "toString");
+        expect(Singer.MeterActions.onStrongBeatDo).not.toHaveBeenCalled();
+    });
+
+    it("everybeatdonew shows error for 'toString' with no such action", () => {
+        const block = getBlock("everybeatdonew");
+        logo.actions = {};
+        block.flow(["toString"], logo, 0, "blk", null, [], false);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, "blk", "toString");
+        expect(Singer.MeterActions.onEveryBeatDo).not.toHaveBeenCalled();
+    });
+
+    it("everybeatdo shows error for 'toString' with no such action", () => {
+        const block = getBlock("everybeatdo");
+        logo.actions = {};
+        block.flow(["toString"], logo, 0, "blk", null, [], false);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, "blk", "toString");
+        expect(Singer.MeterActions.onEveryNoteDo).not.toHaveBeenCalled();
+    });
+
+    it("everybeatdonew still runs an action actually named 'toString'", () => {
+        const block = getBlock("everybeatdonew");
+        logo.actions = { toString: 7 };
+        block.flow(["toString"], logo, 0, "blk", null, [], false);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(Singer.MeterActions.onEveryBeatDo).toHaveBeenCalledWith(
+            "toString",
+            false,
+            null,
+            0,
+            "blk"
+        );
+    });
+
+    it("everybeatdo still runs an action actually named 'toString'", () => {
+        const block = getBlock("everybeatdo");
+        logo.actions = { toString: 7 };
+        block.flow(["toString"], logo, 0, "blk", null, [], false);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(Singer.MeterActions.onEveryNoteDo).toHaveBeenCalledWith(
+            "toString",
+            false,
+            null,
+            0,
+            "blk"
+        );
+    });
+
+    it("offbeatdo still runs an action actually named 'toString'", () => {
+        const block = getBlock("offbeatdo");
+        logo.actions = { toString: 7 };
+        block.flow(["toString"], logo, 0, "blk", null, [], false);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(Singer.MeterActions.onWeakBeatDo).toHaveBeenCalledWith(
+            "toString",
+            false,
+            null,
+            0,
+            "blk"
+        );
+    });
+
     it("setter clamps BPM to 60 when value is not a number", () => {
         const block = getBlock("bpmfactor");
         const tur = { singer: { bpm: [120] } };
@@ -1035,6 +1121,67 @@ describe("MeterBlocks setup", () => {
 
             // Verify outer stage listener was NOT detached when inner clamp registered
             expect(stageListeners["_bpm_0_1"]).toHaveLength(1);
+        });
+
+        it("BPMFactorBlock.setter synchronizes beat interval after updating singer.bpm", () => {
+            const block = getBlock("bpmfactor");
+            const turtle = { singer: { bpm: [120] } };
+            activity.turtles.ithTurtle.mockReturnValue(turtle);
+
+            block.setter(logo, 240, 0);
+
+            expect(turtle.singer.bpm).toEqual([240]);
+            expect(Singer.MeterActions.syncBeatInterval).toHaveBeenCalledWith(0);
+        });
+
+        it("SetMasterBPMBlock.flow synchronizes all beat intervals", () => {
+            const block = getBlock("setmasterbpm");
+            activity.blocks.blockList[1] = { connections: [null, 2] };
+
+            block.flow([240], logo, 0, 1);
+
+            expect(Singer.masterBPM).toBe(240);
+            expect(Singer.MeterActions.syncAllBeatIntervals).toHaveBeenCalledTimes(1);
+        });
+
+        it("SetBPM2Block.flow synchronizes beat interval on entry and exit", () => {
+            const block = getBlock("setbpm2");
+            const turtle = { singer: { bpm: [] } };
+            activity.turtles.ithTurtle.mockReturnValue(turtle);
+            let exitListener;
+            logo.setTurtleListener = jest.fn((t, name, fn) => {
+                exitListener = fn;
+            });
+
+            block.flow([240, 0.25, "child"], logo, 0, 1);
+            expect(turtle.singer.bpm).toEqual([240]);
+            expect(Singer.MeterActions.syncBeatInterval).toHaveBeenCalledTimes(1);
+            expect(Singer.MeterActions.syncBeatInterval).toHaveBeenLastCalledWith(0);
+
+            exitListener();
+            expect(turtle.singer.bpm).toEqual([]);
+            expect(Singer.MeterActions.syncBeatInterval).toHaveBeenCalledTimes(2);
+            expect(Singer.MeterActions.syncBeatInterval).toHaveBeenLastCalledWith(0);
+        });
+
+        it("SetBPMBlock.flow synchronizes beat interval on entry and exit", () => {
+            const block = getBlock("setbpm");
+            const turtle = { singer: { bpm: [] } };
+            activity.turtles.ithTurtle.mockReturnValue(turtle);
+            let exitListener;
+            logo.setTurtleListener = jest.fn((t, name, fn) => {
+                exitListener = fn;
+            });
+
+            block.flow([240, "child"], logo, 0, 1);
+            expect(turtle.singer.bpm).toEqual([240]);
+            expect(Singer.MeterActions.syncBeatInterval).toHaveBeenCalledTimes(1);
+            expect(Singer.MeterActions.syncBeatInterval).toHaveBeenLastCalledWith(0);
+
+            exitListener();
+            expect(turtle.singer.bpm).toEqual([]);
+            expect(Singer.MeterActions.syncBeatInterval).toHaveBeenCalledTimes(2);
+            expect(Singer.MeterActions.syncBeatInterval).toHaveBeenLastCalledWith(0);
         });
     });
 });

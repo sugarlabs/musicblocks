@@ -14,7 +14,7 @@
 
    docById, platformColor, last, debugLog, Singer, wheelnav, slicePath, getNote,
    noteToFrequency, i18nSolfege, convertFromSolfege, normalizeNoteAccidentals,
-   FIXEDSOLFEGE1, DEFAULTVOICE, PREVIEWVOLUME
+   FIXEDSOLFEGE1, DEFAULTVOICE, PREVIEWVOLUME, LETTER_SEMITONES
 */
 /*
    Global locations
@@ -109,7 +109,6 @@ const MusicKeyboardEditing = {
         // Semitones for the pitch rows Add Note can create: C1 to B8.
         const LOWESTSTEP = 1 * 12;
         const HIGHESTSTEP = 8 * 12 + 11;
-        const LETTERSTEPS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
         const ACCIDENTALSTEPS = { "♯": 1, "#": 1, "♭": -1, "b": -1, "𝄪": 2, "𝄫": -2 };
 
         /**
@@ -121,7 +120,7 @@ const MusicKeyboardEditing = {
          */
         const semitoneStep = (noteName, octave) => {
             const name = convertFromSolfege(String(noteName));
-            let step = LETTERSTEPS[name.charAt(0)];
+            let step = LETTER_SEMITONES[name.charAt(0)];
             if (step === undefined) {
                 return NaN;
             }
@@ -283,12 +282,12 @@ const MusicKeyboardEditing = {
 
             docById("wheelDivptm").style.left =
                 Math.min(
-                    this.activity.canvas.width - 200,
+                    this.activity.canvas.width / this.activity.turtleBlocksScale - 200,
                     Math.max(0, x * this.activity.getStageScale())
                 ) + "px";
             docById("wheelDivptm").style.top =
                 Math.min(
-                    this.activity.canvas.height - 250,
+                    this.activity.canvas.height / this.activity.turtleBlocksScale - 250,
                     Math.max(0, y * this.activity.getStageScale())
                 ) + "px";
 
@@ -383,20 +382,20 @@ const MusicKeyboardEditing = {
             const dur = cell.getAttribute("dur");
 
             this._notesPlayed = this._notesPlayed.reduce(function (prevValue, curValue) {
-                let oldcurValue, newcurValue;
                 if (parseInt(curValue.startTime, 10) === start) {
                     prevValue = prevValue.concat([curValue]);
-                    oldcurValue = Object.assign({}, curValue);
-                    for (let i = 0; i < divideNoteBy; i++) {
-                        newcurValue = Object.assign({}, oldcurValue);
-                        newcurValue.startTime = oldcurValue.startTime + oldcurValue.duration * 1000;
+                    // Duration edits use integer milliseconds. Round each offset from the
+                    // original note so repeated 62.5 ms steps don't accumulate rounding error.
+                    for (let i = 1; i <= divideNoteBy; i++) {
+                        const newcurValue = Object.assign({}, curValue);
+                        newcurValue.startTime =
+                            curValue.startTime + Math.round(curValue.duration * 1000 * i);
                         prevValue = prevValue.concat([newcurValue]);
-                        oldcurValue = newcurValue;
                     }
 
                     return prevValue;
                 } else if (parseInt(curValue.startTime, 10) > start) {
-                    curValue.startTime = curValue.startTime + dur * 1000 * divideNoteBy;
+                    curValue.startTime += Math.round(dur * 1000 * divideNoteBy);
                     return prevValue.concat([curValue]);
                 }
 
@@ -555,12 +554,12 @@ const MusicKeyboardEditing = {
             docById("wheelDivptm").style.width = "300px";
             docById("wheelDivptm").style.left =
                 Math.min(
-                    this.activity.canvas.width - 200,
+                    this.activity.canvas.width / this.activity.turtleBlocksScale - 200,
                     Math.max(0, x * this.activity.getStageScale())
                 ) + "px";
             docById("wheelDivptm").style.top =
                 Math.min(
-                    this.activity.canvas.height - 300,
+                    this.activity.canvas.height / this.activity.turtleBlocksScale - 300,
                     Math.max(0, y * this.activity.getStageScale())
                 ) + "px";
 
@@ -1088,12 +1087,12 @@ const MusicKeyboardEditing = {
             docById("wheelDivptm").style.width = "300px";
             docById("wheelDivptm").style.left =
                 Math.min(
-                    this.activity.canvas.width - 200,
+                    this.activity.canvas.width / this.activity.turtleBlocksScale - 200,
                     Math.max(0, x * this.activity.getStageScale())
                 ) + "px";
             docById("wheelDivptm").style.top =
                 Math.min(
-                    this.activity.canvas.height - 300,
+                    this.activity.canvas.height / this.activity.turtleBlocksScale - 300,
                     Math.max(0, y * this.activity.getStageScale())
                 ) + "px";
 

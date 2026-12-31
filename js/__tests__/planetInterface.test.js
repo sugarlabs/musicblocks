@@ -385,21 +385,70 @@ describe("PlanetInterface", () => {
         expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
         expect(mockActivity.textMsg).toHaveBeenCalledWith("foo");
         expect(mockActivity.loading).toBe(false);
-        expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith({ whatever: 1 });
+        expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith({ whatever: 1 }, false);
         expect(document.body.style.cursor).toBe("default");
     });
 
-    test("loadProjectFromData forgets the trash and undo history of the replaced project", () => {
+    test("loadProjectFromData defers project replacement while blocks are loading", () => {
+        planetInterface.closePlanet = jest.fn();
+
+        mockActivity.sendAllToTrash.mockClear();
+        mockActivity.blocks.loadNewBlocks.mockClear();
+        mockActivity.blocks.runAfterLoad.mockClear();
+
+        mockActivity.blocks.isLoading.mockReturnValueOnce(true);
+
+        planetInterface.loadProjectFromData(JSON.stringify({ whatever: 1 }), false);
+
+        expect(mockActivity.blocks.runAfterLoad).toHaveBeenCalledTimes(1);
+
+        expect(planetInterface.closePlanet).not.toHaveBeenCalled();
+        expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+
+        const [replaceAfterLoad] = mockActivity.blocks.runAfterLoad.mock.calls[0];
+        replaceAfterLoad();
+
+        expect(planetInterface.closePlanet).toHaveBeenCalledTimes(1);
+        expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+        expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith({ whatever: 1 }, false);
+    });
+
+    test("loadProjectFromData reports failure when a deferred active load fails", () => {
+        planetInterface.closePlanet = jest.fn();
+
+        mockActivity.sendAllToTrash.mockClear();
+        mockActivity.blocks.loadNewBlocks.mockClear();
+        mockActivity.blocks.runAfterLoad.mockClear();
+        mockActivity.errorMsg.mockClear();
+
+        mockActivity.blocks.isLoading.mockReturnValueOnce(true);
+
+        planetInterface.loadProjectFromData(JSON.stringify({ whatever: 1 }), false);
+
+        expect(mockActivity.blocks.runAfterLoad).toHaveBeenCalledTimes(1);
+        expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+
+        const loadError = new Error("active project load failed");
+
+        const [, failAfterLoad] = mockActivity.blocks.runAfterLoad.mock.calls[0];
+
+        failAfterLoad(loadError);
+
+        expect(mockActivity.errorMsg).toHaveBeenCalledWith(loadError);
+        expect(planetInterface.closePlanet).not.toHaveBeenCalled();
+        expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+    });
+
+    test("loadProjectFromData keeps the retained trash", () => {
         planetInterface.closePlanet = jest.fn();
         mockActivity.blocks.trashStacks = ["3", "7"];
-        mockActivity.blocks.actionHistory = [{ type: "trash", blockId: 3 }];
-        mockActivity.blocks.redoActionHistory = [{ type: "trash", blockId: 7 }];
 
         planetInterface.loadProjectFromData(JSON.stringify([]));
 
-        expect(mockActivity.blocks.trashStacks).toEqual([]);
-        expect(mockActivity.blocks.actionHistory).toEqual([]);
-        expect(mockActivity.blocks.redoActionHistory).toEqual([]);
+        expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+        expect(mockActivity.blocks.trashStacks).toEqual(["3", "7"]);
     });
 
     test("loadProjectFromData keeps the trash history when merging", () => {
@@ -410,6 +459,15 @@ describe("PlanetInterface", () => {
 
         expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
         expect(mockActivity.blocks.trashStacks).toEqual(["3"]);
+    });
+
+    test("loadProjectFromData tells the loader it is merging", () => {
+        planetInterface.closePlanet = jest.fn();
+        mockActivity.blocks.loadNewBlocks.mockClear();
+
+        planetInterface.loadProjectFromData(JSON.stringify({ whatever: 1 }), true);
+
+        expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith({ whatever: 1 }, true);
     });
 
     test("loadProjectFromFile focuses, clicks, scrolls", () => {
@@ -1557,8 +1615,15 @@ describe("PlanetInterface", () => {
         const saved_ = global._;
         global._ = jest.fn(str => str);
         planetInterface.iframe = { style: { display: "" } };
+        mockActivity.blocks.trashStacks = ["3", "7"];
+        mockActivity.blocks.actionHistory = [{ type: "trash", blockId: 3 }];
+        mockActivity.blocks.redoActionHistory = [{ type: "trash", blockId: 7 }];
         planetInterface.loadProjectFromData(undefined, false);
         expect(mockActivity.errorMsg).toHaveBeenCalledWith("project undefined");
+        expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(mockActivity.blocks.trashStacks).toEqual(["3", "7"]);
+        expect(mockActivity.blocks.actionHistory).toEqual([{ type: "trash", blockId: 3 }]);
+        expect(mockActivity.blocks.redoActionHistory).toEqual([{ type: "trash", blockId: 7 }]);
         global._ = saved_;
     });
 
@@ -2310,5 +2375,80 @@ describe("PlanetInterface", () => {
             planetInterface.showPlanet();
             expect(mockPlanet.open).toHaveBeenCalledWith(null);
         });
+    });
+});
+
+describe("PlanetInterface when the top button container was never built", () => {
+    const { Planet } = require("../../planet/js/Planet");
+    let planetInterface;
+    let container;
+    let errorSpy;
+
+    beforeEach(() => {
+        container = document.getElementById("buttoncontainerTOP");
+        container.remove();
+        planetInterface = new PlanetInterface(mockActivity);
+        planetInterface.iframe = document.getElementById("planet-iframe");
+        planetInterface.iframe.style.display = "block";
+        mockActivity.planet = { getCurrentProjectName: jest.fn(() => "Target") };
+        mockActivity.sendAllToTrash.mockClear();
+        mockActivity.blocks.loadNewBlocks.mockClear();
+        mockActivity.justLoadStart.mockClear();
+        errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        errorSpy.mockRestore();
+        delete mockActivity.planet;
+        document.body.appendChild(container);
+    });
+
+    const expectLoaded = () => {
+        expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+        expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith([[0, "start"]], false);
+    };
+
+    test("clears the workspace and loads the opened project", () => {
+        planetInterface.loadProjectFromData('[[0,"start"]]');
+
+        expectLoaded();
+        expect(errorSpy).not.toHaveBeenCalled();
+    });
+
+    test("still loads the project when closing Planet throws", () => {
+        const failure = new Error("close failed");
+        jest.spyOn(planetInterface, "closePlanet").mockImplementation(() => {
+            throw failure;
+        });
+
+        planetInterface.loadProjectFromData('[[0,"start"]]');
+
+        expectLoaded();
+        expect(errorSpy).toHaveBeenCalledWith(expect.any(String), failure);
+    });
+
+    test("New Project starts a project", () => {
+        const initialiseNewProject = jest.fn(() => Promise.resolve("new-id"));
+        planetInterface.planet = { ProjectStorage: { initialiseNewProject } };
+        jest.spyOn(planetInterface, "saveLocally").mockImplementation(() => {});
+
+        planetInterface.newProject();
+
+        expect(initialiseNewProject).toHaveBeenCalled();
+        expect(mockActivity.justLoadStart).toHaveBeenCalled();
+        expect(planetInterface.saveLocally).toHaveBeenCalled();
+    });
+
+    test("the Close button returns to the editor", async () => {
+        const planet = {
+            ProjectStorage: { getCurrentProjectID: () => "open", data: { Projects: { open: {} } } },
+            oldCurrentProjectID: "open",
+            planetClose: planetInterface.closePlanet.bind(planetInterface)
+        };
+
+        await Planet.prototype.closeButton.call(planet);
+
+        expect(planetInterface.iframe.style.display).toBe("none");
+        expect(mockActivity.stage.enableDOMEvents).toHaveBeenLastCalledWith(true);
     });
 });

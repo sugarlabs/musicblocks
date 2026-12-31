@@ -77,7 +77,11 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return toFixed2(activity.turtles._canvas.width / (2.0 * activity.turtles.scale));
+            return toFixed2(
+                activity.turtles._canvas.width /
+                    activity.turtleBlocksScale /
+                    (2.0 * activity.turtles.scale)
+            );
         }
 
         /**
@@ -92,7 +96,11 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return activity.turtles._canvas.width / (2.0 * activity.turtles.scale);
+            return (
+                activity.turtles._canvas.width /
+                activity.turtleBlocksScale /
+                (2.0 * activity.turtles.scale)
+            );
         }
     }
 
@@ -153,7 +161,12 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return toFixed2(-1 * (activity.turtles._canvas.width / (2.0 * activity.turtles.scale)));
+            return toFixed2(
+                -1 *
+                    (activity.turtles._canvas.width /
+                        activity.turtleBlocksScale /
+                        (2.0 * activity.turtles.scale))
+            );
         }
 
         /**
@@ -168,7 +181,12 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return -1 * (activity.turtles._canvas.width / (2.0 * activity.turtles.scale));
+            return (
+                -1 *
+                (activity.turtles._canvas.width /
+                    activity.turtleBlocksScale /
+                    (2.0 * activity.turtles.scale))
+            );
         }
     }
 
@@ -228,7 +246,11 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return toFixed2(activity.turtles._canvas.height / (2.0 * activity.turtles.scale));
+            return toFixed2(
+                activity.turtles._canvas.height /
+                    activity.turtleBlocksScale /
+                    (2.0 * activity.turtles.scale)
+            );
         }
 
         /**
@@ -243,7 +265,11 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return activity.turtles._canvas.height / (2.0 * activity.turtles.scale);
+            return (
+                activity.turtles._canvas.height /
+                activity.turtleBlocksScale /
+                (2.0 * activity.turtles.scale)
+            );
         }
     }
 
@@ -304,7 +330,10 @@ function setupMediaBlocks(activity) {
                 return 0;
             }
             return toFixed2(
-                -1 * (activity.turtles._canvas.height / (2.0 * activity.turtles.scale))
+                -1 *
+                    (activity.turtles._canvas.height /
+                        activity.turtleBlocksScale /
+                        (2.0 * activity.turtles.scale))
             );
         }
 
@@ -320,7 +349,12 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return -1 * (activity.turtles._canvas.height / (2.0 * activity.turtles.scale));
+            return (
+                -1 *
+                (activity.turtles._canvas.height /
+                    activity.turtleBlocksScale /
+                    (2.0 * activity.turtles.scale))
+            );
         }
     }
 
@@ -362,7 +396,9 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return toFixed2(activity.turtles._canvas.width / activity.turtles.scale);
+            return toFixed2(
+                activity.turtles._canvas.width / activity.turtleBlocksScale / activity.turtles.scale
+            );
         }
 
         /**
@@ -377,7 +413,9 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return activity.turtles._canvas.width / activity.turtles.scale;
+            return (
+                activity.turtles._canvas.width / activity.turtleBlocksScale / activity.turtles.scale
+            );
         }
     }
 
@@ -419,7 +457,11 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return toFixed2(activity.turtles._canvas.height / activity.turtles.scale);
+            return toFixed2(
+                activity.turtles._canvas.height /
+                    activity.turtleBlocksScale /
+                    activity.turtles.scale
+            );
         }
 
         /**
@@ -434,7 +476,11 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return activity.turtles._canvas.height / activity.turtles.scale;
+            return (
+                activity.turtles._canvas.height /
+                activity.turtleBlocksScale /
+                activity.turtles.scale
+            );
         }
     }
 
@@ -740,9 +786,8 @@ function setupMediaBlocks(activity) {
          * @param {Logo} logo - The logo object.
          */
         flow(args, logo) {
-            if (logo.cameraID !== null) {
-                doStopVideoCam(logo.cameraID, logo.setCameraID);
-            }
+            // Always stop: still-photo capture opens a stream without a cameraID.
+            doStopVideoCam(logo.cameraID, logo.setCameraID);
         }
     }
 
@@ -773,16 +818,18 @@ function setupMediaBlocks(activity) {
                 argLabels: [_("frequency"), _("duration (MS)")]
             });
 
-            // Form block with specified connections
-            this.formBlock((x, y) => [
-                [0, "drift", x, y, [null, 1, null]],
-                [1, "osctime", 0, 0, [0, 3, 2, null]],
+            // Define the macro expansion for this palette block
+            this.makeMacro((x, y) => [
+                [0, "drift", x, y, [null, 1, 8]],
+                [1, "osctime", 0, 0, [0, 3, 2, 9]],
                 [2, "vspace", 0, 0, [1, 6]],
                 [3, "divide", 0, 0, [1, 4, 5]],
                 [4, ["number", { value: 1000 }], 0, 0, [3]],
                 [5, ["number", { value: 3 }], 0, 0, [3]],
                 [6, "hertz", 0, 0, [2, 7, null]],
-                [7, ["number", { value: 392 }], 0, 0, [6]]
+                [7, ["number", { value: 392 }], 0, 0, [6]],
+                [8, "hidden", 0, 0, [0, null]],
+                [9, "hidden", 0, 0, [1, null]]
             ]);
         }
 

@@ -319,6 +319,17 @@ describe("turtledefs.js - Music Blocks configuration and palette grouping", () =
         });
         expect(localized.GUIDEURL).toBe("Docs/guide/index.ja.html");
     });
+
+    test.each(["Anleitungs-URL", "URL du guide", "가이드 URL"])(
+        "opens the English guide when the guide url is translated as %j",
+        translated => {
+            const localized = setupGlobalEnvironment({
+                isTurtle: false,
+                translationFn: str => (str === "guide url" ? translated : str)
+            });
+            expect(localized.GUIDEURL).toBe("Docs/guide/index.html");
+        }
+    );
 });
 
 describe("turtledefs.js - Turtle Blocks mode configuration and palette grouping", () => {
@@ -400,6 +411,14 @@ describe("turtledefs.js - Turtle Blocks mode configuration and palette grouping"
             translationFn: str => (str === "guide url" ? "TurtleDocs/guide/index.es.html" : str)
         });
         expect(localized.GUIDEURL).toBe("TurtleDocs/guide/index.es.html");
+    });
+
+    test("opens the English guide when the guide url is translated as words", () => {
+        const localized = setupGlobalEnvironment({
+            isTurtle: true,
+            translationFn: str => (str === "guide url" ? "Anleitungs-URL" : str)
+        });
+        expect(localized.GUIDEURL).toBe("TurtleDocs/guide/index.html");
     });
 });
 

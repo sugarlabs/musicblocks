@@ -19,6 +19,7 @@ describe("GitTutorial - 4-Step Interactive Guide", () => {
     beforeAll(() => {
         window.HTMLMediaElement.prototype.play = jest.fn(() => Promise.resolve());
         window.HTMLMediaElement.prototype.pause = jest.fn();
+        window.HTMLMediaElement.prototype.load = jest.fn();
     });
 
     beforeEach(() => {
@@ -143,6 +144,57 @@ describe("GitTutorial - 4-Step Interactive Guide", () => {
         expect(styleEl.textContent).toContain("@media (max-height: 640px)");
         expect(styleEl.textContent).toContain("margin: 0 auto;");
     });
+
+    test("lazy-loads tutorial videos only when their step becomes active", () => {
+        const loadMock = jest.fn();
+        const originalLoad = window.HTMLMediaElement.prototype.load;
+        window.HTMLMediaElement.prototype.load = loadMock;
+
+        try {
+            GitTutorial.open(mockActivity);
+
+            const video0 = document.getElementById("gt-video-0");
+            const video1 = document.getElementById("gt-video-1");
+            const video2 = document.getElementById("gt-video-2");
+
+            // Only step 0 video should attach <source> and load on open()
+            expect(video0.querySelector("source").getAttribute("src")).toBe(
+                "videos/git-save-a-spot.mp4"
+            );
+            expect(video0.preload).toBe("auto");
+            expect(video1.querySelector("source")).toBeNull();
+            expect(video1.dataset.src).toBe("videos/git-mark-this-moment.mp4");
+            expect(video1.preload).toBe("none");
+            expect(video2.querySelector("source")).toBeNull();
+            expect(video2.dataset.src).toBe("videos/git-timeline.mp4");
+            expect(video2.preload).toBe("none");
+            expect(loadMock).toHaveBeenCalledTimes(1);
+
+            // Navigating to step 1 loads only step 1 video
+            document.getElementById("gt-next-btn").click();
+            expect(video1.querySelector("source").getAttribute("src")).toBe(
+                "videos/git-mark-this-moment.mp4"
+            );
+            expect(video1.preload).toBe("auto");
+            expect(video2.querySelector("source")).toBeNull();
+            expect(loadMock).toHaveBeenCalledTimes(2);
+
+            // Navigating to step 2 loads step 2 video
+            document.getElementById("gt-next-btn").click();
+            expect(video2.querySelector("source").getAttribute("src")).toBe(
+                "videos/git-timeline.mp4"
+            );
+            expect(video2.preload).toBe("auto");
+            expect(loadMock).toHaveBeenCalledTimes(3);
+
+            // Revisiting step 0 does not duplicate <source> or call load() again
+            document.querySelectorAll(".gt-dot")[0].click();
+            expect(video0.querySelectorAll("source").length).toBe(1);
+            expect(loadMock).toHaveBeenCalledTimes(3);
+        } finally {
+            window.HTMLMediaElement.prototype.load = originalLoad;
+        }
+    });
 });
 
 describe("GitTutorial translations", () => {
@@ -151,6 +203,7 @@ describe("GitTutorial translations", () => {
     beforeAll(() => {
         window.HTMLMediaElement.prototype.play = jest.fn(() => Promise.resolve());
         window.HTMLMediaElement.prototype.pause = jest.fn();
+        window.HTMLMediaElement.prototype.load = jest.fn();
     });
 
     beforeEach(() => {
@@ -257,5 +310,58 @@ describe("GitTutorial translations", () => {
         expect(document.querySelector("#gt-step-0 .gt-heading").textContent).toBe(
             "¡Guarda tu proyecto!"
         );
+    });
+
+    test("renders DOM safely without invoking innerHTML setter and treats markup in translations as text", () => {
+        const headingPayload = '<img src=x onerror="alert(1)"><script>evil()</script>';
+        const templatePayload = "<svg onload=1>%s</svg><b>not-bold</b>";
+        const boldPayload = "<script>bold()</script>";
+        const zeroPlaceholderTemplate = "Plain text <img src=x> without placeholder";
+        const repeatedPlaceholderTemplate = "First %s then %s";
+
+        const translations = {
+            "Save your project!": headingPayload,
+            "Click %s in the Git menu to save your project.": templatePayload,
+            "Track my project": boldPayload,
+            "Think of it like a %s that remembers everything you do.": zeroPlaceholderTemplate,
+            "Click %s to see every moment you have saved, from most recent to oldest.":
+                repeatedPlaceholderTemplate
+        };
+        global._ = text => translations[text] || text;
+
+        const innerHTMLSpy = jest.spyOn(Element.prototype, "innerHTML", "set");
+        try {
+            GitTutorial.open({});
+
+            expect(innerHTMLSpy).not.toHaveBeenCalled();
+
+            const heading = document.querySelector("#gt-step-0 .gt-heading");
+            expect(heading.textContent).toBe(headingPayload);
+            expect(heading.querySelector("img, script")).toBeNull();
+
+            const step0Body = document.querySelector("#gt-step-0 .gt-body-text");
+            expect(step0Body.querySelector("img, script, svg, b")).toBeNull();
+            const step0Strongs = [...step0Body.querySelectorAll("strong")].map(
+                el => el.textContent
+            );
+            expect(step0Strongs).toEqual([boldPayload]);
+            expect(step0Body.textContent).toContain(
+                `<svg onload=1>${boldPayload}</svg><b>not-bold</b>`
+            );
+            expect(step0Body.textContent).toContain(zeroPlaceholderTemplate);
+
+            const step2Body = document.querySelector("#gt-step-2 .gt-body-text");
+            const step2Strongs = [...step2Body.querySelectorAll("strong")].map(
+                el => el.textContent
+            );
+            expect(step2Strongs).toEqual(["Time travel", "Time travel", "Go back to this version"]);
+            expect(step2Body.textContent).toContain("First Time travel then Time travel");
+
+            const bulbIcon = document.querySelector("#gt-bulb svg");
+            expect(bulbIcon).not.toBeNull();
+            expect(bulbIcon.getAttribute("viewBox")).toBe("0 0 256 256");
+        } finally {
+            innerHTMLSpy.mockRestore();
+        }
     });
 });

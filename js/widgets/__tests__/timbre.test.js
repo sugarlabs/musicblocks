@@ -58,6 +58,7 @@ global.docById = jest.fn(() => ({
 global.docByName = jest.fn(() => []);
 const ManagedTimer = require("../../utils/ManagedTimer.js");
 global.ManagedTimer = ManagedTimer;
+global.pubsub = require("../../pubsub.js").pubsub;
 global.announceToScreenReader = jest.fn();
 
 global.window = {
@@ -775,6 +776,200 @@ describe("TimbreWidget", () => {
             expect(timbre.activity.logo.synth.createSynth).toHaveBeenCalled();
             expect(timbre._playNote).toHaveBeenCalledWith("G4", 1 / 8);
         });
+
+        test("synth panel renders accessible radio labels and updates numeric readout live on input", () => {
+            timbre._recordUndo = jest.fn();
+            timbre._synth();
+
+            const radioGroup = jsdomDocument.querySelector('#synth0 [role="radiogroup"]');
+            expect(radioGroup).not.toBeNull();
+            expect(radioGroup.getAttribute("aria-label")).toBe("Synthesizer");
+
+            const amLabel = jsdomDocument.querySelector('label[for="synthRadioAM"]');
+            expect(amLabel).not.toBeNull();
+            expect(amLabel.textContent).toBe("AM synth");
+            const amRadio = jsdomDocument.getElementById("synthRadioAM");
+            amRadio.checked = true;
+            amRadio.onclick({ target: amRadio });
+
+            const slider = jsdomDocument.getElementById("myRangeS0");
+            const span = jsdomDocument.getElementById("myspanS0");
+            const sliderLabel = jsdomDocument.querySelector('label[for="myRangeS0"]');
+            expect(sliderLabel.textContent).toBe("harmonicity");
+            expect(slider.getAttribute("aria-label")).toBe("harmonicity");
+
+            slider.value = "42";
+            slider.dispatchEvent(new jsdomDocument.defaultView.Event("input", { bubbles: true }));
+
+            expect(span.textContent).toBe("42");
+            expect(slider.getAttribute("aria-valuetext")).toBe("42");
+            expect(timbre._recordUndo).not.toHaveBeenCalled();
+            expect(timbre._playNote).not.toHaveBeenCalled();
+        });
+
+        test("oscillator panel associates labels and updates partials readout live on input", () => {
+            jest.spyOn(timbre, "_update").mockImplementation();
+            timbre.oscParams = ["sine", 6];
+            timbre._oscillator(false);
+
+            const select = jsdomDocument.getElementById("selOsc1");
+            const selectLabel = jsdomDocument.querySelector('label[for="selOsc1"]');
+            expect(selectLabel.textContent).toBe("type");
+            expect(select.getAttribute("aria-label")).toBe("type");
+
+            const slider = jsdomDocument.getElementById("myRangeO0");
+            const span = jsdomDocument.getElementById("myspanO0");
+            const sliderLabel = jsdomDocument.querySelector('label[for="myRangeO0"]');
+            expect(sliderLabel.textContent).toBe("partials");
+            expect(slider.getAttribute("aria-label")).toBe("partials");
+            expect(slider.getAttribute("aria-valuetext")).toBe("6");
+
+            slider.value = "14";
+            slider.dispatchEvent(new jsdomDocument.defaultView.Event("input", { bubbles: true }));
+
+            expect(span.textContent).toBe("14");
+            expect(slider.getAttribute("aria-valuetext")).toBe("14");
+        });
+
+        test("envelope panel labels ADSR sliders for screen readers and updates readouts live on input", () => {
+            jest.spyOn(timbre, "_update").mockImplementation();
+            timbre.ENVs = [1, 50, 60, 1];
+            timbre._recordUndo = jest.fn();
+            timbre._envelope(false);
+
+            const expectedNames = ["Attack", "Decay", "Sustain", "Release"];
+            expectedNames.forEach((name, idx) => {
+                const slider = jsdomDocument.getElementById("myRange" + idx);
+                expect(slider.getAttribute("aria-label")).toBe(name);
+            });
+            const circles = jsdomDocument.querySelectorAll(".circle");
+            circles.forEach(circle => {
+                expect(circle.getAttribute("aria-hidden")).toBe("true");
+            });
+
+            const attackSlider = jsdomDocument.getElementById("myRange0");
+            const attackSpan = jsdomDocument.getElementById("myspan0");
+            attackSlider.value = "37";
+            attackSlider.dispatchEvent(
+                new jsdomDocument.defaultView.Event("input", { bubbles: true })
+            );
+
+            expect(attackSpan.textContent).toBe("37");
+            expect(attackSlider.getAttribute("aria-valuetext")).toBe("37");
+            expect(timbre._recordUndo).not.toHaveBeenCalled();
+            expect(timbre._playNote).not.toHaveBeenCalled();
+        });
+
+        test("filter panel creates accessible select, rolloff radio labels, and frequency slider", () => {
+            jest.spyOn(timbre, "_update").mockImplementation();
+            const filterButtonCell = jsdomDocument.createElement("div");
+            filterButtonCell.id = "filterButtonCell";
+            jsdomDocument.body.appendChild(filterButtonCell);
+            timbre.fil = [1];
+            timbre.filterParams = ["lowpass", -12, 392];
+            timbre._filter();
+
+            expect(jsdomDocument.querySelector('label[for="sel0"]').textContent).toBe("type");
+            expect(jsdomDocument.getElementById("sel0").getAttribute("aria-label")).toBe("type");
+            expect(jsdomDocument.querySelector('label[for="radio1"]').textContent).toBe("-24");
+            expect(jsdomDocument.querySelector('label[for="myRangeF0"]').textContent).toBe(
+                "frequency"
+            );
+            expect(jsdomDocument.getElementById("myRangeF0").getAttribute("aria-label")).toBe(
+                "frequency"
+            );
+        });
+
+        test("_updateFilters syncs frequency slider value, readout span, and aria-valuetext", () => {
+            jest.spyOn(timbre, "_update").mockImplementation();
+            const filterButtonCell = jsdomDocument.createElement("div");
+            filterButtonCell.id = "filterButtonCell";
+            jsdomDocument.body.appendChild(filterButtonCell);
+            timbre.fil = [1];
+            timbre.filterParams = ["lowpass", -12, 392];
+            timbre._filter();
+
+            instrumentsFilters[0][timbre.instrumentName] = [
+                { filterType: "highpass", filterRolloff: -24, filterFrequency: 880 }
+            ];
+            timbre._updateFilters();
+
+            const freqSlider = jsdomDocument.getElementById("myRangeF0");
+            expect(freqSlider.value).toBe("880");
+            expect(freqSlider.getAttribute("aria-valuetext")).toBe("880");
+            expect(jsdomDocument.getElementById("myspanF0").textContent).toBe("880");
+        });
+
+        test("effects panel binds clickable radio labels and formats live slider readouts on input", () => {
+            timbre.tremoloEffect = [1];
+            timbre.tremoloParams = [10, 50];
+            timbre.vibratoEffect = [2];
+            timbre.vibratoParams = [5, 16];
+            timbre._effects();
+
+            const radioGroup = jsdomDocument.querySelector('#effect0 [role="radiogroup"]');
+            expect(radioGroup.getAttribute("aria-label")).toBe("Effects");
+            const vibratoLabel = jsdomDocument.querySelector('label[for="effectRadioVibrato"]');
+            expect(vibratoLabel.textContent).toBe("vibrato");
+
+            const vibratoRadio = jsdomDocument.getElementById("effectRadioVibrato");
+            vibratoRadio.checked = true;
+            vibratoRadio.onclick({ target: vibratoRadio });
+
+            const intensitySlider = jsdomDocument.getElementById("myRangeFx0");
+            const rateSlider = jsdomDocument.getElementById("myRangeFx1");
+            expect(jsdomDocument.querySelector('label[for="myRangeFx0"]').textContent).toBe(
+                "intensity"
+            );
+            expect(intensitySlider.getAttribute("aria-label")).toBe("intensity");
+            expect(rateSlider.getAttribute("aria-label")).toBe("rate");
+
+            intensitySlider.value = "12.345";
+            intensitySlider.dispatchEvent(
+                new jsdomDocument.defaultView.Event("input", { bubbles: true })
+            );
+            expect(jsdomDocument.getElementById("myspanFx0").textContent).toBe("12.35");
+            expect(intensitySlider.getAttribute("aria-valuetext")).toBe("12.35");
+
+            rateSlider.value = "12.5";
+            rateSlider.dispatchEvent(
+                new jsdomDocument.defaultView.Event("input", { bubbles: true })
+            );
+            expect(jsdomDocument.getElementById("myspanFx1").textContent).toBe("1/8");
+            expect(rateSlider.getAttribute("aria-valuetext")).toBe("1/8");
+        });
+
+        test("effects panel initializes Vibrato defaults with aria-valuetext 5 and 1/16 when no vibrato block exists", async () => {
+            const originalDelayExecution = global.delayExecution;
+            global.delayExecution = jest.fn(() => Promise.resolve());
+            timbre.blockNo = 0;
+            timbre.activity = {
+                blocks: {
+                    blockList: [{ connections: [null, null, 0] }],
+                    loadNewBlocks: jest.fn()
+                },
+                logo: { synth: { createSynth: jest.fn() } }
+            };
+            timbre.clampConnectionVspace = jest.fn();
+            timbre.vibratoEffect = [];
+            timbre.vibratoParams = [];
+
+            try {
+                timbre._effects();
+                const vibratoRadio = jsdomDocument.getElementById("effectRadioVibrato");
+                vibratoRadio.checked = true;
+                await vibratoRadio.onclick({ target: vibratoRadio });
+
+                const intensitySlider = jsdomDocument.getElementById("myRangeFx0");
+                const rateSlider = jsdomDocument.getElementById("myRangeFx1");
+                expect(intensitySlider.getAttribute("aria-valuetext")).toBe("5");
+                expect(jsdomDocument.getElementById("myspanFx0").textContent).toBe("5");
+                expect(rateSlider.getAttribute("aria-valuetext")).toBe("1/16");
+                expect(jsdomDocument.getElementById("myspanFx1").textContent).toBe("1/16");
+            } finally {
+                global.delayExecution = originalDelayExecution;
+            }
+        });
     });
 
     describe("init / toolbar buttons", () => {
@@ -931,6 +1126,737 @@ describe("TimbreWidget", () => {
             expect(timbre._addFilter).toHaveBeenCalled();
         });
 
+        test("add-filter button stays greyed out on non-filter tabs and enables on the filter tab", async () => {
+            const origWidgetButton = global.platformColor.widgetButton;
+            const origWidgetButtonSelect = global.platformColor.widgetButtonSelect;
+            global.platformColor.widgetButton = "#ffffff";
+            global.platformColor.widgetButtonSelect = "#ffcc00";
+
+            const oscSpy = jest.spyOn(timbre, "_oscillator").mockImplementation();
+            const envSpy = jest.spyOn(timbre, "_envelope").mockImplementation();
+            const filSpy = jest.spyOn(timbre, "_filter").mockImplementation();
+            const blockConnectionSpy = jest
+                .spyOn(timbre, "blockConnection")
+                .mockImplementation(() => Promise.resolve());
+
+            try {
+                // Missing targetBlock should not enable the add-filter button
+                mockActivity.blocks = {
+                    blockList: [],
+                    findBottomBlock: jest.fn(() => null)
+                };
+                timbre.init(mockActivity);
+                const addFilterButton = getButton("filter+.svg");
+                expect(addFilterButton.style.backgroundColor).toBe("#808080");
+
+                await getButton("filter.svg").onclick();
+                expect(addFilterButton.style.backgroundColor).toBe("#808080");
+
+                // With a valid targetBlock, only the Filter tab enables add-filter
+                mockActivity.blocks = {
+                    blockList: [{ connections: [null, null, null] }],
+                    findBottomBlock: jest.fn(() => null),
+                    loadNewBlocks: jest.fn()
+                };
+                timbre.blockNo = 0;
+                timbre.osc = [1];
+                timbre.env = [1];
+                timbre.fil = [1];
+
+                getButton("synth.svg").onclick();
+                expect(addFilterButton.style.backgroundColor).toBe("#808080");
+
+                getButton("effects.svg").onclick();
+                expect(addFilterButton.style.backgroundColor).toBe("#808080");
+
+                await getButton("oscillator.svg").onclick();
+                expect(addFilterButton.style.backgroundColor).toBe("#808080");
+
+                await getButton("envelope.svg").onclick();
+                expect(addFilterButton.style.backgroundColor).toBe("#808080");
+
+                await getButton("filter.svg").onclick();
+                expect(addFilterButton.style.backgroundColor).toBe("#ffffff");
+
+                // Switching back to a non-filter tab disables the visual state again
+                getButton("synth.svg").onclick();
+                expect(addFilterButton.style.backgroundColor).toBe("#808080");
+            } finally {
+                global.platformColor.widgetButton = origWidgetButton;
+                global.platformColor.widgetButtonSelect = origWidgetButtonSelect;
+                blockConnectionSpy.mockRestore();
+                oscSpy.mockRestore();
+                envSpy.mockRestore();
+                filSpy.mockRestore();
+            }
+        });
+
+        test("shared _creatingBlock lock prevents double-clicks and cross-button races until blockConnection settles", async () => {
+            const originalDelayExecution = global.delayExecution;
+            const origWidgetButton = global.platformColor.widgetButton;
+            const origWidgetButtonSelect = global.platformColor.widgetButtonSelect;
+            global.platformColor.widgetButton = "#ffffff";
+            global.platformColor.widgetButtonSelect = "#ffcc00";
+
+            const pendingResolvers = [];
+            global.delayExecution = jest.fn(
+                () =>
+                    new Promise(resolve => {
+                        pendingResolvers.push(resolve);
+                    })
+            );
+
+            let resolveConnection;
+            const loadNewBlocks = jest.fn();
+            const blockConnectionSpy = jest.spyOn(timbre, "blockConnection").mockImplementation(
+                () =>
+                    new Promise(resolve => {
+                        resolveConnection = resolve;
+                    })
+            );
+            const oscSpy = jest.spyOn(timbre, "_oscillator").mockImplementation();
+            const envSpy = jest.spyOn(timbre, "_envelope").mockImplementation();
+            const filSpy = jest.spyOn(timbre, "_filter").mockImplementation();
+
+            mockActivity.blocks = {
+                blockList: [{ connections: [null, null, 1] }, { connections: [0, null, null] }],
+                findBottomBlock: jest.fn(() => 1),
+                loadNewBlocks
+            };
+            timbre.blockNo = 0;
+
+            const flushDelays = async () => {
+                while (pendingResolvers.length > 0) {
+                    const resolve = pendingResolvers.shift();
+                    resolve();
+                    await Promise.resolve();
+                    await Promise.resolve();
+                }
+            };
+
+            try {
+                timbre.init(mockActivity);
+
+                const oscBtn = getButton("oscillator.svg");
+                const envBtn = getButton("envelope.svg");
+                const filBtn = getButton("filter.svg");
+                const addFilterButton = getButton("filter+.svg");
+
+                // Double-clicking Oscillator and clicking Envelope/Filter while in flight
+                const oscFirst = oscBtn.onclick();
+                const oscSecond = oscBtn.onclick();
+                const envBlocked = envBtn.onclick();
+                const filBlocked = filBtn.onclick();
+                expect(addFilterButton.style.backgroundColor).toBe("#808080");
+
+                await flushDelays();
+                // Lock must still be held while async blockConnection() is pending
+                expect(timbre._creatingBlock).toBe(true);
+                expect(loadNewBlocks).toHaveBeenCalledTimes(1);
+
+                const envStillBlocked = envBtn.onclick();
+                resolveConnection();
+                await Promise.all([oscFirst, oscSecond, envBlocked, filBlocked, envStillBlocked]);
+
+                expect(loadNewBlocks).toHaveBeenCalledTimes(1);
+                expect(timbre.osc).toHaveLength(1);
+                expect(oscSpy).toHaveBeenCalledTimes(1);
+                expect(timbre._creatingBlock).toBe(false);
+
+                // Subsequent Envelope click works once Oscillator finished
+                blockConnectionSpy.mockImplementation(() => Promise.resolve());
+                const envFirst = envBtn.onclick();
+                const envSecond = envBtn.onclick();
+                await flushDelays();
+                await Promise.all([envFirst, envSecond]);
+                expect(loadNewBlocks).toHaveBeenCalledTimes(2);
+                expect(timbre.env).toHaveLength(1);
+                expect(envSpy).toHaveBeenCalledTimes(1);
+                expect(timbre._creatingBlock).toBe(false);
+
+                const filFirst = filBtn.onclick();
+                const filSecond = filBtn.onclick();
+                await flushDelays();
+                await Promise.all([filFirst, filSecond]);
+                expect(loadNewBlocks).toHaveBeenCalledTimes(3);
+                expect(timbre.fil).toHaveLength(1);
+                expect(filSpy).toHaveBeenCalledTimes(1);
+                expect(timbre._creatingBlock).toBe(false);
+            } finally {
+                global.delayExecution = originalDelayExecution;
+                global.platformColor.widgetButton = origWidgetButton;
+                global.platformColor.widgetButtonSelect = origWidgetButtonSelect;
+                blockConnectionSpy.mockRestore();
+                oscSpy.mockRestore();
+                envSpy.mockRestore();
+                filSpy.mockRestore();
+            }
+        });
+
+        test("closing the widget during async block creation aborts stale mutations", async () => {
+            const originalDelayExecution = global.delayExecution;
+            const pendingResolvers = [];
+            global.delayExecution = jest.fn(
+                () =>
+                    new Promise(resolve => {
+                        pendingResolvers.push(resolve);
+                    })
+            );
+
+            const loadNewBlocks = jest.fn();
+            const blockConnectionSpy = jest
+                .spyOn(timbre, "blockConnection")
+                .mockImplementation(() => Promise.resolve());
+            const oscSpy = jest.spyOn(timbre, "_oscillator").mockImplementation();
+
+            mockActivity.blocks = {
+                blockList: [{ connections: [null, null, 1] }, { connections: [0, null, null] }],
+                findBottomBlock: jest.fn(() => 1),
+                loadNewBlocks
+            };
+            timbre.blockNo = 0;
+
+            try {
+                timbre.init(mockActivity);
+                const oscPromise = getButton("oscillator.svg").onclick();
+                expect(timbre._creatingBlock).toBe(true);
+
+                // Close before the pending delay resolves
+                mockWidgetWindow.onclose();
+                expect(timbre._creatingBlock).toBe(false);
+
+                while (pendingResolvers.length > 0) {
+                    const resolve = pendingResolvers.shift();
+                    resolve();
+                    await Promise.resolve();
+                }
+                await oscPromise;
+
+                expect(timbre.osc).toHaveLength(0);
+                expect(blockConnectionSpy).not.toHaveBeenCalled();
+                expect(oscSpy).not.toHaveBeenCalled();
+            } finally {
+                global.delayExecution = originalDelayExecution;
+                blockConnectionSpy.mockRestore();
+                oscSpy.mockRestore();
+            }
+        });
+
+        const setupAsyncCreationTest = ({ withRealBlocks = false } = {}) => {
+            const originalDelayExecution = global.delayExecution;
+            const origWidgetButton = global.platformColor.widgetButton;
+            const origWidgetButtonSelect = global.platformColor.widgetButtonSelect;
+            const origFilterTypes = global.FILTERTYPES;
+            global.platformColor.widgetButton = "#ffffff";
+            global.platformColor.widgetButtonSelect = "#ffcc00";
+            global.FILTERTYPES = [
+                ["", "lowpass"],
+                ["", "highpass"],
+                ["", "bandpass"]
+            ];
+
+            const pendingResolvers = [];
+            global.delayExecution = jest.fn(
+                () =>
+                    new Promise(resolve => {
+                        pendingResolvers.push(resolve);
+                    })
+            );
+
+            const flushNextDelay = async () => {
+                await Promise.resolve();
+                await Promise.resolve();
+                const resolve = pendingResolvers.shift();
+                if (resolve) {
+                    resolve();
+                }
+                await Promise.resolve();
+                await Promise.resolve();
+            };
+
+            const flushAllDelays = async () => {
+                let guard = 0;
+                while (pendingResolvers.length > 0 || guard < 3) {
+                    if (pendingResolvers.length > 0) {
+                        await flushNextDelay();
+                        guard = 0;
+                    } else {
+                        await Promise.resolve();
+                        guard++;
+                    }
+                }
+            };
+
+            const loadNewBlocks = jest.fn(blockObjs => {
+                if (!withRealBlocks) {
+                    return;
+                }
+                const offset = mockActivity.blocks.blockList.length;
+                for (const blockObj of blockObjs) {
+                    const name = Array.isArray(blockObj[1]) ? blockObj[1][0] : blockObj[1];
+                    const value = Array.isArray(blockObj[1]) ? blockObj[1][1].value : undefined;
+                    const connections = blockObj[4].map(c => (c === null ? null : c + offset));
+                    mockActivity.blocks.blockList.push({
+                        name,
+                        value,
+                        connections,
+                        text: { text: value === undefined ? "" : String(value) },
+                        updateCache: jest.fn()
+                    });
+                }
+            });
+            const sendStackToTrash = jest.fn();
+
+            mockActivity.blocks = {
+                blockList: [{ connections: [null, null, 1] }, { connections: [0, null, null] }],
+                findBottomBlock: jest.fn(() => 1),
+                loadNewBlocks,
+                sendStackToTrash
+            };
+            mockActivity.refreshCanvas = jest.fn();
+            timbre.blockNo = 0;
+            global.instrumentsFilters[0][timbre.instrumentName] = [];
+
+            const oscSpy = jest.spyOn(timbre, "_oscillator").mockImplementation();
+            const envSpy = jest.spyOn(timbre, "_envelope").mockImplementation();
+            const filSpy = jest.spyOn(timbre, "_filter").mockImplementation();
+            const createFilterSpy = jest.spyOn(timbre, "_createFilter").mockImplementation();
+            const updateFiltersSpy = jest.spyOn(timbre, "_updateFilters").mockImplementation();
+            const playNoteSpy = jest.spyOn(timbre, "_playNote").mockImplementation();
+            const resetTableSpy = jest
+                .spyOn(timbre, "_resetTimbreTable")
+                .mockImplementation(() => jsdomDocument.createElement("div"));
+            const blockConnectionSpy = jest
+                .spyOn(timbre, "blockConnection")
+                .mockImplementation(() => Promise.resolve());
+
+            // Let real _addFilter execute when tests exercise Add filter
+            timbre._addFilter.mockRestore();
+
+            return {
+                pendingResolvers,
+                flushNextDelay,
+                flushAllDelays,
+                loadNewBlocks,
+                sendStackToTrash,
+                spies: {
+                    oscSpy,
+                    envSpy,
+                    filSpy,
+                    createFilterSpy,
+                    updateFiltersSpy,
+                    playNoteSpy,
+                    resetTableSpy,
+                    blockConnectionSpy
+                },
+                cleanup: () => {
+                    global.delayExecution = originalDelayExecution;
+                    global.platformColor.widgetButton = origWidgetButton;
+                    global.platformColor.widgetButtonSelect = origWidgetButtonSelect;
+                    global.FILTERTYPES = origFilterTypes;
+                    oscSpy.mockRestore();
+                    envSpy.mockRestore();
+                    filSpy.mockRestore();
+                    createFilterSpy.mockRestore();
+                    updateFiltersSpy.mockRestore();
+                    playNoteSpy.mockRestore();
+                    resetTableSpy.mockRestore();
+                    blockConnectionSpy.mockRestore();
+                }
+            };
+        };
+
+        test("switching tabs while creating a filter preserves Add filter state without duplicating filters", async () => {
+            const harness = setupAsyncCreationTest({ withRealBlocks: true });
+            const origDocById = global.docById;
+            const tableEl = { id: "timbreTable", tagName: "DIV" };
+            global.docById = jest.fn(id => (id === "timbreTable" ? tableEl : null));
+
+            try {
+                timbre.init(mockActivity);
+                const filBtn = getButton("filter.svg");
+                const synthBtn = getButton("synth.svg");
+                const addFilterBtn = getButton("filter+.svg");
+
+                // 1. Start creating the initial filter, then switch to Synth before delay(100) resolves
+                const firstFilterPromise = filBtn.onclick();
+                expect(timbre._creatingBlock).toBe(true);
+                expect(addFilterBtn.style.backgroundColor).toBe("#ffffff");
+
+                synthBtn.onclick();
+                expect(timbre.isActive["filter"]).toBe(false);
+                expect(addFilterBtn.style.backgroundColor).toBe("#808080");
+
+                // 2. Return to Filter while first creation is still in-flight
+                await filBtn.onclick();
+                expect(timbre.isActive["filter"]).toBe(true);
+                expect(addFilterBtn.style.backgroundColor).toBe("#ffffff");
+                expect(harness.loadNewBlocks).toHaveBeenCalledTimes(1);
+
+                // Clicking Add filter while first creation is still pending must not duplicate
+                await addFilterBtn.onclick();
+                expect(harness.loadNewBlocks).toHaveBeenCalledTimes(1);
+
+                // Finish pending initial filter creation -> Add filter remains enabled
+                await harness.flushAllDelays();
+                await firstFilterPromise;
+                expect(timbre.fil).toHaveLength(1);
+                expect(timbre.isActive["filter"]).toBe(true);
+                expect(addFilterBtn.style.backgroundColor).toBe("#ffffff");
+                expect(timbre._creatingBlock).toBe(false);
+
+                // Oscillator -> switch to Synth before delay(100) settles -> switch back to Oscillator
+                const oscPromise = getButton("oscillator.svg").onclick();
+                synthBtn.onclick();
+                expect(timbre.isActive["oscillator"]).toBe(false);
+                await getButton("oscillator.svg").onclick();
+                expect(timbre.isActive["oscillator"]).toBe(true);
+                expect(harness.spies.resetTableSpy).toHaveBeenCalled();
+                await harness.flushAllDelays();
+                await oscPromise;
+                expect(timbre.osc).toHaveLength(1);
+                expect(harness.spies.oscSpy).toHaveBeenCalledTimes(1);
+
+                // Return to Filter tab, then test Add filter switch-away-and-back
+                await filBtn.onclick();
+                expect(timbre.isActive["filter"]).toBe(true);
+                expect(addFilterBtn.style.backgroundColor).toBe("#ffffff");
+
+                // 3. Add a second filter via Add filter, switch to Synth mid-flight, then return
+                const callsBeforeSecondAdd = harness.loadNewBlocks.mock.calls.length;
+                const secondAddPromise = addFilterBtn.onclick();
+                const duplicateAddBlocked = addFilterBtn.onclick();
+                expect(harness.loadNewBlocks).toHaveBeenCalledTimes(callsBeforeSecondAdd + 1);
+
+                synthBtn.onclick();
+                expect(addFilterBtn.style.backgroundColor).toBe("#808080");
+
+                await filBtn.onclick();
+                expect(timbre.isActive["filter"]).toBe(true);
+                expect(addFilterBtn.style.backgroundColor).toBe("#ffffff");
+
+                // Still pending -> clicking Add filter again must not start a third block creation
+                await addFilterBtn.onclick();
+                expect(harness.loadNewBlocks).toHaveBeenCalledTimes(callsBeforeSecondAdd + 1);
+
+                await harness.flushAllDelays();
+                await Promise.all([secondAddPromise, duplicateAddBlocked]);
+                expect(timbre.fil).toHaveLength(2);
+                expect(timbre._creatingBlock).toBe(false);
+                expect(addFilterBtn.style.backgroundColor).toBe("#ffffff");
+
+                // 4. After completion, clicking Add filter adds a third filter cleanly
+                const thirdAddPromise = addFilterBtn.onclick();
+                await harness.flushAllDelays();
+                await thirdAddPromise;
+                expect(timbre.fil).toHaveLength(3);
+                expect(harness.loadNewBlocks).toHaveBeenCalledTimes(callsBeforeSecondAdd + 2);
+            } finally {
+                global.docById = origDocById;
+                harness.cleanup();
+            }
+        });
+
+        test("staying on another tab during async creation completes audio setup while skipping stale panel renders", async () => {
+            const harness = setupAsyncCreationTest({ withRealBlocks: true });
+            const origDocById = global.docById;
+            const tableEl = { id: "timbreTable", tagName: "DIV" };
+            global.docById = jest.fn(id => (id === "timbreTable" ? tableEl : null));
+            const createSynth = jest.fn();
+            mockActivity.logo = { synth: { createSynth } };
+
+            try {
+                timbre.init(mockActivity);
+
+                // Oscillator -> switch to Synth and stay there
+                const oscPromise = getButton("oscillator.svg").onclick();
+                getButton("synth.svg").onclick();
+                await harness.flushAllDelays();
+                await oscPromise;
+                expect(timbre.osc).toHaveLength(1);
+                expect(timbre.isActive["synth"]).toBe(true);
+                expect(harness.spies.oscSpy).not.toHaveBeenCalled();
+                expect(timbre.synthVals.oscillator.source).toBe(DEFAULTOSCILLATORTYPE);
+                expect(createSynth).toHaveBeenCalledTimes(1);
+
+                // Envelope -> switch to Effects and stay there
+                const envPromise = getButton("envelope.svg").onclick();
+                getButton("effects.svg").onclick();
+                await harness.flushAllDelays();
+                await envPromise;
+                expect(timbre.env).toHaveLength(1);
+                expect(timbre.isActive["effects"]).toBe(true);
+                expect(harness.spies.envSpy).not.toHaveBeenCalled();
+                expect(timbre.synthVals.envelope.decay).toBe(0.5);
+                expect(createSynth).toHaveBeenCalledTimes(2);
+
+                // Filter -> switch to Synth and stay there (Add stays disabled, filter audio state registered)
+                const filPromise = getButton("filter.svg").onclick();
+                getButton("synth.svg").onclick();
+                await harness.flushAllDelays();
+                await filPromise;
+                expect(timbre.fil).toHaveLength(1);
+                expect(timbre.isActive["synth"]).toBe(true);
+                expect(harness.spies.filSpy).not.toHaveBeenCalled();
+                expect(getButton("filter+.svg").style.backgroundColor).toBe("#808080");
+                expect(global.instrumentsFilters[0][timbre.instrumentName]).toEqual([
+                    { filterType: DEFAULTFILTERTYPE, filterRolloff: -12, filterFrequency: 392 }
+                ]);
+
+                // Return to Filter, trigger Add filter, then switch back to Effects
+                await getButton("filter.svg").onclick();
+                harness.spies.filSpy.mockClear();
+                const addPromise = getButton("filter+.svg").onclick();
+                getButton("effects.svg").onclick();
+                await harness.flushAllDelays();
+                await addPromise;
+                expect(timbre.fil).toHaveLength(2);
+                expect(timbre.isActive["effects"]).toBe(true);
+                expect(harness.spies.createFilterSpy).not.toHaveBeenCalled();
+                expect(harness.spies.updateFiltersSpy).not.toHaveBeenCalled();
+                expect(global.instrumentsFilters[0][timbre.instrumentName]).toHaveLength(2);
+                expect(global.instrumentsFilters[0][timbre.instrumentName][1].filterType).toBe(
+                    "highpass"
+                );
+            } finally {
+                global.docById = origDocById;
+                harness.cleanup();
+            }
+        });
+
+        test("closing after block allocation rolls back widget arrays and trashes uncommitted blocks", async () => {
+            const harness = setupAsyncCreationTest({ withRealBlocks: true });
+            const origDocById = global.docById;
+            const tableEl = { id: "timbreTable", tagName: "DIV" };
+            global.docById = jest.fn(id => (id === "timbreTable" ? tableEl : null));
+
+            try {
+                timbre.init(mockActivity);
+
+                // Close Oscillator during the 500ms delay (after 100ms delay pushed osc/oscParams)
+                const oscPromise = getButton("oscillator.svg").onclick();
+                const allocatedOscRoot = mockActivity.blocks.blockList[2];
+                expect(allocatedOscRoot.name).toBe("oscillator");
+
+                await harness.flushNextDelay(); // resolves delay(100)
+                expect(timbre.osc).toHaveLength(1);
+                expect(timbre.oscParams).toHaveLength(2);
+
+                mockWidgetWindow.onclose();
+                await harness.flushAllDelays();
+                await oscPromise;
+
+                expect(timbre.osc).toHaveLength(0);
+                expect(timbre.oscParams).toHaveLength(0);
+                expect(harness.sendStackToTrash).toHaveBeenCalledWith(allocatedOscRoot, false);
+                expect(harness.spies.blockConnectionSpy).not.toHaveBeenCalled();
+                expect(harness.spies.oscSpy).not.toHaveBeenCalled();
+
+                // Close Envelope during the 500ms delay (after 100ms delay pushed env/ENVs)
+                timbre.init(mockActivity);
+                const envPromise = getButton("envelope.svg").onclick();
+                const allocatedEnvRoot =
+                    mockActivity.blocks.blockList[mockActivity.blocks.blockList.length - 5];
+                await harness.flushNextDelay(); // resolves delay(100)
+                expect(timbre.env).toHaveLength(1);
+                expect(timbre.ENVs).toHaveLength(4);
+
+                mockWidgetWindow.onclose();
+                await harness.flushAllDelays();
+                await envPromise;
+
+                expect(timbre.env).toHaveLength(0);
+                expect(timbre.ENVs).toHaveLength(0);
+                expect(harness.sendStackToTrash).toHaveBeenCalledWith(allocatedEnvRoot, false);
+
+                // Close _addFilter while blockConnection is in flight
+                timbre.init(mockActivity);
+                timbre.fil = [0];
+                timbre.filterParams = ["lowpass", -12, 392];
+                timbre._setActiveExclusive("filter");
+
+                let resolveConn;
+                harness.spies.blockConnectionSpy.mockImplementation(
+                    () =>
+                        new Promise(resolve => {
+                            resolveConn = resolve;
+                        })
+                );
+
+                const addPromise = timbre._addFilter();
+                const allocatedFilterRoot =
+                    mockActivity.blocks.blockList[mockActivity.blocks.blockList.length - 4];
+                await harness.flushNextDelay(); // resolves delay(500) -> awaits blockConnection
+                expect(timbre.fil).toHaveLength(2);
+                expect(timbre.filterParams).toHaveLength(6);
+
+                mockWidgetWindow.onclose();
+                resolveConn();
+                await addPromise;
+
+                expect(timbre.fil).toEqual([0]);
+                expect(timbre.filterParams).toEqual(["lowpass", -12, 392]);
+                expect(harness.sendStackToTrash).toHaveBeenCalledWith(allocatedFilterRoot, false);
+                expect(harness.spies.createFilterSpy).not.toHaveBeenCalled();
+            } finally {
+                global.docById = origDocById;
+                harness.cleanup();
+            }
+        });
+
+        test("releases _creatingBlock lock and rolls back state if creation throws or rejects", async () => {
+            const harness = setupAsyncCreationTest({ withRealBlocks: true });
+            const origDocById = global.docById;
+            const tableEl = { id: "timbreTable", tagName: "DIV" };
+            global.docById = jest.fn(id => (id === "timbreTable" ? tableEl : null));
+
+            try {
+                timbre.init(mockActivity);
+
+                // Synchronous failure in loadNewBlocks
+                harness.loadNewBlocks.mockImplementationOnce(() => {
+                    throw new Error("loadNewBlocks failed");
+                });
+                await expect(getButton("oscillator.svg").onclick()).rejects.toThrow(
+                    "loadNewBlocks failed"
+                );
+                expect(timbre._creatingBlock).toBe(false);
+                expect(timbre._creatingTab).toBeNull();
+                expect(timbre.osc).toHaveLength(0);
+
+                // Async rejection in blockConnection after filter state commit
+                harness.spies.blockConnectionSpy.mockRejectedValueOnce(
+                    new Error("connection rejected")
+                );
+                const filPromise = getButton("filter.svg").onclick();
+                const allocatedFilterRoot = mockActivity.blocks.blockList[2];
+                const expectations = expect(filPromise).rejects.toThrow("connection rejected");
+                await harness.flushAllDelays();
+                await expectations;
+
+                expect(timbre._creatingBlock).toBe(false);
+                expect(timbre._creatingTab).toBeNull();
+                expect(timbre.fil).toHaveLength(0);
+                expect(timbre.filterParams).toHaveLength(0);
+                expect(harness.sendStackToTrash).toHaveBeenCalledWith(allocatedFilterRoot, false);
+            } finally {
+                global.docById = origDocById;
+                harness.cleanup();
+            }
+        });
+
+        test("stale rollback preserves downstream blocks and state attached by a reopened session", async () => {
+            const harness = setupAsyncCreationTest({ withRealBlocks: true });
+            const origDocById = global.docById;
+            const tableEl = { id: "timbreTable", tagName: "DIV" };
+            global.docById = jest.fn(id => (id === "timbreTable" ? tableEl : null));
+            harness.spies.blockConnectionSpy.mockRestore();
+
+            const findLastBlock = start => {
+                let curr = start;
+                while (curr !== null && curr !== undefined) {
+                    const conns = mockActivity.blocks.blockList[curr].connections;
+                    const next = conns[conns.length - 1];
+                    if (next === null || next === undefined) {
+                        return curr;
+                    }
+                    curr = next;
+                }
+                return start;
+            };
+            mockActivity.blocks.clampBlocksToCheck = [];
+            mockActivity.blocks.adjustExpandableClampBlock = jest.fn();
+            mockActivity.blocks.adjustDocks = jest.fn();
+            mockActivity.blocks.findBottomBlock = jest.fn(top => findLastBlock(top));
+
+            try {
+                timbre.init(mockActivity);
+                timbre._setActiveExclusive("filter");
+
+                // Session A starts _addFilter A (root index 2), resolves delay(500) -> A connects below block 1 and suspends on delay(1000)
+                const promiseA = timbre._addFilter();
+                const filterARoot = mockActivity.blocks.blockList[2];
+                await harness.flushNextDelay(); // resolves A's delay(500) -> calls real blockConnection (queues A's delay(1000))
+                expect(mockActivity.blocks.blockList[1].connections[2]).toBe(2);
+                expect(filterARoot.connections[0]).toBe(1);
+
+                // Close and reopen while A's blockConnection delay(1000) is still pending
+                mockWidgetWindow.onclose();
+                timbre.init(mockActivity);
+                timbre._setActiveExclusive("filter");
+
+                // Session B starts _addFilter B (root index 6); resolve B's delay(500) BEFORE A's delay(1000)
+                const promiseB = timbre._addFilter();
+                const filterBRoot = mockActivity.blocks.blockList[6];
+                expect(harness.pendingResolvers).toHaveLength(2);
+                harness.pendingResolvers.splice(1, 1)[0](); // B's delay(500) -> attaches B below A
+                await Promise.resolve();
+                await Promise.resolve();
+                expect(filterARoot.connections[4]).toBe(6);
+                expect(filterBRoot.connections[0]).toBe(2);
+
+                // Now A's delay(1000) finishes and rolls back A while preserving B
+                await harness.flushNextDelay(); // resolves A's delay(1000)
+                await promiseA;
+                expect(mockActivity.blocks.blockList[1].connections[2]).toBe(6);
+                expect(filterBRoot.connections[0]).toBe(1);
+                expect(filterARoot.connections[0]).toBeNull();
+                expect(filterARoot.connections[4]).toBeNull();
+                expect(harness.sendStackToTrash).toHaveBeenCalledTimes(1);
+                expect(harness.sendStackToTrash).toHaveBeenCalledWith(filterARoot, false);
+                expect(harness.sendStackToTrash).not.toHaveBeenCalledWith(filterBRoot, false);
+                expect(timbre.fil).toEqual([6]);
+
+                // Complete B's blockConnection -> B finishes cleanly with consistent filter arrays
+                await harness.flushAllDelays();
+                await promiseB;
+                expect(timbre.fil).toEqual([6]);
+                expect(timbre.filterParams).toHaveLength(3);
+                expect(global.instrumentsFilters[0][timbre.instrumentName]).toHaveLength(1);
+                expect(timbre._creatingBlock).toBe(false);
+            } finally {
+                global.docById = origDocById;
+                harness.cleanup();
+            }
+        });
+
+        test("connects created stack using its recorded startIndex even if extra blocks are appended during wait", async () => {
+            const harness = setupAsyncCreationTest({ withRealBlocks: true });
+            const origDocById = global.docById;
+            const tableEl = { id: "timbreTable", tagName: "DIV" };
+            global.docById = jest.fn(id => (id === "timbreTable" ? tableEl : null));
+            harness.spies.blockConnectionSpy.mockRestore();
+            mockActivity.blocks.clampBlocksToCheck = [];
+            mockActivity.blocks.adjustExpandableClampBlock = jest.fn();
+            mockActivity.blocks.adjustDocks = jest.fn();
+
+            try {
+                timbre.init(mockActivity);
+                timbre._setActiveExclusive("filter");
+
+                const addPromise = timbre._addFilter();
+                const expectedRootIndex = 2; // blockList started with 2 blocks [0, 1]
+
+                // Simulate another unrelated block being appended to blockList before blockConnection runs
+                mockActivity.blocks.blockList.push({
+                    name: "number",
+                    connections: [null],
+                    text: { text: "99" },
+                    updateCache: jest.fn()
+                });
+
+                await harness.flushAllDelays();
+                await addPromise;
+
+                expect(mockActivity.blocks.blockList[1].connections[2]).toBe(expectedRootIndex);
+                expect(mockActivity.blocks.blockList[expectedRootIndex].connections[0]).toBe(1);
+                expect(timbre.fil).toEqual([expectedRootIndex]);
+            } finally {
+                global.docById = origDocById;
+                harness.cleanup();
+            }
+        });
+
         test("clampConnection, oscillator, envelope, and filter handlers do not throw when timbre block is disposed", async () => {
             mockActivity.blocks = {
                 blockList: [],
@@ -950,6 +1876,166 @@ describe("TimbreWidget", () => {
             const res2 = await timbre.clampConnectionVspace(1, 0, null);
             expect(res1).toBeUndefined();
             expect(res2).toBeUndefined();
+        });
+
+        test("Space toggles _play on widget body and range sliders, skips interactive controls, and cleans up on close", () => {
+            const widgetBody = jsdomDocument.createElement("div");
+            mockWidgetWindow.getWidgetBody.mockReturnValue(widgetBody);
+            jsdomDocument.body.appendChild(widgetBody);
+
+            try {
+                timbre.init(mockActivity);
+                expect(widgetBody.tabIndex).toBe(-1);
+
+                const rangeSlider = jsdomDocument.createElement("input");
+                rangeSlider.type = "range";
+                const button = jsdomDocument.createElement("button");
+                const select = jsdomDocument.createElement("select");
+                const radio = jsdomDocument.createElement("input");
+                radio.type = "radio";
+                const textInput = jsdomDocument.createElement("input");
+                textInput.type = "text";
+                const roleBtn = jsdomDocument.createElement("div");
+                roleBtn.setAttribute("role", "button");
+                widgetBody.append(rangeSlider, button, select, radio, textInput, roleBtn);
+
+                const dispatchSpace = (target, extra = {}) => {
+                    const event = new jsdomDocument.defaultView.KeyboardEvent("keydown", {
+                        key: " ",
+                        code: "Space",
+                        bubbles: true,
+                        cancelable: true,
+                        ...extra
+                    });
+                    target.dispatchEvent(event);
+                    return event;
+                };
+
+                // Triggers on widgetBody and range slider
+                const ev1 = dispatchSpace(widgetBody);
+                expect(ev1.defaultPrevented).toBe(true);
+                expect(timbre._play).toHaveBeenCalledTimes(1);
+
+                const ev2 = dispatchSpace(rangeSlider);
+                expect(ev2.defaultPrevented).toBe(true);
+                expect(timbre._play).toHaveBeenCalledTimes(2);
+
+                // Ignores auto-repeat
+                dispatchSpace(rangeSlider, { repeat: true });
+                expect(timbre._play).toHaveBeenCalledTimes(2);
+
+                // Does not hijack native Space controls
+                [button, select, radio, textInput, roleBtn].forEach(el => {
+                    const ev = dispatchSpace(el);
+                    expect(ev.defaultPrevented).toBe(false);
+                });
+                expect(timbre._play).toHaveBeenCalledTimes(2);
+
+                // Removes keydown listener on close
+                mockWidgetWindow.onclose();
+                dispatchSpace(widgetBody);
+                expect(timbre._play).toHaveBeenCalledTimes(2);
+            } finally {
+                widgetBody.remove();
+            }
+        });
+
+        test("reinitializing on the same widgetBody removes the previous _keyHandler so Space triggers _play once", () => {
+            const widgetBody = jsdomDocument.createElement("div");
+            mockWidgetWindow.getWidgetBody.mockReturnValue(widgetBody);
+            jsdomDocument.body.appendChild(widgetBody);
+
+            try {
+                timbre.init(mockActivity);
+                timbre.init(mockActivity);
+
+                widgetBody.dispatchEvent(
+                    new jsdomDocument.defaultView.KeyboardEvent("keydown", {
+                        key: " ",
+                        code: "Space",
+                        bubbles: true,
+                        cancelable: true
+                    })
+                );
+                expect(timbre._play).toHaveBeenCalledTimes(1);
+
+                mockWidgetWindow.onclose();
+                widgetBody.dispatchEvent(
+                    new jsdomDocument.defaultView.KeyboardEvent("keydown", {
+                        key: " ",
+                        code: "Space",
+                        bubbles: true,
+                        cancelable: true
+                    })
+                );
+                expect(timbre._play).toHaveBeenCalledTimes(1);
+            } finally {
+                widgetBody.remove();
+            }
+        });
+
+        test("keeps Space handlers scoped per window and allows Space to bubble when turtles are running", () => {
+            const bodyA = jsdomDocument.createElement("div");
+            const bodyB = jsdomDocument.createElement("div");
+            jsdomDocument.body.append(bodyA, bodyB);
+            const makeWin = body => ({
+                clear: jest.fn(),
+                show: jest.fn(),
+                addButton: jest.fn(() => {
+                    const btn = jsdomDocument.createElement("div");
+                    btn.appendChild(jsdomDocument.createElement("img"));
+                    return btn;
+                }),
+                getWidgetBody: jest.fn(() => body),
+                sendToCenter: jest.fn(),
+                destroy: jest.fn(),
+                onclose: null
+            });
+            const winA = makeWin(bodyA);
+            const winB = makeWin(bodyB);
+            let running = false;
+            mockActivity.turtles = { running: jest.fn(() => running) };
+
+            try {
+                window.widgetWindows.windowFor.mockReturnValueOnce(winA).mockReturnValueOnce(winB);
+                timbre.init(mockActivity);
+                timbre.init(mockActivity);
+
+                // Closing A must not detach B's Space listener
+                winA.onclose();
+                bodyB.dispatchEvent(
+                    new jsdomDocument.defaultView.KeyboardEvent("keydown", {
+                        key: " ",
+                        code: "Space",
+                        bubbles: true,
+                        cancelable: true
+                    })
+                );
+                expect(timbre._play).toHaveBeenCalledTimes(1);
+
+                // When project is running, Space bubbles up to document without toggling _play
+                running = true;
+                const docListener = jest.fn();
+                jsdomDocument.addEventListener("keydown", docListener);
+                try {
+                    const runningEvent = new jsdomDocument.defaultView.KeyboardEvent("keydown", {
+                        key: " ",
+                        code: "Space",
+                        bubbles: true,
+                        cancelable: true
+                    });
+                    bodyB.dispatchEvent(runningEvent);
+                    expect(runningEvent.defaultPrevented).toBe(false);
+                    expect(docListener).toHaveBeenCalledTimes(1);
+                    expect(timbre._play).toHaveBeenCalledTimes(1);
+                } finally {
+                    jsdomDocument.removeEventListener("keydown", docListener);
+                }
+            } finally {
+                if (winB.onclose) winB.onclose();
+                bodyA.remove();
+                bodyB.remove();
+            }
         });
     });
 
@@ -1255,6 +2341,7 @@ describe("TimbreWidget", () => {
                         );
                         mockBlocks.blockList.push(createBlock(blockName, connections, value));
                     }
+                    pubsub.emit("finishedLoading", { firstBlock: blockOffset });
                 })
             };
 
@@ -1806,8 +2893,13 @@ describe("TimbreWidget", () => {
                 expect(mockActivity.logo.synth.trigger).toHaveBeenCalled();
                 expect(timbre._update).toHaveBeenCalledWith(expect.any(Number), 8, 0);
                 expect(timbre._update).toHaveBeenCalledWith(expect.any(Number), 20, 1);
+                expect(timbre._update).toHaveBeenCalledWith(expect.any(Number), 1, 2);
                 expect(jsdomDocument.getElementById("myRangeFx0").value).toBe("8");
-                expect(jsdomDocument.getElementById("myRangeFx1").value).toBe("20");
+                expect(jsdomDocument.getElementById("myRangeFx1").value).toBe("5");
+                expect(
+                    jsdomDocument.getElementById("myRangeFx1").getAttribute("aria-valuetext")
+                ).toBe("1/20");
+                expect(jsdomDocument.getElementById("myspanFx1").textContent).toBe("1/20");
 
                 const phaserRadio = jsdomDocument.querySelector('input[value="Phaser"]');
                 await phaserRadio.onclick({ target: phaserRadio });
@@ -2120,6 +3212,7 @@ describe("TimbreWidget", () => {
                     expect.any(Object)
                 );
                 expect(range.value).toBe("6");
+                expect(range.getAttribute("aria-valuetext")).toBe("6");
                 expect(span.textContent).toBe("6");
                 range.remove();
                 span.remove();
@@ -2213,7 +3306,9 @@ describe("TimbreWidget", () => {
                 expect(timbre._update).toHaveBeenCalledWith(0, 4, 1);
                 expect(timbre._update).toHaveBeenCalledWith(0, 1, 2);
                 expect(range0.value).toBe("8");
+                expect(range0.getAttribute("aria-valuetext")).toBe("8");
                 expect(range1.value).toBe("25");
+                expect(range1.getAttribute("aria-valuetext")).toBe("1/4");
                 expect(span1.textContent).toBe("1/4");
                 expect(
                     global.instrumentsEffects[0][timbre.instrumentName]["vibratoIntensity"]
@@ -2830,6 +3925,45 @@ describe("TimbreWidget", () => {
                 expect(jsdomDocument.getElementById("myspanS0").textContent).toBe("pink");
             });
 
+            test("_undo for vibrato formats reciprocal rate 1/16 and scales slider", () => {
+                timbre._update = jest.fn();
+                const cell = jsdomDocument.createElement("div");
+                cell.id = "effectsButtonCell";
+                const r0 = jsdomDocument.createElement("input");
+                r0.id = "myRangeFx0";
+                const s0 = jsdomDocument.createElement("span");
+                s0.id = "myspanFx0";
+                const r1 = jsdomDocument.createElement("input");
+                r1.id = "myRangeFx1";
+                const s1 = jsdomDocument.createElement("span");
+                s1.id = "myspanFx1";
+                jsdomDocument.body.append(cell, r0, s0, r1, s1);
+
+                try {
+                    timbre.isActive["vibrato"] = true;
+                    timbre.vibratoEffect = [1];
+                    timbre.vibratoParams = [5, 16];
+
+                    timbre._undo();
+
+                    expect(r0.value).toBe("5");
+                    expect(r0.getAttribute("aria-valuetext")).toBe("5");
+                    expect(s0.textContent).toBe("5");
+                    expect(r1.value).toBe(String(100 / 16));
+                    expect(r1.getAttribute("aria-valuetext")).toBe("1/16");
+                    expect(s1.textContent).toBe("1/16");
+                    expect(timbre._update).toHaveBeenCalledWith(0, 5, 0);
+                    expect(timbre._update).toHaveBeenCalledWith(0, 16, 1);
+                    expect(timbre._update).toHaveBeenCalledWith(0, 1, 2);
+                } finally {
+                    cell.remove();
+                    r0.remove();
+                    s0.remove();
+                    r1.remove();
+                    s1.remove();
+                }
+            });
+
             test("_blockReplace traverses multiple clamp ancestors", () => {
                 const bOffset = mockBlocks.blockList.length;
                 mockBlocks.blockList.push(
@@ -2976,6 +4110,8 @@ describe("TimbreWidget", () => {
 describe("TimbreWidget with a real DOM", () => {
     let timbre;
     let blockList;
+    let loadQueue;
+    let holdLoads;
     const saved = {};
 
     const makeBlock = (name, value, connections) => ({
@@ -2986,6 +4122,30 @@ describe("TimbreWidget with a real DOM", () => {
         updateCache: jest.fn(),
         isClampBlock: () => false
     });
+
+    // Runs the waiting loads in order and reports each by its token, as Blocks does.
+    const runLoads = () => {
+        while (loadQueue.length > 0) {
+            const { stack, token } = loadQueue.shift();
+            if (!Array.isArray(stack)) {
+                pubsub.emit("loadFailed", { token, error: new Error("Invalid block data") });
+                continue;
+            }
+            const firstBlock = blockList.length;
+            for (const [, spec, , , connections] of stack) {
+                const name = Array.isArray(spec) ? spec[0] : spec;
+                const value = Array.isArray(spec) ? spec[1].value : undefined;
+                blockList.push(
+                    makeBlock(
+                        name,
+                        value,
+                        connections.map(c => (c === null ? null : c + firstBlock))
+                    )
+                );
+            }
+            pubsub.emit("finishedLoading", { token, firstBlock });
+        }
+    };
 
     beforeEach(() => {
         for (const name of [
@@ -3007,6 +4167,9 @@ describe("TimbreWidget with a real DOM", () => {
         jsdomDocument.body.textContent = "";
 
         blockList = [makeBlock("timbre", undefined, [null, null, null, null])];
+        loadQueue = [];
+        holdLoads = false;
+        let lastToken = 0;
         const blocks = {
             blockList,
             clampBlocksToCheck: [],
@@ -3015,18 +4178,12 @@ describe("TimbreWidget with a real DOM", () => {
             adjustExpandableClampBlock: jest.fn(),
             sendStackToTrash: jest.fn(),
             loadNewBlocks: jest.fn(stack => {
-                const offset = blockList.length;
-                for (const [, spec, , , connections] of stack) {
-                    const name = Array.isArray(spec) ? spec[0] : spec;
-                    const value = Array.isArray(spec) ? spec[1].value : undefined;
-                    blockList.push(
-                        makeBlock(
-                            name,
-                            value,
-                            connections.map(c => (c === null ? null : c + offset))
-                        )
-                    );
+                const token = ++lastToken;
+                loadQueue.push({ stack, token });
+                if (!holdLoads) {
+                    runLoads();
                 }
+                return token;
             })
         };
 
@@ -3156,6 +4313,138 @@ describe("TimbreWidget with a real DOM", () => {
         expect(blockList[2].connections[2]).toBe(6);
     });
 
+    test("moving the rate slider updates a vibrato whose rate is not yet a / b", async () => {
+        blockList.push(makeBlock("vibrato", undefined, [0, 2, 3, null, null])); // 1
+        blockList.push(makeBlock("number", 5, [1]), makeBlock("number", 0.25, [1])); // 2, 3
+        timbre.vibratoEffect = [1];
+        timbre.vibratoParams = [5, 4];
+        timbre._effects();
+        await pick("effectsName", "Vibrato");
+
+        slide("myRangeFx1", "12"); // 1/8
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        const divide = blockList[blockList[1].connections[2]];
+        expect(divide.name).toBe("divide");
+        expect(divide.connections.slice(1).map(blk => blockList[blk].value)).toEqual([1, 8]);
+        expect(instrumentsEffects[0].custom.vibratoRate).toBe(8);
+        expect(blockList.filter(block => block.name === "divide")).toHaveLength(1);
+    });
+
+    describe("editing a vibrato rate of 0.25 while blocks load", () => {
+        const settled = () => new Promise(resolve => setTimeout(resolve, 0));
+        const rate = () => {
+            const divide = blockList[blockList[1].connections[2]];
+            return divide.connections.slice(1).map(blk => blockList[blk]?.value);
+        };
+
+        beforeEach(async () => {
+            blockList.push(makeBlock("vibrato", undefined, [0, 2, 3, null, null])); // 1
+            blockList.push(makeBlock("number", 5, [1]), makeBlock("number", 0.25, [1])); // 2, 3
+            timbre.vibratoEffect = [1];
+            timbre.vibratoParams = [5, 4];
+            timbre._effects();
+            await pick("effectsName", "Vibrato");
+            holdLoads = true;
+        });
+
+        test("the edit survives blocks that are slow to load", async () => {
+            slide("myRangeFx1", "12"); // 1/8
+            await settled();
+            runLoads();
+            await settled();
+
+            expect(rate()).toEqual([1, 8]);
+        });
+
+        test("blocks from a load ahead of it are left alone", async () => {
+            timbre.activity.blocks.loadNewBlocks([[0, ["number", { value: 9 }], 0, 0, [null]]]);
+            slide("myRangeFx1", "12");
+            runLoads();
+            await settled();
+
+            expect(blockList[4]).toMatchObject({ value: 9, connections: [null] });
+            expect(rate()).toEqual([1, 8]);
+        });
+
+        test("another load failing does not lose the edit", async () => {
+            timbre.activity.blocks.loadNewBlocks(42);
+            slide("myRangeFx1", "12");
+            runLoads();
+            await settled();
+
+            expect(rate()).toEqual([1, 8]);
+        });
+
+        test.each(["throws", "reports a failure"])(
+            "the next edit works after a load that %s",
+            async how => {
+                const logged = jest.spyOn(console, "error").mockImplementation(() => {});
+                if (how === "throws") {
+                    timbre.activity.blocks.loadNewBlocks.mockImplementationOnce(() => {
+                        throw new Error("load failed");
+                    });
+                }
+                const failed = timbre._update(0, 8, 1);
+                loadQueue.forEach(load => (load.stack = null));
+                runLoads();
+                await expect(failed).resolves.toBeUndefined();
+                expect(blockList[1].connections[2]).toBe(3);
+                expect(logged).toHaveBeenCalledTimes(1);
+                logged.mockRestore();
+
+                slide("myRangeFx1", "12");
+                runLoads();
+                await settled();
+
+                expect(rate()).toEqual([1, 8]);
+            }
+        );
+
+        test.each([
+            ["deleted", () => (blockList[1].trash = true)],
+            ["purged from the trash", () => (blockList[1] = null)],
+            ["given another rate", () => (blockList[1].connections[2] = 2)]
+        ])("a vibrato %s meanwhile drops the new blocks", async (_how, change) => {
+            const edit = timbre._update(0, 8, 1);
+            change();
+            const connections = blockList[1]?.connections.slice();
+            runLoads();
+            await edit;
+
+            const { sendStackToTrash } = timbre.activity.blocks;
+            expect(sendStackToTrash).toHaveBeenCalledWith(blockList[4], false);
+            expect(blockList[4].name).toBe("divide");
+            expect(blockList[1]?.connections).toEqual(connections);
+        });
+
+        test("an intensity edit does not wait for the rate", () => {
+            slide("myRangeFx0", "9");
+
+            expect(blockList[2].value).toBe(9);
+            expect(timbre.activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        });
+    });
+
+    test("a rate edit still converting leaves the effect opened after it alone", async () => {
+        blockList.push(makeBlock("vibrato", undefined, [0, 2, 3, null, null])); // 1
+        blockList.push(makeBlock("number", 5, [1]), makeBlock("number", 0.25, [1])); // 2, 3
+        blockList.push(makeBlock("chorus", undefined, [0, 5, 6, 7, null, null])); // 4
+        for (const value of [1, 2, 30]) blockList.push(makeBlock("number", value, [4])); // 5-7
+        timbre.vibratoEffect = [1];
+        timbre.vibratoParams = [5, 4];
+        timbre.chorusEffect = [4];
+        timbre.chorusParams = [1, 2, 30];
+        timbre._effects();
+        await pick("effectsName", "Vibrato");
+
+        slide("myRangeFx1", "12");
+        await pick("effectsName", "Chorus");
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect([5, 6, 7].map(blk => blockList[blk].value)).toEqual([1, 2, 30]);
+    });
+
     test.each([1, 2])("reopening the panel keeps edited frequencies for %i filters", count => {
         for (let f = 0; f < count; f++) {
             const index = blockList.length;
@@ -3196,6 +4485,12 @@ describe("TimbreWidget with a real DOM", () => {
 
         for (let f = 0; f < count; f++) {
             expect(jsdomDocument.getElementById("myRangeF" + f).value).toBe("392");
+            expect(
+                jsdomDocument.getElementById("myRangeF" + f).getAttribute("aria-valuetext")
+            ).toBe("392");
+            expect(
+                jsdomDocument.getElementById("myRangeF" + f).getAttribute("aria-valuetext")
+            ).toBe("392");
             expect(jsdomDocument.getElementById("myspanF" + f).textContent).toBe("392");
             expect(instrumentsFilters[0].custom[f].filterFrequency).toBe(392);
             const frequencyBlock = blockList[timbre.fil[f]].connections[3];
