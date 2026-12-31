@@ -15,7 +15,7 @@ const {
 const {
     COMPARISON_MARKER,
     buildJestFailureManifest,
-    getRebaseAdvice,
+    getAdvice,
     updateRecheckNote
 } = require("../pr-ci-comparison");
 
@@ -244,7 +244,7 @@ describe("pr-ci-recheck", () => {
         test("warns about a clash and names the merged PR", () => {
             const text = note("clash", manifestOf(), manifestOf("one"), { causes: [11368] });
 
-            expect(text).toContain("**Don't merge yet:** this PR breaks 1 test(s)");
+            expect(text).toContain("> [!CAUTION]\n> ### Don't merge yet\n");
             expect(text).toContain("**Maintainer:**");
             expect(text).toContain("**Contributor:** please rebase");
             expect(text).toContain("#11368");
@@ -257,9 +257,11 @@ describe("pr-ci-recheck", () => {
         });
 
         test("suggests a rebase only when the tests pass with the fixed master", () => {
-            expect(note("recovery", manifestOf(), manifestOf())).toContain("**Please rebase:**");
+            expect(note("recovery", manifestOf(), manifestOf())).toContain(
+                "### Please rebase your PR"
+            );
             expect(note("recovery", manifestOf(), manifestOf("one"))).toContain(
-                "**Rebasing alone will not fix this PR:**"
+                "### Rebasing alone will not fix this PR"
             );
             expect(note("recovery", manifestOf("one"), manifestOf("one"))).toBeNull();
         });
@@ -271,7 +273,7 @@ describe("pr-ci-recheck", () => {
         });
 
         test("always answers a maintainer's request", () => {
-            expect(note("requested", manifestOf(), manifestOf())).toContain("no new Jest failures");
+            expect(note("requested", manifestOf(), manifestOf())).toContain("No new Jest failures");
         });
 
         test("says nothing about merge conflicts or outdated PRs", () => {
@@ -284,7 +286,7 @@ describe("pr-ci-recheck", () => {
     });
 
     describe("bot comment", () => {
-        const comparison = `${COMPARISON_MARKER}\n### CI Failure Comparison\n\n> **Hold off on rebasing:** wait.\n\ntable`;
+        const comparison = `${COMPARISON_MARKER}\n<!-- recheck-note:start -->\nHold off\n<!-- recheck-note:end -->\n### CI Failure Comparison\n\ntable`;
 
         test("adds the note above the comparison and replaces older advice", () => {
             const first = updateRecheckNote(comparison, "first note");
@@ -311,14 +313,14 @@ describe("pr-ci-recheck", () => {
             const existing = manifestOf("one").failures;
             const diff = { existing, newFailures: [] };
 
-            expect(getRebaseAdvice(diff, manifestOf("one"))).toContain("Hold off on rebasing");
-            expect(getRebaseAdvice(diff, manifestOf())).toContain("Please rebase");
-            expect(getRebaseAdvice(diff, null)).toBeNull();
+            expect(getAdvice(diff, manifestOf("one"))).toContain("Hold off on rebasing");
+            expect(getAdvice(diff, manifestOf())).toContain("Please rebase");
+            expect(getAdvice(diff, null)).toBeNull();
+            expect(getAdvice({ existing, newFailures: existing }, null, "@ada")).toContain(
+                "### This PR has 1 new failure(s)"
+            );
             expect(
-                getRebaseAdvice({ existing, newFailures: existing }, manifestOf("one"))
-            ).toBeNull();
-            expect(
-                getRebaseAdvice(
+                getAdvice(
                     { existing: [{ ...existing[0], errorChanged: true }], newFailures: [] },
                     manifestOf("one")
                 )
@@ -400,7 +402,7 @@ describe("pr-ci-recheck", () => {
         test("keeps the related PR when a maintainer checks again", async () => {
             const comment = updateRecheckNote(
                 null,
-                "> **Don't merge yet:** Possibly related: #11368, #11."
+                "### Don't merge yet\nPossibly related: #11368, #11."
             );
             const { updateComment } = await report({ result: clash, kind: "requested", comment });
 
@@ -414,7 +416,9 @@ describe("pr-ci-recheck", () => {
             const body = first.createComment.mock.calls[0][0].body;
 
             expect(first.action).toBe("reposted");
-            expect(body).toContain("**Please rebase:**");
+            expect(body).toContain("### Please rebase your PR");
+            expect(body).toContain("@ada");
+            expect(body).not.toContain("Hold off");
             expect(body).toContain("table");
             expect(first.deleteComment).toHaveBeenCalledWith(
                 expect.objectContaining({ comment_id: 8 })
@@ -451,7 +455,9 @@ describe("pr-ci-recheck", () => {
             const working = { ...clash, merged: manifestOf() };
 
             const cleared = await report({ result: working, comment });
-            expect(cleared.updateComment.mock.calls[0][0].body).toContain("**Fixed:**");
+            expect(cleared.updateComment.mock.calls[0][0].body).toContain(
+                "### Works with master again"
+            );
             expect(cleared.updateComment.mock.calls[0][0].body).not.toContain("Don't merge yet");
             expect(cleared.status[0].state).toBe("success");
 

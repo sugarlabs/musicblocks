@@ -34,12 +34,15 @@ const fs = require("fs");
 const path = require("path");
 const {
     MAX_DISPLAY_ITEMS,
+    REBASE_TITLE,
     buildJestFailureManifest,
     compareManifests,
     downloadManifestForRun,
     extractFileFromZipBuffer,
     findTrustedComparisonComment,
+    formatAlert,
     formatFailureSection,
+    getAuthorMention,
     getItemKey,
     hashId,
     parseManifest,
@@ -50,9 +53,8 @@ const {
 const CI_WORKFLOW = "ci.yml";
 const RESULT_FILE = "recheck-result.json";
 const STATUS_CONTEXT = "Recheck with latest master";
-const WARNING_PREFIX = "> **Don't merge yet:**";
-const REBASE_PREFIX = "> **Please rebase:**";
-const NOT_FIXED_PREFIX = "> **Rebasing alone will not fix this PR:**";
+const WARNING_TITLE = "Don't merge yet";
+const NOT_FIXED_TITLE = "Rebasing alone will not fix this PR";
 const CLASH_PRS_PER_MERGE = 10;
 const MAX_CLASH_PRS = 30;
 const MAX_RECOVERY_PRS = 20;
@@ -594,11 +596,19 @@ function buildRecheckNote({ check, result, masterSha, runUrl, author = null }) {
         if (result.master.failures.length > 0 || !ranTests) {
             return null;
         }
-        if (result.merged.failures.length === 0) {
-            return `${REBASE_PREFIX} \`master\` is fixed. The tests that failed here pass when this PR is combined with the latest \`master\` ${sha} (${run}).`;
+        const to = author ? `${author}, ` : "";
+        const count = result.merged.failures.length;
+        if (count === 0) {
+            return formatAlert("IMPORTANT", REBASE_TITLE, [
+                `${to}\`master\` is fixed now. **Rebase on the latest \`master\`** and the test(s) that failed here should pass.`,
+                "",
+                `We already tried this PR with \`master\` ${sha} and they pass (${run}).`
+            ]);
         }
         return [
-            `${NOT_FIXED_PREFIX} \`master\` is fixed, but ${result.merged.failures.length} test(s) still fail when this PR is combined with the latest \`master\` ${sha} (${run}).`,
+            formatAlert("CAUTION", NOT_FIXED_TITLE, [
+                `${to}\`master\` is fixed now, but **${count} test(s) still fail** when this PR is combined with \`master\` ${sha} (${run}). Please check them.`
+            ]),
             "",
             list("Still failing with the latest master", result.merged.failures)
         ].join("\n");
@@ -608,26 +618,30 @@ function buildRecheckNote({ check, result, masterSha, runUrl, author = null }) {
         const causes = check.causes.map(number => `#${number}`).join(", ");
         const related = causes ? ` Possibly related: ${causes}.` : "";
         const count = diff.newFailures.length;
-        const contributor = author ? `Contributor (@${author})` : "Contributor";
+        const contributor = author ? `Contributor (${author})` : "Contributor";
         return [
-            `${WARNING_PREFIX} this PR breaks ${count} test(s) when combined with the latest \`master\` ${sha} (${run}).`,
-            ">",
-            `> - **Maintainer:** merging it now would break \`master\`, even if its CI is green.${related}`,
-            `> - **${contributor}:** please rebase on the latest \`master\` and fix the test(s) below.`,
+            formatAlert("CAUTION", WARNING_TITLE, [
+                `This PR **breaks ${count} test(s)** when combined with the latest \`master\` ${sha} (${run}).`,
+                "",
+                `- **Maintainer:** merging it now would break \`master\`, even if its CI is green.${related}`,
+                `- **${contributor}:** please rebase on the latest \`master\` and fix the test(s) below.`
+            ]),
             "",
             list("New failures with the latest master", diff.newFailures)
         ].join("\n");
     }
     return check.kind === "requested" && result.merged.numTotalTests > 0
-        ? `> **Checked with the latest \`master\` ${sha}:** no new Jest failures (${run}).`
+        ? formatAlert("NOTE", "Checked with the latest master", [
+              `No new Jest failures with \`master\` ${sha} (${run}).`
+          ])
         : null;
 }
 
 // GitHub does not notify anyone about an edited comment. When the author has something new to do,
 // the comment is posted again and the old one removed, so the PR still has a single bot comment.
 function needsNotification(note, oldBody) {
-    return [WARNING_PREFIX, REBASE_PREFIX, NOT_FIXED_PREFIX].some(
-        prefix => note.startsWith(prefix) && !oldBody.includes(prefix)
+    return [WARNING_TITLE, REBASE_TITLE, NOT_FIXED_TITLE].some(
+        title => note.includes(`### ${title}`) && !oldBody.includes(`### ${title}`)
     );
 }
 
@@ -720,7 +734,6 @@ async function reportChecks({ github, context, core, checks }) {
                 repo,
                 prNumber: number
             });
-            const isBot = !pr.user || pr.user.type === "Bot";
             // A manual check does not know which merge caused the clash, so keep the earlier answer.
             const known =
                 existingComment && /Possibly related: ([#\d, ]+)\./.exec(existingComment.body);
@@ -733,15 +746,18 @@ async function reportChecks({ github, context, core, checks }) {
                 result,
                 masterSha: context.sha,
                 runUrl,
-                author: isBot ? null : pr.user.login
+                author: getAuthorMention(pr)
             });
-            const isWarned = existingComment && existingComment.body.includes(WARNING_PREFIX);
+            const isWarned =
+                existingComment && existingComment.body.includes(`### ${WARNING_TITLE}`);
             if (isWarned && result.status === "tested" && outcome.newFailures === 0) {
                 if (
                     result.merged.numTotalTests > 0 &&
                     ranWarnedTests(check, existingComment.body)
                 ) {
-                    note = `> **Fixed:** this PR works with the latest \`master\` \`${context.sha.slice(0, 7)}\` again ([recheck run](${runUrl})).`;
+                    note = formatAlert("TIP", "Works with master again", [
+                        `The earlier warning is solved. The tests pass with \`master\` \`${context.sha.slice(0, 7)}\` ([recheck run](${runUrl})).`
+                    ]);
                 } else {
                     outcome.stillWarned = true;
                 }
