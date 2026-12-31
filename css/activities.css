@@ -87,8 +87,12 @@ body:not(.dark):not(.highcontrast) #helpfulSearchDiv {
     #newdropdown {
         position: fixed !important;
         left: 50% !important;
-        transform: translateX(-50%);
-        max-width: calc(100vw - 32px);
+        right: auto !important;
+        transform: translateX(-50%) !important;
+        width: min(400px, calc(100vw - 16px)) !important;
+        max-width: calc(100vw - 16px) !important;
+        padding: 16px !important;
+        white-space: normal !important;
         box-sizing: border-box;
     }
 
