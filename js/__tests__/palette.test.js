@@ -382,6 +382,38 @@ describe("Palettes Class", () => {
             );
             expect(tdMock.title).toBe("Arts");
         });
+
+        test("switches category selection and palettes when clicked without hover", () => {
+            const tdMock = { style: {}, appendChild: jest.fn(), setAttribute: jest.fn() };
+            const trMock = {
+                insertCell: jest.fn(() => tdMock),
+                children: [{}, { children: [] }],
+                setAttribute: jest.fn()
+            };
+            const paletteElement = {
+                children: [
+                    {
+                        children: [{ children: [{ children: [trMock] }] }, { children: [{}, {}] }],
+                        style: { border: "" }
+                    }
+                ]
+            };
+
+            global.docById = jest.fn(id => (id === "palette" ? paletteElement : null));
+            global.document.getElementById = jest.fn(() => null);
+            jest.spyOn(document.body, "appendChild");
+            palettes.showSelection = jest.fn();
+            palettes.makePalettes = jest.fn();
+            palettes._keyboardNavActive = true;
+
+            palettes._makeSelectorButton(1);
+            tdMock.onclick();
+
+            expect(palettes._navSection).toBe("type");
+            expect(palettes._navTypeIndex).toBe(1);
+            expect(palettes.showSelection).toHaveBeenCalledWith(1, trMock);
+            expect(palettes.makePalettes).toHaveBeenCalledWith(1);
+        });
     });
 
     describe("makeSearchButton method", () => {
@@ -2387,6 +2419,78 @@ describe("Palettes Class", () => {
 
             palette._showMenuItems();
             expect(paletteList.children.length).toBeGreaterThan(0);
+        });
+
+        test("_showMenuItems uses readable b.label for aria-label instead of internal blkname", () => {
+            const paletteList = document.createElement("table");
+            const realCreate = REAL_CREATE_ELEMENT;
+            global.mediaPALETTE = "<svg></svg>";
+            mockActivity.pluginsImages = {};
+
+            document.createElement = jest.fn(tag => {
+                if (tag === "img") {
+                    const img = realCreate.call(document, "img");
+                    img.width = 50;
+                    img.style = {};
+                    return img;
+                }
+                return realCreate.call(document, tag);
+            });
+
+            global.docById = jest.fn(id => {
+                if (id === "PaletteBody_items") return paletteList;
+                return null;
+            });
+
+            palettes.add("test");
+            const palette = palettes.dict.test;
+
+            palette.protoList = [{ name: "newnote" }, { name: "osctime" }, { name: "media" }];
+
+            palette.model.update = jest.fn(() => {
+                palette.model.blocks = [
+                    {
+                        blkname: "newnote",
+                        modname: "newnote",
+                        label: "note",
+                        artwork: "<svg></svg>",
+                        hidden: false,
+                        image: false
+                    },
+                    {
+                        blkname: "osctime",
+                        modname: "osctime",
+                        label: "milliseconds",
+                        artwork: "<svg></svg>",
+                        hidden: false,
+                        image: false
+                    },
+                    {
+                        blkname: "media",
+                        modname: "media",
+                        label: "",
+                        artwork: "<svg></svg>",
+                        hidden: false,
+                        image: true
+                    },
+                    {
+                        blkname: "custom",
+                        modname: "custom",
+                        name: "custom label",
+                        label: "ignored",
+                        artwork: "<svg></svg>",
+                        hidden: false,
+                        image: false
+                    }
+                ];
+            });
+
+            palette._showMenuItems();
+
+            const labels = Array.from(paletteList.querySelectorAll("tr")).map(row =>
+                row.getAttribute("aria-label")
+            );
+            expect(labels).toEqual(["custom label", "media", "milliseconds", "note"]);
         });
 
         test("_showMenuItems handles image blocks and drag events", () => {
