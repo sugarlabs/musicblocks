@@ -1101,6 +1101,7 @@ describe("piemenuKey behavioral tests", () => {
             storage: {},
             textMsg: jest.fn(),
             refreshCanvas: jest.fn(),
+            _refreshStaff: jest.fn(),
             turtles: { ithTurtle: jest.fn().mockReturnValue({ singer: { instrumentNames: [] } }) }
         };
         global.event = { clientX: 100, clientY: 100 };
@@ -1128,6 +1129,16 @@ describe("piemenuKey behavioral tests", () => {
 
         // Verify that blocks were created
         expect(mockActivity.blocks._makeNewBlockWithConnections).toHaveBeenCalled();
+    });
+
+    test("refreshes the staff on screen when exiting", () => {
+        piemenuKey(mockActivity);
+        expect(mockActivity._refreshStaff).not.toHaveBeenCalled();
+
+        const exitWheel = global.wheelnav.mock.instances.find(w => w.id === "exitWheel");
+        exitWheel.navItems[0].navigateFunction();
+
+        expect(mockActivity._refreshStaff).toHaveBeenCalledTimes(1);
     });
 
     test("mode ring is built from MODE_PIE_MENUS, not just the 7 church modes", () => {

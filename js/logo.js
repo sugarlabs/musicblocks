@@ -1752,8 +1752,11 @@ class Logo {
         const drums = drum && drum.length > 0 ? [...drum] : null;
         // A Tie plays its held note from the next one when their pitches differ, but the
         // held note isn't inside it.
-        const { inNoteBlock, tie, tieCarryOver } = this.turtles.ithTurtle(turtle).singer;
+        const { inNoteBlock, tie, tieCarryOver, staccato } = this.turtles.ithTurtle(turtle).singer;
         const replayed = !tie && tieCarryOver > 0 ? 1 : 0;
+        // MIDI has no staccato mark, so keep the part of the note that sounds. A slur is
+        // left out: a longer note would cut off the next one when it repeats the pitch.
+        const articulation = staccato?.length > 0 ? staccato[staccato.length - 1] : 0;
         this._midiData[turtle].push({
             depth: Math.max(inNoteBlock.length - 1 - replayed, 0),
             note,
@@ -1763,7 +1766,8 @@ class Logo {
             drum: drums,
             meter,
             volume,
-            key
+            key,
+            sounding: articulation > duration ? duration / articulation : undefined
         });
     }
 
@@ -3883,6 +3887,7 @@ class Logo {
                     logo._exportNotationFinished = true;
                     try {
                         if (logo.collectingStats) {
+                            logo.notation.collapseForeverLoops?.();
                             logo.projectStats = logo.deps.utils.getStatsFromNotation(logo.activity);
                             logo.deps.statsWindow.displayInfo(logo.projectStats);
                         } else {
