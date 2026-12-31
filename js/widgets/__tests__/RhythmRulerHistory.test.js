@@ -281,34 +281,36 @@ describe("undo after a rerun moves an edited ruler", () => {
         document.body.append(table);
     };
 
+    const makeWidget = () => ({
+        activity: {
+            logo: { synth: { stop: jest.fn() }, resetSynth: jest.fn() },
+            hideMsgs: jest.fn(),
+            errorMsg: jest.fn(),
+            blocks: { blockList: { 5: {} } }
+        },
+        rulerBlock: 5,
+        _dissectHistory: [],
+        _undoList: [],
+        _dissectNumber: { classList: { add: jest.fn() } },
+        _playAllCell: document.createElement("button"),
+        _noteWidth: value => 200 / Math.abs(value),
+        __setNoteValueDisplay: jest.fn(),
+        __addCellEventHandlers: jest.fn(),
+        _calculateZebraStripes: jest.fn(),
+        _refreshCircularView: jest.fn(),
+        _setButtonIcon: jest.fn(),
+        _setPlayAllAccessibleName: jest.fn(),
+        __dissectByNumber: editing.__dissectByNumber,
+        __toggleRestState: editing.__toggleRestState,
+        __divideFromList: editing.__divideFromList,
+        __tie: editing.__tie,
+        _undo: editing._undo,
+        saveDissectHistory: history.saveDissectHistory,
+        _restoreDissectHistory: history._restoreDissectHistory
+    });
+
     const editThenRerunWithDrumAbove = () => {
-        const widget = {
-            activity: {
-                logo: { synth: { stop: jest.fn() }, resetSynth: jest.fn() },
-                hideMsgs: jest.fn(),
-                errorMsg: jest.fn(),
-                blocks: { blockList: { 5: {} } }
-            },
-            rulerBlock: 5,
-            _dissectHistory: [],
-            _undoList: [],
-            _dissectNumber: { classList: { add: jest.fn() } },
-            _playAllCell: document.createElement("button"),
-            _noteWidth: value => 200 / Math.abs(value),
-            __setNoteValueDisplay: jest.fn(),
-            __addCellEventHandlers: jest.fn(),
-            _calculateZebraStripes: jest.fn(),
-            _refreshCircularView: jest.fn(),
-            _setButtonIcon: jest.fn(),
-            _setPlayAllAccessibleName: jest.fn(),
-            __dissectByNumber: editing.__dissectByNumber,
-            __toggleRestState: editing.__toggleRestState,
-            __divideFromList: editing.__divideFromList,
-            __tie: editing.__tie,
-            _undo: editing._undo,
-            saveDissectHistory: history.saveDissectHistory,
-            _restoreDissectHistory: history._restoreDissectHistory
-        };
+        const widget = makeWidget();
 
         // One Set Drum (block 11); the user halves its ruler.
         widget.Drums = [11];
@@ -329,6 +331,67 @@ describe("undo after a rerun moves an edited ruler", () => {
         expect(widget.Rulers[1][0]).toEqual([2, 2]);
         return widget;
     };
+
+    test.each([
+        ["the same drums", [11, 12], 0, 1],
+        ["a drum moved above the others", [12, 11], 1, 0]
+    ])(
+        "undo keeps the order of edits across rulers after a rerun with %s",
+        (name, drumsAfter, laterRow, earlierRow) => {
+            const widget = makeWidget();
+            widget.Drums = [11, 12];
+            widget.Rulers = [
+                [[1], []],
+                [[1], []]
+            ];
+            buildRows(widget);
+            widget._restoreDissectHistory();
+
+            // Row 1 is edited first, then row 0.
+            widget._rulerSelected = 1;
+            widget.__dissectByNumber(widget._rulers[1].cells[0], 2, true);
+            widget._rulerSelected = 0;
+            widget.__dissectByNumber(widget._rulers[0].cells[0], 3, true);
+            widget.saveDissectHistory();
+
+            widget.Drums = drumsAfter;
+            widget.Rulers = [
+                [[1], []],
+                [[1], []]
+            ];
+            buildRows(widget);
+            widget._restoreDissectHistory();
+            widget._undo();
+
+            // The later edit, on drum 11, is undone first.
+            expect(widget.Rulers[laterRow][0]).toEqual([1]);
+            expect(widget.Rulers[earlierRow][0]).toEqual([2, 2]);
+        }
+    );
+
+    test("undo still works when a ruler replays fewer edits after a rerun", () => {
+        const widget = makeWidget();
+        widget.Drums = [11];
+        widget.Rulers = [[[1, 1], []]];
+        buildRows(widget);
+        widget._restoreDissectHistory();
+
+        // Halve the first cell, then tie the second and third cells.
+        widget._rulerSelected = 0;
+        widget.__dissectByNumber(widget._rulers[0].cells[0], 2, true);
+        widget._mouseDownCell = widget._rulers[0].cells[1];
+        widget._mouseUpCell = widget._rulers[0].cells[2];
+        widget.__tie(true);
+
+        // The rhythm now has one cell, so the tie has nothing to replay on.
+        widget.Rulers = [[[1], []]];
+        buildRows(widget);
+        widget._restoreDissectHistory();
+
+        expect(widget._undoList).toEqual([["dissect", 0]]);
+        widget._undo();
+        expect(widget.Rulers[0][0]).toEqual([1]);
+    });
 
     test("undo undoes the edit on the ruler's new row", () => {
         const widget = editThenRerunWithDrumAbove();

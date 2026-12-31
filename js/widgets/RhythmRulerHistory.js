@@ -46,7 +46,9 @@ class RhythmRulerHistory {
      */
     _restoreDissectHistory() {
         // Every ruler is rebuilt here and its edits replayed by drum, so a drum added or moved in
-        // the clamp can put them on another row. Rebuild the undo entries to match those rows.
+        // the clamp can put them on another row. The undo entries are rebuilt for those rows below.
+        const previousUndo = this._undoList;
+        const previousDrums = this._undoDrums;
         this._undoList = [];
 
         // Edits saved with the project, for drums not edited yet in this session.
@@ -142,6 +144,38 @@ class RhythmRulerHistory {
                 }
             }
         }
+
+        // Keep the undo order of the edits made before the rerun: their entries, moved to their
+        // drum's new row, come last and in their own order. Replayed edits with no such entry
+        // (saved with the project) come first. Each row's entries are the ones its replay made,
+        // so an edit that did not replay, or a drum that is gone, leaves no entry.
+        if (Array.isArray(previousDrums)) {
+            const nth = (drums, row) => drums.slice(0, row).filter(d => d === drums[row]).length;
+            const keptRows = [];
+            for (const [, oldRow] of previousUndo) {
+                const drum = previousDrums[Number(oldRow)];
+                const n = nth(previousDrums, Number(oldRow));
+                const row = this.Drums.findIndex((d, r) => d === drum && nth(this.Drums, r) === n);
+                if (row !== -1) keptRows.push(row);
+            }
+
+            const replayed = new Map();
+            for (const entry of this._undoList) {
+                if (!replayed.has(entry[1])) replayed.set(entry[1], []);
+                replayed.get(entry[1]).push(entry);
+            }
+            const undoList = [];
+            for (const [row, entries] of replayed) {
+                const kept = keptRows.filter(r => r === row).length;
+                undoList.push(...entries.splice(0, Math.max(0, entries.length - kept)));
+            }
+            for (const row of keptRows) {
+                const entry = replayed.get(row)?.shift();
+                if (entry !== undefined) undoList.push(entry);
+            }
+            this._undoList = undoList;
+        }
+        this._undoDrums = this.Drums.slice();
     }
 
     /**
