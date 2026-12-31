@@ -6083,6 +6083,22 @@ describe("Use-after-dispose race in Synth.trigger async path", () => {
             expect(synth.analyser).toBeNull();
         });
 
+        test("disposeAllInstruments keeps the settings of a custom timbre (#9043)", () => {
+            const synth = new SynthClass();
+            const effects = { chorusActive: true, chorusRate: 1, delayTime: 2, chorusDepth: 0.3 };
+            const filters = [{ filterType: "highpass", filterRolloff: -24, filterFrequency: 1000 }];
+            global.instrumentsEffects["turtleTest"] = { custom: effects };
+            global.instrumentsFilters["turtleTest"] = { custom: filters, plain: [] };
+
+            synth.disposeAllInstruments();
+
+            expect(global.instrumentsEffects["turtleTest"]).toEqual({ custom: effects });
+            expect(global.instrumentsFilters["turtleTest"]).toEqual({
+                custom: filters,
+                plain: []
+            });
+        });
+
         test("disposeOwnedInstruments releases only instruments created by that Synth instance", () => {
             const projectSynth = new SynthClass();
             const legoSynth = new SynthClass();

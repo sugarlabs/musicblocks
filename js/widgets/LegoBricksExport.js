@@ -360,8 +360,9 @@ function LegoBricksExport() {
         if (!rowData.note) return null;
 
         // Parse note string (e.g., "C4", "F♯4", "B♭3"). The rows come from getNote, which
-        // writes accidentals as ♯ and ♭, so accept those as well as # and b.
-        const noteMatch = rowData.note.match(/^([A-G])([#b♯♭]?)(\d+)$/);
+        // writes accidentals as ♯ and ♭, so accept those as well as # and b. In C major a
+        // pitch given as solfege keeps its solfege name (e.g., "sol4", "fa♯4").
+        const noteMatch = rowData.note.match(/^([A-G]|do|re|mi|fa|sol|la|ti)([#b♯♭]?)(\d+)$/);
         if (!noteMatch) return null;
 
         const octave = parseInt(noteMatch[3], 10);
@@ -377,7 +378,7 @@ function LegoBricksExport() {
             B: "ti"
         };
         const accidental = noteMatch[2];
-        let solfege = letterToSolfege[noteMatch[1]];
+        let solfege = letterToSolfege[noteMatch[1]] || noteMatch[1];
         if (accidental === "#" || accidental === "♯") {
             solfege += "♯";
         } else if (accidental === "b" || accidental === "♭") {

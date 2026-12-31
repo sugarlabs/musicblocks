@@ -347,7 +347,7 @@ const TACAT = {
     hidden: "ignore",
     defaultcase: "ignore",
     case: "ignore",
-    switch: "iften",
+    switch: "ifthen",
     clamp: "ignore",
     break: "ignore",
     waitFor: "ifthen",
@@ -442,6 +442,7 @@ const TAPAL = {
     transpose: "pitchp",
     pitchfactor: "pitchp",
     tone: "tonep",
+    tonefactor: "tonep",
     forward: "turtlep",
     arc: "turtlep",
     coord: "turtlep",
@@ -479,6 +480,7 @@ const TASCORE = {
     transpose: 5,
     pitchfactor: 5,
     tone: 5,
+    tonefactor: 5,
     forward: 3,
     arc: 3,
     setxy: 2.5,
@@ -560,6 +562,14 @@ const analyzeProject = activity => {
                 if (
                     activity.blocks.blockList[blk].connections[1] === null ||
                     activity.blocks.blockList[blk].connections[1] === undefined
+                ) {
+                    continue;
+                }
+                break;
+            case "rhythmicdot2":
+                if (
+                    activity.blocks.blockList[blk].connections[2] === null ||
+                    activity.blocks.blockList[blk].connections[2] === undefined
                 ) {
                     continue;
                 }
