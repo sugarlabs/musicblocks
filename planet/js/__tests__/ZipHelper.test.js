@@ -1,3 +1,23 @@
+/**
+ * MusicBlocks v3.4.1
+ *
+ * @copyright 2026 Music Blocks contributors
+ *
+ * @license
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
 const ZipHelper = require("../ZipHelper.js");
 
 describe("ZipHelper", () => {
@@ -47,6 +67,26 @@ describe("ZipHelper", () => {
             expect(Array.from(parsed[2].data)).toEqual(Array.from(binary));
             expect(parsed[3].data.length).toBe(0);
             expect(parsed[4].data.length).toBe(0);
+        });
+
+        test("clamps DOS modification years to the 1980-2107 range", () => {
+            const earlyZip = ZipHelper.createZip([
+                { name: "early.txt", data: "", modified: new Date(1970, 0, 1) }
+            ]);
+            const earlyView = new DataView(
+                earlyZip.buffer,
+                earlyZip.byteOffset,
+                earlyZip.byteLength
+            );
+            const earlyDosDate = earlyView.getUint16(12, true);
+            expect(((earlyDosDate >>> 9) & 0x7f) + 1980).toBe(1980);
+
+            const lateZip = ZipHelper.createZip([
+                { name: "late.txt", data: "", modified: new Date(2150, 11, 31) }
+            ]);
+            const lateView = new DataView(lateZip.buffer, lateZip.byteOffset, lateZip.byteLength);
+            const lateDosDate = lateView.getUint16(12, true);
+            expect(((lateDosDate >>> 9) & 0x7f) + 1980).toBe(2107);
         });
 
         test("accepts ArrayBuffer and TypedArray views in parseZip", async () => {
