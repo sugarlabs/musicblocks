@@ -47,9 +47,10 @@ describe("AST2BlockList Class", () => {
     });
 
     test.each([
-        ["await mouse.getHeapEntry(2)", "indexHeap"],
-        ["await mouse.popHeap()", "pop"]
-    ])("should convert %s back to the %s block", (call, name) => {
+        ["await mouse.getHeapEntry(2)", "indexHeap", [2]],
+        ["await mouse.getHeapEntry(-1)", "indexHeap", ["neg"]],
+        ["await mouse.popHeap()", "pop", []]
+    ])("should convert %s back to the %s block inside print", (call, name, values) => {
         const code = `
         new Mouse(async mouse => {
             await mouse.print(${call});
@@ -58,8 +59,15 @@ describe("AST2BlockList Class", () => {
         MusicBlocks.run();`;
 
         const AST = acorn.parse(code, { ecmaVersion: 2020 });
-        const names = AST2BlockList.toBlockList(AST, config).map(block => block[1]);
-        expect(names).toContain(name);
+        const blocks = AST2BlockList.toBlockList(AST, config);
+        const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+        const read = blocks.find(block => nameOf(block) === name);
+        const print = blocks.find(block => nameOf(block) === "print");
+
+        expect(print[4]).toContain(read[0]);
+        expect(read[4][0]).toBe(print[0]);
+        const args = read[4].slice(1).map(index => blocks[index]);
+        expect(args.map(block => block[1][1]?.value ?? nameOf(block))).toEqual(values);
     });
 
     // Test calling unsupported function should throw an error.
