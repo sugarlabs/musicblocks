@@ -434,7 +434,8 @@ class SearchController {
                         const posit = img.style.position;
                         const zInd = img.style.zIndex;
                         img.style.position = "absolute";
-                        img.style.zIndex = 10000;
+                        // Keep the dragged preview above #searchBar (35000).
+                        img.style.zIndex = 35001;
 
                         $j("#search").autocomplete("close");
 

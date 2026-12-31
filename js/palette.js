@@ -2430,6 +2430,15 @@ class Palette {
             }
             const newBlock = paletteBlockButtonPush(this.activity.blocks, newBlk, arg);
             callback(newBlock);
+
+            // Add block creation to the undo history
+            if (this.activity.blocks.actionHistory && !this.activity.blocks.isUndoingOrRedoing) {
+                this.activity.blocks.actionHistory.push({
+                    type: "restore",
+                    blockId: newBlock
+                });
+                this.activity.blocks.redoActionHistory = [];
+            }
             return newBlock;
         }
     }
@@ -2757,18 +2766,6 @@ class Palette {
                         this.activity.palettes.paletteWidth * 2,
                         this.activity.blocks.blockList[newBlock].container.y
                     );
-                }
-
-                // Add block creation to the undo history
-                if (
-                    this.activity.blocks.actionHistory &&
-                    !this.activity.blocks.isUndoingOrRedoing
-                ) {
-                    this.activity.blocks.actionHistory.push({
-                        type: "restore",
-                        blockId: newBlock
-                    });
-                    this.activity.blocks.redoActionHistory = [];
                 }
             }
         }

@@ -524,6 +524,52 @@ describe("SearchController.hideSearchWidget", () => {
 // ---------------------------------------------------------------------------
 
 describe("SearchController.showSearchWidget", () => {
+    const originalJQuery = window.jQuery;
+    let search;
+
+    beforeEach(() => {
+        search = makeJQueryElem();
+        window.jQuery = jest.fn(() => search);
+    });
+
+    afterEach(() => {
+        window.jQuery = originalJQuery;
+    });
+
+    test("focuses the input and initializes suggestions before the first keystroke", () => {
+        const activity = makeActivity({ note: makeProtoBlock("note", "note") });
+        const input = activity.searchWidget;
+        input.id = "search";
+        input.focus = HTMLElement.prototype.focus;
+        setupSearchController(activity);
+
+        try {
+            activity.searchController.showSearchWidget();
+            expect(document.activeElement).toBe(input);
+            expect(search.autocomplete).toHaveBeenCalledWith(
+                expect.objectContaining({ source: expect.any(Function) })
+            );
+        } finally {
+            activity.searchController.hideSearchWidget();
+            input.parentElement.remove();
+        }
+    });
+
+    test("closing immediately does not refocus the hidden input later", () => {
+        jest.useFakeTimers();
+        const activity = makeActivity();
+        setupSearchController(activity);
+        try {
+            activity.searchController.showSearchWidget();
+            activity.searchController.hideSearchWidget();
+            activity.searchWidget.focus.mockClear();
+            jest.runOnlyPendingTimers();
+            expect(activity.searchWidget.focus).not.toHaveBeenCalled();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     test("hides widget when it is already visible (toggle off)", () => {
         const activity = makeActivity();
         setupSearchController(activity);
@@ -1077,6 +1123,8 @@ describe("SearchController.doSearch - autocomplete initialization", () => {
 
             instance._renderItem(ul, item);
 
+            image.style.zIndex = "5";
+
             // Mousedown
             const downHandler = image.addEventListener.mock.calls.find(
                 c => c[0] === "mousedown"
@@ -1089,6 +1137,9 @@ describe("SearchController.doSearch - autocomplete initialization", () => {
                 pageY: 200,
                 type: "mousedown"
             });
+
+            expect(image.parentNode).toBe(document.body);
+            expect(image.style.zIndex).toBe("35001");
 
             // Mousemove
             const moveHandler = document.addEventListener.mock.calls.find(
@@ -1108,6 +1159,8 @@ describe("SearchController.doSearch - autocomplete initialization", () => {
             const upHandler = document.addEventListener.mock.calls.find(c => c[0] === "mouseup")[1];
             upHandler();
 
+            expect(image.style.zIndex).toBe("5");
+            expect(image.parentNode).toBeNull();
             expect(window.cancelAnimationFrame).toHaveBeenCalledWith(456);
 
             expect(activity.palettes.dict["test-palette"].makeBlockFromSearch).toHaveBeenCalled();

@@ -31,6 +31,7 @@ class KeyboardController {
     constructor(activity) {
         this.activity = activity;
         this._disposed = false;
+        this._moveInProgress = false;
         this._handleKeyDown = event => this.__keyPressed(event);
         document.addEventListener("keydown", this._handleKeyDown);
     }
@@ -47,6 +48,41 @@ class KeyboardController {
             typeof window.widgetWindows.isOpen === "function" &&
             window.widgetWindows.isOpen(name)
         );
+    }
+
+    /**
+     * Moves the active block and the stack below it, as one step in the undo history.
+     * @param {number} dx - Horizontal distance.
+     * @param {number} dy - Vertical distance.
+     * @returns {void}
+     */
+    _moveActiveBlock(dx, dy) {
+        // Replacing a box or action name takes a moment. Skip key presses until it is
+        // recorded, so the undo history keeps the order of the moves.
+        if (this._moveInProgress) return;
+
+        const blocks = this.activity.blocks;
+        const blk = blocks.activeBlock;
+        // A mouse drag records its own move when it ends, and blockMoved() records nothing
+        // while an undo or redo is running.
+        if (blocks.blockList[blk]._dragPointerDown || blocks.isUndoingOrRedoing) return;
+
+        const { x, y } = blocks.blockList[blk].container;
+
+        // blockMoved() records the move for undo from this start position.
+        blocks.dragStartX = x;
+        blocks.dragStartY = y;
+        blocks.moveStackRelative(blk, dx, dy);
+        const moved = blocks.blockMoved(blk);
+        if (typeof moved?.finally === "function") {
+            this._moveInProgress = true;
+            moved.finally(() => {
+                this._moveInProgress = false;
+            });
+            // Undo and redo wait for it too.
+            blocks._queueHistoryStep(() => moved);
+        }
+        blocks.adjustDocks(blk, true);
     }
 
     /**
@@ -418,13 +454,7 @@ class KeyboardController {
                         } else {
                             if (activity.blocks.activeBlock !== null) {
                                 activity.textMsg("UP ARROW " + _("Moving block up."));
-                                activity.blocks.moveStackRelative(
-                                    activity.blocks.activeBlock,
-                                    0,
-                                    -STANDARDBLOCKHEIGHT / 2
-                                );
-                                activity.blocks.blockMoved(activity.blocks.activeBlock);
-                                activity.blocks.adjustDocks(activity.blocks.activeBlock, true);
+                                this._moveActiveBlock(0, -STANDARDBLOCKHEIGHT / 2);
                             } else if (activePalette !== null) {
                                 activePalette.scrollEvent(STANDARDBLOCKHEIGHT, 1);
                             } else {
@@ -442,13 +472,7 @@ class KeyboardController {
                         } else {
                             if (activity.blocks.activeBlock !== null) {
                                 activity.textMsg(`DOWN ARROW ${_("Moving block down.")}`);
-                                activity.blocks.moveStackRelative(
-                                    activity.blocks.activeBlock,
-                                    0,
-                                    STANDARDBLOCKHEIGHT / 2
-                                );
-                                activity.blocks.blockMoved(activity.blocks.activeBlock);
-                                activity.blocks.adjustDocks(activity.blocks.activeBlock, true);
+                                this._moveActiveBlock(0, STANDARDBLOCKHEIGHT / 2);
                             } else if (activePalette !== null) {
                                 activePalette.scrollEvent(-STANDARDBLOCKHEIGHT, 1);
                             } else {
@@ -461,13 +485,7 @@ class KeyboardController {
                         if (!activity.inTempoWidget) {
                             if (activity.blocks.activeBlock !== null) {
                                 activity.textMsg(`LEFT ARROW ${_("Moving block left.")}`);
-                                activity.blocks.moveStackRelative(
-                                    activity.blocks.activeBlock,
-                                    -STANDARDBLOCKHEIGHT / 2,
-                                    0
-                                );
-                                activity.blocks.blockMoved(activity.blocks.activeBlock);
-                                activity.blocks.adjustDocks(activity.blocks.activeBlock, true);
+                                this._moveActiveBlock(-STANDARDBLOCKHEIGHT / 2, 0);
                             } else if (activity.scrollBlockContainer) {
                                 activity.blocksContainer.x += 20;
                             }
@@ -478,13 +496,7 @@ class KeyboardController {
                         if (!activity.inTempoWidget) {
                             if (activity.blocks.activeBlock !== null) {
                                 activity.textMsg(`RIGHT ARROW ${_("Moving block right.")}`);
-                                activity.blocks.moveStackRelative(
-                                    activity.blocks.activeBlock,
-                                    STANDARDBLOCKHEIGHT / 2,
-                                    0
-                                );
-                                activity.blocks.blockMoved(activity.blocks.activeBlock);
-                                activity.blocks.adjustDocks(activity.blocks.activeBlock, true);
+                                this._moveActiveBlock(STANDARDBLOCKHEIGHT / 2, 0);
                             } else if (activity.scrollBlockContainer) {
                                 activity.blocksContainer.x -= 20;
                             }
