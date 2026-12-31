@@ -129,6 +129,8 @@ class ToolbarUI {
             typeof this.activity.planet.getCurrentProjectName === "function"
         ) {
             element.textContent = this.activity.planet.getCurrentProjectName();
+        } else if (element) {
+            element.textContent = activity.storage.currentProject;
         }
 
         let strings;

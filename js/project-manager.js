@@ -1645,6 +1645,9 @@ class ProjectManager {
                 suffix += 1;
             }
             that.storage.currentProject = projectName;
+            if (that.toolbar && typeof that.toolbar.updateProjectName === "function") {
+                that.toolbar.updateProjectName(projectName);
+            }
         };
 
         const saveLocalSession = async () => {

@@ -1422,6 +1422,9 @@ body.highcontrast #themedropdown li > a:hover {
     .toolbar-section.right-section {
         flex-shrink: 0;
     }
+    .toolbar-section.center-section {
+        min-width: 80px;
+    }
     .toolbar-pill-group {
         padding: 2px 4px !important;
         gap: 1px !important;
