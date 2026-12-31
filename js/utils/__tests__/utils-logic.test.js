@@ -216,6 +216,12 @@ describe("Utility Logic Functions", () => {
             expect(mixedNumber(0.1 + 0.2 - 0.3)).toBe("0/1");
         });
 
+        it("collapses only values within 1e-9 above a whole number", () => {
+            expect(mixedNumber(3 + 5e-10)).toBe("3");
+            expect(mixedNumber(-5e-10)).toBe("0/1");
+            expect(mixedNumber(3 + 2e-9)).toBe("3.00");
+        });
+
         it("falls back to two decimals for an awkward negative denominator", () => {
             expect(mixedNumber(-2.123456)).toBe("-2.12");
         });
