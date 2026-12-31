@@ -432,6 +432,7 @@ Music Blocks has handy widgets for various musical concepts to create musical co
 | Mbira.html                                   | A 24-key mbira dzavadzimu in Nyamaropa tuning with keys sized from their pitch. It plays the kushaura part of Nyamaropa, after Andrew Tracey and Paul Berliner.                                |
 | syntonic-comma-just-intonation-explorer.html | Interactive 2D isomorphic hexagonal Tonnetz explorer with live 5-Limit JI / Pythagorean / 12-EDO switching, 3-note chord hold, movable Sa, Sa-Pa-Sa' drone, and a guided Syntonic Comma demo.  |
 | web-harmonium.html                           | Interactive 25-key Web Harmonium with QWERTY bindings, movable Sa, bilingual Western + Sargam labels, raga presets (Yaman, Bhairav, Kafi, Malkauns, Bhimpalasi), chord hold, and Shruti drone. |
+| Player-Piano.html                            | A player piano with an 88-note roll, punched a few bars ahead as it plays the first two strains of Maple Leaf Rag (Scott Joplin, 1899), then you can punch your own roll and play it.          |
 
 # Utilities
 
