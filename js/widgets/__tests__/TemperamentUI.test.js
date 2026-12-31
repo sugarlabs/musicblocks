@@ -323,6 +323,22 @@ describe("TemperamentUI module", () => {
         expect(mockTW.editMode).toBe("octave");
     });
 
+    test.each([
+        ["equalEdit", "octaveIn", "from pitch number"],
+        ["equalEdit", "octaveOut", "to pitch number"],
+        ["equalEdit", "divisions", "number of divisions"],
+        ["ratioEdit", "ratioIn", "ratio numerator"],
+        ["ratioEdit", "ratioOut", "ratio denominator"],
+        ["ratioEdit", "recursion", "recursion"],
+        ["octaveSpaceEdit", "startNote", "octave space numerator"],
+        ["octaveSpaceEdit", "endNote", "octave space denominator"]
+    ])("%s gives the %s input an accessible name", (edit, id, name) => {
+        TemperamentUI[edit](mockTW);
+        const input = document.getElementById(id);
+        expect(input.getAttribute("aria-label")).toBe(name);
+        expect(global._).toHaveBeenCalledWith(name);
+    });
+
     test("edit resets editMode and builds table menu", () => {
         const spyEqual = jest.spyOn(TemperamentUI, "equalEdit").mockImplementation(() => {});
         mockTW.editMode = "equal";
@@ -1495,6 +1511,14 @@ describe("TemperamentUI module", () => {
                 expect(mockTW.pitchNumber).toBe(3);
             }
         );
+
+        test("Arbitrary names its frequency slider", () => {
+            mockTW.ratios = [1, 1.5];
+            mockTW.pitchNumber = 2;
+            mockTW.frequencies = ["440.00", "660.00"];
+            TemperamentUI.arbitraryEdit(mockTW);
+            expect(openSlider(0).getAttribute("aria-label")).toBe("frequency");
+        });
 
         const selectFinalFrequency = (divisions, frequency) => {
             mockTW.overDivisionCap.mockImplementation((_activity, count) => count > 57);
