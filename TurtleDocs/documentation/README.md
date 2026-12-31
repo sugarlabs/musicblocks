@@ -312,6 +312,10 @@ Adds two numeric inputs (also can be used to concatenate two strings)
 
 Subtracts bottom numeric input from top numeric input
 
+<img src='./neg.svg' />
+
+Negates a numeric input. Given text, it reverses the order of the characters, so "hello" becomes "olleh"; text that reads as a number, such as "12", is negated as a number.
+
 <img src='./multiply.svg' />
 
 Multiplies two numeric inputs
