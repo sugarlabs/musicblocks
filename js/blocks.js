@@ -2398,7 +2398,22 @@ class Blocks {
                 }
             } else if (this.blockList[parentblk].isNoteContainer()) {
                 cblk = this.blockList[parentblk].connections[2];
-                if (cblk === null) {
+                const spare = this.blockList[parentblk].spareFiller;
+                if (
+                    cblk === null &&
+                    this.isUndoingOrRedoing &&
+                    spare?.every(id => this.blockList[id]?.trash)
+                ) {
+                    // Redo may dock onto the filler that undo took out, so bring back that one.
+                    const [vspace, silence] = spare;
+                    for (const id of spare) {
+                        this.blockList[id].trash = false;
+                        this.blockList[id].show();
+                    }
+                    this.blockList[parentblk].connections[2] = vspace;
+                    this.blockList[vspace].connections = [parentblk, silence];
+                    this.blockList[silence].connections = [vspace, null];
+                } else if (cblk === null) {
                     const newVspaceBlock = this.makeBlock("vspace", "__NOARG__");
                     this.blockList[newVspaceBlock].fillsEmptyNote = true;
                     this.blockList[parentblk].connections[2] = newVspaceBlock;
@@ -9264,6 +9279,9 @@ class Blocks {
             const silence = this.blockList[spacer?.connections[1]];
             if (
                 note?.trash ||
+                // Contents cannot dock into a collapsed note, so it keeps its filler.
+                note?.collapsed ||
+                note?.inCollapsed ||
                 !spacer?.fillsEmptyNote ||
                 silence?.name !== "rest2" ||
                 silence.connections[1] !== null
@@ -9288,7 +9306,9 @@ class Blocks {
                     action.to?.parent
                 ].some(id => filler.includes(id))
             );
-            if (!named) {
+            if (named) {
+                note.spareFiller = filler;
+            } else {
                 filler.forEach(id => this.disposeBlock(id));
             }
         };

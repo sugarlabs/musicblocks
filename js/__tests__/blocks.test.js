@@ -1721,6 +1721,38 @@ describe("Blocks Foundation", () => {
                     expect(blocks.blockList[silence].name).toBe("rest2");
                 });
 
+                it("redoes a deletion with the filler the redo history names", async () => {
+                    add("pitch", 120, 140, [0, null]);
+                    blocks.sendStackToTrash(blocks.blockList[1]);
+                    const filler = [blocks.blockList[0].connections[2]];
+                    filler.push(blocks.blockList[filler[0]].connections[1]);
+                    for (const id of filler) blocks.blockList[id].show = jest.fn();
+                    blocks.redoActionHistory.push({
+                        type: "move",
+                        blockId: 1,
+                        to: { parent: filler[1] }
+                    });
+
+                    await blocks.undoAction();
+                    await blocks.redoAction();
+
+                    expect(blocks.blockList[0].connections[2]).toBe(filler[0]);
+                    expect(blocks.blockList[filler[0]].connections[1]).toBe(filler[1]);
+                    expect(blocks.blockList[filler[1]].trash).toBe(false);
+                });
+
+                it("keeps the filler of a collapsed note", async () => {
+                    add("pitch", 120, 140, [0, null]);
+                    blocks.sendStackToTrash(blocks.blockList[1]);
+                    blocks.blockList[0].collapsed = true;
+                    // A collapsed note only accepts docks on its last connection.
+                    blocks.blockList[0].isInlineCollapsible = () => true;
+
+                    await blocks.undoAction();
+
+                    expect(contents()).toEqual(["vspace", "rest2"]);
+                });
+
                 it("leaves no spacer behind when moving the contents out is undone", async () => {
                     add("pitch", 400, 400, [null, null]);
                     blocks.blockList[0].connections[2] = null;
