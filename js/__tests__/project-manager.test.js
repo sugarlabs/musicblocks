@@ -1969,6 +1969,89 @@ describe("newProject / _afterDelete", () => {
         expect(activity.sendAllToTrash).toHaveBeenCalled();
         jest.useRealTimers();
     });
+
+    it("uses planet path for a tracked project named 'My Project'", () => {
+        const clearForNewProject = jest.fn();
+        const planet = {
+            planet: {},
+            getCurrentProjectName: jest.fn(() => "My Project"),
+            getCurrentGitRepoData: jest.fn(() => ({ projectId: "proj-1", repoName: "my-repo" })),
+            saveLocally: jest.fn(),
+            initialiseNewProject: jest.fn()
+        };
+        const activity = makeActivity({ planet, gitDropdownUI: { clearForNewProject } });
+        const pm = new ProjectManager(activity);
+        pm._loadStart = jest.fn();
+        jest.useFakeTimers();
+
+        pm._afterDelete();
+        jest.advanceTimersByTime(1000);
+
+        expect(planet.saveLocally).toHaveBeenCalled();
+        expect(planet.initialiseNewProject).toHaveBeenCalled();
+        expect(clearForNewProject).toHaveBeenCalled();
+        expect(pm._loadStart).toHaveBeenCalled();
+        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+        jest.useRealTimers();
+    });
+
+    it("waits for async initialiseNewProject before clearing git state and loading starter blocks", async () => {
+        let resolveInit;
+        const initPromise = new Promise(resolve => {
+            resolveInit = resolve;
+        });
+        const order = [];
+        const clearForNewProject = jest.fn(() => order.push("clearGit"));
+        const planet = {
+            planet: {},
+            getCurrentProjectName: jest.fn(() => "My Project"),
+            getCurrentGitRepoData: jest.fn(() => ({ projectId: "proj-1", repoName: "my-repo" })),
+            saveLocally: jest.fn(() => order.push("save")),
+            initialiseNewProject: jest.fn(() => {
+                order.push("init");
+                return initPromise;
+            })
+        };
+        const activity = makeActivity({ planet, gitDropdownUI: { clearForNewProject } });
+        const pm = new ProjectManager(activity);
+        pm._loadStart = jest.fn(() => order.push("loadStart"));
+
+        pm._afterDelete();
+
+        expect(order).toEqual(["save", "init"]);
+        expect(clearForNewProject).not.toHaveBeenCalled();
+        expect(pm._loadStart).not.toHaveBeenCalled();
+
+        resolveInit("proj-2");
+        await initPromise;
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(order).toEqual(["save", "init", "clearGit", "loadStart", "save"]);
+    });
+
+    it("recovers without clearing git state when initialiseNewProject rejects", async () => {
+        const err = new Error("IndexedDB unavailable");
+        const clearForNewProject = jest.fn();
+        const planet = {
+            planet: {},
+            getCurrentProjectName: jest.fn(() => "My Project"),
+            getCurrentGitRepoData: jest.fn(() => ({ projectId: "proj-1", repoName: "my-repo" })),
+            saveLocally: jest.fn(),
+            initialiseNewProject: jest.fn().mockRejectedValue(err)
+        };
+        const activity = makeActivity({ planet, gitDropdownUI: { clearForNewProject } });
+        const pm = new ProjectManager(activity);
+        pm._loadStart = jest.fn();
+
+        pm._afterDelete();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(global.ErrorHandler.recoverable).toHaveBeenCalledWith(err, {
+            operation: "planetInitialiseNewProject"
+        });
+        expect(clearForNewProject).not.toHaveBeenCalled();
+        expect(pm._loadStart).not.toHaveBeenCalled();
+    });
 });
 
 // ---------------------------------------------------------------------------
