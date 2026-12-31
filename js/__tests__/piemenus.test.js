@@ -733,6 +733,261 @@ describe("piemenus behavioral tests", () => {
                 mockBlock._intervalWheel.navItems[1].navigateFunction();
             }).not.toThrow();
         });
+
+        describe("cleanup on dismissal", () => {
+            let origWindowAdd;
+            let origWindowRemove;
+            let origWheelnav;
+            let origDocAdd;
+            let origDocRemove;
+            let origDocGetEl;
+            let origGetNote;
+            let origSinger;
+            let keydownListeners;
+            let docKeydownListeners;
+            let wheelDiv;
+
+            let origDocById;
+
+            beforeEach(() => {
+                jest.useFakeTimers();
+                keydownListeners = [];
+                docKeydownListeners = [];
+                wheelDiv = {
+                    style: { display: "none", opacity: "" },
+                    addEventListener: jest.fn(),
+                    removeEventListener: jest.fn(),
+                    getBoundingClientRect: jest.fn().mockReturnValue({ x: 0, y: 0 }),
+                    contains: jest.fn(() => false)
+                };
+
+                origWindowAdd = window.addEventListener;
+                origWindowRemove = window.removeEventListener;
+                origWheelnav = global.wheelnav;
+                origDocAdd = global.document.addEventListener;
+                origDocRemove = global.document.removeEventListener;
+                origDocGetEl = global.document.getElementById;
+                origDocById = global.docById;
+                origGetNote = global.getNote;
+                origSinger = global.Singer;
+                global.docById = jest.fn(id => (id === "wheelDiv" ? wheelDiv : null));
+
+                window.addEventListener = jest.fn((event, handler) => {
+                    if (event === "keydown") {
+                        keydownListeners.push(handler);
+                    }
+                });
+                window.removeEventListener = jest.fn((event, handler) => {
+                    if (event === "keydown") {
+                        const idx = keydownListeners.indexOf(handler);
+                        if (idx !== -1) {
+                            keydownListeners.splice(idx, 1);
+                        }
+                    }
+                });
+
+                global.document.addEventListener = jest.fn((event, handler, capture) => {
+                    if (event === "keydown") {
+                        docKeydownListeners.push({ handler, capture });
+                    }
+                });
+                global.document.removeEventListener = jest.fn((event, handler, capture) => {
+                    if (event === "keydown") {
+                        const idx = docKeydownListeners.findIndex(
+                            entry => entry.handler === handler && entry.capture === capture
+                        );
+                        if (idx !== -1) {
+                            docKeydownListeners.splice(idx, 1);
+                        }
+                    }
+                });
+                global.document.getElementById = jest.fn(id =>
+                    id === "wheelDiv" ? wheelDiv : null
+                );
+
+                global.getNote = jest.fn(() => ["G", 4]);
+                global.Singer = { setSynthVolume: jest.fn() };
+                mockBlock.value = "perfect 4";
+                mockBlock.text.text = "perfect 4";
+                mockBlock.blocks.activeBlock = mockBlock;
+
+                // Mirror wheelnav.js's real window keydown registration/teardown.
+                global.wheelnav = jest.fn(function () {
+                    this.navItems = [];
+                    this.selectedNavItemIndex = 0;
+                    this.currentClick = 0;
+                    this.colors = [];
+                    this.raphael = { canvas: {}, remove: jest.fn() };
+                    this.keynavigateEnabled = false;
+                    this.keyNavigateFunction = null;
+                    this.on = jest.fn();
+                    this.createWheel = jest.fn(labels => {
+                        if (labels) {
+                            this.navItems = labels.map(l => {
+                                const item = {
+                                    title: l,
+                                    enabled: true,
+                                    selected: false,
+                                    hovered: false,
+                                    navItem: { show: jest.fn(), hide: jest.fn() },
+                                    navSlice: { show: jest.fn(), hide: jest.fn() },
+                                    navTitle: { show: jest.fn(), hide: jest.fn() },
+                                    sliceSelectedAttr: {},
+                                    sliceHoverAttr: {},
+                                    titleSelectedAttr: {},
+                                    titleHoverAttr: {},
+                                    navigateFunction: null
+                                };
+                                return item;
+                            });
+                        }
+                        if (this.keynavigateEnabled) {
+                            const self = this;
+                            this.keyNavigateFunction = e => {
+                                const code = e.which || e.keyCode;
+                                if (code === 39 || code === 38) {
+                                    const next = (self.currentClick + 1) % self.navItems.length;
+                                    self.currentClick = next;
+                                    self.navigateWheel(next);
+                                } else if (code === 37 || code === 40) {
+                                    const prev =
+                                        (self.currentClick - 1 + self.navItems.length) %
+                                        self.navItems.length;
+                                    self.currentClick = prev;
+                                    self.navigateWheel(prev);
+                                }
+                            };
+                            window.addEventListener("keydown", this.keyNavigateFunction);
+                        }
+                    });
+                    this.initWheel = jest.fn(labels => {
+                        this.navItems = (labels || []).map(l => ({
+                            title: l,
+                            enabled: true,
+                            selected: false,
+                            hovered: false,
+                            navItem: { show: jest.fn(), hide: jest.fn() },
+                            sliceSelectedAttr: {},
+                            sliceHoverAttr: {},
+                            titleSelectedAttr: {},
+                            titleHoverAttr: {},
+                            navigateFunction: null
+                        }));
+                    });
+                    this.navigateWheel = jest.fn(index => {
+                        this.selectedNavItemIndex = index;
+                        this.currentClick = index;
+                        if (
+                            this.navItems[index] &&
+                            typeof this.navItems[index].navigateFunction === "function"
+                        ) {
+                            this.navItems[index].navigateFunction();
+                        }
+                    });
+                    this.removeWheel = jest.fn(() => {
+                        this.raphael.remove();
+                        if (this.keynavigateEnabled && this.keyNavigateFunction) {
+                            window.removeEventListener("keydown", this.keyNavigateFunction);
+                        }
+                    });
+                    this.refreshWheel = jest.fn();
+                    this.setTooltips = jest.fn();
+                });
+            });
+
+            afterEach(() => {
+                jest.useRealTimers();
+                window.addEventListener = origWindowAdd;
+                window.removeEventListener = origWindowRemove;
+                global.wheelnav = origWheelnav;
+                global.document.addEventListener = origDocAdd;
+                global.document.removeEventListener = origDocRemove;
+                global.document.getElementById = origDocGetEl;
+                global.docById = origDocById;
+                global.getNote = origGetNote;
+                global.Singer = origSinger;
+            });
+
+            test("closing with × removes all three wheels, detaches window keydown listener, clears activeBlock, and ignores subsequent arrow keys", () => {
+                piemenuIntervals(mockBlock, "perfect 4");
+                expect(keydownListeners).toHaveLength(1);
+
+                const savedValue = mockBlock.value;
+                const savedText = mockBlock.text.text;
+                mockBlock.activity.logo.synth.trigger.mockClear();
+                mockBlock.updateCache.mockClear();
+
+                // Close via the × exit button.
+                mockBlock._exitWheel.navigateWheel(0);
+
+                expect(mockBlock._intervalNameWheel.removeWheel).toHaveBeenCalledTimes(1);
+                expect(mockBlock._intervalWheel.removeWheel).toHaveBeenCalledTimes(1);
+                expect(mockBlock._exitWheel.removeWheel).toHaveBeenCalledTimes(1);
+                expect(mockBlock.blocks.activeBlock).toBeNull();
+                expect(keydownListeners).toHaveLength(0);
+
+                // Arrow keys after dismissal must neither mutate the block nor preview audio.
+                for (const listener of [...keydownListeners]) {
+                    listener({ key: "ArrowRight", keyCode: 39, preventDefault: jest.fn() });
+                }
+                // Even invoking a stale navItem callback directly must be a no-op.
+                mockBlock._intervalNameWheel.navItems[1].navigateFunction();
+                mockBlock._intervalWheel.navItems[9].navigateFunction();
+
+                expect(mockBlock.value).toBe(savedValue);
+                expect(mockBlock.text.text).toBe(savedText);
+                expect(mockBlock.updateCache).not.toHaveBeenCalled();
+                expect(mockBlock.activity.logo.synth.trigger).not.toHaveBeenCalled();
+            });
+
+            test("closing with Escape removes all wheels, detaches window keydown listener, and clears activeBlock", () => {
+                piemenuIntervals(mockBlock, "perfect 4");
+                jest.advanceTimersByTime(60);
+                expect(keydownListeners).toHaveLength(1);
+                expect(docKeydownListeners.length).toBeGreaterThan(0);
+
+                const escapeEntry = docKeydownListeners[docKeydownListeners.length - 1];
+                escapeEntry.handler({
+                    key: "Escape",
+                    preventDefault: jest.fn(),
+                    stopPropagation: jest.fn()
+                });
+
+                expect(mockBlock._intervalNameWheel.removeWheel).toHaveBeenCalledTimes(1);
+                expect(mockBlock._intervalWheel.removeWheel).toHaveBeenCalledTimes(1);
+                expect(mockBlock._exitWheel.removeWheel).toHaveBeenCalledTimes(1);
+                expect(mockBlock.blocks.activeBlock).toBeNull();
+                expect(keydownListeners).toHaveLength(0);
+                expect(wheelDiv.style.display).toBe("none");
+            });
+
+            test("repeated open/close cycles do not accumulate window keydown listeners", () => {
+                for (let cycle = 0; cycle < 5; cycle++) {
+                    piemenuIntervals(mockBlock, "perfect 4");
+                    expect(keydownListeners).toHaveLength(1);
+                    mockBlock._exitWheel.navigateWheel(0);
+                    expect(keydownListeners).toHaveLength(0);
+                }
+            });
+
+            test("closing clears pending _triggerLock timer and resets _triggerLock to false", () => {
+                piemenuIntervals(mockBlock, "perfect 4");
+                // Trigger a valid interval preview to arm _triggerLock and its 125ms timeout.
+                mockBlock._intervalNameWheel.selectedNavItemIndex = 0;
+                mockBlock._intervalWheel.selectedNavItemIndex = 3; // perfect 4
+                mockBlock._intervalWheel.navItems[3].navigateFunction();
+
+                expect(mockBlock._triggerLock).toBe(true);
+                expect(jest.getTimerCount()).toBeGreaterThan(0);
+
+                mockBlock._exitWheel.navigateWheel(0);
+
+                expect(mockBlock._triggerLock).toBe(false);
+                // Re-running after advancing timers must not cause stale lock flips or errors.
+                jest.advanceTimersByTime(200);
+                expect(mockBlock._triggerLock).toBe(false);
+            });
+        });
     });
 
     test("outside click ignores interactive targets (labelDiv, movable, slices)", () => {
