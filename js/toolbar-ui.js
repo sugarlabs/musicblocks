@@ -130,7 +130,7 @@ class ToolbarUI {
         ) {
             element.textContent = this.activity.planet.getCurrentProjectName();
         } else if (element) {
-            element.textContent = activity.storage.currentProject;
+            element.textContent = activity.storage.currentProject || _("My Project");
         }
 
         let strings;
