@@ -5874,6 +5874,8 @@ describe("Navigation marks", () => {
             if (blockName(block) === "divide") return valueOf(block[4][1]) / valueOf(block[4][2]);
             return block[1][1].value;
         };
+        // Jest can't time out a loop, so blocks linked in a circle have to be caught here.
+        let stepsLeft = 20000;
         return blocks
             .filter(block => blockName(block) === "settimbre")
             .map(timbre => {
@@ -5881,6 +5883,7 @@ describe("Navigation marks", () => {
                 const notes = [];
                 const walk = id => {
                     for (let next = id; next !== null; next = blocks[next][4].at(-1)) {
+                        if (stepsLeft-- === 0) throw new Error("The blocks never end");
                         const connections = blocks[next][4];
                         const name = blockName(blocks[next]);
                         if (name === "repeat") {
@@ -6033,6 +6036,28 @@ describe("Navigation marks", () => {
         expect(steps(notes)).toBe(expected);
     });
 
+    it.each([
+        [
+            "from a repeat start before it",
+            [`${FORWARD}C`, `D${DA_CAPO}`, `E${BACKWARD}`],
+            "C D C D E"
+        ],
+        ["with no repeat start", ["C", `D${DA_CAPO}`, `E${BACKWARD}`], "C D C D E"],
+        [
+            "but takes one that is all after it",
+            [`${FORWARD}C`, `D${DA_CAPO}`, `${FORWARD}E${BACKWARD}`, `F${BACKWARD}`],
+            "C D C D E E F F"
+        ],
+        [
+            "but takes one that is all before it",
+            ["C", `${FORWARD}D${BACKWARD}`, `E${DA_CAPO}`, "F"],
+            "C D D E C D E F"
+        ]
+    ])("doesn't take a repeat across a jump, %s", async (_name, measures, expected) => {
+        const [notes] = await importScore(measures);
+        expect(steps(notes)).toBe(expected);
+    });
+
     it("follows a To Coda to its own coda, even one already played", async () => {
         const [notes] = await importScore([
             `C${sound('tocoda="c2"')}`,
@@ -6155,6 +6180,61 @@ describe("Navigation marks", () => {
         expect(dalSegno.slice(-3).map(({ volume }) => volume)).toEqual([100, 35, 100]);
     });
 
+    it.each([
+        ["nothing else is marked", "", "", 100, 120],
+        [
+            "something is marked before the repeat",
+            `${dynamics("p")}${sound('tempo="80"')}A`,
+            "",
+            100,
+            80
+        ],
+        ["the repeated measures are marked", "", `${dynamics("mp")}${sound('tempo="70"')}`, 50, 70]
+    ])(
+        "goes back to what a first ending left in force when %s",
+        async (_name, before, body, volume, tempo) => {
+            const [notes] = await importScore([
+                ...(before === "" ? [] : [before]),
+                `${FORWARD}${body}B`,
+                `${endingStart(1)}${dynamics("ff")}${sound('tempo="120"')}C${endingStop(1, BACK)}`,
+                `${endingStart(2)}D${endingStop(2)}`,
+                `${SEGNO}E${FINE}`,
+                `${dynamics("pp")}${sound('tempo="60"')}F${DAL_SEGNO}`
+            ]);
+            const [first, , returned] = notes.slice(-3);
+            expect(steps(notes.slice(-3))).toBe("E F E");
+            expect(returned).toMatchObject({ volume, tempo });
+            expect(returned).toEqual(first);
+        }
+    );
+
+    it("goes back to the tempo of the repeat it follows, not of an earlier ending", async () => {
+        const repeat = (tempo, first) => [
+            `${FORWARD}B`,
+            `${endingStart(1)}${sound(`tempo="${tempo}"`)}${first}${endingStop(1, BACK)}`,
+            `${endingStart(2)}D${endingStop(2)}`
+        ];
+        const [notes] = await importScore([
+            ...repeat(120, "C"),
+            ...repeat(100, "G"),
+            `${SEGNO}E${FINE}`,
+            `${sound('tempo="60"')}F${DAL_SEGNO}`
+        ]);
+        expect(steps(notes)).toBe("B C B D B G B D E F E");
+        expect(notes.at(-1).tempo).toBe(notes.at(-3).tempo);
+    });
+
+    it("goes back into a repeat at the volume marked ahead of it", async () => {
+        const [notes] = await importScore([
+            `${dynamics("p")}A`,
+            `${FORWARD}${SEGNO}B${FINE}`,
+            `${endingStart(1)}${dynamics("ff")}C${endingStop(1, BACK)}`,
+            `${endingStart(2)}D${endingStop(2)}${DAL_SEGNO}`
+        ]);
+        expect(steps(notes)).toBe("A B C B D B");
+        expect(notes.at(-1).volume).toBe(35);
+    });
+
     it("goes back to the key and tempo after alternate endings that changed them", async () => {
         const [notes] = await importScore([
             `${fifths(0)}${sound('tempo="90"')}A${FINE}`,
@@ -6219,10 +6299,13 @@ describe("Navigation marks", () => {
         expect(blocks.filter(block => blockName(block) === "newnote")).toHaveLength(3002);
     });
 
-    it("rejects a chain of jumps that grows the score out of proportion", async () => {
+    it.each([
+        ["measures", "C"],
+        ["empty measures", ""]
+    ])("rejects a chain of jumps over %s that grows out of proportion", async (_name, content) => {
         const activity = makeActivity();
-        const measures = Array.from({ length: 200 }, () => `C${DA_CAPO}`);
-        await expect(activity.parseMXML(score(measures))).resolves.toBeNull();
+        const measures = Array.from({ length: 200 }, () => `${content}${DA_CAPO}`);
+        await expect(activity.parseMXML(score(["C", ...measures]))).resolves.toBeNull();
         expect(activity.errorMsg).toHaveBeenCalledTimes(1);
         expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
     });

@@ -3046,7 +3046,9 @@ function _navigationMarks(partEls) {
                 size: 1,
                 startsEnding: false,
                 stopsEnding: false,
-                repeatsBack: false
+                startsRepeat: false,
+                repeatsBack: false,
+                skippedRepeatStart: null
             };
             const mark = marks[index];
             let offset = 0;
@@ -3062,6 +3064,9 @@ function _navigationMarks(partEls) {
                     const ending = child.querySelector(":scope > ending")?.getAttribute("type");
                     if (ending === "start") mark.startsEnding = true;
                     if (ending === "stop" || ending === "discontinue") mark.stopsEnding = true;
+                    if (child.querySelector(':scope > repeat[direction="forward"]')) {
+                        mark.startsRepeat = true;
+                    }
                     if (child.querySelector(':scope > repeat[direction="backward"]')) {
                         mark.repeatsBack = true;
                     }
@@ -3096,9 +3101,14 @@ function _navigationMarks(partEls) {
 
     // An ending is left out after a jump, where repeats aren't taken, when another
     // ending follows it, or when it is a first ending with no second one marked.
+    // Its measures are marked with the one its repeat starts at.
     let endingStart = null;
     let afterEnding = false;
+    let nextRepeatStart = 0;
     marks.forEach((mark, index) => {
+        if (mark.startsRepeat) nextRepeatStart = index;
+        const repeatStart = nextRepeatStart;
+        if (mark.repeatsBack && !marks[index + 1]?.startsEnding) nextRepeatStart = index + 1;
         if (mark.startsEnding) endingStart = index;
         if (endingStart === null) {
             afterEnding = false;
@@ -3106,7 +3116,7 @@ function _navigationMarks(partEls) {
         }
         if (!mark.stopsEnding && !mark.repeatsBack) return;
         if (mark.repeatsBack && (marks[index + 1]?.startsEnding || !afterEnding)) {
-            for (let i = endingStart; i <= index; i++) marks[i].skippedOnReturn = true;
+            for (let i = endingStart; i <= index; i++) marks[i].skippedRepeatStart = repeatStart;
         }
         endingStart = null;
         afterEnding = true;
@@ -3120,7 +3130,7 @@ function _navigationMarks(partEls) {
  * Each jump, and each To Coda, is followed once, so a malformed score still ends.
  * A jump whose segno is missing is ignored.
  * @param {Element[]} partEls
- * @returns {Array<{index: number, replayed: boolean, skippedOnReturn: boolean}>|null}
+ * @returns {Array<{index: number, replayed: boolean, skippedRepeatStart: number|null}>|null}
  *     the measures in playing order, or null when they are played as written
  */
 function _navigationOrder(partEls) {
@@ -3164,9 +3174,9 @@ function _navigationOrder(partEls) {
     let returning = false;
     let index = 0;
     while (index < marks.length) {
-        const { fine, toCoda, jump, size, skippedOnReturn } = marks[index];
+        const { fine, toCoda, jump, size, skippedRepeatStart } = marks[index];
         const replayed = played.has(index);
-        if (replayed && skippedOnReturn) {
+        if (replayed && skippedRepeatStart !== null) {
             index++;
             continue;
         }
@@ -3182,7 +3192,7 @@ function _navigationOrder(partEls) {
             }
         }
 
-        order.push({ index, replayed, skippedOnReturn });
+        order.push({ index, replayed, skippedRepeatStart });
         played.add(index);
         if (replayed) {
             // One jump at most doubles the score. Only a longer chain of them
@@ -3249,9 +3259,42 @@ function _measureLengths(partEls) {
 const _isJump = (order, position) =>
     position > 0 && order[position].index !== order[position - 1].index + 1;
 
-// The measures of earlier endings, which the last pass of a repeat leaves out.
-const _skippedOnReturn = order =>
-    new Set(order.filter(entry => entry.skippedOnReturn).map(({ index }) => index));
+/**
+ * The measures ahead of one, the last played first. An ending that is left out of
+ * the last pass of its repeat was played before the measures that pass repeats.
+ * @param {Array<object>} order - from _navigationOrder
+ * @param {number} index
+ * @returns {Array<{index: number, skippedRepeatStart: number|null}>}
+ */
+function _lastPlayedBefore(order, index) {
+    const repeatStarts = new Map(order.map(entry => [entry.index, entry.skippedRepeatStart]));
+    const measures = [];
+    for (let i = 0; i < index; i++) {
+        const skippedRepeatStart = repeatStarts.get(i) ?? null;
+        const start =
+            skippedRepeatStart === null
+                ? -1
+                : measures.findIndex(measure => measure.index === skippedRepeatStart);
+        measures.splice(start === -1 ? i : start, 0, { index: i, skippedRepeatStart });
+    }
+    return measures.reverse();
+}
+
+// The tempo in force the first time a measure is reached, or null when none is set.
+function _tempoBefore(tempoChanges, order, index) {
+    for (const measure of _lastPlayedBefore(order, index)) {
+        // Each pass of a repeat starts at the tempo written ahead of it, if any, so
+        // only without one does the tempo of an earlier ending carry on.
+        const aheadOfRepeat = tempoChanges.findLast(
+            change => change.measureIndex < (measure.skippedRepeatStart ?? 0)
+        );
+        const change =
+            aheadOfRepeat ??
+            tempoChanges.findLast(({ measureIndex }) => measureIndex === measure.index);
+        if (change) return change.tempoBpm;
+    }
+    return null;
+}
 
 /**
  * Moves the score's tempo changes to where their measures are played, and after
@@ -3263,19 +3306,15 @@ const _skippedOnReturn = order =>
 function _reorderTempoChanges(tempoChanges, order) {
     if (tempoChanges.length === 0) return tempoChanges;
 
-    const skipped = _skippedOnReturn(order);
     return order.flatMap(({ index }, position) => {
         const changes = tempoChanges
             .filter(change => change.measureIndex === index)
             .map(change => ({ ...change, measureIndex: position }));
         if (_isJump(order, position)) {
-            const inForce = tempoChanges.findLast(
-                change => change.measureIndex < index && !skipped.has(change.measureIndex)
-            );
             changes.unshift({
                 measureIndex: position,
                 offset: 0,
-                tempoBpm: inForce?.tempoBpm ?? _DEFAULT_TEMPO_BPM,
+                tempoBpm: _tempoBefore(tempoChanges, order, index) ?? _DEFAULT_TEMPO_BPM,
                 restored: true
             });
         }
@@ -3283,12 +3322,10 @@ function _reorderTempoChanges(tempoChanges, order) {
     });
 }
 
-// The volume in force before a measure, from the dynamics written ahead of it, or
-// null when there are none. Measures in `skipped` aren't played on the way there.
-function _volumeBefore(measures, index, importedVoice, skipped) {
-    for (let i = index - 1; i >= 0; i--) {
-        if (skipped.has(i)) continue;
-        for (const child of [...(measures[i]?.children ?? [])].reverse()) {
+// The last volume marked in a list of measures given last first, or null.
+function _lastVolume(measures, importedVoice) {
+    for (const measure of measures) {
+        for (const child of [...(measure?.children ?? [])].reverse()) {
             let volume = null;
             if (child.tagName === "direction") {
                 const directionVoice = _text(child, "voice")?.trim();
@@ -3354,8 +3391,7 @@ function _reorderMeasures(partEl, order, measureLengths) {
         return restored;
     };
 
-    const hasDynamics = _volumeBefore(measures, measures.length, importedVoice, new Set()) !== null;
-    const skipped = _skippedOnReturn(order);
+    const hasDynamics = _lastVolume(measures, importedVoice) !== null;
 
     // A part can have fewer measures than the others. It rests through the ones it
     // lacks, so that it is still in time with them after a jump.
@@ -3368,15 +3404,35 @@ function _reorderMeasures(partEl, order, measureLengths) {
         return create("measure", [create("forward", [create("duration", [String(duration)])])]);
     };
 
-    // Whether the next repeat sign played from here on closes a repeat, rather
-    // than opening one.
-    const closesRepeat = position => {
-        for (let i = position; i < order.length && !order[i].replayed; i++) {
-            if (i > position && _isJump(order, i)) return false;
-            const repeat = measures[order[i].index]?.querySelector(":scope > barline > repeat");
-            if (repeat) return repeat.getAttribute("direction") === "backward";
+    // A repeat can't reach across a jump, over the measures replayed in between, so
+    // signs are paired within each run of measures played for the first time.
+    let openRepeats = [];
+    let runStart = null;
+    let runHasRepeat = true;
+    const pairRepeats = (measure, position) => {
+        const jumped = _isJump(order, position);
+        if (jumped || order[position - 1]?.replayed) {
+            openRepeats.forEach(el => el.remove());
+            openRepeats = [];
+            runStart = jumped ? measure : null;
+            runHasRepeat = false;
         }
-        return false;
+        for (const el of measure.querySelectorAll(":scope > barline > repeat")) {
+            if (el.getAttribute("direction") === "forward") openRepeats.push(el);
+            else if (openRepeats.length > 0) openRepeats.pop();
+            else if (!runHasRepeat) {
+                // With no start marked, a repeat in the coda goes back to the coda.
+                // One that only follows replayed measures started before the jump.
+                if (runStart === null) {
+                    el.remove();
+                    continue;
+                }
+                const repeat = create("repeat");
+                repeat.setAttribute("direction", "forward");
+                runStart.prepend(create("barline", [repeat]));
+            }
+            runHasRepeat = true;
+        }
     };
 
     order.forEach(({ index, replayed }, position) => {
@@ -3389,12 +3445,13 @@ function _reorderMeasures(partEl, order, measureLengths) {
                 .querySelectorAll(":scope > barline > repeat, :scope > barline > ending")
                 .forEach(el => el.remove());
         }
+        pairRepeats(measure, position);
         if (!_isJump(order, position)) return;
 
         const restored = [attributesBefore(index)];
         if (hasDynamics) {
-            const volume =
-                _volumeBefore(measures, index, importedVoice, skipped) ?? _MXML_DYNAMIC_VOLUMES.mp;
+            const before = _lastPlayedBefore(order, index).map(entry => measures[entry.index]);
+            const volume = _lastVolume(before, importedVoice) ?? _MXML_DYNAMIC_VOLUMES.mp;
             const marking = Object.keys(_MXML_DYNAMIC_VOLUMES).find(
                 name => _MXML_DYNAMIC_VOLUMES[name] === volume
             );
@@ -3403,13 +3460,6 @@ function _reorderMeasures(partEl, order, measureLengths) {
                     create("direction-type", [create("dynamics", [create(marking)])])
                 ])
             );
-        }
-        // A repeat in the coda with no start marked goes back to the coda, not
-        // into the measures replayed ahead of it.
-        if (!replayed && closesRepeat(position)) {
-            const repeat = create("repeat");
-            repeat.setAttribute("direction", "forward");
-            restored.push(create("barline", [repeat]));
         }
         measure.prepend(...restored);
     });
