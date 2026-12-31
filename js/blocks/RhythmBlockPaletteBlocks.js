@@ -72,7 +72,12 @@ function setupRhythmBlockPaletteBlocks(activity) {
         // A notation export runs on its own clock, not in real time, so a timer would fire
         // after the blocks that follow. Each note advances the turtle's time, so staging the
         // notes now still puts them in order.
-        if (logo._exportingNotation) {
+        // A counting run (Note counter, Sum note values, Glide) reads its result as soon as it
+        // returns, so a timer would fire too late to be counted and would then play the note.
+        if (
+            logo._exportingNotation ||
+            activity.turtles.ithTurtle(turtle).singer.justCounting.length > 0
+        ) {
             processNote();
             return;
         }
@@ -88,6 +93,9 @@ function setupRhythmBlockPaletteBlocks(activity) {
     const cleanupRhythmNoteBlock = (tur, blk) => {
         if (tur.singer.noteDrums) {
             delete tur.singer.noteDrums[blk];
+        }
+        if (tur.singer.noteValue) {
+            delete tur.singer.noteValue[blk];
         }
         const idx = tur.singer.inNoteBlock.indexOf(blk);
         if (idx !== -1) {
@@ -280,6 +288,17 @@ function setupRhythmBlockPaletteBlocks(activity) {
                     tur.singer.noteCents[last(tur.singer.inNoteBlock)] = [0];
                 }
 
+                // Set noteValue for the rhythm block so getNoteValue() returns the correct
+                // beat value (fraction of whole note) instead of falling back to lastNotePlayed
+                // which stores different units for different block types.
+                // noteBeatValue is already normalized to reciprocal-beat units above
+                // (e.g. 4 for a quarter note) for both rhythm and rhythm2.
+                if (tur.singer.noteValue === undefined) {
+                    tur.singer.noteValue = {};
+                }
+                const storedNoteValue = 1 / (noteBeatValue * tur.singer.beatFactor);
+                tur.singer.noteValue[last(tur.singer.inNoteBlock)] = storedNoteValue;
+
                 const bpmFactor =
                     TONEBPM / (tur.singer.bpm.length > 0 ? last(tur.singer.bpm) : Singer.masterBPM);
 
@@ -305,7 +324,9 @@ function setupRhythmBlockPaletteBlocks(activity) {
                     );
                 }
 
-                tur.doWait((arg0 - 1) * beatValue);
+                if (!tur.singer.suppressOutput) {
+                    tur.doWait((arg0 - 1) * beatValue);
+                }
             }
         }
     }
@@ -984,7 +1005,9 @@ function setupRhythmBlockPaletteBlocks(activity) {
                             totalBeats += beatValue;
                         }
 
-                        tur.doWait(totalBeats - beatValue);
+                        if (!tur.singer.suppressOutput) {
+                            tur.doWait(totalBeats - beatValue);
+                        }
                     } else {
                         tur.doWait(0);
                     }
@@ -1158,7 +1181,9 @@ function setupRhythmBlockPaletteBlocks(activity) {
                     : Boolean(logo.tuplet);
 
             if (logo.inMatrix || isTuplet) {
-                logo.phraseMaker.addColBlock(blk, arg0);
+                if (logo.inMatrix) {
+                    logo.phraseMaker.addColBlock(blk, arg0);
+                }
                 const tRhythms =
                     typeof logo.tupletRhythms === "object" &&
                     logo.tupletRhythms !== null &&
@@ -1173,6 +1198,8 @@ function setupRhythmBlockPaletteBlocks(activity) {
                         : logo.tupletParams;
 
                 if (isTuplet) {
+                    // In LEGO widget non-matrix mode, Singer.processNote appends STupletBlock notes.
+                    const pushesInProcessNote = Boolean(logo.inLegoWidget && !logo.inMatrix);
                     // The simple-tuplet block is inside.
                     for (let i = 0; i < arg0; i++) {
                         const addingNotes =
@@ -1194,6 +1221,14 @@ function setupRhythmBlockPaletteBlocks(activity) {
                             } else {
                                 logo.addingNotesToTuplet = true;
                             }
+                        }
+
+                        if (
+                            !pushesInProcessNote &&
+                            Array.isArray(tRhythms) &&
+                            tRhythms.length > 0
+                        ) {
+                            last(tRhythms).push(noteBeatValue * arg0);
                         }
 
                         Singer.processNote(activity, noteBeatValue, false, blk, turtle);
@@ -1242,7 +1277,9 @@ function setupRhythmBlockPaletteBlocks(activity) {
                     );
                 }
 
-                tur.doWait((arg0 - 1) * beatValue);
+                if (!tur.singer.suppressOutput) {
+                    tur.doWait((arg0 - 1) * beatValue);
+                }
             }
         }
     }

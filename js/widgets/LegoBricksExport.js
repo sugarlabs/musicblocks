@@ -224,6 +224,7 @@ function LegoBricksExport() {
             this.colorData.forEach((rowData, rowIndex) => {
                 if (!rowData || !rowData.colorSegments) return;
                 let currentTime = 0;
+                let nonBackgroundOverlap = 0;
 
                 for (const segment of rowData.colorSegments) {
                     const segmentStart = currentTime;
@@ -236,31 +237,27 @@ function LegoBricksExport() {
                         const overlapEnd = Math.min(segmentEnd, endTime);
                         const overlapDuration = overlapEnd - overlapStart;
 
-                        // Only count as significant if overlap is substantial (>350ms)
-                        // This prevents spillovers <350ms across blue lines from creating duplicate notes
-                        if (overlapDuration > 1000) {
-                            // Check if color is not the selected background color (meaning note should play)
-                            if (segment.color !== this.selectedBackgroundColor.name) {
-                                hasNonBackgroundColor = true;
-
-                                // Convert row data to pitch information
-                                const pitch = this._convertRowToPitch(rowData);
-                                if (
-                                    pitch &&
-                                    !pitches.some(
-                                        p =>
-                                            p.solfege === pitch.solfege && p.octave === pitch.octave
-                                    )
-                                ) {
-                                    pitches.push(pitch);
-                                }
-                            }
-                        } else if (segment.color !== this.selectedBackgroundColor.name) {
-                            // Ignore small overlaps without logging
+                        if (segment.color !== this.selectedBackgroundColor.name) {
+                            nonBackgroundOverlap += overlapDuration;
                         }
                     }
 
                     currentTime += segment.duration;
+                }
+
+                // Match _filterSmallSegments()'s 1000ms inclusive minimum so exact 1000ms
+                // columns and adjacent non-background bricks inside a merged column play.
+                if (nonBackgroundOverlap >= 1000) {
+                    hasNonBackgroundColor = true;
+
+                    // Convert row data to pitch information
+                    const pitch = this._convertRowToPitch(rowData);
+                    if (
+                        pitch &&
+                        !pitches.some(p => p.solfege === pitch.solfege && p.octave === pitch.octave)
+                    ) {
+                        pitches.push(pitch);
+                    }
                 }
             });
 
@@ -344,6 +341,12 @@ function LegoBricksExport() {
             }
         }
 
+        // The last boundary is the end of the scan, so merge towards it rather than dropping it
+        if (mergedBoundaries.length > 1) {
+            mergedBoundaries[mergedBoundaries.length - 1] =
+                sortedBoundaries[sortedBoundaries.length - 1];
+        }
+
         return mergedBoundaries;
     };
 
@@ -357,8 +360,9 @@ function LegoBricksExport() {
         if (!rowData.note) return null;
 
         // Parse note string (e.g., "C4", "F♯4", "B♭3"). The rows come from getNote, which
-        // writes accidentals as ♯ and ♭, so accept those as well as # and b.
-        const noteMatch = rowData.note.match(/^([A-G])([#b♯♭]?)(\d+)$/);
+        // writes accidentals as ♯ and ♭, so accept those as well as # and b. In C major a
+        // pitch given as solfege keeps its solfege name (e.g., "sol4", "fa♯4").
+        const noteMatch = rowData.note.match(/^([A-G]|do|re|mi|fa|sol|la|ti)([#b♯♭]?)(\d+)$/);
         if (!noteMatch) return null;
 
         const octave = parseInt(noteMatch[3], 10);
@@ -374,7 +378,7 @@ function LegoBricksExport() {
             B: "ti"
         };
         const accidental = noteMatch[2];
-        let solfege = letterToSolfege[noteMatch[1]];
+        let solfege = letterToSolfege[noteMatch[1]] || noteMatch[1];
         if (accidental === "#" || accidental === "♯") {
             solfege += "♯";
         } else if (accidental === "b" || accidental === "♭") {

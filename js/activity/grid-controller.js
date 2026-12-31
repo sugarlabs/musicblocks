@@ -95,29 +95,37 @@ class GridController {
             case 3:
                 this.activity._hidePolar();
                 break;
-            case 4:
-                this.activity._hideTreble();
-                break;
-            case 5:
-                this.activity._hideGrand();
-                break;
-            case 6:
-                this.activity._hideSoprano();
-                break;
-            case 7:
-                this.activity._hideAlto();
-                break;
-            case 8:
-                this.activity._hideTenor();
-                break;
-            case 9:
-                this.activity._hideBass();
-                break;
             default:
                 break;
         }
+        if (this._isMusicBlocks) {
+            switch (this.currentGrid) {
+                case 4:
+                    this.activity._hideTreble();
+                    break;
+                case 5:
+                    this.activity._hideGrand();
+                    break;
+                case 6:
+                    this.activity._hideSoprano();
+                    break;
+                case 7:
+                    this.activity._hideAlto();
+                    break;
+                case 8:
+                    this.activity._hideTenor();
+                    break;
+                case 9:
+                    this.activity._hideBass();
+                    break;
+                default:
+                    break;
+            }
+        }
 
-        const next = turtles.gridWheel.selectedNavItemIndex;
+        const selected = turtles.gridWheel.selectedNavItemIndex;
+        // Musical staff overlays (4-9) only exist in Music Blocks mode.
+        const next = !this._isMusicBlocks && selected >= 4 && selected <= 9 ? 0 : selected;
 
         // Show the newly selected overlay.
         switch (next) {

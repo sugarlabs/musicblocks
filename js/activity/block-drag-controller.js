@@ -805,9 +805,10 @@ class BlockDragController {
      * @param {boolean} [recordDockChange] - Also record the move in the undo history when the
      *   block ends up docked somewhere else without having moved on the canvas, as happens
      *   when a keyboard drop lands on a dock at the block's own position.
-     * @param {{ targetBlock: number, connectionIndex: number } | null} [preferredTarget] - The dock
+     * @param {{ targetBlock: number, connectionIndex: number, exact?: boolean } | null} [preferredTarget] - The dock
      *   a keyboard drop chose. When several docks sit at the same spot it wins the tie, instead
-     *   of the first one found; pointer drops leave it unset and keep nearest-dock selection.
+     *   of the first one found. Trash restoration sets exact to exclude all other docks.
+     *   Pointer drops leave the target unset and keep nearest-dock selection.
      * @public
      * @returns {void}
      */
@@ -1008,7 +1009,9 @@ class BlockDragController {
         let insertAfterDefault = true;
 
         // Use spatial grid for O(1) neighbor lookup instead of full blockList scan
-        const nearby = blocks._getNearbyBlocks(x1, y1);
+        const nearby = preferredTarget?.exact
+            ? [preferredTarget.targetBlock]
+            : blocks._getNearbyBlocks(x1, y1);
 
         for (let bi = 0; bi < nearby.length; bi++) {
             const b = nearby[bi];
@@ -1106,6 +1109,9 @@ class BlockDragController {
                      */
                     continue;
                 }
+
+                // Trash recovery must not snap to a different, nearby socket.
+                if (preferredTarget?.exact && i !== preferredTarget.connectionIndex) continue;
 
                 /** Look for available connections. */
                 if (blocks._testConnectionType(blkType, blocks.blockList[b].docks[i][2])) {
@@ -1266,21 +1272,27 @@ class BlockDragController {
 
                         /** Get the current slot list. */
                         const slotList = blocks.blockList[newBlock].argClampSlots;
+                        /** Remember the slots as they were, so undo can put them back. */
+                        if (move) {
+                            move.argClampBefore = blocks._snapshotArgSlots(newBlock);
+                        }
                         /** Which slot is this block in? */
-                        const ci = blocks.blockList[newBlock].connections.indexOf(connection);
+                        const ci = newConnection;
                         let si = ci - 1;
                         if (blocks.blockList[newBlock].isArgumentLikeBlock()) {
                             si = ci - 2;
                         }
 
-                        const emptySlot = null;
+                        let emptySlot = null;
                         let emptyConnection = null;
                         /** Is there an empty slot below? */
-                        for (let emptySlot = si; emptySlot < slotList.length; emptySlot++) {
+                        for (let slot = si + 1; slot < slotList.length; slot++) {
+                            const candidateConnection = ci + slot - si;
                             if (
-                                blocks.blockList[newBlock].connections[ci + emptySlot - si] === null
+                                blocks.blockList[newBlock].connections[candidateConnection] === null
                             ) {
-                                emptyConnection = ci + emptySlot - si;
+                                emptySlot = slot;
+                                emptyConnection = candidateConnection;
                                 break;
                             }
                         }
@@ -1291,22 +1303,19 @@ class BlockDragController {
                                 blocks._newLocalArgBlock(slotList.length);
                             }
 
-                            emptyConnection = ci + emptySlot - si;
+                            emptySlot = slotList.length - 1;
                             blocks.blockList[newBlock].connections.push(null);
+                            emptyConnection = blocks.blockList[newBlock].connections.length - 1;
+                        }
 
-                            /** Slide everything down one slot. */
-                            for (let i = slotList.length - 1; i > si + 1; i--) {
-                                slotList[i] = slotList[i - 1];
-                            }
+                        /** Slide everything down one slot. */
+                        for (let i = emptySlot; i > si + 1; i--) {
+                            slotList[i] = slotList[i - 1];
+                        }
 
-                            for (
-                                let i = blocks.blockList[newBlock].connections.length - 1;
-                                i > ci + 1;
-                                i--
-                            ) {
-                                blocks.blockList[newBlock].connections[i] =
-                                    blocks.blockList[newBlock].connections[i - 1];
-                            }
+                        for (let i = emptyConnection; i > ci + 1; i--) {
+                            blocks.blockList[newBlock].connections[i] =
+                                blocks.blockList[newBlock].connections[i - 1];
                         }
                         /** The new block is added below the current connection... */
                         newConnection += 1;
@@ -1624,6 +1633,14 @@ class BlockDragController {
         blocks.activity.refreshCanvas();
         if (move) {
             move.to = blocks.dockOf(myBlock);
+            if (move.to.parent === null) {
+                // An incompatible dock may have bounced the block away.
+                move.newX = myBlock.container.x;
+                move.newY = myBlock.container.y;
+            }
+            if (move.argClampBefore) {
+                move.argClampAfter = blocks._snapshotArgSlots(move.argClampBefore.blk, thisBlock);
+            }
             const sameDock = move.to.parent === move.from.parent && move.to.slot === move.from.slot;
             if (move.oldX !== move.newX || move.oldY !== move.newY || !sameDock) {
                 blocks.actionHistory.push(move);

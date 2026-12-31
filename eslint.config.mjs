@@ -113,7 +113,6 @@ export default [
                 getMidiInstrument: "readonly",
                 getReverseDrumMidi: "readonly",
                 getStatsFromNotation: "readonly",
-                getTemperament: "readonly",
                 i18nSolfege: "readonly",
                 i18next: "readonly",
                 instruments: "readonly",

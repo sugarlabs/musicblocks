@@ -46,7 +46,7 @@ const LILYPOND_MAX_TUPLET = 32;
 
 // This header is prepended to the Lilypond output.
 const LILYPONDHEADER =
-    '\\version "2.18.2"\n\n% ****************************************************************\n% \n% WHAT IS THIS? -- This is a LilyPond file generated from Music\n% Blocks software (Read about it at www.musicblocks.net).\n% \n% DOWNLOAD LILYPOND -- In order to create notation with this file,\n% you will need to download and install LilyPond software onto your\n% computer (http://lilypond.org/download.html). Frescobaldi\n% software is also handy for editing LilyPond files\n% (http://frescobaldi.org/download).\n% \n% LILYPOND INSTRUCTIONS -- For instructions on how to further\n% manipulate musical notation using LilyPond software, please\n% read the Introduction (http://lilypond.org/text-input.html) and\n% the Manual\n% (http://lilypond.org/doc/v2.18/Documentation/learning/index.html).\n% \n% GLOSSARY -- A glossary with helpful examples may be found here\n% (http://www.lilypond.org/doc/v2.19/Documentation/music-glossary/).\n% \n% MUTOPIA -- You may also benefit from studying scores from the\n% Mutopia Project website, which has freely sharable music notation\n% generated with LilyPond (http://www.mutopiaproject.org/).\n% \n% HACKLILY -- You can explore your Lilypond output in a web browser\n% at (http://hacklily.org/).\n% \n% COMMENTS -- Some of the code below is commented out. You can\n% enable it by deleting the % that precedes the text or, in the\n% case of a commented section, deleting the %{ and %} that surrounds\n% the section.\n% \n% ****************************************************************\n\n% Please add your own name, the title of your musical creation,\n% and the intended copyright below.\n% The copyright is great for sharing (and re-sharing)!\n% Read more about it here (http://creativecommons.org/licenses/by-sa/4.0/).\n% Of course, you can use any copyright you like -- you made it!\n\\header {\n   dedication = \\markup {\n      \\abs-fontsize #8 \\sans "Made with LilyPond and Music Blocks" \\with-url #"http://musicblocks.sugarlabs.org/" {\n         \\abs-fontsize #8 \\sans "(http://musicblocks.sugarlabs.org/)"\n      }\n   }\n   title = "My Music Blocks Creation"\n%   subtitle = "Subtitle"\n%   instrument = "Instrument"\n   composer = "Mr. Mouse"\n%   arranger = "Arranger"\n   copyright = "Mr. Mouse (c) 2020 -- CC-BY-SA"\n   tagline = "Made from Music Blocks v.2.2"\n   footer = \\markup {\n      \\with-url #"http://musicblocks.sugarlabs.org/" "Made with Music Blocks Software v.2.2" Engraved on \\simple #(strftime "%Y-%m-%d" (localtime (current-time)))\n   }\n   currentYear = \\markup {\n      \\simple #(strftime "%Y" (localtime (current-time)))\n   }\n   copyTag =  " free to distribute, modify, and perform"\n   copyType = \\markup {\n      \\with-url #"http://creativecommons.org/licenses/by-sa/3.0/" "Creative Commons Attribution ShareAlike 3.0 (Unported) License "\n   }\n   copyright = \\markup {\n      \\override #\'(baseline-skip . 0 ) \\right-column {\n         \\sans \\bold \\with-url #"http://musicblocks.net" {\n            \\abs-fontsize #9  "Music " \\concat {\n               \\abs-fontsize #12 \\with-color #white \\char ##x01C0 \\abs-fontsize #9 "Blocks "\n            }\n         }\n      }\n      \\override #\'(baseline-skip . 0 ) \\center-column {\n         \\abs-fontsize #11.9 \\with-color #grey \\bold {\n            \\char ##x01C0 \\char ##x01C0\n         }\n      }\n      \\override #\'(baseline-skip . 0 ) \\column {\n         \\abs-fontsize #8 \\sans \\concat {\n            " Typeset using " \\with-url #"http://www.lilypond.org" "LilyPond software " \\char ##x00A9 " " \\currentYear " by " \\composer " " \\char ##x2014 " " \\footer\n         }\n         \\concat {\n            \\concat {\n               \\abs-fontsize #8 \\sans {\n                  " " \\copyType \\char ##x2014 \\copyTag\n               }\n            }\n            \\abs-fontsize #13 \\with-color #white \\char ##x01C0\n         }\n      }\n   }\n   tagline = ##f\n}\n\n% To change the meter make adjustments in the following section.\n% You must also delete the % before \\meter everywhere it appears below.\nmeter = {\n%   \\time 3/4\n%   \\key c \\minor\n   \\numericTimeSignature\n%   \\partial 4 \n%   \\tempo "Andante" 4=90\n}\n\n';
+    '\\version "2.18.2"\n\n% ****************************************************************\n% \n% WHAT IS THIS? -- This is a LilyPond file generated from Music\n% Blocks software (Read about it at www.musicblocks.net).\n% \n% DOWNLOAD LILYPOND -- In order to create notation with this file,\n% you will need to download and install LilyPond software onto your\n% computer (http://lilypond.org/download.html). Frescobaldi\n% software is also handy for editing LilyPond files\n% (https://frescobaldi.org/download.html).\n% \n% LILYPOND INSTRUCTIONS -- For instructions on how to further\n% manipulate musical notation using LilyPond software, please\n% read the Introduction (http://lilypond.org/text-input.html) and\n% the Manual\n% (http://lilypond.org/doc/v2.18/Documentation/learning/index.html).\n% \n% GLOSSARY -- A glossary with helpful examples may be found here\n% (http://www.lilypond.org/doc/v2.19/Documentation/music-glossary/).\n% \n% MUTOPIA -- You may also benefit from studying scores from the\n% Mutopia Project website, which has freely sharable music notation\n% generated with LilyPond (http://www.mutopiaproject.org/).\n% \n% HACKLILY -- You can explore your Lilypond output in a web browser\n% at (http://hacklily.org/).\n% \n% COMMENTS -- Some of the code below is commented out. You can\n% enable it by deleting the % that precedes the text or, in the\n% case of a commented section, deleting the %{ and %} that surrounds\n% the section.\n% \n% ****************************************************************\n\n% Please add your own name, the title of your musical creation,\n% and the intended copyright below.\n% The copyright is great for sharing (and re-sharing)!\n% Read more about it here (http://creativecommons.org/licenses/by-sa/4.0/).\n% Of course, you can use any copyright you like -- you made it!\n\\header {\n   dedication = \\markup {\n      \\abs-fontsize #8 \\sans "Made with LilyPond and Music Blocks" \\with-url #"http://musicblocks.sugarlabs.org/" {\n         \\abs-fontsize #8 \\sans "(http://musicblocks.sugarlabs.org/)"\n      }\n   }\n   title = "My Music Blocks Creation"\n%   subtitle = "Subtitle"\n%   instrument = "Instrument"\n   composer = "Mr. Mouse"\n%   arranger = "Arranger"\n   copyright = "Mr. Mouse (c) 2020 -- CC-BY-SA"\n   tagline = "Made from Music Blocks v.2.2"\n   footer = \\markup {\n      \\with-url #"http://musicblocks.sugarlabs.org/" "Made with Music Blocks Software v.2.2" Engraved on \\simple #(strftime "%Y-%m-%d" (localtime (current-time)))\n   }\n   currentYear = \\markup {\n      \\simple #(strftime "%Y" (localtime (current-time)))\n   }\n   copyTag =  " free to distribute, modify, and perform"\n   copyType = \\markup {\n      \\with-url #"http://creativecommons.org/licenses/by-sa/3.0/" "Creative Commons Attribution ShareAlike 3.0 (Unported) License "\n   }\n   copyright = \\markup {\n      \\override #\'(baseline-skip . 0 ) \\right-column {\n         \\sans \\bold \\with-url #"http://musicblocks.net" {\n            \\abs-fontsize #9  "Music " \\concat {\n               \\abs-fontsize #12 \\with-color #white \\char ##x01C0 \\abs-fontsize #9 "Blocks "\n            }\n         }\n      }\n      \\override #\'(baseline-skip . 0 ) \\center-column {\n         \\abs-fontsize #11.9 \\with-color #grey \\bold {\n            \\char ##x01C0 \\char ##x01C0\n         }\n      }\n      \\override #\'(baseline-skip . 0 ) \\column {\n         \\abs-fontsize #8 \\sans \\concat {\n            " Typeset using " \\with-url #"http://www.lilypond.org" "LilyPond software " \\char ##x00A9 " " \\currentYear " by " \\composer " " \\char ##x2014 " " \\footer\n         }\n         \\concat {\n            \\concat {\n               \\abs-fontsize #8 \\sans {\n                  " " \\copyType \\char ##x2014 \\copyTag\n               }\n            }\n            \\abs-fontsize #13 \\with-color #white \\char ##x01C0\n         }\n      }\n   }\n   tagline = ##f\n}\n\n% To change the meter make adjustments in the following section.\n% You must also delete the % before \\meter everywhere it appears below.\nmeter = {\n%   \\time 3/4\n%   \\key c \\minor\n   \\numericTimeSignature\n%   \\partial 4 \n%   \\tempo "Andante" 4=90\n}\n\n';
 
 /**
  * @deprecated
@@ -66,12 +66,17 @@ const toLilypondString = text => '"' + escapeLilypondString(text) + '"';
  * Reads the beat a tempo or a pickup is staged with. notation.js stages it as a Lilypond
  * duration (convertFactor() in js/utils/musicutils-rhythm.js), which is a sum of them when
  * the beat is tied: "4 16" for five sixteenths. Lilypond takes one duration, so the beat
- * comes back as a count of the note the sum divides into.
- * @param {string} beat - space separated note values, each optionally dotted.
- * @returns {{duration: string, beats: number}|null} e.g. "4." once, or "16" five times for
- *   "4 16"; null unless every token is a note value Lilypond reads.
+ * comes back as a count of the note the sum divides into. A pickup of another length is
+ * staged as a fraction of a whole note, "1*1/12", which Lilypond reads as it is.
+ * @param {string} beat - space separated note values, each optionally dotted, or a fraction
+ *   of a whole note.
+ * @returns {{duration: string, beats: number|string}|null} e.g. "4." once, or "16" five
+ *   times for "4 16"; null unless every token is a note value Lilypond reads.
  */
 const lilypondBeat = beat => {
+    const fraction = /^1\*(\d+\/\d+)$/.exec(beat);
+    if (fraction !== null) return { duration: "1", beats: fraction[1] };
+
     const tokens = String(beat).trim().split(/\s+/);
     const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
 
@@ -180,7 +185,7 @@ const sevenLetterNames = solfege => {
     return step === 7 ? names : null;
 };
 
-const isBuiltInMode = mode =>
+const isBuiltInLilypondMode = mode =>
     [...Object.values(PITCH_COLLECTIONS), PITCH_COLLECTION_ALIASES].some(modes =>
         Object.prototype.hasOwnProperty.call(modes, mode)
     );
@@ -188,6 +193,27 @@ const isBuiltInMode = mode =>
 const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.notationStaging) => {
     // obj = [instructions] or
     // obj = [note, duration, dotCount, tupletValue, roundDown, insideChord, staccato]
+
+    for (const entry of staging[turtle]) {
+        if (
+            Array.isArray(entry) &&
+            entry[NOTATIONTUPLETVALUE] !== null &&
+            entry[NOTATIONTUPLETVALUE] !== undefined
+        ) {
+            const tuplet = entry[NOTATIONTUPLETVALUE];
+            if (
+                !Array.isArray(tuplet) ||
+                tuplet.length < 2 ||
+                !Number.isFinite(tuplet[0]) ||
+                tuplet[0] <= 0 ||
+                !Number.isFinite(tuplet[1]) ||
+                tuplet[1] <= 0
+            ) {
+                logo.notationNotes[turtle] = "";
+                throw new Error("Invalid tuplet duration in LilyPond export.");
+            }
+        }
+    }
 
     logo.notationNotes[turtle] = "\\meter\n";
     staging[turtle] = plainUnwritableTuplets(staging[turtle], LILYPOND_MAX_TUPLET);
@@ -237,19 +263,38 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
     };
 
     let noteCounter = 0;
-    let queueSlur = false;
+    // The ( and \( of the slurs that begin on the next note written.
+    let queuedSlurs = "";
     let queueCrescendo = false;
     let queueDecrescendo = false;
     // With nested forevers, only the innermost one ever repeats, and a
     // forever with no notes after it has nothing to repeat.
     const staged = staging[turtle];
-    const lastRepeat = staged.lastIndexOf("begin repeat");
+    const SKIP_ARGS = { key: 2, tempo: 2, meter: 2, pickup: 1, markup: 1, markdown: 1 };
+    let lastRepeat = -1;
+    for (let s = 0; s < staged.length; s++) {
+        const entry = staged[s];
+        if (typeof entry !== "string") {
+            continue;
+        }
+        if (Object.hasOwn(SKIP_ARGS, entry)) {
+            s += SKIP_ARGS[entry];
+            continue;
+        }
+        if (entry === "begin repeat") {
+            lastRepeat = s;
+        }
+    }
     const repeatStart = staged.slice(lastRepeat + 1).some(Array.isArray) ? lastRepeat : -1;
     // Lilypond cannot end a slur or hairpin on the note it starts on ("cannot end
     // slur", "unterminated slur"), so one that covers fewer than two notes is left
     // out: both its begin and its end marker are skipped.
     const skippedSpanners = new Set();
     const openSpanners = { slur: [], crescendo: [], decrescendo: [] };
+    // Nor can it open a slur inside another one. It has a second kind, the phrasing slur
+    // \( \), to go around them, so a slur with others inside it is written as one. There is
+    // no third kind, so a slur inside both is left out.
+    const phrasingSlurs = new Set();
     let notesStaged = 0;
     for (let s = 0; s < staged.length; s++) {
         const entry = staged[s];
@@ -274,13 +319,23 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
             if (notesStaged - begin.notesBefore < 2) {
                 skippedSpanners.add(begin.index);
                 skippedSpanners.add(s);
+            } else if (kind === "slur") {
+                const around = openSpanners.slur;
+                if (around.length > 1) {
+                    skippedSpanners.add(begin.index);
+                    skippedSpanners.add(s);
+                } else if (around.length === 1) {
+                    around[0].hasSlurInside = true;
+                } else if (begin.hasSlurInside) {
+                    phrasingSlurs.add(begin.index);
+                    phrasingSlurs.add(s);
+                }
             }
         }
     }
     // Blocks that accent notes can be nested, so count how deep the notes are: an inner
     // block ending must not end the accents of the outer one.
     let articulationDepth = 0;
-    let targetDuration = 0;
     let tupletDuration = 0;
     let multivoice = false;
     // A DrumStaff does not accept a plain Voice.
@@ -293,10 +348,8 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
 
     // A slur or hairpin begins on the first note written after it is staged.
     const __startQueuedSpanners = () => {
-        if (queueSlur) {
-            queueSlur = false;
-            logo.notationNotes[turtle] += "(  ";
-        }
+        logo.notationNotes[turtle] += queuedSlurs;
+        queuedSlurs = "";
         if (queueCrescendo) {
             queueCrescendo = false;
             logo.notationNotes[turtle] += "\\< ";
@@ -305,6 +358,17 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
             queueDecrescendo = false;
             logo.notationNotes[turtle] += "\\> ";
         }
+    };
+
+    // A tie joins two notes, so a tie next to a rest isn't written.
+    const __tieTouchesRest = index => {
+        const isRest = entry =>
+            Array.isArray(entry) && !entry[NOTATIONNOTE].some(pitch => pitch !== "R");
+        let before = index - 1;
+        while (before >= 0 && !Array.isArray(staging[turtle][before])) before--;
+        let after = index + 1;
+        while (after < staging[turtle].length && !Array.isArray(staging[turtle][after])) after++;
+        return isRest(staging[turtle][before]) || isRest(staging[turtle][after]);
     };
 
     const __processTuplet = (logo, turtle, i, count) => {
@@ -357,7 +421,9 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                 j++; // Jump to next note.
                 k++; // Increment notes in tuplet.
             } else if (staging[turtle][i + j] === "tie") {
-                logo.notationNotes[turtle] += "~";
+                if (!__tieTouchesRest(i + j)) {
+                    logo.notationNotes[turtle] += "~";
+                }
                 j++; // Jump to next note.
                 k++; // Increment notes in tuplet.
             } else {
@@ -376,7 +442,7 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
             if (skippedSpanners.has(i + j)) {
                 j += 1; // Its begin marker was skipped too.
             } else if (nextObj === "end slur") {
-                logo.notationNotes[turtle] += ")  ";
+                logo.notationNotes[turtle] += phrasingSlurs.has(i + j) ? "\\)  " : ")  ";
                 j += 1;
             } else if (nextObj === "end crescendo" || nextObj === "end decrescendo") {
                 logo.notationNotes[turtle] += "\\! ";
@@ -470,10 +536,10 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     break;
                 case "begin slur":
                     // The ( is added after the first note.
-                    queueSlur = true;
+                    queuedSlurs += phrasingSlurs.has(i) ? "\\(  " : "(  ";
                     break;
                 case "end slur":
-                    logo.notationNotes[turtle] += ")  ";
+                    logo.notationNotes[turtle] += phrasingSlurs.has(i) ? "\\)  " : ")  ";
                     break;
                 case "begin repeat":
                     if (i === repeatStart) {
@@ -487,7 +553,9 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     logo.notationNotes[turtle] += "\\harmonicsOff ";
                     break;
                 case "tie":
-                    logo.notationNotes[turtle] += "~";
+                    if (!__tieTouchesRest(i)) {
+                        logo.notationNotes[turtle] += "~";
+                    }
                     break;
                 case "key": {
                     let wroteKey = false;
@@ -546,7 +614,7 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                                 // A saved mode can have any name, such as "my mode 1", which
                                 // Lilypond can't read, or "my_mode" next to "my mode", so its
                                 // steps go in the key itself.
-                                if (isBuiltInMode(mode)) {
+                                if (isBuiltInLilypondMode(mode)) {
                                     const name = mode.replace(/ /g, "_");
                                     lilypond.freygish += "\n" + name + " = " + scale + "\n";
                                     scale = "\\" + name;
@@ -649,7 +717,6 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
             // While you are at it, add up the durations.
             if (obj[NOTATIONTUPLETVALUE] !== null) {
                 let f;
-                targetDuration = 1 / staging[turtle][i][NOTATIONDURATION];
                 tupletDuration = 1 / staging[turtle][i][NOTATIONROUNDDOWN];
                 totalTupletDuration =
                     1 / (obj[NOTATIONTUPLETVALUE][0] * obj[NOTATIONTUPLETVALUE][1]);
@@ -711,7 +778,6 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                             tupletNoteCounter += 1;
                         }
 
-                        targetDuration += 1 / staging[turtle][i + j][NOTATIONDURATION];
                         tupletDuration += 1 / staging[turtle][i + j][NOTATIONROUNDDOWN];
                         totalTupletDuration +=
                             1 /
@@ -728,19 +794,29 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                 obj[NOTATIONTUPLETVALUE][0] * obj[NOTATIONTUPLETVALUE][1] > 0
             ) {
                 // Lilypond tuplets look like this: \tuplet 3/2 { f8 g a }
-                // multiplier = tupletDuration / targetDuration
+                // multiplier = tupletDuration / totalTupletDuration
                 // e.g., (3/8) / (1/4) = (3/8) * 4 = 12/8 = 3/2
 
+                if (!Number.isFinite(totalTupletDuration) || totalTupletDuration <= 0) {
+                    logo.notationNotes[turtle] = "";
+                    throw new Error("Invalid tuplet duration in LilyPond export.");
+                }
+
                 if (incompleteTuplet === 0) {
-                    const tupletFraction = toFraction(tupletDuration / targetDuration);
-                    let a = tupletFraction[0] * targetDuration;
-                    let b = tupletFraction[0] * tupletFraction[1];
+                    const tupletFraction = toFraction(tupletDuration / totalTupletDuration);
+                    let a = tupletFraction[0];
+                    let b = tupletFraction[1];
                     let c;
 
                     if (Math.floor(a) !== a) {
                         c = toFraction(a / 1);
                         a = c[0];
                         b = c[1];
+                    }
+
+                    if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) {
+                        logo.notationNotes[turtle] = "";
+                        throw new Error("Invalid tuplet fraction in LilyPond export.");
                     }
 
                     logo.notationNotes[turtle] += "\\tuplet " + a + "/" + b + " { ";
@@ -769,13 +845,16 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                         a = c[0];
                         b = c[1];
                     }
+                    if (Number.isNaN(a) || Number.isNaN(b) || a <= 0 || b <= 0) {
+                        logo.notationNotes[turtle] = "";
+                        throw new Error("Invalid tuplet fraction in LilyPond export.");
+                    }
 
                     logo.notationNotes[turtle] += "\\tuplet " + a + "/" + b + " { ";
 
                     i += __processTuplet(logo, turtle, i, incompleteTuplet) - 1;
                 }
 
-                targetDuration = 0;
                 tupletDuration = 0;
             } else {
                 // A rest, "r", isn't played, so it has no accent or staccato either.
@@ -811,7 +890,6 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     logo.notationNotes[turtle] += "\\staccato ";
                 }
 
-                targetDuration = 0;
                 tupletDuration = 0;
             }
 
@@ -825,6 +903,7 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
 };
 
 const saveLilypondOutput = function (activity) {
+    activity.logo.notation?.collapseForeverLoops?.();
     //.TRANS Animal names used in Lilypond output
     const RODENTS = [
         _("mouse"),
@@ -891,6 +970,35 @@ const saveLilypondOutput = function (activity) {
 
     turtleCount += Object.keys(clonedStaging).length;
 
+    // Meter, pickup, swing, tempo marks, text and hairpins are written only on the
+    // pitched staff, so keep a staff that carries them even when all its notes are rests.
+    const __pitchedOnly = [
+        "meter",
+        "pickup",
+        "swing",
+        "tempo",
+        "markup",
+        "markdown",
+        "begin crescendo",
+        "begin decrescendo"
+    ];
+    const __onlyRests = entries => {
+        for (let i = 0; i < entries.length; i++) {
+            const obj = entries[i];
+            if (Array.isArray(obj)) {
+                if (!(Array.isArray(obj[0]) && obj[0].every(note => note === "R"))) {
+                    return false;
+                }
+            } else if (__pitchedOnly.includes(obj)) {
+                return false;
+            } else if (obj === "key") {
+                // Skip the key's root and mode, which could share a marker's name.
+                i += 2;
+            }
+        }
+        return true;
+    };
+
     const startDrums = turtleCount;
     for (const t in activity.logo.notation.notationDrumStaging) {
         // Check to see if there are any notes in the drum staging.
@@ -906,6 +1014,11 @@ const saveLilypondOutput = function (activity) {
             clonedStaging[turtleCount.toString()] = [
                 ...activity.logo.notation.notationDrumStaging[t]
             ];
+            // A turtle that only plays drums stages a rest for each drum note;
+            // its drum staff already holds that time, so drop the staff of rests.
+            if (Array.isArray(clonedStaging[t]) && __onlyRests(clonedStaging[t])) {
+                clonedStaging[t] = [];
+            }
         } else {
             clonedStaging[turtleCount.toString()] = [];
         }
@@ -914,8 +1027,9 @@ const saveLilypondOutput = function (activity) {
 
     console.debug("saving as lilypond: " + turtleCount);
 
+    const initialNotationOutput = activity.logo.notationOutput;
     activity.logo.notationOutput +=
-        "% You can change the MIDI instruments below to anything on this list:\n% (http://lilypond.org/doc/v2.18/documentation/notation/midi-instruments)\n\n";
+        "% You can change the MIDI instruments below to anything on this list:\n% (https://lilypond.org/doc/v2.18/Documentation/notation/midi-instruments)\n\n";
 
     // Each turtle also gets a drum slot, so the last voice with notes is not
     // necessarily the last slot.
@@ -973,7 +1087,12 @@ const saveLilypondOutput = function (activity) {
 
             lilypondState.freygish = "";
             lilypondState.isDrumStaff = tNumber > startDrums - 1;
-            processLilypondNotes(lilypondState, activity.logo, t, clonedStaging);
+            try {
+                processLilypondNotes(lilypondState, activity.logo, t, clonedStaging);
+            } catch (err) {
+                activity.logo.notationOutput = initialNotationOutput;
+                throw err;
+            }
             // A voice ending on a repeat bar must not also get a final bar.
             const endsOnRepeat = activity.logo.notationNotes[t].trimEnd().endsWith('\\bar ":|."');
 

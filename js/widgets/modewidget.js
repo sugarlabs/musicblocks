@@ -1847,9 +1847,27 @@ class ModeWidget {
             previousBlock = idx;
         }
 
-        this._setWidgetTimeout(() => {
+        // This only adds blocks to the workspace, so it is not a widget timer:
+        // closing the widget right after Save must not drop the Define Mode block.
+        // It is skipped if the workspace was cleared for another project meanwhile.
+        // runAfterLoad() waits for any load in progress, so the check is made
+        // right before these blocks are loaded, not while they sit in the queue.
+        // A failed load drops the waiting callback, so wait again after it
+        // (on the next tick, once the loader has moved on to any queued load).
+        const workspaceClears = this.activity.workspaceClears;
+        const loadDefineMode = () => {
+            if (this.activity.workspaceClears !== workspaceClears) return;
+            // Another waiting callback may have started a load first.
+            if (this.blocks.isLoading()) {
+                waitForLoads();
+                return;
+            }
             this.blocks.loadNewBlocks(newStack);
-        }, 2000);
+        };
+        const waitForLoads = () => {
+            this.blocks.runAfterLoad(loadDefineMode, () => setTimeout(waitForLoads, 0));
+        };
+        setTimeout(waitForLoads, 2000);
     }
 
     /** Title font size for a wheel of `count` slices, clamped to the widget's limits. */

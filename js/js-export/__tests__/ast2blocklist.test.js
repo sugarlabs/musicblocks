@@ -303,7 +303,7 @@ describe("AST2BlockList Class", () => {
                         [2],
                         [
                             ["storein2_i0", [5]],
-                            ["print", ["box_i0"]]
+                            ["print", [["box", "i0"]]]
                         ],
                         0
                     )
@@ -334,7 +334,7 @@ describe("AST2BlockList Class", () => {
             let loop;
             try {
                 loop = astring.generate(
-                    ASTUtils._getForLoopAST(["box_i0"], [["print", ["box_i0"]]], 0)
+                    ASTUtils._getForLoopAST([["box", "i0"]], [["print", [["box", "i0"]]]], 0)
                 );
             } finally {
                 delete global.JSInterface;
@@ -368,7 +368,18 @@ describe("AST2BlockList Class", () => {
                         [
                             ["storein2_i0", [5]],
                             ["storein2__i0", [6]],
-                            ["print", [["plus", ["box_i0", "box__i0"]]]]
+                            [
+                                "print",
+                                [
+                                    [
+                                        "plus",
+                                        [
+                                            ["box", "i0"],
+                                            ["box", "_i0"]
+                                        ]
+                                    ]
+                                ]
+                            ]
                         ],
                         0
                     )
@@ -428,6 +439,181 @@ describe("AST2BlockList Class", () => {
             expect(error.prefix + code.substring(error.start, error.end)).toBe(
                 "Unsupported statement: " + loop
             );
+        });
+    });
+
+    // A Case block runs only its own body, so a case that falls through into the next one
+    // can't become blocks without losing the code it falls into.
+    describe("switch fall-through", () => {
+        const wrap = body => `
+        new Mouse(async mouse => {
+            ${body}
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+
+        test.each([
+            [
+                "an empty case",
+                'switch (1) { case 1: case 2: await mouse.print("x"); break; }',
+                "case 1:"
+            ],
+            [
+                "a case without a break",
+                'switch (1) { case 1: await mouse.print("a"); case 2: await mouse.print("b"); break; }',
+                'case 1: await mouse.print("a");'
+            ],
+            [
+                "a default without a break",
+                'switch (5) { default: await mouse.print("d"); case 1: await mouse.print("a"); break; }',
+                'default: await mouse.print("d");'
+            ],
+            [
+                "an if without an else",
+                'switch (1) { case 1: if (true) { break; } case 2: await mouse.print("b"); break; }',
+                "case 1: if (true) { break; }"
+            ],
+            [
+                "an if/else without blocks",
+                "switch (1) { case 1: if (true) break; else break; case 2: break; }",
+                "case 1: if (true) break; else break;"
+            ],
+            [
+                "an else-if chain",
+                "switch (1) { case 1: if (true) { break; } else if (false) { break; } else { break; } case 2: break; }",
+                "case 1: if (true) { break; } else if (false) { break; } else { break; }"
+            ]
+        ])("rejects %s that falls into the next case", (_, body, unsupported) => {
+            const code = wrap(body);
+            let error;
+            try {
+                AST2BlockList.toBlockList(acorn.parse(code, { ecmaVersion: 2020 }), config);
+            } catch (e) {
+                error = e;
+            }
+            expect(error).toBeDefined();
+            expect(error.prefix + code.substring(error.start, error.end)).toBe(
+                "Unsupported statement: " + unsupported
+            );
+        });
+
+        test("still converts cases that end in a break, and a last case without one", () => {
+            const code = wrap(
+                'switch (1) { case 1: await mouse.print("a"); break; default: await mouse.print("d"); }'
+            );
+            const names = AST2BlockList.toBlockList(
+                acorn.parse(code, { ecmaVersion: 2020 }),
+                config
+            )
+                .map(block => (Array.isArray(block[1]) ? block[1][0] : block[1]))
+                .filter(name => name !== "vspace" && name !== "hidden");
+            expect(names).toEqual([
+                "start",
+                "switch",
+                "number",
+                "case",
+                "number",
+                "print",
+                "text",
+                "defaultcase",
+                "print",
+                "text"
+            ]);
+        });
+
+        // In JavaScript a `break` nested in a case only leaves the switch, so this prints
+        // "a" twice. As a Stop block it would end the Repeat after the first "a".
+        test.each([
+            [
+                "an if/else whose branches both break",
+                'case 1: if (true) { await mouse.print("a"); break; } else { break; }'
+            ],
+            [
+                "an if that breaks before the end of the case",
+                'case 1: if (true) { await mouse.print("a"); break; } await mouse.print("b"); break;'
+            ]
+        ])("rejects a case with %s, which only leaves the switch", (_, switchCase) => {
+            const code = wrap(
+                `for (let i0 = 0; i0 < 2; i0++) { switch (1) { ${switchCase} case 2: await mouse.print("c"); break; } }`
+            );
+            let error;
+            try {
+                AST2BlockList.toBlockList(acorn.parse(code, { ecmaVersion: 2020 }), config);
+            } catch (e) {
+                error = e;
+            }
+            expect(error).toBeDefined();
+            expect(error.prefix + code.substring(error.start, error.end)).toBe(
+                "Unsupported statement: " + switchCase
+            );
+        });
+
+        // A last case or default can't fall through, so these are rejected only because
+        // of the nested break, not as fall-through.
+        test.each([
+            [
+                "the last case",
+                'case 1: if (true) { await mouse.print("a"); break; } else { break; }'
+            ],
+            ["a last default", "default: if (true) { break; }"]
+        ])("rejects a nested break in %s, which can't fall through", (_, switchCase) => {
+            const code = wrap(
+                `for (let i0 = 0; i0 < 2; i0++) { switch (1) { case 2: await mouse.print("c"); break; ${switchCase} } }`
+            );
+            let error;
+            try {
+                AST2BlockList.toBlockList(acorn.parse(code, { ecmaVersion: 2020 }), config);
+            } catch (e) {
+                error = e;
+            }
+            expect(error).toBeDefined();
+            expect(error.prefix + code.substring(error.start, error.end)).toBe(
+                "Unsupported statement: " + switchCase
+            );
+        });
+
+        test("still converts a break that ends a loop inside a case", () => {
+            const code = wrap(
+                "switch (1) { case 1: for (let i0 = 0; i0 < 2; i0++) { if (true) { break; } } break; }"
+            );
+            const names = AST2BlockList.toBlockList(
+                acorn.parse(code, { ecmaVersion: 2020 }),
+                config
+            )
+                .map(block => (Array.isArray(block[1]) ? block[1][0] : block[1]))
+                .filter(name => name !== "vspace" && name !== "hidden");
+            expect(names).toEqual([
+                "start",
+                "switch",
+                "number",
+                "case",
+                "number",
+                "repeat",
+                "number",
+                "if",
+                "boolean",
+                "break"
+            ]);
+        });
+
+        test("does not carry Stop flags from a rejected import into the next one", () => {
+            const rejected = wrap(
+                'let stop0 = false; switch (1) { case 1: case 2: await mouse.print("x"); break; }'
+            );
+            expect(() =>
+                AST2BlockList.toBlockList(acorn.parse(rejected, { ecmaVersion: 2020 }), config)
+            ).toThrow();
+
+            // Without a declaration of its own, this assignment is hand-written code.
+            const code = wrap('if ((await action(mouse)) === "STOPFLOW") { stop0 = true; }');
+            let error;
+            try {
+                AST2BlockList.toBlockList(acorn.parse(code, { ecmaVersion: 2020 }), config);
+            } catch (e) {
+                error = e;
+            }
+            expect(error).toBeDefined();
+            expect(error.prefix).toMatch(/^Unsupported/);
         });
     });
 
@@ -2795,5 +2981,50 @@ describe("AST2BlockList Class", () => {
             "synthvolumefactor",
             ["text", { value: "piano" }]
         ]);
+    });
+
+    test("does not mutate the shared name_map config entry on repeated conversions", () => {
+        const catchAllEntry = config.body_blocks.find(entry => entry.name_map?.playNote);
+        expect(catchAllEntry).toBeDefined();
+        expect(catchAllEntry.name).toBeUndefined();
+
+        const mappedCode = `
+        new Mouse(async mouse => {
+            await mouse.playNote(1 / 4, async () => {
+                await mouse.playPitch("C", 4);
+                return mouse.ENDFLOW;
+            });
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+        const mappedAST = acorn.parse(mappedCode, { ecmaVersion: 2020 });
+        const blocks = AST2BlockList.toBlockList(mappedAST, config);
+        expect(blocks.some(block => block[1] === "newnote")).toBe(true);
+        expect(catchAllEntry.name).toBeUndefined();
+
+        const unknownCode = `
+        new Mouse(async mouse => {
+            await mouse.unknownFlow(1);
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+        const unknownAST = acorn.parse(unknownCode, { ecmaVersion: 2020 });
+        expect(() => AST2BlockList.toBlockList(unknownAST, config)).toThrow(
+            expect.objectContaining({ prefix: "Unsupported statement: " })
+        );
+        expect(catchAllEntry.name).toBeUndefined();
+    });
+
+    test("rejects prototype property names on the name_map catch-all entry", () => {
+        const protoCode = `
+        new Mouse(async mouse => {
+            await mouse.toString(1);
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+        const protoAST = acorn.parse(protoCode, { ecmaVersion: 2020 });
+        expect(() => AST2BlockList.toBlockList(protoAST, config)).toThrow(
+            expect.objectContaining({ prefix: "Unsupported statement: " })
+        );
     });
 });
