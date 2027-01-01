@@ -700,6 +700,24 @@ describe("processLilypondNotes", () => {
         expect(logo.notationNotes[turtle]).toContain("c'4-> d'4-> e'4-> f'4 ");
     });
 
+    test("should keep harmonics on after a nested harmonic block ends", () => {
+        const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+        logo.notation.notationStaging[turtle] = [
+            "begin harmonics",
+            note("C4"),
+            "begin harmonics",
+            note("D4"),
+            "end harmonics",
+            note("E4"),
+            "end harmonics",
+            note("F4")
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toContain(
+            "\\harmonicsOn c'4 d'4 e'4 \\harmonicsOff f'4 "
+        );
+    });
+
     test("should not accent a rest or a chord after nested articulations end", () => {
         const note = (...pitches) => [pitches, 4, 0, null, 0, -1, false];
         logo.notation.notationStaging[turtle] = [
