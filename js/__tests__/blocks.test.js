@@ -7204,27 +7204,39 @@ describe("Blocks Foundation", () => {
         });
 
         it("records nothing and removes listeners when the matching load fails", () => {
+            blocks.blockList[12] = { name: "action", trash: false };
+            const offSpy = jest.spyOn(global.pubsub, "off");
             blocks.redoActionHistory.push({ type: "value_change", blockId: 0 });
             blocks.recordLoadUndo(5);
 
             global.pubsub.emit("loadFailed", { token: 5 });
             expect(blocks.actionHistory).toEqual([]);
             expect(blocks.redoActionHistory).toHaveLength(1);
+            expect(offSpy).toHaveBeenCalledWith("finishedLoading", expect.any(Function));
+            expect(offSpy).toHaveBeenCalledWith("loadFailed", expect.any(Function));
 
             global.pubsub.emit("finishedLoading", { token: 5, firstBlock: 12 });
             expect(blocks.actionHistory).toEqual([]);
+            offSpy.mockRestore();
         });
 
         it("ignores null or undefined tokens and skips recording during undo or redo", () => {
+            blocks.blockList[1] = { name: "action", trash: false };
+            blocks.blockList[4] = { name: "action", trash: false };
+            const onSpy = jest.spyOn(global.pubsub, "on");
             blocks.recordLoadUndo(null);
             blocks.recordLoadUndo(undefined);
+            expect(onSpy).not.toHaveBeenCalled();
+
             global.pubsub.emit("finishedLoading", { token: null, firstBlock: 1 });
+            global.pubsub.emit("finishedLoading", { token: undefined, firstBlock: 1 });
             expect(blocks.actionHistory).toEqual([]);
 
             blocks.isUndoingOrRedoing = true;
             blocks.recordLoadUndo(7);
             global.pubsub.emit("finishedLoading", { token: 7, firstBlock: 4 });
             expect(blocks.actionHistory).toEqual([]);
+            onSpy.mockRestore();
         });
 
         it("records two saves as two undo steps and leaves an earlier edit until both are undone", async () => {
