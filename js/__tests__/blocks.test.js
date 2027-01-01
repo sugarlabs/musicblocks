@@ -1018,7 +1018,10 @@ describe("renameDos", () => {
                 textBlock("myAction", 1),
                 textBlock("myAction", 1),
                 parentBlock("oneOf", [null, 5, null]),
-                textBlock("myAction", 4)
+                textBlock("myAction", 4),
+                parentBlock("listen", [null, 7, null]),
+                parentBlock("oneOf", [6, 8, null]),
+                textBlock("myAction", 7)
             ];
 
             blocks.renameDos("myAction", "newAction");
@@ -1026,6 +1029,7 @@ describe("renameDos", () => {
             expect(blocks.blockList[2].value).toBe("myAction");
             expect(blocks.blockList[3].value).toBe("myAction");
             expect(blocks.blockList[5].value).toBe("myAction");
+            expect(blocks.blockList[8].value).toBe("myAction");
         });
 
         it("leaves a value passed to a do with arguments alone", () => {
@@ -5350,9 +5354,12 @@ describe("Blocks Foundation", () => {
                 project.push([8, ["oneOf", {}], 0, 0, [6, 9, 10]]);
                 project.push([9, ["text", { value: "action1" }], 0, 0, [8]]);
                 project.push([10, ["text", { value: "chorus" }], 0, 0, [8]]);
-                project.push([11, "print", 0, 0, [5, 12, null]]);
+                project.push([11, "print", 0, 0, [5, 12, 14]]);
                 project.push([12, "oneOf", 0, 0, [11, 13, null]]);
                 project.push([13, ["text", { value: "action" }], 0, 0, [12]]);
+                project.push([14, "listen", 0, 0, [11, 15, null, null]]);
+                project.push([15, "oneOf", 0, 0, [14, 16, null]]);
+                project.push([16, ["text", { value: "action" }], 0, 0, [15]]);
 
                 merge(project);
 
@@ -5360,6 +5367,7 @@ describe("Blocks Foundation", () => {
                 expect(project[9][1][1]).toEqual({ value: "action11" });
                 expect(project[10][1][1]).toEqual({ value: "chorus" });
                 expect(project[13][1][1]).toEqual({ value: "action" });
+                expect(project[16][1][1]).toEqual({ value: "action" });
             });
 
             it("leaves do blocks alone when no action is renamed", () => {
