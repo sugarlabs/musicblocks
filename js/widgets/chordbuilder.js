@@ -766,7 +766,8 @@ class ChordBuilderWidget {
         presetGroup.style.alignItems = "center";
         presetGroup.style.gap = "6px";
 
-        const presetLabel = document.createElement("span");
+        const presetLabel = document.createElement("label");
+        presetLabel.htmlFor = "chordPresetSelect";
         presetLabel.textContent = `${_("Preset")}:`;
         presetLabel.style.fontSize = "13px";
         presetLabel.style.color = "#555";
@@ -849,7 +850,8 @@ class ChordBuilderWidget {
         meterGroup.style.fontSize = "12px";
         meterGroup.style.color = "#555";
 
-        const barsLabel = document.createElement("span");
+        const barsLabel = document.createElement("label");
+        barsLabel.htmlFor = "chordNumBarsInput";
         barsLabel.textContent = `${_("Bars")}:`;
         const barsInput = document.createElement("input");
         barsInput.id = "chordNumBarsInput";
@@ -873,7 +875,8 @@ class ChordBuilderWidget {
             e.target.value = String(this.numBars);
         };
 
-        const beatsLabel = document.createElement("span");
+        const beatsLabel = document.createElement("label");
+        beatsLabel.htmlFor = "chordBeatsSelect";
         beatsLabel.textContent = `${_("Beats")}:`;
         const beatsSelect = document.createElement("select");
         beatsSelect.id = "chordBeatsSelect";

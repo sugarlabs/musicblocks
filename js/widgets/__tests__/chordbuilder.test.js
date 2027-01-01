@@ -670,6 +670,15 @@ describe("ChordBuilderWidget", () => {
             body = mockWindow.getWidgetBody();
         });
 
+        it.each([
+            ["#chordPresetSelect", "Preset:"],
+            ["#chordNumBarsInput", "Bars:"],
+            ["#chordBeatsSelect", "Beats:"]
+        ])("names %s with its visible label", (selector, text) => {
+            const control = body.querySelector(selector);
+            expect(Array.from(control.labels).map(label => label.textContent)).toEqual([text]);
+        });
+
         it("displays active key and scale/mode badges without dropdown selects or BPM input", () => {
             const keyDisplay = body.querySelector("#chordKeyDisplay");
             const modeDisplay = body.querySelector("#chordModeDisplay");
