@@ -20,8 +20,8 @@
  */
 
 /*
-   global _, NOINPUTERRORMSG, NANERRORMSG, Singer, MUSICALMODES, MusicBlocks, Mouse, getNote,
-   getModeLength, isCustomTemperament, TEMPERAMENT, getCurrentEDO, EDOBOUNDEXCEEDED,
+   global _, NOINPUTERRORMSG, NANERRORMSG, Singer, MUSICALMODES, getNote, getModeLength,
+   isCustomTemperament, TEMPERAMENT, getCurrentEDO, EDOBOUNDEXCEEDED,
    pitchToNumber, isUnsafeObjectKey, buildScale
 */
 
@@ -37,8 +37,6 @@
          isCustomTemperament, TEMPERAMENT, getCurrentEDO, pitchToNumber
     js/turtle-singer.js
         Singer
-    js/js-export/export.js
-        MusicBlocks, Mouse
     js/utils/utils-logic.js
         isUnsafeObjectKey
  */
@@ -64,31 +62,6 @@ const MIN_SCALAR_INTERVAL = -63;
  * @returns {void}
  */
 function setupIntervalsActions(activity) {
-    // Each run of an interval clamp gets its own listener, which removes itself when the clamp
-    // ends. With one name per block, a block that runs inside itself (an action that calls
-    // itself) would end the outer run's interval at the inner run's end.
-    const setClampListener = (tur, turtle, blk, prefix, cleanup) => {
-        const listenerName = activity.logo.constructListenerName(prefix, blk, turtle);
-        if (blk !== undefined && blk in activity.blocks.blockList) {
-            activity.logo.setDispatchBlock(blk, turtle, listenerName);
-        } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-            const mouse = Mouse.getMouseFromTurtle(tur);
-            if (mouse !== null) mouse.MB.listeners.push(listenerName);
-        }
-
-        let cleanedUp = false;
-        const listener = () => {
-            if (cleanedUp) return;
-            cleanedUp = true;
-            activity.logo.stage?.removeEventListener?.(listenerName, listener, false);
-            if (tur.listeners?.[listenerName] === listener) delete tur.listeners[listenerName];
-            cleanup();
-        };
-        // Lets Logo.dispatchClampSignals end one run per visit to the end block.
-        listener.clampBlock = blk;
-        activity.logo.setTurtleListener(turtle, listenerName, listener);
-    };
-
     // Custom modes (pattern + tuning) we've already warned about resetting, so
     // re-running or reloading the same project doesn't repeat the message.
     const warnedCustomModeResets = new Set();
@@ -473,7 +446,7 @@ function setupIntervalsActions(activity) {
             tur.singer.inDefineMode = true;
             tur.singer.defineMode = [];
 
-            setClampListener(tur, turtle, blk, "definemode", () => {
+            activity.logo.setClampListener("definemode", blk, turtle, () => {
                 MUSICALMODES[modeName] = [];
                 if (!tur.singer.defineMode.includes(0)) {
                     tur.singer.defineMode.push(0);
@@ -566,33 +539,36 @@ function setupIntervalsActions(activity) {
             const i = arg > 0 ? Math.floor(arg) : Math.ceil(arg);
             tur.singer.intervals.push(i);
 
-            setClampListener(tur, turtle, blk, "interval", () => tur.singer.intervals.pop());
+            activity.logo.setClampListener("interval", blk, turtle, () =>
+                tur.singer.intervals.pop()
+            );
         }
 
         /**
          * "chord interval" block.
-         * Calculates a scalar interval modified by a semitone interval
+         * Calculates scalar intervals, each modified by a semitone interval. All the intervals of
+         * one chord end together.
          *
          * @static
-         * @param {Object} value - interval array: [scalar, semitone]
+         * @param {Array} intervals - interval arrays: [[scalar, semitone], ...]
          * @param {Number} turtle - Turtle index in turtles.turtleList
          * @param {Number|String} [blk] - corresponding Block index in blocks.blockList
          * @returns {void}
          */
-        static setChordInterval(obj, turtle, blk) {
-            let arg = obj;
-            if (arg === null) {
+        static setChordInterval(intervals, turtle, blk) {
+            let args = intervals;
+            if (args === null) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
-                arg = [1, 0];
+                args = [[1, 0]];
             }
 
             const tur = activity.turtles.ithTurtle(turtle);
 
-            tur.singer.chordIntervals.push(arg);
+            tur.singer.chordIntervals.push(...args);
 
-            setClampListener(tur, turtle, blk, "chord_interval", () =>
-                tur.singer.chordIntervals.pop()
-            );
+            activity.logo.setClampListener("chord_interval", blk, turtle, () => {
+                tur.singer.chordIntervals.length -= args.length;
+            });
         }
 
         /**
@@ -628,7 +604,7 @@ function setupIntervalsActions(activity) {
                 tur.singer.semitoneIntervals.push([i, tur.singer.noteDirection]);
                 tur.singer.noteDirection = 0;
 
-                setClampListener(tur, turtle, blk, "semitone_interval", () =>
+                activity.logo.setClampListener("semitone_interval", blk, turtle, () =>
                     tur.singer.semitoneIntervals.pop()
                 );
             }
@@ -659,7 +635,7 @@ function setupIntervalsActions(activity) {
 
             const tur = activity.turtles.ithTurtle(turtle);
             tur.singer.ratioIntervals.push(arg);
-            setClampListener(tur, turtle, blk, "ratio_interval", () =>
+            activity.logo.setClampListener("ratio_interval", blk, turtle, () =>
                 tur.singer.ratioIntervals.pop()
             );
         }
