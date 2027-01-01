@@ -341,6 +341,7 @@ describe("Logo dispatch drives the real Turtle.DictActions.setValue/getValue", (
             const drawn = [];
             return {
                 drawn,
+                canvas: { width: 1000, height: 800 },
                 lineWidth: 5,
                 beginPath: () => (path = []),
                 moveTo: (x, y) => path.push(["move", x, y]),
@@ -356,7 +357,6 @@ describe("Logo dispatch drives the real Turtle.DictActions.setValue/getValue", (
         beforeEach(() => {
             setupDictBlocks(activity);
             mice = [createTurtle(), createTurtle(), createTurtle()];
-            jest.spyOn(document, "createElement").mockReturnValue({ getContext: createContext });
             Object.assign(activity.turtles, {
                 screenX2turtleX: x => x,
                 screenY2turtleY: y => y,
@@ -388,8 +388,6 @@ describe("Logo dispatch drives the real Turtle.DictActions.setValue/getValue", (
             activity.turtles.ithTurtle = i => mice[i];
             activity.turtles.companionTurtle = TurtlesModel.prototype.companionTurtle;
         });
-
-        afterEach(() => jest.restoreAllMocks());
 
         test("set value and get value use the mouse they run in", () => {
             logo.parseArg = () => "pen size";
@@ -528,6 +526,20 @@ describe("Logo dispatch drives the real Turtle.DictActions.setValue/getValue", (
                         expect(counted).toEqual(plain);
                     }
                 );
+
+                test("a mouse moves as usual while counting", () => {
+                    const { container, painter } = mice[1];
+                    painter.wrap = true;
+                    let counted;
+
+                    logo.runWithoutNotation(2, () => {
+                        painter.doForward(450);
+                        counted = container.y;
+                    });
+                    painter.doForward(450);
+
+                    expect(counted).toBe(container.y);
+                });
 
                 test("an error while counting puts the pen back down", () => {
                     const { painter } = mice[1];

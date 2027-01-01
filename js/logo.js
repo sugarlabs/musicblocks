@@ -1768,6 +1768,28 @@ class Logo {
     }
 
     /**
+     * Makes a stand-in for a canvas context that draws nothing and keeps its settings to itself.
+     * It still has the real canvas and its pixels, which wrapping and scrolling need.
+     *
+     * @param {Object} ctx - The canvas context to stand in for.
+     * @returns {Object} The stand-in.
+     */
+    _createCountingContext(ctx) {
+        const settings = {};
+        return new Proxy(ctx, {
+            get: (target, key) => {
+                const value = key in settings ? settings[key] : target[key];
+                if (typeof value !== "function") return value;
+                return /^(get|put)ImageData$/.test(key) ? value.bind(target) : () => {};
+            },
+            set: (target, key, value) => {
+                settings[key] = value;
+                return true;
+            }
+        });
+    }
+
+    /**
      * Saves how the turtle that an "on every beat" action belongs to looks and where it is, and
      * lifts its pen. The action runs on a hidden companion turtle, but its Set value blocks change
      * that turtle, and a line drawn while counting could not be taken back.
@@ -1784,12 +1806,11 @@ class Logo {
         const { color, value, chroma, canvasColor, canvasAlpha, stroke, font, penState } = painter;
         const { _svgOutput, _svgPath } = painter;
 
-        // All turtles draw with one canvas context. Counting gets a spare one, so that it can't
-        // change the path or the line width of a fill that is open.
+        // All turtles draw with one canvas context. Counting gets a stand-in for it, so that it
+        // can't change the path or the line width of a fill that is open.
         const companion = this.turtles.ithTurtle(turtle);
         const { ctx } = owner;
-        this._countingCtx ??= document.createElement("canvas").getContext("2d");
-        owner.ctx = companion.ctx = this._countingCtx;
+        owner.ctx = companion.ctx = this._createCountingContext(ctx);
 
         // Unlike doPenUp(), this doesn't end the line that the turtle is drawing.
         painter.penState = false;
