@@ -118,4 +118,19 @@ describe("ai-markdown", () => {
             '<p>(see <a href="https://en.wikipedia.org/wiki/Pitch_(music)" target="_blank" rel="noopener noreferrer">Pitch</a>)</p>'
         );
     });
+
+    it("keeps nested balanced parentheses inside a link address", () => {
+        expect(renderChatMarkdown("[Graph](https://example.com/plot?y=sin(cos(x)))")).toBe(
+            '<p><a href="https://example.com/plot?y=sin(cos(x))" target="_blank" rel="noopener noreferrer">Graph</a></p>'
+        );
+        expect(renderChatMarkdown("([Deep](https://example.com/f(g(h(x)))))")).toBe(
+            '<p>(<a href="https://example.com/f(g(h(x)))" target="_blank" rel="noopener noreferrer">Deep</a>)</p>'
+        );
+        expect(renderChatMarkdown("[Http](http://example.com/plot?y=sin(cos(x)))")).toBe(
+            '<p><a href="http://example.com/plot?y=sin(cos(x))" target="_blank" rel="noopener noreferrer">Http</a></p>'
+        );
+        expect(renderChatMarkdown("[Broken](https://example.com/plot?y=sin(cos(x))")).toBe(
+            "<p>[Broken](https://example.com/plot?y=sin(cos(x))</p>"
+        );
+    });
 });
