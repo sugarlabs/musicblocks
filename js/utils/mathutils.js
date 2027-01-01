@@ -410,6 +410,30 @@ class MathUtility {
     }
 
     /**
+     * Matches the value returned by the Less Than block, which compares its inputs as numbers.
+     *
+     * @static
+     * @param {*} a
+     * @param {*} b
+     * @returns {boolean}
+     */
+    static doLess(a, b) {
+        return Number(a) < Number(b);
+    }
+
+    /**
+     * Matches the value returned by the Greater Than block, which compares its inputs as numbers.
+     *
+     * @static
+     * @param {*} a
+     * @param {*} b
+     * @returns {boolean}
+     */
+    static doGreater(a, b) {
+        return Number(a) > Number(b);
+    }
+
+    /**
      * Returns how many times a Repeat block runs its body for count a (see
      * RepeatBlock.flow): the count rounded down, or 0 when it is below 1 or
      * not a number. Exported JavaScript uses it as the for-loop bound, since

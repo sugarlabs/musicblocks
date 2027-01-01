@@ -344,6 +344,46 @@ const variablesAndBoxes = [
         ]
     },
     {
+        name: "text_boxes_less_than_in_ifthenelse",
+        description: "Branches on two boxes holding numeric text (small < large)",
+        category: "variables",
+        blocks: [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, ["storein2", { value: "small" }], 0, 0, [0, 2, 3]],
+            [2, ["text", { value: "2" }], 0, 0, [1]],
+            [3, ["storein2", { value: "large" }], 0, 0, [1, 4, 5]],
+            [4, ["text", { value: "10" }], 0, 0, [3]],
+            [5, "ifthenelse", 0, 0, [3, 6, 9, 11, null]],
+            [6, "less", 0, 0, [5, 7, 8]],
+            [7, ["namedbox", { value: "small" }], 0, 0, [6]],
+            [8, ["namedbox", { value: "large" }], 0, 0, [6]],
+            [9, "print", 0, 0, [5, 10, null]],
+            [10, ["text", { value: "YES" }], 0, 0, [9]],
+            [11, "print", 0, 0, [5, 12, null]],
+            [12, ["text", { value: "NO" }], 0, 0, [11]]
+        ]
+    },
+    {
+        name: "boxes_greater_than_nested_in_logical_expression",
+        description: "Nests comparisons of boxes in a logical expression (a > b && b < a)",
+        category: "variables",
+        blocks: [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, ["storein2", { value: "a" }], 0, 0, [0, 2, 3]],
+            [2, ["text", { value: "10" }], 0, 0, [1]],
+            [3, ["storein2", { value: "b" }], 0, 0, [1, 4, 5]],
+            [4, ["text", { value: "2" }], 0, 0, [3]],
+            [5, "print", 0, 0, [3, 6, null]],
+            [6, "and", 0, 0, [5, 7, 10]],
+            [7, "greater", 0, 0, [6, 8, 9]],
+            [8, ["namedbox", { value: "a" }], 0, 0, [7]],
+            [9, ["namedbox", { value: "b" }], 0, 0, [7]],
+            [10, "less", 0, 0, [6, 11, 12]],
+            [11, ["namedbox", { value: "b" }], 0, 0, [10]],
+            [12, ["namedbox", { value: "a" }], 0, 0, [10]]
+        ]
+    },
+    {
         name: "variable_beginner_storein_text_slot",
         description: "Uses beginner storein block with text slot to assign variable",
         category: "variables",
