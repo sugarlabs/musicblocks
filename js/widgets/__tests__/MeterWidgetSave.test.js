@@ -50,6 +50,17 @@ describe("MeterWidgetSave", () => {
         expect(MeterWidget.prototype._save).toBe(MeterWidgetSave.prototype._save);
     });
 
+    test("records the load token returned by loadNewBlocks for undo", () => {
+        const recordLoadUndo = jest.fn();
+        loadNewBlocks.mockReturnValue(42);
+        widget.activity.blocks.recordLoadUndo = recordLoadUndo;
+        widget._strongBeats = [true, false];
+
+        widget._save();
+
+        expect(recordLoadUndo).toHaveBeenCalledWith(42);
+    });
+
     test("makes one on strong beat do block for one strong beat", () => {
         widget._strongBeats = [false, false, true, false];
 
@@ -80,11 +91,14 @@ describe("MeterWidgetSave", () => {
         ]);
     });
 
-    test("makes no blocks without strong beats", () => {
+    test("makes no blocks without strong beats and skips recording undo", () => {
+        const recordLoadUndo = jest.fn();
+        widget.activity.blocks.recordLoadUndo = recordLoadUndo;
         widget._strongBeats = [false, false, false];
 
         widget._save();
 
         expect(loadNewBlocks).toHaveBeenCalledWith([]);
+        expect(recordLoadUndo).not.toHaveBeenCalled();
     });
 });

@@ -1827,7 +1827,9 @@ class ModeWidget {
             previousBlock = pitchidx;
         }
 
-        this.blocks.loadNewBlocks(newStack);
+        const loadToken = this.blocks.loadNewBlocks(newStack);
+
+        this.blocks.recordLoadUndo?.(loadToken);
         this.textMsg(_("New action block generated."), 3000);
 
         // And save a stack of pitchnumbers to be used with the define mode.
@@ -1869,7 +1871,8 @@ class ModeWidget {
                 waitForLoads();
                 return;
             }
-            this.blocks.loadNewBlocks(newStack);
+            const loadToken = this.blocks.loadNewBlocks(newStack);
+            this.blocks.recordLoadUndo?.(loadToken);
         };
         const waitForLoads = () => {
             this.blocks.runAfterLoad(loadDefineMode, () => setTimeout(waitForLoads, 0));

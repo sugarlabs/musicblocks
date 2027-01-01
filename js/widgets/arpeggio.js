@@ -1071,7 +1071,8 @@ class Arpeggio {
             [10, "hidden", 0, 0, [2, null]],
             [11, "hidden", 0, 0, [0, null]]
         ];
-        this._activity.blocks.loadNewBlocks(newStack);
+        const loadToken = this._activity.blocks.loadNewBlocks(newStack);
+        this._activity.blocks.recordLoadUndo?.(loadToken);
     }
 }
 if (typeof module !== "undefined") {

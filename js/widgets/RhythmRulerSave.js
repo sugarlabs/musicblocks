@@ -106,7 +106,9 @@ class RhythmRulerSave {
                 }
             }
 
-            this.activity.blocks.loadNewBlocks(newStack);
+            const loadToken = this.activity.blocks.loadNewBlocks(newStack);
+
+            this.activity.blocks.recordLoadUndo?.(loadToken);
             if (selectedRuler > this.Rulers.length - 2) {
                 return;
             } else {
@@ -192,7 +194,9 @@ class RhythmRulerSave {
                 }
             }
 
-            this.activity.blocks.loadNewBlocks(newStack);
+            const loadToken = this.activity.blocks.loadNewBlocks(newStack);
+
+            this.activity.blocks.recordLoadUndo?.(loadToken);
             if (selectedRuler > this.Rulers.length - 2) {
                 return;
             } else {
@@ -249,7 +253,9 @@ class RhythmRulerSave {
             }
         }
 
-        this.activity.blocks.loadNewBlocks(newStack);
+        const loadToken = this.activity.blocks.loadNewBlocks(newStack);
+
+        this.activity.blocks.recordLoadUndo?.(loadToken);
         this.activity.textMsg(_("New action block generated."), 3000);
     }
 
@@ -440,7 +446,9 @@ class RhythmRulerSave {
                 }
             }
 
-            this.activity.blocks.loadNewBlocks(newStack);
+            const loadToken = this.activity.blocks.loadNewBlocks(newStack);
+
+            this.activity.blocks.recordLoadUndo?.(loadToken);
             this.activity.textMsg(_("New action block generated."), 3000);
             if (selectedRuler > this.Rulers.length - 2) {
                 return;
@@ -660,7 +668,9 @@ class RhythmRulerSave {
                 }
             }
 
-            this.activity.blocks.loadNewBlocks(newStack);
+            const loadToken = this.activity.blocks.loadNewBlocks(newStack);
+
+            this.activity.blocks.recordLoadUndo?.(loadToken);
             this.activity.textMsg(_("New action block generated."), 3000);
             if (selectedRuler > this.Rulers.length - 2) {
                 return;

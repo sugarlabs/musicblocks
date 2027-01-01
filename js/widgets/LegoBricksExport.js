@@ -174,7 +174,8 @@ function LegoBricksExport() {
         }
 
         // Load the new blocks
-        this.activity.blocks.loadNewBlocks(newStack);
+        const loadToken = this.activity.blocks.loadNewBlocks(newStack);
+        this.activity.blocks.recordLoadUndo?.(loadToken);
         this.activity.textMsg(
             _("LEGO phrase saved as action blocks with %s notes.").replace(
                 /%s/g,

@@ -64,6 +64,18 @@ describe("TempoSave", () => {
         }
     });
 
+    test("__save records the load token returned by loadNewBlocks for undo", () => {
+        const recordLoadUndo = jest.fn();
+        loadNewBlocks.mockReturnValue(37);
+        tempo.activity.blocks.recordLoadUndo = recordLoadUndo;
+        tempo.BPMs = [132];
+
+        tempo.__save(0);
+        jest.advanceTimersByTime(0);
+
+        expect(recordLoadUndo).toHaveBeenCalledWith(37);
+    });
+
     test("__save makes a set BPM block with the row's tempo", () => {
         tempo.BPMs = [132];
 

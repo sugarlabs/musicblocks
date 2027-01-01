@@ -7175,6 +7175,93 @@ describe("Blocks Foundation", () => {
             delete global.pubsub;
         });
 
+        it("records a finished load as a restore undo step for the matching token only", () => {
+            blocks.blockList[25] = { name: "onbeatdo", trash: false };
+            blocks.blockList[30] = { name: "action", trash: false };
+            blocks.redoActionHistory.push({ type: "value_change", blockId: 0 });
+            blocks.recordLoadUndo(2);
+
+            global.pubsub.emit("finishedLoading", { token: 1, firstBlock: 10 });
+            expect(blocks.actionHistory).toEqual([]);
+            expect(blocks.redoActionHistory).toHaveLength(1);
+
+            global.pubsub.emit("finishedLoading", { token: 2, firstBlock: 25 });
+            expect(blocks.actionHistory).toEqual([{ type: "restore", blockId: 25 }]);
+            expect(blocks.redoActionHistory).toEqual([]);
+
+            // Listeners are removed after matching once
+            global.pubsub.emit("finishedLoading", { token: 2, firstBlock: 30 });
+            expect(blocks.actionHistory).toHaveLength(1);
+        });
+
+        it("ignores out-of-bounds firstBlock without clearing redo history", () => {
+            blocks.redoActionHistory.push({ type: "value_change", blockId: 0 });
+            blocks.recordLoadUndo(9);
+
+            global.pubsub.emit("finishedLoading", { token: 9, firstBlock: 999 });
+            expect(blocks.actionHistory).toEqual([]);
+            expect(blocks.redoActionHistory).toHaveLength(1);
+        });
+
+        it("records nothing and removes listeners when the matching load fails", () => {
+            blocks.redoActionHistory.push({ type: "value_change", blockId: 0 });
+            blocks.recordLoadUndo(5);
+
+            global.pubsub.emit("loadFailed", { token: 5 });
+            expect(blocks.actionHistory).toEqual([]);
+            expect(blocks.redoActionHistory).toHaveLength(1);
+
+            global.pubsub.emit("finishedLoading", { token: 5, firstBlock: 12 });
+            expect(blocks.actionHistory).toEqual([]);
+        });
+
+        it("ignores null or undefined tokens and skips recording during undo or redo", () => {
+            blocks.recordLoadUndo(null);
+            blocks.recordLoadUndo(undefined);
+            global.pubsub.emit("finishedLoading", { token: null, firstBlock: 1 });
+            expect(blocks.actionHistory).toEqual([]);
+
+            blocks.isUndoingOrRedoing = true;
+            blocks.recordLoadUndo(7);
+            global.pubsub.emit("finishedLoading", { token: 7, firstBlock: 4 });
+            expect(blocks.actionHistory).toEqual([]);
+        });
+
+        it("records two saves as two undo steps and leaves an earlier edit until both are undone", async () => {
+            const edit = {
+                type: "value_change",
+                blockId: 0,
+                oldValue: 4,
+                newValue: 7
+            };
+            blocks.actionHistory.push(edit);
+            blocks.sendStackToTrash = jest.fn();
+            blocks.blockList = [
+                { name: "number", value: 7, trash: false },
+                { name: "onbeatdo", trash: false },
+                { name: "action", trash: false }
+            ];
+
+            blocks.recordLoadUndo(11);
+            blocks.recordLoadUndo(12);
+            global.pubsub.emit("finishedLoading", { token: 11, firstBlock: 1 });
+            global.pubsub.emit("finishedLoading", { token: 12, firstBlock: 2 });
+
+            expect(blocks.actionHistory).toEqual([
+                edit,
+                { type: "restore", blockId: 1 },
+                { type: "restore", blockId: 2 }
+            ]);
+
+            await blocks.undoAction();
+            expect(blocks.sendStackToTrash).toHaveBeenLastCalledWith(blocks.blockList[2]);
+            expect(blocks.actionHistory).toEqual([edit, { type: "restore", blockId: 1 }]);
+
+            await blocks.undoAction();
+            expect(blocks.sendStackToTrash).toHaveBeenLastCalledWith(blocks.blockList[1]);
+            expect(blocks.actionHistory).toEqual([edit]);
+        });
+
         it("ends a queued load whose first chunk throws with loadFailed for its token", async () => {
             const bad = makeBatch(1);
             const processOneBlock = blocks._processOneBlock;

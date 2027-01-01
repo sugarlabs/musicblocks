@@ -467,10 +467,14 @@ describe("Arpeggio Widget", () => {
             // Select a cell
             const cell = document.getElementById("2,1");
             cell.onclick({ target: cell });
+            const recordLoadUndo = jest.fn();
+            activityMock.blocks.loadNewBlocks.mockReturnValue(41);
+            activityMock.blocks.recordLoadUndo = recordLoadUndo;
 
             arpeggio._save();
             expect(global.setCustomChord).toHaveBeenCalled();
             expect(activityMock.blocks.loadNewBlocks).toHaveBeenCalled();
+            expect(recordLoadUndo).toHaveBeenCalledWith(41);
         });
 
         test("save locks button temporarily", () => {

@@ -172,7 +172,8 @@ class PitchDrumMatrixSave {
 
         // Create a new stack for the chunk.
         // console.debug(newStack);
-        this.activity.blocks.loadNewBlocks(newStack);
+        const loadToken = this.activity.blocks.loadNewBlocks(newStack);
+        this.activity.blocks.recordLoadUndo?.(loadToken);
     }
 }
 

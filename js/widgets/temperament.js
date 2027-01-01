@@ -1963,7 +1963,8 @@ function TemperamentWidget() {
             [2, ["notename", { value: note }], 0, 0, [0]],
             [3, ["number", { value: octave }], 0, 0, [0]]
         ];
-        this.activity.blocks.loadNewBlocks(newStack1);
+        const loadToken = this.activity.blocks.loadNewBlocks(newStack1);
+        this.activity.blocks.recordLoadUndo?.(loadToken);
 
         // Change from temporary "custom" to "custom1" or "custom2" ...
         this.inTemperament = value;
@@ -2120,7 +2121,8 @@ function TemperamentWidget() {
 
         const that = this;
         setTimeout(() => {
-            that.activity.blocks.loadNewBlocks(newStack);
+            const loadToken = that.activity.blocks.loadNewBlocks(newStack);
+            that.activity.blocks.recordLoadUndo?.(loadToken);
             that.activity.textMsg(_("New action block generated."), that.MESSAGE_DURATION_MS);
         }, 500);
 

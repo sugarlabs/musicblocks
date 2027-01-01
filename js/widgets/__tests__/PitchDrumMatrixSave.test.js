@@ -121,6 +121,17 @@ describe("PitchDrumMatrixSave", () => {
         expect(pdm.activity.blocks.palettes.dict.drum.hideMenu).toHaveBeenCalledWith(true);
     });
 
+    test("records the load token returned by loadNewBlocks for undo", () => {
+        matrix([["do", 4]], ["kick drum"], [[0, 0]]);
+        const recordLoadUndo = jest.fn();
+        pdm.activity.blocks.loadNewBlocks.mockReturnValue(23);
+        pdm.activity.blocks.recordLoadUndo = recordLoadUndo;
+
+        pdm._save();
+
+        expect(recordLoadUndo).toHaveBeenCalledWith(23);
+    });
+
     test("saves a collapsed action named drums with a map pitch to drum for each pair", () => {
         matrix(
             [

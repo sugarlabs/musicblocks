@@ -48,7 +48,8 @@ class TempoSave {
             [4, ["number", { value: beatValue[1] }], 0, 0, [2]],
             [5, ["vspace", {}], 0, 0, [0, null]]
         ];
-        this.activity.blocks.loadNewBlocks(newStack);
+        const loadToken = this.activity.blocks.loadNewBlocks(newStack);
+        this.activity.blocks.recordLoadUndo?.(loadToken);
         this.activity.textMsg(_("New action block generated."), 3000);
     }
 

@@ -270,7 +270,8 @@ class TimbreBlocks {
             [1, ["text", { value: this.instrumentName }], 0, 0, [0]],
             [2, "hidden", 0, 0, [0, null]]
         ];
-        this.activity.blocks.loadNewBlocks(obj);
+        const loadToken = this.activity.blocks.loadNewBlocks(obj);
+        this.activity.blocks.recordLoadUndo?.(loadToken);
         this._delta += 42;
     }
 

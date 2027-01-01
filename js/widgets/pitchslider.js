@@ -493,7 +493,9 @@ class PitchSlider {
         ];
         this._delta += 21;
 
-        this.activity.blocks.loadNewBlocks(newStack);
+        const loadToken = this.activity.blocks.loadNewBlocks(newStack);
+
+        this.activity.blocks.recordLoadUndo?.(loadToken);
     }
 
     /**

@@ -6508,6 +6508,44 @@ class Blocks {
         };
 
         /**
+         * Records a finished loadNewBlocks() call as a single "restore" undo step.
+         * Callers pass the token returned by loadNewBlocks(), keeping project loads
+         * and other callers outside the undo history.
+         *
+         * @param {number} loadToken - Token returned by loadNewBlocks().
+         * @returns {void}
+         */
+        this.recordLoadUndo = loadToken => {
+            if (loadToken === null || loadToken === undefined) {
+                return;
+            }
+            const stopWaiting = () => {
+                pubsub.off("finishedLoading", onFinished);
+                pubsub.off("loadFailed", onFailed);
+            };
+            const onFinished = data => {
+                if (!data || data.token !== loadToken) return;
+                stopWaiting();
+                if (
+                    !this.isUndoingOrRedoing &&
+                    this.actionHistory &&
+                    data.firstBlock !== null &&
+                    data.firstBlock !== undefined &&
+                    this.blockList &&
+                    this.blockList[data.firstBlock]
+                ) {
+                    this.actionHistory.push({ type: "restore", blockId: data.firstBlock });
+                    this.redoActionHistory = [];
+                }
+            };
+            const onFailed = data => {
+                if (data && data.token === loadToken) stopWaiting();
+            };
+            pubsub.on("finishedLoading", onFinished);
+            pubsub.on("loadFailed", onFailed);
+        };
+
+        /**
          * Drops callbacks waiting for a successful load and notifies callers that
          * supplied a failure callback.
          * @private
