@@ -585,6 +585,13 @@ class Turtle {
     get ctx() {
         return this._ctx;
     }
+
+    /**
+     * @param {Object} ctx - canvas context to draw with
+     */
+    set ctx(ctx) {
+        this._ctx = ctx;
+    }
 }
 
 /**

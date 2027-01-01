@@ -335,9 +335,28 @@ describe("Logo dispatch drives the real Turtle.DictActions.setValue/getValue", (
             return { orientation, color, value, chroma, canvasColor, stroke, font };
         };
 
+        // A canvas context that keeps the path, and the path and line widths of what it drew.
+        const createContext = () => {
+            let path = [];
+            const drawn = [];
+            return {
+                drawn,
+                lineWidth: 5,
+                beginPath: () => (path = []),
+                moveTo: (x, y) => path.push(["move", x, y]),
+                lineTo: (x, y) => path.push(["line", x, y]),
+                stroke: function () {
+                    drawn.push(["stroke", this.lineWidth]);
+                },
+                fill: () => drawn.push(["fill", ...path]),
+                closePath: () => {}
+            };
+        };
+
         beforeEach(() => {
             setupDictBlocks(activity);
             mice = [createTurtle(), createTurtle(), createTurtle()];
+            jest.spyOn(document, "createElement").mockReturnValue({ getContext: createContext });
             Object.assign(activity.turtles, {
                 screenX2turtleX: x => x,
                 screenY2turtleY: y => y,
@@ -354,26 +373,23 @@ describe("Logo dispatch drives the real Turtle.DictActions.setValue/getValue", (
                     y: 0,
                     orientation: 0,
                     container: { x: 0, y: 0 },
-                    ctx: {
-                        beginPath: jest.fn(),
-                        moveTo: jest.fn(),
-                        lineTo: jest.fn(),
-                        stroke: jest.fn(),
-                        fill: jest.fn(),
-                        closePath: jest.fn()
-                    },
+                    ctx: createContext(),
                     penstrokes: {},
                     updateCache: jest.fn(),
                     butNotThese: {}
                 });
                 mouse.painter = new Painter(mouse);
             }
+            // A mouse and its hidden companion draw with the same context.
+            mice[2].ctx = mice[1].ctx;
             activity.turtles.turtleList = mice;
             activity.turtles.getTurtleCount = () => mice.length;
             activity.turtles.getTurtle = i => mice[i];
             activity.turtles.ithTurtle = i => mice[i];
             activity.turtles.companionTurtle = TurtlesModel.prototype.companionTurtle;
         });
+
+        afterEach(() => jest.restoreAllMocks());
 
         test("set value and get value use the mouse they run in", () => {
             logo.parseArg = () => "pen size";
@@ -421,7 +437,7 @@ describe("Logo dispatch drives the real Turtle.DictActions.setValue/getValue", (
 
                 expect(sizes()).toEqual([5, 5, 5]);
                 expect(mice.map(mouse => mouse.container.x)).toEqual([0, 0, 0]);
-                expect(mice[1].ctx.stroke).not.toHaveBeenCalled();
+                expect(mice[1].ctx.drawn).toEqual([]);
             });
 
             describe("that counts notes", () => {
@@ -473,7 +489,7 @@ describe("Logo dispatch drives the real Turtle.DictActions.setValue/getValue", (
                         // The mouse is in the middle of drawing a line.
                         painter.doSetXY(50, 0);
                         const { svgOutput } = painter;
-                        ctx.stroke.mockClear();
+                        const drawn = [...ctx.drawn];
                         run([
                             ["x", 100],
                             ["y", 100]
@@ -482,7 +498,7 @@ describe("Logo dispatch drives the real Turtle.DictActions.setValue/getValue", (
                         RealSinger[counter](logo, 2, 0);
 
                         expect(container).toMatchObject({ x: 50, y: 0 });
-                        expect(ctx.stroke).not.toHaveBeenCalled();
+                        expect(ctx.drawn).toEqual(drawn);
                         expect(painter.svgOutput).toBe(svgOutput);
                         expect(painter.penState).toBe(true);
                     }
@@ -505,11 +521,11 @@ describe("Logo dispatch drives the real Turtle.DictActions.setValue/getValue", (
                             if (i === 1) RealSinger[counter](logo, 2, 0);
                             painter.doSetXY(0, 50);
                             painter.doEndFill();
-                            return painter.svgOutput;
+                            return { svg: painter.svgOutput, canvas: mice[i].ctx.drawn };
                         });
 
-                        expect(counted.match(/<path/g)).toHaveLength(1);
-                        expect(counted).toBe(plain);
+                        expect(counted.svg.match(/<path/g)).toHaveLength(1);
+                        expect(counted).toEqual(plain);
                     }
                 );
 

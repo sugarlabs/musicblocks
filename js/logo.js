@@ -1784,18 +1784,26 @@ class Logo {
         const { color, value, chroma, canvasColor, canvasAlpha, stroke, font, penState } = painter;
         const { _svgOutput, _svgPath } = painter;
 
+        // All turtles draw with one canvas context. Counting gets a spare one, so that it can't
+        // change the path or the line width of a fill that is open.
+        const companion = this.turtles.ithTurtle(turtle);
+        const { ctx } = owner;
+        this._countingCtx ??= document.createElement("canvas").getContext("2d");
+        owner.ctx = companion.ctx = this._countingCtx;
+
         // Unlike doPenUp(), this doesn't end the line that the turtle is drawing.
         painter.penState = false;
 
         return () => {
             painter.penState = false;
-            if (owner.x !== x || owner.y !== y) painter.doSetXY(x, y);
+            painter.doSetXY(x, y);
             painter.penState = penState;
             painter.doSetHeading(orientation);
             Object.assign(painter, { color, value, chroma, canvasColor, canvasAlpha, stroke });
             // Setting the pen size or a color ends the open line or fill in the SVG output.
             Object.assign(painter, { _svgOutput, _svgPath });
             if (painter.font !== font) painter.doSetFont(font);
+            owner.ctx = companion.ctx = ctx;
         };
     }
 
