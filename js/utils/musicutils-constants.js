@@ -1195,6 +1195,7 @@ var MIDI_INSTRUMENTS = {
     "square": 80,
     "sawtooth": 81,
     "triangle": 81, // Approximate with Lead 2 (Sawtooth)
+    "pluck": 45, // Pizzicato Strings
     "vibraphone": 11
 };
 
