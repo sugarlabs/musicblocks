@@ -441,7 +441,7 @@ describe("getScaleAndHalfSteps - SOLFMAPPER bounds", () => {
 
 describe("getNoteFromInterval - lowercase roots and triple-accidental spellings", () => {
     const { getNoteFromInterval } = pitchscale;
-    const { SHARP, DOUBLESHARP } = require("../musicutils-constants");
+    const { FLAT, DOUBLEFLAT, SHARP, DOUBLESHARP } = require("../musicutils-constants");
 
     it("handles lowercase pitch letters identically to uppercase", () => {
         expect(getNoteFromInterval("c4", "perfect 1")).toEqual(["C", 4]);
@@ -471,10 +471,19 @@ describe("getNoteFromInterval - lowercase roots and triple-accidental spellings"
             `G${DOUBLESHARP}${SHARP}${SHARP}`,
             4
         ]);
+        expect(getNoteFromInterval(`F${FLAT}4`, "diminished 4")).toEqual([
+            `B${DOUBLEFLAT}${FLAT}`,
+            4
+        ]);
+        expect(getNoteFromInterval(`F${DOUBLEFLAT}4`, "diminished 4")).toEqual([
+            `B${DOUBLEFLAT}${FLAT}${FLAT}`,
+            4
+        ]);
     });
 
     it("defaults missing octave and handles outer octave boundaries cleanly", () => {
         expect(getNoteFromInterval("C", "major 3")).toEqual(["E", 4]);
+        expect(getNoteFromInterval(`C${"9".repeat(309)}`, "major 3")).toEqual(["E", 4]);
         expect(getNoteFromInterval("B10", "major 2")).toEqual([`C${SHARP}`, 11]);
         expect(getNoteFromInterval("C-1", "major 3")).toEqual(["E", -1]);
     });
