@@ -371,31 +371,31 @@ const MusicKeyboardEditing = {
         };
 
         /**
-         * Adds notes by dividing the existing note at the specified start time.
-         * @param {string} cellId - The ID of the cell where notes will be added.
-         * @param {string} start - The start time of the note to divide.
-         * @param {number} divideNoteBy - The number of divisions to create from the note.
+         * Inserts copies of a column, preserving each note's duration.
+         * @param {string} cellId - The ID of the column's duration cell.
+         * @param {string} start - The start time of the column to copy.
+         * @param {number|string} copies - The number of copies to insert.
          */
-        this._addNotes = function (cellId, start, divideNoteBy) {
+        this._addNotes = function (cellId, start, copies) {
             start = parseInt(start, 10);
             const cell = this._mkbEl(cellId);
-            const dur = cell.getAttribute("dur");
+            // The longest note sets the spacing for every pitch in the chord.
+            const columnMs = Number(cell.getAttribute("dur")) * 1000;
 
             this._notesPlayed = this._notesPlayed.reduce(function (prevValue, curValue) {
                 if (parseInt(curValue.startTime, 10) === start) {
                     prevValue = prevValue.concat([curValue]);
                     // Duration edits use integer milliseconds. Round each offset from the
                     // original note so repeated 62.5 ms steps don't accumulate rounding error.
-                    for (let i = 1; i <= divideNoteBy; i++) {
+                    for (let i = 1; i <= copies; i++) {
                         const newcurValue = Object.assign({}, curValue);
-                        newcurValue.startTime =
-                            curValue.startTime + Math.round(curValue.duration * 1000 * i);
+                        newcurValue.startTime = start + Math.round(columnMs * i);
                         prevValue = prevValue.concat([newcurValue]);
                     }
 
                     return prevValue;
                 } else if (parseInt(curValue.startTime, 10) > start) {
-                    curValue.startTime += Math.round(dur * 1000 * divideNoteBy);
+                    curValue.startTime += Math.round(columnMs * copies);
                     return prevValue.concat([curValue]);
                 }
 

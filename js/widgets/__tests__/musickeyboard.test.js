@@ -2280,20 +2280,42 @@ describe("MusicKeyboard core logic", () => {
     });
 
     describe("_addNotes", () => {
-        test("appends divided copies and shifts later notes forward", () => {
+        test("keeps unequal-length notes together in every copy of a chord", () => {
+            const keyboard = new MusicKeyboard({});
+            keyboard._createTable = keyboard.processSelected;
+            keyboard._notesPlayed = [
+                { startTime: 1000, duration: 0.25, noteOctave: "C4" },
+                { startTime: 1000, duration: 0.5, noteOctave: "E4" },
+                { startTime: 1500, duration: 0.125, noteOctave: "G4" }
+            ];
+
+            keyboard._addNotes("cells-0", "1000", 2);
+
+            expect(
+                keyboard._notesPlayed.map(note => [note.startTime, note.noteOctave, note.duration])
+            ).toEqual([
+                [1000, "C4", 0.25],
+                [1000, "E4", 0.5],
+                [1500, "C4", 0.25],
+                [1500, "E4", 0.5],
+                [2000, "C4", 0.25],
+                [2000, "E4", 0.5],
+                [2500, "G4", 0.125]
+            ]);
+        });
+
+        test("copies a single note and shifts later notes forward", () => {
             const keyboard = new MusicKeyboard({});
             keyboard._createTable = jest.fn();
             keyboard._notesPlayed = [
-                { startTime: 0, duration: 1, noteOctave: "do4" },
+                { startTime: 0, duration: 0.5, noteOctave: "do4" },
                 { startTime: 100, duration: 1, noteOctave: "re4" }
             ];
 
             keyboard._addNotes("cell0", 0, 2);
 
             expect(keyboard._notesPlayed).toHaveLength(4);
-            expect(keyboard._notesPlayed.map(note => note.startTime)).toEqual([
-                0, 1000, 2000, 1100
-            ]);
+            expect(keyboard._notesPlayed.map(note => note.startTime)).toEqual([0, 500, 1000, 1100]);
             expect(keyboard._createTable).toHaveBeenCalled();
         });
     });
