@@ -718,6 +718,18 @@ describe("processLilypondNotes", () => {
         );
     });
 
+    test("should turn harmonics on and off for a single harmonic block", () => {
+        const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+        logo.notation.notationStaging[turtle] = [
+            "begin harmonics",
+            note("C4"),
+            "end harmonics",
+            note("D4")
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toContain("\\harmonicsOn c'4 \\harmonicsOff d'4 ");
+    });
+
     test("should not accent a rest or a chord after nested articulations end", () => {
         const note = (...pitches) => [pitches, 4, 0, null, 0, -1, false];
         logo.notation.notationStaging[turtle] = [
