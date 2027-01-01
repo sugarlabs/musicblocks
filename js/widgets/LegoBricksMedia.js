@@ -126,7 +126,7 @@ function LegoBricksMedia() {
                 this.webcamVideo.srcObject = stream;
 
                 const captureBtn = document.createElement("button");
-                captureBtn.textContent = " Capture";
+                captureBtn.textContent = " " + _("Capture");
                 captureBtn.style.cssText =
                     "position:absolute;bottom:10px;left:50%;transform:translateX(-50%);" +
                     "padding:8px 16px;font-size:14px;cursor:pointer;z-index:30;" +
