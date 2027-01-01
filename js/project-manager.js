@@ -1839,6 +1839,11 @@ class ProjectManager {
         that.fileChooser.addEventListener(
             "change",
             () => {
+                // Read now: opening another chooser before a file has been
+                // read changes both of these.
+                const file = that.fileChooser.files[0];
+                const merge = that.merging;
+
                 const reader = new FileReader();
                 const midiReader = new FileReader();
                 const abcReader = new FileReader();
@@ -1904,9 +1909,6 @@ class ProjectManager {
                 midiReader.onload = e => {
                     try {
                         const midi = new Midi(e.target.result);
-                        const file = that.fileChooser.files[0];
-                        const merge = that.merging;
-                        that.merging = false;
                         pm._midiImportBlocks(
                             midi,
                             e.target.result,
@@ -1949,13 +1951,10 @@ class ProjectManager {
                             return;
                         }
 
-                        const merge = that.merging;
-                        that.merging = false;
                         const parseTunes = async () => {
                             await Promise.all(playableTunes.map(tune => that.parseABC(tune)));
                             return true;
                         };
-                        const file = that.fileChooser.files[0];
                         const loaded = merge
                             ? await mergeImport(parseTunes)
                             : await startImportedProject(file, "abcImport", parseTunes);
@@ -2026,9 +2025,6 @@ class ProjectManager {
                             ? await extractMXMLFromMXL(result)
                             : result;
 
-                        const file = that.fileChooser.files[0];
-                        const merge = that.merging;
-                        that.merging = false;
                         loadToken = await that.parseMXML(mxmlData, load => {
                             const submit = () => {
                                 startWatching();
@@ -2061,13 +2057,13 @@ class ProjectManager {
                     }
                 };
 
-                const file = that.fileChooser.files[0];
                 if (file) {
                     const extension = file.name.split(".").pop().toLowerCase();
                     const isMidi = extension === "mid" || extension === "midi";
                     const isABC = extension === "abc";
                     const isMXML =
                         extension === "xml" || extension === "musicxml" || extension === "mxl";
+                    if (isMidi || isABC || isMXML) that.merging = false;
                     if (isMidi) {
                         midiReader.readAsArrayBuffer(file);
                     } else if (isABC) {

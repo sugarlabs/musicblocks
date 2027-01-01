@@ -5797,6 +5797,37 @@ describe("ABC and MusicXML import replace the open project", () => {
         expect(activity.parseABC).not.toHaveBeenCalled();
     });
 
+    it.each(["song.abc", "song.musicxml"])(
+        "still merges %s when Load is opened before the file has been read",
+        async name => {
+            let finishRead;
+            global.FileReader = class {
+                readAsText() {
+                    finishRead = () => this.onload({ target: { result: "data" } });
+                }
+            };
+            if (name.endsWith(".abc")) global.ABCJS.parseOnly.mockReturnValueOnce([tune]);
+            const activity = makeActivity({
+                merging: true,
+                parseMXML: jest.fn(async (data, beforeLoad) => beforeLoad(() => 1))
+            });
+            const listeners = {};
+            activity.fileChooser.addEventListener = jest.fn((type, fn) => (listeners[type] = fn));
+            jest.spyOn(document, "getElementById").mockReturnValue({
+                addEventListener: jest.fn()
+            });
+            new ProjectManager(activity)._setupFileHandlers();
+            activity.fileChooser.files = [{ name }];
+
+            listeners.change();
+            activity.merging = false; // what opening the Load chooser does
+            await finishRead();
+            document.getElementById.mockRestore();
+
+            expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+        }
+    );
+
     it("keeps the workspace when merging an ABC file", async () => {
         global.ABCJS.parseOnly.mockReturnValueOnce([tune]);
         const activity = makeActivity({ merging: true });
