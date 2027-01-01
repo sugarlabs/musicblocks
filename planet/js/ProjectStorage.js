@@ -618,59 +618,101 @@ class ProjectStorage {
         );
     }
 
-    async restore() {
-        let currentData = await this.get(this.LocalStorageKey);
-
-        try {
-            this.data = typeof currentData === "string" ? JSON.parse(currentData) : currentData;
-        } catch (e) {
-            console.error("[ProjectStorage] Primary data corrupted, attempting backup restore:", e);
-            this.data = null;
-        }
-
-        if (this.data !== null && this.data !== undefined && !this._isValidStorageData(this.data)) {
-            console.error(
-                "[ProjectStorage] Primary data has invalid structure, attempting backup restore."
-            );
-            this.data = null;
-        }
-
-        // If primary data is missing or corrupted, attempt recovery from backup.
-        if (this.data === null || this.data === undefined) {
-            try {
-                const backupData = await this.get(this.BackupStorageKey);
-                if (backupData !== null && backupData !== undefined) {
-                    const parsedBackup =
-                        typeof backupData === "string" ? JSON.parse(backupData) : backupData;
-                    if (this._isValidStorageData(parsedBackup)) {
-                        this.data = parsedBackup;
-                        console.warn("[ProjectStorage] Restored from backup successfully.");
-                        // Re-persist recovered data as primary. Best-effort so a primary
-                        // write failure does not discard already-recovered in-memory data.
-                        try {
-                            await this.set(this.LocalStorageKey, this.data);
-                        } catch (persistError) {
-                            console.warn(
-                                "[ProjectStorage] Failed to re-persist recovered data to primary:",
-                                persistError
-                            );
-                        }
-                    } else {
-                        console.error("[ProjectStorage] Backup data has invalid structure.");
-                        this.data = null;
-                    }
-                }
-            } catch (backupError) {
-                console.error("[ProjectStorage] Backup restore also failed:", backupError);
-                this.data = null;
+    _retireDamagedRecoverySyncState(data) {
+        for (const project of Object.values(data.Projects || {})) {
+            if (!project || typeof project !== "object") continue;
+            if (project.pendingRepoCreation) {
+                project.pendingRepoCreation = null;
+            }
+            if (Array.isArray(project.commitDrafts)) {
+                project.commitDrafts = project.commitDrafts.map(draft =>
+                    draft && draft.status === "pending" ? { ...draft, status: "recovered" } : draft
+                );
             }
         }
+    }
 
-        if (this.data) {
-            this.baseData = JSON.parse(JSON.stringify(this.data));
-        } else {
-            this.baseData = null;
-        }
+    async restore() {
+        await this._withCrossTabLock(async () => {
+            let currentData = await this.get(this.LocalStorageKey);
+            let primaryDamaged = false;
+
+            try {
+                this.data = typeof currentData === "string" ? JSON.parse(currentData) : currentData;
+            } catch (e) {
+                console.error(
+                    "[ProjectStorage] Primary data corrupted, attempting backup restore:",
+                    e
+                );
+                this.data = null;
+                primaryDamaged = true;
+            }
+
+            if (this.data === null || this.data === undefined) {
+                // this.get() catches JSON syntax errors and returns null, so inspect the
+                // raw entry to distinguish a missing key from a corrupted primary payload.
+                if (
+                    !primaryDamaged &&
+                    this.LocalStorage &&
+                    typeof this.LocalStorage.getItem === "function"
+                ) {
+                    try {
+                        const rawPrimary = await this.LocalStorage.getItem(this.LocalStorageKey);
+                        if (rawPrimary !== null && rawPrimary !== undefined && rawPrimary !== "") {
+                            primaryDamaged = true;
+                        }
+                    } catch {
+                        // Ignore raw probe failures; missing vs damaged falls back cleanly.
+                    }
+                }
+            } else if (!this._isValidStorageData(this.data)) {
+                console.error(
+                    "[ProjectStorage] Primary data has invalid structure, attempting backup restore."
+                );
+                this.data = null;
+                primaryDamaged = true;
+            }
+
+            // If primary data is missing or corrupted, attempt recovery from backup.
+            if (this.data === null || this.data === undefined) {
+                try {
+                    const backupData = await this.get(this.BackupStorageKey);
+                    if (backupData !== null && backupData !== undefined) {
+                        const parsedBackup =
+                            typeof backupData === "string" ? JSON.parse(backupData) : backupData;
+                        if (this._isValidStorageData(parsedBackup)) {
+                            if (primaryDamaged) {
+                                this._retireDamagedRecoverySyncState(parsedBackup);
+                            }
+                            this.data = parsedBackup;
+                            console.warn("[ProjectStorage] Restored from backup successfully.");
+                            // Re-persist recovered data as primary. Best-effort so a primary
+                            // write failure does not discard already-recovered in-memory data.
+                            try {
+                                await this.set(this.LocalStorageKey, this.data);
+                            } catch (persistError) {
+                                console.warn(
+                                    "[ProjectStorage] Failed to re-persist recovered data to primary:",
+                                    persistError
+                                );
+                            }
+                        } else {
+                            console.error("[ProjectStorage] Backup data has invalid structure.");
+                            this.data = null;
+                        }
+                    }
+                } catch (backupError) {
+                    console.error("[ProjectStorage] Backup restore also failed:", backupError);
+                    this.data = null;
+                }
+            }
+
+            if (this.data) {
+                this.baseData = JSON.parse(JSON.stringify(this.data));
+            } else {
+                this.baseData = null;
+            }
+        });
     }
 
     async initialiseStorage() {

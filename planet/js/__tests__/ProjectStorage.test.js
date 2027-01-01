@@ -361,6 +361,67 @@ describe("ProjectStorage", () => {
                 expect.any(Error)
             );
         });
+
+        it("should retire stale pendingRepoCreation and pending draft sync when primary is damaged", async () => {
+            jest.spyOn(console, "warn").mockImplementation();
+            jest.spyOn(console, "error").mockImplementation();
+
+            const backupData = {
+                Projects: {
+                    p1: {
+                        ProjectName: "Backed Up Song",
+                        GitRepoData: { repoName: "song-repo", hashedKey: "key-1" },
+                        pendingRepoCreation: { repoName: "song-repo", status: "pending" },
+                        commitDrafts: [
+                            { id: "d1", status: "pending", data: "blocks-1", timestamp: 10 },
+                            { id: "d2", status: "synced", data: "blocks-0", timestamp: 5 }
+                        ]
+                    }
+                },
+                LikedProjects: {},
+                ReportedProjects: {}
+            };
+            await storage.set(storage.BackupStorageKey, backupData);
+            await storage.set(storage.LocalStorageKey, { Projects: null });
+
+            await storage.restore();
+
+            expect(storage.data.Projects.p1.ProjectName).toBe("Backed Up Song");
+            expect(storage.data.Projects.p1.pendingRepoCreation).toBeNull();
+            expect(storage.data.Projects.p1.commitDrafts).toEqual([
+                { id: "d1", status: "recovered", data: "blocks-1", timestamp: 10 },
+                { id: "d2", status: "synced", data: "blocks-0", timestamp: 5 }
+            ]);
+        });
+
+        it("should preserve pendingRepoCreation and pending drafts when primary is missing", async () => {
+            jest.spyOn(console, "warn").mockImplementation();
+
+            const backupData = {
+                Projects: {
+                    p1: {
+                        ProjectName: "Offline Song",
+                        pendingRepoCreation: { repoName: "offline-repo", status: "pending" },
+                        commitDrafts: [
+                            { id: "d1", status: "pending", data: "blocks-1", timestamp: 10 }
+                        ]
+                    }
+                },
+                LikedProjects: {},
+                ReportedProjects: {}
+            };
+            await storage.set(storage.BackupStorageKey, backupData);
+
+            await storage.restore();
+
+            expect(storage.data.Projects.p1.pendingRepoCreation).toEqual({
+                repoName: "offline-repo",
+                status: "pending"
+            });
+            expect(storage.data.Projects.p1.commitDrafts).toEqual([
+                { id: "d1", status: "pending", data: "blocks-1", timestamp: 10 }
+            ]);
+        });
     });
 
     describe("port()", () => {
@@ -2364,6 +2425,60 @@ describe("ProjectStorage", () => {
                     "d4",
                     "d5"
                 ]);
+            });
+        });
+
+        it("serializes restore() with concurrent cross-tab save() via navigator.locks", async () => {
+            await withMockWebLocks(async () => {
+                jest.spyOn(console, "warn").mockImplementation();
+                jest.spyOn(console, "error").mockImplementation();
+
+                const sharedStore = createMockLocalforage();
+                const oldBackup = {
+                    Projects: { oldProj: { ProjectName: "Old Backup" } },
+                    LikedProjects: {},
+                    ReportedProjects: {}
+                };
+                await sharedStore.setItem("ProjectData", JSON.stringify({ Projects: null }));
+                await sharedStore.setItem("ProjectData_backup", JSON.stringify(oldBackup));
+
+                const tabA = new ProjectStorage(createMockPlanet());
+                tabA.LocalStorage = sharedStore;
+
+                const tabB = new ProjectStorage(createMockPlanet());
+                tabB.LocalStorage = sharedStore;
+                tabB.data = {
+                    Projects: { freshProj: { ProjectName: "Fresh Tab B Save" } },
+                    LikedProjects: {},
+                    ReportedProjects: {}
+                };
+
+                let releaseTabBWrite;
+                const origSetItem = sharedStore.setItem.bind(sharedStore);
+                let held = false;
+                sharedStore.setItem = async (key, val) => {
+                    if (!held && key === tabB.LocalStorageKey) {
+                        held = true;
+                        await new Promise(resolve => {
+                            releaseTabBWrite = resolve;
+                        });
+                    }
+                    return origSetItem(key, val);
+                };
+
+                const savePromise = tabB.save();
+                while (!releaseTabBWrite) {
+                    await Promise.resolve();
+                }
+
+                // Start restore() in Tab A while Tab B holds the cross-tab lock mid-save.
+                const restorePromise = tabA.restore();
+                releaseTabBWrite();
+                await Promise.all([savePromise, restorePromise]);
+
+                const persistedPrimary = await tabA.get(tabA.LocalStorageKey);
+                expect(persistedPrimary.Projects.freshProj.ProjectName).toBe("Fresh Tab B Save");
+                expect(tabA.data.Projects.freshProj.ProjectName).toBe("Fresh Tab B Save");
             });
         });
     });
