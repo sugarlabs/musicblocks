@@ -795,6 +795,23 @@ class AST2BlockList {
             }
 
             function _createNodeAndAddToTree(bodyAST, parent) {
+                // The config only reads the first variable of a declaration, so handle
+                // `let a = 1, b = 2;` as `let a = 1; let b = 2;`.
+                if (bodyAST.type === "VariableDeclaration" && bodyAST.declarations.length > 1) {
+                    for (const declaration of bodyAST.declarations) {
+                        _createNodeAndAddToTree(
+                            {
+                                ...bodyAST,
+                                start: declaration.start,
+                                end: declaration.end,
+                                declarations: [declaration]
+                            },
+                            parent
+                        );
+                    }
+                    return;
+                }
+
                 let pair = _matchBody(bodyAST);
                 if (pair === null) {
                     throw {

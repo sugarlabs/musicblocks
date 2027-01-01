@@ -3058,4 +3058,55 @@ describe("AST2BlockList Class", () => {
             expect.objectContaining({ prefix: "Unsupported statement: " })
         );
     });
+
+    describe("several variables in one declaration", () => {
+        const convert = code => {
+            const AST = acorn.parse(code, { ecmaVersion: 2020 });
+            return AST2BlockList.toBlockList(AST, config);
+        };
+        const inMouse = body => `
+        new Mouse(async mouse => {
+            ${body}
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+
+        test("stores every variable, in order", () => {
+            expect(convert(inMouse("let box1 = 1, box2 = box1 + 2, box3 = 3;"))).toEqual(
+                convert(inMouse("let box1 = 1; let box2 = box1 + 2; let box3 = 3;"))
+            );
+            expect(convert(inMouse("let box1 = 1, box2 = 2;"))).toEqual([
+                [0, "start", 200, 200, [null, 1, null]],
+                [1, ["storein2", { value: "box1" }], 0, 0, [0, 2, 3]],
+                [2, ["number", { value: 1 }], 0, 0, [1]],
+                [3, ["storein2", { value: "box2" }], 0, 0, [1, 4, null]],
+                [4, ["number", { value: 2 }], 0, 0, [3]]
+            ]);
+        });
+
+        test("keeps every action", () => {
+            const action = pitch => `async () => {
+                await mouse.playPitch("${pitch}", 4);
+                return mouse.ENDFLOW;
+            }`;
+            const mouse = inMouse("await low(); await high();");
+            expect(convert(`let low = ${action("C")}, high = ${action("G")};${mouse}`)).toEqual(
+                convert(`let low = ${action("C")}; let high = ${action("G")};${mouse}`)
+            );
+        });
+
+        test("points at the variable it cannot convert", () => {
+            const code = inMouse("let box1 = 1, box2;");
+            let error;
+            try {
+                convert(code);
+            } catch (e) {
+                error = e;
+            }
+            expect(error).toBeDefined();
+            expect(error.prefix + code.substring(error.start, error.end)).toBe(
+                "Unsupported statement: box2"
+            );
+        });
+    });
 });
