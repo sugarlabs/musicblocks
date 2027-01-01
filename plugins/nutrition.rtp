@@ -334,7 +334,7 @@ nutritionBlock.value = getFoodData(3);
 nutritionBlock.value = getFoodData(4);
 
 //* arg:get_name *//
-if (conns[1] === null) {
+if (!globalActivity.blocks.blockList[conns[1]]) {
     globalActivity.errorMsg(NOINPUTERRORMSG, blk);
     nutritionBlock.value = 0;
 } else {

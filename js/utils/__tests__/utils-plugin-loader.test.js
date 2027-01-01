@@ -1820,6 +1820,13 @@ describe("bundled Nutrition plugin parameters", () => {
         expect(activity.errorMsg).toHaveBeenCalledWith("Missing argument.", 0);
     });
 
+    it("reports a missing argument when get_name points to a missing block", () => {
+        activity.blocks.blockList = [{ name: "get_name", value: 72, connections: [null, 5] }];
+        activity.logo.evalArgDict["get_name"](activity.logo, 0, 0);
+        expect(activity.blocks.blockList[0].value).toBe(0);
+        expect(activity.errorMsg).toHaveBeenCalledWith("Missing argument.", 0);
+    });
+
     it.each(getNutrientNames)("reads 0 from water without an error for %s", name => {
         expect(getValue(name, "water")).toBe(0);
         expect(activity.errorMsg).not.toHaveBeenCalled();
