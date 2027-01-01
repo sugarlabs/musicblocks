@@ -1921,9 +1921,16 @@ class Logo {
         const floor = calculateFloors.length > 0 ? calculateFloors[calculateFloors.length - 1] : 0;
         let frame = loopFrames && loopFrames.length > 0 ? loopFrames.pop() : null;
 
-        if (frame && frame.floor < floor) {
+        // A frame belongs to this action only if it was created while running it.
+        // Comparing queue depths is not enough: a caller loop whose body entry was
+        // popped before its single iteration can have a floor equal to the floor
+        // this action recorded.
+        if (frame && typeof frame.ownerQueueStart === "number" && frame.ownerQueueStart < floor) {
             // The loop is in the caller of a Calculate action, so it is not ours
             // to break out of; put it back and stop at the action's own boundary.
+            loopFrames.push(frame);
+            frame = null;
+        } else if (frame && typeof frame.ownerQueueStart !== "number" && frame.floor < floor) {
             loopFrames.push(frame);
             frame = null;
         }
