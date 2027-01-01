@@ -2716,6 +2716,55 @@ describe("BlockDragController", () => {
             expect(blocks.hideSnapIndicator).toHaveBeenCalled();
         });
 
+        it("suppresses the connection announcement when docking during undo/redo", async () => {
+            const makePair = isUndoingOrRedoing => {
+                const host = makeFlowBlock({
+                    x: 300,
+                    y: 400,
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [null, null],
+                    name: "host"
+                });
+                const moving = makeFlowBlock({
+                    x: 10,
+                    y: 20,
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [null, null],
+                    name: "moving"
+                });
+                const blocks = makeKeyboardBlocks([host, moving]);
+                blocks.actionHistory = [];
+                blocks.redoActionHistory = [];
+                blocks.isUndoingOrRedoing = isUndoingOrRedoing;
+                return { blocks, host, moving };
+            };
+
+            global.announceToScreenReader.mockClear();
+            const undoRun = makePair(true);
+            const undoTarget = undoRun.blocks
+                .findKeyboardDropTargets(1)
+                .find(t => t.targetBlock === 0);
+            await undoRun.blocks.dropBlockAtTarget(1, undoTarget);
+            expect(undoRun.moving.connections[0]).toBe(0);
+            expect(global.announceToScreenReader).toHaveBeenCalledTimes(0);
+
+            global.announceToScreenReader.mockClear();
+            const normalRun = makePair(false);
+            const normalTarget = normalRun.blocks
+                .findKeyboardDropTargets(1)
+                .find(t => t.targetBlock === 0);
+            await normalRun.blocks.dropBlockAtTarget(1, normalTarget);
+            expect(normalRun.moving.connections[0]).toBe(0);
+            expect(global.announceToScreenReader).toHaveBeenCalledTimes(1);
+            expect(global.announceToScreenReader).toHaveBeenCalledWith("connected moving to host");
+        });
+
         it("dropBlockAtTarget with ownStack disconnects the block where no dock is in range", async () => {
             const host = makeFlowBlock({
                 x: 100,

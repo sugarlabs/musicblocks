@@ -1178,19 +1178,23 @@ class BlockDragController {
             /** We found a match. */
             // Announce the connection to screen readers (screen reader only,
             // no visual message), mirroring the "picked up" drag announcement.
-            const movedLabel =
-                (myBlock.protoblock &&
-                    myBlock.protoblock.staticLabels &&
-                    myBlock.protoblock.staticLabels[0]) ||
-                myBlock.name;
-            const targetLabel =
-                (blocks.blockList[newBlock].protoblock &&
-                    blocks.blockList[newBlock].protoblock.staticLabels &&
-                    blocks.blockList[newBlock].protoblock.staticLabels[0]) ||
-                blocks.blockList[newBlock].name;
-            announceToScreenReader(
-                _("connected") + " " + movedLabel + " " + _("to") + " " + targetLabel
-            );
+            // Skip during undo/redo because _undoStep/_redoStep emit a more
+            // specific history announcement.
+            if (!blocks.isUndoingOrRedoing) {
+                const movedLabel =
+                    (myBlock.protoblock &&
+                        myBlock.protoblock.staticLabels &&
+                        myBlock.protoblock.staticLabels[0]) ||
+                    myBlock.name;
+                const targetLabel =
+                    (blocks.blockList[newBlock].protoblock &&
+                        blocks.blockList[newBlock].protoblock.staticLabels &&
+                        blocks.blockList[newBlock].protoblock.staticLabels[0]) ||
+                    blocks.blockList[newBlock].name;
+                announceToScreenReader(
+                    _("connected") + " " + movedLabel + " " + _("to") + " " + targetLabel
+                );
+            }
             myBlock.connections[0] = newBlock;
             const connection = blocks.blockList[newBlock].connections[newConnection];
             let bottom;

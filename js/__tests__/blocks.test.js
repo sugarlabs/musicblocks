@@ -1651,6 +1651,12 @@ describe("Blocks Foundation", () => {
                     interrupt: true,
                     source: "history"
                 });
+
+                await blocks.redoAction();
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith("Redone", {
+                    interrupt: true,
+                    source: "history"
+                });
             });
 
             it("suppresses sendStackToTrash announcement while undoing/redoing", () => {
