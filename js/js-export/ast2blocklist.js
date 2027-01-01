@@ -317,6 +317,8 @@ class AST2BlockList {
                 return false;
             }
             if (/Function/.test(node.type)) {
+                // The name means another variable in a function that declares it
+                if (AST2BlockList._declaresVariable(node, name)) return false;
                 AST2BlockList._walkVariables(node, child => {
                     inFunction.add(child);
                     return true;

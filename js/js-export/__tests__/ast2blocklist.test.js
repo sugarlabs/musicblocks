@@ -3233,6 +3233,29 @@ describe("AST2BlockList Class", () => {
             expect(boxes).toEqual(["i2", "i"]);
         });
 
+        test.each([
+            ["var", "", ["i"]],
+            ["let", "", ["i"]],
+            ["var", "await mouse.goForward(i);", ["i2", "i"]],
+            ["let", "await mouse.goForward(i);", ["i2", "i"]]
+        ])(
+            "keeps the counter apart from a `%s` with its name in a function in the loop: %s",
+            (kind, use, boxes) => {
+                const blockList = convert(
+                    wrap(`for (let i = 0; i < 2; i++) {
+                        ${use}
+                        await mouse.playNote(1 / 4, async () => {
+                            ${kind} i = 7;
+                            await mouse.goForward(i);
+                            return mouse.ENDFLOW;
+                        });
+                    }`)
+                );
+                const stored = blockList.filter(block => nameOf(block) === "storein2");
+                expect(stored.map(valueOf)).toEqual(boxes);
+            }
+        );
+
         test("gives the counters of two mice their own boxes", () => {
             const mouse = wrap("for (let i = 0; i < 2; i++) { await mouse.goForward(i); }");
             const boxes = convert(mouse + mouse)
@@ -3251,6 +3274,7 @@ describe("AST2BlockList Class", () => {
         test.each([
             "for (let i = 0; i < 4; i++) { i = i + 1; }",
             "for (let i = 0; i < 4; i++) { let i = 5; await mouse.goForward(i); }",
+            "for (let i = 0; i < 4; i++) { await mouse.playNote(1 / 4, async () => { i = 7; await mouse.goForward(i); return mouse.ENDFLOW; }); }",
             "for (var i = 0; i < 4; i++) { await mouse.goForward(i); } await mouse.goForward(i);",
             "for (var i = 0; i < 4; i++) { await mouse.goForward(i); } await mouse.playNote(1 / 4, async () => { await mouse.goForward(i); return mouse.ENDFLOW; });",
             "for (var i = 0; i < 3; i++) { for (var i = 0; i < 2; i++) { await mouse.goForward(i); } }",
