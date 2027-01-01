@@ -8848,13 +8848,21 @@ class Blocks {
                     this._unsupportedBlocksInCurrentLoad.clear();
                 }
 
-                // Only the roots created by this load need to go to the trash.
-                // Their connected children travel with them on undo and redo.
                 if (this._activeLoadIsMerge && this._adjustTheseDocks.length > 0) {
-                    this.actionHistory.push({
+                    const merge = {
                         type: "merge",
-                        blockIds: [...this._adjustTheseDocks]
-                    });
+                        blockIds: [...this._adjustTheseDocks],
+                        firstBlock: this._activeLoadFirstBlock,
+                        endBlock: this.blockList.length
+                    };
+                    // The custom chord is shared by every Arpeggio in the project.
+                    if (this._chordBeforeLoad !== null) {
+                        merge.beforeChord = this._chordBeforeLoad;
+                        merge.afterChord = CHORDVALUES[CHORDVALUES.length - 1].map(step => [
+                            ...step
+                        ]);
+                    }
+                    this.actionHistory.push(merge);
                     this.redoActionHistory = [];
                 }
 
@@ -9716,18 +9724,22 @@ class Blocks {
                 this.activity._restoreTrashById(action.blockId);
                 await this._dockStack(action.blockId, action.from);
             } else if (action.type === "merge") {
+                // A keyboard extraction can turn an imported child into a
+                // separate stack without recording a move. Include it on Redo.
+                const roots = new Set(action.blockIds);
+                for (let id = action.firstBlock; id < action.endBlock; id++) {
+                    const block = this.blockList[id];
+                    if (block && !block.trash && block.connections?.[0] === null) roots.add(id);
+                }
+                action.blockIds = [...roots];
                 // Register the group before the first stack can trigger trash eviction.
                 redoHistory.push(action);
-                // Deleting an action marks loose callers as trashed. Give those
-                // callers their own restorable entries before deleting definitions.
-                const definitions = [];
                 for (const id of action.blockIds) {
                     const block = this.blockList[id];
                     if (!block || block.trash) continue;
-                    if (block.name === "action") definitions.push(block);
-                    else this.sendStackToTrash(block);
+                    this.sendStackToTrash(block, false, null, { undoMerge: true });
                 }
-                for (const block of definitions) this.sendStackToTrash(block);
+                if (action.beforeChord) setCustomChord(action.beforeChord.map(step => [...step]));
             } else if (action.type === "restore") {
                 const block = this.blockList[action.blockId];
                 if (block) this.sendStackToTrash(block);
@@ -9778,6 +9790,7 @@ class Blocks {
                 const block = this.blockList[action.blockId];
                 if (block) this.sendStackToTrash(block);
             } else if (action.type === "merge") {
+                if (action.afterChord) setCustomChord(action.afterChord.map(step => [...step]));
                 for (const id of action.blockIds) {
                     this.activity._restoreTrashById(id);
                 }
@@ -9801,7 +9814,12 @@ class Blocks {
             this.isUndoingOrRedoing = false;
         };
 
-        this.sendStackToTrash = (myBlock, addToHistory = true, from = this.dockOf(myBlock)) => {
+        this.sendStackToTrash = (
+            myBlock,
+            addToHistory = true,
+            from = this.dockOf(myBlock),
+            { undoMerge = false } = {}
+        ) => {
             /** First, hide the palettes as they may need updating. */
             for (const name of Object.keys(this.activity.palettes.dict)) {
                 this.activity.palettes.dict[name].hideMenu(true);
@@ -9877,8 +9895,13 @@ class Blocks {
                         this.turtles.turtleList[turtle].container.visible = false;
                     }
                 }
-            } else if (myBlock.name === "action") {
-                if (!myBlock.trash) {
+            } else if (myBlock.name === "action" && !myBlock.trash) {
+                if (undoMerge) {
+                    // Imported callers have their own roots. Leave existing
+                    // callers alone and finish palette cleanup before Redo.
+                    const label = this.blockList[myBlock.connections[1]];
+                    if (label) this.activity.palettes.removeActionPrototype(label.value);
+                } else {
                     this.deleteActionBlock(myBlock);
                 }
             }

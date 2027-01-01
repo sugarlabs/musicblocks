@@ -1597,29 +1597,61 @@ describe("Blocks Foundation", () => {
                     });
                 });
 
-                it("restores a detached caller when its action was merged first", async () => {
-                    const [action, label, caller] = blocks.blockList;
-                    Object.assign(action, { name: "action", connections: [null, 1, null, null] });
-                    Object.assign(label, { name: "text", value: "example", connections: [0] });
-                    Object.assign(caller, {
-                        name: "nameddo",
-                        privateData: "example",
-                        connections: [null, null]
+                it.each([true, false])(
+                    "keeps a loose caller through merge undo and redo (imported=%s)",
+                    async imported => {
+                        const [action, label, caller] = blocks.blockList;
+                        Object.assign(action, {
+                            name: "action",
+                            connections: [null, 1, null, null]
+                        });
+                        Object.assign(label, { name: "text", value: "example", connections: [0] });
+                        Object.assign(caller, {
+                            name: "nameddo",
+                            privateData: "example",
+                            connections: [null, null]
+                        });
+                        blocks.activity.palettes.removeActionPrototype = jest.fn();
+                        blocks.activity.palettes.updatePalettes = jest.fn();
+                        blocks.newNameddoBlock = jest.fn();
+                        blocks.actionHistory.push({
+                            type: "merge",
+                            blockIds: imported ? [0, 2] : [0]
+                        });
+
+                        await blocks.undoAction();
+                        expect(blocks.trashStacks.includes(2)).toBe(imported);
+                        expect(!!caller.trash).toBe(imported);
+                        expect(caller.hide).toHaveBeenCalledTimes(imported ? 1 : 0);
+                        expect(blocks.activity.palettes.removeActionPrototype).toHaveBeenCalledWith(
+                            "example"
+                        );
+
+                        await blocks.redoAction();
+                        expect(blocks.trashStacks).toEqual([]);
+                        expect(action.trash).toBe(false);
+                        expect(caller.trash).toBeFalsy();
+                        expect(caller.show).toHaveBeenCalledTimes(imported ? 1 : 0);
+                    }
+                );
+
+                it("includes a detached imported child but skips other stacks", async () => {
+                    parent.connections = [null, null];
+                    root.connections = [null, null];
+                    child.connections = [null, null];
+                    blocks.actionHistory.push({
+                        type: "merge",
+                        blockIds: [1],
+                        firstBlock: 1,
+                        endBlock: 3
                     });
-                    blocks.activity.palettes.removeActionPrototype = jest.fn();
-                    blocks.activity.palettes.updatePalettes = jest.fn();
-                    blocks.newNameddoBlock = jest.fn();
-                    blocks.actionHistory.push({ type: "merge", blockIds: [0, 2] });
 
                     await blocks.undoAction();
-                    expect(blocks.trashStacks).toContain(2);
-                    expect(caller.hide).toHaveBeenCalled();
-
+                    expect(blocks.trashStacks).toEqual([1, 2]);
+                    expect(parent.hide).not.toHaveBeenCalled();
                     await blocks.redoAction();
-                    expect(blocks.trashStacks).toEqual([]);
-                    expect(action.trash).toBe(false);
-                    expect(caller.trash).toBe(false);
-                    expect(caller.show).toHaveBeenCalled();
+                    expect(root.show).toHaveBeenCalled();
+                    expect(child.show).toHaveBeenCalled();
                 });
 
                 it("reconnects at the moved parent without losing the child, including redo", async () => {
@@ -7238,6 +7270,43 @@ describe("Blocks Foundation", () => {
             await blocks.redoAction();
             expect(mockActivity._restoreTrashById.mock.calls).toEqual([[1], [3]]);
             expect(blocks.actionHistory).toHaveLength(2);
+        });
+
+        it("restores each project's custom chord on merge undo and redo", async () => {
+            const original = [
+                [0, 0],
+                [2, 0],
+                [4, 0]
+            ];
+            const incoming = [...original, [6, 0]];
+            global.CHORDVALUES = [original];
+            global.setCustomChord = chord => {
+                CHORDVALUES[0] = chord;
+            };
+            try {
+                blocks.adjustDocks = jest.fn();
+                blocks.sendStackToTrash = jest.fn();
+                mockActivity._restoreTrashById = jest.fn();
+                const processBlock = blocks._processOneBlock;
+                blocks._processOneBlock = (...args) => {
+                    processBlock(...args);
+                    blocks._adjustTheseDocks.push(0);
+                };
+                const finished = nextLoadEvent("finishedLoading");
+                blocks.loadNewBlocks(
+                    [[0, ["chordname", { value: "custom", customChord: incoming }], 0, 0, [null]]],
+                    true
+                );
+                await finished;
+                expect(CHORDVALUES[0]).toEqual(incoming);
+                await blocks.undoAction();
+                expect(CHORDVALUES[0]).toEqual(original);
+                await blocks.redoAction();
+                expect(CHORDVALUES[0]).toEqual(incoming);
+            } finally {
+                delete global.CHORDVALUES;
+                delete global.setCustomChord;
+            }
         });
 
         it("preserves undo and redo on empty or rejected merges", async () => {
