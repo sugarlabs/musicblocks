@@ -1535,25 +1535,24 @@ class ModeWidget {
         return this._ensureTempKey(edo);
     }
 
-    _pitchNameAndOctave(j) {
-        if (this._activeEDO === 12) {
+    _pitchNameAndOctave(j, edo = this._activeEDO, temperament = this._activeTemperamentKey) {
+        if (edo === 12) {
             // Movable-do solfege relative to the key signature (matches playback).
             return [NOTESTABLE[(j + 1) % 12], 4];
         }
-        const [name, octave] = numberToPitch(j, this._activeTemperamentKey, "A", 0, this.activity);
+        const [name, octave] = numberToPitch(j, temperament, "A", 0, this.activity);
         // numberToPitch can return [undefined, NaN] when the temperament's
         // per-note data is incomplete (e.g. the built-in "custom" entry or a
         // saved custom temperament without octave digits). Fall back to the
         // deterministic name/octave used by numberToPitch's true-EDO branch.
         if (typeof octave !== "number" || isNaN(octave) || !name) {
-            const edoNames = generateNoteNames(this._activeEDO);
+            const edoNames = generateNoteNames(edo);
             let aIndex = edoNames.indexOf("A");
             if (aIndex === -1) {
-                aIndex = Math.round((9 / 12) * this._activeEDO);
+                aIndex = Math.round((9 / 12) * edo);
             }
-            const nameIndex =
-                (((j + aIndex) % this._activeEDO) + this._activeEDO) % this._activeEDO;
-            return [edoNames[nameIndex], Math.floor((j + aIndex) / this._activeEDO) + 4];
+            const nameIndex = (((j + aIndex) % edo) + edo) % edo;
+            return [edoNames[nameIndex], Math.floor((j + aIndex) / edo) + 4];
         }
         return [name, octave + 4];
     }
@@ -1784,13 +1783,12 @@ class ModeWidget {
         let projectNotes = this._selectedNotes;
         if (projectEDO !== n) {
             // definemode runs against the project's pitch count, not the preview EDO.
-            const projectPattern = scalePatternToEDO(this._calculateMode(), projectEDO);
             projectNotes = this._blankNotes(projectEDO);
-            let position = 0;
-            projectNotes[position] = true;
-            for (const step of projectPattern) {
-                position = (position + step) % projectEDO;
-                projectNotes[position] = true;
+            projectNotes[0] = true;
+            for (let i = 1; i < n; i++) {
+                if (this._selectedNotes[i]) {
+                    projectNotes[Math.round((i * projectEDO) / n) % projectEDO] = true;
+                }
             }
         }
         const projectModeLength = projectNotes.filter(Boolean).length;
@@ -1801,17 +1799,21 @@ class ModeWidget {
             [1, ["text", { value: modeName }], 0, 0, [0]]
         ];
         let previousBlock = 0;
-        const modeLength = this._calculateMode().length;
+        const modeLength = projectModeLength;
         let p = 0;
 
-        for (let i = 0; i < n; i++) {
+        for (let i = 0; i < projectEDO; i++) {
             // Reverse the order so that Do is last.
-            const j = n - 1 - i;
-            if (!this._selectedNotes[j]) {
+            const j = projectEDO - 1 - i;
+            if (!projectNotes[j]) {
                 continue;
             }
             p += 1;
-            const [pitch, octave] = this._pitchNameAndOctave(j);
+            const [pitch, octave] = this._pitchNameAndOctave(
+                j,
+                projectEDO,
+                this.logo.synth.inTemperament
+            );
             const pitchidx = newStack.length;
             const notenameidx = pitchidx + 1;
             const octaveidx = pitchidx + 2;

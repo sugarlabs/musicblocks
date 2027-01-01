@@ -1995,6 +1995,47 @@ describe("ModeWidget", () => {
             expect(degrees).toEqual([0, 2, 4, 5, 7, 9, 11]);
         });
 
+        test.each([
+            ["sparse 19-EDO notes", 19, "equal", [0, 17, 18], [0, 11]],
+            ["harmonic minor to 5-EDO", 12, "equal5", [0, 2, 3, 5, 7, 8, 11], [0, 1, 2, 3]]
+        ])(
+            "Save projects %s without wrapping extra degrees",
+            (name, previewEDO, temperament, selected, expected) => {
+                const savedGetCurrentEDO = global.getCurrentEDO;
+                global.getCurrentEDO = jest.fn(key => (key === "equal5" ? 5 : 12));
+                modeWidget._activeEDO = previewEDO;
+                modeWidget._selectedNotes = Array.from({ length: previewEDO }, (_, i) =>
+                    selected.includes(i)
+                );
+                modeWidget.logo.synth.inTemperament = temperament;
+                modeWidget.blocks.loadNewBlocks = jest.fn();
+                const pitchNameAndOctave = jest.spyOn(modeWidget, "_pitchNameAndOctave");
+
+                try {
+                    modeWidget._save();
+                    jest.advanceTimersByTime(2000);
+
+                    const actionStack = modeWidget.blocks.loadNewBlocks.mock.calls[0][0];
+                    const defineModeStack = modeWidget.blocks.loadNewBlocks.mock.calls[1][0];
+                    const actionPitches = actionStack.filter(block => block[1] === "pitch");
+                    const degrees = defineModeStack
+                        .filter(block => Array.isArray(block[1]) && block[1][0] === "number")
+                        .map(block => block[1][1].value);
+
+                    expect(degrees).toEqual(expected);
+                    expect(actionPitches).toHaveLength(expected.length);
+                    expect(pitchNameAndOctave).toHaveBeenCalledWith(
+                        expect.any(Number),
+                        temperament === "equal5" ? 5 : 12,
+                        temperament
+                    );
+                } finally {
+                    pitchNameAndOctave.mockRestore();
+                    global.getCurrentEDO = savedGetCurrentEDO;
+                }
+            }
+        );
+
         test("Save still adds Define Mode when a load in progress fails", () => {
             modeWidget.blocks.loadNewBlocks = jest.fn();
             const waiting = [];

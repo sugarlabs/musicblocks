@@ -872,7 +872,7 @@ describe("piemenus behavioral tests", () => {
                 getCurrentEDO: global.getCurrentEDO,
                 getModePattern: global.getModePattern
             };
-            const pattern = [3, 3, 2, 3, 3, 3, 2];
+            const pattern = [2, 2, 1, 2, 2, 2, 8];
             global.getCurrentEDO = jest.fn(key => (key === "equal19" ? 19 : 12));
             global.getModePattern = jest.fn().mockReturnValue(pattern);
 
@@ -881,6 +881,11 @@ describe("piemenus behavioral tests", () => {
 
                 expect(global.getCurrentEDO).toHaveBeenCalledWith("equal19");
                 expect(global.getModePattern).toHaveBeenCalledWith("ionian", 19);
+                expect(mockBlock._modeWheel.navItems).toHaveLength(19);
+                const highlightedNotes = mockBlock._modeWheel.navItems.flatMap((item, index) =>
+                    item.navItem.show.mock.calls.length > 0 ? [index] : []
+                );
+                expect(highlightedNotes).toEqual([0, 2, 4, 5, 7, 9, 11]);
             } finally {
                 global.getCurrentEDO = savedGlobals.getCurrentEDO;
                 global.getModePattern = savedGlobals.getModePattern;
@@ -955,11 +960,23 @@ describe("piemenus behavioral tests", () => {
                 group === "custom" ? names : MODE_PIE_MENUS[group];
             global.MUSICALMODES[name] = pattern;
             global.getModePattern.mockClear();
+            const previousGetNonEDOFrequency = global.getNonEDOFrequency;
+            const previousPitchToFrequency = global.pitchToFrequency;
+            global.getNonEDOFrequency = jest.fn().mockReturnValue(null);
+            global.pitchToFrequency = jest.fn().mockReturnValue(440);
+            global.isNonEDO.mockReturnValue(true);
+            global.getNonEDOModeSteps.mockClear();
+            mockBlock.activity.turtles = {
+                ithTurtle: () => ({ singer: { instrumentNames: [global.DEFAULTVOICE] } })
+            };
+            jest.useFakeTimers();
 
             try {
                 piemenuModes(mockBlock, name, null, "equal19");
+                mockBlock._exitWheel.navItems[1].navigateFunction();
 
                 expect(global.getModePattern).not.toHaveBeenCalled();
+                expect(global.getNonEDOModeSteps).not.toHaveBeenCalled();
             } finally {
                 global.getSavedCustomModes = previous.getSavedCustomModes;
                 global.getModeNamesForGroup = previous.getModeNamesForGroup;
@@ -968,6 +985,10 @@ describe("piemenus behavioral tests", () => {
                 } else {
                     delete global.MUSICALMODES[name];
                 }
+                global.getNonEDOFrequency = previousGetNonEDOFrequency;
+                global.pitchToFrequency = previousPitchToFrequency;
+                jest.clearAllTimers();
+                jest.useRealTimers();
             }
         });
 

@@ -4183,9 +4183,11 @@ const piemenuModes = (
      */
     const __prepScale = () => {
         const activeTabs = [0];
-        const modeIntervals =
-            (nonEDO && getNonEDOModeSteps(that.value, inTemperament)) ||
-            buildScale(key + " " + that.value, currentEDO)[1];
+        const customMode = savedCustomModes.find(mode => mode.name === that.value);
+        const modeIntervals = customMode
+            ? customMode.pattern
+            : (nonEDO && getNonEDOModeSteps(that.value, inTemperament)) ||
+              buildScale(key + " " + that.value, currentEDO)[1];
         for (let k = 0; k < modeIntervals.length - 1; k++) {
             activeTabs.push(last(activeTabs) + modeIntervals[k]);
         }
