@@ -674,6 +674,20 @@ describe("MathUtility", () => {
             expect(MathUtility.doNegate("abc")).toBe("cba");
         });
 
+        test("keeps music symbols, joined emoji and accents intact when reversing text", () => {
+            expect(MathUtility.doNegate("A🎵𝄞👩‍🎤e\u0301B")).toBe("Be\u0301👩‍🎤𝄞🎵A");
+        });
+
+        test("preserves surrogate pairs without Intl.Segmenter", () => {
+            const original = Intl.Segmenter;
+            try {
+                Intl.Segmenter = undefined;
+                expect(MathUtility.doNegate("A🎵B")).toBe("B🎵A");
+            } finally {
+                Intl.Segmenter = original;
+            }
+        });
+
         // Edge case tests
         test("negates negative number (double negative)", () => {
             expect(MathUtility.doNegate(-5)).toBe(5);

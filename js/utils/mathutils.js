@@ -372,8 +372,13 @@ class MathUtility {
         if (typeof a === "number") {
             return MathUtility.doMinus(0, a);
         } else if (typeof a === "string") {
-            const obj = a.split("");
-            return obj.reverse().join("");
+            if (typeof Intl !== "undefined" && typeof Intl.Segmenter === "function") {
+                const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+                const characters = Array.from(segmenter.segment(a), part => part.segment);
+                return characters.reverse().join("");
+            }
+            // Older browsers can still reverse by code point without splitting surrogate pairs.
+            return Array.from(a).reverse().join("");
         } else {
             throw new Error("NoNegError");
         }
