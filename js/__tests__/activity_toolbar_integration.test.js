@@ -10,6 +10,7 @@
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
 const { loadActivitySandbox } = require("./helpers/activity-vm-sandbox");
+const { getDrawingScale } = require("../utils/play-only-mode");
 
 // This test only exercises Activity's own toolbar-delegation methods, so
 // setupProjectManager stays mocked (the shared helper's default) rather than
@@ -18,6 +19,7 @@ const { loadActivitySandbox } = require("./helpers/activity-vm-sandbox");
 const loadActivityClass = (overrides = {}) =>
     loadActivitySandbox({
         overrides: {
+            getDrawingScale,
             createjs: {
                 Tween: {
                     hasActiveTweens: jest.fn(() => false)
@@ -178,6 +180,7 @@ describe("Activity Toolbar Integration", () => {
         activity.palettes = { setMobile: jest.fn() };
         activity.blocks = { checkBounds: jest.fn() };
 
+        activity.gridContainer = makeBitmap();
         for (const name of gridNames) {
             activity[`${name}Bitmap`] = makeBitmap();
         }
@@ -199,6 +202,53 @@ describe("Activity Toolbar Integration", () => {
         expect(activity.grandSharpBitmap[1].y).toBe(
             canvas.height / (2 * activity.turtleBlocksScale) - 412.5 + activity.toolbarHeight
         );
+    });
+
+    test.each([
+        ["shrinks the drawing and its grids to fit a phone", 390, 844, 0.325, 1200],
+        ["leaves them at full size on a large screen", 1280, 800, 1, 1280]
+    ])("_onResize %s", (_, width, height, scale, paperWidth) => {
+        const originalSize = [window.outerWidth, window.outerHeight];
+        const canvas = { width: 0, height: 0, style: {} };
+        const overlayCanvas = { width: 0, height: 0 };
+        const makeBitmap = () => ({ x: 0, y: 0 });
+        activity.canvas = canvas;
+        activity.stage = { canvas, scaleX: 1, scaleY: 1 };
+        activity.toolbarHeight = 0;
+        activity.turtles = { doScale: jest.fn(), getTurtleCount: jest.fn(() => 0) };
+        activity.boundary = { setScale: jest.fn() };
+        activity.trashcan = { resizeEvent: jest.fn() };
+        activity.setupPaletteMenu = jest.fn();
+        activity.palettes = { setMobile: jest.fn() };
+        activity.blocks = { checkBounds: jest.fn() };
+        activity.gridContainer = makeBitmap();
+        activity.cartesianBitmap = makeBitmap();
+        activity.polarBitmap = makeBitmap();
+        for (const name of ["grand", "treble", "soprano", "alto", "tenor", "bass"]) {
+            activity[`${name}Bitmap`] = makeBitmap();
+            activity[`${name}SharpBitmap`] = Array.from({ length: 7 }, makeBitmap);
+            activity[`${name}FlatBitmap`] = Array.from({ length: 7 }, makeBitmap);
+        }
+        document.getElementById = jest.fn(id =>
+            id === "overlayCanvas" ? overlayCanvas : mockElement
+        );
+
+        try {
+            // Without platform detection, the size comes from the outer window.
+            window.outerWidth = width;
+            window.outerHeight = height;
+            activity._onResize(true);
+        } finally {
+            [window.outerWidth, window.outerHeight] = originalSize;
+        }
+
+        expect(activity.turtles.doScale).toHaveBeenCalledWith(width, height, scale);
+        expect(overlayCanvas.width).toBe(paperWidth);
+        // The middle of the 1200x900 grid is still the middle of the screen.
+        const grid = activity.gridContainer;
+        expect(grid.scaleX).toBeCloseTo(scale);
+        expect(grid.x + (activity.cartesianBitmap.x + 600) * grid.scaleX).toBeCloseTo(width / 2);
+        expect(grid.y + (activity.cartesianBitmap.y + 450) * grid.scaleY).toBeCloseTo(height / 2);
     });
 
     test("_onResize preserves and restores scroll buffer after resizing overlayCanvas", () => {
@@ -247,6 +297,7 @@ describe("Activity Toolbar Integration", () => {
         activity.palettes = { setMobile: jest.fn() };
         activity.blocks = { checkBounds: jest.fn() };
 
+        activity.gridContainer = makeBitmap();
         for (const name of gridNames) {
             activity[`${name}Bitmap`] = makeBitmap();
         }

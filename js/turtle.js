@@ -1069,7 +1069,7 @@ Turtle.TurtleView = class {
         if (!isRotated) {
             const stageCanvas = this.turtles.stage && this.turtles.stage.canvas;
             const canvasWidth = stageCanvas ? stageCanvas.width : window.innerWidth;
-            const available = canvasWidth - this.container.x - 20;
+            const available = canvasWidth / this.turtles.scale - this.container.x - 20;
             maxWidth = Math.max(size, available); // at least one char wide
         }
 

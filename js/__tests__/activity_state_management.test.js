@@ -338,7 +338,7 @@ describe("getStageY from activity.js", () => {
     ])("subtracts the CSS toolbar height after scaling at ratio %p", (ratio, stageY) => {
         const screenY2turtleY = jest.fn(y => y);
         const getStageY = loadGetStageY({
-            turtles: { screenY2turtleY },
+            turtles: { screenY2turtleY, scale: 1 },
             turtleBlocksScale: ratio,
             stageY,
             toolbarHeight: 55
@@ -348,6 +348,20 @@ describe("getStageY from activity.js", () => {
 
         // stageY is in canvas pixels: 900 / 2 - 55 = 450 / 1 - 55 = 395 CSS pixels.
         expect(screenY2turtleY).toHaveBeenCalledWith(395);
+    });
+
+    test("returns units of the drawing when it is shrunk to fit the screen", () => {
+        const screenY2turtleY = jest.fn(y => y);
+        const getStageY = loadGetStageY({
+            turtles: { screenY2turtleY, scale: 0.5 },
+            turtleBlocksScale: 2,
+            stageY: 900,
+            toolbarHeight: 55
+        });
+
+        getStageY();
+
+        expect(screenY2turtleY).toHaveBeenCalledWith(790);
     });
 });
 

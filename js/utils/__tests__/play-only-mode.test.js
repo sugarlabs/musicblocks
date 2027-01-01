@@ -73,6 +73,27 @@ describe("isPlayOnlyScreenSize", () => {
     });
 });
 
+describe("getDrawingScale", () => {
+    const { getDrawingScale } = require("../play-only-mode");
+
+    test.each([
+        ["an upright phone, by its width", 390, 844, 0.325],
+        ["a phone on its side, by its height", 844, 390, 390 / 900]
+    ])("shrinks the drawing to fit %s", (_, width, height, expected) => {
+        const scale = getDrawingScale(width, height);
+
+        expect(scale).toBeCloseTo(expected);
+        // A project made for a 1200x900 screen is visible as a whole.
+        expect(width / scale).toBeGreaterThanOrEqual(1200);
+        expect(height / scale).toBeGreaterThanOrEqual(900);
+    });
+
+    test("keeps the full size when play-only mode is off", () => {
+        expect(getDrawingScale(768, 600)).toBe(1);
+        expect(getDrawingScale(1920, 1080)).toBe(1);
+    });
+});
+
 describe("play-only-mode DOMContentLoaded wiring", () => {
     let domContentLoadedCallback;
     let addEventListenerSpy;

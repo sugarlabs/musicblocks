@@ -10,12 +10,18 @@
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
 /* global _ */
-/* exported isPlayOnlyScreenSize */
+/* exported isPlayOnlyScreenSize, getDrawingScale */
 
 // Shared across the DOMContentLoaded listener below and the Jest tests;
 // kept as a plain function (not inlined) so it is independently testable.
 function isPlayOnlyScreenSize(width, height) {
     return width < 768 || height < 600;
+}
+
+// Projects are drawn for a screen of at least 1200x900. In play-only mode the
+// drawing is shrunk so that this area fits; on larger screens it keeps its size.
+function getDrawingScale(width, height) {
+    return isPlayOnlyScreenSize(width, height) ? Math.min(width / 1200, height / 900) : 1;
 }
 
 document.addEventListener("DOMContentLoaded", function () {
@@ -97,5 +103,5 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 
 if (typeof module !== "undefined" && module.exports) {
-    module.exports = { isPlayOnlyScreenSize };
+    module.exports = { isPlayOnlyScreenSize, getDrawingScale };
 }

@@ -174,7 +174,7 @@ class Turtles {
 
         turtle.container.on("mousedown", event => {
             // stageX is in canvas pixels.
-            const scale = this.activity.turtleBlocksScale;
+            const scale = this.activity.turtleBlocksScale * this.scale;
             const offset = {
                 x: turtle.container.x - event.stageX / scale,
                 y: turtle.container.y - event.stageY / scale
@@ -883,14 +883,15 @@ Turtles.TurtlesView = class {
     }
 
     /**
-     * Sets the scale of the turtle canvas.
+     * Sets the scale of the turtle canvas, on top of the scale that fits the
+     * drawing to the screen.
      *
      * @param {Number} scale - scale factor in [0, 1]
      * @returns {void}
      */
     setStageScale(scale) {
-        this.stage.scaleX = scale;
-        this.stage.scaleY = scale;
+        this.stage.scaleX = scale * this._scale;
+        this.stage.scaleY = scale * this._scale;
         this.activity.refreshCanvas();
     }
 
@@ -907,9 +908,19 @@ Turtles.TurtlesView = class {
             this._queue = [w, h, scale];
         } else {
             this._queue = [];
+            // Keep the zoom of a collapsed drawing.
+            const zoom = this.stage.scaleX / this._scale;
             this._scale = scale;
             this._w = w / scale;
             this._h = h / scale;
+            this.setStageScale(zoom);
+
+            // The same position in the drawing is now another one on the stage.
+            for (let i = 0; i < this.getTurtleCount(); i++) {
+                const turtle = this.getTurtle(i);
+                turtle.container.x = this.turtleX2screenX(turtle.x);
+                turtle.container.y = this.turtleY2screenY(turtle.y);
+            }
         }
 
         this.makeBackground();
@@ -1055,6 +1066,8 @@ Turtles.TurtlesView = class {
     makeBackground(setCollapsed) {
         const activity = this.activity;
         const getTopButtonY = () => 70 + LEADING + 6 + activity.toolbarHeight;
+        // _w is in units of the drawing, the buttons are placed in CSS pixels.
+        const getScreenWidth = () => this._w * this._scale;
 
         const _doCollapse = setCollapsed === undefined ? false : setCollapsed;
 
@@ -1151,8 +1164,8 @@ Turtles.TurtlesView = class {
             turtlesStage.on("pressmove", event => {
                 const x = event.stageX / ratio - offset.x;
                 const y = event.stageY / ratio - offset.y;
-                turtlesStage.x = Math.max(0, Math.min((this._w * 3) / 4, x));
-                turtlesStage.y = Math.max(55, Math.min((this._h * 3) / 4, y));
+                turtlesStage.x = Math.max(0, Math.min((getScreenWidth() * 3) / 4, x));
+                turtlesStage.y = Math.max(55, Math.min((this._h * this._scale * 3) / 4, y));
                 activity.refreshCanvas();
             });
         };
@@ -1188,7 +1201,7 @@ Turtles.TurtlesView = class {
             this.setStageScale(0.25);
             this._collapsedBoundary.visible = true;
             this._expandedBoundary.visible = false;
-            turtlesStage.x = (this._w * 3) / 4 - 10;
+            turtlesStage.x = (getScreenWidth() * 3) / 4 - 10;
             turtlesStage.y = 55 + LEADING + 6;
             this._isShrunk = true;
 
@@ -1218,7 +1231,7 @@ Turtles.TurtlesView = class {
                     name: "Grid",
                     label: _("Grid")
                 },
-                this._w - 10 - 3 * 55,
+                getScreenWidth() - 10 - 3 * 55,
                 getTopButtonY()
             );
             if (this.gridButton !== null) {
@@ -1238,7 +1251,7 @@ Turtles.TurtlesView = class {
                     name: "Clear",
                     label: _("Clear")
                 },
-                this._w - 5 - 2 * 55,
+                getScreenWidth() - 5 - 2 * 55,
                 getTopButtonY()
             );
 
@@ -1259,7 +1272,7 @@ Turtles.TurtlesView = class {
                     name: "Collapse",
                     label: _("Collapse")
                 },
-                this._w - 55,
+                getScreenWidth() - 55,
                 getTopButtonY()
             );
             if (this._collapseButton !== null) {
@@ -1316,7 +1329,7 @@ Turtles.TurtlesView = class {
                     name: "Expand",
                     label: _("Expand")
                 },
-                this._w - 55,
+                getScreenWidth() - 55,
                 getTopButtonY()
             );
             if (this._expandButton !== null) {
@@ -1441,8 +1454,8 @@ Turtles.TurtlesView = class {
             const newCanvasHeight = window.innerHeight;
 
             // Update the canvas dimensions
-            this._w = newCanvasWidth;
-            this._h = newCanvasHeight;
+            this._w = newCanvasWidth / this._scale;
+            this._h = newCanvasHeight / this._scale;
 
             // Calculate new SVG container dimensions
             // const dx = newCanvasWidth - 20;

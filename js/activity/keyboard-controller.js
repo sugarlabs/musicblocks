@@ -388,7 +388,7 @@ class KeyboardController {
             switch (event.keyCode) {
                 case SPACE:
                     event.preventDefault();
-                    if (activity.turtleContainer.scaleX === 1) {
+                    if (activity.turtleContainer.scaleX === activity.turtles.scale) {
                         activity.turtles.setStageScale(0.5);
                     } else {
                         activity.turtles.setStageScale(1);

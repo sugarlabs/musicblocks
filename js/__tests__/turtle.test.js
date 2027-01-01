@@ -1346,6 +1346,18 @@ describe("Turtle.TurtleView", () => {
             expect(view._media.length).toBeGreaterThan(1);
         });
 
+        it("wraps at the edge of the drawing when it is shrunk to fit the screen", () => {
+            const view = makeView();
+            view.container.x = 0;
+            view.turtles.stage.canvas = { width: 100 };
+            // The screen shows a drawing that is 1000 units wide.
+            view.turtles.scale = 0.1;
+
+            view.doShowText(20, "x".repeat(80));
+
+            expect(view._media).toHaveLength(1);
+        });
+
         it("does not wrap rotated text, since the width no longer applies", () => {
             const view = makeView();
             view.container.x = 0;
