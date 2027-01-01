@@ -160,7 +160,12 @@ class ProjectStorage {
         image = image ?? null;
         publishedData = publishedData ?? null;
 
-        const c = this.generateID();
+        const generatedId = this.generateID();
+        let c = generatedId;
+        let suffix = 0;
+        while (Object.prototype.hasOwnProperty.call(this.data.Projects, c)) {
+            c = `${generatedId}${++suffix}`;
+        }
         if (makeCurrent) this.data.CurrentProject = c;
         this.data.Projects[c] = {};
         this.data.Projects[c].ProjectName = name;

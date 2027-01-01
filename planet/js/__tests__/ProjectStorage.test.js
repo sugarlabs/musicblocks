@@ -1624,6 +1624,30 @@ describe("ProjectStorage", () => {
             expect(saveSpy).toHaveBeenCalled();
         });
 
+        it("keeps the generated ID unchanged when it is available", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+            jest.spyOn(storage, "generateID").mockReturnValue("1798800000000123");
+
+            const id = await storage.initialiseNewProject("New", "blocks");
+
+            expect(id).toBe("1798800000000123");
+            expect(storage.data.CurrentProject).toBe(id);
+        });
+
+        it("keeps a collision fallback beyond the safe integer range as an exact string", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+            const originalId = "1798800000000123";
+            jest.spyOn(storage, "generateID").mockReturnValue(originalId);
+            storage.data.Projects[originalId] = { ProjectData: "original" };
+
+            const id = await storage.initialiseNewProject("New", "blocks");
+
+            expect(id).toBe("17988000000001231");
+            expect(storage.data.CurrentProject).toBe(id);
+            expect(storage.data.Projects[originalId].ProjectData).toBe("original");
+            expect(storage.data.Projects[id].ProjectData).toBe("blocks");
+        });
+
         it("adds a project without switching to it when makeCurrent is false", async () => {
             const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
             storage.data.CurrentProject = "open";
@@ -1635,6 +1659,126 @@ describe("ProjectStorage", () => {
             expect(storage.data.CurrentProject).toBe("open");
             expect(storage.data.Projects[id].ProjectName).toBe("Copy");
             expect(saveSpy).toHaveBeenCalled();
+        });
+
+        it("preserves an existing project when the generated ID collides", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+            jest.spyOn(storage, "generateID").mockReturnValue("1234567890123456");
+            const original = { ProjectName: "Original", ProjectData: "important blocks" };
+            storage.data.Projects["1234567890123456"] = original;
+            storage.data.CurrentProject = "1234567890123456";
+
+            const copyId = await storage.initialiseNewProject("Copy", "copy blocks", null, null, {
+                makeCurrent: false
+            });
+
+            expect(copyId).not.toBe("1234567890123456");
+            expect(copyId).toMatch(/^\d+$/);
+            expect(storage.data.Projects["1234567890123456"]).toBe(original);
+            expect(storage.data.Projects[copyId].ProjectData).toBe("copy blocks");
+            expect(storage.data.CurrentProject).toBe("1234567890123456");
+        });
+
+        it("finds a free ID after multiple collisions when creating a current project", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+            jest.spyOn(storage, "generateID").mockReturnValue("123");
+            storage.data.Projects = {
+                123: { ProjectData: "first" },
+                1231: { ProjectData: "second" },
+                1232: { ProjectData: "third" }
+            };
+
+            const id = await storage.initialiseNewProject("New", "new blocks");
+
+            expect(id).not.toBe("123");
+            expect(storage.data.CurrentProject).toBe(id);
+            expect(storage.data.Projects["123"].ProjectData).toBe("first");
+            expect(storage.data.Projects["1231"].ProjectData).toBe("second");
+            expect(storage.data.Projects["1232"].ProjectData).toBe("third");
+            expect(storage.data.Projects[id].ProjectData).toBe("new blocks");
+        });
+
+        it("persists both projects after a collision", async () => {
+            jest.spyOn(storage, "generateID").mockReturnValue("123");
+            const originalId = await storage.initialiseNewProject("Original", "original blocks");
+            const copyId = await storage.initialiseNewProject("Copy", "copy blocks", null, null, {
+                makeCurrent: false
+            });
+
+            const persisted = await storage.get(storage.LocalStorageKey);
+            expect(persisted.CurrentProject).toBe(originalId);
+            expect(persisted.Projects[originalId].ProjectData).toBe("original blocks");
+            expect(persisted.Projects[copyId].ProjectData).toBe("copy blocks");
+            expect(Object.keys(persisted.Projects)).toHaveLength(2);
+        });
+
+        it("restores all original project data and metadata after repeated collisions", async () => {
+            const metadata = {
+                ProjectName: "Original",
+                ProjectData: "original blocks",
+                ProjectImage: "data:image/png;base64,AA==",
+                PublishedData: { repoName: "published" },
+                GitRepoData: { repoName: "tracked" },
+                commitDrafts: [{ id: "draft1", status: "pending", timestamp: 42 }],
+                cachedCommits: [{ sha: "abc" }],
+                pendingRepoCreation: { projectName: "queued" },
+                DateLastModified: 12345
+            };
+            storage.data.CurrentProject = "123";
+            storage.data.Projects = {
+                123: metadata,
+                1231: { ProjectName: "First occupied", ProjectData: "first" },
+                1232: { ProjectName: "Second occupied", ProjectData: "second" }
+            };
+            const before = JSON.parse(JSON.stringify(storage.data.Projects));
+            await storage.save();
+            jest.spyOn(storage, "generateID").mockReturnValue("123");
+
+            const id = await storage.initialiseNewProject("Copy", "copy", null, null, {
+                makeCurrent: false
+            });
+            const reopened = new ProjectStorage(mockPlanet);
+            reopened.LocalStorage = mockLocalforage;
+            await reopened.restore();
+
+            expect(id).toBe("1233");
+            expect(reopened.data.CurrentProject).toBe("123");
+            for (const key of Object.keys(before)) {
+                expect(reopened.data.Projects[key]).toEqual(before[key]);
+            }
+            expect(reopened.data.Projects[id].ProjectData).toBe("copy");
+        });
+
+        it("restores a newly selected project and its predecessor after a collision", async () => {
+            jest.spyOn(storage, "generateID").mockReturnValue("123");
+            const firstId = await storage.initialiseNewProject("First", "first blocks");
+            const secondId = await storage.initialiseNewProject("Second", "second blocks");
+            const reopened = new ProjectStorage(mockPlanet);
+            reopened.LocalStorage = mockLocalforage;
+            await reopened.restore();
+
+            expect(reopened.data.CurrentProject).toBe(secondId);
+            expect(reopened.data.Projects[firstId].ProjectData).toBe("first blocks");
+            expect(reopened.data.Projects[secondId].ProjectData).toBe("second blocks");
+        });
+
+        it("reserves distinct IDs while project saves are still pending", async () => {
+            jest.spyOn(storage, "generateID").mockReturnValue("123");
+            let finishSave;
+            const pendingSave = new Promise(resolve => {
+                finishSave = resolve;
+            });
+            jest.spyOn(storage, "save").mockReturnValue(pendingSave);
+
+            const first = storage.initialiseNewProject("First", "first");
+            const second = storage.initialiseNewProject("Second", "second");
+            expect(Object.keys(storage.data.Projects)).toHaveLength(2);
+
+            finishSave();
+            const [firstId, secondId] = await Promise.all([first, second]);
+            expect(firstId).not.toBe(secondId);
+            expect(storage.data.Projects[firstId].ProjectData).toBe("first");
+            expect(storage.data.Projects[secondId].ProjectData).toBe("second");
         });
 
         it("should use default name when none provided", async () => {
