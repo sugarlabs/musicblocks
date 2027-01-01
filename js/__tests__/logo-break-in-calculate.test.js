@@ -172,6 +172,22 @@ describe("Break inside a Calculate action", () => {
         expect(turtle.queue).toHaveLength(1);
     });
 
+    it("uses frame ownership when the caller's floor equals the action's floor", () => {
+        // A caller loop whose body entry was popped before its single iteration
+        // can have a floor equal to the queue length this action recorded, so the
+        // frame's owner decides, not the depth.
+        const logo = makeLogo();
+        const turtle = makeTurtle();
+        turtle.loopFrames[0].floor = 2;
+        turtle.loopFrames[0].ownerQueueStart = 0;
+        turtle.calculateFloors = [2];
+
+        logo.doBreak(turtle);
+
+        expect(turtle.loopFrames).toHaveLength(1);
+        expect(turtle.queue).toHaveLength(2);
+    });
+
     it("keeps the old behaviour when no Calculate is running", () => {
         const logo = makeLogo();
         const turtle = makeTurtle();
