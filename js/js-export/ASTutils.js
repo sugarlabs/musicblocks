@@ -160,12 +160,20 @@ class ASTUtils {
     static setSharedBoxes(trees) {
         const users = new Map();
         const local = new Set();
+        const aliased = new Set();
         let hasDynamicBoxAccess = false;
         const isStaticText = arg =>
             Array.isArray(arg) &&
             arg[0] === "text" &&
             Array.isArray(arg[1]) &&
             typeof arg[1][0] === "string";
+        const trackAliased = name => {
+            if (typeof name !== "string") return;
+            const trimmed = name.trim();
+            if (trimmed.length > 0 && trimmed !== name) {
+                aliased.add(trimmed);
+            }
+        };
         trees.forEach((tree, index) => {
             const used = new Set();
             const walk = node => {
@@ -218,17 +226,19 @@ class ASTUtils {
             const stored = ASTUtils.getBoxNames([tree]);
             stored.forEach(name => used.add(name));
             for (const name of used) {
+                trackAliased(name);
                 if (!users.has(name)) users.set(name, new Set());
                 users.get(name).add(index);
             }
             stored.forEach(name => local.add(name));
         });
         ASTUtils._hasDynamicBoxAccess = hasDynamicBoxAccess;
-        ASTUtils._sharedBoxes = new Set(
-            [...users]
+        ASTUtils._sharedBoxes = new Set([
+            ...[...users]
                 .filter(([name, stacks]) => stacks.size > 1 || !local.has(name))
-                .map(([n]) => n)
-        );
+                .map(([n]) => n),
+            ...aliased
+        ]);
     }
 
     /**

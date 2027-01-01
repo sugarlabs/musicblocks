@@ -1470,12 +1470,16 @@ describe("ASTUtils", () => {
                 }
                 return astring.generate({ type: "Program", body });
             });
+            const { normalizeBoxName } = require("../../blocks/BoxesBlocks");
             const boxes = {};
             const printed = [];
             const mouse = {
-                setBox: (name, value) => (boxes[name] = value),
-                getBox: name => boxes[name],
-                incrementBox: (name, delta) => (boxes[name] = (boxes[name] ?? 0) + delta),
+                setBox: (name, value) => (boxes[normalizeBoxName(name)] = value),
+                getBox: name => boxes[normalizeBoxName(name)],
+                incrementBox: (name, delta) => {
+                    const key = normalizeBoxName(name);
+                    boxes[key] = (boxes[key] ?? 0) + delta;
+                },
                 print: value => printed.push(value)
             };
             const AsyncFunction = (async () => {}).constructor;
@@ -1614,6 +1618,22 @@ describe("ASTUtils", () => {
             expect(codes[0]).toContain("var score = 42;");
             expect(codes[0]).not.toContain("Box(");
             expect(printed).toEqual([42, 42]);
+        });
+
+        it("keeps static box aliases with surrounding whitespace on runtime storage", async () => {
+            const { codes, printed } = await run([
+                {
+                    flows: [
+                        ["storein2_score", [42]],
+                        ["storein", [" score ", 10]]
+                    ],
+                    reads: [["box", "score"]]
+                }
+            ]);
+            expect(codes[0]).not.toContain("var ");
+            expect(codes[0]).toContain('mouse.setBox("score", 42)');
+            expect(codes[0]).toContain('mouse.setBox(" score ", 10)');
+            expect(printed).toEqual([10]);
         });
     });
 
