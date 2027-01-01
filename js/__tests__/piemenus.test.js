@@ -971,6 +971,61 @@ describe("piemenus behavioral tests", () => {
             }
         });
 
+        test.each([
+            ["an unresolved note", "C4", true],
+            ["a NaN result", NaN, true],
+            ["a missing custom-frequency method", null, false]
+        ])("falls back to pitchToFrequency for %s", (caseName, customFrequency, hasMethod) => {
+            const previousIsNonEDO = global.isNonEDO;
+            const previousGetNonEDOFrequency = global.getNonEDOFrequency;
+            const previousPitchToFrequency = global.pitchToFrequency;
+            const synth = mockBlock.activity.logo.synth;
+            const previousGetCustomFrequency = synth.getCustomFrequency;
+            global.isNonEDO = jest.fn().mockReturnValue(true);
+            global.getNonEDOFrequency = jest.fn().mockReturnValue(null);
+            global.pitchToFrequency = jest.fn().mockReturnValue(440);
+            if (hasMethod) {
+                synth.getCustomFrequency = jest.fn().mockReturnValue(customFrequency);
+            } else {
+                delete synth.getCustomFrequency;
+            }
+            mockBlock.activity.turtles = {
+                ithTurtle: () => ({ singer: { instrumentNames: [global.DEFAULTVOICE] } })
+            };
+
+            try {
+                piemenuModes(mockBlock, "ionian", null, "customPreviewRatios");
+                mockBlock._modeWheel.navItems[0].navigateFunction();
+
+                expect(global.pitchToFrequency).toHaveBeenCalledWith(
+                    "C",
+                    4,
+                    0,
+                    "C chromatic",
+                    "customPreviewRatios"
+                );
+                expect(synth.trigger).toHaveBeenCalledWith(
+                    0,
+                    [440],
+                    1 / 12,
+                    global.DEFAULTVOICE,
+                    null,
+                    null
+                );
+                if (hasMethod) {
+                    expect(synth.getCustomFrequency).toHaveBeenCalledWith(
+                        "C4",
+                        "customPreviewRatios"
+                    );
+                }
+            } finally {
+                global.isNonEDO = previousIsNonEDO;
+                global.getNonEDOFrequency = previousGetNonEDOFrequency;
+                global.pitchToFrequency = previousPitchToFrequency;
+                synth.getCustomFrequency = previousGetCustomFrequency;
+            }
+        });
+
         test("keeps ratio-derived steps for non-EDO preview modes", () => {
             global.isNonEDO.mockReturnValue(true);
             global.getNonEDOModeSteps.mockReturnValue([3, 3, 2, 3, 3, 3, 2]);
