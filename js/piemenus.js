@@ -87,31 +87,25 @@ function logPreviewError(level, error, operation) {
  * Sets the dimensions of the pie menu container (`#wheelDiv`)
  * based on the provided diameter and current screen breakpoint.
  *
- * @param {number} [i=400] Base diameter in pixels
- * @returns void
+ * @param {number} [diameter=400] Base diameter in pixels
+ * @param {number} [maxSize] Space available after toolbar, palette and edge padding
+ * @returns {number} Display diameter in CSS pixels
  */
-const setWheelSize = (i = 400) => {
-    lastWheelSize = i;
+const setWheelSize = (diameter = 400, maxSize = Infinity) => {
+    lastWheelSize = diameter;
     const wheelDiv = document.getElementById("wheelDiv");
     const screenWidth = typeof window !== "undefined" ? window.innerWidth : 1200;
+    const reduction = screenWidth >= 1200 ? 0 : screenWidth >= 768 ? 50 : 100;
+    const size = Math.max(1, Math.min(diameter - reduction, maxSize));
 
-    if (!wheelDiv) return;
+    if (!wheelDiv) return size;
 
     wheelDiv.style.position = "absolute";
     wheelDiv.style.zIndex = "20000"; // Set z-index higher than floating windows (10000)
 
-    if (screenWidth >= 1200) {
-        wheelDiv.style.width = i + "px";
-        wheelDiv.style.height = i + "px";
-    } else if (screenWidth >= 768) {
-        wheelDiv.style.width = i - 50 + "px";
-        wheelDiv.style.height = i - 50 + "px";
-    } else {
-        wheelDiv.style.width = i - 100 + "px";
-        wheelDiv.style.height = i - 100 + "px";
-    }
-
-    wheelDiv.style.height = wheelDiv.style.width;
+    wheelDiv.style.width = size + "px";
+    wheelDiv.style.height = size + "px";
+    return size;
 };
 
 /**
@@ -275,6 +269,13 @@ const getWheelSafeBounds = block => {
     return { safeLeft, safeTop, rightBound, bottomBound };
 };
 
+const getWheelRange = (start, bound, viewport) => {
+    const end = (Number.isFinite(bound) ? bound : viewport) - 8;
+    // If the toolbar or palette consumes this axis, allow overlap on this axis only.
+    const min = Number.isFinite(start) && end - start > 1 ? start : 8;
+    return { min, end };
+};
+
 /**
  * Sizes #wheelDiv and clamps the desired position to the safe workspace rectangle.
  * Preserves the caller's desired anchor coordinates while ensuring the menu
@@ -294,16 +295,11 @@ const positionWheelDiv = (block, displaySize, desiredLeft, desiredTop, bounds = 
     if (wheelDiv) {
         wheelDiv.style.position = "absolute";
     }
-    setWheelSize(displaySize);
-
-    const size = (wheelDiv && parseInt(wheelDiv.style.width, 10)) || displaySize;
-    const minLeft = safe.safeLeft;
-    const maxLeft = Math.max(minLeft, safe.rightBound - size - 8);
-    const minTop = safe.safeTop;
-    const maxTop = Math.max(minTop, safe.bottomBound - size - 8);
-
-    const left = Math.min(maxLeft, Math.max(minLeft, desiredLeft));
-    const top = Math.min(maxTop, Math.max(minTop, desiredTop));
+    const x = getWheelRange(safe.safeLeft, safe.rightBound, window.innerWidth);
+    const y = getWheelRange(safe.safeTop, safe.bottomBound, window.innerHeight);
+    const size = setWheelSize(displaySize, Math.min(x.end - x.min, y.end - y.min));
+    const left = Math.max(x.min, Math.min(x.end - size, desiredLeft));
+    const top = Math.max(y.min, Math.min(y.end - size, desiredTop));
 
     if (wheelDiv) {
         wheelDiv.style.left = left + "px";

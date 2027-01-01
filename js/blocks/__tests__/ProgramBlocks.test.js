@@ -584,7 +584,7 @@ describe("ProgramBlocks", () => {
 
             expect(activity.save.download).toHaveBeenCalledWith(
                 "json",
-                "data:text/json;charset-utf-8," + encodeURIComponent('["data1","data2"]'),
+                "data:application/json;charset=utf-8," + encodeURIComponent('["data1","data2"]'),
                 "test.json"
             );
         });
@@ -990,7 +990,7 @@ describe("ProgramBlocks", () => {
 
             expect(activity.save.download).toHaveBeenCalledWith(
                 "json",
-                "data:text/json;charset-utf-8," + encodeURIComponent('{"key":"value"}'),
+                "data:application/json;charset=utf-8," + encodeURIComponent('{"key":"value"}'),
                 "dict.json"
             );
         });
@@ -1005,7 +1005,7 @@ describe("ProgramBlocks", () => {
 
             expect(activity.save.download).toHaveBeenCalledWith(
                 "json",
-                "data:text/json;charset-utf-8," + encodeURIComponent("{}"),
+                "data:application/json;charset=utf-8," + encodeURIComponent("{}"),
                 "dict.json"
             );
         });
@@ -1020,7 +1020,7 @@ describe("ProgramBlocks", () => {
 
             expect(activity.save.download).toHaveBeenCalledWith(
                 "json",
-                "data:text/json;charset-utf-8," + encodeURIComponent("{}"),
+                "data:application/json;charset=utf-8," + encodeURIComponent("{}"),
                 "dict.json"
             );
         });
@@ -1043,7 +1043,7 @@ describe("ProgramBlocks", () => {
 
             expect(activity.save.download).toHaveBeenCalledWith(
                 "json",
-                "data:text/json;charset-utf-8," + encodeURIComponent('{"turtle":"dict"}'),
+                "data:application/json;charset=utf-8," + encodeURIComponent('{"turtle":"dict"}'),
                 "dict.json"
             );
         });

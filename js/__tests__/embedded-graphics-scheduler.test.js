@@ -508,6 +508,46 @@ describe("EmbeddedGraphicsScheduler", () => {
         }
     });
 
+    test.each([
+        ["played", "on", false, true],
+        ["played", "off", false, false],
+        ["muted", "on", true, true],
+        ["muted", "off", true, false]
+    ])(
+        "lines in a %s note are drawn with the wrap set around them, starting with %s",
+        async (_, __, suppressOutput, start) => {
+            mockLogo.blockList = [
+                { name: "forward", connections: [null, 9] },
+                { name: "wrap", connections: [null, 9] },
+                { name: "back", connections: [null, 9] }
+            ];
+            const wrap = value => ({ blk: 1, wrap: value });
+            turtle0.singer.embeddedGraphics = {
+                3: [0, wrap(false), 0, 2, wrap(true), 2, wrap(false), 0, wrap(null), 0]
+            };
+            turtle0.singer.suppressOutput = suppressOutput;
+            turtle0.painter.wrap = start;
+            const drawn = [];
+            turtle0.painter.doForward = (steps, part, total = steps) => {
+                if (part === undefined || part === "first") {
+                    drawn.push([total, turtle0.painter.wrap]);
+                }
+            };
+
+            await scheduler.schedule(0, 1, 3, 0);
+
+            expect(drawn).toEqual([
+                [9, start],
+                [9, false],
+                [-9, false],
+                [-9, true],
+                [9, false],
+                [9, null]
+            ]);
+            expect(turtle0.painter.wrap).toBe(start);
+        }
+    );
+
     test("schedule adjusts dispatchFactor for large stepTime", async () => {
         mockLogo.deps.utils.delayExecution = jest.fn(() => Promise.resolve());
         turtle0.singer.suppressOutput = false;
