@@ -2377,8 +2377,17 @@ describe("AST2BlockList Class", () => {
             return AST2BlockList.toBlockList(AST, config)[2][1];
         };
 
-        for (const degree of ["1", "2", "3", "4", "5", "6", "7", "3♭", "4♯", "5𝄪", "6𝄫"]) {
+        for (const degree of ["1", "2", "3", "4", "5", "6", "7", "3♭", "4♯", "5𝄪", "6𝄫", "5♮"]) {
             expect(nameBlockOf(degree)).toEqual(["scaledegree2", { value: degree }]);
+        }
+
+        // The block only plays the Unicode signs, so the ASCII ones are converted.
+        expect(nameBlockOf("3#")).toEqual(["scaledegree2", { value: "3♯" }]);
+        expect(nameBlockOf("5b")).toEqual(["scaledegree2", { value: "5♭" }]);
+
+        // Strings that are not a degree from 1 to 7 with one accidental are left as they were.
+        for (const pitch of ["", "0", "8", "15", "5♯♭", "8#"]) {
+            expect(nameBlockOf(pitch)).toEqual(["solfege", { value: pitch }]);
         }
 
         // A number is not a scale degree, and other names keep their blocks.

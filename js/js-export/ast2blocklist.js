@@ -77,17 +77,19 @@ class AST2BlockList {
     }
 
     /**
-     * Returns the name of the block that holds a pitch name. The exporter writes a scale degree
-     * block as a string ("5", "3♭"), and a number block as a number.
+     * Returns the block that holds a pitch name. The exporter writes a scale degree block as a
+     * string ("5", "3♭"), and a number block as a number.
      *
      * @param {String} pitch - pitch name or scale degree
-     * @returns {String} name of the block
+     * @returns {[String, Object]} name and value of the block
      */
-    static _pitchBlockName(pitch) {
-        if (/^[1-7](?:♯|♭|𝄪|𝄫|♮)?$/u.test(pitch)) {
-            return "scaledegree2";
+    static _pitchBlock(pitch) {
+        // A scale degree block does not play the ASCII accidentals ("3#", "5b").
+        const degree = pitch.replace(/^([1-7])#$/, "$1♯").replace(/^([1-7])b$/, "$1♭");
+        if (/^[1-7](?:♯|♭|𝄪|𝄫|♮)?$/u.test(degree)) {
+            return ["scaledegree2", { value: degree }];
         }
-        return AST2BlockList._isSolfege(pitch) ? "solfege" : "notename";
+        return [AST2BlockList._isSolfege(pitch) ? "solfege" : "notename", { value: pitch }];
     }
 
     /**
@@ -1206,7 +1208,7 @@ class AST2BlockList {
                         // Handle pitch notes (solfege, note names or scale degrees). A pitch read
                         // from a box or computed is handled below like any other value.
                         vspaces += _addNthArgToBlockList(
-                            [AST2BlockList._pitchBlockName(arg), { value: arg }],
+                            AST2BlockList._pitchBlock(arg),
                             i + 1,
                             blockList,
                             parentBlockNumber
