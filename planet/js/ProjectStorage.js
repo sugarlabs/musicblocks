@@ -561,9 +561,10 @@ class ProjectStorage {
 
     async _commitToStorage(existing) {
         // Write backup of current persisted data before overwriting primary.
-        // Best-effort: if the backup slot hits quota, do not block saving
-        // the primary library or locking out startup recovery.
-        if (existing !== null) {
+        // Only back up structurally valid data so a corrupted primary cannot
+        // replace a healthy backup. Best-effort: if the backup slot hits quota,
+        // do not block saving the primary library or locking out startup recovery.
+        if (this._isValidStorageData(existing)) {
             try {
                 await this.set(this.BackupStorageKey, existing);
             } catch (backupErr) {
@@ -644,8 +645,16 @@ class ProjectStorage {
                     if (this._isValidStorageData(parsedBackup)) {
                         this.data = parsedBackup;
                         console.warn("[ProjectStorage] Restored from backup successfully.");
-                        // Re-persist recovered data as primary.
-                        await this.set(this.LocalStorageKey, this.data);
+                        // Re-persist recovered data as primary. Best-effort so a primary
+                        // write failure does not discard already-recovered in-memory data.
+                        try {
+                            await this.set(this.LocalStorageKey, this.data);
+                        } catch (persistError) {
+                            console.warn(
+                                "[ProjectStorage] Failed to re-persist recovered data to primary:",
+                                persistError
+                            );
+                        }
                     } else {
                         console.error("[ProjectStorage] Backup data has invalid structure.");
                         this.data = null;

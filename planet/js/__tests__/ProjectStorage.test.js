@@ -331,6 +331,36 @@ describe("ProjectStorage", () => {
                 "[ProjectStorage] Backup data has invalid structure."
             );
         });
+
+        it("should keep recovered in-memory data when re-persisting to primary fails", async () => {
+            const warnSpy = jest.spyOn(console, "warn").mockImplementation();
+            jest.spyOn(console, "error").mockImplementation();
+
+            const backupData = {
+                Projects: { 555: { ProjectName: "Recovered Project" } },
+                LikedProjects: {},
+                ReportedProjects: {}
+            };
+            await storage.set(storage.BackupStorageKey, backupData);
+            await storage.set(storage.LocalStorageKey, { Projects: null });
+
+            const origSet = storage.set.bind(storage);
+            jest.spyOn(storage, "set").mockImplementation(async (key, value) => {
+                if (key === storage.LocalStorageKey) {
+                    throw new Error("QuotaExceededError");
+                }
+                return origSet(key, value);
+            });
+
+            await storage.restore();
+
+            expect(storage.data).toEqual(backupData);
+            expect(storage.baseData).toEqual(backupData);
+            expect(warnSpy).toHaveBeenCalledWith(
+                "[ProjectStorage] Failed to re-persist recovered data to primary:",
+                expect.any(Error)
+            );
+        });
     });
 
     describe("port()", () => {
@@ -1787,6 +1817,28 @@ describe("ProjectStorage", () => {
             const backup = await storage.get(storage.BackupStorageKey);
             expect(backup.Projects["xyz"].ProjectName).toBe("Precious Project");
             expect(storage.data.Projects["xyz"].ProjectName).toBe("Precious Project");
+        });
+
+        it("should not overwrite healthy backup on save() when primary has invalid structure", async () => {
+            const backupData = {
+                Projects: { xyz: { ProjectName: "Precious Project" } },
+                LikedProjects: {},
+                ReportedProjects: {}
+            };
+            await storage.set(storage.BackupStorageKey, backupData);
+            await storage.set(storage.LocalStorageKey, { Projects: null });
+
+            storage.data = {
+                Projects: { newProj: { ProjectName: "New Project" } },
+                LikedProjects: {},
+                ReportedProjects: {}
+            };
+            storage.baseData = null;
+
+            await storage.save();
+
+            const backup = await storage.get(storage.BackupStorageKey);
+            expect(backup).toEqual(backupData);
         });
     });
     describe("exportBackup and importBackup", () => {
