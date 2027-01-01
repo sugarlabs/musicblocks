@@ -4164,13 +4164,14 @@ const piemenuModes = (
         );
         obj[0] = obj[0].replace(SHARP, "#").replace(FLAT, "b");
 
-        const frequency = pitchToFrequency(
-            obj[0],
-            obj[1],
-            obj[2] || 0,
-            key + " chromatic",
-            inTemperament
-        );
+        const customFrequency =
+            nonEDO && typeof that.activity.logo.synth.getCustomFrequency === "function"
+                ? that.activity.logo.synth.getCustomFrequency(`${obj[0]}${obj[1]}`, inTemperament)
+                : null;
+        const frequency =
+            typeof customFrequency === "number" && Number.isFinite(customFrequency)
+                ? customFrequency
+                : pitchToFrequency(obj[0], obj[1], obj[2] || 0, key + " chromatic", inTemperament);
         that.activity.logo.synth.trigger(0, [frequency], 1 / 12, DEFAULTVOICE, null, null);
     };
 

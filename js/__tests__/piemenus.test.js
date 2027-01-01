@@ -936,6 +936,41 @@ describe("piemenus behavioral tests", () => {
             }
         });
 
+        test("auditions saved custom ratios when a non-EDO has no note labels", () => {
+            const key = "customPreviewRatios";
+            const previousIsNonEDO = global.isNonEDO;
+            const previousGetNonEDOFrequency = global.getNonEDOFrequency;
+            const synth = mockBlock.activity.logo.synth;
+            const previousGetCustomFrequency = synth.getCustomFrequency;
+            global.isNonEDO = jest.fn().mockReturnValue(true);
+            global.getNonEDOFrequency = jest.fn().mockReturnValue(null);
+            synth.inTemperament = "just intonation";
+            synth.getCustomFrequency = jest.fn().mockReturnValue(327.03);
+            mockBlock.activity.turtles = {
+                ithTurtle: () => ({ singer: { instrumentNames: [global.DEFAULTVOICE] } })
+            };
+
+            try {
+                piemenuModes(mockBlock, "ionian", null, key);
+                mockBlock._modeWheel.navItems[0].navigateFunction();
+
+                expect(synth.getCustomFrequency).toHaveBeenCalledWith("C4", key);
+                expect(synth.trigger).toHaveBeenCalledWith(
+                    0,
+                    [327.03],
+                    1 / 12,
+                    global.DEFAULTVOICE,
+                    null,
+                    null
+                );
+                expect(synth.inTemperament).toBe("just intonation");
+            } finally {
+                global.isNonEDO = previousIsNonEDO;
+                global.getNonEDOFrequency = previousGetNonEDOFrequency;
+                synth.getCustomFrequency = previousGetCustomFrequency;
+            }
+        });
+
         test("keeps ratio-derived steps for non-EDO preview modes", () => {
             global.isNonEDO.mockReturnValue(true);
             global.getNonEDOModeSteps.mockReturnValue([3, 3, 2, 3, 3, 3, 2]);
