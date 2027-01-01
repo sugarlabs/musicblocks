@@ -442,7 +442,12 @@ describe("KeyboardController", () => {
 
             controller.__keyPressed(makeEvent({ keyCode: KEYCODE.SPACE, shiftKey: true }));
 
-            expect(activity.turtles.setStageScale).toHaveBeenCalledWith(0.5);
+            expect(activity.turtles.setStageScale).toHaveBeenLastCalledWith(0.5);
+
+            activity.turtleContainer.scaleX = 0.1625;
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.SPACE, shiftKey: true }));
+
+            expect(activity.turtles.setStageScale).toHaveBeenLastCalledWith(1);
         });
     });
 

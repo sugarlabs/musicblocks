@@ -1346,16 +1346,20 @@ describe("Turtle.TurtleView", () => {
             expect(view._media.length).toBeGreaterThan(1);
         });
 
-        it("wraps at the edge of the drawing when it is shrunk to fit the screen", () => {
+        it.each([
+            [98, [98]],
+            [99, [98, 1]]
+        ])("wraps %i characters at the edge of a shrunk drawing", (count, lineLengths) => {
             const view = makeView();
             view.container.x = 0;
             view.turtles.stage.canvas = { width: 100 };
-            // The screen shows a drawing that is 1000 units wide.
+            // The screen shows a drawing that is 1000 units wide. Without the margin,
+            // that is room for 98 characters.
             view.turtles.scale = 0.1;
 
-            view.doShowText(20, "x".repeat(80));
+            view.doShowText(20, "x".repeat(count));
 
-            expect(view._media).toHaveLength(1);
+            expect(view._media.map(line => line.text.length)).toEqual(lineLengths);
         });
 
         it("does not wrap rotated text, since the width no longer applies", () => {

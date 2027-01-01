@@ -691,7 +691,7 @@ class ContextMenuController {
 
         const gridShift = activity.toolbarHeight === 0 ? -dy : dy;
         // Shrunk grids move less than the toolbar on their own; this is the rest.
-        activity.gridContainer.y += gridShift * (1 - activity.turtles.scale);
+        activity.gridContainer.y += gridShift * (1 - activity.gridContainer.scaleY);
         for (const bitmaps of [
             activity.grandSharpBitmap,
             activity.grandFlatBitmap,

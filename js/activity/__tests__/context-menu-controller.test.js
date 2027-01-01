@@ -159,7 +159,7 @@ function makeActivity() {
         toolbarHeight: 0,
         palettes: { deltaY: jest.fn() },
         blocksContainer: { y: 0 },
-        gridContainer: makeBitmap(),
+        gridContainer: { y: 0, scaleY: 1 },
         cartesianBitmap: makeBitmap(),
         polarBitmap: makeBitmap(),
         trebleBitmap: makeBitmap(),
@@ -827,9 +827,11 @@ describe("ContextMenuController", () => {
         });
 
         test("moves a shrunk grid as far as the toolbar moves the drawing", () => {
-            activity.turtles.scale = 0.325;
+            // turtles.scale is still 1 here, as it is until a locked resize has finished.
+            activity.gridContainer.scaleY = 0.325;
             const gridTop = () =>
-                activity.gridContainer.y + activity.cartesianBitmap.y * activity.turtles.scale;
+                activity.gridContainer.y +
+                activity.cartesianBitmap.y * activity.gridContainer.scaleY;
             const before = gridTop();
 
             mockElement.offsetHeight = 128;
