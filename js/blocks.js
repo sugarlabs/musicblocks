@@ -9665,6 +9665,76 @@ class Blocks {
          * @public
          * @returns {void}
          */
+        const announceHistoryAction = (isUndo, action) => {
+            if (typeof announceToScreenReader !== "function") return;
+            const block = this.blockList && this.blockList[action.blockId];
+            const label =
+                (block && typeof block.getAccessibleLabel === "function"
+                    ? block.getAccessibleLabel()
+                    : "") ||
+                (block &&
+                    block.protoblock &&
+                    block.protoblock.staticLabels &&
+                    block.protoblock.staticLabels[0]) ||
+                (block && block.name) ||
+                "";
+
+            let msg;
+            if (isUndo) {
+                switch (action.type) {
+                    case "move":
+                        msg = label
+                            ? _("Undid moving %s").replace(/%s/g, () => label)
+                            : _("Undid move");
+                        break;
+                    case "trash":
+                        msg = label
+                            ? _("Undid deleting %s").replace(/%s/g, () => label)
+                            : _("Undid delete");
+                        break;
+                    case "restore":
+                        msg = label
+                            ? _("Undid adding %s").replace(/%s/g, () => label)
+                            : _("Undid add");
+                        break;
+                    case "value_change":
+                        msg = label
+                            ? _("Undid changing %s").replace(/%s/g, () => label)
+                            : _("Undid change");
+                        break;
+                    default:
+                        msg = _("Undone");
+                }
+            } else {
+                switch (action.type) {
+                    case "move":
+                        msg = label
+                            ? _("Redid moving %s").replace(/%s/g, () => label)
+                            : _("Redid move");
+                        break;
+                    case "trash":
+                        msg = label
+                            ? _("Redid deleting %s").replace(/%s/g, () => label)
+                            : _("Redid delete");
+                        break;
+                    case "restore":
+                        msg = label
+                            ? _("Redid adding %s").replace(/%s/g, () => label)
+                            : _("Redid add");
+                        break;
+                    case "value_change":
+                        msg = label
+                            ? _("Redid changing %s").replace(/%s/g, () => label)
+                            : _("Redid change");
+                        break;
+                    default:
+                        msg = _("Redone");
+                }
+            }
+
+            announceToScreenReader(msg, { interrupt: true, source: "history" });
+        };
+
         this._undoStep = async () => {
             if (!this.actionHistory || this.actionHistory.length === 0) {
                 this.activity.textMsg(_("Nothing to undo."), 3000);
@@ -9709,6 +9779,7 @@ class Blocks {
 
             redoHistory.push(action);
             this.isUndoingOrRedoing = false;
+            announceHistoryAction(true, action);
 
             // Cache DOM element reference for performance
             const helpfulWheelDiv = document.getElementById("helpfulWheelDiv");
@@ -9759,6 +9830,7 @@ class Blocks {
 
             history.push(action);
             this.isUndoingOrRedoing = false;
+            announceHistoryAction(false, action);
         };
 
         this.sendStackToTrash = (myBlock, addToHistory = true, from = this.dockOf(myBlock)) => {
@@ -9896,13 +9968,16 @@ class Blocks {
                 this.activity.refreshCanvas();
             }
 
-            // Announce block sent to trash to screen readers (aria-live only, no visual message)
-            const blockLabel =
-                (myBlock.protoblock &&
-                    myBlock.protoblock.staticLabels &&
-                    myBlock.protoblock.staticLabels[0]) ||
-                myBlock.name;
-            announceToScreenReader(blockLabel + " " + _("block sent to trash"));
+            // Announce block sent to trash to screen readers (aria-live only, no visual message).
+            // Skip during undo/redo because _undoStep/_redoStep emit a more specific announcement.
+            if (!this.isUndoingOrRedoing) {
+                const blockLabel =
+                    (myBlock.protoblock &&
+                        myBlock.protoblock.staticLabels &&
+                        myBlock.protoblock.staticLabels[0]) ||
+                    myBlock.name;
+                announceToScreenReader(blockLabel + " " + _("block sent to trash"));
+            }
 
             /** Adjust the stack from which we just deleted blocks. */
             if (parentBlock !== null) {
