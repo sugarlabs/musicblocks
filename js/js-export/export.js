@@ -246,6 +246,7 @@ class MusicBlocks {
 
         Singer.resetMasterVolume(globalActivity.logo);
         globalActivity.logo.prepSynths();
+        globalActivity.logo.time = Date.now();
         globalActivity.logo.firstNoteTime = null;
 
         Mouse.MouseList.forEach(mouse => mouse.run());
@@ -530,6 +531,24 @@ class MusicBlocks {
         return CAMERAVALUE;
     }
 
+    // ============================== SENSORS =================================
+
+    get CURSORX() {
+        return globalActivity.getStageX();
+    }
+
+    get CURSORY() {
+        return globalActivity.getStageY();
+    }
+
+    get MOUSEBUTTON() {
+        return globalActivity.getStageMouseDown();
+    }
+
+    get TIME() {
+        return (Date.now() - globalActivity.logo.time) / 1000;
+    }
+
     // =============================== HEAP ===================================
 
     get HEAP() {
@@ -667,6 +686,11 @@ class MusicBlocks {
 
     get CHANGEINPITCH() {
         return Singer.PitchActions.deltaPitch("deltapitch", this.turIndex);
+    }
+
+    get CURRENTPITCH() {
+        const { lastNotePlayed } = this.turtle.singer;
+        return lastNotePlayed === null ? "G4" : lastNotePlayed[0];
     }
 
     get SCALARSTEPUP() {

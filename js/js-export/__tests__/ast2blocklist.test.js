@@ -2414,6 +2414,48 @@ describe("AST2BlockList Class", () => {
         ]);
     });
 
+    test("should convert cursor, time and current pitch getters", () => {
+        for (const [getter, block] of [
+            ["CURSORX", "mousex"],
+            ["CURSORY", "mousey"],
+            ["TIME", "time"],
+            ["CURRENTPITCH", "currentpitch"]
+        ]) {
+            const code = `
+            new Mouse(async mouse => {
+                await mouse.print(mouse.${getter});
+                return mouse.ENDMOUSE;
+            });
+            MusicBlocks.run();`;
+            const AST = acorn.parse(code, { ecmaVersion: 2020 });
+
+            expect(AST2BlockList.toBlockList(AST, config)).toEqual([
+                [0, "start", 200, 200, [null, 1, null]],
+                [1, "print", 0, 0, [0, 2, null]],
+                [2, block, 0, 0, [1]]
+            ]);
+        }
+    });
+
+    test("should convert the mouse button getter in a condition", () => {
+        const code = `
+        new Mouse(async mouse => {
+            if (mouse.MOUSEBUTTON) {
+                await mouse.penDown();
+            }
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+        const AST = acorn.parse(code, { ecmaVersion: 2020 });
+
+        expect(AST2BlockList.toBlockList(AST, config)).toEqual([
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, "if", 0, 0, [0, 2, 3, null]],
+            [2, "mousebutton", 0, 0, [1]],
+            [3, "pendown", 0, 0, [1, null]]
+        ]);
+    });
+
     test("should convert heading, key, and note volume getters", () => {
         const code = `
         new Mouse(async mouse => {

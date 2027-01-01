@@ -119,6 +119,7 @@ class JSInterface {
         // Pitch blocks
         deltapitch2: "SCALARCHANGEINPITCH",
         deltapitch: "CHANGEINPITCH",
+        currentpitch: "CURRENTPITCH",
         consonantstepsizeup: "SCALARSTEPUP",
         consonantstepsizedown: "SCALARSTEPDOWN",
         // Intervals blocks
@@ -134,6 +135,11 @@ class JSInterface {
         // Media blocks
         bottompos: "BOTTOMPOS",
         camera: "CAMERA",
+        // Sensors blocks
+        mousex: "CURSORX",
+        mousey: "CURSORY",
+        mousebutton: "MOUSEBUTTON",
+        time: "TIME",
         // Heap blocks
         heap: "HEAP",
         heapLength: "HEAPLENGTH",

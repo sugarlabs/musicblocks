@@ -334,6 +334,38 @@ describe("MusicBlocks Class", () => {
         expect(musicBlocks.HEADING).toBe(90);
     });
 
+    test("should get the cursor position and mouse button while the program runs", () => {
+        globalActivity.getStageX = jest.fn().mockReturnValueOnce(12).mockReturnValueOnce(34);
+        globalActivity.getStageY = jest.fn().mockReturnValueOnce(-5).mockReturnValueOnce(6);
+        globalActivity.getStageMouseDown = jest
+            .fn()
+            .mockReturnValueOnce(false)
+            .mockReturnValueOnce(true);
+
+        expect([musicBlocks.CURSORX, musicBlocks.CURSORX]).toEqual([12, 34]);
+        expect([musicBlocks.CURSORY, musicBlocks.CURSORY]).toEqual([-5, 6]);
+        expect([musicBlocks.MOUSEBUTTON, musicBlocks.MOUSEBUTTON]).toEqual([false, true]);
+    });
+
+    test("should get TIME in seconds since the program started", () => {
+        jest.useFakeTimers();
+        try {
+            MusicBlocks.run();
+            expect(musicBlocks.TIME).toBe(0);
+            jest.advanceTimersByTime(2500);
+            expect(musicBlocks.TIME).toBe(2.5);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test("should get CURRENTPITCH, or G4 before any note is played", () => {
+        musicBlocks.turtle.singer = { lastNotePlayed: null };
+        expect(musicBlocks.CURRENTPITCH).toBe("G4");
+        musicBlocks.turtle.singer.lastNotePlayed = ["C5", 4];
+        expect(musicBlocks.CURRENTPITCH).toBe("C5");
+    });
+
     test("should get PENSIZE", () => {
         musicBlocks.turtle.painter = { stroke: 5 };
         expect(musicBlocks.PENSIZE).toBe(5);
