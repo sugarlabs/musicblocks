@@ -329,6 +329,7 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
     // Blocks that accent notes can be nested, so count how deep the notes are: an inner
     // block ending must not end the accents of the outer one.
     let articulationDepth = 0;
+    let harmonicsDepth = 0;
     let tupletDuration = 0;
     let multivoice = false;
     // A DrumStaff does not accept a plain Voice.
@@ -540,10 +541,16 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     }
                     break;
                 case "begin harmonics":
-                    logo.notationNotes[turtle] += "\\harmonicsOn ";
+                    if (harmonicsDepth === 0) {
+                        logo.notationNotes[turtle] += "\\harmonicsOn ";
+                    }
+                    harmonicsDepth++;
                     break;
                 case "end harmonics":
-                    logo.notationNotes[turtle] += "\\harmonicsOff ";
+                    harmonicsDepth = Math.max(0, harmonicsDepth - 1);
+                    if (harmonicsDepth === 0) {
+                        logo.notationNotes[turtle] += "\\harmonicsOff ";
+                    }
                     break;
                 case "tie":
                     if (!__tieTouchesRest(i)) {
