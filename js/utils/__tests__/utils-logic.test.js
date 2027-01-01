@@ -237,6 +237,19 @@ describe("Utility Logic Functions", () => {
             expect(nearestBeat(50, Infinity)).toEqual([0, 0]);
             expect(nearestBeat(50, NaN)).toEqual([0, 0]);
         });
+
+        it("does not walk a huge finite beat count one step at a time", () => {
+            expect(nearestBeat(50, 1e12)).toEqual([5e11, 1e12]);
+        });
+
+        it("rounds an exact half-step down on the fast path", () => {
+            expect(nearestBeat(50, 2000001)).toEqual([1000000, 2000001]);
+        });
+
+        it("keeps the count when the beat product is an odd integer past 2^52", () => {
+            const beats = 4503599627370497;
+            expect(nearestBeat(100, beats)).toEqual([beats, beats]);
+        });
     });
 
     describe("oneHundredToFraction()", () => {

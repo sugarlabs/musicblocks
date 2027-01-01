@@ -897,6 +897,7 @@ class SaveInterface {
                         }
 
                         const instrumentTrack = instrumentTracks.get(instrument);
+                        const soundingDuration = duration * (noteData.sounding ?? 1);
 
                         pitches.forEach(pitch => {
                             const held = noteData.tied ? heldNotes.get(pitchKey(pitch)) : undefined;
@@ -931,7 +932,7 @@ class SaveInterface {
                                 instrumentTrack.addNote({
                                     name: noteName,
                                     time: globalTime,
-                                    duration: duration,
+                                    duration: soundingDuration,
                                     velocity: noteVelocity(noteData.volume?.note, 0.8)
                                 });
                             } catch (e) {
@@ -981,7 +982,7 @@ class SaveInterface {
                                                 instrumentTrack.addNote({
                                                     name: fallbackName,
                                                     time: globalTime,
-                                                    duration: duration,
+                                                    duration: soundingDuration,
                                                     velocity: noteVelocity(
                                                         noteData.volume?.note,
                                                         0.8
