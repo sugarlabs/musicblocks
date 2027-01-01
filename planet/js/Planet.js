@@ -406,9 +406,18 @@ class Planet {
             if (e.data.type === "MB_GIT_CREATED") {
                 const id = e.data.projectId || this.ProjectStorage.getCurrentProjectID();
                 if (!id) return;
+                const projectMissing = () =>
+                    this.ProjectStorage.data !== undefined &&
+                    (!this.ProjectStorage.data?.Projects ||
+                        !Object.prototype.hasOwnProperty.call(
+                            this.ProjectStorage.data.Projects,
+                            id
+                        ));
+                if (projectMissing()) return;
                 const { repoName, hashedKey, displayName, description } = e.data;
                 if (displayName) {
                     await this.ProjectStorage.renameProject(id, displayName);
+                    if (projectMissing()) return;
                 }
                 await this.ProjectStorage.addGitRepoData(
                     id,
