@@ -1466,6 +1466,16 @@ body.highcontrast #themedropdown li > a:hover {
         max-height: min(380px, calc(100vh - 120px)) !important;
         overflow-y: auto !important;
     }
+    /* Allow the Theme dropdown to escape toolbar overflow clipping on small screens. */
+    #aux-toolbar .aux-group > li:has(> [data-activates="themedropdown"]) {
+        position: static !important;
+    }
+    #themedropdown[style*="display: block"] {
+        left: auto !important;
+        right: 16px !important;
+        transform: none !important;
+    }
+
     #aux-toolbar .aux-nav-container::-webkit-scrollbar {
         display: none;
     }
