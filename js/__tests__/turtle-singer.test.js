@@ -3942,6 +3942,82 @@ describe("processNote notation and MIDI emission guards against non-positive dur
         expect(calls[0].slice(1)).toEqual([["snare drum"], 4]);
     });
 
+    // Runs a test with the real conversions between pitches and frequencies.
+    const withRealPitches = play => {
+        const saved = {
+            parseNoteString: global.parseNoteString,
+            frequencyToPitch: global.frequencyToPitch,
+            pitchToFrequency: global.pitchToFrequency
+        };
+        global.parseNoteString = musicUtils.parseNoteString;
+        global.frequencyToPitch = musicUtils.frequencyToPitch;
+        global.pitchToFrequency = musicUtils.pitchToFrequency;
+        Singer.clearPitchToFrequencyCache();
+        try {
+            return play();
+        } finally {
+            Object.assign(global, saved);
+            Singer.clearPitchToFrequencyCache();
+        }
+    };
+
+    // Plays a quarter note in a Harmonic and returns the pitches written to MIDI.
+    const playInHarmonic = (harmonic, pitches, hertz = 0) => {
+        const blk = "harmonicNoteBlk";
+        turtleMock.singer.inNoteBlock = [blk];
+        turtleMock.singer.notePitches = { [blk]: pitches };
+        turtleMock.singer.noteOctaves = { [blk]: pitches.map(() => 4) };
+        turtleMock.singer.noteCents = { [blk]: pitches.map(() => (hertz ? 39 : 0)) };
+        turtleMock.singer.noteHertz = { [blk]: pitches.map(() => hertz) };
+        turtleMock.singer.noteDrums = { [blk]: [] };
+        turtleMock.singer.noteBeatValues = { [blk]: pitches.map(() => 1) };
+        turtleMock.singer.instrumentNames = ["piano"];
+        turtleMock.singer.oscList = { [blk]: [] };
+        turtleMock.singer.bpm = [90];
+        turtleMock.singer.inHarmonic = ["harmonicBlk"];
+        turtleMock.singer.partials = [[...Array(harmonic).fill(0), 1]];
+
+        const savedGetNote = global.getNote;
+        global.getNote = jest.fn((note, octave) => [note, octave]);
+        try {
+            withRealPitches(() => Singer.processNote(activityMock, 4, false, blk, 0, jest.fn()));
+        } finally {
+            global.getNote = savedGetNote;
+        }
+
+        expect(activityMock.logo.notationMIDI).toHaveBeenCalledTimes(1);
+        return activityMock.logo.notationMIDI.mock.calls[0][0];
+    };
+
+    test.each([
+        ["Harmonic 0", 0, ["C"], 0, ["C4"]],
+        ["Harmonic 1", 1, ["C"], 0, ["C5"]],
+        ["Harmonic 2", 2, ["C"], 0, ["G5"]],
+        ["Harmonic 1 around a chord", 1, ["C", "E"], 0, ["C5", "E5"]],
+        ["Harmonic 1 around a hertz pitch", 1, ["A"], 450, ["A5"]],
+        ["Harmonic 1 around a rest", 1, ["rest"], 0, ["R"]],
+        // C4 times 101 is far above G9, the highest MIDI note.
+        ["Harmonic 100", 100, ["C"], 0, ["G9"]]
+    ])("writes the pitch that sounds in %s to MIDI", (_case, harmonic, pitches, hertz, written) => {
+        expect(playInHarmonic(harmonic, pitches, hertz)).toEqual(written);
+    });
+
+    test("keeps the written pitch of a note in a Harmonic for sheet music", () => {
+        playInHarmonic(1, ["C"]);
+        expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(["C4"], 4, 0, -1, []);
+    });
+
+    test("writes a Neighbor in a Harmonic to MIDI as the notes it plays, which are not raised", () => {
+        turtleMock.singer.inHarmonic = ["harmonicBlk"];
+        turtleMock.singer.partials = [[0, 1]];
+        const written = withRealPitches(() => playInNeighbor({ pitches: ["C"], octaves: [4] }));
+        expect(written).toEqual([
+            [["C4"], [], 16],
+            [["D4"], [], 16],
+            [["C4"], [], 8]
+        ]);
+    });
+
     test("passes every drum in a note to the notation", () => {
         const blk = "twoDrumsNoteBlk";
         turtleMock.singer.inNoteBlock = [blk];

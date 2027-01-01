@@ -3363,6 +3363,19 @@ class Singer {
                                         last(tur.singer.instrumentNames) ||
                                         (tur.singer.voices.length > 0 && last(tur.singer.voices)) ||
                                         DEFAULTVOICE;
+                                    // A Harmonic plays a multiple of the note's frequency, but a
+                                    // Neighbor plays its notes as they are written.
+                                    const harmonic = doNeighbor
+                                        ? 1
+                                        : Math.max(partials.indexOf(1), 0) + 1;
+                                    const nearestMidiNote = frequency => {
+                                        // The highest MIDI note is G9, at 12543.85 Hz.
+                                        const [name, octave] = frequencyToPitch(
+                                            Math.min(frequency * harmonic, 12543.85),
+                                            "equal"
+                                        );
+                                        return name + octave;
+                                    };
                                     // A note with cents or set in hertz is a frequency; MIDI
                                     // takes the nearest 12-EDO note name. Notes played outside
                                     // 12-EDO are also converted to their nearest 12-EDO note so
@@ -3373,8 +3386,10 @@ class Singer {
                                             if (
                                                 note !== "R" &&
                                                 activity.logo.synth &&
-                                                activity.logo.synth.inTemperament &&
-                                                activity.logo.synth.inTemperament !== "equal"
+                                                (harmonic > 1 ||
+                                                    (activity.logo.synth.inTemperament &&
+                                                        activity.logo.synth.inTemperament !==
+                                                            "equal"))
                                             ) {
                                                 const cleanNote =
                                                     typeof note === "string"
@@ -3394,18 +3409,13 @@ class Singer {
                                                         isFinite(freq) &&
                                                         freq > 0
                                                     ) {
-                                                        const [name12, octave12] = frequencyToPitch(
-                                                            freq,
-                                                            "equal"
-                                                        );
-                                                        return name12 + octave12;
+                                                        return nearestMidiNote(freq);
                                                     }
                                                 }
                                             }
                                             return note;
                                         }
-                                        const [name, octave] = frequencyToPitch(note, "equal");
-                                        return name + octave;
+                                        return nearestMidiNote(note);
                                     };
                                     const writeMIDI = (pitches, drums, noteValue) =>
                                         activity.logo.notationMIDI(
