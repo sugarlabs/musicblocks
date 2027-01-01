@@ -3245,7 +3245,10 @@ describe("Blocks Foundation", () => {
                 expect(blocks.loadNewBlocks).not.toHaveBeenCalled();
             });
 
-            it("queues each selected root and records its own completed paste", () => {
+            it.each([
+                ["hidden", "none", 135, 105],
+                ["visible", "block", 778, 616]
+            ])("queues selected roots with the wheel %s", (_label, display, x, y) => {
                 const { SelectionController } = require("../activity/selection-controller");
                 const { PubSub } = require("../pubsub");
                 const savedPubsub = global.pubsub;
@@ -3253,45 +3256,57 @@ describe("Blocks Foundation", () => {
                 const savedDocById = global.docById;
                 blocks.blockList = [
                     { ...makeBlock("number", 17, [null], true), blockIndex: 0 },
-                    { ...makeBlock("text", "second stack", [null], true), blockIndex: 1 }
+                    { ...makeBlock("text", "second stack", [null], true), blockIndex: 1 },
+                    { ...makeBlock("number", 24, [null], true), blockIndex: 2 }
                 ];
                 blocks.selectionModeOn = true;
                 blocks.selectedBlocks = [...blocks.blockList];
                 blocks.redoActionHistory = [{ type: "restore", blockId: 4 }];
                 blocks._loadNewBlocksNow = jest.fn();
                 mockActivity.blocks = blocks;
-                mockActivity.closeHelpfulWheel = jest.fn();
+                mockActivity.blocksContainer.x = 40;
+                mockActivity.blocksContainer.y = -30;
+                const wheel = { style: { display }, offsetLeft: 578, offsetTop: 456 };
+                mockActivity.closeHelpfulWheel = jest.fn(() => {
+                    wheel.style.display = "none";
+                });
                 const selection = new SelectionController(mockActivity);
 
                 try {
                     global.pubsub = new PubSub();
                     global.deepClone = require("../utils/utils-logic").deepClone;
-                    global.docById = jest.fn(() => ({ style: { display: "none" } }));
+                    global.docById = jest.fn(() => wheel);
                     selection.copyMultipleBlocks();
 
                     expect(blocks._loadNewBlocksNow).toHaveBeenCalledTimes(1);
-                    const [firstStack, firstToken] = blocks._loadNewBlocksNow.mock.calls[0];
-                    expect(firstStack[0][1]).toEqual(["number", { value: 17 }]);
                     expect(blocks.actionHistory).toEqual([]);
                     expect(blocks.redoActionHistory).toHaveLength(1);
 
-                    global.pubsub.emit("finishedLoading", { token: firstToken, firstBlock: 2 });
-                    blocks._advanceLoadQueue();
-                    expect(blocks._loadNewBlocksNow).toHaveBeenCalledTimes(2);
-                    const [secondStack, secondToken] = blocks._loadNewBlocksNow.mock.calls[1];
-                    expect(secondStack).toEqual([
-                        [0, ["text", { value: "second stack" }], 196, 96, [null]]
-                    ]);
+                    const values = [
+                        ["number", { value: 17 }],
+                        ["text", { value: "second stack" }],
+                        ["number", { value: 24 }]
+                    ];
+                    for (const [index, value] of values.entries()) {
+                        expect(blocks._loadNewBlocksNow).toHaveBeenCalledTimes(index + 1);
+                        const [stack, token] = blocks._loadNewBlocksNow.mock.calls[index];
+                        const offset = 21 * index;
+                        expect(stack).toEqual([[0, value, x + offset, y + offset, [null]]]);
+                        global.pubsub.emit("finishedLoading", { token, firstBlock: index + 3 });
+                        blocks._advanceLoadQueue();
+                    }
 
-                    global.pubsub.emit("finishedLoading", { token: secondToken, firstBlock: 3 });
-                    blocks._advanceLoadQueue();
+                    expect(blocks.isLoading()).toBe(false);
                     expect(blocks.actionHistory).toEqual([
-                        { type: "restore", blockId: 2 },
-                        { type: "restore", blockId: 3 }
+                        { type: "restore", blockId: 3 },
+                        { type: "restore", blockId: 4 },
+                        { type: "restore", blockId: 5 }
                     ]);
                     expect(blocks.redoActionHistory).toEqual([]);
-                    expect(blocks.selectedStack).toBe(1);
-                    expect(blocks.selectedBlocksObj).toEqual(secondStack);
+                    expect(blocks.selectedStack).toBe(2);
+                    expect(blocks.selectedBlocksObj).toBe(
+                        blocks._loadNewBlocksNow.mock.calls[2][0]
+                    );
                 } finally {
                     global.docById = savedDocById;
                     global.deepClone = savedDeepClone;

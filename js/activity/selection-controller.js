@@ -367,6 +367,7 @@ class SelectionController {
             activity.blocks.selectedBlocks.length &&
             !activity.blocks.isLoading()
         ) {
+            const pasteAnchor = activity.blocks.getPasteAnchor();
             let pasteDx = 0,
                 pasteDy = 0;
             const roots = this._selectionRoots(activity.blocks.selectedBlocks);
@@ -377,7 +378,7 @@ class SelectionController {
                 activity.blocks.pasteDx = pasteDx;
                 activity.blocks.pasteDy = pasteDy;
                 // The load queue serializes the pastes in this operation.
-                activity.blocks.pasteStack(true);
+                activity.blocks.pasteStack(true, pasteAnchor);
                 pasteDx += 21;
                 pasteDy += 21;
             }

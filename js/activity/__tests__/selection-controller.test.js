@@ -64,6 +64,7 @@ function makeActivity() {
             isLoading: jest.fn(() => false),
             pasteDx: 0,
             pasteDy: 0,
+            getPasteAnchor: jest.fn(() => ({ x: 175, y: 75 })),
             prepareStackForCopy: jest.fn(),
             pasteStack: jest.fn()
         },
