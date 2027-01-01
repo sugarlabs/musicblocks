@@ -1580,6 +1580,32 @@ describe("ProjectStorage", () => {
             expect(persisted.Projects["proj2"].ProjectData).toBe("data-B-orig");
         });
 
+        it.each([
+            ["uninitialized storage", null],
+            ["missing project collection", {}],
+            ["deleted project", { Projects: {} }]
+        ])("ignores stale rename and publish callbacks with %s", async (_, data) => {
+            storage.data = data;
+            mockPlanet._postGitState = jest.fn();
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+
+            await expect(storage.renameProject("missing", "New Name")).resolves.toBeUndefined();
+            await expect(storage.addPublishedData("missing", { id: 42 })).resolves.toBeUndefined();
+
+            expect(saveSpy).not.toHaveBeenCalled();
+            expect(mockPlanet._postGitState).not.toHaveBeenCalled();
+        });
+
+        it("persists published data for an existing project", async () => {
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+            const published = { id: 42 };
+
+            await storage.addPublishedData("proj1", published);
+
+            expect(storage.data.Projects.proj1.PublishedData).toEqual(published);
+            expect(saveSpy).toHaveBeenCalledTimes(1);
+        });
+
         it("renameProject should update project name", async () => {
             const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
             await storage.renameProject("proj1", "New Name");
