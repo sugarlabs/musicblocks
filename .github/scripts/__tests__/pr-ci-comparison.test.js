@@ -1106,6 +1106,43 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
     });
 
     describe("formatFailureComment, formatSuccessComment & sanitizeText", () => {
+        test("separates unavailable job evidence from skipped tests in the summary", () => {
+            const job = {
+                kind: "job",
+                job: "Lint",
+                title: "Lint",
+                reason: "master_jobs_unavailable"
+            };
+            const skipped = {
+                kind: "assertion",
+                file: "a.test.js",
+                title: "example",
+                reason: "skipped"
+            };
+            const body = formatFailureComment({
+                prRun: { id: 42, head_sha: "head123" },
+                pr: { base: { sha: "base123" } },
+                masterBaseline: {
+                    run: { id: 41, head_sha: "base123" },
+                    manifest: { failures: [] },
+                    matchType: "pr-base"
+                },
+                prManifest: { failures: [] },
+                failedJobs: [],
+                diff: {
+                    existing: [],
+                    newFailures: [],
+                    fixed: [],
+                    inconclusive: [job, skipped, job]
+                }
+            });
+
+            expect(body).toContain(
+                "Why inconclusive: 2 master job statuses unavailable; 1 skipped."
+            );
+            expect(body).not.toContain("3** baseline failure(s)");
+        });
+
         test("truncates long failure lists, renders errorChanged/inconclusive tags, and escapes markers", () => {
             expect(sanitizeText("test <!-- pr-ci-comparison:v1 --> `cmd`\nline2")).toBe(
                 "test &lt;!-- pr-ci-comparison:v1 --> 'cmd' line2"
