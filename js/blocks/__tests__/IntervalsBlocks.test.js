@@ -1386,17 +1386,36 @@ describe("setupIntervalsBlocks", () => {
             expect(logo.turtleDicts[turtleIndex]).not.toBe(originalDict);
         });
 
-        it("Changes to a mouse's own entries while measuring are discarded", () => {
-            logo.mouseDicts = { [turtleIndex]: { 0: { score: 42 } } };
-            logo.runFromBlockNow = jest.fn(() => {
-                logo.mouseDicts[turtleIndex][0].score = -1;
-            });
+        it.each([
+            ["existing entries, normal run", 42, false],
+            ["existing entries, aborted run", 42, true],
+            ["no entries yet, normal run", undefined, false],
+            ["no entries yet, aborted run", undefined, true]
+        ])(
+            "Changes to a mouse's own entries while measuring are discarded: %s",
+            (_case, score, aborts) => {
+                logo.mouseDicts = score ? { [turtleIndex]: { 0: { score } } } : {};
+                const scoresAtStart = [];
+                logo.runFromBlockNow = jest.fn(() => {
+                    const entries = (logo.mouseDicts[turtleIndex] ??= {});
+                    scoresAtStart.push(entries[0]?.score);
+                    (entries[0] ??= {}).score = -1;
+                    if (aborts) throw new Error("Inner failure");
+                });
 
-            createdBlocks.measureintervalsemitones.arg(logo, turtleIndex, "blkMeasure");
+                // The second measurement must not see what the first one changed.
+                for (let run = 0; run < 2; run++) {
+                    const measurement = expect(() =>
+                        createdBlocks.measureintervalsemitones.arg(logo, turtleIndex, "blkMeasure")
+                    );
+                    if (aborts) measurement.toThrow("Inner failure");
+                    else measurement.not.toThrow();
 
-            expect(logo.runFromBlockNow).toHaveBeenCalled();
-            expect(logo.mouseDicts[turtleIndex]).toEqual({ 0: { score: 42 } });
-        });
+                    expect(logo.mouseDicts[turtleIndex]).toEqual(score ? { 0: { score } } : {});
+                }
+                expect(scoresAtStart).toEqual([score, score]);
+            }
+        );
     });
 
     describe("Musical and Painter state restoration during measurement", () => {
