@@ -628,6 +628,13 @@ class ProjectManager {
                     );
                 }
             }
+            if (
+                (sessionSource === "local" || sessionSource === "idb") &&
+                that.toolbar &&
+                typeof that.toolbar.updateProjectName === "function"
+            ) {
+                that.toolbar.updateProjectName(currentProject);
+            }
             that.keyboardEnableFlag = 1;
 
             pubsub.off("finishedLoading", __afterLoad);
@@ -1098,6 +1105,12 @@ class ProjectManager {
 
             setTimeout(() => {
                 that.sendAllToTrash(false, false);
+                const projectName = _("My Project");
+                that.storage.currentProject = projectName;
+
+                if (that.toolbar && typeof that.toolbar.updateProjectName === "function") {
+                    that.toolbar.updateProjectName(projectName);
+                }
                 that.blocks.loadNewBlocks(DATAOBJS);
             }, 1000);
         }
