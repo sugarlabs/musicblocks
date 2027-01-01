@@ -1866,10 +1866,7 @@ class ProjectManager {
                             const cleanData = rawData.replace(/\n/g, " ");
                             let obj;
                             try {
-                                obj = parseProjectFileData(
-                                    cleanData,
-                                    that.fileChooser.files[0]?.name
-                                );
+                                obj = parseProjectFileData(cleanData, file?.name);
                                 if (obj === null) {
                                     that.errorMsg(_("Cannot find project data in this file."));
                                     finishLoading();
@@ -1879,15 +1876,14 @@ class ProjectManager {
                                     that.palettes.dict[name].hideMenu(true);
                                 }
 
-                                if (!that.merging) {
+                                if (!merge) {
                                     await replaceProjectFromFile(
                                         obj,
-                                        that.fileChooser.files[0],
+                                        file,
                                         "loadProjectFromFile",
                                         false
                                     );
                                 } else {
-                                    that.merging = false;
                                     that.blocks.loadNewBlocks(obj, true);
                                     that.loading = false;
                                     that.refreshCanvas();
@@ -2063,7 +2059,8 @@ class ProjectManager {
                     const isABC = extension === "abc";
                     const isMXML =
                         extension === "xml" || extension === "musicxml" || extension === "mxl";
-                    if (isMidi || isABC || isMXML) that.merging = false;
+                    // Every reader uses the captured value, so reset for the next choice.
+                    that.merging = false;
                     if (isMidi) {
                         midiReader.readAsArrayBuffer(file);
                     } else if (isABC) {

@@ -5807,9 +5807,10 @@ describe("ABC and MusicXML import replace the open project", () => {
                 }
             };
             if (name.endsWith(".abc")) global.ABCJS.parseOnly.mockReturnValueOnce([tune]);
+            const submit = jest.fn(() => 1);
             const activity = makeActivity({
                 merging: true,
-                parseMXML: jest.fn(async (data, beforeLoad) => beforeLoad(() => 1))
+                parseMXML: jest.fn(async (data, beforeLoad) => beforeLoad(submit))
             });
             const listeners = {};
             activity.fileChooser.addEventListener = jest.fn((type, fn) => (listeners[type] = fn));
@@ -5825,8 +5826,36 @@ describe("ABC and MusicXML import replace the open project", () => {
             document.getElementById.mockRestore();
 
             expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+            // The merge must also add the file, not just skip the clearing.
+            const added = name.endsWith(".abc") ? activity.parseABC : submit;
+            expect(added).toHaveBeenCalledTimes(1);
         }
     );
+
+    it("still merges a .tb file when another chooser is opened before it is read", async () => {
+        let finishRead;
+        global.FileReader = class {
+            readAsText() {
+                this.result = '[[0,"start",0,0,[]]]';
+                finishRead = () => this.onload({ target: { result: this.result } });
+            }
+        };
+        const activity = makeActivity({ merging: true });
+        const listeners = {};
+        activity.fileChooser.addEventListener = jest.fn((type, fn) => (listeners[type] = fn));
+        jest.spyOn(document, "getElementById").mockReturnValue({ addEventListener: jest.fn() });
+        new ProjectManager(activity)._setupFileHandlers();
+        activity.fileChooser.files = [{ name: "song.tb" }];
+
+        listeners.change();
+        activity.merging = false; // what opening the Load chooser does
+        finishRead();
+        await new Promise(resolve => setTimeout(resolve, 300));
+        document.getElementById.mockRestore();
+
+        expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith(expect.any(Array), true);
+        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+    });
 
     it("keeps the workspace when merging an ABC file", async () => {
         global.ABCJS.parseOnly.mockReturnValueOnce([tune]);
