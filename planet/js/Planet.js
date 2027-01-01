@@ -409,6 +409,8 @@ class Planet {
                 const { repoName, hashedKey, displayName, description } = e.data;
                 if (displayName) {
                     await this.ProjectStorage.renameProject(id, displayName);
+                    // A late response must not recreate a project deleted before or during rename.
+                    if (!this.ProjectStorage.data?.Projects?.[id]) return;
                 }
                 await this.ProjectStorage.addGitRepoData(
                     id,

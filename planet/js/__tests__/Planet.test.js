@@ -895,8 +895,42 @@ describe("Planet", () => {
             }
         );
 
+        it("ignores a delayed repo creation message for a deleted project", async () => {
+            const ProjectStorage = require("../ProjectStorage.js");
+            const storage = new ProjectStorage(planet);
+            storage.data = { Projects: {} };
+            storage.save = jest.fn().mockResolvedValue();
+            storage.init = jest.fn().mockResolvedValue();
+            global.ProjectStorage.mockReturnValue(storage);
+            planet._postGitState = jest.fn();
+            planet.LocalPlanet = { updateProjects: jest.fn() };
+            const addListener = jest.spyOn(window, "addEventListener");
+            let onMessage;
+            try {
+                await planet.init();
+                onMessage = addListener.mock.calls.find(call => call[0] === "message")[1];
+                await onMessage({
+                    origin: window.location.origin,
+                    data: {
+                        type: "MB_GIT_CREATED",
+                        projectId: "deleted",
+                        repoName: "old-song",
+                        displayName: "Old Song"
+                    }
+                });
+                expect(storage.data.Projects).toEqual({});
+                expect(storage.save).not.toHaveBeenCalled();
+                expect(planet._postGitState).not.toHaveBeenCalled();
+                expect(planet.LocalPlanet.updateProjects).not.toHaveBeenCalled();
+            } finally {
+                if (onMessage) window.removeEventListener("message", onMessage);
+                addListener.mockRestore();
+            }
+        });
+
         it("links a created repo to the project tracking started in", async () => {
             const addListener = jest.spyOn(window, "addEventListener");
+            mockProjectStorage.data = { Projects: { guitar: {} } };
             mockProjectStorage.getCurrentProjectID = jest.fn(() => "copy");
             mockProjectStorage.renameProject = jest.fn().mockResolvedValue();
             mockProjectStorage.addGitRepoData = jest.fn().mockResolvedValue();
