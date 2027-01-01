@@ -217,7 +217,12 @@ describe("Turtles Class", () => {
             addChild: jest.fn(child => {
                 child.parent = realTurtles._stage;
                 children.push(child);
-            })
+            }),
+            addChildAt: jest.fn((child, index) => {
+                child.parent = realTurtles._stage;
+                children.splice(index, 0, child);
+            }),
+            getChildIndex: child => children.indexOf(child)
         };
         realTurtles._canvas = { width: 1200, height: 900, style: {} };
         realTurtles._scale = 1.0;
@@ -234,6 +239,10 @@ describe("Turtles Class", () => {
         expect(children.indexOf(first.penstrokes)).toBeLessThan(children.indexOf(first.container));
         expect(children.indexOf(first.penstrokes)).toBeLessThan(children.indexOf(second.container));
         expect(children).toHaveLength(5);
+        // Shown images stay under the drawing, as with a layer per turtle.
+        expect(children.indexOf(second.imageContainer)).toBeLessThan(
+            children.indexOf(first.penstrokes)
+        );
     });
 
     test("should toggle running state correctly", () => {
