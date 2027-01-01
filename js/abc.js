@@ -503,11 +503,16 @@ class AbcExporter {
         this.parts.push(decoration);
     }
 
+    // Whether the next field goes at the start of a line, before any waiting decoration.
+    __atLineStart() {
+        let at = this.prefixStart === null ? this.parts.length : this.prefixStart;
+        while (at > 0 && this.parts[at - 1] === "") at--;
+        return at === 0 || this.parts[at - 1].endsWith("\n");
+    }
+
     __pushField(field, ownLine = false) {
         const at = this.prefixStart === null ? this.parts.length : this.prefixStart;
-        const written = this.parts.slice(0, at).join("");
-        const insert =
-            ownLine && written !== "" && !written.endsWith("\n") ? ["\n", field] : [field];
+        const insert = ownLine && !this.__atLineStart() ? ["\n", field] : [field];
         this.parts.splice(at, 0, ...insert);
         if (this.prefixStart !== null) {
             this.prefixStart += insert.length;
@@ -568,8 +573,8 @@ class AbcExporter {
     processStringMarker(obj, i) {
         switch (obj) {
             case "break":
-                if (i > 0 && this.parts.join("") !== "" && !this.parts.join("").endsWith("\n")) {
-                    this.parts.push("\n");
+                if (i > 0 && !this.__atLineStart()) {
+                    this.__pushField("\n");
                 }
                 this.counter = 0;
                 break;
@@ -913,8 +918,15 @@ class AbcExporter {
         if (!inChordContinuation && this.__onBarline()) {
             this.__pushBarLine();
         }
-        if (this.counter % 8 === 0 && this.counter > 0 && !inChordContinuation) {
-            this.parts.push("\n");
+        // The new line goes before such a decoration too, or the mark would end the old one.
+        // At the start of a line it would leave a blank one, which ends the tune.
+        if (
+            this.counter % 8 === 0 &&
+            this.counter > 0 &&
+            !inChordContinuation &&
+            !this.__atLineStart()
+        ) {
+            this.__pushField("\n");
         }
         if (!inChordContinuation) {
             this.counter += 1;
