@@ -1299,6 +1299,10 @@ class ProjectManager {
                     case "tempo":
                     case "pitchslider":
                     case "musickeyboard":
+                    case "chordbuilder":
+                    case "modewidget":
+                    case "status":
+                    case "temperament":
                         args = {
                             collapsed: myBlock.collapsed
                         };

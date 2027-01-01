@@ -17,6 +17,7 @@
 /* global jest, describe, it, expect, beforeEach, afterEach, beforeAll, afterAll */
 
 const Blocks = require("../blocks");
+const { ProjectManager } = require("../project-manager");
 const ManagedTimer = require("../utils/ManagedTimer");
 const { WorkspaceLayoutController } = require("../activity/workspace-layout-controller");
 
@@ -4652,6 +4653,49 @@ describe("Blocks Foundation", () => {
                 flags.midiMeterContinuation === true
             );
         });
+
+        describe.each(["chordbuilder", "modewidget", "status", "temperament"])(
+            "collapsed state of a %s block",
+            name => {
+                // Loads the project into a workspace that already holds two blocks, and
+                // returns the ids of the blocks to collapse once the load finishes.
+                const loadProject = project => {
+                    const blocks = new Blocks(mockActivity);
+                    blocks.blockList = [null, null];
+                    blocks.protoBlockDict = {
+                        [name]: { hasCapability: capability => capability === "collapsible" }
+                    };
+                    blocks.setActionProtoVisibility = jest.fn();
+                    blocks._processOneBlock = jest.fn();
+                    blocks.loadNewBlocks(project);
+                    return blocks.blocksToCollapse;
+                };
+
+                it.each([
+                    [true, [2]],
+                    [false, []]
+                ])("survives a save and reload when collapsed is %s", (collapsed, toCollapse) => {
+                    const block = {
+                        name,
+                        trash: false,
+                        collapsed,
+                        container: { x: 0, y: 0 },
+                        connections: [null, null, null],
+                        isValueBlock: () => false
+                    };
+                    const saved = new ProjectManager({
+                        blocks: { blockList: [block] },
+                        logo: { getRestoredConnections: () => new Map() }
+                    }).prepareExport();
+
+                    expect(loadProject(JSON.parse(saved))).toEqual(toCollapse);
+                });
+
+                it("loads expanded from a project saved without it", () => {
+                    expect(loadProject([[0, name, 0, 0, [null, null, null]]])).toEqual([]);
+                });
+            }
+        );
 
         it("restores the Rhythm Maker edits, moving the drum ids like connections", () => {
             const blocks = new Blocks(mockActivity);
