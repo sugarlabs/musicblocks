@@ -97,6 +97,19 @@ describe("renderClearConfirmation", () => {
         expect(onClearCanvas).not.toHaveBeenCalled();
     });
 
+    test("Cancel invokes onCancel and closes the dialog without calling onConfirm", () => {
+        const onConfirm = jest.fn();
+        const onCancel = jest.fn();
+
+        renderClearConfirmation(makeActivity(), { onConfirm, onCancel });
+
+        document.querySelector(".cancel-button").click();
+
+        expect(document.getElementById("clear-confirm")).toBeNull();
+        expect(onCancel).toHaveBeenCalledTimes(1);
+        expect(onConfirm).not.toHaveBeenCalled();
+    });
+
     test("moves focus into the dialog and restores it on close", () => {
         const invoker = document.createElement("button");
         invoker.id = "clear-invoker";

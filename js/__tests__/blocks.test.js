@@ -11963,6 +11963,116 @@ describe("sendStackToTrash – turtle container guard", () => {
             expect(blocksInstance.deleteActionBlock).not.toHaveBeenCalled();
             expect(actionBlock.trash).toBe(false);
         });
+
+        it("detects a nameddo caller connected through its last connection", () => {
+            const actionBlock = {
+                name: "action",
+                connections: [null, 1, null],
+                trash: false
+            };
+
+            const actionNameBlock = {
+                name: "text",
+                value: "myAction",
+                connections: [0, null],
+                trash: false
+            };
+
+            const callerBlock = {
+                name: "nameddo",
+                privateData: "myAction",
+                connections: [null, 3],
+                trash: false
+            };
+
+            const childBlock = {
+                name: "forward",
+                connections: [2, null],
+                trash: false
+            };
+
+            blocksInstance.blockList = [actionBlock, actionNameBlock, callerBlock, childBlock];
+
+            expect(blocksInstance.hasConnectedActionCallers(actionBlock)).toBe(true);
+        });
+
+        it("detects a loose doArg caller with a connected argument", () => {
+            const actionBlock = {
+                name: "action",
+                connections: [null, 1, null],
+                trash: false
+            };
+
+            const actionNameBlock = {
+                name: "text",
+                value: "myAction",
+                connections: [0, null],
+                trash: false
+            };
+
+            const callerBlock = {
+                name: "doArg",
+                connections: [null, 3, 4, null],
+                trash: false
+            };
+
+            const callerNameBlock = {
+                name: "text",
+                value: "myAction",
+                connections: [2, null],
+                trash: false
+            };
+
+            const argumentBlock = {
+                name: "number",
+                value: 5,
+                connections: [2],
+                trash: false
+            };
+
+            blocksInstance.blockList = [
+                actionBlock,
+                actionNameBlock,
+                callerBlock,
+                callerNameBlock,
+                argumentBlock
+            ];
+
+            expect(blocksInstance.hasConnectedActionCallers(actionBlock)).toBe(true);
+        });
+
+        it("detects a loose namedcalcArg caller with a connected argument", () => {
+            const actionBlock = {
+                name: "action",
+                connections: [null, 1, null],
+                trash: false
+            };
+
+            const actionNameBlock = {
+                name: "text",
+                value: "myAction",
+                connections: [0, null],
+                trash: false
+            };
+
+            const callerBlock = {
+                name: "namedcalcArg",
+                privateData: "myAction",
+                connections: [null, 3],
+                trash: false
+            };
+
+            const argumentBlock = {
+                name: "number",
+                value: 5,
+                connections: [2],
+                trash: false
+            };
+
+            blocksInstance.blockList = [actionBlock, actionNameBlock, callerBlock, argumentBlock];
+
+            expect(blocksInstance.hasConnectedActionCallers(actionBlock)).toBe(true);
+        });
     });
 });
 
