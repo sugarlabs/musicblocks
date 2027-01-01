@@ -320,6 +320,7 @@ class Painter {
      * @param x - on screen x coordinate
      * @param y - on screen y coordinate
      * @param invert - boolean value regarding whether coordinates are inverted or not
+     * @param linePart - "first", "middle" or "last" when drawing part of a longer line
      */
     _move(ox, oy, x, y, invert, linePart) {
         const turtles = this.turtles;
@@ -387,7 +388,11 @@ class Painter {
             let ea = oAngleRadians;
 
             const steps = Math.max(Math.floor(savedStroke), 1);
-            this._svgArc(steps, cx, cy, step, sa, ea, false, true);
+            if (this._hasHollowCap(linePart, "last")) {
+                this._svgArc(steps, cx, cy, step, sa, ea, false, true);
+            } else {
+                this._svgMoveTo(nx + dx, ny + dy);
+            }
 
             this.turtle.ctx.lineTo(ox + dx, oy + dy);
             nxScaled = (ox + dx) * turtlesScale;
@@ -404,8 +409,10 @@ class Painter {
             sa = oAngleRadians - Math.PI;
             ea = oAngleRadians;
 
-            const stepsFinal = Math.max(Math.floor(savedStroke), 1);
-            this._svgArc(stepsFinal, cx, cy, step, sa, ea, false, true);
+            if (this._hasHollowCap(linePart, "first")) {
+                const stepsFinal = Math.max(Math.floor(savedStroke), 1);
+                this._svgArc(stepsFinal, cx, cy, step, sa, ea, false, true);
+            }
 
             this.closeSVG();
 
@@ -491,6 +498,32 @@ class Painter {
             this.turtle.x = turtles.screenX2turtleX(x);
             this.turtle.y = turtles.screenY2turtleY(y);
         }
+    }
+
+    /**
+     * Whether a hollow line gets its round cap at one end. A line drawn in parts
+     * has caps only at its two ends. Inside a fill every part stays closed, since
+     * the sides alone have nothing between them to fill.
+     *
+     * @private
+     * @param linePart - "first", "middle" or "last", undefined for a whole line
+     * @param end - the part this cap belongs to, "first" or "last"
+     */
+    _hasHollowCap(linePart, end) {
+        return this._fillState || !linePart || linePart === end;
+    }
+
+    /**
+     * Lifts the pen to a point, on the canvas and in the open SVG path.
+     *
+     * @private
+     * @param x - on screen x coordinate
+     * @param y - on screen y coordinate
+     */
+    _svgMoveTo(x, y) {
+        const turtlesScale = this.turtles.scale;
+        this.turtle.ctx.moveTo(x, y);
+        this._svgOutput += "M " + x * turtlesScale + "," + y * turtlesScale + " ";
     }
 
     /**
@@ -585,8 +618,9 @@ class Painter {
      * @param end - end angle
      * @param anticlockwise - boolean value regarding whether arc is cw or acw
      * @param invert - boolean value regarding whether coordinates are inverted or not
+     * @param linePart - "first", "middle" or "last" when drawing part of a longer arc
      */
-    _arc(cx, cy, ox, oy, x, y, radius, start, end, anticlockwise, invert) {
+    _arc(cx, cy, ox, oy, x, y, radius, start, end, anticlockwise, invert, linePart) {
         let nx, ny, sa, ea;
 
         const turtles = this.turtles;
@@ -666,13 +700,19 @@ class Painter {
             const cy1 = ny;
             const sa1 = ea;
             const ea1 = ea + Math.PI;
-            this._svgArc(steps, cx1, cy1, step, sa1, ea1, anticlockwise, true);
+            if (this._hasHollowCap(linePart, "last")) {
+                this._svgArc(steps, cx1, cy1, step, sa1, ea1, anticlockwise, true);
+            } else {
+                this._svgMoveTo(cx1 + step * Math.cos(ea1), cy1 + step * Math.sin(ea1));
+            }
             this._svgArc(nsteps, cx, cy, radius - step, ea, sa, !anticlockwise, true);
             const cx2 = ox;
             const cy2 = oy;
             const sa2 = sa - Math.PI;
             const ea2 = sa;
-            this._svgArc(steps, cx2, cy2, step, sa2, ea2, anticlockwise, true);
+            if (this._hasHollowCap(linePart, "first")) {
+                this._svgArc(steps, cx2, cy2, step, sa2, ea2, anticlockwise, true);
+            }
             this.closeSVG();
 
             this.turtle.ctx.stroke();
@@ -731,8 +771,9 @@ class Painter {
      * @private
      * @param angle - angle of arc
      * @param radius - radius of arc
+     * @param linePart - "first", "middle" or "last", undefined when this is the whole arc
      */
-    _doArcPart(angle, radius) {
+    _doArcPart(angle, radius, linePart) {
         this._processColor();
 
         if (!this._fillState) {
@@ -787,7 +828,8 @@ class Painter {
             oAngleRadians,
             oAngleRadians + angleRadians,
             anticlockwise,
-            true
+            true,
+            linePart
         );
 
         if (anticlockwise) {
@@ -1146,8 +1188,9 @@ class Painter {
      *
      * @param angle - angle of arc
      * @param radius - radius of arc
+     * @param linePart - "first", "middle" or "last" when drawing part of a longer arc
      */
-    doArc(angle, radius) {
+    doArc(angle, radius, linePart) {
         angle = Number(angle);
         radius = Number(radius);
         if (!Number.isFinite(angle) || !Number.isFinite(radius)) {
@@ -1174,12 +1217,18 @@ class Painter {
         }
 
         const remainder = adeg % 90;
-        const n = Math.floor(adeg / 90);
+        const n = Math.ceil(adeg / 90);
         for (let i = 0; i < n; i++) {
-            this._doArcPart(90 * factor, radius);
-        }
-        if (remainder > 0) {
-            this._doArcPart(remainder * factor, radius);
+            const first = i === 0 && (!linePart || linePart === "first");
+            const last = i === n - 1 && (!linePart || linePart === "last");
+            let part = "middle";
+            if (first) {
+                part = last ? undefined : "first";
+            } else if (last) {
+                part = "last";
+            }
+            const degrees = i === n - 1 && remainder > 0 ? remainder : 90;
+            this._doArcPart(degrees * factor, radius, part);
         }
     }
 

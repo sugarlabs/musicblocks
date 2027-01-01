@@ -168,7 +168,7 @@ describe("EmbeddedGraphicsScheduler", () => {
         expect(sum(turtle0.painter.doForward)).toBeCloseTo(90);
         expect(sum(turtle0.painter.doRight)).toBeCloseTo(90);
         expect(sum(turtle0.painter.doArc)).toBeCloseTo(90);
-        expect(turtle0.painter.doArc).toHaveBeenLastCalledWith(expect.any(Number), 90);
+        expect(turtle0.painter.doArc).toHaveBeenLastCalledWith(expect.any(Number), 90, "last");
         expect(turtle0.painter.doSetColor).toHaveBeenCalledWith(90);
         expect(mockLogo.processShow).toHaveBeenCalledWith(0, null, 90, 90);
         expect(mockLogo.processSpeak).toHaveBeenCalledWith(90);
@@ -226,6 +226,25 @@ describe("EmbeddedGraphicsScheduler", () => {
             expect(turtle0.painter.penState).toBe(true);
         }
     );
+
+    test.each([
+        ["forward", "doForward", 1],
+        ["arc", "doArc", 2]
+    ])("%s tells the painter which part of the line it draws", async (name, effect, index) => {
+        mockLogo.blockList = [null, { name, connections: [null, 7, 7] }];
+        mockLogo._timerManager.setGuardedTimeout = jest.fn(fn => fn());
+        turtle0.singer.embeddedGraphics = { 3: [1] };
+        const parts = () => turtle0.painter[effect].mock.calls.map(call => call[index]);
+
+        await scheduler.schedule(0, 0.5, 3, 0);
+        const middle = Array(parts().length - 2).fill("middle");
+        expect(parts()).toEqual(["first", ...middle, "last"]);
+
+        // In a very short note one step draws the whole line.
+        turtle0.painter[effect].mockClear();
+        await scheduler.schedule(0, 0.01, 3, 0);
+        expect(parts()).toEqual([undefined]);
+    });
 
     test.each([
         ["setcolor", "doSetColor"],
