@@ -428,9 +428,11 @@ const MusicKeyboardEditing = {
             start = parseInt(start, 10);
             const minimumDuration = beginnerMode ? 0.125 : 0.0625;
             let end = start;
+            let longest = 0;
             let nextStart = Infinity;
             for (const note of this._notesPlayed) {
                 if (parseInt(note.startTime, 10) === start) {
+                    longest = Math.max(longest, note.duration);
                     if (note.duration / divideNoteBy >= minimumDuration) {
                         end = Math.max(end, start + note.duration * 1000);
                     }
@@ -443,24 +445,21 @@ const MusicKeyboardEditing = {
             const shift = divideNoteBy > 1 ? Math.ceil(Math.max(0, end - nextStart)) : 0;
 
             this._notesPlayed = this._notesPlayed.reduce(function (prevValue, curValue) {
-                let newcurValue, newcurValue2, oldcurValue;
                 if (parseInt(curValue.startTime, 10) === start) {
                     if (curValue.duration / divideNoteBy < minimumDuration) {
                         return prevValue.concat([curValue]);
                     }
 
-                    newcurValue = Object.assign({}, curValue);
+                    const newcurValue = Object.assign({}, curValue);
                     newcurValue.duration = curValue.duration / divideNoteBy;
                     prevValue = prevValue.concat([newcurValue]);
-                    oldcurValue = newcurValue;
-                    for (let i = 0; i < divideNoteBy - 1; i++) {
-                        newcurValue2 = Object.assign({}, oldcurValue);
-                        newcurValue2.startTime = parseInt(
-                            newcurValue2.startTime + newcurValue2.duration * 1000,
-                            10
+                    for (let i = 1; i < divideNoteBy; i++) {
+                        // The longest note spaces the parts, so a chord stays together.
+                        prevValue.push(
+                            Object.assign({}, newcurValue, {
+                                startTime: Math.floor(start + (longest * 1000 * i) / divideNoteBy)
+                            })
                         );
-                        prevValue = prevValue.concat([newcurValue2]);
-                        oldcurValue = newcurValue2;
                     }
 
                     return prevValue;
