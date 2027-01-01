@@ -23,9 +23,11 @@
 const Arpeggio = require("../arpeggio.js");
 const ManagedTimer = require("../../utils/ManagedTimer");
 const { parseNoteString } = require("../../utils/musicutils-pitch");
+const { rationalToFraction } = require("../../utils/utils-logic");
 
 global.ManagedTimer = ManagedTimer;
 global.parseNoteString = parseNoteString;
+global.rationalToFraction = rationalToFraction;
 
 global._ = msg => msg;
 global.announceToScreenReader = jest.fn();
@@ -471,6 +473,36 @@ describe("Arpeggio Widget", () => {
             arpeggio._save();
             expect(global.setCustomChord).toHaveBeenCalled();
             expect(activityMock.blocks.loadNewBlocks).toHaveBeenCalled();
+        });
+
+        test("save writes the notes the widget plays", () => {
+            arpeggio.notesToPlay = [
+                ["G4", 1 / 4],
+                ["R", 1 / 8],
+                ["B♭3", 3 / 8]
+            ];
+            arpeggio._save();
+
+            const stack = activityMock.blocks.loadNewBlocks.mock.calls[0][0];
+            const blockAt = i => [].concat(stack[i][1]);
+            const notes = [];
+            let i = stack[0][4][2];
+            while (i !== null) {
+                const [parent, divide, vspace, hidden] = stack[i][4];
+                expect(stack[parent][4]).toContain(i);
+                const length = stack[divide][4].slice(1).map(c => blockAt(c)[1].value);
+                const [name] = blockAt(stack[vspace][4][1]);
+                const args = stack[stack[vspace][4][1]][4].slice(1, 3);
+                const pitch = name === "pitch" ? args.map(c => blockAt(c)[1].value) : [];
+                notes.push([name, ...pitch, ...length]);
+                i = stack[hidden][4][1];
+            }
+            expect(notes).toEqual([
+                ["pitch", "G", 4, 1, 4],
+                ["rest2", 1, 8],
+                ["pitch", "B♭", 3, 3, 8]
+            ]);
+            stack.forEach((block, index) => expect(block[0]).toBe(index));
         });
 
         test("save locks button temporarily", () => {
