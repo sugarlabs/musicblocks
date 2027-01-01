@@ -440,6 +440,8 @@ function setupRhythmActions(activity) {
                     // so don't count it again when it is replayed.
                     const saveNoteCount = tur.singer.notesPlayed;
                     const saveTallyNotes = tur.singer.tallyNotes;
+                    // Notate it where it was played, so it is split at the same barlines.
+                    tur.singer.notesPlayed = tur.singer.tieStart;
                     const bpmFactor =
                         tur.singer.tieNoteExtras[8] ??
                         TONEBPM /

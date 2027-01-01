@@ -583,6 +583,48 @@ describe("Notation Class", () => {
             expect(notation._notationDrumStaging[turtle]).toEqual(drums);
         });
 
+        it("should replace every part of a note written as tied notes", () => {
+            const turtle = "turtle1";
+            notation.doUpdateNotation(["A4"], 4, turtle, -1, []);
+            notation.notationInsertTie(turtle);
+            notation.notationMarkup(turtle, "hi");
+            const stageParts = drums => () => {
+                const pitches = ["A4"];
+                notation.doUpdateNotation(pitches, 2, turtle, -1, drums, true);
+                notation.notationInsertTie(turtle);
+                notation.notationInsertDrumTie(turtle);
+                notation.doUpdateNotation(pitches, 8, turtle, -1, drums);
+            };
+            // The note before has the same pitch, but was played on its own.
+            stageParts([])();
+            notation.notationTempo(turtle, 60, 1 / 4);
+            const staged = [...notation._notationStaging[turtle]];
+
+            notation.notationReplaceLastNote(turtle, stageParts([]));
+            expect(notation._notationStaging[turtle]).toEqual(staged);
+            expect(notation._notationDrumStaging[turtle]).toHaveLength(3);
+
+            notation.notationReplaceLastNote(turtle, stageParts(["kick drum"]));
+            expect(
+                notation._notationStaging[turtle].map(entry =>
+                    Array.isArray(entry) ? entry[7] : entry
+                )
+            ).toEqual([
+                null,
+                "tie",
+                ["kick drum"],
+                "tie",
+                "markdown",
+                "hi",
+                ["kick drum"],
+                "tempo",
+                60,
+                4
+            ]);
+            expect(notation._notationDrumStaging[turtle]).toHaveLength(4);
+            expect(notation._notationDrumStaging[turtle][2]).toBe("tie");
+        });
+
         it("should keep a Print block's text when its note is replaced", () => {
             const turtle = "turtle1";
             notation.notationMarkup(turtle, "hi");

@@ -2623,11 +2623,20 @@ describe("setupRhythmActions", () => {
             targetTurtle.singer.tieNotePitches = [["C", 4, 0, 261.63]];
             targetTurtle.singer.tieNoteExtras = [5, ["sine"], 1, [1], []];
             targetTurtle.singer.bpm = [120];
+            // The note was played from 3/4 to 5/4, over a barline.
+            targetTurtle.singer.tieStart = [3, 4];
+            targetTurtle.singer.notesPlayed = [5, 4];
+            let replayedFrom;
+            Singer.processNote.mockImplementationOnce(() => {
+                replayedFrom = targetTurtle.singer.notesPlayed;
+            });
 
             listener();
 
             expect(activity.logo.notation.notationReplaceLastNote).toHaveBeenCalledTimes(1);
             expect(Singer.processNote).toHaveBeenCalledTimes(1);
+            expect(replayedFrom).toEqual([3, 4]);
+            expect(targetTurtle.singer.notesPlayed).toEqual([5, 4]);
         });
 
         it("does not add mouse listener when mouse is null", () => {

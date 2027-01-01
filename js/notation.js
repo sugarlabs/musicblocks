@@ -783,13 +783,31 @@ class Notation {
      * @returns {void}
      */
     notationReplaceLastNote(turtle, stageNote) {
-        const stagings = [this._notationStaging[turtle], this._notationDrumStaging[turtle]];
-        const after = stagings.map(staging => {
-            const lastNote = staging.findLastIndex(Array.isArray);
-            return lastNote === -1 ? [] : staging.splice(lastNote).slice(1);
-        });
+        const staging = this._notationStaging[turtle];
+        // A note written as several tied notes has an entry for each, with the same pitches.
+        const pitches = staging.findLast(Array.isArray)?.[0];
+        const parts = staging.filter(entry => Array.isArray(entry) && entry[0] === pitches).length;
+
+        const cutLastNote = list => {
+            const notes = [...list.keys()].filter(i => Array.isArray(list[i])).slice(-parts);
+            if (notes.length === 0) return { start: 0, markup: [], after: [] };
+            const [start, second = start + 1] = notes;
+            const [, ...cut] = list.splice(start);
+            return {
+                start,
+                // What is staged between the parts is their ties and, after the first, markup.
+                markup: cut.slice(cut[0] === "tie" ? 1 : 0, second - start - 1),
+                after: cut.slice(last(notes) - start)
+            };
+        };
+        const drumStaging = this._notationDrumStaging[turtle];
+        const { start, markup, after } = cutLastNote(staging);
+        const drums = cutLastNote(drumStaging);
+
         stageNote();
-        stagings.forEach((staging, i) => staging.push(...after[i]));
+        staging.splice(start + (staging[start + 1] === "tie" ? 2 : 1), 0, ...markup);
+        staging.push(...after);
+        drumStaging.push(...drums.after);
         this._pickupPoint[turtle] = null;
     }
 

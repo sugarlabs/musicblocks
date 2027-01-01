@@ -438,6 +438,7 @@ class Singer {
         this.tie = false;
         this.tieNotePitches = [];
         this.tieNoteExtras = [];
+        this.tieStart = [0, 1];
         this.tieCarryOver = 0;
         this.tieFirstDrums = [];
         this.drift = 0;
@@ -2843,6 +2844,7 @@ class Singer {
 
                 if (tur.singer.tieCarryOver === 0) {
                     // We need to save the first note in the pair
+                    tur.singer.tieStart = tur.singer.notesPlayed;
                     tur.singer.tieNotePitches = [];
                     tur.singer.tieCarryOver = noteBeatValue;
 
