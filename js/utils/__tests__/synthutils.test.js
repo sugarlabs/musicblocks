@@ -2946,6 +2946,10 @@ describe("Utility Functions (logic-only)", () => {
             expect(resolveInstrumentName("electric guitar")).toBe("electric guitar");
         });
 
+        it("should resolve built-in pluck synth in VOICENAMES", () => {
+            expect(resolveInstrumentName("pluck")).toBe("pluck");
+        });
+
         it("should return the internal key for a drum name", () => {
             expect(resolveInstrumentName("snare drum")).toBe("snare drum");
         });
@@ -7325,5 +7329,19 @@ describe("DRUMNAMES MIDI notes", () => {
         ["splash", 55]
     ])("writes the %s as MIDI note %i", (name, note) => {
         expect(DRUM_MIDI_MAP[name]).toBe(note);
+    });
+});
+
+describe("VOICENAMES built-in pluck synth", () => {
+    const { VOICENAMES } = synthutilsModule;
+    const { MIDI_INSTRUMENTS } = require("../musicutils-constants");
+
+    it("exposes pluck in VOICENAMES under the electronic synth category", () => {
+        const entry = VOICENAMES.find(([, name]) => name === "pluck");
+        expect(entry).toEqual(["pluck", "pluck", "images/synth.svg", "electronic"]);
+    });
+
+    it("maps pluck to General MIDI Pizzicato Strings (45)", () => {
+        expect(MIDI_INSTRUMENTS.pluck).toBe(45);
     });
 });

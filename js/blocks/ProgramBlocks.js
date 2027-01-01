@@ -678,7 +678,7 @@ function setupProgramBlocks(activity) {
             if (args[0] !== null && turtle in logo.turtleHeaps) {
                 activity.save.download(
                     "json",
-                    "data:text/json;charset-utf-8," +
+                    "data:application/json;charset=utf-8," +
                         encodeURIComponent(JSON.stringify(logo.turtleHeaps[turtle])),
                     args[0]
                 );
@@ -777,13 +777,14 @@ function setupProgramBlocks(activity) {
                         : {};
                 activity.save.download(
                     "json",
-                    "data:text/json;charset-utf-8," + encodeURIComponent(JSON.stringify(dictData)),
+                    "data:application/json;charset=utf-8," +
+                        encodeURIComponent(JSON.stringify(dictData)),
                     args[1]
                 );
             } else {
                 activity.save.download(
                     "json",
-                    "data:text/json;charset-utf-8," +
+                    "data:application/json;charset=utf-8," +
                         encodeURIComponent(Turtle.DictActions.SerializeDict(target, turtle)),
                     args[1]
                 );

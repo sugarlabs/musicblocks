@@ -586,6 +586,7 @@ class JSInterface {
                             "square",
                             "sawtooth",
                             "triangle",
+                            "pluck",
                             "vibraphone"
                         ];
                         if (instruments.includes(arg)) {

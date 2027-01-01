@@ -141,6 +141,8 @@ const VOICENAMES = [
     [_("sawtooth"), "sawtooth", "images/synth.svg", "electronic"],
     //.TRANS: triangle wave
     [_("triangle"), "triangle", "images/synth.svg", "electronic"],
+    //.TRANS: Karplus-Strong plucked string synthesizer
+    [_("pluck"), "pluck", "images/synth.svg", "electronic"],
     //.TRANS: customize voice
     [_("custom"), "custom", "images/synth.svg", "electronic"],
     //.TRANS: vibraphone musical instrument
