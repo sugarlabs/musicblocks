@@ -657,6 +657,43 @@ describe("setupHeapBlocks", () => {
             expect(popBlock.arg(logo, 0, 10)).toEqual(300);
             expect(logo.turtleHeaps[0]).toEqual([100, 200]);
         });
+
+        it("should peek when the print is nested inside the status clamp", () => {
+            setTurtleHeap(0, [100, 200, 300]);
+            logo.inStatusMatrix = true;
+            setStatusPrintBlocks();
+            // The print is not the clamp's first block: a flow block sits
+            // between the status block and the print.
+            activity.blocks.blockList[20].connections = [21, 10, null];
+            activity.blocks.blockList[21] = {
+                name: "repeat",
+                protoblock: { style: "flow" },
+                connections: [30, null, 20]
+            };
+            activity.blocks.blockList[30].connections = [null, 21, null];
+            const popBlock = createdBlocks["pop"];
+            expect(popBlock.arg(logo, 0, 10)).toEqual(300);
+            expect(logo.turtleHeaps[0]).toEqual([100, 200, 300]);
+        });
+
+        it("should still remove values for a detached pop in the status matrix", () => {
+            setTurtleHeap(0, [100, 200, 300]);
+            logo.inStatusMatrix = true;
+            setStatusPrintBlocks();
+            activity.blocks.blockList[10].connections = [null];
+            const popBlock = createdBlocks["pop"];
+            expect(popBlock.arg(logo, 0, 10)).toEqual(300);
+            expect(logo.turtleHeaps[0]).toEqual([100, 200]);
+        });
+
+        it("should still remove values when the pop block id is unknown", () => {
+            setTurtleHeap(0, [100, 200, 300]);
+            logo.inStatusMatrix = true;
+            setStatusPrintBlocks();
+            const popBlock = createdBlocks["pop"];
+            expect(popBlock.arg(logo, 0, 999)).toEqual(300);
+            expect(logo.turtleHeaps[0]).toEqual([100, 200]);
+        });
     });
 
     describe("PushBlock", () => {
