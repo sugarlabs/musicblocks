@@ -1539,7 +1539,7 @@
   "scalar interval measure": "स्केलर इंटरवल माप",
   "The Semi-tone interval block calculates a relative interval based on half steps.": "सेमी-टोन इंटरवल ब्लॉक आधारित है जो आधे कदमों पर आधारित है।",
   "In the figure, we add sol# to sol.": "चित्र में, हम sol# को sol में जोड़ते हैं।",
-  "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord.": "आर्पेजियो ब्लॉक हर नोट ब्लॉक को कई बार चलाएगा, जिसमें निर्दिष्ट किए गए स्वर के आधार पर एक ट्रांसपोज़िशन जोड़ा जाएगा।",
+  "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord.": "आरपेजियो ब्लॉक प्रत्येक नोट ब्लॉक को कई बार चलाएगा और निर्दिष्ट कॉर्ड के आधार पर हर बार नोट की पिच में बदलाव करेगा।",
   "The output of the example is: do, mi, sol, sol, ti, mi": "उदाहरण का आउटपुट है: do, mi, sol, sol, ti, mi",
   "The Chord block calculates common chords.": "कॉर्ड ब्लॉक सामान्य कॉर्ड की गणना करता है।",
   "In the figure, we generate a C-major chord.": "चित्र में, हम C मेजर कॉर्ड बनाते हैं।",

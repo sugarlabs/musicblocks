@@ -8010,7 +8010,7 @@ msgstr "चित्र में, हम sol# को sol में जोड़
 
 #: js/blocks/IntervalsBlocks.js:803
 msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
-msgstr "आर्पेजियो ब्लॉक हर नोट ब्लॉक को कई बार चलाएगा, जिसमें निर्दिष्ट किए गए स्वर के आधार पर एक ट्रांसपोज़िशन जोड़ा जाएगा।"
+msgstr "आरपेजियो ब्लॉक प्रत्येक नोट ब्लॉक को कई बार चलाएगा और निर्दिष्ट कॉर्ड के आधार पर हर बार नोट की पिच में बदलाव करेगा।"
 
 #: js/blocks/IntervalsBlocks.js:807
 msgid "The output of the example is: do, mi, sol, sol, ti, mi"
