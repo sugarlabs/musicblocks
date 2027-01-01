@@ -3125,8 +3125,8 @@ class Logo {
      * This is the hot path of the interpreter and handles three phases per
      * block invocation:
      *
-     *   (1) Argument evaluation — calls `parseArg` for each non-flow input
-     *       connection, building the `args` array.
+     *   (1) Argument evaluation — prepares the `args` array for flow handlers.
+     *       Standalone expressions evaluate their own inputs in phase 2.
      *
      *   (2) Block execution — calls either a plugin handler from `evalFlowDict`
      *       or the block's own `proto.flow` method. Value blocks and arg blocks
@@ -3213,7 +3213,7 @@ class Logo {
 
             /*
 ===========================================================================
-(1) Evaluate any arguments (beginning with connection[1]).
+(1) Evaluate arguments for flow handlers (beginning with connection[1]).
 ===========================================================================
 */
             const tur = logo.turtles.ithTurtle(turtle);
@@ -3237,6 +3237,13 @@ class Logo {
                 }
             }
 
+            // Some value blocks (note counter, calculate, make block) define
+            // arg() without being styled as arg blocks. Flow plugins can also
+            // lack flow(), but still need their arguments prepared here.
+            const returnsValue =
+                currentBlock.isArgBlock() ||
+                (!(currentBlock.name in logo.evalFlowDict) && typeof proto.flow !== "function");
+
             const args = [];
             // In a beat action, graphics blocks join the note of the mouse that set
             // the beat, and Print and Speak the note of the beat's own mouse.
@@ -3244,7 +3251,7 @@ class Logo {
             const noteTurtles = [tur, beatOwner].filter(t => t?.singer.inNoteBlock?.length > 0);
             logo._argValues = noteTurtles.length > 0 ? new Map() : null;
 
-            if (proto.args > 0) {
+            if (!returnsValue && proto.args > 0) {
                 for (let i = 1; i <= proto.args; i++) {
                     if (proto.dockTypes[i] === "in") {
                         if (connections[i] !== null) {
@@ -3358,13 +3365,6 @@ class Logo {
                 }
             }
 
-            // Value blocks that are not styled as arg blocks (note counter,
-            // calculate, make block) define arg() but no flow(). Clicking one on
-            // its own should show its value like any other value block.
-            const returnsValue =
-                currentBlock.isArgBlock() ||
-                (!(currentBlock.name in logo.evalFlowDict) && typeof proto.flow !== "function");
-
             if (!returnsValue) {
                 let res = null;
                 // Is it a plugin?
@@ -3453,7 +3453,7 @@ class Logo {
                     currentBlock.isArgBlock() ||
                     ["anyout", "numberout", "textout", "booleanout"].includes(proto.dockTypes[0])
                 ) {
-                    args.push(logo.parseArg(logo, turtle, blk, blk, receivedArg));
+                    logo.parseArg(logo, turtle, blk, blk, receivedArg);
 
                     const blockLabels = {
                         width: _("width"),
