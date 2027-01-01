@@ -104,7 +104,9 @@ global.Turtle = {
 };
 
 const { isUnsafeObjectKey } = jest.requireActual("../../utils/utils-logic");
+const { normalizeBoxName } = jest.requireActual("../../blocks/BoxesBlocks");
 global.isUnsafeObjectKey = isUnsafeObjectKey;
+global.normalizeBoxName = normalizeBoxName;
 
 describe("Mouse Class", () => {
     let mouse;
@@ -233,6 +235,47 @@ describe("MusicBlocks box methods", () => {
             true
         );
         expect(musicBlocks.getBox("toString")).toBe(4);
+    });
+
+    test("normalizes surrounding whitespace in getBox, setBox, and incrementBox", () => {
+        musicBlocks.setBox("score", 42);
+        musicBlocks.setBox(" key ", " score ");
+        expect(musicBlocks.getBox(musicBlocks.getBox("key"))).toBe(42);
+        expect(JSEditor.logConsole).not.toHaveBeenCalled();
+
+        musicBlocks.setBox(" score ", 10);
+        expect(musicBlocks.getBox("score")).toBe(10);
+
+        musicBlocks.incrementBox(" score ", 5);
+        expect(musicBlocks.getBox("score")).toBe(15);
+    });
+
+    test("preserves whitespace-only box names", () => {
+        musicBlocks.setBox("   ", 7);
+        expect(Object.prototype.hasOwnProperty.call(globalActivity.logo.boxes, "   ")).toBe(true);
+        expect(musicBlocks.getBox("   ")).toBe(7);
+        expect(JSEditor.logConsole).not.toHaveBeenCalled();
+    });
+
+    test("refuses reserved box names even with surrounding whitespace", () => {
+        const boxes = globalActivity.logo.boxes;
+        const originalProto = Object.getPrototypeOf(boxes);
+
+        musicBlocks.setBox(" __proto__ ", { polluted: true });
+        expect(Object.prototype.hasOwnProperty.call(boxes, "__proto__")).toBe(false);
+        expect(Object.getPrototypeOf(boxes)).toBe(originalProto);
+        expect("polluted" in boxes).toBe(false);
+        expect(JSEditor.logConsole).toHaveBeenCalledTimes(1);
+        expect(JSEditor.logConsole).toHaveBeenCalledWith("The box name is reserved.", "maroon");
+
+        JSEditor.logConsole.mockClear();
+
+        musicBlocks.incrementBox(" constructor ", 1);
+        expect(Object.prototype.hasOwnProperty.call(boxes, "constructor")).toBe(false);
+        expect(Object.getPrototypeOf(boxes)).toBe(originalProto);
+        expect(boxes.constructor).toBe(Object);
+        expect(JSEditor.logConsole).toHaveBeenCalledTimes(1);
+        expect(JSEditor.logConsole).toHaveBeenCalledWith("The box name is reserved.", "maroon");
     });
 });
 

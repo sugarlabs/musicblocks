@@ -160,19 +160,65 @@ class ASTUtils {
     static setSharedBoxes(trees) {
         const users = new Map();
         const local = new Set();
+        const aliased = new Set();
+        let hasDynamicBoxAccess = false;
+        const isStaticText = arg =>
+            Array.isArray(arg) &&
+            arg[0] === "text" &&
+            Array.isArray(arg[1]) &&
+            typeof arg[1][0] === "string";
+        const trackAliased = name => {
+            if (typeof name !== "string") return;
+            const trimmed = name.trim();
+            if (trimmed.length > 0 && trimmed !== name) {
+                aliased.add(trimmed);
+            }
+        };
         trees.forEach((tree, index) => {
             const used = new Set();
             const walk = node => {
                 if (!Array.isArray(node)) return;
-                if (node[0] === "box" && typeof node[1] === "string") {
-                    used.add(node[1]);
+                if (node[0] === "box") {
+                    if (typeof node[1] === "string") {
+                        used.add(node[1]);
+                    } else if (Array.isArray(node[1]) && node[1].length > 0) {
+                        const target = node[1][0];
+                        if (typeof target === "string") {
+                            used.add(target);
+                        } else if (isStaticText(target)) {
+                            used.add(target[1][0]);
+                        } else if (target !== null && target !== undefined) {
+                            hasDynamicBoxAccess = true;
+                        }
+                    }
+                } else if (node[0] === "storein" && Array.isArray(node[1]) && node[1].length > 0) {
+                    const target = node[1][0];
+                    if (
+                        typeof target !== "string" &&
+                        !isStaticText(target) &&
+                        target !== null &&
+                        target !== undefined
+                    ) {
+                        hasDynamicBoxAccess = true;
+                    }
                 } else if (
-                    // A box block, or an increment naming its box with text rather than a box block
-                    ["box", "increment", "incrementOne", "decrementOne"].includes(node[0]) &&
+                    // An increment naming its box with text, or a computed expression
+                    ["increment", "incrementOne", "decrementOne"].includes(node[0]) &&
                     Array.isArray(node[1]) &&
-                    typeof node[1][0] === "string"
+                    node[1].length > 0
                 ) {
-                    used.add(node[1][0]);
+                    const target = node[1][0];
+                    if (typeof target === "string") {
+                        used.add(target);
+                    } else if (isStaticText(target)) {
+                        used.add(target[1][0]);
+                    } else if (
+                        target !== null &&
+                        target !== undefined &&
+                        !(Array.isArray(target) && target[0] === "box")
+                    ) {
+                        hasDynamicBoxAccess = true;
+                    }
                 }
                 node.forEach(walk);
             };
@@ -180,16 +226,19 @@ class ASTUtils {
             const stored = ASTUtils.getBoxNames([tree]);
             stored.forEach(name => used.add(name));
             for (const name of used) {
+                trackAliased(name);
                 if (!users.has(name)) users.set(name, new Set());
                 users.get(name).add(index);
             }
             stored.forEach(name => local.add(name));
         });
-        ASTUtils._sharedBoxes = new Set(
-            [...users]
+        ASTUtils._hasDynamicBoxAccess = hasDynamicBoxAccess;
+        ASTUtils._sharedBoxes = new Set([
+            ...[...users]
                 .filter(([name, stacks]) => stacks.size > 1 || !local.has(name))
-                .map(([n]) => n)
-        );
+                .map(([n]) => n),
+            ...aliased
+        ]);
     }
 
     /**
@@ -200,11 +249,18 @@ class ASTUtils {
      * @returns {Boolean}
      */
     static _isBoxVariable(name) {
-        return ASTUtils._isValidIdentifier(name) && !ASTUtils._sharedBoxes.has(name);
+        return (
+            !ASTUtils._hasDynamicBoxAccess &&
+            ASTUtils._isValidIdentifier(name) &&
+            !ASTUtils._sharedBoxes.has(name)
+        );
     }
 
     /** Boxes used across stacks in the program being generated; see setSharedBoxes. */
     static _sharedBoxes = new Set();
+
+    /** Whether any box in the program is accessed with a computed name; see setSharedBoxes. */
+    static _hasDynamicBoxAccess = false;
 
     /** Action name → identifier for the program being generated; see setActionNames. */
     static _actionIdentifiers = new Map();
@@ -972,9 +1028,6 @@ class ASTUtils {
 
         if (methodName === "box") {
             const nameAst = ASTUtils._getArgsAST(args)[0];
-            if (nameAst && nameAst.type === "Identifier") {
-                return nameAst;
-            }
             if (nameAst && nameAst.type === "Literal" && typeof nameAst.value === "string") {
                 if (ASTUtils._isBoxVariable(nameAst.value)) {
                     return {

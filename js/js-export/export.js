@@ -18,7 +18,7 @@
  * Internal functions' names are in PascalCase.
  */
 
-/* global JSEditor, last, importMembers, Singer, JSInterface, globalActivity, CAMERAVALUE, ManagedTimer, isUnsafeObjectKey */
+/* global JSEditor, last, importMembers, Singer, JSInterface, globalActivity, CAMERAVALUE, ManagedTimer, isUnsafeObjectKey, normalizeBoxName */
 
 /**
  * @class
@@ -465,30 +465,36 @@ class MusicBlocks {
     // ============================== BOXES ==================================
 
     getBox(name) {
-        if (Object.prototype.hasOwnProperty.call(globalActivity.logo.boxes, name)) {
-            return globalActivity.logo.boxes[name];
+        const normalizedName = normalizeBoxName(name);
+        if (Object.prototype.hasOwnProperty.call(globalActivity.logo.boxes, normalizedName)) {
+            return globalActivity.logo.boxes[normalizedName];
         }
-        JSEditor.logConsole(`No box named "${name}"`, "maroon");
+        JSEditor.logConsole(`No box named "${normalizedName}"`, "maroon");
         return 0;
     }
 
     setBox(name, value) {
-        if (isUnsafeObjectKey(name)) {
+        const normalizedName = normalizeBoxName(name);
+        if (isUnsafeObjectKey(normalizedName)) {
             JSEditor.logConsole("The box name is reserved.", "maroon");
             return;
         }
-        globalActivity.logo.boxes[name] = value;
+        globalActivity.logo.boxes[normalizedName] = value;
     }
 
     incrementBox(name, delta) {
-        if (isUnsafeObjectKey(name)) {
+        const normalizedName = normalizeBoxName(name);
+        if (isUnsafeObjectKey(normalizedName)) {
             JSEditor.logConsole("The box name is reserved.", "maroon");
             return;
         }
-        const current = Object.prototype.hasOwnProperty.call(globalActivity.logo.boxes, name)
-            ? globalActivity.logo.boxes[name]
+        const current = Object.prototype.hasOwnProperty.call(
+            globalActivity.logo.boxes,
+            normalizedName
+        )
+            ? globalActivity.logo.boxes[normalizedName]
             : 0;
-        globalActivity.logo.boxes[name] = current + delta;
+        globalActivity.logo.boxes[normalizedName] = current + delta;
     }
 
     _ensureHeap() {
