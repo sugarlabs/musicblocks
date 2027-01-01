@@ -897,26 +897,22 @@ function setupNumberBlocks(activity) {
             const cblk1 = activity.blocks.blockList[blk].connections[1];
             const cblk2 = activity.blocks.blockList[blk].connections[2];
 
-            let a, b;
-            if (cblk1 !== null) {
-                a = logo.parseArg(logo, turtle, cblk1, blk, receivedArg);
-            }
-            if (cblk2 !== null) {
-                b = logo.parseArg(logo, turtle, cblk2, blk, receivedArg);
-            }
-
             if (cblk1 === null || cblk2 === null) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 if (cblk1 !== null) {
-                    return a;
+                    return logo.parseArg(logo, turtle, cblk1, blk, receivedArg);
                 } else if (cblk2 !== null) {
-                    return b;
+                    return logo.parseArg(logo, turtle, cblk2, blk, receivedArg);
                 } else {
                     return 0;
                 }
             }
 
-            return MathUtility.doOneOf(a, b);
+            // Choose first, then evaluate only the chosen choice. The
+            // other choice may have side effects (for example pop or
+            // input) that must not happen for a discarded value.
+            const chosen = Math.random() < 0.5 ? cblk1 : cblk2;
+            return logo.parseArg(logo, turtle, chosen, blk, receivedArg);
         }
     }
 
