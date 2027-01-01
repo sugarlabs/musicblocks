@@ -3245,6 +3245,60 @@ describe("Blocks Foundation", () => {
                 expect(blocks.loadNewBlocks).not.toHaveBeenCalled();
             });
 
+            it("queues each selected root and records its own completed paste", () => {
+                const { SelectionController } = require("../activity/selection-controller");
+                const { PubSub } = require("../pubsub");
+                const savedPubsub = global.pubsub;
+                const savedDeepClone = global.deepClone;
+                const savedDocById = global.docById;
+                blocks.blockList = [
+                    { ...makeBlock("number", 17, [null], true), blockIndex: 0 },
+                    { ...makeBlock("text", "second stack", [null], true), blockIndex: 1 }
+                ];
+                blocks.selectionModeOn = true;
+                blocks.selectedBlocks = [...blocks.blockList];
+                blocks.redoActionHistory = [{ type: "restore", blockId: 4 }];
+                blocks._loadNewBlocksNow = jest.fn();
+                mockActivity.blocks = blocks;
+                mockActivity.closeHelpfulWheel = jest.fn();
+                const selection = new SelectionController(mockActivity);
+
+                try {
+                    global.pubsub = new PubSub();
+                    global.deepClone = require("../utils/utils-logic").deepClone;
+                    global.docById = jest.fn(() => ({ style: { display: "none" } }));
+                    selection.copyMultipleBlocks();
+
+                    expect(blocks._loadNewBlocksNow).toHaveBeenCalledTimes(1);
+                    const [firstStack, firstToken] = blocks._loadNewBlocksNow.mock.calls[0];
+                    expect(firstStack[0][1]).toEqual(["number", { value: 17 }]);
+                    expect(blocks.actionHistory).toEqual([]);
+                    expect(blocks.redoActionHistory).toHaveLength(1);
+
+                    global.pubsub.emit("finishedLoading", { token: firstToken, firstBlock: 2 });
+                    blocks._advanceLoadQueue();
+                    expect(blocks._loadNewBlocksNow).toHaveBeenCalledTimes(2);
+                    const [secondStack, secondToken] = blocks._loadNewBlocksNow.mock.calls[1];
+                    expect(secondStack).toEqual([
+                        [0, ["text", { value: "second stack" }], 196, 96, [null]]
+                    ]);
+
+                    global.pubsub.emit("finishedLoading", { token: secondToken, firstBlock: 3 });
+                    blocks._advanceLoadQueue();
+                    expect(blocks.actionHistory).toEqual([
+                        { type: "restore", blockId: 2 },
+                        { type: "restore", blockId: 3 }
+                    ]);
+                    expect(blocks.redoActionHistory).toEqual([]);
+                    expect(blocks.selectedStack).toBe(1);
+                    expect(blocks.selectedBlocksObj).toEqual(secondStack);
+                } finally {
+                    global.docById = savedDocById;
+                    global.deepClone = savedDeepClone;
+                    global.pubsub = savedPubsub;
+                }
+            });
+
             it("adds a pasted stack to the undo history once it has loaded", () => {
                 const { PubSub } = require("../pubsub");
                 const savedPubsub = global.pubsub;

@@ -61,6 +61,7 @@ function makeActivity() {
             selectionModeOn: false,
             selectedBlocks: [],
             activeBlock: null,
+            isLoading: jest.fn(() => false),
             pasteDx: 0,
             pasteDy: 0,
             prepareStackForCopy: jest.fn(),
@@ -706,6 +707,20 @@ describe("copyMultipleBlocks", () => {
         activity.copyMultipleBlocks();
 
         expect(activity.blocks.prepareStackForCopy).not.toHaveBeenCalled();
+    });
+
+    test("does not start a bulk duplicate during an existing load", () => {
+        const activity = makeActivity();
+        setupSelectionController(activity);
+        activity.blocks.selectionModeOn = true;
+        activity.blocks.selectedBlocks = [makeBlock()];
+        activity.blocks.isLoading.mockReturnValue(true);
+
+        activity.copyMultipleBlocks();
+
+        expect(activity.blocks.prepareStackForCopy).not.toHaveBeenCalled();
+        expect(activity.blocks.pasteStack).not.toHaveBeenCalled();
+        expect(activity.blocks.setSelectedBlocks).not.toHaveBeenCalled();
     });
 });
 

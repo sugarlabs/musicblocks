@@ -6025,11 +6025,12 @@ class Blocks {
 
         /**
          * Copy a stack of blocks by creating a blockObjs and pasting.
+         * @param {boolean} [queueIfLoading=false] - Queue a paste from an already-started bulk duplicate.
          * @public
          * @returns {void}
          */
-        this.pasteStack = () => {
-            if (this.selectedStack === null || this.isLoading()) {
+        this.pasteStack = (queueIfLoading = false) => {
+            if (this.selectedStack === null || (!queueIfLoading && this.isLoading())) {
                 return;
             }
 

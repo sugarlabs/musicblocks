@@ -362,17 +362,22 @@ class SelectionController {
      */
     copyMultipleBlocks() {
         const activity = this.activity;
-        if (activity.blocks.selectionModeOn && activity.blocks.selectedBlocks.length) {
+        if (
+            activity.blocks.selectionModeOn &&
+            activity.blocks.selectedBlocks.length &&
+            !activity.blocks.isLoading()
+        ) {
             let pasteDx = 0,
                 pasteDy = 0;
             const roots = this._selectionRoots(activity.blocks.selectedBlocks);
             for (const block of roots) {
                 const idx = block.blockIndex;
                 activity.blocks.activeBlock = idx;
+                activity.blocks.prepareStackForCopy();
                 activity.blocks.pasteDx = pasteDx;
                 activity.blocks.pasteDy = pasteDy;
-                activity.blocks.prepareStackForCopy();
-                activity.blocks.pasteStack();
+                // The load queue serializes the pastes in this operation.
+                activity.blocks.pasteStack(true);
                 pasteDx += 21;
                 pasteDy += 21;
             }
