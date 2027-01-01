@@ -3057,6 +3057,7 @@ describe("saveLilypond Methods", () => {
     it.each([
         ["song.ly", "song.pdf"],
         ["lesson.v2.LY", "lesson.v2.pdf"],
+        [" song.ly ", "song.pdf"],
         ["song.pdf", "song.pdf"]
     ])("downloads the converted score %s as %s", (source, expected) => {
         window.Converter.ly2pdf.mockImplementation((data, callback) => callback(true, dataurl));
