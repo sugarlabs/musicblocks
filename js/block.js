@@ -3721,6 +3721,7 @@ class Block {
             this._trashHoverGroupState = null;
             this._dragPointerDown = true;
             _dragSpatialGridDirty = false;
+            suppressClickAfterDrag = false;
 
             // Track time for detecting long pause...
             that.blocks.mouseDownTime = new Date().getTime();
@@ -3782,7 +3783,6 @@ class Block {
             }
 
             moved = false;
-            suppressClickAfterDrag = false;
             getInput =
                 window.hasMouse ||
                 (typeof that.hasValueDrivenLabel === "function" && that.hasValueDrivenLabel());
@@ -3875,6 +3875,17 @@ class Block {
             const hasValueLabel =
                 typeof that.hasValueDrivenLabel === "function" && that.hasValueDrivenLabel();
             const dragDistance = hasValueLabel ? Math.hypot(movedDx, movedDy) : 0;
+
+            // Play only mode is for playing a project, not for editing it, so a block
+            // cannot be pulled out of its stack. The stack itself can still be moved.
+            if (document.body.classList.contains("play-only") && that.connections[0] !== null) {
+                // A slide over a block is not a tap on it.
+                if (movedDx + movedDy > 20 || (hasValueLabel && dragDistance > 8)) {
+                    getInput = false;
+                    suppressClickAfterDrag = true;
+                }
+                return;
+            }
 
             if (window.hasMouse) {
                 const hitThreshold = hasValueLabel ? dragDistance > 8 : movedDx + movedDy > 5;

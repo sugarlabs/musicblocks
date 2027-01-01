@@ -3003,6 +3003,183 @@ describe("Block Foundation", () => {
         });
     });
 
+    describe("dragging in play only mode", () => {
+        let origHasMouse;
+        let origDocById;
+        let origHideDOMLabel;
+
+        beforeEach(() => {
+            jest.useFakeTimers();
+            origHasMouse = window.hasMouse;
+            origDocById = global.docById;
+            origHideDOMLabel = global.hideDOMLabel;
+            window.hasMouse = false;
+            global.docById = jest.fn().mockReturnValue({ style: { display: "none" } });
+            global.hideDOMLabel = jest.fn();
+            document.body.classList.add("play-only");
+        });
+
+        afterEach(() => {
+            document.body.classList.remove("play-only");
+            window.hasMouse = origHasMouse;
+            global.docById = origDocById;
+            global.hideDOMLabel = origHideDOMLabel;
+            jest.useRealTimers();
+        });
+
+        const makeBlock = (parent, hasValueLabel = false) => {
+            const handlers = {};
+            const block = new Block(mockProtoBlock, mockBlocks);
+            block.blockIndex = 3;
+            block.connections = [parent, null];
+            block.container = {
+                x: 100,
+                y: 100,
+                children: [],
+                on: jest.fn((type, handler) => {
+                    handlers[type] = handler;
+                }),
+                setChildIndex: jest.fn()
+            };
+            block._calculateBlockHitArea = jest.fn();
+            block._setDragGroupTrashHoverScale = jest.fn();
+            block._checkWidgets = jest.fn();
+            block._changeLabel = jest.fn();
+            block.hasValueDrivenLabel = jest.fn().mockReturnValue(hasValueLabel);
+            block.isValueBlock = jest.fn().mockReturnValue(false);
+            block.isCollapsible = jest.fn().mockReturnValue(false);
+
+            Object.assign(mockBlocks, {
+                _cachedDragGroup: [3],
+                adjustDocks: jest.fn(),
+                blockMoved: jest.fn(),
+                cacheDragGroup: jest.fn(),
+                clearCachedDragGroup: jest.fn(),
+                clearLongPress: jest.fn(),
+                findTopBlock: jest.fn().mockReturnValue(0),
+                getLongPressStatus: jest.fn().mockReturnValue(false),
+                invalidateTopBlockCache: jest.fn(),
+                moveBlockRelativeBatched: jest.fn(),
+                raiseStackToTop: jest.fn(),
+                scheduleCheckBounds: jest.fn(),
+                syncDragGroupSpatialGrid: jest.fn(),
+                triggerLongPress: jest.fn(),
+                unhighlight: jest.fn(),
+                _updateViewportCulling: jest.fn()
+            });
+            Object.assign(block.activity, {
+                blocksContainer: { y: 0 },
+                closeHelpfulWheel: jest.fn(),
+                getStageScale: jest.fn().mockReturnValue(1),
+                scrollBlockContainer: false,
+                toolbar: { highlightStop: jest.fn() },
+                trashcan: {
+                    show: jest.fn(),
+                    hide: jest.fn(),
+                    overTrashcan: jest.fn().mockReturnValue(false),
+                    stopHighlightAnimation: jest.fn()
+                },
+                turtleBlocksScale: 1,
+                turtles: { running: jest.fn().mockReturnValue(false) }
+            });
+            block.activity.logo.runLogoCommands = jest.fn();
+            block.activity.logo.synth.resume = jest.fn();
+
+            block._loadEventHandlers();
+            return { block, handlers };
+        };
+
+        // EaselJS dispatches click before pressup, and only when the finger is
+        // still over the block it started on.
+        const drag = (handlers, distance, releasedOnBlock = true) => {
+            const end = { stageX: 100 + distance, stageY: 100 };
+            handlers.mousedown({ stageX: 100, stageY: 100, nativeEvent: { button: 0 } });
+            handlers.pressmove({ ...end, nativeEvent: { preventDefault: jest.fn() } });
+            if (releasedOnBlock) {
+                handlers.click({ ...end, nativeEvent: { button: 0 } });
+            }
+            handlers.pressup(end);
+        };
+
+        it("keeps a joined block in its stack and does not run the project", () => {
+            const { block, handlers } = makeBlock(2);
+
+            drag(handlers, 60);
+
+            expect(mockBlocks.moveBlockRelativeBatched).not.toHaveBeenCalled();
+            expect(mockBlocks.blockMoved).not.toHaveBeenCalled();
+            expect(block.activity.logo.runLogoCommands).not.toHaveBeenCalled();
+        });
+
+        it("does not open a pie menu when the finger slides over a value", () => {
+            const { block, handlers } = makeBlock(2, true);
+
+            drag(handlers, 15);
+            drag(handlers, 15, false);
+
+            expect(mockBlocks.moveBlockRelativeBatched).not.toHaveBeenCalled();
+            expect(block._changeLabel).not.toHaveBeenCalled();
+        });
+
+        it("does not open the block menu when a slide ends in a long press", () => {
+            const { handlers } = makeBlock(2);
+
+            handlers.mousedown({ stageX: 100, stageY: 100, nativeEvent: { button: 0 } });
+            handlers.pressmove({
+                stageX: 160,
+                stageY: 100,
+                nativeEvent: { preventDefault: jest.fn() }
+            });
+            jest.advanceTimersByTime(5000);
+
+            expect(mockBlocks.triggerLongPress).not.toHaveBeenCalled();
+        });
+
+        it("still runs the project on a tap with a little jitter", () => {
+            const { block, handlers } = makeBlock(2);
+
+            drag(handlers, 4);
+
+            expect(mockBlocks.moveBlockRelativeBatched).not.toHaveBeenCalled();
+            expect(block.activity.logo.runLogoCommands).toHaveBeenCalledWith(0);
+        });
+
+        it("takes a tap on the collapse button after a slide that left the block", () => {
+            const { block, handlers } = makeBlock(2);
+            block.isCollapsible.mockReturnValue(true);
+            block.collapseToggle = jest.fn();
+            drag(handlers, 60, false);
+
+            const bounds = { contains: () => true };
+            block.collapseButtonBitmap = { getBounds: () => bounds };
+            block.expandButtonBitmap = { getBounds: () => bounds };
+            block.container.globalToLocal = jest.fn().mockReturnValue({ x: 0, y: 0 });
+            handlers.mousedown({ stageX: 100, stageY: 100, nativeEvent: { button: 0 } });
+            handlers.click({ stageX: 100, stageY: 100, nativeEvent: { button: 0 } });
+
+            expect(block.collapseToggle).toHaveBeenCalledTimes(1);
+        });
+
+        it("still moves a whole stack by its top block", () => {
+            const { handlers } = makeBlock(null);
+
+            drag(handlers, 60);
+
+            expect(mockBlocks.moveBlockRelativeBatched).toHaveBeenCalledWith(3, 60, 0, true);
+            expect(mockBlocks.blockMoved).toHaveBeenCalledWith(3);
+        });
+
+        it("still pulls a joined block out when play only mode is off", () => {
+            document.body.classList.remove("play-only");
+            const { handlers } = makeBlock(2);
+
+            drag(handlers, 60);
+
+            expect(mockBlocks.moveBlockRelativeBatched).toHaveBeenCalledWith(3, 60, 0, true);
+            expect(mockBlocks.blockMoved).toHaveBeenCalledWith(3);
+        });
+    });
+
     describe("_checkWidgets()", () => {
         let getElementsSpy;
 
