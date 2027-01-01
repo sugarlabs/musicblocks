@@ -164,6 +164,20 @@
   position: relative;
 }
 
+/* A widget taller than the space below the toolbar scrolls, so that its bottom
+   stays reachable on short screens. 33px is the title bar and frame border.
+   WidgetWindow sets wfTall once the limit is reached. */
+@media (min-width: 601px) {
+  #floatingWindows > .windowFrame:not(.mb-system-dialog) > .wfWinBody {
+    max-height: calc(100vh - var(--toolbar-total-height, 64px) - 33px);
+  }
+
+  #floatingWindows > .windowFrame > .wfWinBody.wfTall > .wfbToolbar,
+  #floatingWindows > .windowFrame > .wfWinBody.wfTall > .wfbWidget {
+    overflow-y: auto;
+  }
+}
+
 /* System dialogs (alert / prompt modals) stay inside the viewport and scroll
    their body when content is tall. This applies at every width, so short
    landscape viewports keep the buttons reachable. */

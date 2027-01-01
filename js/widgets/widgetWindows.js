@@ -915,6 +915,27 @@ class WidgetWindow {
         this._widget.addEventListener("DOMMouseScroll", this._widgetWheelHandler, {
             passive: false
         });
+
+        // Widgets can grow while open, e.g. when bars are added to a chord
+        // progression, so check again every time the body's size changes.
+        if (typeof ResizeObserver !== "undefined") {
+            this._bodyObserver = new ResizeObserver(() => this._updateScrolling());
+            this._bodyObserver.observe(this._body);
+        }
+    }
+
+    /**
+     * Lets the widget scroll once its body has reached the height limit set in
+     * windows.css.
+     *
+     * @private
+     * @returns {void}
+     */
+    _updateScrolling() {
+        const limit = parseFloat(window.getComputedStyle(this._body).maxHeight);
+        const height = this._body.getBoundingClientRect().height;
+        // The limit can be a fraction of a pixel and isn't a number if unset.
+        this._body.classList.toggle("wfTall", height > limit - 1);
     }
 
     /**
@@ -1316,6 +1337,7 @@ class WidgetWindow {
             this._widget.removeEventListener("wheel", this._widgetWheelHandler, false);
             this._widget.removeEventListener("DOMMouseScroll", this._widgetWheelHandler, false);
         }
+        this._bodyObserver?.disconnect();
         if (this._frame && this._frame.parentElement) {
             this._frame.parentElement.removeChild(this._frame);
         }
@@ -1594,12 +1616,13 @@ window.widgetWindows.windowFor = (widget, title, saveAs, fullscreen) => {
     win.unroll();
     if (isFirstOpen) {
         // The window has no content yet, so it was centered for the wrong size.
-        // Center it again once the widget has filled it, unless it was closed
-        // or moved in the meantime.
+        // Center it again once the widget has filled it, unless it was closed,
+        // moved or maximized in the meantime.
         const emptyPosition = window.widgetWindows._posCache[key];
         requestAnimationFrame(() => {
             if (
                 window.widgetWindows.openWindows?.[key] === win &&
+                !win._maximized &&
                 window.widgetWindows._posCache[key] === emptyPosition
             ) {
                 win.sendToCenter();
