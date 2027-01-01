@@ -836,6 +836,8 @@ describe("ChordBuilderWidget", () => {
             for (const id of ["#chordPresetSelect", "#chordBeatsSelect"]) {
                 expect(body.querySelector(id).style.width).toBe("auto");
             }
+            // The cap must leave room for the menu's own text.
+            expect(body.querySelector("#chordPresetSelect").style.maxWidth).toBe("160px");
         });
 
         it("handles preset select change and meter input changes", () => {
