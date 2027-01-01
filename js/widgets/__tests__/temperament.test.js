@@ -1816,8 +1816,8 @@ describe("TemperamentWidget basic tests", () => {
 
                 const centsBefore = [...widget.cents];
                 const freqsBefore = [...widget.frequencies];
+                const timersBeforeTouch = jest.getTimerCount();
                 mockActivity.logo.synth.trigger.mockClear();
-                ctx.clearRect.mockClear();
 
                 const startPreventDefault = jest.fn();
                 touchCanvas.ontouchstart({
@@ -1825,9 +1825,12 @@ describe("TemperamentWidget basic tests", () => {
                     preventDefault: startPreventDefault
                 });
                 expect(startPreventDefault).toHaveBeenCalled();
+                expect(jest.getTimerCount()).toBe(timersBeforeTouch + 1);
 
+                ctx.clearRect.mockClear();
                 touchCanvas.ontouchcancel();
                 expect(ctx.clearRect).toHaveBeenCalled();
+                expect(jest.getTimerCount()).toBe(timersBeforeTouch);
 
                 jest.advanceTimersByTime(600);
 
