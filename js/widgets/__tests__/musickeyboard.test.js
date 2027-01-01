@@ -21,6 +21,7 @@ global.MusicKeyboardRendering = require("../MusicKeyboardRendering.js");
 global.MusicKeyboardPlayback = require("../MusicKeyboardPlayback.js");
 global.MusicKeyboardInput = require("../MusicKeyboardInput.js");
 global.MusicKeyboardLayout = require("../MusicKeyboardLayout.js");
+global.MusicKeyboardSave = require("../MusicKeyboardSave.js");
 const MusicKeyboard = require("../musickeyboard.js");
 
 // Shared across instances. reset between tests.
