@@ -2823,6 +2823,10 @@ describe("LilyPond escaping and validation (#12100)", () => {
         ["-3", "4"],
         ["3.5", "4"],
         ["1e5", "4"],
+        [Number.MAX_SAFE_INTEGER + 1, 4],
+        [4, Number.MAX_SAFE_INTEGER + 1],
+        [String(Number.MAX_SAFE_INTEGER + 1), "4"],
+        ["4", String(Number.MAX_SAFE_INTEGER + 1)],
         [true, 4],
         [4, null],
         [NaN, 4]
@@ -2834,10 +2838,30 @@ describe("LilyPond escaping and validation (#12100)", () => {
     });
 
     test("accepts numeric and digit-string meters", () => {
-        const logo = makeLogo(["meter", 3, 4, makeNote(), "meter", " 6 ", "08", makeNote()]);
+        const maxSafe = Number.MAX_SAFE_INTEGER;
+        const logo = makeLogo([
+            "meter",
+            3,
+            4,
+            makeNote(),
+            "meter",
+            " 6 ",
+            "08",
+            makeNote(),
+            "meter",
+            maxSafe,
+            4,
+            makeNote(),
+            "meter",
+            4,
+            String(maxSafe),
+            makeNote()
+        ]);
         processLilypondNotes({ freygish: "" }, logo, "0");
 
         expect(logo.notationNotes["0"]).toContain(" \\time 3/4\n");
         expect(logo.notationNotes["0"]).toContain(" \\time 6/8\n");
+        expect(logo.notationNotes["0"]).toContain(` \\time ${maxSafe}/4\n`);
+        expect(logo.notationNotes["0"]).toContain(` \\time 4/${maxSafe}\n`);
     });
 });
