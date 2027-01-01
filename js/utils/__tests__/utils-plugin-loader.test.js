@@ -1813,6 +1813,18 @@ describe("bundled Nutrition plugin parameters", () => {
         expect(activity.errorMsg).toHaveBeenCalledWith("Missing argument.", 0);
     });
 
+    const getNutrientNames = getBlockNames.filter(name => name !== "get_name");
+
+    it.each(getNutrientNames)("reports a missing argument when %s has a non-food block", name => {
+        expect(getValue(name, "camera")).toBe(0);
+        expect(activity.errorMsg).toHaveBeenCalledWith("Missing argument.", 0);
+    });
+
+    it.each(getNutrientNames)("reads 0 from water without an error for %s", name => {
+        expect(getValue(name, "water")).toBe(0);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+    });
+
     it("registers a parameter function under the name of each parameter block", () => {
         const names = parameterBlockNames();
         expect(names).toEqual(
