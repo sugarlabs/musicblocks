@@ -479,34 +479,22 @@ var rationalSum = (a, b) => {
 };
 
 /**
- * Finds the nearest beat for a given fraction.
+ * Rounds a percentage to the nearest subdivision, choosing the lower beat on ties.
  */
 var nearestBeat = (d, b) => {
     if (typeof b !== "number" || b <= 0 || !Number.isFinite(b) || !Number.isFinite(d)) {
         return [0, typeof b === "number" && Number.isFinite(b) && b > 0 ? b : 0];
     }
-    const dd = d / 100;
-    const step = 1 / b;
-    // A beat count around 1e12 makes this loop run for minutes. The same
-    // count is how many steps fit after the opening half-beat.
-    if (!(step > 0) || dd / step > 1e6) {
-        // Compare the fractional part with 1/2 instead of subtracting 0.5,
-        // which rounds an odd integer down once it is past 2^52.
-        const product = dd * b;
-        if (!Number.isFinite(product) || product <= 0.5) {
-            return [0, b];
-        }
-        const whole = Math.floor(product);
-        const fraction = product - whole;
-        const count = fraction > 0.5 ? whole + 1 : whole;
-        return [count, b];
+    // Repeatedly adding 1 / b shifts halfway points on grids such as 25.
+    const scaled = d * b;
+    const product = Number.isFinite(scaled) ? scaled / 100 : (d / 100) * b;
+    if (!Number.isFinite(product) || product <= 0.5) {
+        return [0, b];
     }
-    let sum = step / 2;
-    let count = 0;
-    while (dd > sum) {
-        sum += step;
-        count += 1;
-    }
+
+    // Subtracting 0.5 directly can round odd integers down past 2^52.
+    const whole = Math.floor(product);
+    const count = product - whole > 0.5 ? whole + 1 : whole;
     return [count, b];
 };
 

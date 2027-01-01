@@ -222,6 +222,12 @@ describe("Utility Logic Functions", () => {
     });
 
     describe("nearestBeat()", () => {
+        it("rounds halfway taps down on the Rhythm Ruler's 25-part grid", () => {
+            expect(nearestBeat(49.99, 25)).toEqual([12, 25]);
+            expect(nearestBeat(50, 25)).toEqual([12, 25]);
+            expect(nearestBeat(50.01, 25)).toEqual([13, 25]);
+        });
+
         it("finds nearest beat", () => {
             expect(nearestBeat(50, 8)).toEqual([4, 8]);
         });

@@ -540,9 +540,9 @@
       "hasRestParam": false,
       "isAsync": false,
       "isGenerator": false,
-      "returns": 4,
+      "returns": 3,
       "throws": 0,
-      "branches": 12
+      "branches": 11
     },
     {
       "name": "oneHundredToFraction",
@@ -889,7 +889,7 @@
     },
     {
       "target": "nearestBeat",
-      "description": "Finds the nearest beat for a given fraction.",
+      "description": "Rounds a percentage to the nearest subdivision, choosing the lower beat on ties.",
       "tags": []
     },
     {
@@ -1004,8 +1004,8 @@
     }
   ],
   "totals": {
-    "branches": 223,
-    "returns": 113,
+    "branches": 222,
+    "returns": 112,
     "throws": 0
   }
 }
