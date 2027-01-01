@@ -470,6 +470,35 @@ describe("ModeWidget", () => {
         expect(frequency).toBeCloseTo(pitchToFrequency("C", 4, 0, ["C"], "equal"));
     });
 
+    test("12-EDO audition uses saved ratios for a custom preview temperament", () => {
+        const key = "customPreviewRatios";
+        const previousTemperament = global.TEMPERAMENT[key];
+        global.TEMPERAMENT[key] = { isEDO: false, pitchNumber: 12 };
+        modeWidget._activeEDO = 12;
+        modeWidget._activeTemperamentKey = key;
+        mockActivity.logo.synth.getCustomFrequency = jest.fn().mockReturnValue(432);
+
+        try {
+            modeWidget._triggerNote(0, 12);
+
+            expect(mockActivity.logo.synth.getCustomFrequency).toHaveBeenCalledWith("C4", key);
+            expect(mockActivity.logo.synth.trigger).toHaveBeenLastCalledWith(
+                0,
+                432,
+                modeWidget._noteValue,
+                DEFAULTVOICE,
+                null,
+                null
+            );
+        } finally {
+            if (previousTemperament) {
+                global.TEMPERAMENT[key] = previousTemperament;
+            } else {
+                delete global.TEMPERAMENT[key];
+            }
+        }
+    });
+
     test("non-EDO labeled temperament plays the octave an octave up", () => {
         const labels = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
         const mu = require("../../utils/musicutils");

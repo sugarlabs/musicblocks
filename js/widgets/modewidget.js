@@ -1299,13 +1299,19 @@ class ModeWidget {
 
         if (edo === 12) {
             const noteToPlay = getNote(this._pitch, 4, note, ks, false, null, this.errorMsg);
-            const frequency = pitchToFrequency(
-                normalizeNoteAccidentals(noteToPlay[0]),
-                noteToPlay[1],
-                0,
-                ks,
-                this._activeTemperamentKey
-            );
+            const noteName = normalizeNoteAccidentals(noteToPlay[0]);
+            const customFrequency =
+                !isEquallyTempered(this._activeTemperamentKey) &&
+                typeof this.logo.synth.getCustomFrequency === "function"
+                    ? this.logo.synth.getCustomFrequency(
+                          `${noteName}${noteToPlay[1]}`,
+                          this._activeTemperamentKey
+                      )
+                    : null;
+            const frequency =
+                typeof customFrequency === "number" && Number.isFinite(customFrequency)
+                    ? customFrequency
+                    : pitchToFrequency(noteName, noteToPlay[1], 0, ks, this._activeTemperamentKey);
             this.logo.synth.trigger(0, frequency, this._noteValue, DEFAULTVOICE, null, null);
         } else {
             // Use the active temperament directly: _temperamentKeyForEDO maps a

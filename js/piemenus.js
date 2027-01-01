@@ -3905,6 +3905,21 @@ const piemenuModes = (
     const inTemperament = previewTemperament;
     const nonEDO = isNonEDO(inTemperament);
     const modeWheelLabels = Array.from({ length: currentEDO }, (_, i) => String(i));
+    const __modePatternForWheel = customMode => {
+        if (!customMode.edo || customMode.edo === currentEDO) {
+            return customMode.pattern;
+        }
+
+        const degrees = new Set([0]);
+        let sourcePosition = 0;
+        for (let i = 0; i < customMode.pattern.length - 1; i++) {
+            sourcePosition += customMode.pattern[i];
+            degrees.add(Math.round((sourcePosition * currentEDO) / customMode.edo) % currentEDO);
+        }
+
+        const positions = Array.from(degrees).sort((a, b) => a - b);
+        return positions.map((position, index) => (positions[index + 1] ?? currentEDO) - position);
+    };
 
     configureWheel(block._modeWheel, {
         colors: platformColor.modeWheelcolors,
@@ -4064,7 +4079,7 @@ const piemenuModes = (
             if (modename !== " " && MUSICALMODES[modename]) {
                 const customMode = savedCustomModes.find(mode => mode.name === modename);
                 const mode = customMode
-                    ? customMode.pattern
+                    ? __modePatternForWheel(customMode)
                     : (nonEDO && getNonEDOModeSteps(modename, inTemperament)) ||
                       getModePattern(modename, currentEDO);
                 for (let k = 0; k < mode.length; k++) {
@@ -4185,7 +4200,7 @@ const piemenuModes = (
         const activeTabs = [0];
         const customMode = savedCustomModes.find(mode => mode.name === that.value);
         const modeIntervals = customMode
-            ? customMode.pattern
+            ? __modePatternForWheel(customMode)
             : (nonEDO && getNonEDOModeSteps(that.value, inTemperament)) ||
               buildScale(key + " " + that.value, currentEDO)[1];
         for (let k = 0; k < modeIntervals.length - 1; k++) {

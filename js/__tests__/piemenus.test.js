@@ -949,17 +949,19 @@ describe("piemenus behavioral tests", () => {
 
         test("keeps a saved custom mode's native pattern in the mode wheel", () => {
             const name = "saved preview mode";
-            const pattern = [2, 2, 1, 2, 2, 2, 1];
+            const pattern = [20, 21];
             const previous = {
                 getSavedCustomModes: global.getSavedCustomModes,
                 getModeNamesForGroup: global.getModeNamesForGroup,
                 mode: global.MUSICALMODES[name]
             };
-            global.getSavedCustomModes = () => [{ name, pattern, edo: 12 }];
+            global.getSavedCustomModes = () => [{ name, pattern, edo: 41 }];
             global.getModeNamesForGroup = (group, names = []) =>
                 group === "custom" ? names : MODE_PIE_MENUS[group];
             global.MUSICALMODES[name] = pattern;
             global.getModePattern.mockClear();
+            global.isNonEDO.mockReturnValue(true);
+            global.getNonEDOModeSteps.mockClear();
             const previousGetNonEDOFrequency = global.getNonEDOFrequency;
             const previousPitchToFrequency = global.pitchToFrequency;
             global.getNonEDOFrequency = jest.fn().mockReturnValue(null);
@@ -972,11 +974,23 @@ describe("piemenus behavioral tests", () => {
             jest.useFakeTimers();
 
             try {
-                piemenuModes(mockBlock, name, null, "equal19");
+                piemenuModes(mockBlock, name, null, "just intonation");
+                const highlightedNotes = mockBlock._modeWheel.navItems.flatMap((item, index) =>
+                    item.navItem.show.mock.calls.length > 0 ? [index] : []
+                );
+                expect(highlightedNotes).toEqual([0, 6]);
+
                 mockBlock._exitWheel.navItems[1].navigateFunction();
+                jest.runAllTimers();
+                const playedNotes = mockBlock._modeWheel.navigateWheel.mock.calls.map(
+                    ([index]) => index
+                );
 
                 expect(global.getModePattern).not.toHaveBeenCalled();
                 expect(global.getNonEDOModeSteps).not.toHaveBeenCalled();
+                expect(mockBlock._modeWheel.navItems).toHaveLength(12);
+                expect(playedNotes.length).toBeGreaterThan(0);
+                expect(playedNotes.every(index => index >= 0 && index < 12)).toBe(true);
             } finally {
                 global.getSavedCustomModes = previous.getSavedCustomModes;
                 global.getModeNamesForGroup = previous.getModeNamesForGroup;
