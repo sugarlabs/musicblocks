@@ -6675,17 +6675,35 @@ describe("Logo runWithoutNotation", () => {
             Object.assign(singer, before(), { volumeClamps: [clamp] });
         });
 
-        test("is put back after the stack, which has no part in a Tie around it", () => {
-            logo.runWithoutNotation(0, () => {
-                expect(singer.tie).toBe(false);
-                singer.synthVolume.piano[1] = 70;
-                clamp.synths.push("flute");
-                Object.assign(singer, after());
-            });
-
+        const changeAll = () => {
+            singer.synthVolume.piano[1] = 70;
+            clamp.synths.push("flute");
+            Object.assign(singer, after());
+        };
+        const expectPutBack = () => {
             expect(singer).toMatchObject(before());
             expect(singer.synthVolume).toEqual(before().synthVolume);
             expect(clamp.synths).toEqual(["piano"]);
+        };
+
+        test("is put back after the stack, which has no part in a Tie around it", () => {
+            logo.runWithoutNotation(0, () => {
+                expect(singer.tie).toBe(false);
+                changeAll();
+            });
+
+            expectPutBack();
+        });
+
+        test("is put back when the stack throws", () => {
+            expect(() =>
+                logo.runWithoutNotation(0, () => {
+                    changeAll();
+                    throw new Error("stack failed");
+                })
+            ).toThrow("stack failed");
+
+            expectPutBack();
         });
 
         test("stays as it is when the stack restarts the turtle", () => {
