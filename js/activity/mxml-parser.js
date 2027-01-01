@@ -3073,10 +3073,10 @@ const setupActivityMxmlParser = activityInstance => {
         // in-flight load -- loadNewBlocks() finishes asynchronously, so a
         // null return (the early-exit paths above) is the only way to tell
         // "never started a load" apart from "started one".
-        // Lets the caller clear the workspace, but only for a file that imports.
-        if (beforeLoad && !(await beforeLoad())) return null;
-
-        return this.blocks.loadNewBlocks(allBlocks);
+        // Lets the caller clear the workspace, but only for a file that imports,
+        // and submit the blocks itself once the workspace is ready.
+        const load = () => this.blocks.loadNewBlocks(allBlocks);
+        return beforeLoad ? beforeLoad(load) : load();
     };
 };
 

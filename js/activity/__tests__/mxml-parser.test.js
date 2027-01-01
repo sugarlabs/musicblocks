@@ -1213,21 +1213,19 @@ describe("Test 9: Degenerate input guards", () => {
         "</attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration>" +
         "<type>quarter</type></note></measure></part></score-partwise>";
 
-    it("loads no blocks until the workspace is ready", async () => {
-        let ready;
+    it("loads no blocks until the caller submits them", async () => {
+        let submit;
         const activity = makeActivity();
-        const result = activity.parseMXML(score, () => new Promise(resolve => (ready = resolve)));
-        await Promise.resolve();
+        await activity.parseMXML(score, load => (submit = load));
         expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
 
-        ready(true);
-        await result;
+        submit();
         expect(activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
     });
 
     it("returns null when the workspace could not be prepared", async () => {
         const activity = makeActivity();
-        await expect(activity.parseMXML(score, async () => false)).resolves.toBeNull();
+        await expect(activity.parseMXML(score, async () => null)).resolves.toBeNull();
         expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
     });
 

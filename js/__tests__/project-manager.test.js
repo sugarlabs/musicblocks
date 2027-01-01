@@ -4270,8 +4270,7 @@ describe("_setupFileHandlers inner callbacks", () => {
             });
 
         expect(pm._midiImportBlocks).toHaveBeenCalledWith(expect.any(global.Midi), source, {
-            before: expect.any(Function),
-            after: expect.any(Function)
+            load: expect.any(Function)
         });
     });
 
@@ -4793,8 +4792,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         const activity = makeActivity();
         // The real parser calls beforeLoad just before it loads the blocks.
         activity.parseMXML.mockImplementationOnce(async (data, beforeLoad) => {
-            await beforeLoad?.();
-            return 42;
+            return beforeLoad ? beforeLoad(() => 42) : 42;
         });
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
@@ -4836,8 +4834,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         const activity = makeActivity();
         // The real parser calls beforeLoad just before it loads the blocks.
         activity.parseMXML.mockImplementationOnce(async (data, beforeLoad) => {
-            await beforeLoad?.();
-            return 42;
+            return beforeLoad ? beforeLoad(() => 42) : 42;
         });
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
@@ -4883,8 +4880,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         const activity = makeActivity();
         // The real parser calls beforeLoad just before it loads the blocks.
         activity.parseMXML.mockImplementationOnce(async (data, beforeLoad) => {
-            await beforeLoad?.();
-            return 42;
+            return beforeLoad ? beforeLoad(() => 42) : 42;
         });
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
@@ -5563,8 +5559,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         const activity = makeActivity();
         // The real parser calls beforeLoad just before it loads the blocks.
         activity.parseMXML.mockImplementationOnce(async (data, beforeLoad) => {
-            await beforeLoad?.();
-            return 42;
+            return beforeLoad ? beforeLoad(() => 42) : 42;
         });
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
@@ -5608,8 +5603,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         const activity = makeActivity();
         // The real parser calls beforeLoad just before it loads the blocks.
         activity.parseMXML.mockImplementationOnce(async (data, beforeLoad) => {
-            await beforeLoad?.();
-            return 42;
+            return beforeLoad ? beforeLoad(() => 42) : 42;
         });
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
@@ -5719,13 +5713,38 @@ describe("ABC and MusicXML import replace the open project", () => {
         const activity = makeActivity({
             parseMXML: jest.fn(async (data, beforeLoad) => {
                 global.pubsub.emit("finishedLoading");
-                await beforeLoad();
+                await beforeLoad(() => 1);
                 global.pubsub.emit("loadFailed", { token: 1, error: new Error("chunk") });
                 return 1;
             })
         });
         await load("song.musicxml", activity);
         expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+    });
+
+    it("submits the first import's blocks before a second one clears them", async () => {
+        const order = [];
+        const activity = makeActivity({
+            parseMXML: jest.fn(async (data, beforeLoad) => beforeLoad(() => order.push("load")))
+        });
+        // A second import checks for a running load as it starts preparing.
+        activity.blocks.isLoading = jest.fn(() => {
+            order.push("check");
+            return false;
+        });
+        const listeners = {};
+        activity.fileChooser.addEventListener = jest.fn((type, fn) => (listeners[type] = fn));
+        jest.spyOn(document, "getElementById").mockReturnValue({ addEventListener: jest.fn() });
+        new ProjectManager(activity)._setupFileHandlers();
+        activity.fileChooser.files = [{ name: "song.musicxml" }];
+
+        listeners.change();
+        const first = global.FileReader.last.done;
+        listeners.change();
+        await Promise.all([first, global.FileReader.last.done]);
+        document.getElementById.mockRestore();
+
+        expect(order).toEqual(["check", "load", "check", "load"]);
     });
 
     it("keeps the workspace when merging an ABC file", async () => {
@@ -5746,10 +5765,7 @@ describe("ABC and MusicXML import replace the open project", () => {
 
     it("gives the MusicXML parser a way to clear the workspace", async () => {
         const activity = makeActivity({
-            parseMXML: jest.fn(async (data, beforeLoad) => {
-                await beforeLoad();
-                return 1;
-            })
+            parseMXML: jest.fn(async (data, beforeLoad) => beforeLoad(() => 1))
         });
         await load("song.musicxml", activity);
         expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, true);
@@ -5776,7 +5792,7 @@ describe("_midiImportBlocks with a replacement", () => {
     });
 
     const confirm = async (ready, notes = [{}]) => {
-        const replacement = { before: jest.fn().mockResolvedValue(ready), after: jest.fn() };
+        const replacement = { load: jest.fn(async load => (ready ? load() : null)) };
         const browser = {
             module: { exports: {} },
             document,
@@ -5801,18 +5817,16 @@ describe("_midiImportBlocks with a replacement", () => {
     it("imports after the project is replaced", async () => {
         const { replacement, transcribe } = await confirm(true);
         expect(transcribe).toHaveBeenCalled();
-        expect(replacement.after).toHaveBeenCalled();
     });
 
     it("imports nothing when the open project could not be saved", async () => {
         const { replacement, transcribe } = await confirm(false);
         expect(transcribe).not.toHaveBeenCalled();
-        expect(replacement.after).not.toHaveBeenCalled();
     });
 
     it("keeps the open project for a MIDI file with no notes", async () => {
         const { replacement, transcribe } = await confirm(true, []);
-        expect(replacement.before).not.toHaveBeenCalled();
+        expect(replacement.load).not.toHaveBeenCalled();
         expect(transcribe).not.toHaveBeenCalled();
     });
 });

@@ -1551,12 +1551,7 @@ class ProjectManager {
                     return;
                 }
                 replacement
-                    .before()
-                    .then(async ready => {
-                        if (!ready) return;
-                        await transcribeMidi(midi, maxNoteBlocks, source);
-                        replacement.after();
-                    })
+                    .load(() => transcribeMidi(midi, maxNoteBlocks, source))
                     .catch(reportError);
             });
             document.body.removeChild(modal);
@@ -1816,12 +1811,20 @@ class ProjectManager {
                 performProjectReplacementFromFile(obj, file, errorOperation, clearCanvas)
             );
 
+        const saveAfterImport = () => that.blocks.runAfterLoad(saveImportedProject, () => {});
+
         // MIDI, ABC and MusicXML build their own blocks, so they only need the
         // empty project. Call this once the file is known to be importable.
-        const startImportedProject = (file, errorOperation) =>
-            enqueueReplacement(() => prepareProjectReplacement(file, errorOperation, true));
-
-        const saveAfterImport = () => that.blocks.runAfterLoad(saveImportedProject, () => {});
+        // `load` runs in the same queued task, so that a second import cannot
+        // clear the workspace before this one has submitted its blocks.
+        // Resolves to null when the open project could not be replaced.
+        const startImportedProject = (file, errorOperation, load) =>
+            enqueueReplacement(async () => {
+                if (!(await prepareProjectReplacement(file, errorOperation, true))) return null;
+                const result = await load();
+                saveAfterImport();
+                return result;
+            });
 
         that.fileChooser.addEventListener("click", event => {
             event.currentTarget.value = "";
@@ -1904,8 +1907,8 @@ class ProjectManager {
                             merge
                                 ? undefined
                                 : {
-                                      before: () => startImportedProject(file, "midiImport"),
-                                      after: saveAfterImport
+                                      load: transcribe =>
+                                          startImportedProject(file, "midiImport", transcribe)
                                   }
                         );
                     } catch (err) {
@@ -1942,13 +1945,15 @@ class ProjectManager {
 
                         const merge = that.merging;
                         that.merging = false;
-                        if (
-                            !merge &&
-                            !(await startImportedProject(that.fileChooser.files[0], "abcImport"))
-                        )
-                            return;
-                        await Promise.all(playableTunes.map(tune => that.parseABC(tune)));
-                        if (!merge) saveAfterImport();
+                        const parseTunes = async () => {
+                            await Promise.all(playableTunes.map(tune => that.parseABC(tune)));
+                            return true;
+                        };
+                        const file = that.fileChooser.files[0];
+                        const loaded = merge
+                            ? await parseTunes()
+                            : await startImportedProject(file, "abcImport", parseTunes);
+                        if (!loaded) return;
                         finishLoading();
                     } catch (e) {
                         ErrorHandler.capture(e, { operation: "abcImport" });
@@ -2023,13 +2028,12 @@ class ProjectManager {
                             mxmlData,
                             merge
                                 ? undefined
-                                : async () => {
-                                      const ready = await startImportedProject(file, "mxmlImport");
-                                      if (ready) startWatching();
-                                      return ready;
-                                  }
+                                : load =>
+                                      startImportedProject(file, "mxmlImport", () => {
+                                          startWatching();
+                                          return load();
+                                      })
                         );
-                        if (!merge && loadToken !== null) saveAfterImport();
 
                         // A null token means parseMXML never reached
                         // loadNewBlocks() (malformed XML, no part found) --
@@ -2126,8 +2130,7 @@ class ProjectManager {
                     const midi = new Midi(e.target.result);
                     const file = files[0];
                     pm._midiImportBlocks(midi, e.target.result, {
-                        before: () => startImportedProject(file, "midiImport"),
-                        after: saveAfterImport
+                        load: transcribe => startImportedProject(file, "midiImport", transcribe)
                     });
                 } catch (err) {
                     ErrorHandler.capture(err, { operation: "midiImportBlocks" });
@@ -2161,9 +2164,11 @@ class ProjectManager {
                         return;
                     }
 
-                    if (!(await startImportedProject(files[0], "abcImport"))) return;
-                    await Promise.all(playableTunes.map(tune => that.parseABC(tune)));
-                    saveAfterImport();
+                    const loaded = await startImportedProject(files[0], "abcImport", async () => {
+                        await Promise.all(playableTunes.map(tune => that.parseABC(tune)));
+                        return true;
+                    });
+                    if (!loaded) return;
                     finishLoading();
                 } catch (e) {
                     ErrorHandler.capture(e, { operation: "abcImport" });
@@ -2221,12 +2226,12 @@ class ProjectManager {
                         ? await extractMXMLFromMXL(event.target.result)
                         : event.target.result;
 
-                    loadToken = await that.parseMXML(mxmlData, async () => {
-                        const ready = await startImportedProject(files[0], "mxmlImport");
-                        if (ready) startWatching();
-                        return ready;
-                    });
-                    if (loadToken !== null) saveAfterImport();
+                    loadToken = await that.parseMXML(mxmlData, load =>
+                        startImportedProject(files[0], "mxmlImport", () => {
+                            startWatching();
+                            return load();
+                        })
+                    );
 
                     if (loadToken === null && !settled) {
                         settled = true;
