@@ -1573,7 +1573,11 @@ describe("Turtle.TurtleView", () => {
             images[0].onerror();
 
             expect(images).toHaveLength(2);
-            expect(images[1].src).toBe("images/image-load-error.svg");
+            expect(images[1].src).toMatch(/^data:image\/svg\+xml;charset=utf-8,/);
+
+            const fallbackSvg = decodeURIComponent(images[1].src.split(",")[1]);
+            expect(fallbackSvg).toContain('<svg xmlns="http://www.w3.org/2000/svg"');
+            expect(fallbackSvg).toContain('stroke="#d32f2f"');
 
             images[1].onload();
 
