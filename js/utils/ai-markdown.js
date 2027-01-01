@@ -53,14 +53,17 @@ function renderInline(text) {
         value.replace(/`([^`]+)`/g, (_match, code) => save(`<code>${code}</code>`));
     // One pass from left to right, so whatever starts first wins: a link inside
     // a code span stays code, and a backtick inside a link address stays part of
-    // the address. The link text is still formatted.
+    // the address. The link text is still formatted. Allow balanced parentheses
+    // inside URLs (e.g. Wikipedia links) while stopping before the closing ")".
     const html = text
         .split(marker)
         .join("")
-        .replace(/`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (match, code, label, url) =>
-            code === undefined
-                ? `<a href="${save(url)}" target="_blank" rel="noopener noreferrer">${codeSpans(label)}</a>`
-                : save(`<code>${code}</code>`)
+        .replace(
+            /`([^`]+)`|\[([^\]]+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/g,
+            (match, code, label, url) =>
+                code === undefined
+                    ? `<a href="${save(url)}" target="_blank" rel="noopener noreferrer">${codeSpans(label)}</a>`
+                    : save(`<code>${code}</code>`)
         )
         .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
         .replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, "$1<em>$2</em>");

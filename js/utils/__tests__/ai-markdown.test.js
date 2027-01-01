@@ -100,4 +100,22 @@ describe("ai-markdown", () => {
             "<p>0 and <code>start</code></p>"
         );
     });
+
+    it("keeps balanced parentheses inside a link address", () => {
+        expect(renderChatMarkdown("See [Pitch](https://en.wikipedia.org/wiki/Pitch_(music))")).toBe(
+            '<p>See <a href="https://en.wikipedia.org/wiki/Pitch_(music)" target="_blank" rel="noopener noreferrer">Pitch</a></p>'
+        );
+        expect(
+            renderChatMarkdown(
+                "Compare [A](https://example.com/a_(1)_b_(2)) and (note [B](https://example.com/b))"
+            )
+        ).toBe(
+            '<p>Compare <a href="https://example.com/a_(1)_b_(2)" target="_blank" rel="noopener noreferrer">A</a> and (note <a href="https://example.com/b" target="_blank" rel="noopener noreferrer">B</a>)</p>'
+        );
+        expect(
+            renderChatMarkdown("(see [Pitch](https://en.wikipedia.org/wiki/Pitch_(music)))")
+        ).toBe(
+            '<p>(see <a href="https://en.wikipedia.org/wiki/Pitch_(music)" target="_blank" rel="noopener noreferrer">Pitch</a>)</p>'
+        );
+    });
 });
