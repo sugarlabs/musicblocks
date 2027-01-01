@@ -233,6 +233,54 @@ const _isUnsafeStyle = styleValue => {
     return /\b(?:url|src|image|image-set|cross-fade|expression|eval)\s*\(/i.test(unquoted);
 };
 
+/**
+ * Replaces Markdown links one line at a time so lines with repeated "[" or "]("
+ * stay linear instead of backtracking.
+ * @param {string} text
+ * @param {(label: string) => string} formatLabel
+ * @returns {{ text: string, links: string[] }}
+ */
+const _extractMarkdownLinks = (text, formatLabel) => {
+    const links = [];
+    const parts = text.split(/(\r\n|\r|\n|\u2028|\u2029)/);
+
+    for (let i = 0; i < parts.length; i += 2) {
+        const line = parts[i];
+        if (!line.includes("[")) continue;
+
+        const out = [];
+        let pos = 0;
+
+        while (pos < line.length) {
+            const open = line.indexOf("[", pos);
+            if (open === -1) {
+                out.push(line.slice(pos));
+                break;
+            }
+            const mid = line.indexOf("](", open + 1);
+            if (mid === -1) {
+                out.push(line.slice(pos));
+                break;
+            }
+            const close = line.indexOf(")", mid + 2);
+            if (close === -1) {
+                out.push(line.slice(pos));
+                break;
+            }
+            out.push(line.slice(pos, open));
+            const label = line.slice(open + 1, mid);
+            const url = line.slice(mid + 2, close);
+            links.push(`<a href='${url}'>${formatLabel(label)}</a>`);
+            out.push(`\uE000${links.length - 1}\uE000`);
+            pos = close + 1;
+        }
+
+        parts[i] = out.join("");
+    }
+
+    return { text: parts.join(""), links };
+};
+
 class ReflectionMarkdown {
     /**
      * Sanitizes HTML content using DOMParser to prevent XSS.
@@ -340,15 +388,13 @@ class ReflectionMarkdown {
         // back below as raw anchor tags; sanitization happens in Step 3.
         const emphasize = text =>
             text.replace(/\*\*(.*?)\*\*/gim, "<b>$1</b>").replace(/\*(.*?)\*/gim, "<i>$1</i>");
-        const links = [];
-        html = html.replace(/\uE000/g, "");
-        html = html.replace(/\[(.*?)\]\((.*?)\)/gim, (match, text, url) => {
-            links.push(`<a href='${url}'>${emphasize(text)}</a>`);
-            return `\uE000${links.length - 1}\uE000`;
-        });
+        const { text: withoutLinks, links } = _extractMarkdownLinks(
+            html.replace(/\uE000/g, ""),
+            emphasize
+        );
 
         // Bold & Italic
-        html = emphasize(html);
+        html = emphasize(withoutLinks);
         html = html.replace(/\uE000(\d+)\uE000/g, (match, index) => links[Number(index)]);
 
         // Line breaks
