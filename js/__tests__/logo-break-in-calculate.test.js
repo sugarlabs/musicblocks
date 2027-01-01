@@ -188,6 +188,49 @@ describe("Break inside a Calculate action", () => {
         expect(turtle.queue).toHaveLength(2);
     });
 
+    it("keeps a caller loop whose body entry was already popped", () => {
+        // Count 1 pops the body entry before running it, so the queue can hold
+        // only the loop entry itself when the action starts.
+        const logo = makeLogo();
+        const turtle = {
+            queue: [{ blk: 1, parentBlk: null }],
+            loopFrames: [
+                {
+                    blk: 1,
+                    floor: 1,
+                    bodyEntry: null,
+                    selfEntry: null,
+                    ownerQueueStart: 0,
+                    actionBoundaryDepth: 0
+                }
+            ],
+            actionBoundaries: [],
+            endOfClampSignals: {},
+            parentFlowQueue: []
+        };
+        turtle.calculateFloors = [1];
+
+        logo.doBreak(turtle);
+
+        expect(turtle.loopFrames).toHaveLength(1);
+        expect(turtle.queue).toHaveLength(1);
+    });
+
+    it("breaks only the inner action's loop when Calculate actions nest", () => {
+        const logo = makeLogo();
+        const turtle = makeTurtle();
+        turtle.loopFrames = [
+            { blk: 1, floor: 2, bodyEntry: null, selfEntry: null, ownerQueueStart: 2, actionBoundaryDepth: 0 },
+            { blk: 1, floor: 3, bodyEntry: null, selfEntry: null, ownerQueueStart: 3, actionBoundaryDepth: 0 }
+        ];
+        turtle.calculateFloors = [2, 3];
+
+        logo.doBreak(turtle);
+
+        expect(turtle.loopFrames).toHaveLength(1);
+        expect(turtle.loopFrames[0].ownerQueueStart).toBe(2);
+    });
+
     it("keeps the old behaviour when no Calculate is running", () => {
         const logo = makeLogo();
         const turtle = makeTurtle();
