@@ -729,6 +729,42 @@ describe("widget light-surface contrast in dark and highcontrast (#11075)", () =
             }
         );
 
+        it.each(["dark", "highcontrast"])(
+            "keeps Arpeggio row and column numbers readable on their own backgrounds in %s",
+            theme => {
+                const arpeggioSource = fs.readFileSync(
+                    path.join(__dirname, "..", "widgets", "arpeggio.js"),
+                    "utf8"
+                );
+                const columnBackground = /headerCell\.style\.backgroundColor = "([^"]+)"/.exec(
+                    arpeggioSource
+                )[1];
+
+                document.body.className = theme;
+                buildRenderedWidgetsDom();
+                const columnCell = document.getElementById("arpeggioHeadcol").cloneNode(true);
+                columnCell.id = "arpeggioColumnHeadcol";
+                columnCell.className = "headcol";
+                columnCell.style.backgroundColor = resolveColor(columnBackground, THEMES[theme]);
+                document.getElementById("arpeggioHeadcol").after(columnCell);
+                mountStyles(theme);
+
+                const toHex = rgb =>
+                    "#" +
+                    rgb
+                        .match(/\d+/g)
+                        .map(n => Number(n).toString(16).padStart(2, "0"))
+                        .join("");
+                for (const id of ["arpeggioHeadcol", "arpeggioColumnHeadcol"]) {
+                    const style = window.getComputedStyle(document.getElementById(id));
+                    expect(style.backgroundColor).toMatch(/^rgb\(/);
+                    expect(
+                        contrastRatio(toHex(style.color), toHex(style.backgroundColor))
+                    ).toBeGreaterThanOrEqual(4.5);
+                }
+            }
+        );
+
         it("updates computed colors dynamically when switching themes while widgets stay open", () => {
             buildRenderedWidgetsDom();
 
