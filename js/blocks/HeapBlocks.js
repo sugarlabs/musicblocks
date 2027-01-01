@@ -725,10 +725,13 @@ function setupHeapBlocks(activity) {
                 if (parent?.name === "print") {
                     return this.isInsideStatusBlock(parentId);
                 }
+                // Expression blocks come in value and argument styles;
+                // arithmetic and heap wrappers use the argument style.
                 const isValue =
-                    typeof parent?.isValueBlock === "function"
-                        ? parent.isValueBlock()
-                        : parent?.protoblock?.style === "value";
+                    typeof parent?.isArgBlock === "function"
+                        ? parent.isArgBlock()
+                        : parent?.protoblock?.style === "value" ||
+                          parent?.protoblock?.style === "arg";
                 if (!isValue) {
                     return false;
                 }

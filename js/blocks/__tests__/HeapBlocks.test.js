@@ -585,13 +585,36 @@ describe("setupHeapBlocks", () => {
             activity.blocks.blockList[10].connections = [11];
             activity.blocks.blockList[11] = {
                 name: "plus",
-                protoblock: { style: "value" },
+                // Arithmetic blocks are argument-style, not value-style.
+                protoblock: { style: "arg" },
+                isValueBlock: () => false,
+                isArgBlock: () => true,
                 connections: [20, 10, 12]
             };
             activity.blocks.blockList[20].connections = [30, 11, null];
             const popBlock = createdBlocks["pop"];
             expect(popBlock.arg(logo, 0, 10)).toEqual(300);
             expect(logo.turtleHeaps[0]).toEqual([100, 200, 300]);
+        });
+
+        it("should peek for a pop wrapped by index heap in a status print", () => {
+            setTurtleHeap(0, [10, 2]);
+            logo.inStatusMatrix = true;
+            setStatusPrintBlocks();
+            // print [index heap [pop]]: evaluating the wrapper evaluates
+            // the pop as its index argument.
+            activity.blocks.blockList[10].connections = [11];
+            activity.blocks.blockList[11] = {
+                name: "indexHeap",
+                protoblock: { style: "arg" },
+                connections: [20, 10]
+            };
+            activity.blocks.blockList[20].connections = [30, 11, null];
+            const popBlock = createdBlocks["pop"];
+            logo.parseArg.mockImplementation(() => popBlock.arg(logo, 0, 10));
+            const indexHeapBlock = createdBlocks["indexHeap"];
+            expect(indexHeapBlock.arg(logo, 0, 11)).toEqual(2);
+            expect(logo.turtleHeaps[0]).toEqual([10, 2]);
         });
 
         it("should return 0 without an error for an empty heap in a status print", () => {
