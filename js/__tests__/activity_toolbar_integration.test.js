@@ -251,6 +251,15 @@ describe("Activity Toolbar Integration", () => {
         expect(grid.y + (activity.cartesianBitmap.y + 450) * grid.scaleY).toBeCloseTo(height / 2);
     });
 
+    test("getStageX returns units of the drawing when it is shrunk to fit the screen", () => {
+        activity.turtles = { scale: 0.5, screenX2turtleX: jest.fn(x => x - 390) };
+        activity.turtleBlocksScale = 2;
+        activity.stageX = 600;
+
+        // 600 canvas pixels are 300 CSS pixels, which are 600 units of the drawing.
+        expect(activity.getStageX()).toBe(210);
+    });
+
     test("_onResize preserves and restores scroll buffer after resizing overlayCanvas", () => {
         const makeBitmap = () => ({ x: 0, y: 0, scaleX: 1, scaleY: 1 });
         const canvas = { width: 800, height: 600, style: {} };
