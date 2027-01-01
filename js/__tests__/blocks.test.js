@@ -3265,6 +3265,40 @@ describe("Blocks Foundation", () => {
                 }
             });
 
+            it("undoes and redoes a pasted stack", async () => {
+                const { PubSub } = require("../pubsub");
+                const savedPubsub = global.pubsub;
+                global.pubsub = new PubSub();
+                global.docById = jest.fn(() => ({ style: { display: "none" } }));
+                blocks.selectedStack = 0;
+                blocks.selectedBlocksObj = [[0, "forward", 0, 0, [null, null, null]]];
+                blocks.loadNewBlocks = jest.fn(() => 7);
+                const copy = { name: "forward", trash: false };
+                blocks.blockList = [copy];
+                blocks.sendStackToTrash = jest.fn(block => {
+                    block.trash = true;
+                });
+                mockActivity._restoreTrashById = jest.fn(id => {
+                    blocks.blockList[id].trash = false;
+                });
+
+                try {
+                    blocks.pasteStack();
+                    global.pubsub.emit("finishedLoading", { token: 7, firstBlock: 0 });
+
+                    await blocks.undoAction();
+                    expect(copy.trash).toBe(true);
+                    expect(blocks.actionHistory).toEqual([]);
+
+                    await blocks.redoAction();
+                    expect(copy.trash).toBe(false);
+                    expect(blocks.actionHistory).toEqual([{ type: "restore", blockId: 0 }]);
+                    expect(blocks.redoActionHistory).toEqual([]);
+                } finally {
+                    global.pubsub = savedPubsub;
+                }
+            });
+
             it("leaves the undo history alone when a pasted stack fails to load", () => {
                 const { PubSub } = require("../pubsub");
                 const savedPubsub = global.pubsub;
