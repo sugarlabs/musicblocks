@@ -1683,6 +1683,7 @@ class MusicXMLExporter {
 }
 
 saveMxmlOutput = logo => {
+    logo?.notation?.collapseForeverLoops?.();
     return new MusicXMLExporter(logo).export();
 };
 

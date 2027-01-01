@@ -194,6 +194,10 @@ class EmbeddedGraphicsScheduler {
                     this._clear(tur, suppressOutput, waitTime);
                     break;
 
+                case "erasemedia":
+                    this._eraseMedia(tur, suppressOutput, waitTime);
+                    break;
+
                 case "fill":
                     this._fill(tur, suppressOutput, fillState, waitTime);
                     break;
@@ -397,6 +401,16 @@ class EmbeddedGraphicsScheduler {
                 this._stopped(tur)
             );
         }
+    }
+
+    _eraseMedia(tur, suppressOutput, timeout) {
+        const logo = this._logo;
+        if (suppressOutput) return;
+        logo._timerManager.setGuardedTimeout(
+            () => tur.painter.doClearMedia(),
+            timeout,
+            this._stopped(tur)
+        );
     }
 
     _right(tur, suppressOutput, turtle, b, waitTime, stepTime, sign) {
