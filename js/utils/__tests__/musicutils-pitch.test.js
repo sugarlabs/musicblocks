@@ -23,10 +23,103 @@ global.window = { btoa: str => Buffer.from(str, "binary").toString("base64") };
 
 const pitch = require("../musicutils-pitch");
 const musicutils = require("../musicutils");
+const temperamentUtils = require("../musicutils-temperament");
+const { PITCHES } = require("../musicutils-constants");
 
 const readSource = name => fs.readFileSync(path.join(__dirname, "..", name), "utf8");
 
 describe("musicutils-pitch", () => {
+    it.each([
+        ["equal", 12, 12],
+        ["equal", 12, 24],
+        ["equal", 12, 36],
+        ["equal19", 19, 12],
+        ["equal19", 19, 24]
+    ])("preserves %s (%i EDO) frequencies around midpoint %i", (temperament, edo, step) => {
+        const midpoint = 27.5 * Math.pow(2, (step + 0.5) / edo);
+        for (const shift of [-1e-6, 0, 1e-6]) {
+            const hz = midpoint * Math.pow(2, shift / 1200);
+            const [note, octave, cents] = pitch.frequencyToPitch(hz, temperament);
+            const restored = musicutils.pitchToFrequency(
+                note,
+                octave,
+                cents,
+                "C major",
+                temperament
+            );
+            expect(restored).toBeCloseTo(hz, 8);
+        }
+    });
+
+    it.each([
+        ["equal5", 5],
+        ["equal7", 7],
+        ["equal", 12],
+        ["equal17", 17],
+        ["equal19", 19],
+        ["equal31", 31]
+    ])("preserves all supported midpoint neighbors in %s", (temperament, edo) => {
+        const names = edo === 12 ? PITCHES : temperamentUtils.generateNoteNames(edo);
+        const aIndex = names.indexOf("A");
+        const upper = edo === 12 ? 16744.04 : 27.5 * Math.pow(2, 10 - aIndex / edo);
+        const bits = new DataView(new ArrayBuffer(8));
+        const neighbor = (value, direction) => {
+            bits.setFloat64(0, value);
+            bits.setBigUint64(0, bits.getBigUint64(0) + BigInt(direction));
+            return bits.getFloat64(0);
+        };
+        for (let step = 0; ; step++) {
+            const midpoint = 27.5 * Math.pow(2, (step + 0.5) / edo);
+            if (midpoint > upper) break;
+            for (const hz of [neighbor(midpoint, -1), midpoint, neighbor(midpoint, 1)]) {
+                const [note, octave, cents] = pitch.frequencyToPitch(hz, temperament);
+                const noteIndex = names.indexOf(note);
+                const lowerIndex = (step + aIndex) % edo;
+                const upperIndex = (lowerIndex + 1) % edo;
+                expect([lowerIndex, upperIndex]).toContain(noteIndex);
+                const selectedStep = step + (noteIndex === upperIndex ? 1 : 0);
+                const selectedHz = 27.5 * Math.pow(2, selectedStep / edo);
+                expect(cents).toBeCloseTo(1200 * Math.log2(hz / selectedHz), 6);
+                // C-flat's octave is a separate upstream issue (PRs #11924 and #11934).
+                if (edo !== 31 || note !== "C♭") {
+                    const actual = musicutils.pitchToFrequency(
+                        note,
+                        octave,
+                        cents,
+                        "C major",
+                        temperament
+                    );
+                    expect(Math.abs(1200 * Math.log2(actual / hz))).toBeLessThan(0.001);
+                }
+            }
+        }
+    });
+
+    it.each([1.9, 2.01, 3])("round-trips midpoint boundaries with custom period %s", ratio => {
+        const temperament = { isEDO: true, pitchNumber: 12, octaveRatio: ratio };
+        const bits = new DataView(new ArrayBuffer(8));
+        for (let step = 0; step < 111; step++) {
+            const midpoint = 27.5 * Math.pow(ratio, (step + 0.5) / 12);
+            bits.setFloat64(0, midpoint);
+            const center = bits.getBigUint64(0);
+            for (const offset of [-1n, 0n, 1n]) {
+                bits.setBigUint64(0, center + offset);
+                const hz = bits.getFloat64(0);
+                const [note, octave, cents] = pitch.frequencyToPitch(hz, temperament);
+                const restored = musicutils.pitchToFrequency(
+                    note,
+                    octave,
+                    cents,
+                    "C major",
+                    temperament
+                );
+                expect(Math.abs((1200 * Math.log(restored / hz)) / Math.log(ratio))).toBeLessThan(
+                    0.001
+                );
+            }
+        }
+    });
+
     it("still converts between pitch names, numbers and frequencies", () => {
         expect(pitch.frequencyToPitch(440, "equal")).toEqual(["A", 4, 0]);
         expect(pitch.numberToPitchSharp(0, "equal")).toEqual(["A", 0]);

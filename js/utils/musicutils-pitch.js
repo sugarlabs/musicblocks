@@ -212,12 +212,8 @@ var frequencyToPitch = (hz, temperament) => {
     // the nearest cent.
     const steps = currentEDO * (Math.log(hz / A0) / logBase);
     const roundedSteps = Math.round(steps);
+    // Keep the offset relative to the selected pitch, including at half steps.
     let cents = (steps - roundedSteps) * centsPerStep;
-    if (cents > centsPerStep / 2) {
-        cents -= centsPerStep;
-    } else if (cents <= -centsPerStep / 2) {
-        cents += centsPerStep;
-    }
     if (Math.abs(cents) < 0.5) {
         cents = 0;
     }

@@ -187,6 +187,15 @@ describe("saveMxmlOutput", () => {
         expect(output).not.toContain("undefined");
     });
 
+    it("exports a quarter-tone frequency at the correct sounding pitch", () => {
+        const frequency = 55 * Math.pow(2, 1 / 24);
+        const output = saveMxmlOutput({
+            notation: { notationStaging: { 0: [[[frequency], 4, 0]] } }
+        });
+
+        expect(output).toMatch(/<step>B<\/step>\s*<alter>-1\.5<\/alter>\s*<octave>1<\/octave>/);
+    });
+
     it("should return a valid XML string for a basic input", () => {
         const logo = {
             notation: {
