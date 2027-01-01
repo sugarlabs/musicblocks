@@ -876,17 +876,34 @@ class ScoreWidget {
         } else {
             // One unbroken line per turtle, which scrolls sideways, with room above
             // each staff for its label and below it for a turtle staff.
-            const fields = turtles.map(t => (scoreVoiceIsLow(staging[t]) ? "clef=bass" : ""));
+            // A turtle that only plays drums gets a drum staff; the exporter
+            // would write its hits as rests.
+            const parts = {};
+            const drumOnly = turtles.map(t => {
+                const drums = scoreDrumStaging(staging[t], getDrumSymbol);
+                const only = Boolean(drums) && !scoreHasPitches(staging[t]);
+                parts[t] = only ? drums : staging[t];
+                return only;
+            });
+            const fields = turtles.map((t, i) => {
+                if (drumOnly[i]) return "clef=perc";
+                return scoreVoiceIsLow(staging[t]) ? "clef=bass" : "";
+            });
             voices = turtles.map((t, i) => ({
                 turtle: t,
                 staff: i,
                 voice: 0,
                 id: `t${i + 1}`,
-                staged: staging[t]
+                staged: parts[t]
             }));
-            abc =
-                `%%continueall\n%%sysstaffsep ${56 + turtleRoom}\n` +
-                scoreWithVoiceFields(scoreWithoutTitles(this._exportAbc(staging)), fields);
+            const lanes = scoreWithVoiceFields(scoreWithoutTitles(this._exportAbc(parts)), fields)
+                .split(/^(?=V:)/m)
+                .map(section => {
+                    const id = section.match(/^V:t(\d+)/);
+                    return id && drumOnly[Number(id[1]) - 1] ? scoreDrumHeads(section) : section;
+                })
+                .join("");
+            abc = `%%continueall\n%%sysstaffsep ${56 + turtleRoom}\n` + lanes;
             this._legend.replaceChildren();
         }
 

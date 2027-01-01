@@ -1041,6 +1041,25 @@ describe("ScoreWidget in a window", () => {
         win.onclose();
     });
 
+    it("draws a drum turtle's hits on a drum staff when each turtle has its own", async () => {
+        const drum = [["R"], 4, 0, null, null, -1, false, ["snare drum"]];
+        const rest = [["R"], 4, 0, null, null, -1, false, null];
+        const { widget, win } = open({ 0: [note("C4"), note("D4")], 1: [drum, rest, drum] });
+        const drawn = jest.spyOn(global.ABCJS, "renderAbc");
+        win.buttons[5].onclick();
+        await draw(widget);
+        const abc = drawn.mock.calls.at(-1)[1];
+        const drums = abc.slice(abc.indexOf("V:t2"));
+        expect(drums).toMatch(/^V:t2 clef=perc/);
+        expect(drums.match(/z/g)).toHaveLength(1);
+        const hits = widget._notesByTurtle[1];
+        expect(hits).toHaveLength(3);
+        const isRest = els => els.some(el => /abcjs-rest/.test(el.getAttribute("class")));
+        expect(hits.map(isRest)).toEqual([false, true, false]);
+        drawn.mockRestore();
+        win.onclose();
+    });
+
     it("draws a turtle's moves on the turtle staff, in both views", async () => {
         const staging = { 0: [note("C4")] };
         const { widget, win } = open(staging);
