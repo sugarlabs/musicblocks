@@ -422,6 +422,47 @@ describe("ProjectStorage", () => {
                 { id: "d1", status: "pending", data: "blocks-1", timestamp: 10 }
             ]);
         });
+
+        it("handles unparseable string primary and failing backup read safely", async () => {
+            const errorSpy = jest.spyOn(console, "error").mockImplementation();
+
+            jest.spyOn(storage, "get").mockImplementation(async key => {
+                if (key === storage.LocalStorageKey) {
+                    return "{bad primary json";
+                }
+                throw new Error("IndexedDB read failure");
+            });
+
+            await storage.restore();
+
+            expect(storage.data).toBeNull();
+            expect(errorSpy).toHaveBeenCalledWith(
+                "[ProjectStorage] Primary data corrupted, attempting backup restore:",
+                expect.any(SyntaxError)
+            );
+            expect(errorSpy).toHaveBeenCalledWith(
+                "[ProjectStorage] Backup restore also failed:",
+                expect.any(Error)
+            );
+        });
+
+        it("ignores raw primary probe errors when storage.get returns null", async () => {
+            jest.spyOn(console, "warn").mockImplementation();
+            await storage.set(storage.BackupStorageKey, {
+                Projects: { p1: { ProjectName: "Safe Song" } }
+            });
+            jest.spyOn(storage, "get").mockImplementation(async key => {
+                if (key === storage.LocalStorageKey) return null;
+                return { Projects: { p1: { ProjectName: "Safe Song" } } };
+            });
+            jest.spyOn(storage.LocalStorage, "getItem").mockRejectedValueOnce(
+                new Error("probe failed")
+            );
+
+            await storage.restore();
+
+            expect(storage.data.Projects.p1.ProjectName).toBe("Safe Song");
+        });
     });
 
     describe("port()", () => {
