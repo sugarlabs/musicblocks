@@ -3256,26 +3256,47 @@ describe("AIDebuggerWidget", () => {
                 expect(widget._borrowedProject()).toBeNull();
             });
 
-            test("keeps a project dropped after the request was made", async () => {
+            test("does not send a dropped project removed before consent", async () => {
                 global.fetch.mockResolvedValueOnce({
                     ok: true,
                     json: async () => ({ response: "Done.", project: fixed })
                 });
-                let agree;
-                widget._lifecycle.hasConsent = () => !!agree;
-                widget._showConsentBanner = onAgree => {
-                    agree = onAgree;
-                };
-
-                widget._fixProject("make it louder");
+                widget._lifecycle.hasConsent = () => false;
+                widget._showConsentBanner = jest.fn();
                 widget._addBorrowFile("drums.tb", drums);
-                agree();
+
+                widget._fixProject("add drums");
+                widget._clearBorrowFile();
+                expect(global.fetch).not.toHaveBeenCalled();
+                widget._lifecycle.hasConsent = () => true;
+                widget._showConsentBanner.mock.calls[0][0]();
                 await flushPromises();
 
                 expect(JSON.parse(global.fetch.mock.calls[0][1].body)).not.toHaveProperty(
                     "source_code"
                 );
-                expect(widget._borrowedProject().name).toBe("drums.tb");
+                expect(widget.chatHistory.at(-2).content).toBe("add drums");
+            });
+
+            test("sends the project that is there once consent is given", async () => {
+                global.fetch.mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ response: "Done.", project: fixed })
+                });
+                widget._lifecycle.hasConsent = () => false;
+                widget._showConsentBanner = jest.fn();
+
+                widget._fixProject("add drums");
+                widget._addBorrowFile("drums.tb", drums);
+                widget._lifecycle.hasConsent = () => true;
+                widget._showConsentBanner.mock.calls[0][0]();
+                await flushPromises();
+
+                expect(JSON.parse(global.fetch.mock.calls[0][1].body).source_code).toBe(drums);
+                expect(widget.chatHistory.at(-2).content).toBe(
+                    "add drums\n(Borrowing from: drums.tb)"
+                );
+                expect(widget._borrowedProject()).toBeNull();
             });
 
             test("a change without a dropped project sends none", async () => {

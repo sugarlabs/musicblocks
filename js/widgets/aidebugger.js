@@ -1560,6 +1560,13 @@ function AIDebuggerWidget() {
             return;
         }
 
+        // Asked here, so a project to borrow from that is added or removed
+        // before the child agrees is not missed.
+        if (!this._lifecycle.hasConsent()) {
+            this._showConsentBanner(() => this._fixProject(requestText, label));
+            return;
+        }
+
         // Taken before the request is added to the chat. The request goes as
         // the prompt, so the backend would see it twice otherwise.
         const history = this.chatHistory
