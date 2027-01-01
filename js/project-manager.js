@@ -1730,6 +1730,7 @@ class ProjectManager {
                     await that.planet.saveLocally({ rejectOnProjectSaveError: true });
                 } catch (error) {
                     ErrorHandler.capture(error, { operation: "saveProjectBeforeImport" });
+                    that.errorMsg(_("Could not save your project. Please try again."));
                     finishLoading();
                     return false;
                 }
@@ -1740,6 +1741,7 @@ class ProjectManager {
                     await initialiseLocalImportedProject(file);
                 } catch (error) {
                     ErrorHandler.capture(error, { operation: "saveProjectBeforeImport" });
+                    that.errorMsg(_("Could not save your project. Please try again."));
                     finishLoading();
                     return false;
                 }
@@ -1812,6 +1814,10 @@ class ProjectManager {
             );
 
         const saveAfterImport = () => that.blocks.runAfterLoad(saveImportedProject, () => {});
+
+        // A merge takes a turn in the same queue, so that a replacement cannot
+        // clear the workspace while the merged file is still being read.
+        const mergeImport = load => enqueueReplacement(load);
 
         // MIDI, ABC and MusicXML build their own blocks, so they only need the
         // empty project. Call this once the file is known to be importable.
@@ -1905,7 +1911,7 @@ class ProjectManager {
                             midi,
                             e.target.result,
                             merge
-                                ? undefined
+                                ? { load: mergeImport }
                                 : {
                                       load: transcribe =>
                                           startImportedProject(file, "midiImport", transcribe)
@@ -1951,7 +1957,7 @@ class ProjectManager {
                         };
                         const file = that.fileChooser.files[0];
                         const loaded = merge
-                            ? await parseTunes()
+                            ? await mergeImport(parseTunes)
                             : await startImportedProject(file, "abcImport", parseTunes);
                         if (!loaded) return;
                         finishLoading();
@@ -2023,17 +2029,15 @@ class ProjectManager {
                         const file = that.fileChooser.files[0];
                         const merge = that.merging;
                         that.merging = false;
-                        if (merge) startWatching();
-                        loadToken = await that.parseMXML(
-                            mxmlData,
-                            merge
-                                ? undefined
-                                : load =>
-                                      startImportedProject(file, "mxmlImport", () => {
-                                          startWatching();
-                                          return load();
-                                      })
-                        );
+                        loadToken = await that.parseMXML(mxmlData, load => {
+                            const submit = () => {
+                                startWatching();
+                                return load();
+                            };
+                            return merge
+                                ? mergeImport(submit)
+                                : startImportedProject(file, "mxmlImport", submit);
+                        });
 
                         // A null token means parseMXML never reached
                         // loadNewBlocks() (malformed XML, no part found) --

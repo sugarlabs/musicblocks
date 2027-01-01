@@ -5747,6 +5747,56 @@ describe("ABC and MusicXML import replace the open project", () => {
         expect(order).toEqual(["check", "load", "check", "load"]);
     });
 
+    it("does not clear the workspace while a merge is still being parsed", async () => {
+        const order = [];
+        let finishMerge;
+        global.ABCJS.parseOnly.mockReturnValueOnce([tune]).mockReturnValueOnce([tune]);
+        const activity = makeActivity({
+            merging: true,
+            parseABC: jest
+                .fn(async () => order.push("import"))
+                .mockImplementationOnce(() =>
+                    new Promise(resolve => (finishMerge = resolve)).then(() => order.push("merge"))
+                )
+        });
+        activity.blocks.isLoading = jest.fn(() => {
+            order.push("replacement starts");
+            return false;
+        });
+        const listeners = {};
+        activity.fileChooser.addEventListener = jest.fn((type, fn) => (listeners[type] = fn));
+        jest.spyOn(document, "getElementById").mockReturnValue({ addEventListener: jest.fn() });
+        new ProjectManager(activity)._setupFileHandlers();
+        activity.fileChooser.files = [{ name: "song.abc" }];
+
+        listeners.change();
+        const merge = global.FileReader.last.done;
+        listeners.change();
+        const replacement = global.FileReader.last.done;
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(order).toEqual([]);
+
+        finishMerge();
+        await Promise.all([merge, replacement]);
+        document.getElementById.mockRestore();
+        expect(order).toEqual(["merge", "replacement starts", "import"]);
+    });
+
+    it("tells the user when the open project cannot be saved", async () => {
+        global.ABCJS.parseOnly.mockReturnValueOnce([tune]);
+        // Without Planet, the project is saved to IndexedDB.
+        const activity = makeActivity({
+            saveSessionAsync: jest.fn().mockRejectedValue(new Error("quota")),
+            sessionStorageManager: { loadSession: jest.fn() }
+        });
+        await load("song.abc", activity);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Could not save your project. Please try again."
+        );
+        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(activity.parseABC).not.toHaveBeenCalled();
+    });
+
     it("keeps the workspace when merging an ABC file", async () => {
         global.ABCJS.parseOnly.mockReturnValueOnce([tune]);
         const activity = makeActivity({ merging: true });
@@ -5773,9 +5823,9 @@ describe("ABC and MusicXML import replace the open project", () => {
 
     it("does not let a merged MusicXML file clear the workspace", async () => {
         const activity = makeActivity({ merging: true });
-        activity.parseMXML.mockResolvedValueOnce(null);
+        activity.parseMXML.mockImplementationOnce(async (data, beforeLoad) => beforeLoad(() => 1));
         await load("song.musicxml", activity);
-        expect(activity.parseMXML).toHaveBeenCalledWith("data", undefined);
+        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
     });
 });
 
