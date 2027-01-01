@@ -1303,6 +1303,34 @@ describe("processABCNotes - key signatures", () => {
             expect(abcKeySignature("A♯ major").alterations).toMatchObject({ A: 0, B: 0 });
         });
 
+        it("writes no signature for double-accidental keys in all spellings", () => {
+            const zeroAlterations = { C: 0, D: 0, E: 0, F: 0, G: 0, A: 0, B: 0 };
+            for (const key of [
+                "Dbb major",
+                "C## major",
+                "D♭♭ major",
+                "C♯♯ major",
+                "D𝄫 major",
+                "C𝄪 major",
+                "Fx major",
+                "Bbb major",
+                "Ebb minor",
+                "F## minor",
+                "Dbbm",
+                "C##m",
+                "D♭♭m",
+                "C♯♯m",
+                "Fxm"
+            ]) {
+                expect(abcKeySignature(key)).toEqual({
+                    field: "none",
+                    alterations: zeroAlterations
+                });
+            }
+            // A standalone spaced "x" is not treated as a double sharp.
+            expect(abcKeySignature("F x major").field).toBe("F");
+        });
+
         it("reads the key signature as Music Blocks writes it", () => {
             expect(abcKeySignature("B ♭ major").field).toBe("Bb");
             expect(abcKeySignature("Bb major").field).toBe("Bb");

@@ -91,9 +91,18 @@ const ABC_MODES = {
     "phrygian": ["Phr", -4],
     "locrian": ["Loc", -5]
 };
-// "B ♭ major" as well as "B♭ major" and "Bbm"; "b" is only a flat where a mode name such as
-// "bebop" cannot start instead.
-const KEY_SIGNATURE_PATTERN = /^([A-Ga-g])\s*(b(?![A-Za-z])|[♯♭𝄪𝄫#])?\s*(.*)$/u;
+const KEY_ACCIDENTAL_ALTERATIONS = {
+    ...ACCIDENTAL_ALTERATIONS,
+    "x": 2,
+    "##": 2,
+    "♯♯": 2,
+    "bb": -2,
+    "♭♭": -2
+};
+// "B ♭ major" as well as "B♭ major" and "Bbm"; ASCII "b" and "x" only count as
+// accidentals when they cannot start a mode name such as "bebop".
+const KEY_SIGNATURE_PATTERN =
+    /^([A-Ga-g])(x(?![A-Za-z])|\s*(?:♯♯|♭♭|##|bb(?![A-Za-z])|𝄪|𝄫|[♯♭#]|b(?![A-Za-z])))?\s*(.*)$/u;
 
 /**
  * Reads a Music Blocks key signature as an ABC one.
@@ -108,8 +117,8 @@ const KEY_SIGNATURE_PATTERN = /^([A-Ga-g])\s*(b(?![A-Za-z])|[♯♭𝄪𝄫#])?\
  */
 const abcKeySignature = keySignature => {
     const text = String(keySignature ?? "").trim();
-    // "Cm" and "B♭m" are that tonic's minor, as they are to keySignatureToMode().
-    const minor = /^([A-Ga-g](?:b|#|♭|♯|𝄪|𝄫)?)m$/u.exec(text);
+    // "Cm", "B♭m", "Dbbm" and "C##m" are that tonic's minor, as they are to keySignatureToMode().
+    const minor = /^([A-Ga-g](?:♯♯|♭♭|##|bb|𝄪|𝄫|x|#|b|♯|♭)?)m$/u.exec(text);
     const match = KEY_SIGNATURE_PATTERN.exec(minor === null ? text : `${minor[1]} minor`);
     const alterations = {};
     for (const letter of SHARP_ORDER) alterations[letter] = 0;
@@ -118,13 +127,14 @@ const abcKeySignature = keySignature => {
         return { field: "C", alterations };
     }
 
-    const tonic = match[1].toUpperCase() + (match[2] === "b" ? "♭" : (match[2] ?? ""));
+    const rawAccidental = match[2] ? match[2].trim() : "";
+    const tonic = match[1].toUpperCase() + (rawAccidental === "b" ? "♭" : rawAccidental);
     const mode = match[3].trim().toLowerCase();
     const named = ABC_MODES[mode] ?? ABC_MODES[mode.includes("minor") ? "minor" : "major"];
     // Sharps (or, negative, flats) in the signature.
     const fifths =
         TONIC_FIFTHS[match[1].toUpperCase()] +
-        7 * (ACCIDENTAL_ALTERATIONS[match[2]] ?? 0) +
+        7 * (KEY_ACCIDENTAL_ALTERATIONS[rawAccidental] ?? 0) +
         named[1];
     if (fifths < -7 || fifths > 7) {
         // A signature this far around the circle of fifths (A♯ major, say) needs more than
