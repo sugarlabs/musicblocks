@@ -1355,6 +1355,19 @@ describe("numberOfNotes — state restoration and tally logic", () => {
         activityMock.logo = logoMock;
     });
 
+    test("should restore the font after counting", () => {
+        turtleMock.painter._font = "sans-serif";
+        // The counted stack runs Set font.
+        logoMock.runFromBlockNow = jest.fn(() => {
+            turtleMock.painter._font = "Courier";
+        });
+
+        Singer.numberOfNotes(logoMock, 0, 123);
+
+        expect(logoMock.runFromBlockNow).toHaveBeenCalled();
+        expect(turtleMock.painter._font).toBe("sans-serif");
+    });
+
     test("should keep the counted stack out of the notation", () => {
         logoMock.runWithoutNotation = jest.fn();
 
@@ -2185,6 +2198,19 @@ describe("noteCounter regression behavior", () => {
             expect(singer.noteGroupTiming).toBe(timing);
         }
     );
+
+    test("should restore the font after counting", () => {
+        turtleMock.painter._font = "sans-serif";
+        // The counted stack runs Set font.
+        activityMock.logo.runFromBlockNow = jest.fn(() => {
+            turtleMock.painter._font = "Courier";
+        });
+
+        Singer.noteCounter(logoMock, 0, 1);
+
+        expect(activityMock.logo.runFromBlockNow).toHaveBeenCalled();
+        expect(turtleMock.painter._font).toBe("sans-serif");
+    });
 
     test("should keep the counted stack out of the notation", () => {
         logoMock.runWithoutNotation = jest.fn();

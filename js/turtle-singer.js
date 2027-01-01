@@ -1006,6 +1006,7 @@ class Singer {
         const saveValue = tur.painter.value;
         const saveChroma = tur.painter.chroma;
         const saveStroke = tur.painter.stroke;
+        const saveFont = tur.painter._font;
         const saveCanvasAlpha = tur.painter.canvasAlpha;
         const saveOrientation = tur.orientation;
         const savePenState = tur.painter.penState;
@@ -1074,6 +1075,7 @@ class Singer {
         tur.painter.value = saveValue;
         tur.painter.chroma = saveChroma;
         tur.painter.stroke = saveStroke;
+        tur.painter._font = saveFont;
         tur.painter.canvasAlpha = saveCanvasAlpha;
         tur.painter.doSetHeading(saveOrientation);
         tur.painter.penState = savePenState;
@@ -1127,6 +1129,7 @@ class Singer {
             value: tur.painter.value,
             chroma: tur.painter.chroma,
             stroke: tur.painter.stroke,
+            font: tur.painter._font,
             canvasAlpha: tur.painter.canvasAlpha,
             orientation: tur.orientation,
             penState: tur.painter.penState,
@@ -1193,6 +1196,7 @@ class Singer {
             value: saveState.value,
             chroma: saveState.chroma,
             stroke: saveState.stroke,
+            _font: saveState.font,
             canvasAlpha: saveState.canvasAlpha,
             penState: saveState.penState
         });
