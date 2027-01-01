@@ -4039,6 +4039,36 @@ describe("processNote notation and MIDI emission guards against non-positive dur
         ]);
     });
 
+    test.each([
+        ["a drum", ["rest"]],
+        ["a chord and a drum", ["C", "C♯"]]
+    ])("writes one rest and no drum when Skip notes silences %s", (_, pitches) => {
+        const blk = "skippedDrumNoteBlk";
+        Object.assign(turtleMock.singer, {
+            inNoteBlock: [blk],
+            notePitches: { [blk]: pitches },
+            noteOctaves: { [blk]: pitches.map(() => 4) },
+            noteCents: { [blk]: pitches.map(() => 0) },
+            noteHertz: { [blk]: pitches.map(() => 0) },
+            noteDrums: { [blk]: ["kick drum"] },
+            noteBeatValues: { [blk]: pitches.map(() => 1) },
+            instrumentNames: ["piano"],
+            oscList: { [blk]: [] },
+            bpm: [90],
+            skipFactor: 2
+        });
+
+        Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        turtleMock.singer.inNoteBlock = [blk];
+        Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+
+        const drums = activityMock.logo.updateNotation.mock.calls.map(call => call[4]);
+        expect(drums).toEqual([["kick drum"], []]);
+        expect(activityMock.logo.notationMIDI.mock.calls.map(call => call[1])).toEqual(drums);
+        expect(activityMock.logo.updateNotation.mock.calls[1][0]).toEqual(["R"]);
+        expect(activityMock.logo.notationMIDI.mock.calls[1][0]).toEqual(["R"]);
+    });
+
     test("passes a hertz note to notationMIDI as its nearest note name", () => {
         const blk = "hertzNoteBlk";
         turtleMock.singer.inNoteBlock = [blk];
