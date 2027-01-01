@@ -2188,7 +2188,7 @@
             "comment": "Set accidental block",
             "arguments": [
                 {
-                    "type": "text"
+                    "type": "accidentalname"
                 }
             ],
             "ast": {
@@ -2319,7 +2319,7 @@
                     "type": "NumberExpression"
                 },
                 {
-                    "type": "text"
+                    "type": "invertmode"
                 }
             ],
             "ast": {

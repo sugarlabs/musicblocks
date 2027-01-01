@@ -126,6 +126,7 @@ global.slicePath = jest.fn().mockReturnValue({
     DonutSliceCustomization: jest.fn().mockReturnValue({ minRadiusPercent: 0, maxRadiusPercent: 0 })
 });
 global.platformColor = {
+    piemenuVoicesColors: ["#aa0000", "#00aa00"],
     pitchWheelcolors: ["#ff0000"],
     exitWheelcolors: ["#00ff00"],
     accidentalsWheelcolors: ["#0000ff"],
@@ -2516,6 +2517,71 @@ describe("shared wheel safe positioning", () => {
         const br = positionWheelDiv(block, 400, 2000, 2000);
         expect(br.left).toBe(maxLeft);
         expect(br.top).toBe(maxTop);
+    });
+
+    test("the instrument wheel fits below the toolbar on a short landscape screen", () => {
+        window.innerWidth = 844;
+        window.innerHeight = 390;
+        toolbarsMock.getBoundingClientRect.mockReturnValue({ bottom: 64 });
+        const block = makeBlock(630, 150);
+        block.name = "voice";
+        piemenuVoices(block, ["piano", "guitar"], ["piano", "guitar"], [0, 1], "guitar", 0);
+
+        expect(wheelDivMock.style.width).toBe("310px");
+        expect(wheelDivMock.style.height).toBe("310px");
+        expectInsideSafeRect(block);
+    });
+
+    test("an open instrument wheel fits beside the palette and regains its size on resize", () => {
+        const block = makeBlock(400, 300);
+        block.name = "voice";
+        piemenuVoices(block, ["piano", "guitar"], ["piano", "guitar"], [0, 1], "guitar", 0);
+        const original = placedBox();
+        expect(original.size).toBe(400);
+
+        window.innerWidth = 390;
+        handleWheelResize();
+        expect(wheelDivMock.style.width).toBe("194px");
+        expect(wheelDivMock.style.height).toBe("194px");
+        expectInsideSafeRect(block);
+
+        window.innerWidth = 1400;
+        handleWheelResize();
+        expect(placedBox()).toEqual(original);
+    });
+
+    test("the wheel uses the viewport only on the axis exhausted by the palette or toolbar", () => {
+        const block = makeBlock(400, 300);
+        window.innerWidth = 192;
+        window.innerHeight = 320;
+        expect(positionWheelDiv(block, 400, 400, 0)).toMatchObject({
+            size: 176,
+            left: 8,
+            top: 78
+        });
+
+        window.innerWidth = 480;
+        window.innerHeight = 144;
+        toolbarsMock.getBoundingClientRect.mockReturnValue({ bottom: 128 });
+        handleWheelResize();
+        expect(placedBox()).toEqual({ size: 128, left: 344, top: 8 });
+
+        window.innerHeight = 480;
+        handleWheelResize();
+        expectInsideSafeRect(block);
+        expect(placedBox().size).toBe(284);
+    });
+
+    test("an invalid canvas width still respects the available viewport and toolbar", () => {
+        window.innerWidth = 390;
+        const block = makeBlock(400, 300);
+        const bounds = getWheelSafeBounds(block);
+        bounds.rightBound = NaN;
+        expect(positionWheelDiv(block, 400, 400, 0, bounds)).toMatchObject({
+            size: 194,
+            left: 188,
+            top: 78
+        });
     });
 
     test("positionWheelDiv uses the width setWheelSize applied on a narrower screen", () => {

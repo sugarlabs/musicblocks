@@ -1941,7 +1941,10 @@ function TemperamentWidget() {
             for (let i = 0; i < this.pitchNumber; i++) {
                 if (!parsedNotes[i] || !Number.isFinite(parsedNotes[i][1])) {
                     this.activity.errorMsg(
-                        _(`Cannot save temperament: pitch ${i + 1} has no valid octave.`)
+                        _("Cannot save temperament: pitch %s has no valid octave.").replace(
+                            /%s/g,
+                            i + 1
+                        )
                     );
                     return;
                 }
