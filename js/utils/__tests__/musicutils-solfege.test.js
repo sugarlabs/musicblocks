@@ -118,6 +118,19 @@ describe("musicutils-solfege", () => {
         // EQUIVALENTNATURALS then resolves the sharp/flat spelling to its natural.
         expect(solfege.convertFromSolfege("E♯")).toBe("F");
         expect(solfege.convertFromSolfege("B♯")).toBe("C");
+        expect(solfege.convertFromSolfege("E#")).toBe("F");
+        expect(solfege.convertFromSolfege("C##")).toBe("D");
+        // Double-accidental solfege names resolve via FIXEDSOLFEGE1.
+        expect(solfege.convertFromSolfege("do##")).toBe("D");
+        expect(solfege.convertFromSolfege("do♯♯")).toBe("D");
+        expect(solfege.convertFromSolfege("rebb")).toBe("C");
+        expect(solfege.convertFromSolfege("re♭♭")).toBe("C");
+        expect(solfege.convertFromSolfege("mi##")).toBe("F♯");
+        expect(solfege.convertFromSolfege("fa##")).toBe("G");
+        expect(solfege.convertFromSolfege("do#")).toBe("C♯");
+        expect(solfege.convertFromSolfege("dob")).toBe("B");
+        expect(solfege.convertFromSolfege("toString")).toBe("toString");
+        expect(solfege.convertFromSolfege("banana")).toBe("banana");
     });
 
     it("returns the seven solfege syllable names, high to low", () => {

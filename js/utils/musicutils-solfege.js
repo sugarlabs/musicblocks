@@ -28,7 +28,8 @@ if (typeof module !== "undefined" && module.exports) {
     var MusicUtilsConstants =
         (typeof window !== "undefined" && window.MusicUtilsConstants) ||
         (typeof require !== "undefined" ? require("./musicutils-constants") : {});
-    var { SHARP, FLAT, SOLFNOTES, NATURAL, EQUIVALENTNATURALS } = MusicUtilsConstants;
+    var { SHARP, FLAT, DOUBLESHARP, DOUBLEFLAT, SOLFNOTES, NATURAL, EQUIVALENTNATURALS } =
+        MusicUtilsConstants;
     var MusicUtilsI18n =
         (typeof window !== "undefined" && window.MusicUtilsI18n) ||
         (typeof require !== "undefined" ? require("./musicutils-i18n") : {});
@@ -182,16 +183,22 @@ var splitScaleDegree = value => {
  */
 var convertFromSolfege = note => {
     if (typeof note === "string") {
-        const unicodeNote = note.replace("#", SHARP).replace("b", FLAT);
-        if (unicodeNote in FIXEDSOLFEGE1) {
+        const unicodeNote = note
+            .replace(/##|♯♯/g, DOUBLESHARP)
+            .replace(/bb|♭♭/g, DOUBLEFLAT)
+            .replace(/#/g, SHARP)
+            .replace(/b/g, FLAT);
+        if (Object.prototype.hasOwnProperty.call(FIXEDSOLFEGE1, unicodeNote)) {
             note = FIXEDSOLFEGE1[unicodeNote];
+        } else if (Object.prototype.hasOwnProperty.call(EQUIVALENTNATURALS, unicodeNote)) {
+            note = EQUIVALENTNATURALS[unicodeNote];
         }
     }
     // Convert to common letter class
-    if (note in FIXEDSOLFEGE1) {
+    if (Object.prototype.hasOwnProperty.call(FIXEDSOLFEGE1, note)) {
         note = FIXEDSOLFEGE1[note];
     }
-    if (note in EQUIVALENTNATURALS) {
+    if (Object.prototype.hasOwnProperty.call(EQUIVALENTNATURALS, note)) {
         note = EQUIVALENTNATURALS[note];
     }
     return note;
