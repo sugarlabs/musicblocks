@@ -513,6 +513,7 @@ function setupIntervalsBlocks(activity) {
             turtle in logo.turtleHeaps ? deepClone(logo.turtleHeaps[turtle]) : undefined;
         const saveTurtleDicts =
             turtle in logo.turtleDicts ? deepClone(logo.turtleDicts[turtle]) : undefined;
+        const saveMouseDicts = deepClone(logo.mouseDicts[turtle] ?? {});
 
         // Save the turtle and painter state
         const saveX = tur.x;
@@ -607,6 +608,7 @@ function setupIntervalsBlocks(activity) {
             logo.boxes = saveBoxes;
             logo.turtleHeaps[turtle] = saveTurtleHeaps ?? [];
             logo.turtleDicts[turtle] = saveTurtleDicts ?? {};
+            logo.mouseDicts[turtle] = saveMouseDicts;
             if (hasModeBlock) {
                 logo.modeBlock = saveModeBlock;
             }

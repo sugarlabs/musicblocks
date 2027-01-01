@@ -843,6 +843,7 @@ class Activity {
                 for (let turtle = 0; turtle < this.turtles.getTurtleCount(); turtle++) {
                     this.logo.turtleHeaps[turtle] = [];
                     this.logo.turtleDicts[turtle] = {};
+                    this.logo.mouseDicts[turtle] = {};
                     this.logo.notation.notationStaging[turtle] = [];
                     this.logo.notation.notationDrumStaging[turtle] = [];
                     if (noErase === undefined || !noErase) {

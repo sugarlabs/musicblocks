@@ -54,6 +54,7 @@ describe("setupDictActions", () => {
             },
             logo: {
                 turtleDicts: {},
+                mouseDicts: {},
                 synth: {
                     inTemperament: "equal"
                 }
@@ -349,8 +350,8 @@ describe("setupDictActions", () => {
             expect(serialized).toBe(expected);
         });
 
-        it("should include additional properties from turtleDicts", () => {
-            activity.logo.turtleDicts[turtle] = {
+        it("should include additional properties from mouseDicts", () => {
+            activity.logo.mouseDicts[turtle] = {
                 0: {
                     custom: "value"
                 }
@@ -501,17 +502,20 @@ describe("setupDictActions", () => {
                 Turtle.DictActions.setValue("target", key, value, turtle);
                 expect(targetTurtle.painter[method]).toHaveBeenCalledWith(...args);
                 expect(activity.logo.turtleDicts[turtle]).toEqual({});
+                expect(activity.logo.mouseDicts).toEqual({});
             }
         );
 
         it("should not store read-only turtle keys when dict is a turtle name", () => {
             Turtle.DictActions.setValue("target", "notes played", 3, turtle);
             expect(activity.logo.turtleDicts[turtle]).toEqual({});
+            expect(activity.logo.mouseDicts).toEqual({});
         });
 
         it("should store other keys under the turtle index when dict is a turtle name", () => {
             Turtle.DictActions.setValue("target", "score", 7, turtle);
-            expect(activity.logo.turtleDicts[turtle]).toEqual({ 0: { score: 7 } });
+            expect(activity.logo.mouseDicts[turtle]).toEqual({ 0: { score: 7 } });
+            expect(activity.logo.turtleDicts[turtle]).toEqual({});
             expect(JSON.parse(Turtle.DictActions.getDict("target", turtle)).score).toBe(7);
         });
     });
@@ -753,6 +757,7 @@ describe("setupDictActions", () => {
             Turtle.DictActions.setValue("target", key, 7, turtle);
             expect(targetTurtle.painter.doSetPensize).toHaveBeenCalledWith(7);
             expect(activity.logo.turtleDicts[turtle]).toEqual({});
+            expect(activity.logo.mouseDicts).toEqual({});
         });
 
         test.each(["notes played", "notas tocadas"])(
@@ -761,6 +766,7 @@ describe("setupDictActions", () => {
                 Turtle.DictActions.setValue("target", key, 7, turtle);
                 expect(activity.errorMsg).toHaveBeenCalledWith("Cannot set read-only key: " + key);
                 expect(activity.logo.turtleDicts[turtle]).toEqual({});
+                expect(activity.logo.mouseDicts).toEqual({});
             }
         );
 

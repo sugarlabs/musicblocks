@@ -1482,6 +1482,7 @@ describe("Activity Toolbar Integration", () => {
                 },
                 turtleHeaps: [[1]],
                 turtleDicts: [{ k: "v" }],
+                mouseDicts: [{ 0: { k: "v" } }],
                 notation: {
                     notationStaging: [["C4"]],
                     notationDrumStaging: [["kick"]]
@@ -1512,6 +1513,8 @@ describe("Activity Toolbar Integration", () => {
             expect(clearActivity.turtles.currentGrid).toBeNull();
             expect(clearActivity.turtles.setBackgroundColor).toHaveBeenCalledWith(-1);
             expect(doClear).toHaveBeenCalledWith(true, true, true);
+            expect(clearActivity.logo.turtleDicts).toEqual([{}]);
+            expect(clearActivity.logo.mouseDicts).toEqual([{}]);
         });
     });
 });

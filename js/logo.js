@@ -381,7 +381,10 @@ class Logo {
         // Set by the Return block, read by runCalculation
         this.returned = {};
         this.turtleHeaps = {};
+        // Named dictionaries: running turtle, then dictionary name
         this.turtleDicts = {};
+        // Custom entries in the turtles' own dictionaries: running turtle, then target turtle
+        this.mouseDicts = {};
 
         // We store each case arg and flow by switch block no. and turtle
         this.switchCases = {};
@@ -2624,6 +2627,7 @@ class Logo {
 
         this.turtleHeaps = {};
         this.turtleDicts = {};
+        this.mouseDicts = {};
         this.notationNotes = {};
         this._midiData = {};
         const statusWidgetOpen =

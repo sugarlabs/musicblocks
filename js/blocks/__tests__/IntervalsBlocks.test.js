@@ -183,6 +183,7 @@ describe("setupIntervalsBlocks", () => {
             boxes: {},
             turtleHeaps: { 0: [] },
             turtleDicts: { 0: {} },
+            mouseDicts: { 0: {} },
             connectionStore: { 0: {} },
             connectionStoreLock: false,
             runFromBlockNow: jest.fn(),
@@ -1383,6 +1384,18 @@ describe("setupIntervalsBlocks", () => {
 
             expect(logo.turtleDicts[turtleIndex]).toEqual(originalDict);
             expect(logo.turtleDicts[turtleIndex]).not.toBe(originalDict);
+        });
+
+        it("Changes to a mouse's own entries while measuring are discarded", () => {
+            logo.mouseDicts = { [turtleIndex]: { 0: { score: 42 } } };
+            logo.runFromBlockNow = jest.fn(() => {
+                logo.mouseDicts[turtleIndex][0].score = -1;
+            });
+
+            createdBlocks.measureintervalsemitones.arg(logo, turtleIndex, "blkMeasure");
+
+            expect(logo.runFromBlockNow).toHaveBeenCalled();
+            expect(logo.mouseDicts[turtleIndex]).toEqual({ 0: { score: 42 } });
         });
     });
 

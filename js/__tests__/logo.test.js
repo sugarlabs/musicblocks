@@ -528,6 +528,7 @@ describe("Logo constructor", () => {
         expect(logo.returns).toEqual({});
         expect(logo.turtleHeaps).toEqual({});
         expect(logo.turtleDicts).toEqual({});
+        expect(logo.mouseDicts).toEqual({});
     });
 
     test("initializes notation object", () => {
@@ -3016,6 +3017,18 @@ describe("Logo runLogoCommands", () => {
         expect(logo.initTurtle).toHaveBeenCalledWith("0");
         expect(logo.runFromBlock).toHaveBeenCalledWith(logo, 0, 0, 0, { test: true });
         expect(mockActivity.refreshCanvas).toHaveBeenCalled();
+    });
+
+    test("starts each run with no dictionary entries", () => {
+        logo.runFromBlock = jest.fn();
+        logo.blockList = [{ name: "start", value: 0, trash: false, connections: [] }];
+        logo.turtleDicts = { 0: { 0: { score: 99 } } };
+        logo.mouseDicts = { 0: { 0: { score: 42 } } };
+
+        logo.runLogoCommands(0, null);
+
+        expect(logo.turtleDicts).toEqual({});
+        expect(logo.mouseDicts).toEqual({});
     });
 
     test("executes startBlocks branch including delayed non-status stacks", () => {

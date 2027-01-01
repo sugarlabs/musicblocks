@@ -98,6 +98,8 @@ global.FlowBlock = StubProtoBlock;
 global.LeftBlock = StubProtoBlock;
 global.ValueBlock = StubProtoBlock;
 const { setupDictBlocks } = require("../blocks/DictBlocks");
+global.isUnsafeObjectKey = require("../utils/utils-logic").isUnsafeObjectKey;
+const { setupProgramBlocks } = require("../blocks/ProgramBlocks");
 
 function createTurtle() {
     return {
@@ -265,15 +267,15 @@ describe("Logo dispatch drives the real Turtle.DictActions.setValue/getValue", (
 
         logo.runFromBlockNow(logo, 0, 0, 1, null);
 
-        expect(logo.turtleDicts[0]["0"].score).toBe("green");
-        expect(logo.turtleDicts[0]["Mr. Mouse"]).toBeUndefined();
+        expect(logo.mouseDicts[0][0].score).toBe("green");
+        expect(logo.turtleDicts[0]).toEqual({});
         expect(readBackValue).toBe("green");
     });
 
     test("the real one-argument get value block reads its own turtle's dictionary", () => {
         setupDictBlocks(activity);
         // Seeded at the turtle index, where Load dictionary stores a turtle's custom keys.
-        logo.turtleDicts[0] = { 0: { level: 3 } };
+        logo.mouseDicts[0] = { 0: { level: 3 } };
         // Swap the stand-in for the real GetDictBlock2, wired to a "level" key block (6).
         activity.blocks.blockList[5] = {
             name: "getDict2",
@@ -317,5 +319,191 @@ describe("Logo dispatch drives the real Turtle.DictActions.setValue/getValue", (
         }
 
         expect(readBackValue).toBe(5);
+    });
+});
+
+// A mouse's own entries used to be stored under its index, next to the named dictionaries, so a
+// dictionary named "0" and the mouse at index 0 overwrote each other (issue #12318).
+describe("a mouse's dictionary and a dictionary named after its index", () => {
+    let logo;
+    let activity;
+    let alice;
+    let bob;
+
+    const set = (dict, key, value, turtle = 0) =>
+        Turtle.DictActions.setValue(dict, key, value, turtle);
+    const get = (dict, key, turtle = 0) => Turtle.DictActions.getValue(dict, key, turtle, 7);
+    const contents = (dict, turtle = 0) => JSON.parse(Turtle.DictActions.getDict(dict, turtle));
+
+    const createMouse = name => {
+        const mouse = createTurtle();
+        const painter = { color: 10, value: 50, chroma: 100, stroke: 5, font: "sans-serif" };
+        painter.turtle = { orientation: 0 };
+        Object.assign(painter, {
+            doSetColor: jest.fn(),
+            doSetValue: jest.fn(),
+            doSetChroma: jest.fn(),
+            doSetPensize: size => (painter.stroke = size),
+            doSetFont: jest.fn(),
+            doSetHeading: jest.fn(),
+            doSetXY: jest.fn()
+        });
+        return Object.assign(mouse, { name, painter, container: { x: 0, y: 0 } });
+    };
+
+    // Runs the real Load dictionary or Set dictionary block with this JSON connected to it.
+    const load = (blockName, dict, json) => {
+        activity.blocks.blockList = [
+            { connections: [null, null, 1, null] },
+            blockName === "loadDict"
+                ? { name: "loadFile", value: ["dict.json", json] }
+                : { name: "text", value: json }
+        ];
+        dictBlocks[blockName].flow([dict, json], logo, 0, 0);
+    };
+
+    // Runs the real Save dictionary block and returns what it wrote to the file.
+    const save = dict => {
+        dictBlocks.saveDict.flow([dict, "dict.json"], logo, 0, 0);
+        const [, url] = activity.save.download.mock.calls.pop();
+        return JSON.parse(decodeURIComponent(url.slice(url.indexOf(",") + 1)));
+    };
+
+    beforeEach(() => {
+        alice = createMouse("start");
+        bob = createMouse("Bob");
+        activity = createActivity(alice);
+        Object.assign(activity.turtles, {
+            turtleList: [alice, bob],
+            ithTurtle: i => activity.turtles.turtleList[i],
+            screenX2turtleX: x => x,
+            screenY2turtleY: y => y
+        });
+        activity.errorMsg = jest.fn();
+        activity.save = { download: jest.fn() };
+        logo = new Logo(activity);
+        activity.logo = logo;
+        setupDictActions(activity);
+        setupProgramBlocks(activity);
+        alice.name = "Alice";
+    });
+
+    test.each([
+        ["the mouse is set first", ["Alice", "0"]],
+        ["the named dictionary is set first", ["0", "Alice"]]
+    ])("keep separate values when %s", (_order, names) => {
+        const values = { Alice: 42, 0: 99 };
+        names.forEach(name => set(name, "score", values[name]));
+
+        expect(get("Alice", "score")).toBe(42);
+        expect(get("0", "score")).toBe(99);
+        expect(contents("Alice").score).toBe(42);
+        expect(contents("0")).toEqual({ score: 99 });
+    });
+
+    test("stay separate for every mouse", () => {
+        set("Alice", "score", 1);
+        set("Bob", "score", 2);
+        set("0", "score", 3);
+        set("1", "score", 4);
+
+        expect(["Alice", "Bob", "0", "1"].map(name => get(name, "score"))).toEqual([1, 2, 3, 4]);
+    });
+
+    test("do not show each other's keys", () => {
+        set("Alice", "lives", 3);
+        set("0", "level", 8);
+
+        expect(contents("Alice")).not.toHaveProperty("level");
+        expect(contents("0")).toEqual({ level: 8 });
+        expect(get("Alice", "level")).toBe(0);
+        expect(activity.errorMsg).toHaveBeenLastCalledWith(
+            "Key with this name does not exist in Alice",
+            7
+        );
+    });
+
+    test("setting only the mouse does not create the named dictionary", () => {
+        set("Alice", "score", 42);
+
+        expect(get("0", "score")).toBe(0);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Dictionary with this name does not exist",
+            7
+        );
+        expect(contents("0")).toEqual({});
+    });
+
+    test("the number 0 and the text 0 still name the same dictionary", () => {
+        set("Alice", "score", 42);
+        set(0, "score", 99);
+
+        expect(get("0", "score")).toBe(99);
+        expect(get(0, "score")).toBe(99);
+        expect(get("Alice", "score")).toBe(42);
+    });
+
+    test("a mouse keeps its entries when it is renamed, even to a number", () => {
+        set("Alice", "score", 42);
+        set("0", "score", 99);
+
+        alice.name = "Carol";
+        expect(get("Carol", "score")).toBe(42);
+
+        // Now "1" is the name of the mouse at index 0, not a named dictionary or Bob's index.
+        alice.name = 1;
+        set("Bob", "score", 5);
+        expect(get(1, "score")).toBe(42);
+        expect(get("Bob", "score")).toBe(5);
+        expect(get("0", "score")).toBe(99);
+    });
+
+    test("each running mouse has its own copy of both", () => {
+        set("Alice", "score", 1, 0);
+        set("0", "score", 2, 0);
+        set("Alice", "score", 3, 1);
+        set("0", "score", 4, 1);
+
+        expect([0, 1].map(turtle => get("Alice", "score", turtle))).toEqual([1, 3]);
+        expect([0, 1].map(turtle => get("0", "score", turtle))).toEqual([2, 4]);
+    });
+
+    test("built-in keys act on the mouse but are plain entries of the named dictionary", () => {
+        set("Alice", "pen size", 20);
+        set("0", "pen size", 1);
+
+        expect(alice.painter.stroke).toBe(20);
+        expect(get("Alice", "pen size")).toBe(20);
+        expect(contents("Alice")["pen size"]).toBe(20);
+        expect(contents("0")).toEqual({ "pen size": 1 });
+    });
+
+    describe.each(["loadDict", "setDictionary"])("with the %s block", blockName => {
+        test("loading one leaves the other alone", () => {
+            load(blockName, "Alice", '{"score": 42, "pen size": 20}');
+            load(blockName, "0", '{"score": 99}');
+            expect(get("Alice", "score")).toBe(42);
+            expect(alice.painter.stroke).toBe(20);
+
+            load(blockName, "Alice", '{"score": 43}');
+            expect(get("0", "score")).toBe(99);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        test("a saved file loads back into the same dictionary", () => {
+            set("Alice", "score", 42);
+            set("0", "score", 99);
+            const files = { Alice: save("Alice"), 0: save("0") };
+            expect(files.Alice.score).toBe(42);
+            expect(files["0"]).toEqual({ score: 99 });
+
+            set("Alice", "score", 0);
+            set("0", "score", 0);
+            load(blockName, "Alice", JSON.stringify(files.Alice));
+            load(blockName, "0", JSON.stringify(files["0"]));
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(get("Alice", "score")).toBe(42);
+            expect(get("0", "score")).toBe(99);
+        });
     });
 });

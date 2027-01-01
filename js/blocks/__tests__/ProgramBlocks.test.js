@@ -45,12 +45,17 @@ global.Turtle = {
     }
 };
 
-// Load dictionary asks the real DictActions which keys belong to the turtle.
+// Load dictionary asks the real DictActions which keys belong to the turtle, and to store the rest.
+const dictActionsActivity = {};
 {
     const mockDictActions = global.Turtle.DictActions;
-    require("../../turtleactions/DictActions")({});
-    const { TurtleKey, IsTurtleKey } = global.Turtle.DictActions;
-    global.Turtle.DictActions = Object.assign(mockDictActions, { TurtleKey, IsTurtleKey });
+    require("../../turtleactions/DictActions")(dictActionsActivity);
+    const { TurtleKey, IsTurtleKey, SetMouseValue } = global.Turtle.DictActions;
+    global.Turtle.DictActions = Object.assign(mockDictActions, {
+        TurtleKey,
+        IsTurtleKey,
+        SetMouseValue
+    });
 }
 
 class BaseBlock {
@@ -154,9 +159,11 @@ describe("ProgramBlocks", () => {
         logo = {
             turtleHeaps: {},
             turtleDicts: {},
+            mouseDicts: {},
             runFromBlock: jest.fn(),
             initTurtle: jest.fn()
         };
+        dictActionsActivity.logo = logo;
 
         global.XMLHttpRequest = jest.fn().mockImplementation(() => ({
             open: jest.fn(),
@@ -686,7 +693,7 @@ describe("ProgramBlocks", () => {
                 "custom",
                 "value"
             );
-            expect(logo.turtleDicts[turtle][targetTurtleIndex]).toEqual({ custom: "value" });
+            expect(logo.mouseDicts[turtle][targetTurtleIndex]).toEqual({ custom: "value" });
         });
 
         test("ignores unsafe keys when copying dictionary file to target turtle", () => {
@@ -707,8 +714,8 @@ describe("ProgramBlocks", () => {
             const block = getBlock("loadDict");
             block.flow(["target", [null, null]], logo, turtle, blk);
 
-            expect(logo.turtleDicts[turtle][targetTurtleIndex]).toEqual({ custom: "value" });
-            expect(Object.getPrototypeOf(logo.turtleDicts[turtle][targetTurtleIndex])).toBe(
+            expect(logo.mouseDicts[turtle][targetTurtleIndex]).toEqual({ custom: "value" });
+            expect(Object.getPrototypeOf(logo.mouseDicts[turtle][targetTurtleIndex])).toBe(
                 Object.prototype
             );
             expect({}.polluted).toBeUndefined();
@@ -737,7 +744,7 @@ describe("ProgramBlocks", () => {
                 global._ = english;
             }
 
-            expect(logo.turtleDicts[turtle][targetTurtleIndex]).toEqual({ custom: 1 });
+            expect(logo.mouseDicts[turtle][targetTurtleIndex]).toEqual({ custom: 1 });
         });
 
         test("rejects non-object JSON array when loading from file", () => {
@@ -887,7 +894,7 @@ describe("ProgramBlocks", () => {
                 "custom",
                 "value"
             );
-            expect(logo.turtleDicts[turtle][targetTurtleIndex]).toEqual({ custom: "value" });
+            expect(logo.mouseDicts[turtle][targetTurtleIndex]).toEqual({ custom: "value" });
         });
 
         test("ignores unsafe keys when setting dictionary from string on target turtle", () => {
@@ -907,8 +914,8 @@ describe("ProgramBlocks", () => {
             const block = getBlock("setDictionary");
             block.flow(["target", {}], logo, turtle, blk);
 
-            expect(logo.turtleDicts[turtle][targetTurtleIndex]).toEqual({ custom: "value" });
-            expect(Object.getPrototypeOf(logo.turtleDicts[turtle][targetTurtleIndex])).toBe(
+            expect(logo.mouseDicts[turtle][targetTurtleIndex]).toEqual({ custom: "value" });
+            expect(Object.getPrototypeOf(logo.mouseDicts[turtle][targetTurtleIndex])).toBe(
                 Object.prototype
             );
             expect({}.polluted).toBeUndefined();

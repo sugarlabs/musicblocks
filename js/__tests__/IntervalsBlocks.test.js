@@ -209,6 +209,7 @@ function makeMockLogo(turtle = "turtle1") {
         boxes: {},
         turtleHeaps: { [turtle]: [] },
         turtleDicts: { [turtle]: {} },
+        mouseDicts: { [turtle]: {} },
         parseArg: jest.fn(() => 3),
         runFromBlockNow: jest.fn(),
         setDispatchBlock: jest.fn(),

@@ -602,6 +602,7 @@ class ProjectManager {
                 for (let turtle = 0; turtle < that.turtles.getTurtleCount(); turtle++) {
                     that.logo.turtleHeaps[turtle] = [];
                     that.logo.turtleDicts[turtle] = {};
+                    that.logo.mouseDicts[turtle] = {};
                     that.logo.notation.notationStaging[turtle] = [];
                     that.logo.notation.notationDrumStaging[turtle] = [];
                     that.turtles.getTurtle(turtle).painter.doClear(true, true, false);
