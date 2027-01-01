@@ -24,6 +24,7 @@
 global._ = str => str;
 global.announceToScreenReader = jest.fn();
 global.docById = jest.fn(id => document.getElementById(id));
+global.makeKeyboardAccessible = require("../../utils/dom-helpers").makeKeyboardAccessible;
 
 // Mock CodeJar
 global.CodeJar = jest.fn().mockImplementation(() => ({
@@ -365,6 +366,155 @@ describe("JSEditor", () => {
             expect(JSGenerate.run).toHaveBeenCalledWith(true);
         });
 
+        test("adds accessible toolbar, textbox, live console, and focus tooltip attributes", () => {
+            jest.useFakeTimers();
+            try {
+                createEditor();
+
+                const toolbar = document.querySelector('[role="toolbar"]');
+                expect(toolbar).not.toBeNull();
+                expect(toolbar.getAttribute("aria-label")).toBe("JavaScript Editor");
+
+                const expectedButtons = [
+                    "Help",
+                    "Reset Code",
+                    "Play",
+                    "Convert JavaScript to Blocks",
+                    "Change theme",
+                    "Toggle Console"
+                ];
+                expectedButtons.forEach(label => {
+                    const btn = toolbar
+                        .closest("#mockWidgetBody")
+                        .querySelector(`[aria-label="${label}"]`);
+                    expect(btn).not.toBeNull();
+                    expect(btn.getAttribute("role")).toBe("button");
+                    expect(btn.getAttribute("tabindex")).toBe("0");
+                });
+
+                const helpBtn = document.getElementById("js_editor_help_btn");
+                expect(helpBtn.getAttribute("aria-pressed")).toBe("false");
+
+                const arrowBtn = document.getElementById("editor_console_btn");
+                expect(arrowBtn.getAttribute("aria-expanded")).toBe("true");
+
+                const codebox = document.querySelector(".editor");
+                expect(codebox.getAttribute("role")).toBe("textbox");
+                expect(codebox.getAttribute("aria-multiline")).toBe("true");
+                expect(codebox.getAttribute("aria-label")).toBe("JavaScript Editor");
+
+                const consoleEl = document.getElementById("editorConsole");
+                expect(consoleEl.getAttribute("role")).toBe("log");
+                expect(consoleEl.getAttribute("aria-live")).toBe("polite");
+                expect(consoleEl.getAttribute("aria-label")).toBe("CONSOLE");
+
+                // Pointer focus (:focus-visible = false) does not keep tooltip open
+                const origMatches = helpBtn.matches.bind(helpBtn);
+                const matchesSpy = jest
+                    .spyOn(helpBtn, "matches")
+                    .mockImplementation(sel =>
+                        sel === ":focus-visible" ? false : origMatches(sel)
+                    );
+
+                helpBtn.dispatchEvent(new FocusEvent("focus"));
+                const visibleAfterMouseFocus = Array.from(
+                    document.body.querySelectorAll("div")
+                ).filter(el => el.textContent === "Help" && el.style.visibility === "visible");
+                expect(visibleAfterMouseFocus.length).toBe(0);
+
+                // Keyboard focus (:focus-visible = true) shows tooltip and blur hides it
+                matchesSpy.mockImplementation(sel =>
+                    sel === ":focus-visible" ? true : origMatches(sel)
+                );
+                helpBtn.dispatchEvent(new FocusEvent("focus"));
+                const tooltips = Array.from(document.body.querySelectorAll("div")).filter(
+                    el => el.textContent === "Help" && el.style.visibility === "visible"
+                );
+                expect(tooltips.length).toBeGreaterThan(0);
+
+                helpBtn.dispatchEvent(new FocusEvent("blur"));
+                jest.advanceTimersByTime(250);
+                expect(tooltips[0].style.visibility).toBe("hidden");
+
+                // Overlapping mouseout + blur followed by hover keeps tooltip visible
+                helpBtn.dispatchEvent(new MouseEvent("mouseout"));
+                jest.advanceTimersByTime(100);
+                helpBtn.dispatchEvent(new FocusEvent("blur"));
+                jest.advanceTimersByTime(50);
+                helpBtn.dispatchEvent(new MouseEvent("mouseover"));
+                jest.advanceTimersByTime(250);
+                expect(tooltips[0].style.visibility).toBe("visible");
+
+                // Mixed hover + focus keeps tooltip visible while either remains active
+                helpBtn.dispatchEvent(new FocusEvent("focus"));
+                helpBtn.dispatchEvent(new MouseEvent("mouseout"));
+                jest.advanceTimersByTime(250);
+                expect(tooltips[0].style.visibility).toBe("visible");
+
+                helpBtn.dispatchEvent(new MouseEvent("mouseover"));
+                helpBtn.dispatchEvent(new FocusEvent("blur"));
+                jest.advanceTimersByTime(250);
+                expect(tooltips[0].style.visibility).toBe("visible");
+
+                helpBtn.dispatchEvent(new MouseEvent("mouseout"));
+                jest.advanceTimersByTime(250);
+                expect(tooltips[0].style.visibility).toBe("hidden");
+                matchesSpy.mockRestore();
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
+        test("Escape inside codebox moves focus to the console toggle button", () => {
+            const editor = createEditor();
+            const codebox = editor._editor.querySelector(".editor");
+            const arrowBtn = document.getElementById("editor_console_btn");
+            codebox.tabIndex = 0;
+            codebox.focus();
+
+            const escEvent = new KeyboardEvent("keydown", {
+                key: "Escape",
+                bubbles: true,
+                cancelable: true
+            });
+            codebox.dispatchEvent(escEvent);
+
+            expect(escEvent.defaultPrevented).toBe(true);
+            expect(document.activeElement).toBe(arrowBtn);
+        });
+
+        test("activates toolbar and console buttons with Enter and Space keys", () => {
+            const editor = createEditor();
+            const helpBtn = document.getElementById("js_editor_help_btn");
+            const arrowBtn = document.getElementById("editor_console_btn");
+
+            helpBtn.dispatchEvent(
+                new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+            );
+            expect(editor._showingHelp).toBe(true);
+            expect(helpBtn.getAttribute("aria-pressed")).toBe("true");
+
+            arrowBtn.dispatchEvent(
+                new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })
+            );
+            expect(editor.isOpen).toBe(false);
+            expect(arrowBtn.getAttribute("aria-expanded")).toBe("false");
+        });
+
+        test("focusin inside editor claims widget focus when another widget owns it", () => {
+            const editor = createEditor();
+            mockWidgetWindow.takeFocus.mockClear();
+            window.widgetWindows.focused = {};
+
+            const helpBtn = document.getElementById("js_editor_help_btn");
+            helpBtn.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+            expect(mockWidgetWindow.takeFocus).toHaveBeenCalledTimes(1);
+
+            window.widgetWindows.focused = mockWidgetWindow;
+            helpBtn.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+            expect(mockWidgetWindow.takeFocus).toHaveBeenCalledTimes(1);
+        });
+
         test("appends editor to widget body", () => {
             const editor = createEditor();
 
@@ -595,6 +745,7 @@ describe("JSEditor", () => {
             expect(editor.isOpen).toBe(false);
             expect(consoleEl.style.display).toBe("none");
             expect(arrowBtn.innerHTML).toBe("keyboard_arrow_up");
+            expect(arrowBtn.getAttribute("aria-expanded")).toBe("false");
         });
 
         test("_toggleConsole shows console and changes arrow back", () => {
@@ -609,6 +760,7 @@ describe("JSEditor", () => {
             expect(editor.isOpen).toBe(true);
             expect(consoleEl.style.display).toBe("block");
             expect(arrowBtn.innerHTML).toBe("keyboard_arrow_down");
+            expect(arrowBtn.getAttribute("aria-expanded")).toBe("true");
         });
 
         test("_markErrorSpan inserts error span into editor", () => {
@@ -1283,6 +1435,25 @@ describe("JSEditor", () => {
                 expect(text).toContain("No valid blocks could be generated from the code.");
             });
 
+            test("_logSkippedStacks shows partial export notice when ASTUtils.skippedBlocks is non-empty", () => {
+                const prevASTUtils = global.ASTUtils;
+                global.ASTUtils = { skippedBlocks: new Set(["turtleshell", "setturtlename2"]) };
+                try {
+                    const editor = createEditor();
+                    editor._generateCode();
+                    const text = document.getElementById("editorConsole").textContent;
+                    expect(text).toContain(
+                        "Partial JavaScript export, skipped blocks without mapping: setturtlename2, turtleshell"
+                    );
+                } finally {
+                    if (prevASTUtils === undefined) {
+                        delete global.ASTUtils;
+                    } else {
+                        global.ASTUtils = prevASTUtils;
+                    }
+                }
+            });
+
             test("_resetCode waits for a conversion in flight", async () => {
                 const editor = createEditor();
                 const { blocks } = editor.activity;
@@ -1409,6 +1580,24 @@ describe("JSEditor", () => {
 
                 expect(blocks.blockList.map(block => block.trash)).toEqual([true, false]);
             });
+        });
+
+        test("_codeToBlocks does nothing when _showingHelp is true", async () => {
+            const editor = createEditor();
+            const consoleEl = document.getElementById("editorConsole");
+            consoleEl.textContent = "keep me";
+            editor._toggleHelp();
+            expect(editor._convertBtn.getAttribute("aria-disabled")).toBe("true");
+            expect(editor._runBtn.getAttribute("aria-disabled")).toBe("true");
+
+            await editor._codeToBlocks();
+
+            expect(consoleEl.textContent).toBe("keep me");
+            expect(acorn.parse).not.toHaveBeenCalled();
+            expect(editor.activity.sendAllToTrash).not.toHaveBeenCalled();
+
+            editor._toggleHelp();
+            expect(editor._convertBtn.getAttribute("aria-disabled")).toBe("false");
         });
 
         test("_runCode does nothing when _showingHelp is true", async () => {
@@ -1947,6 +2136,15 @@ describe("JSEditor", () => {
                 );
                 expect(editor._code).toBe("let x = 1;\ndebugger;\nlet y = 2;");
 
+                // blocked while Help is open
+                JSEditor.logConsole.mockClear();
+                editor._code = "let x = 1;\nlet y = 2;";
+                editor._showingHelp = true;
+                editor._addDebuggerToLine(0);
+                expect(editor._code).toBe("let x = 1;\nlet y = 2;");
+                expect(JSEditor.logConsole).not.toHaveBeenCalled();
+                editor._showingHelp = false;
+
                 // success
                 JSEditor.logConsole.mockClear();
                 editor._code = "let x = 1;\nlet y = 2;";
@@ -1976,12 +2174,375 @@ describe("JSEditor", () => {
                     "orange"
                 );
 
+                // Blocked while Help is open
+                JSEditor.logConsole.mockClear();
+                editor._code = "let x = 1;\ndebugger;\nlet y = 2;";
+                editor._showingHelp = true;
+                editor._removeDebuggerFromLine(1);
+                expect(editor._code).toBe("let x = 1;\ndebugger;\nlet y = 2;");
+                expect(JSEditor.logConsole).not.toHaveBeenCalled();
+                editor._showingHelp = false;
+
                 // Not a debugger line
                 JSEditor.logConsole.mockClear();
                 editor._code = "let x = 1;\nlet y = 2;";
                 editor._removeDebuggerFromLine(0);
                 expect(editor._code).toBe("let x = 1;\nlet y = 2;");
                 expect(JSEditor.logConsole).not.toHaveBeenCalled();
+            });
+
+            test("_updateDebugButtons renders keyboard-accessible breakpoint toggles", () => {
+                editor._code = "let x = 1;\n";
+                editor._updateDebugButtons(editor._code);
+
+                const debugContainer = document.getElementById("debugButtons");
+                const addBtn = debugContainer.children[0];
+                expect(addBtn.getAttribute("role")).toBe("button");
+                expect(addBtn.getAttribute("tabindex")).toBe("0");
+                expect(addBtn.getAttribute("aria-label")).toBe("Add breakpoint to line 1");
+                expect(addBtn.getAttribute("aria-pressed")).toBe("false");
+                expect(addBtn.style.opacity).toBe("0");
+
+                // Visible on keyboard focus, hidden on blur
+                addBtn.dispatchEvent(new FocusEvent("focus"));
+                expect(addBtn.style.opacity).toBe("1");
+                addBtn.dispatchEvent(new FocusEvent("blur"));
+                expect(addBtn.style.opacity).toBe("0");
+
+                // Activating via Enter inserts debugger statement and updates button state
+                addBtn.dispatchEvent(
+                    new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+                );
+                expect(editor._code).toContain("debugger;");
+
+                const removeBtn = debugContainer.children[1];
+                expect(removeBtn.getAttribute("role")).toBe("button");
+                expect(removeBtn.getAttribute("tabindex")).toBe("0");
+                expect(removeBtn.getAttribute("aria-label")).toBe("Remove debugger from line 2");
+                expect(removeBtn.getAttribute("aria-pressed")).toBe("true");
+
+                // Activating via Space removes debugger statement
+                removeBtn.dispatchEvent(
+                    new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })
+                );
+                expect(editor._code).not.toContain("debugger;");
+            });
+
+            test("_updateDebugButtons restores focus to nearby breakpoint control or editor when focused line is removed", () => {
+                // Case 1: Code ends in blank line after debugger removal -> fallback to line 0 control
+                editor._code = "let x = 1;\ndebugger;\n";
+                editor._updateDebugButtons(editor._code);
+
+                const debugContainer = document.getElementById("debugButtons");
+                const removeBtn = debugContainer.children[1];
+                removeBtn.focus();
+                expect(document.activeElement).toBe(removeBtn);
+
+                removeBtn.dispatchEvent(
+                    new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })
+                );
+                expect(editor._code).toBe("let x = 1;\n");
+                expect(document.activeElement).toBe(debugContainer.children[0]);
+
+                // Case 2: No breakpoint controls remain after removal -> fallback to editor
+                editor._code = "debugger;\n";
+                editor._updateDebugButtons(editor._code);
+                const codebox = editor._editor.querySelector(".editor");
+                codebox.tabIndex = 0;
+
+                const soleRemoveBtn = debugContainer.children[0];
+                soleRemoveBtn.focus();
+                expect(document.activeElement).toBe(soleRemoveBtn);
+
+                soleRemoveBtn.dispatchEvent(
+                    new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })
+                );
+                expect(document.activeElement).toBe(codebox);
+            });
+
+            test("_updateDebugButtons keeps focused breakpoint control visible on mouseleave and syncs code scroll", () => {
+                editor._code = Array.from({ length: 12 }, (_, i) => `let line${i} = ${i};`).join(
+                    "\n"
+                );
+                editor._updateDebugButtons(editor._code);
+
+                const debugContainer = document.getElementById("debugButtons");
+                const codebox = editor._editor.querySelector(".editor");
+                const codeLines = document.getElementById("editorLines");
+                Object.defineProperty(codebox, "clientHeight", {
+                    value: 60,
+                    configurable: true
+                });
+
+                const btnLine0 = debugContainer.children[0];
+                btnLine0.focus();
+                expect(btnLine0.style.opacity).toBe("1");
+                btnLine0.dispatchEvent(new MouseEvent("mouseleave"));
+                expect(btnLine0.style.opacity).toBe("1");
+                btnLine0.dispatchEvent(new FocusEvent("blur"));
+                expect(btnLine0.style.opacity).toBe("0");
+
+                // Focusing offscreen line 10 scrolls codebox, debugButtons, and editorLines together
+                const btnLine10 = debugContainer.children[10];
+                btnLine10.focus();
+                expect(codebox.scrollTop).toBe(160);
+                expect(debugContainer.scrollTop).toBe(160);
+                expect(codeLines.scrollTop).toBe(160);
+
+                // Bidirectional scroll from gutter updates codebox and line numbers
+                debugContainer.scrollTop = 40;
+                debugContainer.dispatchEvent(new Event("scroll"));
+                expect(codebox.scrollTop).toBe(40);
+                expect(codeLines.scrollTop).toBe(40);
+
+                // Clamped gutter scroll does not pull codebox back when wrapped source extends further
+                Object.defineProperty(debugContainer, "scrollHeight", {
+                    value: 100,
+                    configurable: true
+                });
+                Object.defineProperty(debugContainer, "clientHeight", {
+                    value: 60,
+                    configurable: true
+                });
+                codebox.scrollTop = 90;
+                codeLines.scrollTop = 90;
+                debugContainer.scrollTop = 40;
+                debugContainer.dispatchEvent(new Event("scroll"));
+                expect(codebox.scrollTop).toBe(90);
+                expect(codeLines.scrollTop).toBe(90);
+            });
+
+            test("_updateDebugButtons uses rendered line positions when lines wrap", () => {
+                editor._code = "let wrappedLine0 = true;\nlet targetLine1 = true;";
+                editor._updateDebugButtons(editor._code);
+
+                const debugContainer = document.getElementById("debugButtons");
+                const codebox = editor._editor.querySelector(".editor");
+                const codeLines = document.getElementById("editorLines");
+                codebox.textContent = editor._code;
+                codebox.scrollTop = 0;
+                Object.defineProperty(codebox, "clientHeight", {
+                    value: 60,
+                    configurable: true
+                });
+
+                const origCreateRange = document.createRange.bind(document);
+                const origGetBoundingClientRect = codebox.getBoundingClientRect.bind(codebox);
+                codebox.getBoundingClientRect = () => ({
+                    top: 100,
+                    bottom: 160,
+                    height: 60
+                });
+                const rangeSpy = jest.spyOn(document, "createRange").mockImplementation(() => {
+                    const r = origCreateRange();
+                    r.getBoundingClientRect = () => ({
+                        top: 220,
+                        bottom: 240,
+                        height: 20
+                    });
+                    return r;
+                });
+
+                try {
+                    debugContainer.children[1].focus();
+                    expect(codebox.scrollTop).toBe(80);
+                    expect(debugContainer.scrollTop).toBe(80);
+                    expect(codeLines.scrollTop).toBe(80);
+                } finally {
+                    rangeSpy.mockRestore();
+                    codebox.getBoundingClientRect = origGetBoundingClientRect;
+                }
+            });
+        });
+
+        describe("refreshHighlight", () => {
+            let editor;
+
+            beforeEach(() => {
+                editor = Object.create(JSEditor.prototype);
+                editor._editorClosed = false;
+                editor.isOpen = true;
+            });
+
+            afterEach(() => {
+                delete window.hljs;
+            });
+
+            test("no-ops when closed or when hljs is not loaded", () => {
+                const highlight = jest.fn();
+                editor._highlight = highlight;
+                editor._codebox = document.createElement("div");
+
+                window.hljs = undefined;
+                editor._editorClosed = false;
+                editor.refreshHighlight();
+                expect(highlight).not.toHaveBeenCalled();
+
+                window.hljs = { highlightElement: jest.fn() };
+                editor._editorClosed = true;
+                editor.refreshHighlight();
+                expect(highlight).not.toHaveBeenCalled();
+            });
+
+            test("still refreshes when console is collapsed (isOpen === false)", () => {
+                const highlight = jest.fn();
+                const codebox = document.createElement("div");
+                codebox.textContent = "const x = 1;";
+
+                window.hljs = { highlightElement: jest.fn() };
+                editor._editorClosed = false;
+                editor.isOpen = false;
+                editor._codebox = codebox;
+                editor._highlight = highlight;
+
+                editor.refreshHighlight();
+
+                expect(highlight).toHaveBeenCalledWith(codebox);
+            });
+
+            test("re-highlights live codebox and preserves caret selection offsets", () => {
+                const codebox = document.createElement("div");
+                codebox.textContent = "const x = 1;";
+                document.body.appendChild(codebox);
+
+                const initialRange = document.createRange();
+                initialRange.setStart(codebox.firstChild, 6);
+                initialRange.setEnd(codebox.firstChild, 7);
+                const selection = window.getSelection();
+                selection.removeAllRanges();
+                selection.addRange(initialRange);
+
+                const highlight = jest.fn(el => {
+                    el.innerHTML = "<span>const </span><span>x</span><span> = 1;</span>";
+                });
+
+                window.hljs = { highlightElement: jest.fn() };
+                editor._editorClosed = false;
+                editor._codebox = codebox;
+                editor._highlight = highlight;
+
+                editor.refreshHighlight();
+
+                expect(highlight).toHaveBeenCalledWith(codebox);
+                expect(selection.rangeCount).toBe(1);
+                expect(selection.toString()).toBe("x");
+
+                selection.removeAllRanges();
+                codebox.remove();
+            });
+
+            test("preserves backward selection direction (anchor after focus)", () => {
+                const codebox = document.createElement("div");
+                codebox.textContent = "const x = 1;";
+                document.body.appendChild(codebox);
+
+                const selection = window.getSelection();
+                selection.setBaseAndExtent(codebox.firstChild, 7, codebox.firstChild, 6);
+
+                const highlight = jest.fn(el => {
+                    el.innerHTML = "<span>const </span><span>x</span><span> = 1;</span>";
+                });
+
+                window.hljs = { highlightElement: jest.fn() };
+                editor._editorClosed = false;
+                editor._codebox = codebox;
+                editor._highlight = highlight;
+
+                editor.refreshHighlight();
+
+                expect(highlight).toHaveBeenCalledWith(codebox);
+                expect(selection.toString()).toBe("x");
+                // Anchor should remain at the end of "x" and focus at the start.
+                const preAnchor = document.createRange();
+                preAnchor.selectNodeContents(codebox);
+                preAnchor.setEnd(selection.anchorNode, selection.anchorOffset);
+                const preFocus = document.createRange();
+                preFocus.selectNodeContents(codebox);
+                preFocus.setEnd(selection.focusNode, selection.focusOffset);
+                expect(preAnchor.toString().length).toBe(7);
+                expect(preFocus.toString().length).toBe(6);
+
+                selection.removeAllRanges();
+                codebox.remove();
+            });
+
+            test("preserves selection crossing outside to inside the codebox", () => {
+                const wrapper = document.createElement("div");
+                const outside = document.createElement("span");
+                outside.textContent = "label ";
+                const codebox = document.createElement("div");
+                codebox.textContent = "const x = 1;";
+                wrapper.appendChild(outside);
+                wrapper.appendChild(codebox);
+                document.body.appendChild(wrapper);
+
+                const selection = window.getSelection();
+                selection.setBaseAndExtent(outside.firstChild, 2, codebox.firstChild, 5);
+
+                const highlight = jest.fn(el => {
+                    el.innerHTML = "<span>const</span><span> x = 1;</span>";
+                });
+
+                window.hljs = { highlightElement: jest.fn() };
+                editor._editorClosed = false;
+                editor._codebox = codebox;
+                editor._highlight = highlight;
+
+                editor.refreshHighlight();
+
+                expect(highlight).toHaveBeenCalledWith(codebox);
+                expect(selection.anchorNode).toBe(outside.firstChild);
+                expect(selection.anchorOffset).toBe(2);
+                const preFocus = document.createRange();
+                preFocus.selectNodeContents(codebox);
+                preFocus.setEnd(selection.focusNode, selection.focusOffset);
+                expect(preFocus.toString().length).toBe(5);
+
+                selection.removeAllRanges();
+                wrapper.remove();
+            });
+
+            test("handles empty codebox and collapsed caret at start and end", () => {
+                const codebox = document.createElement("div");
+                document.body.appendChild(codebox);
+                const selection = window.getSelection();
+                const highlight = jest.fn(el => {
+                    el.innerHTML = el.textContent ? `<span>${el.textContent}</span>` : "";
+                });
+
+                window.hljs = { highlightElement: jest.fn() };
+                editor._editorClosed = false;
+                editor._codebox = codebox;
+                editor._highlight = highlight;
+
+                // Empty codebox
+                selection.removeAllRanges();
+                editor.refreshHighlight();
+                expect(highlight).toHaveBeenCalledTimes(1);
+                expect(codebox.textContent).toBe("");
+
+                // Collapsed caret at start
+                codebox.textContent = "let a = 1;";
+                selection.setBaseAndExtent(codebox.firstChild, 0, codebox.firstChild, 0);
+                editor.refreshHighlight();
+                expect(codebox.textContent).toBe("let a = 1;");
+                const preStart = document.createRange();
+                preStart.selectNodeContents(codebox);
+                preStart.setEnd(selection.anchorNode, selection.anchorOffset);
+                expect(preStart.toString().length).toBe(0);
+
+                // Collapsed caret at end
+                codebox.textContent = "let a = 1;";
+                selection.setBaseAndExtent(codebox.firstChild, 10, codebox.firstChild, 10);
+                editor.refreshHighlight();
+                expect(codebox.textContent).toBe("let a = 1;");
+                const preEnd = document.createRange();
+                preEnd.selectNodeContents(codebox);
+                preEnd.setEnd(selection.anchorNode, selection.anchorOffset);
+                expect(preEnd.toString().length).toBe(10);
+
+                selection.removeAllRanges();
+                codebox.remove();
             });
         });
     });

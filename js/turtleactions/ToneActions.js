@@ -20,7 +20,7 @@
    global
 
    _, Singer, VOICENAMES, MusicBlocks, Mouse, last, instrumentsEffects,
-   NOINPUTERRORMSG, CUSTOMSAMPLES, DEFAULTVOICE, safeNumber
+   NOINPUTERRORMSG, CUSTOMSAMPLES, DEFAULTVOICE, DEFAULTVOLUME, safeNumber
 */
 
 /*
@@ -52,6 +52,23 @@ const MAX_HARMONIC = 1222;
  * @returns {void}
  */
 function setupToneActions(activity) {
+    // Each run of an effect clamp gets its own listener, which removes itself when the clamp
+    // ends. With one name per block, a block that runs inside itself (an action that calls
+    // itself) would hand the outer run's cleanup to the inner one.
+    const setClampListener = (tur, turtle, blk, listenerName, cleanup) => {
+        let cleanedUp = false;
+        const listener = () => {
+            if (cleanedUp) return;
+            cleanedUp = true;
+            activity.logo.stage?.removeEventListener?.(listenerName, listener, false);
+            if (tur.listeners?.[listenerName] === listener) delete tur.listeners[listenerName];
+            cleanup();
+        };
+        // Lets Logo.dispatchClampSignals end one run per visit to the end block.
+        listener.clampBlock = blk;
+        activity.logo.setTurtleListener(turtle, listenerName, listener);
+    };
+
     const sanitizeNonNegativeSynthParam = (value, fallback, blk, warnNegative = true) => {
         if (value === null || typeof value !== "number" || !Number.isFinite(value)) {
             activity.errorMsg(NOINPUTERRORMSG, blk);
@@ -96,6 +113,25 @@ function setupToneActions(activity) {
                 }
             }
 
+            // A name typed into the block, such as "Violin" or " violin ", is matched on its
+            // own too. Left as typed, no synth is created for it and its notes stay silent.
+            if (!accounted && typeof instrument === "string") {
+                const typed = instrument.trim().toLowerCase();
+                if (typed !== "") {
+                    for (const voice in VOICENAMES) {
+                        const [displayName, synthName] = VOICENAMES[voice];
+                        if (
+                            String(displayName).toLowerCase() === typed ||
+                            String(synthName).toLowerCase() === typed
+                        ) {
+                            synth = synthName;
+                            accounted = true;
+                            break;
+                        }
+                    }
+                }
+            }
+
             if (!accounted && typeof instrument === "object" && instrument !== null) {
                 if (instrument[0] !== "") {
                     synth = "customsample_" + instrument[0];
@@ -132,20 +168,37 @@ function setupToneActions(activity) {
                 activity.logo.synth.loadSynth(turtle, synth);
 
                 if (tur.singer.synthVolume[synth] === undefined) {
-                    // The electronic synthvolume will track any
-                    // changes to the master volume, e.g., the
-                    // articulation block.
-                    tur.singer.synthVolume[synth] = [last(tur.singer.synthVolume[DEFAULTVOICE])];
-                    tur.singer.crescendoInitialVolume[synth] = [
-                        last(tur.singer.synthVolume[DEFAULTVOICE])
-                    ];
+                    // Join the open volume clamps at the default voice's levels, so
+                    // each clamp's end restores this synth too.
+                    const defaultVolumes = tur.singer.synthVolume[DEFAULTVOICE];
+                    if (Array.isArray(defaultVolumes) && defaultVolumes.length > 0) {
+                        tur.singer.synthVolume[synth] = [...defaultVolumes];
+                        tur.singer.crescendoInitialVolume[synth] = [
+                            ...(tur.singer.crescendoInitialVolume[DEFAULTVOICE] ?? [])
+                        ];
+                        for (const clamp of tur.singer.volumeClamps ?? []) {
+                            clamp.synths.push(synth);
+                        }
+                        // Otherwise the synth loads at the master volume, not the clamp's.
+                        if (tur.singer.volumeClamps?.length > 0 && !tur.singer.suppressOutput) {
+                            Singer.setSynthVolume(
+                                activity.logo,
+                                turtle,
+                                synth,
+                                last(tur.singer.synthVolume[synth])
+                            );
+                        }
+                    } else {
+                        tur.singer.synthVolume[synth] = [DEFAULTVOLUME];
+                        tur.singer.crescendoInitialVolume[synth] = [DEFAULTVOLUME];
+                    }
                 }
             }
 
-            // One listener per block: nested Set Instrument blocks would otherwise
-            // share a name, and the inner block's cleanup (with its own `pushed`)
-            // would replace the outer one's.
-            const listenerName = "_settimbre_" + turtle + "_" + blk;
+            // One listener per run: nested Set Instrument blocks, or one block running
+            // inside itself, would otherwise share a name, and the inner run's cleanup
+            // (with its own `pushed`) would replace the outer one's.
+            const listenerName = activity.logo.constructListenerName("settimbre", blk, turtle);
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -153,14 +206,12 @@ function setupToneActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
-            const __listener = () => {
+            setClampListener(tur, turtle, blk, listenerName, () => {
                 tur.inSetTimbre = wasInSetTimbre;
                 if (pushed) {
                     tur.singer.instrumentNames.pop();
                 }
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
         }
 
         /**
@@ -204,7 +255,7 @@ function setupToneActions(activity) {
             tur.singer.vibratoIntensity.push(intensity / 100);
             tur.singer.vibratoRate.push(1 / rate);
 
-            const listenerName = "_vibrato_" + turtle + "_" + blk;
+            const listenerName = activity.logo.constructListenerName("vibrato", blk, turtle);
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -212,12 +263,10 @@ function setupToneActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
-            const __listener = () => {
+            setClampListener(tur, turtle, blk, listenerName, () => {
                 tur.singer.vibratoIntensity.pop();
                 tur.singer.vibratoRate.pop();
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
         }
 
         /**
@@ -280,7 +329,7 @@ function setupToneActions(activity) {
             tur.singer.delayTime.push(delayTime);
             tur.singer.chorusDepth.push(chorusDepth);
 
-            const listenerName = "_chorus_" + turtle + "_" + blk;
+            const listenerName = activity.logo.constructListenerName("chorus", blk, turtle);
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -288,13 +337,11 @@ function setupToneActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
-            const __listener = () => {
+            setClampListener(tur, turtle, blk, listenerName, () => {
                 tur.singer.chorusRate.pop();
                 tur.singer.delayTime.pop();
                 tur.singer.chorusDepth.pop();
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
         }
 
         /**
@@ -373,7 +420,7 @@ function setupToneActions(activity) {
             tur.singer.octaves.push(octaves);
             tur.singer.baseFrequency.push(baseFrequency);
 
-            const listenerName = "_phaser_" + turtle + "_" + blk;
+            const listenerName = activity.logo.constructListenerName("phaser", blk, turtle);
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -381,13 +428,11 @@ function setupToneActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
-            const __listener = () => {
+            setClampListener(tur, turtle, blk, listenerName, () => {
                 tur.singer.rate.pop();
                 tur.singer.octaves.pop();
                 tur.singer.baseFrequency.pop();
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
         }
 
         /**
@@ -437,7 +482,7 @@ function setupToneActions(activity) {
             tur.singer.tremoloFrequency.push(frequency);
             tur.singer.tremoloDepth.push(depth);
 
-            const listenerName = "_tremolo_" + turtle + "_" + blk;
+            const listenerName = activity.logo.constructListenerName("tremolo", blk, turtle);
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -445,12 +490,10 @@ function setupToneActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
-            const __listener = () => {
+            setClampListener(tur, turtle, blk, listenerName, () => {
                 tur.singer.tremoloFrequency.pop();
                 tur.singer.tremoloDepth.pop();
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
         }
 
         /**
@@ -487,7 +530,7 @@ function setupToneActions(activity) {
 
             tur.singer.distortionAmount.push(distortion);
 
-            const listenerName = "_distortion_" + turtle + "_" + blk;
+            const listenerName = activity.logo.constructListenerName("distortion", blk, turtle);
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -495,7 +538,7 @@ function setupToneActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
-            activity.logo.setTurtleListener(turtle, listenerName, () =>
+            setClampListener(tur, turtle, blk, listenerName, () =>
                 tur.singer.distortionAmount.pop()
             );
         }
@@ -543,7 +586,7 @@ function setupToneActions(activity) {
             tur.singer.partials[n].push(1);
             activity.logo.notation.notationBeginHarmonics(turtle);
 
-            const listenerName = "_harmonic_" + turtle + "_" + blk;
+            const listenerName = activity.logo.constructListenerName("harmonic", blk, turtle);
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -551,13 +594,11 @@ function setupToneActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
-            const __listener = () => {
+            setClampListener(tur, turtle, blk, listenerName, () => {
                 tur.singer.inHarmonic.pop();
                 tur.singer.partials.pop();
                 activity.logo.notation.notationEndHarmonics(turtle);
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
         }
 
         /**

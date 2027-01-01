@@ -349,6 +349,18 @@ describe("MusicKeyboardRendering", () => {
             expect(keyboard.addKeyboardShortcuts).toHaveBeenCalled();
         });
 
+        test("shows the shortcut letter on white padding keys", () => {
+            drawKeyboard([
+                { noteName: "G", noteOctave: 4, blockNumber: 5 },
+                { noteName: "A", noteOctave: 4, blockNumber: 100001 },
+                { noteName: "B", noteOctave: 4, blockNumber: 100002 }
+            ]);
+
+            expect(docById("whiteRow0").textContent).toBe("(A)G4");
+            expect(docById("whiteRow1").textContent).toBe("(S)");
+            expect(docById("whiteRow2").textContent).toBe("(D)");
+        });
+
         test("always ends the white keys with a rest key", () => {
             drawKeyboard([{ noteName: "hertz", noteOctave: 440, blockNumber: 6 }]);
 

@@ -27,6 +27,7 @@ const { setupSVGMock } = require("../../test/utils/svgMock");
 const { setupGlobalEnvironment } = require("../../test/setup/globalSetup");
 
 global.makeKeyboardAccessible = require("../utils/dom-helpers").makeKeyboardAccessible;
+global.Blocks = require("../blocks");
 
 const REAL_CREATE_ELEMENT = global.document.createElement;
 
@@ -464,6 +465,119 @@ describe("Palettes Class", () => {
         });
     });
 
+    describe("when localStorage access is denied", () => {
+        let originalLocalStorage;
+
+        const denyLocalStorage = () => {
+            Object.defineProperty(global, "localStorage", {
+                configurable: true,
+                get() {
+                    throw new DOMException("Access is denied", "SecurityError");
+                }
+            });
+        };
+
+        const denyKanaPreference = () => {
+            const storage = {};
+            Object.defineProperty(storage, "kanaPreference", {
+                configurable: true,
+                get() {
+                    throw new DOMException("Access is denied", "SecurityError");
+                }
+            });
+            Object.defineProperty(global, "localStorage", {
+                configurable: true,
+                value: storage
+            });
+        };
+
+        beforeEach(() => {
+            originalLocalStorage = Object.getOwnPropertyDescriptor(global, "localStorage");
+            palettes._loadPaletteButtonHandler = jest.fn();
+        });
+
+        afterEach(() => {
+            if (originalLocalStorage) {
+                Object.defineProperty(global, "localStorage", originalLocalStorage);
+            } else {
+                delete global.localStorage;
+            }
+        });
+
+        test("makeSearchButton falls back to 16px when localStorage throws", () => {
+            denyLocalStorage();
+            const listBody = document.createElement("tbody");
+
+            expect(() =>
+                palettes.makeSearchButton("search", document.createElement("img"), listBody)
+            ).not.toThrow();
+
+            const row = listBody.rows[0];
+            expect(row).toBeDefined();
+            expect(row.title).toBe("Search");
+            expect(row.cells[1].style.fontSize).toBe("16px");
+            expect(palettes._loadPaletteButtonHandler).toHaveBeenCalledWith("search", row);
+        });
+
+        test("makeButton falls back to 16px when localStorage throws", () => {
+            denyLocalStorage();
+            const listBody = document.createElement("tbody");
+
+            expect(() =>
+                palettes.makeButton("rhythm", document.createElement("img"), listBody)
+            ).not.toThrow();
+
+            const row = listBody.rows[0];
+            expect(row).toBeDefined();
+            expect(row.title).toBe("Rhythm");
+            expect(row.cells[1].style.fontSize).toBe("16px");
+            expect(palettes._loadPaletteButtonHandler).toHaveBeenCalledWith("rhythm", row);
+        });
+
+        test("makePalettes renders search and category buttons when localStorage throws", () => {
+            denyLocalStorage();
+            const originalDocById = global.docById;
+            const paletteEl = document.createElement("div");
+            const table = document.createElement("table");
+            const thead = document.createElement("thead");
+            const tbody = document.createElement("tbody");
+            const inner = document.createElement("div");
+            inner.appendChild(document.createElement("div"));
+            inner.appendChild(tbody);
+            table.appendChild(thead);
+            table.appendChild(inner);
+            paletteEl.appendChild(table);
+            global.docById = jest.fn(() => paletteEl);
+
+            try {
+                expect(() => palettes.makePalettes(0)).not.toThrow();
+                const renderedBody = inner.children[1];
+                expect(renderedBody.rows).toHaveLength(1 + MULTIPALETTES[0].length);
+                expect(renderedBody.rows[0].title).toBe("Search");
+                expect(renderedBody.rows[0].cells[1].style.fontSize).toBe("16px");
+                expect(renderedBody.rows[1].title).toBe("Rhythm");
+                expect(renderedBody.rows[1].cells[1].style.fontSize).toBe("16px");
+                expect(renderedBody.rows[2].title).toBe("Pitch");
+                expect(renderedBody.rows[2].cells[1].style.fontSize).toBe("16px");
+            } finally {
+                global.docById = originalDocById;
+            }
+        });
+
+        test("makeSearchButton and makeButton fall back to 16px when kanaPreference getter throws", () => {
+            denyKanaPreference();
+            const listBody = document.createElement("tbody");
+
+            expect(() => {
+                palettes.makeSearchButton("search", document.createElement("img"), listBody);
+                palettes.makeButton("rhythm", document.createElement("img"), listBody);
+            }).not.toThrow();
+
+            expect(listBody.rows[0].cells[1].style.fontSize).toBe("16px");
+            expect(listBody.rows[1].cells[1].style.fontSize).toBe("16px");
+        });
+    });
+
     describe("deltaY method", () => {
         test("adjusts palette top position", () => {
             const paletteElement = { style: { top: "100px" } };
@@ -563,7 +677,97 @@ describe("Palettes Class", () => {
 
             const result = palettes.getPluginMacroExpansion("nonExistent", 0, 0);
 
-            expect(result).toBeUndefined();
+            expect(result).toBeNull();
+        });
+
+        test("returns null for invalid macro data such as 0", () => {
+            palettes.pluginMacros = { zero: 0, empty: [] };
+
+            expect(palettes.getPluginMacroExpansion("zero", 0, 0)).toBeNull();
+            expect(palettes.getPluginMacroExpansion("empty", 0, 0)).toBeNull();
+        });
+
+        test("returns null when the first block has no connections array", () => {
+            palettes.pluginMacros = { noBlock: [[]], noConns: [[0]] };
+
+            expect(palettes.getPluginMacroExpansion("noBlock", 0, 0)).toBeNull();
+            expect(palettes.getPluginMacroExpansion("noConns", 0, 0)).toBeNull();
+        });
+
+        test("returns null when any later row is invalid, without moving the first block", () => {
+            const valid = [0, "block", 5, 6, [null]];
+            palettes.pluginMacros = {
+                nullRow: [valid, null],
+                noConnsRow: [valid, [1, "block", 0, 0]],
+                badConnsRow: [valid, [1, "block", 0, 0, "x"]],
+                numRow: [valid, 7]
+            };
+
+            for (const name of Object.keys(palettes.pluginMacros)) {
+                expect(palettes.getPluginMacroExpansion(name, 100, 200)).toBeNull();
+            }
+            expect(valid[2]).toBe(5);
+            expect(valid[3]).toBe(6);
+        });
+
+        test("accepts a multi-row macro when every row has connections", () => {
+            palettes.pluginMacros = {
+                ok: [
+                    [0, "a", 0, 0, [null, 1]],
+                    [1, "b", 0, 0, [0, null]]
+                ]
+            };
+
+            expect(palettes.getPluginMacroExpansion("ok", 10, 20)).toHaveLength(2);
+        });
+
+        test("accepts trailing legacy metadata rows the loader strips", () => {
+            const first = [0, "a", 0, 0, [null]];
+            const meta = [1, ["_saved_font_scale", 1], 0, 0, 0];
+            palettes.pluginMacros = { ok: [first, meta] };
+
+            expect(palettes.getPluginMacroExpansion("ok", 10, 20)).toEqual([
+                [0, "a", 10, 20, [null]],
+                meta
+            ]);
+        });
+
+        test("accepts trailing playback-queue rows the loader strips", () => {
+            const first = [0, "a", 0, 0, [null]];
+            const playback = [94, 2, [0, "penup"]];
+            const meta = [1, ["_saved_font_scale", 1], 0, 0, 0];
+            palettes.pluginMacros = {
+                tail: [first, playback],
+                mixedTail: [[0, "a", 0, 0, [null]], playback, meta]
+            };
+
+            expect(palettes.getPluginMacroExpansion("tail", 10, 20)).toEqual([
+                [0, "a", 10, 20, [null]],
+                playback
+            ]);
+            expect(palettes.getPluginMacroExpansion("mixedTail", 10, 20)).toHaveLength(3);
+        });
+
+        test("rejects playback-only macros and playback rows before a block", () => {
+            const playback = [94, 2, [0, "penup"]];
+            palettes.pluginMacros = {
+                playbackOnly: [playback],
+                playbackFirst: [playback, [0, "a", 0, 0, [null]]]
+            };
+
+            expect(palettes.getPluginMacroExpansion("playbackOnly", 0, 0)).toBeNull();
+            expect(palettes.getPluginMacroExpansion("playbackFirst", 0, 0)).toBeNull();
+        });
+
+        test("rejects metadata-only macros and metadata rows before a block", () => {
+            const meta = [1, ["_saved_font_scale", 1], 0, 0, 0];
+            palettes.pluginMacros = {
+                metaOnly: [meta],
+                metaFirst: [meta, [0, "a", 0, 0, [null]]]
+            };
+
+            expect(palettes.getPluginMacroExpansion("metaOnly", 0, 0)).toBeNull();
+            expect(palettes.getPluginMacroExpansion("metaFirst", 0, 0)).toBeNull();
         });
     });
 
@@ -1452,6 +1656,67 @@ describe("Palettes Class", () => {
             expect(mockActivity.hideSearchWidget).toHaveBeenCalled();
         });
 
+        test("makeBlockFromSearch adds the new block to the undo history", () => {
+            palettes.add("test");
+            const palette = palettes.dict.test;
+            mockActivity.blocks.blockList = [];
+            mockActivity.blocks.makeBlock = jest.fn(() => 3);
+            mockActivity.blocks.actionHistory = [];
+            mockActivity.blocks.redoActionHistory = [{ type: "move", blockId: 0 }];
+
+            palette.makeBlockFromSearch({ name: "box", defaults: ["box1"] }, "box", jest.fn());
+
+            expect(mockActivity.blocks.actionHistory).toEqual([{ type: "restore", blockId: 3 }]);
+            expect(mockActivity.blocks.redoActionHistory).toEqual([]);
+        });
+
+        test("makeBlockFromSearch adds a macro to the undo history only once", () => {
+            palettes.add("test");
+            const palette = palettes.dict.test;
+            const { blocks } = mockActivity;
+            blocks.blockList = [];
+            blocks.loadNewBlocks = jest.fn(() => {
+                blocks.blockList.push({ container: { x: 500, y: 100 } });
+            });
+            blocks.findTopBlock = jest.fn(blk => blk);
+            blocks.actionHistory = [];
+            blocks.redoActionHistory = [{ type: "move", blockId: 0 }];
+            const originalBlockIsMacro = global.blockIsMacro;
+            const originalGetMacroExpansion = global.getMacroExpansion;
+            global.blockIsMacro = jest.fn(() => true);
+            global.getMacroExpansion = jest.fn(() => [[0, "crescendo", 100, 100, [null]]]);
+
+            try {
+                palette.makeBlockFromSearch(
+                    { name: "crescendo", defaults: [] },
+                    "crescendo",
+                    jest.fn()
+                );
+            } finally {
+                global.blockIsMacro = originalBlockIsMacro;
+                global.getMacroExpansion = originalGetMacroExpansion;
+            }
+
+            expect(blocks.actionHistory).toEqual([{ type: "restore", blockId: 0 }]);
+            expect(blocks.redoActionHistory).toEqual([]);
+        });
+
+        test("makeBlockFromSearch leaves the history alone during undo or redo", () => {
+            palettes.add("test");
+            const palette = palettes.dict.test;
+            const move = { type: "move", blockId: 0 };
+            mockActivity.blocks.blockList = [];
+            mockActivity.blocks.makeBlock = jest.fn(() => 3);
+            mockActivity.blocks.actionHistory = [move];
+            mockActivity.blocks.redoActionHistory = [move];
+            mockActivity.blocks.isUndoingOrRedoing = true;
+
+            palette.makeBlockFromSearch({ name: "box", defaults: ["box1"] }, "box", jest.fn());
+
+            expect(mockActivity.blocks.actionHistory).toEqual([move]);
+            expect(mockActivity.blocks.redoActionHistory).toEqual([move]);
+        });
+
         test("_makeBlockFromPalette handles null protoblk", () => {
             palettes.add("test");
             const palette = palettes.dict.test;
@@ -1597,6 +1862,60 @@ describe("Palettes Class", () => {
             expect(mockActivity.blocks.makeBlock).toHaveBeenCalledWith("customblk", "__NOARG__");
         });
 
+        test("_makeBlockFromPalette skips single-block creation while loading and resumes once idle", () => {
+            palettes.add("test");
+            const palette = palettes.dict.test;
+            const callback = jest.fn();
+            let loading = true;
+            mockActivity.blocks.blockList = [];
+            mockActivity.blocks.isLoading = jest.fn(() => loading);
+            mockActivity.blocks.makeBlock = jest.fn(() => 0);
+            global.blockIsMacro = jest.fn(() => false);
+            palettes.pluginMacros = {};
+
+            const blocked = palette._makeBlockFromPalette({ name: "forward" }, "forward", callback);
+            expect(blocked).toBeNull();
+            expect(mockActivity.blocks.makeBlock).not.toHaveBeenCalled();
+            expect(callback).not.toHaveBeenCalled();
+
+            loading = false;
+            const created = palette._makeBlockFromPalette({ name: "forward" }, "forward", callback);
+            expect(created).toBe(0);
+            expect(mockActivity.blocks.makeBlock).toHaveBeenCalledWith("forward", "__NOARG__");
+            expect(callback).toHaveBeenCalledWith(0);
+        });
+
+        test("_makeBlockFromProtoblock skips non-macro creation while loading and resumes once idle", () => {
+            palettes.add("test");
+            const palette = palettes.dict.test;
+            const protoblk = { name: "box" };
+            let loading = true;
+
+            global.getMacroExpansion = jest.fn(() => null);
+            palettes.pluginMacros = {};
+            palette._makeBlockFromPalette = jest.fn(() => 0);
+            mockActivity.palettes = palettes;
+            mockActivity.blocks = {
+                blockList: [{ container: { x: 0, y: 0 } }],
+                isLoading: jest.fn(() => loading),
+                moveBlock: jest.fn(),
+                actionHistory: [],
+                redoActionHistory: [],
+                isUndoingOrRedoing: false,
+                dragStartX: 10,
+                dragStartY: 20
+            };
+
+            palette._makeBlockFromProtoblock(protoblk, true, "box", null, 10, 20);
+            expect(palette._makeBlockFromPalette).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.moveBlock).not.toHaveBeenCalled();
+
+            loading = false;
+            palette._makeBlockFromProtoblock(protoblk, true, "box", null, 10, 20);
+            expect(palette._makeBlockFromPalette).toHaveBeenCalledTimes(1);
+            expect(mockActivity.blocks.moveBlock).toHaveBeenCalledTimes(1);
+        });
+
         test("_makeBlockFromProtoblock runs drag-group callback", () => {
             palettes.add("test");
             const palette = palettes.dict.test;
@@ -1625,6 +1944,122 @@ describe("Palettes Class", () => {
             expect(mockActivity.blocks.blockMoved).toHaveBeenCalledWith(0);
             expect(mockActivity.blocks.checkBounds).toHaveBeenCalled();
             expect(mockActivity.blocks.moveBlock).toHaveBeenCalled();
+        });
+
+        test("_makeBlockFromProtoblock is a no-op for a rejected plugin macro", () => {
+            palettes.add("test");
+            const palette = palettes.dict.test;
+            const protoblk = { name: "box", defaults: ["box1"] };
+
+            mockActivity.palettes = palettes;
+            mockActivity.blocks = {
+                blockList: [],
+                loadNewBlocks: jest.fn(),
+                makeBlock: jest.fn(() => 0),
+                findTopBlock: jest.fn(() => 0)
+            };
+            global.blockIsMacro = jest.fn(() => false);
+            global.getMacroExpansion = jest.fn(() => null);
+            const fromPalette = jest.spyOn(palette, "_makeBlockFromPalette");
+
+            // 0 and [] are invalid macro data; each used to bounce between
+            // _makeBlockFromProtoblock and _makeBlockFromPalette until the stack blew.
+            for (const bad of [0, []]) {
+                palettes.pluginMacros = { box1: bad };
+                expect(() =>
+                    palette._makeBlockFromProtoblock(protoblk, true, "box1", null, 10, 20)
+                ).not.toThrow();
+            }
+
+            expect(fromPalette).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.makeBlock).not.toHaveBeenCalled();
+        });
+
+        test("makeBlockFromSearch skips the callback for a rejected plugin macro", () => {
+            palettes.add("test");
+            const palette = palettes.dict.test;
+            const protoblk = { name: "box", defaults: ["box1"] };
+
+            mockActivity.palettes = palettes;
+            mockActivity.blocks = {
+                blockList: [],
+                loadNewBlocks: jest.fn(),
+                makeBlock: jest.fn(() => 0),
+                findTopBlock: jest.fn(() => 0)
+            };
+            global.blockIsMacro = jest.fn(() => false);
+            global.getMacroExpansion = jest.fn(() => null);
+            const callback = jest.fn();
+
+            for (const bad of [0, [], [[]], [[0]]]) {
+                palettes.pluginMacros = { box1: bad };
+                expect(() => palette.makeBlockFromSearch(protoblk, "box1", callback)).not.toThrow();
+            }
+
+            expect(callback).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        });
+
+        test("makeBlockFromSearch skips the callback when a built-in macro name is rejected", () => {
+            palettes.add("test");
+            const palette = palettes.dict.test;
+            // A plugin key that collides with a built-in macro name which has no
+            // BUILTINMACROS entry takes the blockIsMacro branch.
+            const protoblk = { name: "oneOf", defaults: [] };
+
+            mockActivity.palettes = palettes;
+            mockActivity.blocks = {
+                blockList: [],
+                loadNewBlocks: jest.fn(),
+                makeBlock: jest.fn(() => 0),
+                findTopBlock: jest.fn(() => 0)
+            };
+            global.blockIsMacro = jest.fn(() => true);
+            global.getMacroExpansion = jest.fn(() => null);
+            const callback = jest.fn();
+
+            for (const bad of [0, []]) {
+                palettes.pluginMacros = { oneOf: bad };
+                expect(() =>
+                    palette.makeBlockFromSearch(protoblk, "oneOf", callback)
+                ).not.toThrow();
+            }
+
+            expect(callback).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        });
+
+        test("a rejected plugin macro does not block a saved My Blocks macro", () => {
+            palettes.add("myblocks");
+            const palette = palettes.dict.myblocks;
+            const protoblk = { name: "macro_tune", defaults: [] };
+
+            mockActivity.palettes = palettes;
+            mockActivity.macroDict = { tune: [[0, "start", 0, 0, [null]]] };
+            mockActivity.blocks = {
+                blockList: [
+                    {
+                        container: { x: 1000, y: 0 },
+                        collapsed: false,
+                        trash: false,
+                        collapseToggle: jest.fn()
+                    }
+                ],
+                _loadInProgress: false,
+                loadNewBlocks: jest.fn(),
+                makeBlock: jest.fn(() => 0),
+                findTopBlock: jest.fn(() => 0)
+            };
+            global.blockIsMacro = jest.fn(() => false);
+            global.getMacroExpansion = jest.fn(() => null);
+            palettes.pluginMacros = { macro_tune: 0 };
+
+            palette._makeBlockFromProtoblock(protoblk, true, "macro_tune", null, 10, 20);
+
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith([
+                [0, "start", 10, 20, [null]]
+            ]);
         });
 
         test("hideMenu removes outside click listener", () => {
@@ -2597,14 +3032,20 @@ describe("Palettes Class", () => {
         test("_makeBlockFromProtoblock falls back to palette block creation", () => {
             palettes.add("test");
             const palette = palettes.dict.test;
-            const protoblk = { name: "box" };
+            const protoblk = { name: "box", defaults: ["box1"] };
 
+            global.blockIsMacro = jest.fn(() => false);
             global.getMacroExpansion = jest.fn(() => null);
             palettes.pluginMacros = {};
-            palette._makeBlockFromPalette = jest.fn(() => 0);
+            jest.spyOn(palette, "_makeBlockFromPalette");
             mockActivity.palettes = palettes;
             mockActivity.blocks = {
                 blockList: [{ container: { x: 0, y: 0 } }],
+                dragGroup: [],
+                makeBlock: jest.fn(() => 0),
+                findDragGroup: jest.fn(),
+                blockMoved: jest.fn(),
+                checkBounds: jest.fn(),
                 moveBlock: jest.fn(),
                 actionHistory: [],
                 redoActionHistory: [{ type: "move", blockId: 0 }],

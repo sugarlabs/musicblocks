@@ -25,6 +25,7 @@ global._THIS_IS_TURTLE_BLOCKS_ = false;
 global.DEFAULTDRUM = "drum";
 
 const { setupRhythmBlockPaletteBlocks } = require("../RhythmBlockPaletteBlocks");
+const setupRhythmActions = require("../../turtleactions/RhythmActions");
 const ManagedTimer = require("../../utils/ManagedTimer");
 
 class DummyFlowBlock {
@@ -93,9 +94,11 @@ function createDummyTurtle() {
             bpm: [100],
             drumStyle: [],
             inNoteBlock: [],
+            justCounting: [],
             notePitches: {},
             noteOctaves: {},
-            noteCents: {}
+            noteCents: {},
+            noteDrums: {}
         },
         doWait: jest.fn()
     };
@@ -122,6 +125,7 @@ dummyActivity.turtles = {
 
 const dummyLogo = {
     inMatrix: false,
+    inRhythmRuler: false,
     tuplet: false,
     tupletParams: [],
     tupletRhythms: [],
@@ -161,6 +165,7 @@ describe("setupRhythmBlockPaletteBlocks", () => {
         activity.logo = logo;
         turtleIndex = 0;
         setupRhythmBlockPaletteBlocks(activity);
+        setupRhythmActions(activity);
     });
 
     describe("RhythmBlock", () => {
@@ -214,6 +219,26 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             expect(activity.turtles.ithTurtle(turtleIndex).singer.inNoteBlock).not.toContain(
                 "blkRhythm"
             );
+        });
+
+        it("plays its notes now and does not wait in a counting run", () => {
+            const rhythmBlock = DummyFlowBlock.createdBlocks["rhythm"];
+            logo._timerManager = new ManagedTimer();
+            logo._exportingNotation = false;
+            const tur = activity.turtles.ithTurtle(turtleIndex);
+            // Note counter, Sum note values and Glide count the notes in a silent run
+            tur.singer.justCounting = [true];
+            tur.singer.suppressOutput = true;
+            activity.blocks.blockList["blkRhythm"] = { name: "rhythm", connections: [] };
+
+            rhythmBlock.flow([3, 0.25], logo, turtleIndex, "blkRhythm");
+
+            // The counter reads its result as soon as the run returns, so a timer would fire
+            // too late to be counted and would then play the note out loud.
+            expect(logo._timerManager.activeTimeoutCount).toBe(0);
+            expect(Singer.processNote).toHaveBeenCalledTimes(3);
+            expect(tur.singer.inNoteBlock).not.toContain("blkRhythm");
+            expect(tur.doWait).not.toHaveBeenCalled();
         });
 
         it("rejects non-finite note counts", () => {
@@ -349,6 +374,101 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             expect(logo.addingNotesToTuplet).toBe(true);
             expect(logo.tupletRhythms).toEqual([["notes", 0, 0.25, 0.25]]);
         });
+
+        it("routes notes to rhythm ruler when inRhythmRuler is true without calling Singer.processNote", () => {
+            const rhythmBlock = DummyFlowBlock.createdBlocks["rhythm"];
+            logo.inRhythmRuler = true;
+            logo.rhythmRulerMeasure = null;
+            logo._currentDrumBlock = "drum1";
+            logo.rhythmRuler = {
+                Drums: ["drum1"],
+                Rulers: [[[], []]]
+            };
+            activity.blocks.blockList["blkRhythm"] = { name: "rhythm", connections: [] };
+
+            Singer.processNote.mockClear();
+            rhythmBlock.flow([3, 0.25], logo, turtleIndex, "blkRhythm");
+
+            expect(Singer.processNote).not.toHaveBeenCalled();
+            expect(logo.rhythmRulerMeasure).toBe(3 * 0.25);
+            expect(logo.rhythmRuler.Rulers[0][0]).toEqual([0.25, 0.25, 0.25]);
+        });
+
+        it("calls Singer.processNote normally when inRhythmRuler is false", () => {
+            jest.useFakeTimers();
+            const rhythmBlock = DummyFlowBlock.createdBlocks["rhythm"];
+            logo.inRhythmRuler = false;
+            activity.blocks.blockList["blkRhythm"] = { name: "rhythm", connections: [] };
+
+            Singer.processNote.mockClear();
+            rhythmBlock.flow([2, 0.25], logo, turtleIndex, "blkRhythm");
+
+            jest.runAllTimers();
+
+            expect(Singer.processNote).toHaveBeenCalledTimes(2);
+            jest.useRealTimers();
+        });
+
+        it("stops recording into rhythmRuler and resumes Singer.processNote after inRhythmRuler resets to false", () => {
+            jest.useFakeTimers();
+            const rhythmBlock = DummyFlowBlock.createdBlocks["rhythm"];
+            logo.inRhythmRuler = true;
+            logo.rhythmRulerMeasure = null;
+            logo._currentDrumBlock = "drum1";
+            logo.rhythmRuler = {
+                Drums: ["drum1"],
+                Rulers: [[[], []]]
+            };
+            activity.blocks.blockList["blkRhythm1"] = { name: "rhythm", connections: [] };
+            activity.blocks.blockList["blkRhythm2"] = { name: "rhythm", connections: [] };
+
+            Singer.processNote.mockClear();
+            rhythmBlock.flow([2, 0.25], logo, turtleIndex, "blkRhythm1");
+            jest.runAllTimers();
+
+            expect(Singer.processNote).not.toHaveBeenCalled();
+            expect(logo.rhythmRuler.Rulers[0][0]).toEqual([0.25, 0.25]);
+            expect(logo.rhythmRulerMeasure).toBe(0.5);
+
+            // Simulate Rhythm Maker clamp completion resetting the flag
+            logo.inRhythmRuler = false;
+
+            rhythmBlock.flow([2, 0.25], logo, turtleIndex, "blkRhythm2");
+            jest.runAllTimers();
+
+            expect(Singer.processNote).toHaveBeenCalledTimes(2);
+            expect(logo.rhythmRuler.Rulers[0][0]).toEqual([0.25, 0.25]);
+            expect(logo.rhythmRulerMeasure).toBe(0.5);
+            jest.useRealTimers();
+        });
+
+        it("should set noteValue for getNoteValue() when processing quarter note rhythm", () => {
+            jest.useFakeTimers();
+
+            const rhythmBlock = DummyFlowBlock.createdBlocks["rhythm"];
+            logo._timerManager = new ManagedTimer();
+            logo.stopTurtle = false;
+            activity.blocks.blockList["blkRhythm"] = { name: "rhythm", connections: [] };
+
+            const tur = activity.turtles.ithTurtle(turtleIndex);
+            tur.singer.noteDrums = {};
+            tur.singer.noteValue = {};
+            tur.singer.lastNotePlayed = null;
+
+            // rhythm with quarter note (denominator 4) -> noteBeatValue = 4
+            rhythmBlock.flow([1, 4], logo, turtleIndex, "blkRhythm");
+
+            // For rhythm quarter note: noteBeatValue = 4, beatFactor = 1
+            // storedNoteValue = 1 / (4 * 1) = 0.25
+            expect(tur.singer.noteValue["blkRhythm"]).toBeCloseTo(0.25);
+
+            // Verify getNoteValue returns the beat value (fraction of whole note)
+            const noteValue = Singer.RhythmActions.getNoteValue(turtleIndex);
+            expect(noteValue).toBeCloseTo(0.25);
+
+            jest.runAllTimers();
+            jest.useRealTimers();
+        });
     });
 
     describe("Rhythm2Block", () => {
@@ -357,6 +477,76 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             expect(rhythm2Block.extraWidth).toEqual(10);
             expect(rhythm2Block.hidden).toBe(true);
         });
+
+        it("should set noteValue for getNoteValue() when processing quarter note rhythm2", () => {
+            jest.useFakeTimers();
+
+            const rhythm2Block = DummyFlowBlock.createdBlocks["rhythm2"];
+            logo._timerManager = new ManagedTimer();
+            logo.stopTurtle = false;
+            activity.blocks.blockList["blkRhythm2"] = { name: "rhythm2", connections: [] };
+
+            // Get the turtle and initialize required singer properties
+            const tur = activity.turtles.ithTurtle(turtleIndex);
+            tur.singer.noteDrums = {};
+            tur.singer.noteValue = {};
+            tur.singer.lastNotePlayed = null;
+
+            // rhythm2 receives the note value as a fraction (1/4 = 0.25 for a quarter note)
+            // which flow() normalizes to noteBeatValue = 1 / 0.25 = 4
+            rhythm2Block.flow([1, 0.25], logo, turtleIndex, "blkRhythm2");
+
+            // Verify noteValue was set for the rhythm2 block immediately after flow
+            // storedNoteValue = 1 / (4 * 1) = 0.25
+            expect(tur.singer.noteValue["blkRhythm2"]).toBeCloseTo(0.25);
+
+            // Verify getNoteValue returns the beat value (fraction of whole note)
+            // The block is still in inNoteBlock at this point
+            const noteValue = Singer.RhythmActions.getNoteValue(turtleIndex);
+            expect(noteValue).toBeCloseTo(0.25);
+
+            // Advance timers to trigger processNote and clean up
+            jest.runAllTimers();
+            expect(tur.singer.noteValue["blkRhythm2"]).toBeUndefined();
+
+            jest.useRealTimers();
+        });
+
+        it.each([
+            [0.5, 1, 0.5],
+            [0.25, 1, 0.25],
+            [0.125, 1, 0.125],
+            [0.25, 2, 0.125]
+        ])(
+            "should set noteValue for rhythm2 arg %p and beatFactor %p to %p",
+            (fraction, beatFactor, expected) => {
+                jest.useFakeTimers();
+
+                const rhythm2Block = DummyFlowBlock.createdBlocks["rhythm2"];
+                logo._timerManager = new ManagedTimer();
+                logo.stopTurtle = false;
+                activity.blocks.blockList["blkRhythm2Case"] = {
+                    name: "rhythm2",
+                    connections: []
+                };
+
+                const tur = activity.turtles.ithTurtle(turtleIndex);
+                tur.singer.noteDrums = {};
+                tur.singer.noteValue = {};
+                tur.singer.lastNotePlayed = null;
+                tur.singer.beatFactor = beatFactor;
+
+                rhythm2Block.flow([2, fraction], logo, turtleIndex, "blkRhythm2Case");
+
+                expect(tur.singer.noteValue["blkRhythm2Case"]).toBeCloseTo(expected);
+                expect(Singer.RhythmActions.getNoteValue(turtleIndex)).toBeCloseTo(expected);
+
+                jest.runAllTimers();
+                expect(tur.singer.noteValue["blkRhythm2Case"]).toBeUndefined();
+
+                jest.useRealTimers();
+            }
+        );
     });
 
     describe("SixtyFourthNoteBlock", () => {
@@ -870,6 +1060,23 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             expect(ret).toBeUndefined();
         });
 
+        it("plays its notes now and does not wait in a counting run", () => {
+            const stupletBlock = DummyFlowBlock.createdBlocks["stuplet"];
+            activity.blocks.blockList["blkSTuplet"] = { name: "stuplet" };
+            logo._timerManager = new ManagedTimer();
+            logo._exportingNotation = false;
+            const tur = activity.turtles.ithTurtle(turtleIndex);
+            tur.singer.justCounting = [true];
+            tur.singer.suppressOutput = true;
+
+            stupletBlock.flow([3, 0.5], logo, turtleIndex, "blkSTuplet");
+
+            expect(logo._timerManager.activeTimeoutCount).toBe(0);
+            expect(Singer.processNote).toHaveBeenCalledTimes(3);
+            expect(tur.singer.inNoteBlock).not.toContain("blkSTuplet");
+            expect(tur.doWait).not.toHaveBeenCalled();
+        });
+
         it("caps oversized note counts before scheduling notes", () => {
             const stupletBlock = DummyFlowBlock.createdBlocks["stuplet"];
             activity.blocks.blockList["blkSTuplet"] = { name: "stuplet" };
@@ -985,7 +1192,7 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             stupletBlock.flow([3, 0.5], logo, turtleIndex, "blkSTuplet");
 
             expect(logo.addingNotesToTuplet[turtleIndex]).toBe(true);
-            expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 0]]);
+            expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 0, 6, 6, 6]]);
             expect(Singer.processNote).toHaveBeenCalledTimes(3);
         });
 
@@ -1004,6 +1211,7 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             Singer.processNote.mockClear();
             stupletBlock.flow([2, 0.5], logo, turtleIndex, "blkSTuplet");
 
+            expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 0, 4, 4]]);
             expect(Singer.processNote).toHaveBeenCalledTimes(2);
         });
 
@@ -1023,7 +1231,7 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             stupletBlock.flow([2, 0.5], logo, turtleIndex, "blkSTuplet");
 
             expect(logo.addingNotesToTuplet).toBe(true);
-            expect(logo.tupletRhythms).toEqual([["notes", 0]]);
+            expect(logo.tupletRhythms).toEqual([["notes", 0, 4, 4]]);
             expect(Singer.processNote).toHaveBeenCalledTimes(2);
         });
 
@@ -1112,8 +1320,116 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             Singer.processNote.mockClear();
             stupletBlock.flow([2, 0.25], logo, turtleIndex, "blkSTuplet");
 
-            expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 1]]);
+            expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 1, 8, 8]]);
             expect(Singer.processNote).toHaveBeenCalledTimes(2);
+        });
+
+        it("works inside tuplet4 outside PhraseMaker and records finite beat values", () => {
+            jest.useFakeTimers();
+            try {
+                const turtle = activity.turtles.ithTurtle(turtleIndex);
+                turtle.singer.beatFactor = 1;
+                turtle.singer.noteDrums = {};
+                const recordedBeats = [];
+                Singer.processNote = jest.fn((act, beat, flag, blk, tur, callback) => {
+                    recordedBeats.push(beat);
+                    if (callback) callback();
+                });
+
+                logo.inLegoWidget = false;
+                logo.inMatrix = false;
+                logo.phraseMaker = null;
+                logo.tuplet = {};
+                logo.tupletParams = {};
+                logo.tupletRhythms = {};
+                logo.addingNotesToTuplet = {};
+                logo.setTurtleListener.mockClear();
+
+                activity.blocks.blockList["blkTuplet4"] = { name: "tuplet4", connections: [] };
+                activity.blocks.blockList["blkSTuplet"] = { name: "stuplet", connections: [] };
+                activity.blocks.blockList["blkRhythm2"] = { name: "rhythm2", connections: [] };
+
+                DummyFlowBlock.createdBlocks["tuplet4"].flow(
+                    [0.5, 88],
+                    logo,
+                    turtleIndex,
+                    "blkTuplet4"
+                );
+                DummyFlowBlock.createdBlocks["stuplet"].flow(
+                    [3, 0.5],
+                    logo,
+                    turtleIndex,
+                    "blkSTuplet"
+                );
+                expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 0, 6, 6, 6]]);
+
+                DummyFlowBlock.createdBlocks["rhythm2"].flow(
+                    [1, 0.5],
+                    logo,
+                    turtleIndex,
+                    "blkRhythm2"
+                );
+                expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 0, 6, 6, 6, 2]]);
+
+                recordedBeats.length = 0;
+                const listener = logo.setTurtleListener.mock.calls.find(
+                    c => c[0] === turtleIndex
+                )[2];
+                listener();
+                jest.runAllTimers();
+
+                // triplet(1/2) and single 1/2 note share tuplet4(1/2) -> 3x 1/12 + 1x 1/4 = 1/2
+                expect(recordedBeats).toEqual([12, 12, 12, 4]);
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
+        it("records each nested STupletBlock beat once across Phrase Maker, LEGO, and standalone modes", () => {
+            const turtle = activity.turtles.ithTurtle(turtleIndex);
+            turtle.singer.beatFactor = 1;
+            activity.blocks.blockList["blkSTuplet"] = { name: "stuplet", connections: [] };
+            const stupletBlock = DummyFlowBlock.createdBlocks["stuplet"];
+            const addColBlock = jest.fn();
+
+            const resetTuplet = () => {
+                logo.tuplet = { [turtleIndex]: true };
+                logo.tupletParams = { [turtleIndex]: [[1, 0.5]] };
+                logo.tupletRhythms = { [turtleIndex]: [] };
+                logo.addingNotesToTuplet = { [turtleIndex]: false };
+                Singer.processNote.mockClear();
+                addColBlock.mockClear();
+            };
+
+            // 1. Phrase Maker mode
+            logo.inMatrix = true;
+            logo.inLegoWidget = false;
+            logo.phraseMaker = { addColBlock };
+            resetTuplet();
+            stupletBlock.flow([3, 0.5], logo, turtleIndex, "blkSTuplet");
+            expect(addColBlock).toHaveBeenCalledWith("blkSTuplet", 3);
+            expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 0, 6, 6, 6]]);
+            expect(Singer.processNote).toHaveBeenCalledTimes(3);
+
+            // 2. Switch to LEGO widget mode (Singer.processNote owns appending beats)
+            logo.inMatrix = false;
+            logo.inLegoWidget = true;
+            logo.phraseMaker = null;
+            resetTuplet();
+            stupletBlock.flow([3, 0.5], logo, turtleIndex, "blkSTuplet");
+            expect(addColBlock).not.toHaveBeenCalled();
+            expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 0]]);
+            expect(Singer.processNote).toHaveBeenCalledTimes(3);
+
+            // 3. Switch back outside both widgets with no phraseMaker
+            logo.inMatrix = false;
+            logo.inLegoWidget = false;
+            logo.phraseMaker = null;
+            resetTuplet();
+            stupletBlock.flow([3, 0.5], logo, turtleIndex, "blkSTuplet");
+            expect(addColBlock).not.toHaveBeenCalled();
+            expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 0, 6, 6, 6]]);
+            expect(Singer.processNote).toHaveBeenCalledTimes(3);
         });
 
         it("should process a simple tuplet outside matrix and outside tuplet clamp", () => {

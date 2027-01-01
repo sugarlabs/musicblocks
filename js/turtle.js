@@ -54,6 +54,9 @@ class Turtle {
         importMembers(this, "", [activity, id, name, turtles, startBlock]);
 
         this.activity = activity;
+        if (activity.gifAnimator && this.canvas) {
+            activity.gifAnimator.attachCanvas(this.canvas, () => activity.refreshCanvas());
+        }
         this.singer = new Singer(this); // for music logic
         this.painter = new Painter(this); // for drawing logic
 
@@ -228,6 +231,7 @@ class Turtle {
     initTurtle(suppressOutput) {
         this.doWait(0);
         this.endOfClampSignals = {};
+        this._backwardClampBoundaries = [];
         this.butNotThese = {};
 
         this.embeddedGraphicsPending = 0;
@@ -613,6 +617,7 @@ Turtle.TurtleModel = class {
         this._listeners = {}; // Event listeners
         // When we leave a clamp block, we need to dispatch a signal
         this.endOfClampSignals = {};
+        this._backwardClampBoundaries = [];
         // Don't dispatch these signals (when exiting note counter or
         // interval measure).
         this.butNotThese = {};
@@ -678,6 +683,7 @@ Turtle.TurtleView = class {
         this._penstrokes = null;
 
         this._skinChanged = false; // should we reskin the turtle on clear?
+        this._shellRequestId = 0;
         this._orientation = 0; // orientation of the turtle sprite
 
         this._canvas = document.getElementById("overlayCanvas");
@@ -721,12 +727,13 @@ Turtle.TurtleView = class {
                 const scaledSize = Number(size);
                 const gifId = await gifAnimator.createAnimation(
                     myImage,
-                    this._canvas, // overlay canvas
+                    this._canvas,
                     this.container.x,
                     this.container.y,
                     scaledSize,
                     scaledSize,
-                    this.orientation
+                    this.orientation,
+                    () => this.activity.refreshCanvas()
                 );
 
                 if (gifAnimator.generation !== animatorGeneration) {
@@ -744,6 +751,13 @@ Turtle.TurtleView = class {
                         return;
                     }
 
+                    // Movement may have occurred while the decoder was loading.
+                    gifAnimator.updatePosition(
+                        gifId,
+                        this.container.x,
+                        this.container.y,
+                        this.orientation
+                    );
                     // Register as the ONLY active GIF for this turtle
                     this._activeGifId = gifId;
 
@@ -792,7 +806,7 @@ Turtle.TurtleView = class {
     }
 
     /**
-     * Stops this turtle's animated GIF, if any, and clears its pixels.
+     * Stops this turtle's animated GIF, if any, and restores its underlying artwork.
      * @private
      */
     _stopActiveGif() {
@@ -811,16 +825,6 @@ Turtle.TurtleView = class {
         this._media = this._media.filter(
             item => !(item.type === "gif" && item.id === this._activeGifId)
         );
-
-        //Clear the old GIF pixels from overlay canvas
-        const ctx = this._ctx;
-        ctx.save();
-        ctx.translate(this.container.x, this.container.y);
-        ctx.rotate((this.orientation * Math.PI) / 180);
-
-        // Clear slightly larger region to remove ghosts
-        ctx.clearRect(-500, -500, 1000, 1000);
-        ctx.restore();
 
         this._activeGifId = null;
     }
@@ -926,10 +930,15 @@ Turtle.TurtleView = class {
         }
 
         const shellSize = Number(size);
+        const requestId = ++this._shellRequestId;
         const image = new Image();
         image.src = myImage;
 
         image.onload = () => {
+            if (requestId !== this._shellRequestId) {
+                return;
+            }
+
             this.container.removeChild(this._bitmap);
             this._bitmap = new createjs.Bitmap(image);
             this.container.addChild(this._bitmap);

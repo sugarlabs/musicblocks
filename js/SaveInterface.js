@@ -16,7 +16,7 @@
    fileExt, ABCHEADER, LILYPONDHEADER, platform, saveAbcOutput,
    saveLilypondOutput, escapeLilypondString, saveMxmlOutput, getMidiInstrument, getMidiDrum,
    Midi, activity, normalizeNoteAccidentals, debugLog, MIDI_MAJOR_KEY_SHARPS,
-   MIDI_MODE_SHARPS, MIDI_MINOR_MODES
+   MIDI_MODE_SHARPS, MIDI_MINOR_MODES, LETTER_SEMITONES
  */
 
 /**
@@ -568,12 +568,18 @@ class SaveInterface {
             image = planet.getCurrentProjectImage();
         }
 
-        // Function replacers keep "$&", "$$", etc. in user data from being expanded.
-        file = file
-            .replace(/{{ project_description }}/g, () => escapeHTML(description))
-            .replace(/{{ project_name }}/g, () => escapeHTML(name))
-            .replace(/{{ data }}/g, () => escapeHTML(data))
-            .replace(/{{ project_image }}/g, () => escapeHTML(sanitizeImageURL(image)));
+        // One pass, so placeholder text inside project text is left as written.
+        // The function replacer also keeps "$&", "$$", etc. from being expanded.
+        const values = {
+            project_description: escapeHTML(description),
+            project_name: escapeHTML(name),
+            data: escapeHTML(data),
+            project_image: escapeHTML(sanitizeImageURL(image))
+        };
+        file = file.replace(
+            /{{ (project_description|project_name|data|project_image) }}/g,
+            (match, key) => values[key]
+        );
 
         return file;
     }
@@ -599,7 +605,7 @@ class SaveInterface {
      * Save HTML representation of an activity without prompting the user.
      *
      * This method generates and downloads the HTML representation of the provided activity without
-     * prompting the user. It uses a setTimeout to delay the execution by 500 milliseconds.
+     * prompting the user.
      *
      * @param {SaveInterface} activity - The activity object to save.
      * @returns {void}
@@ -608,18 +614,16 @@ class SaveInterface {
      * @instance
      */
     saveHTMLNoPrompt(activity) {
-        setTimeout(() => {
-            const blob = new Blob([activity.save.prepareHTML()], {
-                type: "text/html;charset=utf-8"
-            });
-            const url = URL.createObjectURL(blob);
-            const planet = this.getPlanetInterface(activity);
-            if (planet && typeof planet.getCurrentProjectName === "function") {
-                activity.save.downloadURL(planet.getCurrentProjectName() + ".html", url);
-            } else {
-                activity.save.downloadURL(STR_MY_PROJECT.replace(" ", "_") + ".html", url);
-            }
-        }, 500);
+        const blob = new Blob([activity.save.prepareHTML()], {
+            type: "text/html;charset=utf-8"
+        });
+        const url = URL.createObjectURL(blob);
+        const planet = this.getPlanetInterface(activity);
+        if (planet && typeof planet.getCurrentProjectName === "function") {
+            activity.save.downloadURL(planet.getCurrentProjectName() + ".html", url);
+        } else {
+            activity.save.downloadURL(STR_MY_PROJECT.replace(" ", "_") + ".html", url);
+        }
     }
 
     /**
@@ -697,14 +701,20 @@ class SaveInterface {
             meter[1] > 0 &&
             (meter[1] & (meter[1] - 1)) === 0;
 
-        // Calls back with each note that is written and the second it starts at.
+        // Calls back with each note that is written and the second it starts at. Notes inside
+        // a Note come before it, one after another from the second it starts at.
         const forEachWrittenNote = (notes, callback) => {
-            let time = 0;
+            const played = []; // the seconds played so far at each depth
             notes.forEach(noteData => {
                 const duration = noteSeconds(noteData);
                 if (duration === null) return;
-                callback(noteData, time);
-                time += duration;
+                const depth = noteData.depth || 0;
+                played.length = depth + 1;
+                callback(
+                    noteData,
+                    played.reduce((sum, seconds) => sum + seconds, 0)
+                );
+                played[depth] = (played[depth] || 0) + duration;
             });
         };
 
@@ -713,13 +723,28 @@ class SaveInterface {
         // map and one set of time signatures for all its tracks: take them from the first
         // track. Notes are placed by the time they play, so every track keeps its timing.
         const writeTempoAndMeter = (header, notes) => {
+            // Notes inside a Note are listed before it but start with it. A tick is worked out
+            // from the tempos before it, so add them in time order, the outer note first.
+            const timed = [];
+            forEachWrittenNote(notes, (noteData, time) => timed.push({ noteData, time }));
+            timed.sort(
+                (a, b) => a.time - b.time || (a.noteData.depth || 0) - (b.noteData.depth || 0)
+            );
+
+            // Of two changes at one tick, the later one holds.
+            const add = (list, ticks, entry) => {
+                const last = list[list.length - 1];
+                if (last && last.ticks === ticks) Object.assign(last, entry);
+                else list.push({ ticks, ...entry });
+                header.update();
+            };
+
             let lastMeter = null;
-            forEachWrittenNote(notes, (noteData, time) => {
+            timed.forEach(({ noteData, time }) => {
                 const bpm = noteBpm(noteData);
                 const tempos = header.tempos;
                 if (tempos.length === 0 || tempos[tempos.length - 1].bpm !== bpm) {
-                    tempos.push({ ticks: header.secondsToTicks(time), bpm });
-                    header.update();
+                    add(tempos, header.secondsToTicks(time), { bpm });
                 }
 
                 const meter = noteData.meter;
@@ -727,11 +752,9 @@ class SaveInterface {
                     isMidiMeter(meter) &&
                     (lastMeter === null || meter[0] !== lastMeter[0] || meter[1] !== lastMeter[1])
                 ) {
-                    header.timeSignatures.push({
-                        ticks: header.secondsToTicks(time),
+                    add(header.timeSignatures, header.secondsToTicks(time), {
                         timeSignature: [meter[0], meter[1]]
                     });
-                    header.update();
                     lastMeter = meter;
                 }
             });
@@ -801,11 +824,9 @@ class SaveInterface {
                 // Kept apart, so an instrument named like a drum gets its own track.
                 const drumTracks = new Map();
                 const instrumentTracks = new Map();
-                let globalTime = 0;
 
-                notes.forEach(noteData => {
+                forEachWrittenNote(notes, (noteData, globalTime) => {
                     const duration = noteSeconds(noteData);
-                    if (duration === null) return;
                     const instrument = noteData.instrument || "default";
 
                     const drums = Array.isArray(noteData.drum)
@@ -850,6 +871,7 @@ class SaveInterface {
                         }
 
                         const instrumentTrack = instrumentTracks.get(instrument);
+                        const soundingDuration = duration * (noteData.sounding ?? 1);
 
                         pitches.forEach(pitch => {
                             let noteName = normalizeNoteAccidentals(pitch);
@@ -860,7 +882,7 @@ class SaveInterface {
                                 instrumentTrack.addNote({
                                     name: noteName,
                                     time: globalTime,
-                                    duration: duration,
+                                    duration: soundingDuration,
                                     velocity: noteVelocity(noteData.volume?.note, 0.8)
                                 });
                             } catch (e) {
@@ -873,17 +895,8 @@ class SaveInterface {
                                                     ? normalizeNoteAccidentals(parsed[0])
                                                     : String(parsed[0]);
                                             const letter = clean.charAt(0).toUpperCase();
-                                            const naturalSteps = {
-                                                C: 0,
-                                                D: 2,
-                                                E: 4,
-                                                F: 5,
-                                                G: 7,
-                                                A: 9,
-                                                B: 11
-                                            };
-                                            if (naturalSteps[letter] !== undefined) {
-                                                let semitones = naturalSteps[letter];
+                                            if (LETTER_SEMITONES[letter] !== undefined) {
+                                                let semitones = LETTER_SEMITONES[letter];
                                                 for (const char of clean.slice(1)) {
                                                     if (char === "#" || char === "♯")
                                                         semitones += 1;
@@ -919,7 +932,7 @@ class SaveInterface {
                                                 instrumentTrack.addNote({
                                                     name: fallbackName,
                                                     time: globalTime,
-                                                    duration: duration,
+                                                    duration: soundingDuration,
                                                     velocity: noteVelocity(
                                                         noteData.volume?.note,
                                                         0.8
@@ -934,9 +947,7 @@ class SaveInterface {
                             }
                         });
                     }
-                    globalTime += duration;
                 });
-                globalTime = 0;
 
                 // The empty track still writes a program change: give it the one its first
                 // instrument part writes, or the drum channel's, so it changes no instrument.
@@ -1251,12 +1262,6 @@ class SaveInterface {
         docById("submitLilypond").onclick = () => {
             activity.save.saveLYFile(false);
         };
-        // if (this.planet){
-        //     docById('submitPDF').onclick = function(){this.saveLYFile(true);}.bind(this);
-        //     docById('submitPDF').disabled = false;
-        // } else {
-        //     docById('submitPDF').disabled = true;
-        // }
 
         // Look the close control up inside the dialog: the first element with the
         // class "close" on the page can be an open widget window's close button.
@@ -1428,6 +1433,11 @@ class SaveInterface {
 
         _lazyRequire(["activity/lilypond"], () => {
             filename = filename || docById("fileName").value;
+            const logo = this.activity && this.activity.logo;
+            const hasInitialNotationOutput =
+                Boolean(logo) && Object.prototype.hasOwnProperty.call(logo, "notationOutput");
+            const initialNotationOutput = hasInitialNotationOutput ? logo.notationOutput : "";
+            let succeeded = false;
             try {
                 const ly = saveLilypondOutput(this.activity);
                 switch (this.notationConvert) {
@@ -1438,15 +1448,19 @@ class SaveInterface {
                         this.afterSaveLilypondLY(ly, filename);
                         break;
                 }
+                succeeded = true;
             } catch (e) {
+                if (logo && hasInitialNotationOutput) {
+                    logo.notationOutput = initialNotationOutput;
+                }
                 console.error("Error in Lilypond output generation: ", e);
                 this.activity.errorMsg(`${_("Error generating Lilypond output.")} ${e.message}`);
             } finally {
                 this.notationConvert = "";
-                if (this.activity && this.activity.logo) {
-                    this.activity.logo.notationOutput = "";
-                    if (this.activity.logo.recordingBuffer) {
-                        this.activity.logo.recordingBuffer.hasData = false;
+                if (succeeded && logo) {
+                    logo.notationOutput = "";
+                    if (logo.recordingBuffer) {
+                        logo.recordingBuffer.hasData = false;
                     }
                 }
                 document.body.style.cursor = "default";

@@ -266,6 +266,26 @@ describe("MusicKeyboardEditing", () => {
         });
     });
 
+    test("keeps inserted sixteenth notes and the following column editable", () => {
+        const keyboard = makeKeyboard();
+        keyboard._mkbEl = () => ({ getAttribute: () => "0.0625" });
+        keyboard._notesPlayed = [
+            { startTime: 1000, duration: 0.0625, noteOctave: "C4" },
+            { startTime: 1125, duration: 0.125, noteOctave: "D4" }
+        ];
+
+        keyboard._addNotes("cells-0", "1000", 3);
+
+        for (const note of keyboard._notesPlayed.slice(1)) {
+            keyboard._updateDuration(String(note.startTime), [1, 4]);
+            expect(note.duration).toBe(0.25);
+        }
+        expect(keyboard._notesPlayed[0].duration).toBe(0.0625);
+        expect(keyboard._notesPlayed.map(note => note.startTime)).toEqual([
+            1000, 1063, 1125, 1188, 1313
+        ]);
+    });
+
     describe("dividing recorded notes", () => {
         test("keeps later columns editable after repeated division", () => {
             const keyboard = makeKeyboard();

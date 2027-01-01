@@ -127,6 +127,7 @@ Object.assign(global, logoconstants);
 const musicUtils = require("../utils/musicutils");
 Object.assign(global, {
     pitchToNumber: musicUtils.pitchToNumber,
+    temperamentHasRatios: musicUtils.temperamentHasRatios,
     getMeasurePosition: musicUtils.getMeasurePosition,
     getMeterAnchor: musicUtils.getMeterAnchor,
     getStepSizeUp: musicUtils.getStepSizeUp,
@@ -211,7 +212,6 @@ function createTurtle() {
             noteHertz: {},
             noteDrums: {},
             embeddedGraphics: {},
-            inDuplicate: false,
             backward: [],
             suppressOutput: true,
             drumStyle: [],
@@ -324,7 +324,7 @@ describe("real newnote/settransposition/pitch blocks dispatch through Logo into 
         logo = new Logo(activity);
         activity.logo = logo;
         logo.notation = { notationVoices: jest.fn() };
-        logo.synth = { inTemperament: "equal" };
+        logo.synth = { inTemperament: "equal", getFrequency: () => undefined };
         notePitchesAtSchedule = null;
         noteOctavesAtSchedule = null;
         scheduledForBlk = null;

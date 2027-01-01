@@ -885,6 +885,19 @@ describe("processABCNotes - notation markers", () => {
             expect(parseNotes(body)).toHaveLength(2);
         });
 
+        it.each([
+            [90.49, 90],
+            [90.5, 91],
+            [119.99, 120]
+        ])("rounds %s BPM to the nearest integer for ABC playback", (bpm, expected) => {
+            const body = exportBody([note("C4"), "tempo", bpm, "4.", note("D4")]);
+            const [tune] = abcjs.parseOnly(`${getABCHeader()}K:C\n${body}\n`);
+            const tempo = tune.lines[0].staff[0].voices[0].find(el => el.el_type === "tempo");
+            expect(tempo.bpm).toBe(expected);
+            expect(tempo.duration).toEqual([3 / 8]);
+            expect(parseNotes(body)).toHaveLength(2);
+        });
+
         it("skips a tempo whose beat isn't a duration", () => {
             const body = exportBody(["tempo", 90, "not a beat", note("C4")]);
 
@@ -1533,6 +1546,53 @@ describe("saveAbcOutput - forever repeats", () => {
     it("writes no repeat bars without a forever", () => {
         expect(notesOf([note("C4"), note("G4")])).toBe("C4 G4 ");
     });
+
+    it("collapses twenty identical written passes into a repeat", () => {
+        const Notation = require("../notation");
+        const notation = new Notation({});
+        notation._notationStaging = {
+            0: ["begin forever", ...Array.from({ length: 20 }, () => note("G4"))]
+        };
+        notation._notationDrumStaging = {};
+        const result = saveAbcOutput({
+            logo: {
+                notationOutput: "",
+                notationNotes: { 0: "" },
+                notation
+            },
+            turtles: { ithTurtle: () => ({ singer: { keySignature: "C major" } }) }
+        });
+
+        expect(result).toContain("|: G4 :|");
+    });
+
+    it("writes out twenty passes when they change", () => {
+        const Notation = require("../notation");
+        const notation = new Notation({});
+        notation._notationStaging = {
+            0: ["begin forever", ...Array.from({ length: 20 }, (_, i) => note(i % 2 ? "G4" : "E4"))]
+        };
+        notation._notationDrumStaging = {};
+        const result = saveAbcOutput({
+            logo: {
+                notationOutput: "",
+                notationNotes: { 0: "" },
+                notation
+            },
+            turtles: { ithTurtle: () => ({ singer: { keySignature: "C major" } }) }
+        });
+
+        const openRepeat = result.indexOf("|:");
+        const closeRepeat = result.indexOf(":|");
+        const firstNote = Math.min(result.indexOf("E4"), result.indexOf("G4"));
+        const lastNote = Math.max(result.lastIndexOf("E4"), result.lastIndexOf("G4"));
+
+        expect(openRepeat).toBeGreaterThanOrEqual(0);
+        expect(openRepeat).toBeLessThan(firstNote);
+        expect(closeRepeat).toBeGreaterThan(lastNote);
+        expect(result.split("G4").length - 1).toBe(10);
+        expect(result.split("E4").length - 1).toBe(10);
+    });
 });
 
 describe("processABCNotes - bar lines", () => {
@@ -1673,6 +1733,73 @@ describe("processABCNotes - bar lines", () => {
         expect(bars).toHaveLength(2);
     });
 
+    it("bars a pickup staged as a fraction of a whole note", () => {
+        const body = exportBody([
+            "pickup",
+            "1*1/32",
+            note("C4", 32),
+            note("D4"),
+            note("E4"),
+            note("F4"),
+            note("G4"),
+            note("A4")
+        ]);
+
+        expect(body).toBe("C1/2 | D4 E4 F4 G4 | A4 ");
+    });
+
+    it("bars a pickup that ends partway through a run of triplet notes", () => {
+        const triplet = pitch => [[pitch], 1, 0, [3, 4], 8, -1, false];
+        const body = exportBody([
+            "pickup",
+            "1*1/12",
+            ...["G4", "C4", "D4", "E4"].map(triplet),
+            note("F4"),
+            note("G4"),
+            note("A4"),
+            note("B4")
+        ]);
+
+        expect(body).toBe("(3:2:1G2 | (3:2C2D2E2 F4 G4 A4 | B4 ");
+    });
+
+    it("counts a chord as one note when it ends a triplet group at a pickup's barline", () => {
+        const triplet = (pitch, chord = -1) => [[pitch], 1, 0, [3, 4], 8, chord, false];
+        const body = exportBody([
+            "pickup",
+            "1*1/12",
+            triplet("G4", 1),
+            triplet("B4", 1),
+            triplet("C4"),
+            triplet("D4", 2),
+            triplet("F4", 2),
+            triplet("E4"),
+            note("F4"),
+            note("G4"),
+            note("A4"),
+            note("B4")
+        ]);
+
+        expect(body).toBe("(3:2:1[GB]2 | (3:2C2[DF]2E2 F4 G4 A4 | B4 ");
+    });
+
+    it("bars a pickup that float error leaves a hair longer than its notes", () => {
+        // Five triplet eighths add up to just under 5/12.
+        const tripletEighth = [["G4"], 1, 0, [3, 4], 8, -1, false];
+        const body = exportBody([
+            "pickup",
+            "1*5/12",
+            ...Array.from({ length: 5 }, () => [...tripletEighth]),
+            note("C4"),
+            note("D4"),
+            note("E4"),
+            note("F4"),
+            note("G4")
+        ]);
+
+        expect(body).toBe("(3:2G2G2G2 (3:2:2G2G2 | C4 D4 E4 F4 | G4 ");
+    });
+
     it("attaches a tie to the preceding note before the bar line", () => {
         const staged = [
             note("C4"),
@@ -1749,6 +1876,36 @@ describe("processABCNotes - bar lines", () => {
         expect(bars).toHaveLength(2);
     });
 
+    it("keeps the barline after a pickup when its key comes before the meter", () => {
+        const Notation = require("../notation");
+        const { convertFactor, durationToNoteValue } = require("../utils/musicutils-rhythm");
+        Object.assign(global, {
+            convertFactor,
+            durationToNoteValue,
+            last: list => list[list.length - 1],
+            toFixed2: number => parseFloat(number.toFixed(2))
+        });
+        const singer = { staccato: [], instrumentNames: [], voices: [] };
+        const notation = new Notation({
+            turtles: { ithTurtle: () => ({ singer }) },
+            logo: { updateNotation: jest.fn() }
+        });
+        notation._notationStaging[0] = [];
+        notation._notationDrumStaging[0] = [];
+        notation._markup[0] = [];
+
+        notation.notationPickup(0, 1 / 4);
+        notation.notationKey(0, "G", "major");
+        notation.notationMeter(0, 3, 4);
+        for (const pitch of ["G4", "C4", "D4", "E4", "F4", "G4", "A4"]) {
+            notation.doUpdateNotation([pitch], 4, 0, false, []);
+        }
+
+        const body = exportBody(notation.notationStaging[0]);
+        const measures = body.split("|").map(measure => measure.match(/[A-G]4/g));
+        expect(measures.slice(0, 3)).toEqual([["G4"], ["C4", "D4", "E4"], ["F4", "G4", "A4"]]);
+    });
+
     it("tracks measure timing independently per active voice", () => {
         const staged = [
             note("C4"),
@@ -1785,6 +1942,25 @@ describe("processABCNotes - bar lines", () => {
         const body = exportBody(staged);
         expect(body).toContain(".[C E]4");
         expect(body).toContain("G16 |");
+    });
+
+    it("writes no tie between rests, or from a note to a rest", () => {
+        const body = exportBody([
+            note("R"),
+            "tie",
+            note("R"),
+            note("C4"),
+            "tie",
+            note("R"),
+            note("E4")
+        ]);
+        expect(body).not.toContain("-");
+        expect(exportBody([note("C4"), "tie", note("C4")])).toContain("C4-");
+
+        const empty = [[], 4, 0, null, null, -1, false];
+        const bodyWithEmptyRests = exportBody([empty, "tie", note("C4"), "tie", empty, note("E4")]);
+        expect(bodyWithEmptyRests).toContain("z4 C4 z4 E4");
+        expect(bodyWithEmptyRests).not.toContain("-");
     });
 
     it("handles isolated ties and slurs gracefully", () => {
@@ -1928,5 +2104,468 @@ describe("processABCNotes - fractional tuplets", () => {
     it("leaves a whole tuplet alone", () => {
         const triplet = [["G4"], 1, 0, [3, 0.5], 1, -1, false, null];
         expect(exportParsed([triplet, triplet, triplet])).toContain("(3:2");
+    });
+
+    // abcjs cannot represent notes this short, so these check the written lengths only.
+    const exportRaw = staged => {
+        const logo = { notationNotes: { 0: "" }, notation: { notationStaging: { 0: staged } } };
+        processABCNotes(logo, "0");
+        return logo.notationNotes["0"];
+    };
+
+    it("writes a 256th note at its true length, keeping the tuplet", () => {
+        const note256 = [["G4"], 1, 0, [2, 128], 128, -1, false, null];
+        expect(exportRaw([note256, note256])).toContain("(2:2G1/16G1/16");
+    });
+
+    it("writes triplet 256th notes at their true length, keeping the tuplet", () => {
+        const triplet256 = [["G4"], 1, 0, [3, 128], 128, -1, false, null];
+        const body = exportRaw([triplet256, triplet256, triplet256]);
+        expect(body).toContain("(3:2G1/16G1/16G1/16");
+    });
+
+    it("keeps the barline aligned after notes shorter than a 128th", () => {
+        const remainder = [2, 4, 8, 16, 32, 64, 128].map(val => [
+            ["C4"],
+            val,
+            0,
+            null,
+            null,
+            -1,
+            false
+        ]);
+        const note256 = [["G4"], 1, 0, [2, 128], 128, -1, false, null];
+        const body256 = exportRaw([note256, note256, ...remainder]);
+        expect(body256).toContain("(2:2G1/16G1/16");
+        expect(body256).toMatch(/\| $/);
+        const triplet256 = [["G4"], 1, 0, [3, 128], 128, -1, false, null];
+        const bodyTriplet = exportRaw([triplet256, triplet256, triplet256, ...remainder]);
+        expect(bodyTriplet).toContain("(3:2G1/16G1/16G1/16 ");
+        expect(bodyTriplet).toMatch(/\| $/);
+    });
+
+    it("leaves triplet 128th notes as a tuplet", () => {
+        const triplet128 = [["G4"], 1, 0, [3, 64], 128, -1, false, null];
+        expect(exportRaw([triplet128, triplet128, triplet128])).toContain("(3:2");
+    });
+
+    it("writes a short note in an unwritable tuplet at its true length", () => {
+        const note = [["G4"], 1, 0, [11, 16], 128, -1, false, null];
+        const body = exportRaw([note]);
+        expect(body).not.toContain("(");
+        expect(body).toContain("G1/11");
+    });
+
+    it("leaves ordinary tuplet notes alone", () => {
+        const quint = [["G4"], 5, 0, [5, 4], 8, 1, false, null];
+        expect(exportRaw([quint])).toContain("(5:4:1[G]2 ");
+    });
+
+    it("does not crash on a tuplet with a non-finite length", () => {
+        const note = [["G4"], 1, 0, [3, Infinity], 128, -1, false, null];
+        expect(() => exportRaw([note, note, note])).not.toThrow();
+    });
+});
+
+describe("processABCNotes - tuplets with chords and inline markers", () => {
+    const abcjs = require("abcjs");
+
+    const makeNote = (
+        pitches,
+        duration = 4,
+        tuplet = null,
+        roundDown = null,
+        chordId = -1,
+        staccato = false,
+        dotCount = 0
+    ) => {
+        const entry = [];
+        entry[NOTATIONNOTE] = pitches;
+        entry[NOTATIONDURATION] = duration;
+        entry[NOTATIONDOTCOUNT] = dotCount;
+        entry[NOTATIONTUPLETVALUE] = tuplet;
+        entry[NOTATIONROUNDDOWN] = roundDown;
+        entry[NOTATIONINSIDECHORD] = chordId;
+        entry[NOTATIONSTACCATO] = staccato;
+        return entry;
+    };
+
+    const tri = (pitches, chordId = -1, staccato = false, dotCount = 0) =>
+        makeNote(pitches, 6, [3, 2], 8, chordId, staccato, dotCount);
+    const quarter = (pitches, chordId = -1, staccato = false) =>
+        makeNote(pitches, 4, null, null, chordId, staccato);
+    const quint = (pitches, chordId = -1) => makeNote(pitches, 5, [5, 4], 8, chordId, false);
+
+    const exportBody = staged => {
+        const logo = { notationNotes: { 0: "" }, notation: { notationStaging: { 0: staged } } };
+        processABCNotes(logo, "0");
+        return logo.notationNotes["0"];
+    };
+
+    const parseNotes = body => {
+        const [tune] = abcjs.parseOnly(`${getABCHeader()}K:C\n${body}\n`);
+        expect((tune.warnings || []).map(w => w.replace(/<[^>]*>/g, ""))).toEqual([]);
+        return tune.lines.flatMap(line => (line.staff || []).flatMap(staff => staff.voices.flat()));
+    };
+
+    it("exports sequential chords inside a complete triplet without splitting it", () => {
+        const body = exportBody([tri(["C4"], 1), tri(["E4"], 1), tri(["D4"], 0), tri(["F4"], 0)]);
+        expect(body).toBe("(3:2[CE]2D2F2 ");
+        const notes = parseNotes(body).filter(e => e.el_type === "note");
+        expect(notes).toHaveLength(3);
+        expect(notes[0].pitches.map(p => p.name)).toEqual(["C", "E"]);
+    });
+
+    it("preserves inline tie markers inside a complete triplet", () => {
+        const body = exportBody([tri(["C4"], 0), "tie", tri(["C4"], 0), tri(["D4"], 0)]);
+        expect(body).toBe("(3:2C2-C2D2 ");
+        const notes = parseNotes(body).filter(e => e.el_type === "note");
+        expect(notes).toHaveLength(3);
+        expect(notes[0].pitches[0].startTie).toBeDefined();
+    });
+
+    it("counts logical notes rather than chord slots for incomplete tuplets", () => {
+        const body = exportBody([
+            tri(["C4"], 1),
+            tri(["E4"], 1),
+            tri(["D4"], 0),
+            quarter(["G4"], 0)
+        ]);
+        expect(body).toBe("(3:2:2[CE]2D2 G4 ");
+        const notes = parseNotes(body).filter(e => e.el_type === "note");
+        expect(notes).toHaveLength(3);
+    });
+
+    it("resets prefixStart across dynamics inside tuplets before meter and tempo fields", () => {
+        const meterBody = exportBody([
+            tri(["C4"]),
+            "begin crescendo",
+            tri(["D4"]),
+            tri(["E4"]),
+            "end crescendo",
+            "meter",
+            3,
+            4,
+            quarter(["F4"])
+        ]);
+        expect(meterBody).toBe("(3:2C2!<(!D2E2 | \nM:3/4\n!<)!F4 ");
+        expect(parseNotes(meterBody).some(e => e.el_type === "bar")).toBe(true);
+
+        const tempoBody = exportBody([
+            tri(["C4"]),
+            "begin decrescendo",
+            tri(["D4"]),
+            tri(["E4"]),
+            "tempo",
+            120,
+            "4",
+            quarter(["F4"])
+        ]);
+        expect(tempoBody).toBe("(3:2C2!>(!D2E2 [Q:1/4=120]F4 ");
+        parseNotes(tempoBody);
+    });
+
+    it("flushes swing pending annotations inside complete and incomplete tuplets", () => {
+        const completeBody = exportBody([
+            tri(["C4"]),
+            "swing",
+            tri(["D4"]),
+            tri(["E4"]),
+            quarter(["G4"])
+        ]);
+        expect(completeBody).toBe('(3:2C2"^swing"D2E2 G4 ');
+        const completeNotes = parseNotes(completeBody).filter(e => e.el_type === "note");
+        expect(completeNotes.map(n => (n.chord || []).map(c => c.name))).toEqual([
+            [],
+            ["swing"],
+            [],
+            []
+        ]);
+
+        const incompleteBody = exportBody([tri(["C4"]), "swing", tri(["D4"])]);
+        expect(incompleteBody).toBe('(3:2:2C2"^swing"D2 ');
+        const incompleteNotes = parseNotes(incompleteBody).filter(e => e.el_type === "note");
+        expect(incompleteNotes.map(n => (n.chord || []).map(c => c.name))).toEqual([[], ["swing"]]);
+    });
+
+    it("attaches mid-tuplet markup to its preceding note while attaching trailing markup to the last tuplet note", () => {
+        const body = exportBody([
+            tri(["C4"]),
+            tri(["D4"]),
+            "markup",
+            "mid",
+            tri(["E4"]),
+            "markdown",
+            "low",
+            quarter(["F4"])
+        ]);
+        expect(body).toBe('(3:2C2"^mid"D2"_low"E2 F4 ');
+        const notes = parseNotes(body).filter(e => e.el_type === "note");
+        expect(notes.map(n => (n.chord || []).map(c => `${c.position}:${c.name}`))).toEqual([
+            [],
+            ["above:mid"],
+            ["below:low"],
+            []
+        ]);
+
+        const chordBody = exportBody([
+            tri(["C4"]),
+            tri(["D4"], 1),
+            tri(["F4"], 1),
+            "markup",
+            "onChord",
+            tri(["E4"])
+        ]);
+        expect(chordBody).toBe('(3:2C2"^onChord"[DF]2E2 ');
+        const chordNotes = parseNotes(chordBody).filter(e => e.el_type === "note");
+        expect(chordNotes.map(n => (n.chord || []).map(c => c.name))).toEqual([
+            [],
+            ["onChord"],
+            []
+        ]);
+    });
+
+    it("stops chord lookahead at tuplet boundaries even when chord IDs match", () => {
+        const tupletToPlain = exportBody([tri(["C4"], 1), tri(["E4"], 1), quarter(["G4"], 1)]);
+        expect(tupletToPlain).toBe("(3:2:1[CE]2 [G]4 ");
+        expect(parseNotes(tupletToPlain).filter(e => e.el_type === "note")).toHaveLength(2);
+
+        const plainToTuplet = exportBody([quarter(["G4"], 1), tri(["C4"], 1), tri(["E4"], 1)]);
+        expect(plainToTuplet).toBe("[G]4 (3:2:1[CE]2 ");
+        expect(parseNotes(plainToTuplet).filter(e => e.el_type === "note")).toHaveLength(2);
+
+        const crossTuplet = exportBody([tri(["C4"], 1), tri(["E4"], 1), quint(["G4"], 1)]);
+        expect(crossTuplet).toBe("(3:2:1[CE]2 (5:4:1[G]2 ");
+        expect(parseNotes(crossTuplet).filter(e => e.el_type === "note")).toHaveLength(2);
+    });
+
+    it("preserves staccato, slurs, ties, and barline alignment for tuplet chords", () => {
+        const articulatedBody = exportBody([
+            tri(["C4"], 1, true),
+            tri(["E4"], 1, true),
+            "begin slur",
+            tri(["D4"], 2),
+            tri(["F4"], 2),
+            "end slur",
+            "tie",
+            tri(["D4"], 3),
+            tri(["F4"], 3)
+        ]);
+        expect(articulatedBody).toBe("(3:2.[CE]2([DF]2)-[DF]2 ");
+        const notes = parseNotes(articulatedBody).filter(e => e.el_type === "note");
+        expect(notes[0].decoration).toContain("staccato");
+        expect(notes[1].startSlur).toBeDefined();
+        expect(notes[1].endSlur).toBeDefined();
+        expect(notes[1].pitches.every(p => p.startTie)).toBe(true);
+
+        const barBody = exportBody([
+            tri(["C4"], 1),
+            tri(["E4"], 1),
+            tri(["D4"]),
+            tri(["F4"]),
+            tri(["C4"], 2),
+            tri(["E4"], 2),
+            tri(["D4"]),
+            tri(["F4"]),
+            tri(["C4"], 3),
+            tri(["E4"], 3),
+            tri(["D4"]),
+            tri(["F4"]),
+            tri(["C4"], 4),
+            tri(["E4"], 4),
+            tri(["D4"]),
+            tri(["F4"]),
+            quarter(["G4"])
+        ]);
+        expect(barBody).toBe("(3:2[CE]2D2F2 (3:2[CE]2D2F2 (3:2[CE]2D2F2 (3:2[CE]2D2F2 | G4 ");
+        expect(parseNotes(barBody).some(e => e.el_type === "bar")).toBe(true);
+    });
+
+    it("exports mixed array and bare-string chord components inside a complete triplet", () => {
+        const chordSecond = "E4";
+        const staged = [tri(["C4"], 1), tri(chordSecond, 1), tri(["D4"], 0), tri(["F4"], 0)];
+        const body = exportBody(staged);
+        expect(body).toBe("(3:2[CE]2D2F2 ");
+        expect(staged[1][NOTATIONNOTE]).toBe("E4");
+        const notes = parseNotes(body).filter(e => e.el_type === "note");
+        expect(notes).toHaveLength(3);
+        expect(notes[0].pitches.map(p => p.name)).toEqual(["C", "E"]);
+    });
+
+    it("exports sequential bare-string chord components inside a complete triplet", () => {
+        const body = exportBody([tri("C4", 1), tri("E4", 1), tri("D4", -1), tri("F4", -1)]);
+        expect(body).toBe("(3:2[CE]2D2F2 ");
+        const notes = parseNotes(body).filter(e => e.el_type === "note");
+        expect(notes).toHaveLength(3);
+        expect(notes[0].pitches.map(p => p.name)).toEqual(["C", "E"]);
+    });
+
+    it("exports bare-string pitches inside an incomplete triplet and handles null chord continuations", () => {
+        const body = exportBody([tri("C4"), tri("D4"), quarter("G4")]);
+        expect(body).toBe("(3:2:2C2D2 G4 ");
+        const notes = parseNotes(body).filter(e => e.el_type === "note");
+        expect(notes).toHaveLength(3);
+
+        const nullishBody = exportBody([
+            tri(["C4"], 1),
+            tri(null, 1),
+            tri(["D4"]),
+            quarter(["G4"])
+        ]);
+        expect(nullishBody).toBe("(3:2:2[C]2D2 G4 ");
+        expect(parseNotes(nullishBody).filter(e => e.el_type === "note")).toHaveLength(3);
+
+        const midChordNullBody = exportBody([
+            tri(["C4"], 1),
+            tri(null, 1),
+            tri(["E4"], 1),
+            tri(["D4"]),
+            tri(["F4"])
+        ]);
+        expect(midChordNullBody).toBe("(3:2[CE]2D2F2 ");
+        expect(parseNotes(midChordNullBody).filter(e => e.el_type === "note")).toHaveLength(3);
+    });
+
+    it("emits timed rests for standalone null pitches inside complete and incomplete tuplets", () => {
+        const midNullBody = exportBody([tri(["C4"]), tri(null), tri(["D4"])]);
+        expect(midNullBody).toBe("(3:2C2z2D2 ");
+        const midNotes = parseNotes(midNullBody).filter(e => e.el_type === "note");
+        expect(midNotes).toHaveLength(3);
+        expect(midNotes[1].rest).toBeDefined();
+
+        const leadNullBody = exportBody([tri(null), tri(["C4"]), tri(["D4"])]);
+        expect(leadNullBody).toBe("(3:2z2C2D2 ");
+        const leadNotes = parseNotes(leadNullBody).filter(e => e.el_type === "note");
+        expect(leadNotes).toHaveLength(3);
+        expect(leadNotes[0].rest).toBeDefined();
+
+        const incompleteNullBody = exportBody([tri(["C4"]), tri(null), quarter(["G4"])]);
+        expect(incompleteNullBody).toBe("(3:2:2C2z2 G4 ");
+        const incompleteNotes = parseNotes(incompleteNullBody).filter(e => e.el_type === "note");
+        expect(incompleteNotes).toHaveLength(3);
+        expect(incompleteNotes[1].rest).toBeDefined();
+
+        const barNullBody = exportBody([
+            tri(["C4"]),
+            tri(null),
+            tri(["D4"]),
+            tri(["C4"]),
+            tri(["D4"]),
+            tri(["E4"]),
+            tri(["C4"]),
+            tri(["D4"]),
+            tri(["E4"]),
+            tri(["C4"]),
+            tri(["D4"]),
+            tri(["E4"]),
+            quarter(["G4"])
+        ]);
+        expect(barNullBody).toBe("(3:2C2z2D2 (3:2C2D2E2 (3:2C2D2E2 (3:2C2D2E2 | G4 ");
+        expect(parseNotes(barNullBody).some(e => e.el_type === "bar")).toBe(true);
+    });
+
+    it("exports dotted sequential chord components inside a tuplet with accurate duration", () => {
+        const body = exportBody([
+            tri(["C4"], 1, false, 1),
+            tri(["E4"], 1, false, 1),
+            tri(["D4"], 0, false, 1),
+            tri(["F4"], 0, false, 1),
+            tri(["C4"], 2, false, 1),
+            tri(["E4"], 2, false, 1),
+            tri(["D4"], 0, false, 1),
+            tri(["F4"], 0, false, 1),
+            quarter(["G4"]),
+            quarter(["A4"])
+        ]);
+        expect(body).toBe("(3:2[CE]3D3F3 (3:2[CE]3D3F3 G4 | A4 ");
+        const elems = parseNotes(body);
+        expect(elems.some(e => e.el_type === "bar")).toBe(true);
+        expect(elems.filter(e => e.el_type === "note")).toHaveLength(8);
+    });
+
+    it("exports rests staged as empty arrays, bare R strings, or empty strings inside a tuplet", () => {
+        const body = exportBody([tri([]), tri("R"), tri("")]);
+        expect(body).toBe("(3:2z2z2z2 ");
+        const notes = parseNotes(body).filter(e => e.el_type === "note");
+        expect(notes).toHaveLength(3);
+        expect(notes.every(n => n.rest)).toBe(true);
+    });
+
+    it("resets prefixStart across dynamics inside tuplets before key and voice changes", () => {
+        const keyBody = exportBody([
+            tri(["C4"]),
+            "begin crescendo",
+            tri(["D4"]),
+            tri(["E4"]),
+            "key",
+            "G",
+            "major",
+            quarter(["F4"])
+        ]);
+        expect(keyBody).toBe("(3:2C2!<(!D2E2 [K:G]=F4 ");
+        const keyNotes = parseNotes(keyBody).filter(e => e.el_type === "note");
+        expect(keyNotes[3].pitches[0].accidental).toBe("natural");
+
+        const voiceBody = exportBody([
+            tri(["C4"]),
+            "begin decrescendo",
+            tri(["D4"]),
+            tri(["E4"]),
+            "voice two",
+            quarter(["G4"])
+        ]);
+        expect(voiceBody).toBe("(3:2C2!>(!D2E2 [V:2]G4 ");
+        const voiceNotes = parseNotes(voiceBody).filter(e => e.el_type === "note");
+        expect(voiceNotes).toHaveLength(4);
+    });
+
+    it("closes tuplet chords cleanly when interrupted by non-inline markers", () => {
+        const breakBody = exportBody([tri(["C4"], 1), "break", tri(["E4"], 1)]);
+        expect(breakBody).toBe("(3:2:1[C]2 \n(3:2:1[E]2 ");
+        expect(parseNotes(breakBody).filter(e => e.el_type === "note")).toHaveLength(2);
+
+        const meterBody = exportBody([tri(["C4"], 1), "meter", 3, 4, tri(["E4"], 1)]);
+        expect(meterBody).toBe("(3:2:1[C]2 | \nM:3/4\n(3:2:1[E]2 ");
+        const elems = parseNotes(meterBody);
+        expect(elems.some(e => e.el_type === "bar")).toBe(true);
+        expect(elems.filter(e => e.el_type === "note")).toHaveLength(2);
+    });
+
+    it("keeps first-note markup and trailing tuplet markup valid when both are present", () => {
+        const body = exportBody([
+            tri(["C4"]),
+            "markup",
+            "m0",
+            tri(["D4"]),
+            tri(["E4"]),
+            "markup",
+            "trail"
+        ]);
+        expect(body).toBe('"^m0"(3:2C2D2"^trail"E2 ');
+        const notes = parseNotes(body).filter(e => e.el_type === "note");
+        expect(notes[0].chord.map(c => c.name)).toEqual(["m0"]);
+        expect(notes[2].chord.map(c => c.name)).toEqual(["trail"]);
+    });
+
+    it("handles nullish round-down durations and non-pitch entries inside tuplets without throwing", () => {
+        const missingDurationBody = exportBody([
+            tri(["C4"]),
+            makeNote(["D4"], 6, [3, 2], null),
+            tri(["E4"])
+        ]);
+        expect(missingDurationBody).toBe("(3:2C2DE2 ");
+        expect(parseNotes(missingDurationBody).filter(e => e.el_type === "note")).toHaveLength(3);
+
+        const nonPitchBody = exportBody([
+            tri(["C4"]),
+            makeNote(42, 6, [3, 2], 8),
+            tri(["E4"]),
+            quarter(["G4"])
+        ]);
+        expect(nonPitchBody).toBe("(3:2C2z2E2 G4 ");
+        const nonPitchNotes = parseNotes(nonPitchBody).filter(e => e.el_type === "note");
+        expect(nonPitchNotes).toHaveLength(4);
+        expect(nonPitchNotes[3].startTriplet).toBeUndefined();
+        expect(nonPitchNotes[3].endTriplet).toBeUndefined();
     });
 });

@@ -358,7 +358,9 @@ body:not(.dark):not(.highcontrast) #helpfulSearchDiv {
     border-radius: 24px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
     font-size: 18px;
-    transition: all 0.2s ease;
+    transition:
+        border-color 0.2s ease,
+        box-shadow 0.2s ease;
     margin-left: 8px;
 }
 #searchDragHandle {
@@ -745,6 +747,12 @@ div.back:active {
 
 .canvasHolder.hide {
     display: none;
+}
+
+/* A landscape canvas must not widen the mobile viewport during a portrait resize. */
+#canvasContainer,
+#myCanvas {
+    max-width: 100vw;
 }
 
 nav {
@@ -1392,6 +1400,7 @@ body.highcontrast #themedropdown li > a:hover {
 /* Responsive adjustments */
 @media (max-width: 768px) {
     #toolbars .main-nav-container {
+        position: static !important;
         padding: 0 6px !important;
         overflow-x: auto !important;
         overflow-y: hidden !important;
@@ -1400,6 +1409,12 @@ body.highcontrast #themedropdown li > a:hover {
         justify-content: flex-start !important;
         gap: 6px !important;
     }
+
+    /* Allow the Help dropdown to escape toolbar overflow clipping. */
+    #toolbars .toolbar-pill-group > li:has(> [data-activates="helpdropdown"]) {
+        position: static !important;
+    }
+
     #toolbars .main-nav-container::-webkit-scrollbar {
         display: none;
     }
@@ -1430,12 +1445,26 @@ body.highcontrast #themedropdown li > a:hover {
         padding: 4px 6px !important;
     }
     #aux-toolbar .aux-nav-container {
+        position: static !important;
         justify-content: flex-start !important;
         gap: 6px !important;
         overflow-x: auto !important;
         overflow-y: hidden !important;
         -webkit-overflow-scrolling: touch;
         scrollbar-width: none;
+    }
+    /* Allow the Language dropdown to escape toolbar overflow clipping. It is
+       then placed against #aux-toolbar, so anchor it to the right edge where
+       the language button sits and cap its height for short screens. */
+    #aux-toolbar .aux-group > li:has(> [data-activates="languagedropdown"]) {
+        position: static !important;
+    }
+    #languagedropdown[style*="display: block"] {
+        left: auto !important;
+        right: 8px !important;
+        transform: none !important;
+        max-height: min(380px, calc(100vh - 120px)) !important;
+        overflow-y: auto !important;
     }
     #aux-toolbar .aux-nav-container::-webkit-scrollbar {
         display: none;
@@ -2930,6 +2959,17 @@ input.timbreName {
     overflow-x: auto;
 }
 
+/* Wide enough for the longest frequency label, "16744.04". */
+.pitchSliderColumn > .wfbtItem {
+    width: 72px;
+}
+
+/* The slider is rotated, so the Materialize value bubble lands on top of it.
+   The label below the slider already shows the frequency. */
+.pitchSlider + .thumb {
+    display: none;
+}
+
 .pitchSlider::-webkit-slider-thumb {
     -webkit-appearance: none;
     box-shadow: 1px 1px 1px #000031;
@@ -3237,6 +3277,11 @@ input.timbreName {
     z-index: 10000;
 }
 
+/* Apply the fitted pie menu bounds immediately, including on the first frame. */
+#wheelDiv {
+    transition-property: opacity;
+}
+
 .wheelNav > svg {
     width: 100%;
     height: 100%;
@@ -3346,7 +3391,52 @@ table {
     max-height: 60vh;
 }
 
+#notificationStack {
+    position: fixed;
+    top: 130px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: calc(100vw - 34px);
+    max-height: calc(100vh - 140px);
+    overflow-y: auto;
+    pointer-events: none;
+}
+
+#notificationStack .popupMsg {
+    position: static;
+    top: auto;
+    left: auto;
+    transform: none;
+    z-index: auto;
+    margin: 0;
+    flex: 0 0 auto;
+    max-width: 100%;
+    pointer-events: auto;
+}
+
+#notificationStack .popupMsg:not(.show) {
+    display: none;
+}
+
 #errorText {
+    position: fixed;
+    z-index: 100;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: fit-content;
+    min-width: 0;
+    max-width: calc(100vw - 34px);
+    max-height: calc(100vh - 140px);
+    overflow-y: auto;
+    margin-left: 0;
+    margin-right: 0;
+    box-sizing: border-box;
     border: 2px solid red;
     background-color: pink;
     color: var(--color-text-primary);
@@ -3368,6 +3458,11 @@ table {
 #errorTextContent {
     flex-grow: 1;
     white-space: pre-wrap;
+}
+
+#errorTextContent {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .msgCloseIcon {
@@ -4139,4 +4234,29 @@ body.highcontrast .help-tour-highlighted {
     .help-tour-highlighted {
         animation: none;
     }
+}
+
+/* Take a Tour slide quick-jump selector */
+#helpButtonsDiv .help-tour-jump {
+    display: block;
+    width: calc(100% - 24px);
+    max-width: 280px;
+    margin: 0.35rem auto 0.25rem;
+    padding: 0.35rem 0.5rem;
+    border: 1px solid var(--color-border-primary);
+    border-radius: 6px;
+    background-color: var(--color-bg-secondary);
+    color: var(--color-text-primary);
+    font-size: 0.85rem;
+}
+
+#helpButtonsDiv .help-tour-jump:focus-visible {
+    outline: 2px solid var(--color-brand-primary);
+    outline-offset: 2px;
+}
+
+body.highcontrast #helpButtonsDiv .help-tour-jump {
+    background-color: #000000;
+    color: #ffffff;
+    border-color: #ffffff;
 }

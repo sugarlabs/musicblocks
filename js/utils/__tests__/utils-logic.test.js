@@ -237,6 +237,19 @@ describe("Utility Logic Functions", () => {
             expect(nearestBeat(50, Infinity)).toEqual([0, 0]);
             expect(nearestBeat(50, NaN)).toEqual([0, 0]);
         });
+
+        it("does not walk a huge finite beat count one step at a time", () => {
+            expect(nearestBeat(50, 1e12)).toEqual([5e11, 1e12]);
+        });
+
+        it("rounds an exact half-step down on the fast path", () => {
+            expect(nearestBeat(50, 2000001)).toEqual([1000000, 2000001]);
+        });
+
+        it("keeps the count when the beat product is an odd integer past 2^52", () => {
+            const beats = 4503599627370497;
+            expect(nearestBeat(100, beats)).toEqual([beats, beats]);
+        });
     });
 
     describe("oneHundredToFraction()", () => {
@@ -627,6 +640,12 @@ describe("Utility Logic Functions", () => {
             const unescaped = "<div>\"Hello\" & 'World'</div>";
             expect(unescapeHTML(escaped)).toBe(unescaped);
         });
+
+        it("unescapes the &#39; form of an apostrophe", () => {
+            expect(unescapeHTML("Let&#39;s sing")).toBe("Let's sing");
+            // Escaped entity text decodes only once.
+            expect(unescapeHTML("&amp;#39;")).toBe("&#39;");
+        });
     });
 
     describe("deepClone()", () => {
@@ -778,6 +797,17 @@ describe("Utility Logic Functions", () => {
 
         it("is zero when either argument is zero", () => {
             expect(LCD(0, 7)).toBe(0);
+            expect(LCD(7, 0)).toBe(0);
+            // Both zero used to divide by GCD(0, 0) and return NaN.
+            expect(LCD(0, 0)).toBe(0);
+            expect(LCD(-0, 0)).toBe(0);
+        });
+
+        it("keeps NaN when only one argument is zero and the other is not a number", () => {
+            expect(LCD(0, NaN)).toBeNaN();
+            expect(LCD(NaN, 0)).toBeNaN();
+            expect(LCD(0, undefined)).toBeNaN();
+            expect(LCD(undefined, 0)).toBeNaN();
         });
 
         it("returns a value that is a multiple of both inputs", () => {

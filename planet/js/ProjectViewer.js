@@ -96,7 +96,7 @@ class ProjectViewer {
         // ProjectTags is an array of lowercase topic strings (e.g. ["music","math"]).
         // Planet.TagsManifest keys are the same lowercase strings.
         const tagcontainer = document.getElementById("projectviewer-tags");
-        tagcontainer.innerHTML = "";
+        tagcontainer.replaceChildren();
         for (let i = 0; i < proj.ProjectTags.length; i++) {
             const chip = document.createElement("div");
             chip.classList.add("chipselect");
@@ -182,7 +182,7 @@ class ProjectViewer {
     submitReporter() {
         const text = document.getElementById("reportdescription").value;
 
-        if (text === "") {
+        if (text.trim() === "") {
             document.getElementById("report-error").textContent = this.ReportDescriptionError;
             document.getElementById("report-error").style.display = "block";
             return;

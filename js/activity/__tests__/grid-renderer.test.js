@@ -141,7 +141,8 @@ describe("setupGridRenderer", () => {
             "_hideTenor",
             "_showTenor",
             "_hideBass",
-            "_showBass"
+            "_showBass",
+            "_refreshStaff"
         ];
 
         for (const method of expectedMethods) {
@@ -434,6 +435,43 @@ describe("_showStaff accidental handling", () => {
         renderer.showTreble();
 
         expect(global.buildScale).toHaveBeenCalledWith("G major");
+    });
+
+    test("redraws the staff on screen for a new key", () => {
+        const activity = makeActivity();
+        activity.refreshCanvas = jest.fn();
+        const renderer = new GridRenderer(activity);
+        const visible = bitmaps => bitmaps.filter(bitmap => bitmap.visible).length;
+
+        // D major has F♯ and C♯
+        global.buildScale.mockReturnValue([["D", "E", "F♯", "G", "A", "B", "C♯"]]);
+        renderer.showAlto();
+        expect(visible(activity.altoSharpBitmap)).toBe(2);
+
+        // F major has B♭
+        global.buildScale.mockReturnValue([["F", "G", "A", "B♭", "C", "D", "E"]]);
+        expect(activity.refreshCanvas).not.toHaveBeenCalled();
+        renderer.refreshStaff();
+        expect(activity.refreshCanvas).toHaveBeenCalledTimes(1);
+        expect(visible(activity.altoSharpBitmap)).toBe(0);
+        expect(visible(activity.altoFlatBitmap)).toBe(1);
+        expect(activity.altoBitmap.visible).toBe(true);
+        expect(activity.trebleBitmap.visible).toBe(false);
+        expect(visible(activity.trebleFlatBitmap)).toBe(0);
+    });
+
+    test("draws no staff for a new key when none is on screen", () => {
+        global.buildScale.mockReturnValue([["F", "G", "A", "B♭", "C", "D", "E"]]);
+        const activity = makeActivity();
+        activity.cartesianBitmap.visible = true;
+
+        new GridRenderer(activity).refreshStaff();
+
+        for (const staff of ["treble", "grand", "soprano", "alto", "tenor", "bass"]) {
+            expect(activity[staff + "Bitmap"].visible).toBe(false);
+            expect(activity[staff + "FlatBitmap"][0].visible).toBe(false);
+        }
+        expect(activity.cartesianBitmap.visible).toBe(true);
     });
 });
 

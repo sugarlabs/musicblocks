@@ -1671,7 +1671,8 @@ class Block {
                     label += attr;
                 }
             } else if (this.name === "drumname") {
-                label = getDrumName(this.value);
+                const drum = DRUMNAMES.find(entry => entry[1] === this.value);
+                label = drum?.[5] ?? getDrumName(this.value);
             } else if (this.name === "noisename") {
                 label = getNoiseName(this.value);
             } else if (this.name === "outputtools") {
@@ -1897,7 +1898,7 @@ class Block {
                         break;
                     case "matrix":
                         that.collapseText = new createjs.Text(
-                            _("matrix"),
+                            _("phrase maker"),
                             fontSize + "px Sans",
                             platformColor.blockText
                         );
@@ -2602,7 +2603,8 @@ class Block {
         oldCustomID = undefined,
         newCustomID = undefined,
         oldOctave = undefined,
-        newOctave = undefined
+        newOctave = undefined,
+        renamedBoxIds = undefined
     ) {
         const valuesMatch =
             oldValue === newValue ||
@@ -2643,6 +2645,9 @@ class Block {
         if (this.name === "customNote" && octaveChanged) {
             action.oldOctave = oldOctave;
             action.newOctave = newOctave;
+        }
+        if (renamedBoxIds !== undefined) {
+            action.renamedBoxIds = renamedBoxIds;
         }
         this.blocks.actionHistory.push(action);
         this.blocks.redoActionHistory = [];
@@ -2798,9 +2803,15 @@ class Block {
                 reader.readAsText(fileChooser.files[0]);
             }
             fileChooser.removeEventListener("change", __readerAction);
+            fileChooser.removeEventListener("cancel", __cancelAction);
         };
 
+        // Dismissing the OS dialog fires "cancel", not "change". Without this the
+        // listener stays on the shared input and also runs for the next upload.
+        const __cancelAction = () => fileChooser.removeEventListener("change", __readerAction);
+
         fileChooser.addEventListener("change", __readerAction, false);
+        fileChooser.addEventListener("cancel", __cancelAction, { once: true });
         fileChooser.focus();
         fileChooser.click();
         window.scroll(0, 0);
@@ -4681,7 +4692,7 @@ class Block {
             const categoriesList = [];
             for (let i = 0; i < DRUMNAMES.length; i++) {
                 if (!EFFECTSNAMES.includes(DRUMNAMES[i][1])) {
-                    const label = _(DRUMNAMES[i][1]);
+                    const label = DRUMNAMES[i][5] ?? _(DRUMNAMES[i][1]);
                     if (getTextWidth(label, "bold 30pt Sans") > 400) {
                         drumLabels.push(label.slice(0, 8) + "...");
                     } else {
@@ -5553,6 +5564,7 @@ class Block {
         this.container.setChildIndex(this.text, this.container.children.length - 1);
         this.updateCache();
 
+        let renamedBoxIds;
         if (this.name === "text" && c !== null) {
             const cblock = this.blocks.blockList[c];
             switch (cblock.name) {
@@ -5623,10 +5635,15 @@ class Block {
                         }
 
                         // Rename both box <- name and namedbox blocks.
-                        this.blocks.renameBoxes(oldValue, newValue);
-                        this.blocks.renameNamedboxes(oldValue, newValue);
-                        this.blocks.renameStoreinBoxes(oldValue, newValue);
-                        this.blocks.renameStorein2Boxes(oldValue, newValue);
+                        const collect = result => (Array.isArray(result) ? result : []);
+                        renamedBoxIds = [
+                            ...new Set([
+                                ...collect(this.blocks.renameBoxes(oldValue, newValue)),
+                                ...collect(this.blocks.renameNamedboxes(oldValue, newValue)),
+                                ...collect(this.blocks.renameStoreinBoxes(oldValue, newValue)),
+                                ...collect(this.blocks.renameStorein2Boxes(oldValue, newValue))
+                            ])
+                        ];
 
                         this.blocks.palettes.hide();
                         this.blocks.palettes.updatePalettes("boxes");
@@ -5664,7 +5681,12 @@ class Block {
                 oldValue,
                 this.value,
                 oldText,
-                this.text ? this.text.text : null
+                this.text ? this.text.text : null,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                renamedBoxIds
             );
             delete this._capturedInitialValue;
             delete this._capturedInitialText;
@@ -5687,13 +5709,20 @@ class Block {
             container.id = "accessibleBlocks";
             container.className = "visually-hidden";
             container.setAttribute("role", "region");
-            container.setAttribute("aria-label", "Workspace Blocks");
             container.style.cssText =
                 "position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;";
             const parent = document.getElementById("canvasContainer") || document.body;
             if (parent && typeof parent.appendChild === "function") {
                 parent.appendChild(container);
             }
+        }
+        // index.html ships the region with an English label, so translate it
+        // whether it was found or made here.
+        if (container && typeof container.setAttribute === "function") {
+            container.setAttribute(
+                "aria-label",
+                typeof _ === "function" ? _("Workspace Blocks") : "Workspace Blocks"
+            );
         }
         return container;
     }
@@ -5707,10 +5736,10 @@ class Block {
             (this.overrideName && this.name !== "outputtools" && this.overrideName) ||
             (this.protoblock && this.protoblock.staticLabels && this.protoblock.staticLabels[0]) ||
             this.name ||
-            "block";
+            _("block");
         // A start block carries its turtle number, which means nothing to a listener.
         if (this.name === "start") {
-            return `${name} block`;
+            return _formatMessage(_("%s block"), name);
         }
         // A file block holds [filename, contents], and the contents can be a data URL or the
         // whole text of the file, so announce only the filename.
@@ -5729,9 +5758,13 @@ class Block {
                 !(typeof part === "string" && /^(data|blob):/.test(part))
         );
         if (parts.length > 0) {
-            return `${name}, value: ${parts.join(", ")}`;
+            // TRANS: screen-reader label of a block that holds a value, e.g. "forward, value: 100". %1 is the block, %2 is the value; they can be reordered.
+            return _("%1, value: %2").replace(/%[12]/g, match =>
+                match === "%1" ? name : parts.join(", ")
+            );
         }
-        return `${name} block`;
+        // TRANS: screen-reader label of a block, e.g. "forward block". %s is the block.
+        return _formatMessage(_("%s block"), name);
     }
 
     /**

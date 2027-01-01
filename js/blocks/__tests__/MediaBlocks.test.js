@@ -359,6 +359,21 @@ describe("setupMediaBlocks", () => {
             clearMediaBlock.flow([], logo, turtleIndex);
             expect(turtle.painter.doClearMedia).toHaveBeenCalled();
         });
+        it("should queue erasemedia into embeddedGraphics when inside a note", () => {
+            const turtle = activity.turtles.ithTurtle(turtleIndex);
+            turtle.painter.doClearMedia = jest.fn();
+            turtle.singer.inNoteBlock = [7];
+            turtle.singer.embeddedGraphics = { 7: [] };
+            try {
+                const clearMediaBlock = createdBlocks["erasemedia"];
+                clearMediaBlock.flow([], logo, turtleIndex, 12);
+                expect(turtle.singer.embeddedGraphics[7]).toEqual([12]);
+                expect(turtle.painter.doClearMedia).not.toHaveBeenCalled();
+            } finally {
+                turtle.singer.inNoteBlock = [];
+                turtle.singer.embeddedGraphics = {};
+            }
+        });
     });
 
     describe("PlaybackBlock", () => {
