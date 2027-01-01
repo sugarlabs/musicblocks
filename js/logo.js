@@ -1308,7 +1308,7 @@ class Logo {
         const tur = this.turtles.ithTurtle(turtle);
 
         let nextBlock = null;
-        if (tur.singer.backward.length > 0) {
+        if (!tur.singer.inDuplicate && tur.singer.backward.length > 0) {
             const c =
                 this.blockList[this.deps.utils.last(tur.singer.backward)].name === "backward"
                     ? 1
@@ -1353,6 +1353,13 @@ class Logo {
         }
         const loopFramesStart = tur.loopFrames.length;
 
+        // Where this action starts in the queue. A Break inside the action must
+        // not reach below it: everything under the floor belongs to the caller.
+        if (!Array.isArray(tur.calculateFloors)) {
+            tur.calculateFloors = [];
+        }
+        tur.calculateFloors.push(tur.queue.length);
+
         tur.actionBoundaries = [];
         tur.butNotThese = {};
         for (const b in tur.endOfClampSignals) {
@@ -1382,6 +1389,9 @@ class Logo {
             this._keptValues = keptValues;
             this._argValues = argValues;
             tur.calculating--;
+            if (Array.isArray(tur.calculateFloors) && tur.calculateFloors.length > 0) {
+                tur.calculateFloors.pop();
+            }
             // Drop any inner loop frames left unpopped on return/error without
             // resurrecting caller loop frames popped by a Break inside Calculate.
             tur.loopFrames.length = Math.min(tur.loopFrames.length, loopFramesStart);
@@ -1410,51 +1420,26 @@ class Logo {
      * except the ones listed by index in butNotThese.
      *
      * @param {Object} tur - Turtle object
-     * @param {boolean} includeEventFlow - whether to flush an isolated flow run from an event
      * @returns {void}
      */
-    dispatchUnissuedSignals(tur, includeEventFlow = false) {
-        if (tur.singer.runningFromEvent && !includeEventFlow) {
-            return;
-        }
-
-        const measuring = tur.singer.justMeasuring?.length > 0;
-        const pending = [];
-        const dispatch = (signals, index) => {
-            this.stage.dispatchEvent(signals[index]);
-            signals[index] = null;
-        };
-
+    dispatchUnissuedSignals(tur) {
         for (const b in tur.endOfClampSignals) {
-            const signals = tur.endOfClampSignals[b];
-            const signalsLength = signals.length;
+            const signalsLength = tur.endOfClampSignals[b].length;
             for (let i = 0; i < signalsLength; i++) {
                 if (
-                    signals[i] === null ||
-                    signals[i] === undefined ||
-                    tur.butNotThese[b]?.includes(i)
+                    tur.endOfClampSignals[b][i] !== null &&
+                    tur.endOfClampSignals[b][i] !== undefined
                 ) {
-                    continue;
-                }
-                if (measuring) {
-                    pending.push({ signals, index: i });
-                } else {
-                    dispatch(signals, i);
-                }
-            }
-        }
-
-        if (pending.length > 0) {
-            // Clamp listeners are registered on entry. Unwind the innermost first
-            // even when the exit block IDs are in a different order.
-            const order = new Map(Object.keys(tur.listeners).map((name, index) => [name, index]));
-            pending.sort(
-                (a, b) =>
-                    (order.get(b.signals[b.index]) ?? -1) - (order.get(a.signals[a.index]) ?? -1)
-            );
-            for (const { signals, index } of pending) {
-                if (signals[index] !== null && signals[index] !== undefined) {
-                    dispatch(signals, index);
+                    if (
+                        tur.butNotThese[b] === null ||
+                        tur.butNotThese[b] === undefined ||
+                        tur.butNotThese[b].indexOf(i) === -1
+                    ) {
+                        if (!tur.singer.runningFromEvent) {
+                            this.stage.dispatchEvent(tur.endOfClampSignals[b][i]);
+                            tur.endOfClampSignals[b][i] = null;
+                        }
+                    }
                 }
             }
         }
@@ -1752,11 +1737,8 @@ class Logo {
         const drums = drum && drum.length > 0 ? [...drum] : null;
         // A Tie plays its held note from the next one when their pitches differ, but the
         // held note isn't inside it.
-        const { inNoteBlock, tie, tieCarryOver, staccato } = this.turtles.ithTurtle(turtle).singer;
+        const { inNoteBlock, tie, tieCarryOver } = this.turtles.ithTurtle(turtle).singer;
         const replayed = !tie && tieCarryOver > 0 ? 1 : 0;
-        // MIDI has no staccato mark, so keep the part of the note that sounds. A slur is
-        // left out: a longer note would cut off the next one when it repeats the pitch.
-        const articulation = staccato?.length > 0 ? staccato[staccato.length - 1] : 0;
         this._midiData[turtle].push({
             depth: Math.max(inNoteBlock.length - 1 - replayed, 0),
             note,
@@ -1766,8 +1748,7 @@ class Logo {
             drum: drums,
             meter,
             volume,
-            key,
-            sounding: articulation > duration ? duration / articulation : undefined
+            key
         });
     }
 
@@ -1905,7 +1886,18 @@ class Logo {
         let cut = -1;
 
         const loopFrames = Array.isArray(turtle.loopFrames) ? turtle.loopFrames : null;
-        const frame = loopFrames && loopFrames.length > 0 ? loopFrames.pop() : null;
+        const calculateFloors = Array.isArray(turtle.calculateFloors)
+            ? turtle.calculateFloors
+            : [];
+        const floor = calculateFloors.length > 0 ? calculateFloors[calculateFloors.length - 1] : 0;
+        let frame = loopFrames && loopFrames.length > 0 ? loopFrames.pop() : null;
+
+        if (frame && frame.floor < floor) {
+            // The loop is in the caller of a Calculate action, so it is not ours
+            // to break out of; put it back and stop at the action's own boundary.
+            loopFrames.push(frame);
+            frame = null;
+        }
 
         if (frame) {
             loopBlkIdx = frame.blk;
@@ -1928,7 +1920,7 @@ class Logo {
             }
         } else {
             const queueLength = turtle.queue.length;
-            for (let i = queueLength - 1; i > -1; i--) {
+            for (let i = queueLength - 1; i >= floor; i--) {
                 const queueEntry = turtle.queue[i];
                 if (queueEntry?.fromEvent) continue;
 
@@ -1976,7 +1968,7 @@ class Logo {
             while (tailIdx > -1 && turtle.queue[tailIdx].fromEvent) {
                 tailIdx--;
             }
-            if (tailIdx > -1 && !this._isLoopOutflowEntry(turtle.queue[tailIdx])) {
+            if (tailIdx >= floor && !this._isLoopOutflowEntry(turtle.queue[tailIdx])) {
                 const [popped] = turtle.queue.splice(tailIdx, 1);
                 if (typeof Queue !== "undefined" && typeof Queue.recycle === "function") {
                     Queue.recycle(popped);
@@ -2001,12 +1993,11 @@ class Logo {
                 turtle.endOfClampSignals &&
                 Array.isArray(turtle.endOfClampSignals[popped.blk])
             ) {
-                if (this.stage) {
-                    Logo.dispatchClampSignals(
-                        turtle.endOfClampSignals[popped.blk],
-                        this.stage,
-                        turtle.listeners
-                    );
+                while (turtle.endOfClampSignals[popped.blk].length > 0) {
+                    const signal = turtle.endOfClampSignals[popped.blk].pop();
+                    if (signal !== null && signal !== undefined && this.stage) {
+                        this.stage.dispatchEvent(signal);
+                    }
                 }
             }
             if (typeof Queue !== "undefined" && typeof Queue.recycle === "function") {
@@ -3420,11 +3411,12 @@ class Logo {
                                     continue;
                                 }
                                 if (popped && popped.blk in tur.endOfClampSignals) {
-                                    Logo.dispatchClampSignals(
-                                        tur.endOfClampSignals[popped.blk],
-                                        logo.stage,
-                                        tur.listeners
-                                    );
+                                    while (tur.endOfClampSignals[popped.blk].length > 0) {
+                                        const signal = tur.endOfClampSignals[popped.blk].pop();
+                                        if (signal !== null && signal !== undefined) {
+                                            logo.stage.dispatchEvent(signal);
+                                        }
+                                    }
                                 }
                                 Queue.recycle(popped);
                             }
@@ -3887,7 +3879,6 @@ class Logo {
                     logo._exportNotationFinished = true;
                     try {
                         if (logo.collectingStats) {
-                            logo.notation.collapseForeverLoops?.();
                             logo.projectStats = logo.deps.utils.getStatsFromNotation(logo.activity);
                             logo.deps.statsWindow.displayInfo(logo.projectStats);
                         } else {
