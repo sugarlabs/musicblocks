@@ -672,6 +672,7 @@ var __MB_methodArgConstraints = {
             type: "number",
             constraints: {
                 min: 0,
+                requirePositiveDuration: true,
                 max: 1000,
                 integer: false
             }
@@ -688,6 +689,7 @@ var __MB_methodArgConstraints = {
             type: "number",
             constraints: {
                 min: 0,
+                requirePositiveDuration: true,
                 max: 1000,
                 integer: false
             }
@@ -712,6 +714,7 @@ var __MB_methodArgConstraints = {
             type: "number",
             constraints: {
                 min: 0,
+                requirePositiveDuration: true,
                 max: 1000,
                 integer: false
             }

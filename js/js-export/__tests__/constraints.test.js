@@ -22,6 +22,21 @@ global.JSInterface = require("../interface");
 require("../constraints.js");
 
 describe("JSInterface._methodArgConstraints", () => {
+    it.each([
+        ["setStaccato", []],
+        ["setSlur", []],
+        ["doNeighbor", [0]]
+    ])("%s validates the note value before entering its clamp", (method, prefix) => {
+        const flow = async () => {};
+        const validate = value => JSInterface.validateArgs(method, [...prefix, value, flow]);
+
+        for (const invalid of [0, "0", -1, Number.MIN_VALUE]) {
+            expect(() => validate(invalid)).toThrow(/positive/);
+        }
+        expect(validate(1 / 64)).toEqual([...prefix, 1 / 64, flow]);
+        expect(validate("0.125")).toEqual([...prefix, 1 / 8, flow]);
+    });
+
     const validateConstraints = (methodName, args) => {
         const constraints = JSInterface._methodArgConstraints[methodName];
         if (!constraints) {
