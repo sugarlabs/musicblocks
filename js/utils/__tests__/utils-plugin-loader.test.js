@@ -1675,6 +1675,7 @@ describe("bundled Nutrition plugin parameters", () => {
         global.HIGHLIGHTSTROKECOLORS = {};
         global.MULTIPALETTES = [[], [], []];
         global.platformColor = { paletteColors: {} };
+        global.NOINPUTERRORMSG = "Missing argument.";
         window.__mb_plugin_registry = {};
 
         originalCreateObjectURL = URL.createObjectURL;
@@ -1775,6 +1776,42 @@ describe("bundled Nutrition plugin parameters", () => {
         activity.blocks.blockList = [{ name: "eat", connections: [null, 1, null] }, { name: food }];
         activity.logo.evalFlowDict.eat(activity.logo, 0, 0);
     };
+
+    const getBlockNames = [
+        "get_calories",
+        "get_protein",
+        "get_carbohydrates",
+        "get_fiber",
+        "get_fat",
+        "get_name"
+    ];
+
+    // Starts from the value of an earlier run, which must not be reported again.
+    const getValue = (name, food) => {
+        activity.blocks.blockList = [
+            { name, value: 72, connections: [null, food ? 1 : null] },
+            { name: food }
+        ];
+        activity.logo.evalArgDict[name](activity.logo, 0, 0);
+        return activity.blocks.blockList[0].value;
+    };
+
+    it("reads each value of the connected food", () => {
+        expect(getBlockNames.map(name => getValue(name, "bread"))).toEqual([
+            69,
+            4,
+            12,
+            2,
+            1,
+            "bread"
+        ]);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+    });
+
+    it.each(getBlockNames)("reports a missing argument when %s has no food", name => {
+        expect(getValue(name, null)).toBe(0);
+        expect(activity.errorMsg).toHaveBeenCalledWith("Missing argument.", 0);
+    });
 
     it("registers a parameter function under the name of each parameter block", () => {
         const names = parameterBlockNames();
