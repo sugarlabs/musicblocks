@@ -218,7 +218,7 @@ describe("turtledefs.js - Music Blocks configuration and palette grouping", () =
         expect(mb.VERSION).toMatch(/^\d+\.\d+\.\d+$/);
     });
 
-    test("BUILTINPALETTES contains exactly 25 built-in palettes in expected order", () => {
+    test("BUILTINPALETTES contains exactly 26 built-in palettes in expected order", () => {
         const expected = [
             "search",
             "rhythm",
@@ -236,6 +236,7 @@ describe("turtledefs.js - Music Blocks configuration and palette grouping", () =
             "graphics",
             "pen",
             "number",
+            "advanced math",
             "boolean",
             "media",
             "sensors",
@@ -247,16 +248,17 @@ describe("turtledefs.js - Music Blocks configuration and palette grouping", () =
             "myblocks"
         ];
         expect(mb.BUILTINPALETTES).toEqual(expected);
-        expect(mb.BUILTINPALETTES).toHaveLength(25);
-        expect(new Set(mb.BUILTINPALETTES).size).toBe(25);
+        expect(mb.BUILTINPALETTES).toHaveLength(26);
+        expect(new Set(mb.BUILTINPALETTES).size).toBe(26);
     });
 
     test("BUILTINPALETTESFORL23N maps each palette through translation function", () => {
-        expect(mb.BUILTINPALETTESFORL23N).toHaveLength(25);
+        expect(mb.BUILTINPALETTESFORL23N).toHaveLength(26);
         expect(mb.BUILTINPALETTESFORL23N[0]).toBe("search");
         expect(mb.BUILTINPALETTESFORL23N[1]).toBe("rhythm");
-        expect(mb.BUILTINPALETTESFORL23N[23]).toBe("program");
-        expect(mb.BUILTINPALETTESFORL23N[24]).toBe("my blocks");
+        expect(mb.BUILTINPALETTESFORL23N).toContain("advanced math");
+        expect(mb.BUILTINPALETTESFORL23N[24]).toBe("program");
+        expect(mb.BUILTINPALETTESFORL23N[25]).toBe("my blocks");
     });
 
     test("MULTIPALETTES arranges palettes into 3 specific categorized groups (Music, Logic, Artwork)", () => {
@@ -282,6 +284,7 @@ describe("turtledefs.js - Music Blocks configuration and palette grouping", () =
             "action",
             "boxes",
             "number",
+            "advanced math",
             "boolean",
             "heap",
             "dictionary",
@@ -298,8 +301,13 @@ describe("turtledefs.js - Music Blocks configuration and palette grouping", () =
     });
 
     test("SKIPPALETTES skips only advanced programming palettes in Music Blocks beginner mode", () => {
-        expect(mb.SKIPPALETTES).toEqual(["heap", "dictionary", "extras", "program"]);
-        expect(mb.SKIPPALETTES).toHaveLength(4);
+        expect(mb.SKIPPALETTES).toEqual([
+            "advanced math",
+            "heap",
+            "dictionary",
+            "extras",
+            "program"
+        ]);
 
         expect(mb.SKIPPALETTES).not.toContain("rhythm");
         expect(mb.SKIPPALETTES).not.toContain("pitch");
@@ -362,6 +370,7 @@ describe("turtledefs.js - Turtle Blocks mode configuration and palette grouping"
             "action",
             "boxes",
             "number",
+            "advanced math",
             "boolean",
             "heap",
             "dictionary",
@@ -384,6 +393,7 @@ describe("turtledefs.js - Turtle Blocks mode configuration and palette grouping"
 
     test("SKIPPALETTES skips both advanced logic and all music palettes in Turtle Blocks beginner mode", () => {
         expect(tb.SKIPPALETTES).toEqual([
+            "advanced math",
             "heap",
             "dictionary",
             "extras",
@@ -397,7 +407,7 @@ describe("turtledefs.js - Turtle Blocks mode configuration and palette grouping"
             "drum",
             "widgets"
         ]);
-        expect(tb.SKIPPALETTES).toHaveLength(12);
+        expect(tb.SKIPPALETTES).toHaveLength(13);
     });
 
     test("MULTIPALETTEICONS and MULTIPALETTENAMES put artwork first in Turtle Blocks", () => {

@@ -173,7 +173,7 @@ describe("platformstyle", () => {
         expect(document.querySelector("meta[name=theme-color]").content).toBe("#1E88E5");
     });
 
-    it("exports platformThemes and builds 25 palettes per theme via semantic adapter", () => {
+    it("exports platformThemes and builds 26 palettes per theme via semantic adapter", () => {
         loadModuleWithUA("Chrome/123");
         const {
             platformThemes,
@@ -217,7 +217,8 @@ describe("platformstyle", () => {
 
         for (const theme of ["light", "dark", "highcontrast"]) {
             const paletteColors = buildPaletteColors(theme);
-            expect(Object.keys(paletteColors)).toHaveLength(25);
+            expect(Object.keys(paletteColors)).toHaveLength(26);
+            expect(paletteColors["advanced math"]).toEqual(paletteColors.number);
             for (const name of expectedPalettes) {
                 expect(paletteColors[name]).toBeDefined();
                 expect(paletteColors[name]).toHaveLength(4);

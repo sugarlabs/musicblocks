@@ -118,6 +118,7 @@ const PALETTE_CATEGORY_MAP = {
     myblocks: "yellowMyblocks",
     media: "red",
     number: "pink",
+    ["advanced math"]: "pink",
     boolean: "purple",
     flow: "brown",
     heap: "brown",
