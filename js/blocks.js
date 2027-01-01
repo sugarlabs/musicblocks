@@ -6394,6 +6394,38 @@ class Blocks {
         };
 
         /**
+         * Visit stored values only when every reader of that box in the
+         * incoming project uses it in the requested argument slot.
+         * @private
+         */
+        this._visitBoxValues = (blocks, accepts, visit) => {
+            const type = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+            const boxName = block => {
+                const inline = ["namedbox", "storein2"].includes(type(block));
+                const arg = inline ? block[1] : blocks[block[4][1]]?.[1];
+                if (!Array.isArray(arg) || (!inline && !["text", "string"].includes(arg[0]))) {
+                    return null;
+                }
+                return normalizeBoxName(arg[1]?.value ?? arg[1]);
+            };
+            const readers = new Map();
+            blocks.forEach((block, i) => {
+                if (!["namedbox", "box"].includes(type(block))) return;
+                const name = boxName(block);
+                if (name === null || name === undefined || readers.get(name) === false) return;
+                const parent = blocks[block[4][0]];
+                readers.set(name, !!parent && accepts(parent, parent[4].indexOf(i)));
+            });
+            if (!readers.size) return;
+            for (const block of blocks) {
+                const name = type(block);
+                if (["storein2", "storein"].includes(name) && readers.get(boxName(block))) {
+                    visit(block[4][name === "storein" ? 2 : 1]);
+                }
+            }
+        };
+
+        /**
          * Rename only incoming mode references, including literal names on
          * Define mode and Set key. Other text can have the same value.
          * @private
@@ -6427,18 +6459,30 @@ class Blocks {
             for (const name of used) reserved.add(name);
 
             const references = new Map();
-            for (const [, info, , , connections] of blockObjs) {
-                const type = Array.isArray(info) ? info[0] : info;
-                const slot = modeSlots.get(type);
-                const arg = slot ? blockObjs[connections[slot]]?.[1] : info;
-                if (!Array.isArray(arg) || !isModeName(arg[0], slot)) continue;
-
+            const track = (arg, legacy = false) => {
+                if (!Array.isArray(arg) || !isModeName(arg[0], true)) return;
                 const value = typeof arg[1] === "string" ? arg[1] : arg[1]?.value;
-                if (typeof value !== "string") continue;
-                const lower = value.toLowerCase();
+                if (typeof value !== "string") return;
+                // Old Set Key blocks store the tonic and mode together.
+                const prefix = legacy ? value.match(/^\S+\s+/)?.[0] : "";
+                if (prefix === undefined) return;
+                const lower = value.slice(prefix.length).toLowerCase();
                 reserved.add(lower);
-                if (modes.has(lower)) references.set(arg, lower);
+                if (modes.has(lower)) references.set(arg, { lower, prefix });
+            };
+            const typeOf = info => (Array.isArray(info) ? info[0] : info);
+            for (const [, info, , , connections] of blockObjs) {
+                const type = typeOf(info);
+                const slot = modeSlots.get(type);
+                if (type === "modename") track(info);
+                if (slot) track(blockObjs[connections[slot]]?.[1]);
+                if (type === "setkey") track(blockObjs[connections[1]]?.[1], true);
             }
+            this._visitBoxValues(
+                blockObjs,
+                (parent, slot) => modeSlots.get(typeOf(parent[1])) === slot,
+                id => track(blockObjs[id]?.[1])
+            );
 
             // Legacy modes omit the temperament key and use equal tuning.
             const tuning = (mode, edo) =>
@@ -6461,8 +6505,8 @@ class Blocks {
                 reserved.add(mode.name.toLowerCase());
             }
 
-            for (const [info, lower] of references) {
-                const { name } = modes.get(lower);
+            for (const [info, { lower, prefix }] of references) {
+                const name = prefix + modes.get(lower).name;
                 if (typeof info[1] === "string") info[1] = name;
                 else info[1].value = name;
             }
@@ -7242,30 +7286,11 @@ class Blocks {
                             renameLiteral(textAt(i));
                         }
                     };
-                    const boxOf = blkData =>
-                        normalizeBoxName(
-                            ["namedbox", "storein2"].includes(blockName(blkData))
-                                ? literal(blkData[1])
-                                : literal(textAt(blkData[4][1]))
-                        );
-
-                    /** box name: whether only tuning selections read it */
-                    const tuningBoxes = new Map();
-                    blockObjs.forEach((blkData, i) => {
-                        const box = ["namedbox", "box"].includes(blockName(blkData))
-                            ? boxOf(blkData)
-                            : null;
-                        if (box !== null && box !== undefined) {
-                            const parent = blockObjs[blkData[4][0]];
-                            tuningBoxes.set(
-                                box,
-                                tuningBoxes.get(box) !== false &&
-                                    parent !== undefined &&
-                                    isSelector(parent) &&
-                                    parent[4][1] === i
-                            );
-                        }
-                    });
+                    this._visitBoxValues(
+                        blockObjs,
+                        (parent, slot) => isSelector(parent) && slot === 1,
+                        renameText
+                    );
 
                     for (const blkData of blockObjs) {
                         name = blockName(blkData);
@@ -7288,11 +7313,6 @@ class Blocks {
                             renameLiteral(blkData[1]);
                         } else if (isSelector(blkData)) {
                             renameText(blkData[4][1]);
-                        } else if (
-                            ["storein2", "storein"].includes(name) &&
-                            tuningBoxes.get(boxOf(blkData))
-                        ) {
-                            renameText(blkData[4][name === "storein" ? 2 : 1]);
                         }
                     }
                 }

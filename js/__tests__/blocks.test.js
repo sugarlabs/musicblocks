@@ -5533,6 +5533,39 @@ describe("Blocks Foundation", () => {
                 expect(savedModes().map(m => m.name)).toEqual(["Mine", "Mine1", "Mine3", "mine2"]);
             });
 
+            it("keeps the tonic in legacy Set Key and ignores unrelated text", () => {
+                open(setKey("Mine", { pattern: [6, 6] }));
+                const incoming = setKey("Mine", zelda);
+                incoming.push(
+                    [4, "setkey", 0, 0, [null, 5, null]],
+                    [5, ["text", { value: "F♯ Mine" }], 0, 0, [4]],
+                    [6, ["text", "F♯ Mine"], 0, 0, [null]]
+                );
+                open(incoming, true);
+                expect(incoming[5][1][1].value).toBe("F♯ Mine1");
+                expect(incoming[6][1][1]).toBe("F♯ Mine");
+            });
+
+            it.each([false, true])("renames a mode in a box unless shared (shared=%s)", shared => {
+                open(setKey("Mine", { pattern: [6, 6] }));
+                const incoming = setKey("Mine", zelda);
+                incoming.push(
+                    [4, ["storein2", { value: "scale" }], 0, 0, [null, 5, null]],
+                    [5, ["text", { value: "Mine" }], 0, 0, [4]],
+                    [6, "setkey2", 0, 0, [null, null, 7, null]],
+                    [7, ["namedbox", { value: "scale" }], 0, 0, [6]]
+                );
+                if (shared) {
+                    incoming.push(
+                        [8, "print", 0, 0, [null, 9, null]],
+                        [9, "box", 0, 0, [8, 10]],
+                        [10, ["text", { value: "scale" }], 0, 0, [9]]
+                    );
+                }
+                open(incoming, true);
+                expect(incoming[5][1][1].value).toBe(shared ? "Mine" : "Mine1");
+            });
+
             it("reuses the same mode when the incoming file omits the default tuning", () => {
                 open(setKey("Zelda", zelda));
                 const incoming = setKey("Zelda", { pattern: zelda.pattern });
@@ -5578,6 +5611,29 @@ describe("Blocks Foundation", () => {
                 expect(() => blocks.loadNewBlocks(setKey("Mine", zelda), true)).toThrow(
                     "failed to build block"
                 );
+                expect(MUSICALMODES.Mine).toEqual([6, 6]);
+                expect(MUSICALMODES.Mine1).toBeUndefined();
+                expect(savedModes()).toEqual([{ name: "Mine", pattern: [6, 6], edo: 12 }]);
+            });
+
+            it("does not register a mode when the second loading chunk fails", () => {
+                open(setKey("Mine", { pattern: [6, 6] }));
+                const blocks = new Blocks(mockActivity);
+                const incoming = setKey("Mine", zelda);
+                for (let i = incoming.length; i <= 20; i++) {
+                    incoming.push([i, ["text", "a"], 0, 0, [null]]);
+                }
+                let nextChunk;
+                blocks.setTimeout = callback => {
+                    nextChunk = callback;
+                };
+                blocks._processOneBlock = jest.fn();
+                blocks.loadNewBlocks(incoming, true);
+                expect(blocks._processOneBlock).toHaveBeenCalledTimes(20);
+                blocks._processOneBlock.mockImplementationOnce(() => {
+                    throw new Error("block 21 failed");
+                });
+                expect(() => nextChunk()).toThrow("block 21 failed");
                 expect(MUSICALMODES.Mine).toEqual([6, 6]);
                 expect(MUSICALMODES.Mine1).toBeUndefined();
                 expect(savedModes()).toEqual([{ name: "Mine", pattern: [6, 6], edo: 12 }]);
