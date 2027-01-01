@@ -487,7 +487,8 @@ var nearestBeat = (d, b) => {
     }
     // Repeatedly adding 1 / b shifts halfway points on grids such as 25.
     const scaled = d * b;
-    const product = Number.isFinite(scaled) ? scaled / 100 : (d / 100) * b;
+    // Divide first if the intermediate product could lose integer precision.
+    const product = Math.abs(scaled) <= Number.MAX_SAFE_INTEGER ? scaled / 100 : (d / 100) * b;
     if (!Number.isFinite(product) || product <= 0.5) {
         return [0, b];
     }

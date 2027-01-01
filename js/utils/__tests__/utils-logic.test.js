@@ -252,6 +252,16 @@ describe("Utility Logic Functions", () => {
             expect(nearestBeat(50, 2000001)).toEqual([1000000, 2000001]);
         });
 
+        it("keeps the grid endpoint when scaling exceeds the safe integer range", () => {
+            const beats = 6000000000000002;
+            expect(nearestBeat(100, beats)).toEqual([beats, beats]);
+        });
+
+        it("rounds an exact tie down when scaling exceeds the safe integer range", () => {
+            const beats = 6000000000000011;
+            expect(nearestBeat(50, beats)).toEqual([3000000000000005, beats]);
+        });
+
         it("keeps the count when the beat product is an odd integer past 2^52", () => {
             const beats = 4503599627370497;
             expect(nearestBeat(100, beats)).toEqual([beats, beats]);
