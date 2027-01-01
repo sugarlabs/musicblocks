@@ -546,6 +546,41 @@ describe("setupHeapBlocks", () => {
             expect(logo.turtleHeaps[0]).toEqual([100, 200]);
         });
 
+        it("should return the top value without popping when monitored in the status matrix", () => {
+            setTurtleHeap(0, [100, 200, 300]);
+            const popBlock = createdBlocks["pop"];
+            logo.inStatusMatrix = true;
+
+            const result = popBlock.arg(logo, 0, 10);
+
+            expect(result).toBe(300);
+            expect(logo.turtleHeaps[0]).toEqual([100, 200, 300]);
+            expect(logo.statusFields).toContainEqual([10, "pop"]);
+        });
+
+        it("should return 0 without an error for an empty monitored heap", () => {
+            setTurtleHeap(0, []);
+            const popBlock = createdBlocks["pop"];
+            logo.inStatusMatrix = true;
+
+            const result = popBlock.arg(logo, 0, 10);
+
+            expect(result).toBe(0);
+            expect(logo.turtleHeaps[0]).toEqual([]);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        it("should not pop again while the status matrix refreshes the monitor", () => {
+            setTurtleHeap(0, [100, 200, 300]);
+            const popBlock = createdBlocks["pop"];
+            logo.updatingStatusMatrix = true;
+
+            const result = popBlock.arg(logo, 0);
+
+            expect(result).toBe(300);
+            expect(logo.turtleHeaps[0]).toEqual([100, 200, 300]);
+        });
+
         it("should call errorMsg and return 0 if the heap is empty", () => {
             setTurtleHeap(0, []);
             const popBlock = createdBlocks["pop"];
