@@ -1587,6 +1587,50 @@ describe("ProjectStorage", () => {
             expect(saveSpy).toHaveBeenCalled();
         });
 
+        it("renameProject should return safely when project ID or data is missing", async () => {
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+            storage.Planet = { _postGitState: jest.fn() };
+
+            await expect(storage.renameProject("missing-id", "New Name")).resolves.toBeUndefined();
+            const inherited = { absent: { ProjectName: "original" } };
+            storage.data = { Projects: Object.create(inherited) };
+            await expect(storage.renameProject("absent", "New Name")).resolves.toBeUndefined();
+            expect(inherited.absent.ProjectName).toBe("original");
+            storage.data = {};
+            await expect(storage.renameProject("proj1", "New Name")).resolves.toBeUndefined();
+            storage.data = null;
+            await expect(storage.renameProject("proj1", "New Name")).resolves.toBeUndefined();
+
+            expect(saveSpy).not.toHaveBeenCalled();
+            expect(storage.Planet._postGitState).not.toHaveBeenCalled();
+        });
+
+        it("addPublishedData should update PublishedData and save", async () => {
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+            const published = { ProjectDescription: "My song" };
+            await storage.addPublishedData("proj1", published);
+            expect(storage.data.Projects["proj1"].PublishedData).toEqual(published);
+            expect(saveSpy).toHaveBeenCalled();
+        });
+
+        it("addPublishedData should return safely when project ID or data is missing", async () => {
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+
+            await expect(
+                storage.addPublishedData("missing-id", { foo: 1 })
+            ).resolves.toBeUndefined();
+            const inherited = { absent: { ProjectName: "original" } };
+            storage.data = { Projects: Object.create(inherited) };
+            await expect(storage.addPublishedData("absent", { foo: 1 })).resolves.toBeUndefined();
+            expect(inherited.absent.PublishedData).toBeUndefined();
+            storage.data = {};
+            await expect(storage.addPublishedData("proj1", { foo: 1 })).resolves.toBeUndefined();
+            storage.data = null;
+            await expect(storage.addPublishedData("proj1", { foo: 1 })).resolves.toBeUndefined();
+
+            expect(saveSpy).not.toHaveBeenCalled();
+        });
+
         it("like should save liked state", async () => {
             const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
             await storage.like("proj1", true);
