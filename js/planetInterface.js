@@ -195,7 +195,7 @@ class PlanetInterface {
                 merge = false;
             }
 
-            if (!merge && this.activity.blocks.isLoading()) {
+            if (this.activity.blocks.isLoading()) {
                 this.activity.blocks.runAfterLoad(
                     () => this.loadProjectFromData(data, merge),
                     error => {
@@ -234,9 +234,11 @@ class PlanetInterface {
 
             const __afterLoad = () => {
                 pubsub.off("finishedLoading", __afterLoad);
+                pubsub.off("loadFailed", __afterLoad);
             };
 
             pubsub.on("finishedLoading", __afterLoad);
+            pubsub.on("loadFailed", __afterLoad);
 
             try {
                 if (
@@ -260,6 +262,7 @@ class PlanetInterface {
                     }
                 }
             } catch (e) {
+                __afterLoad();
                 this.activity.errorMsg(e);
             }
 

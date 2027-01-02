@@ -470,6 +470,48 @@ describe("PlanetInterface", () => {
         expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith({ whatever: 1 }, true);
     });
 
+    test("loadProjectFromData defers project merge while blocks are loading", () => {
+        planetInterface.closePlanet = jest.fn();
+
+        mockActivity.sendAllToTrash.mockClear();
+        mockActivity.blocks.loadNewBlocks.mockClear();
+        mockActivity.blocks.runAfterLoad.mockClear();
+
+        mockActivity.blocks.isLoading.mockReturnValueOnce(true);
+
+        planetInterface.loadProjectFromData(JSON.stringify({ whatever: 1 }), true);
+
+        expect(mockActivity.blocks.runAfterLoad).toHaveBeenCalledTimes(1);
+        expect(planetInterface.closePlanet).not.toHaveBeenCalled();
+        expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+
+        const [mergeAfterLoad] = mockActivity.blocks.runAfterLoad.mock.calls[0];
+        mergeAfterLoad();
+
+        expect(planetInterface.closePlanet).toHaveBeenCalledTimes(1);
+        expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith({ whatever: 1 }, true);
+    });
+
+    test("loadProjectFromData removes load listeners when loadFailed or JSON error occurs", () => {
+        planetInterface.closePlanet = jest.fn();
+        const offSpy = jest.spyOn(pubsub, "off");
+
+        planetInterface.loadProjectFromData("{invalid-json", true);
+        expect(mockActivity.errorMsg).toHaveBeenCalled();
+        expect(offSpy).toHaveBeenCalledWith("finishedLoading", expect.any(Function));
+        expect(offSpy).toHaveBeenCalledWith("loadFailed", expect.any(Function));
+
+        offSpy.mockClear();
+        planetInterface.loadProjectFromData(JSON.stringify({ whatever: 1 }), true);
+        pubsub.emit("loadFailed", new Error("load failed"));
+        expect(offSpy).toHaveBeenCalledWith("finishedLoading", expect.any(Function));
+        expect(offSpy).toHaveBeenCalledWith("loadFailed", expect.any(Function));
+
+        offSpy.mockRestore();
+    });
+
     test("loadProjectFromFile focuses, clicks, scrolls", () => {
         const input = document.getElementById("myOpenFile");
         input.focus = jest.fn();
