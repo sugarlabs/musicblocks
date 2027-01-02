@@ -1670,6 +1670,30 @@ describe("Palettes Class", () => {
             expect(mockActivity.blocks.redoActionHistory).toEqual([]);
         });
 
+        test("records where a new block's own stack ends before it docks", () => {
+            palettes.add("test");
+            const palette = palettes.dict.test;
+            const { blocks } = mockActivity;
+            const newBlock = {
+                protoblock: { dockTypes: ["out", "in"] },
+                connections: [null, null]
+            };
+            blocks.blockList = [{}, {}, {}, newBlock];
+            blocks.makeBlock = jest.fn(() => 3);
+            blocks.findBottomBlock = jest.fn(blk => (newBlock.connections[1] === null ? blk : 2));
+            blocks.actionHistory = [];
+            blocks.redoActionHistory = [];
+            // Docking between 1 and 2 hangs 2 below the new block.
+            const dock = jest.fn(() => {
+                newBlock.connections = [1, 2];
+            });
+
+            palette.makeBlockFromSearch({ name: "forward", defaults: [] }, "forward", dock);
+
+            expect(dock).toHaveBeenCalledWith(3);
+            expect(blocks.actionHistory).toEqual([{ type: "restore", blockId: 3, bottom: 3 }]);
+        });
+
         test("makeBlockFromSearch adds a macro to the undo history only once", () => {
             palettes.add("test");
             const palette = palettes.dict.test;

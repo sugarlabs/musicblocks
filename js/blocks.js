@@ -9557,9 +9557,11 @@ class Blocks {
          * belongs to the current project and must never be displaced.
          * @param {number} blk - Restored stack root.
          * @param {object} dock - Original parent and socket.
+         * @param {number|null} [below] - The block that was below the stack before
+         *     Undo took it out. It may hold the socket, and goes back under the stack.
          * @returns {Promise<boolean>} Whether the stack was reconnected.
          */
-        this.reconnectFromTrash = async (blk, { parent, slot, owner, slots }) => {
+        this.reconnectFromTrash = async (blk, { parent, slot, owner, slots }, below = null) => {
             const root = this.blockList[blk];
             const target = this.blockList[parent];
             if (!root?.container || root.trash || root.connections[0] !== null) return false;
@@ -9580,7 +9582,7 @@ class Blocks {
 
             this.findDragGroup(blk);
             if (this.dragGroup.includes(parent)) return false;
-            if (target.connections[slot] !== null) {
+            if (target.connections[slot] !== null && target.connections[slot] !== below) {
                 const other = target.connections[slot];
                 if (this.blockList[other]?.container) this._separateRestoredStack(blk, other);
                 return false;
@@ -9694,7 +9696,26 @@ class Blocks {
                 await this._dockStack(action.blockId, action.from);
             } else if (action.type === "restore") {
                 const block = this.blockList[action.blockId];
-                if (block) this.sendStackToTrash(block);
+                const bottom = this.blockList[action.bottom];
+                const below = bottom ? last(bottom.connections) : null;
+                if (block && below !== null) {
+                    // It was added above other blocks. Take it off them first, so
+                    // they stay instead of going to the trash with it.
+                    const from = this.dockOf(block);
+                    if (from.parent !== null) {
+                        // Between two blocks: the blocks below close the gap.
+                        await this._moveStack(action, {}, block.container.x, block.container.y);
+                    } else {
+                        // The block above it was taken away since: the blocks
+                        // below become a stack of their own.
+                        bottom.connections.splice(-1, 1, null);
+                        this.blockList[below].connections[0] = null;
+                    }
+                    action.below = below;
+                    this.sendStackToTrash(block, true, from);
+                } else if (block) {
+                    this.sendStackToTrash(block);
+                }
             } else if (action.type === "value_change") {
                 applyValueChange(
                     action.blockId,
@@ -9744,7 +9765,29 @@ class Blocks {
             } else if (action.type === "restore") {
                 const dock = this.trashPositions[action.blockId]?.dock;
                 this.activity._restoreTrashById(action.blockId);
-                if (dock) await this.reconnectFromTrash(action.blockId, dock);
+                // Undo may have left the blocks that were below it in its place.
+                if (dock) {
+                    await this.reconnectFromTrash(action.blockId, dock, action.below);
+                } else if (action.below !== undefined) {
+                    // Undo split it off the top of the blocks below it. Put them back
+                    // under it if they are still on their own.
+                    const bottom = this.blockList[action.bottom];
+                    const below = this.blockList[action.below];
+                    if (
+                        bottom &&
+                        !bottom.trash &&
+                        last(bottom.connections) === null &&
+                        below &&
+                        !below.trash &&
+                        below.connections[0] === null
+                    ) {
+                        await this._dockStack(action.below, {
+                            parent: action.bottom,
+                            slot: bottom.connections.length - 1,
+                            exact: true
+                        });
+                    }
+                }
             } else if (action.type === "value_change") {
                 applyValueChange(
                     action.blockId,

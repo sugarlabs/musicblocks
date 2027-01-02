@@ -1697,6 +1697,97 @@ describe("Blocks Foundation", () => {
                     expect(spy).toHaveBeenCalledTimes(1);
                     expect(root.connections).toEqual([0, 2]);
                 });
+
+                describe("undoing a block added between two blocks", () => {
+                    // 1 came from the palette and was dropped between 0 and 2
+                    beforeEach(() => {
+                        blocks.actionHistory.push({ type: "restore", blockId: 1, bottom: 1 });
+                    });
+
+                    it("trashes only the new block and puts it back on redo", async () => {
+                        await blocks.undoAction();
+
+                        expect(root.trash).toBe(true);
+                        expect(child.trash).toBe(false);
+                        expect(parent.connections[1]).toBe(2);
+                        expect(child.connections[0]).toBe(0);
+                        expect(root.connections).toEqual([null, null]);
+
+                        await blocks.redoAction();
+
+                        expect(root.trash).toBe(false);
+                        expect(parent.connections[1]).toBe(1);
+                        expect(root.connections).toEqual([0, 2]);
+                        expect(child.connections[0]).toBe(1);
+                    });
+
+                    it("does not push out a block that took its place before redo", async () => {
+                        await blocks.undoAction();
+                        const replacement = flow(100, 140, [0, null]);
+                        Object.assign(replacement, { width: 80, height: 40 });
+                        blocks.blockList.push(replacement);
+                        parent.connections[1] = 3;
+                        child.connections[0] = null;
+                        blocks.moveStackRelative = jest.fn();
+
+                        await blocks.redoAction();
+
+                        expect(parent.connections[1]).toBe(3);
+                        expect(replacement.connections[0]).toBe(0);
+                        expect(root.connections[0]).toBeNull();
+                    });
+
+                    it("keeps the blocks below when the block above was taken away", async () => {
+                        // Extract took 0 off the top, so 1 now heads the stack 1 -> 2.
+                        parent.connections[1] = null;
+                        root.connections[0] = null;
+
+                        await blocks.undoAction();
+
+                        expect(root.trash).toBe(true);
+                        expect(child.trash).toBe(false);
+                        expect(root.connections[1]).toBeNull();
+                        expect(child.connections[0]).toBeNull();
+
+                        await blocks.redoAction();
+
+                        expect(root.trash).toBe(false);
+                        expect(root.connections).toEqual([null, 2]);
+                        expect(child.connections[0]).toBe(1);
+                        expect(parent.connections[1]).toBeNull();
+                    });
+
+                    it("leaves the blocks below alone on redo once they joined another stack", async () => {
+                        parent.connections[1] = null;
+                        root.connections[0] = null;
+                        await blocks.undoAction();
+                        // 2 was then dropped under 0
+                        parent.connections[1] = 2;
+                        child.connections[0] = 0;
+
+                        await blocks.redoAction();
+
+                        expect(root.trash).toBe(false);
+                        expect(root.connections).toEqual([null, null]);
+                        expect(parent.connections[1]).toBe(2);
+                        expect(child.connections[0]).toBe(0);
+                    });
+
+                    it("leaves it loose on redo when its old place is collapsed", async () => {
+                        await blocks.undoAction();
+                        parent.collapsed = true;
+                        const other = flow(100, 100, [null, null]);
+                        blocks.blockList.push(other);
+                        blocks._getNearbyBlocks = () => [3];
+
+                        await blocks.redoAction();
+
+                        expect(root.trash).toBe(false);
+                        expect(root.connections[0]).toBeNull();
+                        expect(other.connections[1]).toBeNull();
+                        expect(parent.connections[1]).toBe(2);
+                    });
+                });
             });
 
             it("gives a stack back the blocks that followed an insertion when it is undone", async () => {
