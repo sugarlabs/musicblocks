@@ -102,6 +102,8 @@ beforeEach(() => {
     localStorage.clear();
     PracticeManager.progress = {};
     PracticeManager.journal = { version: 1, pages: {}, generalNotes: [] };
+    PracticeManager._journalStorageRaw = null;
+    PracticeManager._journalSaveFailed = false;
     global.PracticeValidator = { validate: () => false, assessBadges: () => [] };
     PracticeUI.currentLevel = null;
     PracticeUI.starterBlockCount = null;
@@ -350,6 +352,46 @@ describe("PracticeUI.renderLevelMenu", () => {
         expect(container.textContent).toContain("Lesson 2");
     });
 
+    test("asks before a lesson chosen from the list clears work the learner added", () => {
+        const container = mountPracticeContent();
+        PracticeUI.renderLevelMenu();
+        jest.spyOn(PracticeUI, "hasExtraBlocks").mockReturnValue(true);
+        global.confirm = jest.fn(() => false);
+
+        container.querySelector('.level-btn[data-level="1"]').onclick();
+
+        expect(global.confirm).toHaveBeenCalledWith(
+            "Opening this lesson will clear the blocks on your canvas. Continue?"
+        );
+        expect(PracticeUI.currentLevel).toBeNull();
+        PracticeUI.hasExtraBlocks.mockRestore();
+    });
+
+    test("opens the chosen lesson once the learner accepts losing their blocks", () => {
+        const container = mountPracticeContent();
+        PracticeUI.renderLevelMenu();
+        jest.spyOn(PracticeUI, "hasExtraBlocks").mockReturnValue(true);
+        global.confirm = jest.fn(() => true);
+
+        container.querySelector('.level-btn[data-level="1"]').onclick();
+
+        expect(PracticeUI.currentLevel).toBe(1);
+        PracticeUI.hasExtraBlocks.mockRestore();
+    });
+
+    test("does not ask when the canvas holds only the starter blocks", () => {
+        const container = mountPracticeContent();
+        PracticeUI.renderLevelMenu();
+        jest.spyOn(PracticeUI, "hasExtraBlocks").mockReturnValue(false);
+        global.confirm = jest.fn();
+
+        container.querySelector('.level-btn[data-level="2"]').onclick();
+
+        expect(global.confirm).not.toHaveBeenCalled();
+        expect(PracticeUI.currentLevel).toBe(2);
+        PracticeUI.hasExtraBlocks.mockRestore();
+    });
+
     test("escapes theme title, subtitle, and lesson titles to prevent XSS", () => {
         const originalTheme = PracticeTheme;
         const originalProblems = PracticeProblems;
@@ -453,20 +495,20 @@ describe("PracticeUI.renderLevel", () => {
     test("moves straight on when the canvas holds only the starter blocks", () => {
         const container = mountPracticeContent();
         PracticeUI.renderLevel(1);
-        PracticeUI.hasExtraBlocks = () => false;
+        jest.spyOn(PracticeUI, "hasExtraBlocks").mockReturnValue(false);
         global.confirm = jest.fn();
 
         container.querySelector("#next-level").onclick();
 
         expect(global.confirm).not.toHaveBeenCalled();
         expect(PracticeUI.currentLevel).toBe(2);
-        delete PracticeUI.hasExtraBlocks;
+        PracticeUI.hasExtraBlocks.mockRestore();
     });
 
     test("asks before clearing work the learner added", () => {
         const container = mountPracticeContent();
         PracticeUI.renderLevel(1);
-        PracticeUI.hasExtraBlocks = () => true;
+        jest.spyOn(PracticeUI, "hasExtraBlocks").mockReturnValue(true);
         global.confirm = jest.fn(() => false);
 
         container.querySelector("#next-level").onclick();
@@ -475,19 +517,19 @@ describe("PracticeUI.renderLevel", () => {
             "Starting the next lesson will clear the blocks on your canvas. Continue?"
         );
         expect(PracticeUI.currentLevel).toBe(1);
-        delete PracticeUI.hasExtraBlocks;
+        PracticeUI.hasExtraBlocks.mockRestore();
     });
 
     test("moves on when the learner accepts losing their blocks", () => {
         const container = mountPracticeContent();
         PracticeUI.renderLevel(1);
-        PracticeUI.hasExtraBlocks = () => true;
+        jest.spyOn(PracticeUI, "hasExtraBlocks").mockReturnValue(true);
         global.confirm = jest.fn(() => true);
 
         container.querySelector("#next-level").onclick();
 
         expect(PracticeUI.currentLevel).toBe(2);
-        delete PracticeUI.hasExtraBlocks;
+        PracticeUI.hasExtraBlocks.mockRestore();
     });
 });
 
@@ -1004,6 +1046,60 @@ describe("ExplorerJournalUI new note form", () => {
         expect(notes).toHaveLength(1);
         expect(notes[0].title).toBe("Sea shanties");
         expect(container.textContent).toContain("They repeat");
+    });
+
+    test("two already-loaded journal forms save without replacing the other tab's note", () => {
+        let otherTab;
+        jest.isolateModules(() => {
+            otherTab = require("../practiceManager").PracticeManager;
+        });
+        const container = mountJournalContent();
+        const enter = (title, text) => {
+            ExplorerJournalUI.renderNewGeneralNoteForm();
+            container.querySelector("#journal-general-title").value = title;
+            container.querySelector("#journal-general-content").value = text;
+            container.querySelector("#journal-save-general-note").click();
+        };
+        try {
+            enter("A", "First");
+            global.PracticeManager = otherTab;
+            enter("B", "Second");
+            let reopened;
+            jest.isolateModules(() => {
+                reopened = require("../practiceManager").PracticeManager;
+            });
+            expect(
+                reopened
+                    .getGeneralNotes()
+                    .map(note => note.title)
+                    .sort()
+            ).toEqual(["A", "B"]);
+        } finally {
+            global.PracticeManager = PracticeManager;
+        }
+    });
+
+    test("shows a failed-save notice and keeps the form's text when storage is full", () => {
+        const container = mountJournalContent();
+        ExplorerJournalUI.renderNewGeneralNoteForm();
+        container.querySelector("#journal-general-title").value = "My title";
+        container.querySelector("#journal-general-content").value = "My unsaved note";
+        const storage = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new Error("QuotaExceededError");
+        });
+        try {
+            container.querySelector("#journal-save-general-note").click();
+            expect(container.querySelector("#journal-general-content").value).toBe(
+                "My unsaved note"
+            );
+            expect(document.getElementById("practice-quest-notice").textContent).toContain(
+                "Journal change not saved"
+            );
+        } finally {
+            storage.mockRestore();
+        }
+        container.querySelector("#journal-save-general-note").click();
+        expect(PracticeManager.getGeneralNotes().map(note => note.title)).toEqual(["My title"]);
     });
 
     test("going back returns to the index", () => {

@@ -102,6 +102,7 @@ window.innerWidth = 1024;
 let mockAddButton = jest.fn().mockImplementation((img, size, tip) => ({
     onclick: () => {},
     appendChild: jest.fn(),
+    setAttribute: jest.fn(),
     textContent: "",
     innerHTML: "",
     tip,
@@ -296,6 +297,7 @@ describe("Meter Widget", () => {
         playBtnMock.onclick();
         expect(meterWidget._playing).toBe(true);
         expect(mockActivity.logo.resetSynth).toHaveBeenCalled();
+        expect(playBtnMock.setAttribute).toHaveBeenLastCalledWith("aria-label", "Stop");
 
         // Fast-forward time to unlock click
         jest.advanceTimersByTime(1100);
@@ -307,6 +309,7 @@ describe("Meter Widget", () => {
         // Click Stop
         playBtnMock.onclick();
         expect(meterWidget._playing).toBe(false);
+        expect(playBtnMock.setAttribute).toHaveBeenLastCalledWith("aria-label", "Play");
         for (const item of meterWidget._playWheel.navItems) {
             expect(item.navItem.hide).toHaveBeenCalledTimes(1);
         }
@@ -426,14 +429,18 @@ describe("Meter Widget", () => {
             1: null
         };
 
-        expect(() => new MeterWidget(mockActivity, 1)).not.toThrow();
+        const widget = new MeterWidget(mockActivity, 1);
+        expect(widget._strongBeats).toHaveLength(4);
+        expect(widget._beatCountInput.value).toBe("4");
     });
 
     test("falls back to defaults when the meter block index is no longer in blockList at all", () => {
         mockActivity.logo._meterBlock = 1;
         mockActivity.blocks.blockList = {};
 
-        expect(() => new MeterWidget(mockActivity, 1)).not.toThrow();
+        const widget = new MeterWidget(mockActivity, 1);
+        expect(widget._strongBeats).toHaveLength(4);
+        expect(widget._beatCountInput.value).toBe("4");
     });
 
     test("handles Reset button click when blocks are present and when blocks are missing", () => {
@@ -906,6 +913,25 @@ describe("Meter Widget", () => {
             } finally {
                 jest.useRealTimers();
             }
+        });
+    });
+
+    describe("fallback beats when meter block is missing", () => {
+        test("populates beat count input with 4 when _meterBlock is null and keeps 4 on Reset", () => {
+            mockActivity.logo._meterBlock = null;
+            const widget = new MeterWidget(mockActivity, 1);
+
+            expect(widget._strongBeats).toHaveLength(4);
+            expect(widget._beatCountInput.value).toBe("4");
+
+            const resetBtn = mockAddButton.mock.results
+                .map(r => r.value)
+                .reverse()
+                .find(btn => btn && btn.tip === "Reset");
+            expect(resetBtn).toBeDefined();
+            resetBtn.onclick();
+
+            expect(widget._beatCountInput.value).toBe("4");
         });
     });
 });

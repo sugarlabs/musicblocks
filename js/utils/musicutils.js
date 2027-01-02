@@ -86,7 +86,9 @@ if (typeof module !== "undefined" && module.exports) {
         isNonEDO,
         getTemperamentRatio,
         getTemperamentCents,
-        getTemperamentName
+        getTemperamentName,
+        edoTransposition,
+        edoTranspositionCents
     } = MusicUtilsTemperament;
     var MusicUtilsPitch =
         (typeof window !== "undefined" && window.MusicUtilsPitch) ||
@@ -116,7 +118,8 @@ if (typeof module !== "undefined" && module.exports) {
         pitchToNumber,
         getNoteFromInterval,
         numberToPitch,
-        getNote
+        getNote,
+        transposeInRatioTable
     } = MusicUtilsPitchScale;
     var MusicUtilsLookups =
         (typeof window !== "undefined" && window.MusicUtilsLookups) ||
@@ -254,6 +257,7 @@ if (typeof module !== "undefined" && module.exports) {
    convertFromSolfege, getPitchInfo, i18nSolfege,
    convertFactor, getMeasurePosition, getMeterAnchor, saveMeterState, restoreMeterState,
    getReverseDrumMidi, getOctaveRatio, getEffectiveOctaveRatio, setOctaveRatio, getTemperamentsList,
+   edoTransposition, edoTranspositionCents,
    addTemperamentToList, getTemperament, deleteTemperamentFromList,
    addTemperamentToDictionary, buildScale, CHORDNAMES, CHORDVALUES,
    DEFAULTCHORD, DEFAULTVOICE, setCustomChord, EQUIVALENTACCIDENTALS,
@@ -303,6 +307,7 @@ if (typeof module !== "undefined" && module.exports) {
         scaleDegreeToPitchMapping,
         buildScale,
         getNote,
+        transposeInRatioTable,
         getModeLength,
         nthDegreeToPitch,
         getInterval,
@@ -381,6 +386,8 @@ if (typeof module !== "undefined" && module.exports) {
         getTemperamentRatio,
         getTemperamentCents,
         getTemperamentName,
+        edoTransposition,
+        edoTranspositionCents,
         getCurrentEDO,
         noteToObj,
         frequencyToPitch,

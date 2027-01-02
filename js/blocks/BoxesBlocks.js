@@ -13,10 +13,23 @@
    global
 
    _, FlowBlock, ValueBlock, LeftBlock, NOINPUTERRORMSG, SOLFEGENAMES,
-   NOBOXERRORMSG
+   NOBOXERRORMSG, isUnsafeObjectKey
 */
 
-/* exported setupBoxesBlocks */
+/* exported setupBoxesBlocks, normalizeBoxName */
+
+/**
+ * Normalizes a box name by trimming surrounding whitespace.
+ * @param {*} name
+ * @returns {*} Normalized box name.
+ */
+function normalizeBoxName(name) {
+    if (typeof name !== "string") {
+        return name;
+    }
+    const trimmed = name.trim();
+    return trimmed.length === 0 ? name : trimmed;
+}
 
 function setupBoxesBlocks(activity) {
     /**
@@ -98,9 +111,16 @@ function setupBoxesBlocks(activity) {
                 if (activity.blocks.blockList[cblk].name === "text") {
                     // Work-around to #1302
                     // Look for a namedbox with this text value.
-                    const name = activity.blocks.blockList[cblk].value;
-                    if (name in logo.boxes) {
-                        logo.boxes[name] = logo.boxes[name] + i;
+                    const name = normalizeBoxName(activity.blocks.blockList[cblk].value);
+                    if (Object.prototype.hasOwnProperty.call(logo.boxes, name)) {
+                        const current = logo.boxes[name];
+                        const j = SOLFEGENAMES.indexOf(current);
+                        if (j !== -1 && Number.isInteger(i)) {
+                            const count = SOLFEGENAMES.length;
+                            logo.boxes[name] = SOLFEGENAMES[(((j + i) % count) + count) % count];
+                        } else {
+                            logo.boxes[name] = current + i;
+                        }
                         return;
                     }
                 }
@@ -108,12 +128,12 @@ function setupBoxesBlocks(activity) {
                 let value = args[0] + i;
 
                 // A special case for solfege stored in boxes.
-                if (activity.blocks.blockList[cblk].name === "namedbox") {
-                    let j = SOLFEGENAMES.indexOf(activity.blocks.blockList[cblk].value);
-                    if (j !== -1) {
+                if (["namedbox", "box"].includes(activity.blocks.blockList[cblk].name)) {
+                    let j = SOLFEGENAMES.indexOf(args[0]);
+                    if (j !== -1 && Number.isInteger(i)) {
                         // Use modular arithmetic to correctly wrap solfege values
                         // in both the increment and decrement directions.
-                        j = (j + i) % SOLFEGENAMES.length;
+                        j = (j + (i % SOLFEGENAMES.length)) % SOLFEGENAMES.length;
                         if (j < 0) j += SOLFEGENAMES.length;
                         value = SOLFEGENAMES[j];
                     }
@@ -303,9 +323,11 @@ function setupBoxesBlocks(activity) {
          */
         updateParameter(logo, turtle, blk) {
             const cblk = activity.blocks.blockList[blk].connections[1];
-            const boxname = logo.parseArg(logo, turtle, cblk, blk, logo.receivedArg);
+            const boxname = normalizeBoxName(
+                logo.parseArg(logo, turtle, cblk, blk, logo.receivedArg)
+            );
 
-            if (boxname in logo.boxes) {
+            if (Object.prototype.hasOwnProperty.call(logo.boxes, boxname)) {
                 return logo.boxes[boxname];
             } else {
                 activity.errorMsg(NOBOXERRORMSG, blk, boxname);
@@ -322,9 +344,9 @@ function setupBoxesBlocks(activity) {
          */
         setter(logo, value, turtle, blk) {
             const cblk = activity.blocks.blockList[blk].connections[1];
-            const name = logo.parseArg(logo, turtle, cblk, blk, logo.receivedArg);
+            const name = normalizeBoxName(logo.parseArg(logo, turtle, cblk, blk, logo.receivedArg));
 
-            if (name in logo.boxes) {
+            if (Object.prototype.hasOwnProperty.call(logo.boxes, name)) {
                 logo.boxes[name] = value;
             } else {
                 activity.errorMsg(NOBOXERRORMSG, blk, name);
@@ -347,8 +369,8 @@ function setupBoxesBlocks(activity) {
                 return 0;
             }
 
-            const name = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
-            if (name in logo.boxes) {
+            const name = normalizeBoxName(logo.parseArg(logo, turtle, cblk, blk, receivedArg));
+            if (Object.prototype.hasOwnProperty.call(logo.boxes, name)) {
                 return logo.boxes[name];
             } else {
                 activity.errorMsg(NOBOXERRORMSG, blk, name);
@@ -422,9 +444,9 @@ function setupBoxesBlocks(activity) {
          * @returns {number} The value stored in the specified named box.
          */
         updateParameter(logo, turtle, blk) {
-            const name = activity.blocks.blockList[blk].privateData;
+            const name = normalizeBoxName(activity.blocks.blockList[blk].privateData);
 
-            if (name in logo.boxes) {
+            if (Object.prototype.hasOwnProperty.call(logo.boxes, name)) {
                 return logo.boxes[name];
             } else {
                 activity.errorMsg(NOBOXERRORMSG, blk, name);
@@ -440,9 +462,9 @@ function setupBoxesBlocks(activity) {
          * @param {string} blk - The block identifier.
          */
         setter(logo, value, turtle, blk) {
-            const name = activity.blocks.blockList[blk].privateData;
+            const name = normalizeBoxName(activity.blocks.blockList[blk].privateData);
 
-            if (name in logo.boxes) {
+            if (Object.prototype.hasOwnProperty.call(logo.boxes, name)) {
                 logo.boxes[name] = value;
             } else {
                 activity.errorMsg(NOBOXERRORMSG, blk, name);
@@ -457,7 +479,7 @@ function setupBoxesBlocks(activity) {
          * @returns {number} The value stored in the specified named box.
          */
         arg(logo, turtle, blk) {
-            const name = activity.blocks.blockList[blk].privateData;
+            const name = normalizeBoxName(activity.blocks.blockList[blk].privateData);
 
             const connections = activity.blocks.blockList[blk]?.connections;
             const parentId = connections?.[0];
@@ -470,7 +492,7 @@ function setupBoxesBlocks(activity) {
             ) {
                 logo.statusFields.push([blk, activity.blocks.blockList[blk].name]);
             } else if (!logo.updatingStatusMatrix) {
-                if (name in logo.boxes) {
+                if (Object.prototype.hasOwnProperty.call(logo.boxes, name)) {
                     return logo.boxes[name];
                 } else {
                     activity.errorMsg(NOBOXERRORMSG, blk, name);
@@ -543,13 +565,18 @@ function setupBoxesBlocks(activity) {
              * The private data associated with the block.
              * @type {string}
              */
-            const privateData = activity.blocks.blockList[blk].privateData;
+            const privateData = normalizeBoxName(activity.blocks.blockList[blk].privateData);
 
             /**
              * The value to be stored in the box.
              * @type {*}
              */
             const value = args[0];
+
+            if (isUnsafeObjectKey(privateData)) {
+                activity.errorMsg(_("The box name is reserved."), blk);
+                return;
+            }
 
             // Store the value in the box.
             logo.boxes[privateData] = value;
@@ -619,13 +646,18 @@ function setupBoxesBlocks(activity) {
              * The name of the box to store the value.
              * @type {string}
              */
-            const boxName = args[0];
+            const boxName = normalizeBoxName(args[0]);
 
             /**
              * The value to be stored in the box.
              * @type {*}
              */
             const value = args[1];
+
+            if (isUnsafeObjectKey(boxName)) {
+                activity.errorMsg(_("The box name is reserved."));
+                return;
+            }
 
             // Store the value in the box.
             logo.boxes[boxName] = value;
@@ -866,5 +898,5 @@ function setupBoxesBlocks(activity) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-    module.exports = { setupBoxesBlocks };
+    module.exports = { setupBoxesBlocks, normalizeBoxName };
 }

@@ -143,6 +143,16 @@ describe("TimbreAudio", () => {
             clearWidgetTimeout = jest.fn();
             setWidgetTimeout = jest.fn(() => 42);
 
+            const attributes = {};
+            const playButton = {
+                textContent: "",
+                appendChild: jest.fn(),
+                setAttribute: jest.fn((name, value) => {
+                    attributes[name] = String(value);
+                }),
+                getAttribute: jest.fn(name => (name in attributes ? attributes[name] : null))
+            };
+
             mockWidget = {
                 instrumentName: "custom",
                 _playing: false,
@@ -152,10 +162,7 @@ describe("TimbreAudio", () => {
                     ["E4", 0.25],
                     ["G4", 0.5]
                 ],
-                playButton: {
-                    textContent: "",
-                    appendChild: jest.fn()
-                },
+                playButton,
                 activity: {
                     logo: {
                         synth: { setMasterVolume, trigger: jest.fn(), stop },
@@ -174,6 +181,8 @@ describe("TimbreAudio", () => {
             expect(mockWidget._playing).toBe(true);
             expect(resetSynth).toHaveBeenCalledWith(0);
             expect(mockWidget._playNote).toHaveBeenCalledWith("G4", 0.25);
+            expect(mockWidget.playButton.setAttribute).toHaveBeenCalledWith("aria-label", "Stop");
+            expect(mockWidget.playButton.getAttribute("aria-label")).toBe("Stop");
         });
 
         test("stop path: clears _previewTimerId and stops the synth", () => {
@@ -187,6 +196,8 @@ describe("TimbreAudio", () => {
             expect(mockWidget._previewTimerId).toBeNull();
             expect(setMasterVolume).toHaveBeenCalledWith(0);
             expect(stop).toHaveBeenCalled();
+            expect(mockWidget.playButton.setAttribute).toHaveBeenCalledWith("aria-label", "Play");
+            expect(mockWidget.playButton.getAttribute("aria-label")).toBe("Play");
         });
     });
 });

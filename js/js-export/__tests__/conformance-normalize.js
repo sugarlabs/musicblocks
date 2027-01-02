@@ -136,6 +136,14 @@ function normalizeArgumentNode(blockId, blocksById) {
         }
     }
 
+    // A box block naming its box with text reads the same box as a namedbox block
+    if (block.name === "box") {
+        const nameArg = normalizeArgumentNode(block.connections[1], blocksById);
+        if (nameArg && nameArg.name === "text" && typeof nameArg.value === "string") {
+            return { name: "namedbox", value: nameArg.value };
+        }
+    }
+
     // Value blocks: literals, box references, getters
     if (
         [
@@ -148,8 +156,7 @@ function normalizeArgumentNode(blockId, blocksById) {
             "voicename",
             "drumname",
             "namedbox",
-            "namedarg",
-            "box"
+            "namedarg"
         ].includes(block.name) ||
         JSInterface.isGetter(block.name) ||
         JSInterface.methodReturns(block.name)
@@ -255,7 +262,7 @@ function normalizeStatementSequence(startBlockId, blocksById) {
         if (block.name === "storein") {
             const varArg = normalizeArgumentNode(block.connections[1], blocksById);
             const valArg = normalizeArgumentNode(block.connections[2], blocksById);
-            if (varArg && varArg.value) {
+            if (varArg && varArg.name === "text" && varArg.value) {
                 stmtNode.name = "storein2";
                 stmtNode.variable = String(varArg.value);
                 if (valArg) {

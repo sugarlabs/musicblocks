@@ -175,6 +175,19 @@ describe("MeterWidgetWindow", () => {
             expect(playBtn.querySelector("img").title).toBe("Play");
         });
 
+        test("button's own accessible name tracks Play/Stop, not just the icon's tooltip", () => {
+            widget._playBeat = jest.fn();
+            widget._stopPlayback = jest.fn(() => (widget._playing = false));
+            const playBtn = widget._makePlayButton();
+
+            playBtn.onclick();
+            expect(playBtn.getAttribute("aria-label")).toBe("Stop");
+
+            jest.advanceTimersByTime(1000);
+            playBtn.onclick();
+            expect(playBtn.getAttribute("aria-label")).toBe("Play");
+        });
+
         test("ignores a second click within a second", () => {
             widget._playBeat = jest.fn();
             const playBtn = widget._makePlayButton();
@@ -224,6 +237,30 @@ describe("MeterWidgetWindow", () => {
 
             expect([blockList[4].value, blockList[5].value]).toEqual([3, 8]);
         });
+
+        test.each([
+            ["", "4", 2, 4],
+            ["5", "", 5, 8],
+            ["", "", 2, 8],
+            ["1", "1", 1, 1],
+            ["0", "0", 1, 1]
+        ])(
+            "applies Reset for beats %j and note value %j",
+            (beatInput, noteInput, expectedBeats, expectedNoteValue) => {
+                const meter = widget._readMeterBlock();
+                widget._makeInputs(meter);
+                widget._beatCountInput.value = beatInput;
+                widget._noteValueInput.value = noteInput;
+
+                widget._reset(meter);
+
+                expect(widget._beatCountInput.value).toBe(String(expectedBeats));
+                expect(widget._noteValueInput.value).toBe(String(expectedNoteValue));
+                expect(blockList[2].value).toBe(expectedBeats);
+                expect([blockList[4].value, blockList[5].value]).toEqual([3, expectedNoteValue]);
+                expect(widget.activity.logo.runLogoCommands).toHaveBeenCalledWith(7);
+            }
+        );
 
         test("rounds and limits the toolbar values", () => {
             const meter = widget._readMeterBlock();

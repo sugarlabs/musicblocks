@@ -23,6 +23,7 @@ const loadActivityClass = (overrides = {}) =>
                     hasActiveTweens: jest.fn(() => false)
                 }
             },
+            closeWidgets: jest.fn(),
             requestAnimationFrame: (...args) => global.requestAnimationFrame(...args),
             cancelAnimationFrame: (...args) => global.cancelAnimationFrame(...args),
             ...overrides
@@ -34,15 +35,18 @@ describe("Activity Toolbar Integration", () => {
     let activity;
     let mockElement;
     let announceToScreenReader;
+    let errorHandler;
 
     beforeAll(() => {
         const sandbox = loadActivityClass();
         Activity = sandbox.Activity;
         announceToScreenReader = sandbox.announceToScreenReader;
+        errorHandler = sandbox.ErrorHandler;
     });
 
     beforeEach(() => {
         announceToScreenReader.mockClear();
+        errorHandler.capture.mockClear();
 
         // Setup clean mocks for each test
         mockElement = {
@@ -145,7 +149,7 @@ describe("Activity Toolbar Integration", () => {
     });
 
     test("keeps coordinate grids aligned with the turtle stage after resize", () => {
-        const canvas = { width: 0, height: 0 };
+        const canvas = { width: 0, height: 0, style: {} };
         const overlayCanvas = { width: 0, height: 0 };
         const makeBitmap = () => ({ x: 0, y: 0 });
         const gridNames = [
@@ -195,6 +199,71 @@ describe("Activity Toolbar Integration", () => {
         expect(activity.grandSharpBitmap[1].y).toBe(
             canvas.height / (2 * activity.turtleBlocksScale) - 412.5 + activity.toolbarHeight
         );
+    });
+
+    test("_onResize preserves and restores scroll buffer after resizing overlayCanvas", () => {
+        const makeBitmap = () => ({ x: 0, y: 0, scaleX: 1, scaleY: 1 });
+        const canvas = { width: 800, height: 600, style: {} };
+        const overlayCanvas = { width: 800, height: 600 };
+        const events = [];
+        const painter = {
+            doClear: jest.fn(() => events.push("doClear")),
+            restoreScrollBuffer: jest.fn(() => events.push("restoreScrollBuffer"))
+        };
+        const mockElement = {
+            style: {},
+            innerHTML: "",
+            scrollWidth: 0,
+            clientWidth: 0,
+            offsetWidth: 0,
+            offsetHeight: 0,
+            getBoundingClientRect: () => ({ width: 800, height: 600 }),
+            classList: { contains: jest.fn(() => false), add: jest.fn(), remove: jest.fn() }
+        };
+        const gridNames = [
+            "cartesian",
+            "polar",
+            "grand",
+            "treble",
+            "soprano",
+            "alto",
+            "tenor",
+            "bass"
+        ];
+        const accidentalNames = ["grand", "treble", "soprano", "alto", "tenor", "bass"];
+
+        activity.canvas = canvas;
+        activity.stage = { canvas, scaleX: 1, scaleY: 1 };
+        activity.toolbarHeight = 80;
+        activity.turtleBlocksScale = 1;
+        activity.turtles = {
+            doScale: jest.fn(),
+            getTurtleCount: jest.fn(() => 1),
+            getTurtle: jest.fn(() => ({ painter }))
+        };
+        activity.boundary = { setScale: jest.fn() };
+        activity.trashcan = { resizeEvent: jest.fn() };
+        activity.setupPaletteMenu = jest.fn();
+        activity.palettes = { setMobile: jest.fn() };
+        activity.blocks = { checkBounds: jest.fn() };
+
+        for (const name of gridNames) {
+            activity[`${name}Bitmap`] = makeBitmap();
+        }
+        for (const name of accidentalNames) {
+            activity[`${name}SharpBitmap`] = Array.from({ length: 7 }, makeBitmap);
+            activity[`${name}FlatBitmap`] = Array.from({ length: 7 }, makeBitmap);
+        }
+
+        document.getElementById = jest.fn(id =>
+            id === "overlayCanvas" ? overlayCanvas : mockElement
+        );
+
+        activity._onResize(true);
+
+        expect(painter.doClear).toHaveBeenCalledWith(false, false, true, true);
+        expect(painter.restoreScrollBuffer).toHaveBeenCalledTimes(1);
+        expect(events).toEqual(["doClear", "restoreScrollBuffer"]);
     });
 
     describe("_doFastButton", () => {
@@ -698,7 +767,6 @@ describe("Activity Toolbar Integration", () => {
         });
 
         test("catches error during stage.update, sets stageDirty to retry, logs error, and retries in next frame", () => {
-            const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
             const renderError = new Error("Stage update failed");
             let updateAttempts = 0;
             activity.stage.update = jest.fn(() => {
@@ -714,10 +782,9 @@ describe("Activity Toolbar Integration", () => {
 
             flushRaf(firstId);
 
-            expect(consoleErrorSpy).toHaveBeenCalledWith(
-                "Music Blocks: render frame failed",
-                renderError
-            );
+            expect(errorHandler.capture).toHaveBeenCalledWith(renderError, {
+                operation: "renderFrame"
+            });
             expect(activity.stageDirty).toBe(true);
             expect(activity._renderLoopRunning).toBe(true);
             const secondId = activity._renderLoopRafId;
@@ -731,8 +798,6 @@ describe("Activity Toolbar Integration", () => {
             expect(activity.stageDirty).toBe(false);
             expect(activity._renderLoopRunning).toBe(false);
             expect(activity._renderLoopRafId).toBeNull();
-
-            consoleErrorSpy.mockRestore();
         });
 
         test("keeps loop running when active tweens, active gifs, or interactions are ongoing", () => {
@@ -787,6 +852,147 @@ describe("Activity Toolbar Integration", () => {
             expect(global.cancelAnimationFrame).toHaveBeenCalledWith(99);
         });
     });
+
+    describe("loading over a running program", () => {
+        const project = [[0, "start", 0, 0, [null, null, null]]];
+
+        beforeEach(() => {
+            activity.turtles.running = jest.fn(() => true);
+            activity.palettes = { dict: {} };
+            Object.assign(activity.blocks, {
+                palettes: activity.palettes,
+                blockList: [],
+                visible: true,
+                _beginDeferCheckBounds: jest.fn(),
+                _endDeferCheckBounds: jest.fn(),
+                trimTrashHistory: jest.fn(),
+                loadNewBlocks: jest.fn(),
+                adjustDocks: jest.fn()
+            });
+            activity.blocksContainer = { x: 0, y: 0 };
+            activity.refreshCanvas = jest.fn();
+            activity.saveLocally = jest.fn();
+            activity.stage = {
+                dispatchEvent: jest.fn(),
+                addEventListener: jest.fn(),
+                removeAllEventListeners: jest.fn()
+            };
+            activity.toolbarController.hardStop = jest.fn(() => true);
+        });
+
+        const expectStopBeforeLoad = () => {
+            expect(activity.toolbarController.hardStop).toHaveBeenCalledTimes(1);
+            expect(activity.toolbarController.hardStop.mock.invocationCallOrder[0]).toBeLessThan(
+                activity.blocks._beginDeferCheckBounds.mock.invocationCallOrder[0]
+            );
+        };
+
+        test("a practice lesson stops the program first", () => {
+            const { PracticeUI } = require("../practiceLessons/practiceUI");
+
+            PracticeUI.loadProjectData(activity, project);
+
+            expectStopBeforeLoad();
+            expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith(project);
+        });
+
+        test("restoring a saved moment stops the program first", async () => {
+            const GitDropdownUI = require("../gitDropdown");
+            const ui = Object.assign(Object.create(GitDropdownUI.prototype), {
+                activity,
+                _pendingRestoreId: 0,
+                _activeRestoreOwnerId: 0,
+                _getRepoName: () => "repo",
+                _showToast: jest.fn(),
+                _isValidProjectData: () => true,
+                onSaveLocally: jest.fn(),
+                _projectKey: key => key
+            });
+
+            await ui._restoreCommit({ sha: "abc", message: "m", projectData: project });
+
+            expectStopBeforeLoad();
+        });
+
+        const dropProjectFile = async () => {
+            const { ProjectManager } = require("../project-manager");
+            const handlers = {};
+            mockElement.addEventListener = jest.fn((type, handler) => (handlers[type] = handler));
+            const saved = {
+                FileReader: global.FileReader,
+                ErrorHandler: global.ErrorHandler,
+                parseProjectFileData: global.parseProjectFileData,
+                pubsub: global.pubsub,
+                scroll: window.scroll
+            };
+            window.scroll = jest.fn();
+            global.FileReader = class {
+                readAsText() {
+                    this.result = JSON.stringify(project);
+                    if (this.onload) this.onload();
+                }
+                readAsArrayBuffer() {}
+            };
+            global.ErrorHandler = { capture: jest.fn() };
+            global.pubsub = { on: jest.fn(), off: jest.fn() };
+            global.parseProjectFileData = require("../utils/utils").parseProjectFileData;
+            // The loader waits for "trashsignal" before it loads the new blocks.
+            const stageHandlers = {};
+            activity.stage.addEventListener = jest.fn((type, handler) => {
+                stageHandlers[type] = handler;
+            });
+            activity.stage.dispatchEvent = jest.fn(type => stageHandlers[type]?.());
+            Object.assign(activity, {
+                fileChooser: { addEventListener: jest.fn() },
+                planet: {
+                    saveLocally: jest.fn(),
+                    closePlanet: jest.fn(),
+                    initialiseNewProject: jest.fn()
+                },
+                errorMsg: jest.fn(),
+                stopLoadAnimation: jest.fn(),
+                doLoadAnimation: jest.fn(),
+                _allClear: jest.fn()
+            });
+
+            jest.useFakeTimers();
+            try {
+                new ProjectManager(activity)._setupFileHandlers();
+                handlers.drop({
+                    stopPropagation() {},
+                    preventDefault() {},
+                    dataTransfer: { files: [{ name: "other.tb" }] }
+                });
+                await jest.advanceTimersByTimeAsync(2000);
+            } finally {
+                jest.useRealTimers();
+                window.scroll = saved.scroll;
+                global.FileReader = saved.FileReader;
+                global.ErrorHandler = saved.ErrorHandler;
+                global.parseProjectFileData = saved.parseProjectFileData;
+                global.pubsub = saved.pubsub;
+            }
+        };
+
+        test("dropping a project file stops the program first", async () => {
+            await dropProjectFile();
+
+            expectStopBeforeLoad();
+            expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith(project);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        test("dropping a project file while nothing runs does not call stop", async () => {
+            activity.turtles.running.mockReturnValue(false);
+
+            await dropProjectFile();
+
+            expect(activity.toolbarController.hardStop).not.toHaveBeenCalled();
+            expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith(project);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
+    });
+
     describe("sendAllToTrash and pasted Object.keys loop execution", () => {
         test("sendAllToTrash iterates Object.keys on palettes and blockList to move blocks to trash", () => {
             const hideMenu = jest.fn();
@@ -804,6 +1010,7 @@ describe("Activity Toolbar Integration", () => {
                 _beginDeferCheckBounds: jest.fn(),
                 _endDeferCheckBounds: jest.fn(),
                 captureStackPreview: jest.fn(() => "preview"),
+                trimTrashHistory: jest.fn(),
                 trashPreviews: {},
                 trashStacks: [],
                 moveBlockRelative: jest.fn(),
@@ -814,9 +1021,11 @@ describe("Activity Toolbar Integration", () => {
             activity.refreshCanvas = jest.fn();
             activity.saveLocally = jest.fn();
             activity.stage = { dispatchEvent: jest.fn() };
+            const workspaceClears = activity.workspaceClears;
 
             activity.sendAllToTrash(false, true, false);
 
+            expect(activity.workspaceClears).toBe(workspaceClears + 1);
             expect(activity.blocksContainer.x).toBe(0);
             expect(activity.blocksContainer.y).toBe(0);
             expect(hideMenu).toHaveBeenCalledWith(true);
@@ -827,6 +1036,7 @@ describe("Activity Toolbar Integration", () => {
             expect(mockBlock.container.uncache).toHaveBeenCalled();
             expect(activity.blocks.trashStacks).toContain("0");
             expect(activity.blocks.trashPreviews["0"]).toBe("preview");
+            expect(activity.blocks.trimTrashHistory).toHaveBeenCalledTimes(1);
         });
 
         test("sendAllToTrash does not record blocks that are already in the trash again", () => {
@@ -846,6 +1056,7 @@ describe("Activity Toolbar Integration", () => {
                 _beginDeferCheckBounds: jest.fn(),
                 _endDeferCheckBounds: jest.fn(),
                 captureStackPreview: jest.fn(() => "preview"),
+                trimTrashHistory: jest.fn(),
                 trashPreviews: {},
                 trashStacks: ["0"],
                 moveBlockRelative: jest.fn(),
@@ -865,6 +1076,36 @@ describe("Activity Toolbar Integration", () => {
             expect(live.trash).toBe(true);
         });
 
+        test.each([
+            [false, 1],
+            [true, 0]
+        ])(
+            "sendAllToTrash with blocks visible=%s toggles block visibility %i time(s)",
+            (visible, calls) => {
+                activity.palettes = { dict: {} };
+                activity.blocks = {
+                    palettes: activity.palettes,
+                    blockList: [],
+                    visible,
+                    _beginDeferCheckBounds: jest.fn(),
+                    _endDeferCheckBounds: jest.fn(),
+                    trimTrashHistory: jest.fn(),
+                    trashPreviews: {},
+                    trashStacks: [],
+                    blockArt: {},
+                    blockCollapseArt: {}
+                };
+                activity.blocksContainer = { x: 0, y: 0 };
+                activity.refreshCanvas = jest.fn();
+                activity.stage = { dispatchEvent: jest.fn() };
+                activity._changeBlockVisibility = jest.fn();
+
+                activity.sendAllToTrash(false, true, false);
+
+                expect(activity._changeBlockVisibility).toHaveBeenCalledTimes(calls);
+            }
+        );
+
         test("sendAllToTrash hides the turtle of a start block and removes an action", () => {
             activity.palettes = { dict: {} };
             const makeBlock = (name, value) => ({
@@ -878,13 +1119,17 @@ describe("Activity Toolbar Integration", () => {
             const start = makeBlock("start", 0);
             const action = makeBlock("action", null);
             const turtle = { inTrash: false, container: { visible: true }, companionTurtle: null };
-            activity.turtles = { getTurtle: jest.fn(() => turtle) };
+            activity.turtles = {
+                running: jest.fn(() => false),
+                getTurtle: jest.fn(() => turtle)
+            };
             activity.blocks = {
                 palettes: activity.palettes,
                 blockList: [start, action],
                 _beginDeferCheckBounds: jest.fn(),
                 _endDeferCheckBounds: jest.fn(),
                 captureStackPreview: jest.fn(),
+                trimTrashHistory: jest.fn(),
                 deleteActionBlock: jest.fn(),
                 trashPreviews: {},
                 trashStacks: [],
@@ -901,6 +1146,119 @@ describe("Activity Toolbar Integration", () => {
             expect(turtle.inTrash).toBe(true);
             expect(turtle.container.visible).toBe(false);
             expect(activity.blocks.deleteActionBlock).toHaveBeenCalledWith(action);
+        });
+
+        test("sendAllToTrash processes action-call roots trashed during bulk deletion", () => {
+            activity.palettes = { dict: {} };
+
+            const action = {
+                connections: [null],
+                name: "action",
+                trash: false,
+                hide: jest.fn(),
+                container: { uncache: jest.fn() }
+            };
+
+            const actionCall = {
+                connections: [null],
+                name: "nameddo",
+                trash: false,
+                hide: jest.fn(),
+                container: { uncache: jest.fn() }
+            };
+
+            activity.blocks = {
+                palettes: activity.palettes,
+                blockList: [action, actionCall],
+                _beginDeferCheckBounds: jest.fn(),
+                _endDeferCheckBounds: jest.fn(),
+                captureStackPreview: jest.fn(() => "preview"),
+                trimTrashHistory: jest.fn(),
+                deleteActionBlock: jest.fn(() => {
+                    actionCall.trash = true;
+                }),
+                trashPreviews: {},
+                trashStacks: [],
+                moveBlockRelative: jest.fn(),
+                blockArt: {},
+                blockCollapseArt: {}
+            };
+
+            activity.blocksContainer = { x: 0, y: 0 };
+            activity.refreshCanvas = jest.fn();
+            activity.stage = { dispatchEvent: jest.fn() };
+
+            activity.sendAllToTrash(false, true, false);
+
+            expect(activity.blocks.deleteActionBlock).toHaveBeenCalledWith(action);
+            expect(activity.blocks.trashStacks).toEqual(["0", "1"]);
+            expect(actionCall.hide).toHaveBeenCalled();
+            expect(actionCall.container.uncache).toHaveBeenCalled();
+            expect(activity.blocks.moveBlockRelative).toHaveBeenCalledTimes(2);
+            expect(activity.blocks.trimTrashHistory).toHaveBeenCalledTimes(1);
+        });
+
+        test("sendAllToTrash keeps the trash but drops the undo and redo history", () => {
+            activity.palettes = { dict: {} };
+            const live = {
+                connections: [null],
+                name: "pitch",
+                trash: false,
+                hide: jest.fn(),
+                container: { uncache: jest.fn() }
+            };
+            activity.blocks = {
+                palettes: activity.palettes,
+                blockList: [{ connections: [null], name: "action", trash: true }, live],
+                _beginDeferCheckBounds: jest.fn(),
+                _endDeferCheckBounds: jest.fn(),
+                captureStackPreview: jest.fn(),
+                trimTrashHistory: jest.fn(),
+                trashPreviews: {},
+                trashStacks: ["0"],
+                actionHistory: [{ type: "trash", blockId: 0, from: { parent: null, slot: null } }],
+                redoActionHistory: [{ type: "move", blockId: 1 }],
+                moveBlockRelative: jest.fn(),
+                blockArt: {},
+                blockCollapseArt: {}
+            };
+            activity.blocksContainer = { x: 0, y: 0 };
+            activity.refreshCanvas = jest.fn();
+            activity.stage = { dispatchEvent: jest.fn() };
+
+            activity.sendAllToTrash(false, true, false);
+
+            expect(activity.blocks.trashStacks).toEqual(["0", "1"]);
+            expect(activity.blocks.actionHistory).toEqual([]);
+            expect(activity.blocks.redoActionHistory).toEqual([]);
+        });
+
+        test("sendAllToTrash clears custom box prototypes on palettes", () => {
+            const clearCustomBoxPrototypes = jest.fn();
+            const hideSearchWidget = jest.fn();
+            activity.palettes = { dict: {}, clearCustomBoxPrototypes };
+            activity.hideSearchWidget = hideSearchWidget;
+            activity.blocks = {
+                palettes: activity.palettes,
+                blockList: [],
+                _beginDeferCheckBounds: jest.fn(),
+                _endDeferCheckBounds: jest.fn(),
+                captureStackPreview: jest.fn(),
+                trimTrashHistory: jest.fn(),
+                trashPreviews: {},
+                trashStacks: [],
+                moveBlockRelative: jest.fn(),
+                blockArt: {},
+                blockCollapseArt: {}
+            };
+            activity.blocksContainer = { x: 0, y: 0 };
+            activity.refreshCanvas = jest.fn();
+            activity.stage = { dispatchEvent: jest.fn() };
+
+            activity.sendAllToTrash(false, true, false);
+
+            expect(clearCustomBoxPrototypes).toHaveBeenCalledTimes(1);
+            expect(hideSearchWidget).toHaveBeenCalledTimes(1);
         });
 
         test("clearCache skips empty and trashed slots in blockList", () => {
@@ -1091,6 +1449,69 @@ describe("Activity Toolbar Integration", () => {
             expect(resizeActivity.refreshCanvas).toHaveBeenCalledTimes(1);
             expect(mockMyCanvas.width).toBe(1440);
             expect(mockMyCanvas.height).toBe(900);
+        });
+    });
+
+    describe("_allClear", () => {
+        test("hides grids and resets turtles.currentGrid to null when clearing", () => {
+            const hideDOMLabel = jest.fn();
+            const requestClear = jest.fn((_act, skipConfirmation, clearCanvasAction) => {
+                if (skipConfirmation) {
+                    clearCanvasAction();
+                }
+            });
+            const { Activity: ClearActivity } = loadActivityClass({
+                hideDOMLabel,
+                requestClear
+            });
+            const clearActivity = new ClearActivity();
+            const doClear = jest.fn();
+            clearActivity.blocks = { activeBlock: "someBlock" };
+            clearActivity.gifAnimator = null;
+            clearActivity.logo = {
+                boxes: { a: 1 },
+                time: 10,
+                svgOutput: "<svg/>",
+                notationOutput: "C4",
+                recordingBuffer: {
+                    hasData: true,
+                    notationOutput: "C4",
+                    notationNotes: { 0: [] },
+                    notationStaging: { 0: [] },
+                    notationDrumStaging: { 0: [] }
+                },
+                turtleHeaps: [[1]],
+                turtleDicts: [{ k: "v" }],
+                notation: {
+                    notationStaging: [["C4"]],
+                    notationDrumStaging: [["kick"]]
+                }
+            };
+            clearActivity.hideMsgs = jest.fn();
+            clearActivity.hideGrids = jest.fn();
+            clearActivity.turtles = {
+                currentGrid: 1,
+                setBackgroundColor: jest.fn(),
+                getTurtleCount: jest.fn(() => 1),
+                getTurtle: jest.fn(() => ({ painter: { doClear } }))
+            };
+            clearActivity.blocksContainer = { x: 10, y: 20 };
+            clearActivity.closeHelpfulWheel = jest.fn(() => false);
+            clearActivity.cleanupIdleWatcher = jest.fn();
+
+            const previousGetElementById = document.getElementById;
+            document.getElementById = jest.fn(() => null);
+            try {
+                clearActivity._allClear(false, true);
+            } finally {
+                document.getElementById = previousGetElementById;
+            }
+
+            expect(requestClear).toHaveBeenCalledWith(clearActivity, true, expect.any(Function));
+            expect(clearActivity.hideGrids).toHaveBeenCalledTimes(1);
+            expect(clearActivity.turtles.currentGrid).toBeNull();
+            expect(clearActivity.turtles.setBackgroundColor).toHaveBeenCalledWith(-1);
+            expect(doClear).toHaveBeenCalledWith(true, true, true);
         });
     });
 });

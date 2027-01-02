@@ -39,6 +39,43 @@
  * @returns {void}
  */
 function setupRhythmActions(activity) {
+    const rescaleForDots = (beatFactor, fromCount, toCount) => {
+        if (fromCount === toCount) return beatFactor;
+        const fromFactor = 2 - 1 / Math.pow(2, fromCount);
+        const toFactor = 2 - 1 / Math.pow(2, toCount);
+        return (beatFactor * fromFactor) / toFactor;
+    };
+
+    const enterTimingClamp = (singer, scaled, factor) => {
+        const frame = { previous: singer.beatFactor, scaled, dotCount: singer.dotCount, factor };
+        singer.beatFactorValues.push(frame);
+        singer.beatFactor = scaled;
+        return frame;
+    };
+
+    // Stop Mouse dispatches exits by block number. Unwind timing in nesting order
+    // so we never have to reconstruct a rounded beat factor through an active Dot.
+    const closeTimingClamp = (singer, frame) => {
+        const stack = singer.beatFactorValues;
+        frame.closed = true;
+        while (stack.length && stack[stack.length - 1].closed) {
+            const saved = stack.pop();
+            if (singer.beatFactor === saved.scaled) {
+                singer.beatFactor = saved.previous;
+            } else if (saved.factor !== undefined) {
+                // Preserve an explicit Beat Factor edit made inside the clamp.
+                singer.beatFactor *= saved.factor;
+            } else {
+                singer.beatFactor = rescaleForDots(
+                    singer.beatFactor,
+                    singer.dotCount,
+                    saved.dotCount
+                );
+            }
+            singer.dotCount = saved.dotCount;
+        }
+    };
+
     Singer.RhythmActions = class {
         /**
          * "note" block, "milliseconds" block.
@@ -49,7 +86,8 @@ function setupRhythmActions(activity) {
          * @param {String} blkName - note block type name
          * @param {Object} turtle - Turtle object
          * @param {Object} blk - corresponding Block object index in blocks.blockList or custom block number
-         * @returns {void}
+         * @returns {Boolean} true if the note was accepted; false if the scaled-value
+         * guard rejected it (the caller then queues no child flow for the note)
          */
         static playNote(value, blkName, turtle, blk) {
             /**
@@ -63,6 +101,49 @@ function setupRhythmActions(activity) {
              */
 
             const tur = activity.turtles.ithTurtle(turtle);
+
+            const noteBeatValue = blkName === "newnote" ? 1 / value : value;
+
+            // The multiplyNoteValue guard caps beatFactor at
+            // Number.MAX_VALUE / 1024, but scaling a note value by a
+            // beatFactor under that cap can still overflow: a 1/2000
+            // note at a beatFactor above ~8.99e304 makes the product
+            // Infinity, so the stored note value would be
+            // 1 / Infinity === 0 and the listener would hand processNote
+            // Infinity, which converts back to a zero beat duration and
+            // never advances the turtle clock. A product just below the
+            // overflow point fails the other way: the stored reciprocal
+            // is subnormal, and reciprocating it when the note is handed
+            // off overflows back to Infinity. A product below the
+            // subnormal range fails a third way: the stored value itself
+            // is Infinity, which the reciprocal check alone would miss
+            // (1 / Infinity is 0). Validate before the beat actions
+            // dispatch or any singer state changes, so a rejected note
+            // leaves no trace.
+            // beatFactor scales a reciprocal (a 1/8 note is 8), but milliseconds are a length.
+            const scaledNoteBeatValue =
+                blkName === "osctime"
+                    ? noteBeatValue / tur.singer.beatFactor
+                    : noteBeatValue * tur.singer.beatFactor;
+            const storedNoteValue = 1 / scaledNoteBeatValue;
+            if (
+                !Number.isFinite(scaledNoteBeatValue) ||
+                !Number.isFinite(storedNoteValue) ||
+                !Number.isFinite(1 / storedNoteValue)
+            ) {
+                // Multiply note value makes a Milliseconds note longer, so it only overflows long.
+                activity.errorMsg(
+                    blkName === "osctime"
+                        ? _(
+                              "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
+                          )
+                        : _(
+                              "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
+                          ),
+                    blk
+                );
+                return false;
+            }
 
             // Use the outer most note when nesting to determine the beat and triggering
             if (tur.singer.inNoteBlock.length === 0) {
@@ -120,14 +201,11 @@ function setupRhythmActions(activity) {
             // arrays, which are used when we play the note
             activity.logo.clearNoteParams(tur, blk, []);
 
-            const noteBeatValue = blkName === "newnote" ? 1 / value : value;
-
             tur.singer.inNoteBlock.push(blk);
             tur.singer.multipleVoices = tur.singer.inNoteBlock.length > 1;
 
             // Adjust the note value based on the beatFactor
-            tur.singer.noteValue[last(tur.singer.inNoteBlock)] =
-                1 / (noteBeatValue * tur.singer.beatFactor);
+            tur.singer.noteValue[last(tur.singer.inNoteBlock)] = storedNoteValue;
 
             const listenerName = "_playnote_" + turtle + "_" + blk;
             if (blk !== undefined && blk in activity.blocks.blockList) {
@@ -197,6 +275,7 @@ function setupRhythmActions(activity) {
             };
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            return true;
         }
 
         /**
@@ -255,26 +334,21 @@ function setupRhythmActions(activity) {
                 return;
             }
 
-            const currentDotFactor = 2 - 1 / Math.pow(2, tur.singer.dotCount);
-            const newDotFactor = 2 - 1 / Math.pow(2, newDotCount);
-            const newBeatFactor = (tur.singer.beatFactor * currentDotFactor) / newDotFactor;
+            const newBeatFactor = rescaleForDots(
+                tur.singer.beatFactor,
+                tur.singer.dotCount,
+                newDotCount
+            );
 
             if (!Number.isFinite(newBeatFactor) || newBeatFactor <= 0) {
                 activity.errorMsg(_("Dot value must be a finite number."), blk);
                 return;
             }
 
-            tur.singer.beatFactor = newBeatFactor;
+            const frame = enterTimingClamp(tur.singer, newBeatFactor);
             tur.singer.dotCount = newDotCount;
 
-            const baseListenerName = "_dot_" + turtle + "_" + blk;
-            let listenerName = baseListenerName;
-            if (tur && tur.listeners) {
-                let suffix = 1;
-                while (listenerName in tur.listeners) {
-                    listenerName = baseListenerName + "_" + suffix++;
-                }
-            }
+            const listenerName = activity.logo.constructListenerName("dot", blk, turtle);
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -282,14 +356,21 @@ function setupRhythmActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
+            let cleanedUp = false;
             const __listener = () => {
-                const currentDotFactor = 2 - 1 / Math.pow(2, tur.singer.dotCount);
-                tur.singer.beatFactor *= currentDotFactor;
-                tur.singer.dotCount -= dotIncrement;
-                const newDotFactor = 2 - 1 / Math.pow(2, tur.singer.dotCount);
-                tur.singer.beatFactor /= newDotFactor;
+                if (cleanedUp) return;
+                cleanedUp = true;
+
+                activity.logo.stage?.removeEventListener?.(listenerName, __listener, false);
+
+                if (tur.listeners?.[listenerName] === __listener) {
+                    delete tur.listeners[listenerName];
+                }
+
+                closeTimingClamp(tur.singer, frame);
             };
 
+            __listener.clampBlock = blk;
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
         }
 
@@ -333,8 +414,11 @@ function setupRhythmActions(activity) {
                 if (tur.singer.tieCarryOver > 0) {
                     if (tur.singer.justCounting.length === 0) {
                         const lastNote = last(tur.singer.inNoteBlock);
-                        // eslint-disable-next-line eqeqeq
-                        if (lastNote != null && lastNote in tur.singer.notePitches) {
+                        if (
+                            lastNote !== null &&
+                            lastNote !== undefined &&
+                            lastNote in tur.singer.notePitches
+                        ) {
                             // Remove the note from the Lilypond list
                             for (
                                 let i = 0;
@@ -374,32 +458,23 @@ function setupRhythmActions(activity) {
                     // so don't count it again when it is replayed.
                     const saveNoteCount = tur.singer.notesPlayed;
                     const saveTallyNotes = tur.singer.tallyNotes;
+                    const bpmFactor =
+                        tur.singer.tieNoteExtras[8] ??
+                        TONEBPM /
+                            (tur.singer.bpm.length > 0 ? last(tur.singer.bpm) : Singer.masterBPM);
 
                     Singer.processNote(
                         activity,
                         tur.singer.tieNoteExtras[7], // rawDurationValue
                         tur.singer.tieNoteExtras[6], // isOsc
                         saveBlk,
-                        turtle
+                        turtle,
+                        undefined,
+                        bpmFactor
                     );
 
                     tur.singer.notesPlayed = saveNoteCount;
                     tur.singer.tallyNotes = saveTallyNotes;
-
-                    // compute bpmFactor locally (same logic as Singer.processNote)
-                    const bpmFactor =
-                        TONEBPM /
-                        (tur.singer.bpm.length > 0 ? last(tur.singer.bpm) : Singer.masterBPM);
-
-                    if (!tur.singer.suppressOutput) {
-                        const rawDuration = tur.singer.tieNoteExtras[7];
-                        const wasOsc = tur.singer.tieNoteExtras[6];
-
-                        const waitSeconds = wasOsc ? rawDuration / 1000 : bpmFactor / rawDuration;
-
-                        tur.singer.turtleTime += waitSeconds;
-                        tur.doWait(waitSeconds);
-                    }
 
                     tur.singer.inNoteBlock.pop();
 
@@ -432,17 +507,47 @@ function setupRhythmActions(activity) {
          * @param {Number} factor - multiply factor
          * @param {Object} turtle - Turtle object
          * @param {Object} blk - corresponding Block object index in blocks.blockList or custom block number
-         * @returns {void}
+         * @returns {boolean} Whether the multiplier registered an exit listener.
          */
         static multiplyNoteValue(factor, turtle, blk) {
             const tur = activity.turtles.ithTurtle(turtle);
 
             if (!Number.isFinite(factor) || factor === 0) {
-                return;
+                return false;
             }
 
-            tur.singer.beatFactor /= factor;
-            tur.singer.beatFactorValues.push(factor);
+            // A tiny finite factor makes beatFactor huge enough to overflow
+            // the note-value arithmetic downstream: 1 / 5e-324 is Infinity
+            // (and the clamp-exit listener can then never restore it, since
+            // Infinity * 5e-324 === Infinity), while even 1 / 1e-308 leaves
+            // beatFactor at 1e308, where an ordinary quarter note overflows
+            // (4 * 1e308 === Infinity) so its note value reaches processNote
+            // as Infinity and the turtle clock stalls (turtleTime += 0).
+            // Reject before touching beatFactor when the new beatFactor
+            // would be non-finite or leave no headroom for ordinary note
+            // values (a 128th note is 128; 1024 leaves ample headroom).
+            const newBeatFactor = tur.singer.beatFactor / factor;
+            // Once division rounds to zero, multiplying on exit cannot restore the outer beat.
+            if (newBeatFactor === 0) {
+                activity.errorMsg(
+                    _(
+                        "The number in the Multiply note value block is too large. Try a smaller number."
+                    ),
+                    blk
+                );
+                return false;
+            }
+            if (!Number.isFinite(newBeatFactor) || newBeatFactor > Number.MAX_VALUE / 1024) {
+                activity.errorMsg(
+                    _(
+                        "The number in the Multiply note value block is too small. Try a bigger number."
+                    ),
+                    blk
+                );
+                return false;
+            }
+
+            enterTimingClamp(tur.singer, newBeatFactor, factor);
 
             const listenerName = "_multiplybeat_" + turtle;
             if (blk !== undefined && blk in activity.blocks.blockList) {
@@ -452,10 +557,19 @@ function setupRhythmActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
-            // Nested clamps share one listener name, so each one pops its own factor.
-            const __listener = () => (tur.singer.beatFactor *= tur.singer.beatFactorValues.pop());
+            const __listener = () => {
+                // All Multiply clamps on a turtle share a listener name.
+                const stack = tur.singer.beatFactorValues;
+                for (let i = stack.length - 1; i >= 0; i--) {
+                    if (stack[i].factor !== undefined && !stack[i].closed) {
+                        closeTimingClamp(tur.singer, stack[i]);
+                        return;
+                    }
+                }
+            };
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            return true;
         }
 
         /**
@@ -472,7 +586,9 @@ function setupRhythmActions(activity) {
         static addSwing(swingValue, noteValue, turtle, blk) {
             const tur = activity.turtles.ithTurtle(turtle);
 
-            if (tur.singer.suppressOutput) {
+            const didPush = !tur.singer.suppressOutput;
+
+            if (!didPush) {
                 activity.logo.notation.notationSwing(turtle);
             } else {
                 if (!Number.isFinite(swingValue) || swingValue === 0) {
@@ -487,7 +603,7 @@ function setupRhythmActions(activity) {
 
             tur.singer.swingCarryOver = 0;
 
-            const listenerName = "_swing_" + turtle;
+            const listenerName = activity.logo.constructListenerName("swing", blk, turtle);
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -495,8 +611,18 @@ function setupRhythmActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
+            let cleanedUp = false;
             const __listener = () => {
-                if (!tur.singer.suppressOutput) {
+                if (cleanedUp) return;
+                cleanedUp = true;
+
+                activity.logo.stage?.removeEventListener?.(listenerName, __listener, false);
+
+                if (tur.listeners?.[listenerName] === __listener) {
+                    delete tur.listeners[listenerName];
+                }
+
+                if (didPush) {
                     tur.singer.swingTarget.pop();
                     tur.singer.swing.pop();
                 }
@@ -504,6 +630,7 @@ function setupRhythmActions(activity) {
                 tur.singer.swingCarryOver = 0;
             };
 
+            __listener.clampBlock = blk;
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
             return true;
         }

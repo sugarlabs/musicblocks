@@ -208,6 +208,10 @@ var SELECTORSTRINGS = [
     //.TRANS: major blues scale for music
     _("major blues"),
     _("whole tone"),
+    //.TRANS: augmented (hexatonic) scale for music: alternating minor thirds and semitones
+    _("augmented"),
+    //.TRANS: Prometheus scale for music, named after a work by Scriabin
+    _("prometheus"),
     //.TRANS: pentatonic is a general term that means "five note scale". This scale is typically known as "minor pentatonic"
     _("minor pentatonic"),
     //.TRANS: pentatonic is a general term that means "five note scale". This scale is typically known as "major pentatonic"
@@ -244,6 +248,7 @@ var SELECTORSTRINGS = [
     _("square"),
     _("triangle"),
     _("sawtooth"),
+    _("pluck"),
     //.TRANS: even numbers
     _("even"),
     //.TRANS: odd numbers
@@ -304,6 +309,14 @@ var SELECTORSTRINGS = [
     _("triangle bell"),
     _("chime"),
     _("gong"),
+    _("electronic soft kick"),
+    _("electronic hollow kick"),
+    _("electronic snare"),
+    _("electronic hi snare"),
+    _("electronic cymbal"),
+    _("electronic triangle"),
+    _("electronic blip"),
+    _("electronic tick"),
     _("clang"),
     _("crash"),
     _("bottle"),

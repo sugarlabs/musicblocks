@@ -170,6 +170,44 @@ describe("OfflineCommitManager", () => {
         });
     });
 
+    describe("Reconnect handling", () => {
+        test("calls the reconnect callback when NetworkMonitor reports online", () => {
+            const onReconnect = jest.fn();
+
+            manager.destroy();
+            manager = new OfflineCommitManager(storage, server, onReconnect);
+
+            manager._monitor.onOnline();
+
+            expect(onReconnect).toHaveBeenCalledTimes(1);
+        });
+
+        test("continues reconnect handling when the reconnect callback throws", () => {
+            const error = new Error("reconnect failed");
+            const onReconnect = jest.fn(() => {
+                throw error;
+            });
+
+            const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+
+            manager.destroy();
+            manager = new OfflineCommitManager(storage, server, onReconnect);
+
+            const onlineSpy = jest.spyOn(manager, "_onOnline").mockImplementation(() => {});
+
+            manager._monitor.onOnline();
+
+            expect(onReconnect).toHaveBeenCalledTimes(1);
+            expect(warnSpy).toHaveBeenCalledWith(
+                "[OfflineCommitManager] Reconnect handler failed:",
+                error
+            );
+            expect(onlineSpy).toHaveBeenCalledTimes(1);
+
+            warnSpy.mockRestore();
+        });
+    });
+
     describe("Offline Repo Creation", () => {
         test("queueRepoCreation stores pendingRepoCreation and assigns placeholder GitRepoData", async () => {
             storage.data.Projects.p2 = {
@@ -325,6 +363,88 @@ describe("OfflineCommitManager", () => {
     });
 
     describe("Automatic On-Reconnect Sync (_onOnline)", () => {
+        test("notifies only after queued commits actually sync", async () => {
+            const onSyncComplete = jest.fn();
+
+            manager.destroy();
+            manager = new OfflineCommitManager(storage, server, null, onSyncComplete);
+
+            await manager._onOnline();
+
+            expect(onSyncComplete).not.toHaveBeenCalled();
+
+            storage.data.Projects.p1.commitDrafts = [{ status: "pending" }];
+
+            let complete;
+
+            jest.spyOn(manager, "syncPending").mockImplementation(
+                () =>
+                    new Promise(resolve => {
+                        complete = resolve;
+                    })
+            );
+
+            const pending = manager._onOnline();
+
+            expect(onSyncComplete).not.toHaveBeenCalled();
+
+            complete({ success: true, synced: 1 });
+
+            await pending;
+
+            expect(onSyncComplete).toHaveBeenCalledTimes(1);
+        });
+
+        test("does not refresh on failed sync unless some commits reached the server", async () => {
+            const onSyncComplete = jest.fn();
+
+            manager.destroy();
+            manager = new OfflineCommitManager(storage, server, null, onSyncComplete);
+
+            storage.data.Projects.p1.commitDrafts = [{ status: "pending" }];
+
+            jest.spyOn(manager, "syncPending")
+                .mockResolvedValueOnce({ success: false, synced: 0 })
+                .mockResolvedValueOnce({ success: false, synced: 1 });
+
+            await manager._onOnline();
+
+            expect(onSyncComplete).not.toHaveBeenCalled();
+
+            await manager._onOnline();
+
+            expect(onSyncComplete).toHaveBeenCalledTimes(1);
+        });
+
+        test("notifies after an offline repo is published even with no drafts", async () => {
+            const onSyncComplete = jest.fn();
+
+            manager.destroy();
+            manager = new OfflineCommitManager(storage, server, null, onSyncComplete);
+
+            await manager.queueRepoCreation("p1", {
+                projectName: "Offline song"
+            });
+
+            const repo = storage.data.Projects.p1.pendingRepoCreation.repoName;
+
+            server.addProject.mockImplementation((payload, cb) =>
+                cb({
+                    success: true,
+                    repository: repo,
+                    key: "real-key"
+                })
+            );
+
+            server.getCommitHistory.mockImplementation((name, cb) =>
+                cb({ success: true, data: [] })
+            );
+
+            await manager._onOnline();
+
+            expect(onSyncComplete).toHaveBeenCalledTimes(1);
+        });
+
         test("creates pending repos first, updates GitRepoData, and syncs all drafts", async () => {
             storage.data.Projects.p_off = {
                 ProjectName: "Offline Song",
@@ -400,12 +520,12 @@ describe("OfflineCommitManager", () => {
                     repoName: "Offline-Song-abcdef12",
                     hashedKey: "real-secret-key-123"
                 },
-                "*"
+                window.location.origin
             );
 
             expect(window.parent.postMessage).toHaveBeenCalledWith(
                 { type: "MB_SYNC_COMPLETE", synced: 2 },
-                "*"
+                window.location.origin
             );
         });
 
@@ -442,7 +562,7 @@ describe("OfflineCommitManager", () => {
             expect(server.editProject).not.toHaveBeenCalled();
             expect(window.parent.postMessage).not.toHaveBeenCalledWith(
                 expect.objectContaining({ type: "MB_SYNC_COMPLETE" }),
-                "*"
+                window.location.origin
             );
         });
     });

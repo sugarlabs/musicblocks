@@ -22,7 +22,7 @@
  * Private members' names begin with underscore '_".
  */
 
-/* global docById, MusicBlocks, hljs, CodeJar, JSGenerate, JS_API, pubsub, _, announceToScreenReader */
+/* global docById, MusicBlocks, hljs, CodeJar, JSGenerate, JS_API, pubsub, _, announceToScreenReader, makeKeyboardAccessible */
 
 /* exported JSEditor */
 
@@ -33,6 +33,7 @@ class JSEditor {
     constructor(activity) {
         this.activity = activity;
         this.isOpen = true;
+        this._editorClosed = false;
         this._showingHelp = false;
         this._tooltips = [];
 
@@ -51,12 +52,24 @@ class JSEditor {
 
         /** stores CodeJar object for the editor */
         this._jar = null;
+        /** editable DOM element hosting the code */
+        this._codebox = null;
+        /** syntax/error highlight callback used by CodeJar */
+        this._highlight = null;
+        /** keydown handler that re-highlights undo/redo snapshots from before hljs loaded */
+        this._onUndoRedoKeydown = null;
         /** code to be displayed in the editor */
         this._code = null;
         /** actual code backup up when help is shown */
         this._codeBck = null;
-        /** trashsignal listener registered while converting code to blocks */
-        this._trashSignalListener = null;
+        /** stacks the code stands for, with what they exported as then */
+        this._codeStacks = new Map();
+        /** stacks the code leaves out, which stay as blocks */
+        this._skippedStacks = [];
+        /** action names by the JavaScript identifiers the code calls them by */
+        this._actionNames = new Map();
+        /** conversion in flight, so a second press waits on it instead of loading twice */
+        this._conversion = null;
 
         // setup editor window styles
         this._currentStyle = 0;
@@ -345,6 +358,11 @@ class JSEditor {
                 }
                 this._styles = null;
             }
+            if (this._codebox && this._onUndoRedoKeydown) {
+                this._codebox.removeEventListener("keydown", this._onUndoRedoKeydown);
+                this._onUndoRedoKeydown = null;
+            }
+            this._editorClosed = true;
             this.isOpen = false;
             announceToScreenReader(_("JavaScript Editor closed"));
             defaultOnClose();
@@ -362,9 +380,16 @@ class JSEditor {
         this._editor.style.height = `${docById("overlayCanvas").height - 33 - 128 - 12}px`;
         this._editor.style.display = "flex";
         this._editor.style.flexDirection = "column";
+        this._editor.addEventListener("focusin", () => {
+            if (window.widgetWindows && window.widgetWindows.focused !== this.widgetWindow) {
+                this.widgetWindow.takeFocus();
+            }
+        });
 
         const menubar = document.createElement("div");
-        menubar.style.width = "100%";
+        menubar.classList.add("mb-w-full");
+        menubar.setAttribute("role", "toolbar");
+        menubar.setAttribute("aria-label", _("JavaScript Editor"));
         menubar.style.height = "3rem";
         menubar.style.display = "flex";
         menubar.style.flexDirection = "row";
@@ -382,6 +407,9 @@ class JSEditor {
         const generateTooltip = (targetButton, tooltipText, positionOfTooltip = "bottom") => {
             const tooltipBox = document.createElement("div");
             const tooltip = document.createElement("div");
+            let hideTimer = null;
+            let isHovered = false;
+            let isFocused = false;
 
             tooltipBox.appendChild(tooltip);
 
@@ -390,7 +418,11 @@ class JSEditor {
                 this._tooltips.push(tooltipBox);
             }
 
-            targetButton.addEventListener("mouseover", () => {
+            const showTooltip = () => {
+                if (hideTimer) {
+                    clearTimeout(hideTimer);
+                    hideTimer = null;
+                }
                 const rect = targetButton.getBoundingClientRect();
 
                 tooltip.style.position = "absolute";
@@ -413,13 +445,46 @@ class JSEditor {
                 tooltip.style.left = `${
                     rect.left + window.scrollX + (positionOfTooltip !== "bottom" ? -135 : 0)
                 }px`;
-            });
+            };
 
-            targetButton.addEventListener("mouseout", () => {
+            const hideTooltip = () => {
+                if (hideTimer) {
+                    clearTimeout(hideTimer);
+                }
                 tooltip.style.opacity = "0";
-                setTimeout(() => {
+                hideTimer = setTimeout(() => {
                     tooltip.style.visibility = "hidden";
+                    hideTimer = null;
                 }, 250);
+            };
+
+            const syncTooltipVisibility = () => {
+                if (isHovered || isFocused) {
+                    showTooltip();
+                } else {
+                    hideTooltip();
+                }
+            };
+
+            targetButton.addEventListener("mouseover", () => {
+                isHovered = true;
+                syncTooltipVisibility();
+            });
+            targetButton.addEventListener("focus", () => {
+                try {
+                    isFocused = targetButton.matches(":focus-visible");
+                } catch (e) {
+                    isFocused = true;
+                }
+                syncTooltipVisibility();
+            });
+            targetButton.addEventListener("mouseout", () => {
+                isHovered = false;
+                syncTooltipVisibility();
+            });
+            targetButton.addEventListener("blur", () => {
+                isFocused = false;
+                syncTooltipVisibility();
             });
 
             return tooltip;
@@ -436,6 +501,8 @@ class JSEditor {
         helpBtn.style.cursor = "pointer";
         helpBtn.textContent = "help_outline";
         helpBtn.onclick = this._toggleHelp.bind(this);
+        makeKeyboardAccessible(helpBtn, _("Help"));
+        helpBtn.setAttribute("aria-pressed", "false");
         menuLeft.appendChild(helpBtn);
         generateTooltip(helpBtn, _("Help"));
 
@@ -448,7 +515,8 @@ class JSEditor {
         generateBtn.style.background = "#2196f3";
         generateBtn.style.cursor = "pointer";
         generateBtn.textContent = "autorenew";
-        generateBtn.onclick = this._generateCode.bind(this);
+        generateBtn.onclick = this._resetCode.bind(this);
+        makeKeyboardAccessible(generateBtn, _("Reset Code"));
         menuLeft.appendChild(generateBtn);
         generateTooltip(generateBtn, _("Reset Code"));
 
@@ -462,6 +530,9 @@ class JSEditor {
         runBtn.style.cursor = "pointer";
         runBtn.textContent = "play_arrow";
         runBtn.onclick = this._runCode.bind(this);
+        makeKeyboardAccessible(runBtn, _("Play"));
+        runBtn.setAttribute("aria-disabled", "false");
+        this._runBtn = runBtn;
         menuLeft.appendChild(runBtn);
         menubar.appendChild(menuLeft);
         generateTooltip(runBtn, _("Play"));
@@ -476,6 +547,9 @@ class JSEditor {
         convertBtn.style.cursor = "pointer";
         convertBtn.textContent = "transform";
         convertBtn.onclick = this._codeToBlocks.bind(this);
+        makeKeyboardAccessible(convertBtn, _("Convert JavaScript to Blocks"));
+        convertBtn.setAttribute("aria-disabled", "false");
+        this._convertBtn = convertBtn;
         menuLeft.appendChild(convertBtn);
         menubar.appendChild(menuLeft);
         generateTooltip(convertBtn, _("Convert JavaScript to Blocks"));
@@ -497,6 +571,7 @@ class JSEditor {
         styleBtn.style.cursor = "pointer";
         styleBtn.textContent = "invert_colors";
         styleBtn.onclick = this._changeStyle.bind(this);
+        makeKeyboardAccessible(styleBtn, _("Change theme"));
         menuRight.appendChild(styleBtn);
         menubar.appendChild(menuRight);
         generateTooltip(styleBtn, _("Change theme"), "left");
@@ -504,7 +579,7 @@ class JSEditor {
 
         const editorContainer = document.createElement("div");
         editorContainer.id = "editor_container";
-        editorContainer.style.width = "100%";
+        editorContainer.classList.add("mb-w-full");
         editorContainer.style.flex = "2 1 auto";
         editorContainer.style.position = "relative";
         editorContainer.style.background = "#1e88e5";
@@ -549,14 +624,17 @@ class JSEditor {
         debugButtons.style.lineHeight = "20px";
         debugButtons.style.background = "rgba(255, 255, 255, 0.05)";
         debugButtons.style.color = "rgba(255, 255, 255, 0.5)";
-        debugButtons.style.textAlign = "center";
+        debugButtons.classList.add("mb-text-center");
         debugButtons.style.pointerEvents = "none";
         editorContainer.appendChild(debugButtons);
 
         const codebox = document.createElement("div");
         codebox.classList.add("editor");
         codebox.classList.add("language-javascript");
-        codebox.style.width = "100%";
+        codebox.classList.add("mb-w-full");
+        codebox.setAttribute("role", "textbox");
+        codebox.setAttribute("aria-multiline", "true");
+        codebox.setAttribute("aria-label", _("JavaScript Editor"));
         codebox.style.height = "100%";
         codebox.style.position = "absolute";
         codebox.style.top = "0";
@@ -575,7 +653,7 @@ class JSEditor {
 
         const divider = document.createElement("div");
         divider.id = "editor_divider";
-        divider.style.width = "100%";
+        divider.classList.add("mb-w-full");
         divider.style.height = "5px";
         divider.style.cursor = "row-resize";
         divider.style.background = "gray";
@@ -584,7 +662,7 @@ class JSEditor {
 
         const consolelabel = document.createElement("div");
         consolelabel.id = "console_label";
-        consolelabel.style.width = "100%";
+        consolelabel.classList.add("mb-w-full");
         consolelabel.style.flex = "0 0 auto";
         consolelabel.style.boxSizing = "border-box";
         consolelabel.style.borderTop = "1px solid gray";
@@ -611,12 +689,17 @@ class JSEditor {
         arrowBtn.style.marginLeft = "0";
         arrowBtn.textContent = "keyboard_arrow_down";
         arrowBtn.onclick = this._toggleConsole.bind(this);
+        makeKeyboardAccessible(arrowBtn, _("Toggle Console"));
+        arrowBtn.setAttribute("aria-expanded", "true");
         consolelabel.appendChild(arrowBtn);
         generateTooltip(arrowBtn, _("Toggle Console"), "left");
 
         const editorconsole = document.createElement("div");
         editorconsole.id = "editorConsole";
-        editorconsole.style.width = "100%";
+        editorconsole.classList.add("mb-w-full");
+        editorconsole.setAttribute("role", "log");
+        editorconsole.setAttribute("aria-live", "polite");
+        editorconsole.setAttribute("aria-label", _("CONSOLE"));
         editorconsole.style.flex = "1 1 auto";
         editorconsole.style.overflow = "auto";
         editorconsole.style.boxSizing = "border-box";
@@ -658,8 +741,31 @@ class JSEditor {
             this._highlightErrors(editor);
         };
 
+        this._codebox = codebox;
+        this._highlight = highlight;
+        this._onUndoRedoKeydown = e => {
+            const key = typeof e.key === "string" ? e.key.toLowerCase() : "";
+            const isUndoRedo =
+                ((e.ctrlKey || e.metaKey) && key === "z") ||
+                (e.ctrlKey && !e.metaKey && key === "y");
+            if (!isUndoRedo || !window.hljs) {
+                return;
+            }
+            setTimeout(() => {
+                if (
+                    !this._editorClosed &&
+                    window.hljs &&
+                    this._codebox &&
+                    !this._codebox.hasAttribute("data-highlighted")
+                ) {
+                    this.refreshHighlight();
+                }
+            }, 0);
+        };
+        codebox.addEventListener("keydown", this._onUndoRedoKeydown);
         this._jar = new CodeJar(codebox, highlight);
 
+        this.widgetWindow.getWidgetBody().append(this._editor);
         this._generateCode();
 
         this._jar.updateCode(this._code);
@@ -674,7 +780,13 @@ class JSEditor {
             this._setLinesCount(this._code);
         });
 
-        this.widgetWindow.getWidgetBody().append(this._editor);
+        codebox.addEventListener("keydown", e => {
+            if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                arrowBtn.focus();
+            }
+        });
 
         this.widgetWindow.takeFocus();
 
@@ -684,6 +796,94 @@ class JSEditor {
         window.jsEditor = this;
 
         this._setupScrollSync();
+    }
+
+    /**
+     * Re-runs syntax and error highlighting on the live editor DOM once
+     * highlight.js finishes loading in the background, without replacing user
+     * edits or losing the current selection/caret position or direction.
+     * @returns {void}
+     */
+    refreshHighlight() {
+        if (this._editorClosed || !this._codebox || !this._highlight || !window.hljs) {
+            return;
+        }
+
+        const selection = typeof window.getSelection === "function" ? window.getSelection() : null;
+        let savedAnchor = null;
+        let savedFocus = null;
+
+        const measureOffset = (node, offset) => {
+            const pre = document.createRange();
+            pre.selectNodeContents(this._codebox);
+            pre.setEnd(node, offset);
+            return pre.toString().length;
+        };
+
+        if (selection && selection.rangeCount > 0 && selection.anchorNode && selection.focusNode) {
+            const anchorInside = this._codebox.contains(selection.anchorNode);
+            const focusInside = this._codebox.contains(selection.focusNode);
+
+            if (anchorInside || focusInside) {
+                savedAnchor = anchorInside
+                    ? {
+                          inside: true,
+                          offset: measureOffset(selection.anchorNode, selection.anchorOffset)
+                      }
+                    : { inside: false, node: selection.anchorNode, offset: selection.anchorOffset };
+                savedFocus = focusInside
+                    ? {
+                          inside: true,
+                          offset: measureOffset(selection.focusNode, selection.focusOffset)
+                      }
+                    : { inside: false, node: selection.focusNode, offset: selection.focusOffset };
+            }
+        }
+
+        this._highlight(this._codebox);
+
+        if (
+            savedAnchor &&
+            savedFocus &&
+            selection &&
+            typeof document.createTreeWalker === "function"
+        ) {
+            const findPos = targetOffset => {
+                const walker = document.createTreeWalker(this._codebox, NodeFilter.SHOW_TEXT, null);
+                let node = walker.nextNode();
+                let remaining = targetOffset;
+                while (node) {
+                    const len = node.nodeValue.length;
+                    if (remaining <= len) {
+                        return { node, offset: remaining };
+                    }
+                    remaining -= len;
+                    node = walker.nextNode();
+                }
+                return { node: this._codebox, offset: this._codebox.childNodes.length };
+            };
+
+            const resolveEndpoint = saved =>
+                saved.inside ? findPos(saved.offset) : { node: saved.node, offset: saved.offset };
+
+            const anchorPos = resolveEndpoint(savedAnchor);
+            const focusPos = resolveEndpoint(savedFocus);
+
+            if (typeof selection.setBaseAndExtent === "function") {
+                selection.setBaseAndExtent(
+                    anchorPos.node,
+                    anchorPos.offset,
+                    focusPos.node,
+                    focusPos.offset
+                );
+            } else {
+                const restored = document.createRange();
+                restored.setStart(anchorPos.node, anchorPos.offset);
+                restored.setEnd(focusPos.node, focusPos.offset);
+                selection.removeAllRanges();
+                selection.addRange(restored);
+            }
+        }
     }
 
     /**
@@ -948,9 +1148,29 @@ class JSEditor {
         const debugButtons = docById("debugButtons");
 
         if (codebox && codeLines && debugButtons) {
-            codebox.addEventListener("scroll", () => {
-                codeLines.scrollTop = codebox.scrollTop;
-                debugButtons.scrollTop = codebox.scrollTop;
+            let syncing = false;
+            const syncFrom = (source, ...targets) => {
+                if (syncing) return;
+                syncing = true;
+                for (const target of targets) {
+                    target.scrollTop = source.scrollTop;
+                }
+                syncing = false;
+            };
+            codebox.addEventListener("scroll", () => syncFrom(codebox, codeLines, debugButtons));
+            debugButtons.addEventListener("scroll", () => {
+                const gutterMax = Math.max(
+                    0,
+                    debugButtons.scrollHeight - debugButtons.clientHeight
+                );
+                if (
+                    debugButtons.scrollHeight > 0 &&
+                    debugButtons.scrollTop >= gutterMax &&
+                    codebox.scrollTop > gutterMax
+                ) {
+                    return;
+                }
+                syncFrom(debugButtons, codebox, codeLines);
             });
         }
     }
@@ -1024,10 +1244,25 @@ class JSEditor {
     /**
      * Update the blocks on canvas based on the JS code in editor.
      *
-     * @returns {Void}
+     * @returns {Promise<void>}
      */
-    async _codeToBlocks() {
+    _codeToBlocks() {
+        if (this._showingHelp) return Promise.resolve();
+
+        this._conversion ??= this._convertCode().finally(() => {
+            this._conversion = null;
+        });
+        return this._conversion;
+    }
+
+    /**
+     * Converts the code in the editor and puts its stacks in place of the ones it was made from.
+     *
+     * @returns {Promise<void>}
+     */
+    async _convertCode() {
         JSEditor.clearConsole();
+        this._logSkippedStacks();
 
         try {
             if (!window.ast2blocklist_config && window.ast2blocklist_config_ready) {
@@ -1073,35 +1308,69 @@ class JSEditor {
             if (!blockList || blockList.length === 0) {
                 throw new Error(_("No valid blocks could be generated from the code."));
             }
-            const activity = this.activity;
-            // Wait for blocks to be trashed, loaded, and fully processed
-            // before returning. loadNewBlocks processes blocks in async
-            // chunks, so we must wait for the "finishedLoading" pubsub
-            // event which fires after all blocks are ready.
-            await new Promise(resolve => {
-                const __afterLoad = () => {
-                    pubsub.off("finishedLoading", __afterLoad);
-                    resolve();
-                };
-                pubsub.on("finishedLoading", __afterLoad);
+            this._restoreActionNames(blockList);
 
-                const __listener = () => {
-                    activity.blocks.loadNewBlocks(blockList);
-                    activity.stage.removeEventListener("trashsignal", __listener, false);
-                    this._trashSignalListener = null;
+            const { blocks } = this.activity;
+            await this._whenIdle();
+            const replaced = [...this._codeStacks.keys()].filter(blk => this._isLiveRoot(blk));
+            JSGenerate.run();
+            if (replaced.some(blk => this._snapshot(blk) !== this._codeStacks.get(blk))) {
+                throw new Error(
+                    _(
+                        "The blocks changed after this code was made. Press Reset Code to make it again."
+                    )
+                );
+            }
+            await this._trashStacks(replaced);
+
+            // Wait for blocks to be loaded and fully processed before
+            // returning. loadNewBlocks processes blocks in async chunks, so
+            // we must wait for the "finishedLoading" or "loadFailed" pubsub
+            // event of this load.
+            const {
+                firstBlock,
+                endBlock = firstBlock + blockList.length,
+                error
+            } = await new Promise(resolve => {
+                let loadToken = null;
+                const settle = payload => {
+                    if (loadToken !== null && payload.token !== loadToken) return;
+                    pubsub.off("finishedLoading", settle);
+                    pubsub.off("loadFailed", settle);
+                    resolve(payload);
                 };
-                if (this._trashSignalListener) {
-                    activity.stage.removeEventListener(
-                        "trashsignal",
-                        this._trashSignalListener,
-                        false
-                    );
+                pubsub.on("finishedLoading", settle);
+                pubsub.on("loadFailed", settle);
+                const next = blocks.blockList.length;
+                try {
+                    loadToken = blocks.loadNewBlocks(blockList);
+                } catch (e) {
+                    settle({ firstBlock: next, endBlock: blocks.blockList.length, error: e });
                 }
-                this._trashSignalListener = __listener;
-                activity.stage.addEventListener("trashsignal", __listener, false);
-                // Clear the canvas but leave the JS editor open
-                activity.sendAllToTrash(false, false, false);
             });
+            const loaded = [...blockList.keys()]
+                .map(i => firstBlock + i)
+                .filter(blk => blk < endBlock && this._isLiveRoot(blk));
+
+            blocks.trashStacks.push(...replaced);
+            if (error) {
+                // Put the stacks back as they were, so trying again finds them.
+                await this._trashStacks(loaded);
+                for (const blk of replaced) {
+                    this.activity._restoreTrashById(blk);
+                }
+                throw error;
+            }
+            // A stack edited while other loads finish no longer matches the code.
+            const fresh = loaded.map(blk => this._blocksOf(blk));
+            await this._whenIdle();
+            JSGenerate.run();
+            this._codeStacks = new Map(
+                loaded.map((blk, i) => [
+                    blk,
+                    this._blocksOf(blk) === fresh[i] ? this._snapshot(blk) : null
+                ])
+            );
         } catch (e) {
             JSEditor.logConsole(
                 "message" in e ? e.message : e.prefix + this._code.substring(e.start, e.end),
@@ -1120,13 +1389,167 @@ class JSEditor {
     _generateCode() {
         JSGenerate.run(true);
         this._code = JSGenerate.code;
+        this._codeStacks = JSGenerate.stackASTs;
+        this._skippedStacks = JSGenerate.skippedStacks;
+        this._actionNames = JSGenerate.actionIdentifiers;
         this._jar.updateCode(this._code);
         this._setLinesCount(this._code);
         const helpBtn = docById("js_editor_help_btn");
         if (helpBtn) {
             helpBtn.style.color = "white";
+            helpBtn.setAttribute("aria-pressed", "false");
         }
+        if (this._runBtn) this._runBtn.setAttribute("aria-disabled", "false");
+        if (this._convertBtn) this._convertBtn.setAttribute("aria-disabled", "false");
         this._showingHelp = false;
+
+        JSEditor.clearConsole();
+        this._logSkippedStacks();
+    }
+
+    /**
+     * Triggered when the "Reset Code" button is pressed. Waits for a conversion in flight, so
+     * the code is made from the blocks it leaves.
+     *
+     * @returns {Promise<void>}
+     */
+    async _resetCode() {
+        await this._conversion?.catch(() => {});
+        this._generateCode();
+    }
+
+    /**
+     * Lists the stacks the code leaves out, which stay as blocks.
+     *
+     * @returns {void}
+     */
+    _logSkippedStacks() {
+        for (const { name, error } of this._skippedStacks) {
+            JSEditor.logConsole(
+                `${_("Kept as blocks, not in the code:")} ${name ?? _("start")} (${error})`,
+                "darkorange"
+            );
+        }
+        if (typeof ASTUtils !== "undefined" && ASTUtils.skippedBlocks?.size > 0) {
+            const skipped = [...ASTUtils.skippedBlocks].sort().join(", ");
+            JSEditor.logConsole(
+                `${_("Partial JavaScript export, skipped blocks without mapping:")} ${skipped}`,
+                "darkorange"
+            );
+        }
+    }
+
+    /**
+     * Trashes stacks, but not the loose calls that trashing an action takes along. The stacks
+     * are kept out of Undo and out of the user's trash, which drops its oldest stacks past a
+     * limit.
+     *
+     * @param {Number[]} stacks - top blocks of the stacks
+     * @returns {Promise<void>} resolves once their actions have left the palette
+     */
+    _trashStacks(stacks) {
+        const { blocks } = this.activity;
+        const actions = stacks.filter(blk => blocks.blockList[blk].name === "action").length;
+        const inStacks = new Set(
+            stacks.flatMap(blk => {
+                blocks.findDragGroup(blk);
+                return blocks.dragGroup;
+            })
+        );
+        const others = blocks.blockList.filter(
+            block => block && !block.trash && !inStacks.has(block.blockIndex)
+        );
+        const userTrash = blocks.trashStacks.splice(0);
+        for (const blk of stacks) {
+            blocks.sendStackToTrash(blocks.blockList[blk], false);
+            blocks.trashStacks.length = 0;
+        }
+        blocks.trashStacks.push(...userTrash);
+        for (const block of others.filter(block => block.trash)) {
+            block.trash = false;
+            block.show();
+        }
+        // A trashed action leaves the palette late, so a namesake loads after that.
+        return new Promise(resolve => setTimeout(resolve, 100 * actions));
+    }
+
+    /**
+     * Gives actions and their calls back the names the code was made with, which may not be
+     * JavaScript identifiers, so stacks left as blocks still find them.
+     *
+     * @param {Array} blockList - blocks converted from the code
+     * @returns {void}
+     */
+    _restoreActionNames(blockList) {
+        for (const [, block, , , connections] of blockList) {
+            const named =
+                block === "action"
+                    ? blockList[connections[1]]?.[1][1]
+                    : ["nameddo", "nameddoArg"].includes(block[0]) && block[1];
+            if (named && this._actionNames.has(named.value)) {
+                named.value = this._actionNames.get(named.value);
+            }
+        }
+    }
+
+    /**
+     * Whether blk is the top of a live stack, including a block a failed load left without
+     * connections.
+     *
+     * @param {Number} blk - Block index in blocks.blockList
+     * @returns {Boolean}
+     */
+    _isLiveRoot(blk) {
+        const block = this.activity.blocks.blockList[blk];
+        return Boolean(block) && !block.trash && (block.connections[0] ?? null) === null;
+    }
+
+    /**
+     * What a stack stands for in the code: what it exports as, or its blocks if it is a loose
+     * stack, which does not export alone.
+     *
+     * @param {Number} blk - Block index in blocks.blockList
+     * @returns {String}
+     */
+    _snapshot(blk) {
+        return JSGenerate.stackASTs.get(blk) ?? this._blocksOf(blk);
+    }
+
+    /**
+     * The blocks of a stack with their values and connections.
+     *
+     * @param {Number} blk - Block index in blocks.blockList
+     * @returns {String}
+     */
+    _blocksOf(blk) {
+        const { blocks } = this.activity;
+        blocks.findDragGroup(blk);
+        return JSON.stringify(
+            blocks.dragGroup.map(i => {
+                const { name, value, connections } = blocks.blockList[i];
+                return [name, value, connections];
+            })
+        );
+    }
+
+    /**
+     * Waits for every load in the queue to end, so the blocks read next are whole.
+     *
+     * @returns {Promise<void>}
+     */
+    async _whenIdle() {
+        const { blocks } = this.activity;
+        while (blocks.isLoading()) {
+            await new Promise(resolve => {
+                const done = () => {
+                    pubsub.off("finishedLoading", done);
+                    pubsub.off("loadFailed", done);
+                    resolve();
+                };
+                pubsub.on("finishedLoading", done);
+                pubsub.on("loadFailed", done);
+            });
+        }
     }
 
     /**
@@ -1159,6 +1582,10 @@ class JSEditor {
         const debugContainer = docById("debugButtons");
         if (!debugContainer) return;
 
+        const focusedIndex = Array.prototype.indexOf.call(
+            debugContainer.children,
+            document.activeElement
+        );
         const lines = code.replace(/\n+$/, "\n").split("\n");
         const fragment = document.createDocumentFragment();
 
@@ -1171,41 +1598,202 @@ class JSEditor {
             btnDiv.style.height = "20px";
             btnDiv.style.lineHeight = "20px";
 
+            const scrollCodeToLine = () => {
+                const codebox = this._editor
+                    ? this._editor.querySelector(".editor")
+                    : document.querySelector(".editor");
+                const codeLines = docById("editorLines");
+                if (!codebox || !codebox.clientHeight) return;
+                const { top: lineTop, bottom: lineBottom } = this._getRenderedLineBounds(
+                    codebox,
+                    lineNumber,
+                    20
+                );
+                let nextScrollTop = codebox.scrollTop;
+                if (lineTop < nextScrollTop) {
+                    nextScrollTop = Math.max(0, lineTop);
+                } else if (lineBottom > nextScrollTop + codebox.clientHeight) {
+                    nextScrollTop = lineBottom - codebox.clientHeight;
+                }
+                if (nextScrollTop !== codebox.scrollTop) {
+                    codebox.scrollTop = nextScrollTop;
+                    debugContainer.scrollTop = nextScrollTop;
+                    if (codeLines) codeLines.scrollTop = nextScrollTop;
+                }
+            };
+
             if (lineContent === "") {
                 btnDiv.textContent = "\u00a0";
             } else if (hasDebugger) {
+                const removeLabel = `Remove debugger from line ${lineNumber + 1}`;
                 btnDiv.style.cursor = "pointer";
                 btnDiv.style.opacity = "1";
                 btnDiv.style.pointerEvents = "auto";
                 btnDiv.style.borderRadius = "4px";
-                btnDiv.title = `Remove debugger from line ${lineNumber + 1}`;
+                btnDiv.title = removeLabel;
                 btnDiv.textContent = "🔴";
+                btnDiv.addEventListener("focus", scrollCodeToLine);
                 btnDiv.addEventListener("click", () => {
                     if (window.jsEditor) window.jsEditor._removeDebuggerFromLine(lineNumber);
                 });
+                makeKeyboardAccessible(btnDiv, removeLabel);
+                btnDiv.setAttribute("aria-pressed", "true");
             } else {
+                const addLabel = `Add breakpoint to line ${lineNumber + 1}`;
                 btnDiv.style.cursor = "pointer";
                 btnDiv.style.opacity = "0";
                 btnDiv.style.transition = "opacity 0.2s ease-in-out";
                 btnDiv.style.pointerEvents = "auto";
-                btnDiv.title = `Add breakpoint to line ${lineNumber + 1}`;
+                btnDiv.title = addLabel;
                 btnDiv.textContent = "🔴";
 
+                let btnHovered = false;
+                let btnFocused = false;
+                const syncBtnOpacity = () => {
+                    btnDiv.style.opacity = btnHovered || btnFocused ? "1" : "0";
+                };
                 btnDiv.addEventListener("mouseenter", () => {
-                    btnDiv.style.opacity = "1";
+                    btnHovered = true;
+                    syncBtnOpacity();
+                });
+                btnDiv.addEventListener("focus", () => {
+                    btnFocused = true;
+                    syncBtnOpacity();
+                    scrollCodeToLine();
                 });
                 btnDiv.addEventListener("mouseleave", () => {
-                    btnDiv.style.opacity = "0";
+                    btnHovered = false;
+                    syncBtnOpacity();
+                });
+                btnDiv.addEventListener("blur", () => {
+                    btnFocused = false;
+                    syncBtnOpacity();
                 });
                 btnDiv.addEventListener("click", () => {
                     if (window.jsEditor) window.jsEditor._addDebuggerToLine(lineNumber);
                 });
+                makeKeyboardAccessible(btnDiv, addLabel);
+                btnDiv.setAttribute("aria-pressed", "false");
             }
             fragment.appendChild(btnDiv);
         }
 
         debugContainer.textContent = "";
         debugContainer.appendChild(fragment);
+        if (focusedIndex >= 0) {
+            const children = debugContainer.children;
+            if (children[focusedIndex] && children[focusedIndex].tabIndex === 0) {
+                children[focusedIndex].focus();
+            } else {
+                let target = null;
+                const maxOffset = Math.max(focusedIndex, children.length - 1 - focusedIndex);
+                for (let offset = 1; offset <= maxOffset; offset++) {
+                    const prev = children[focusedIndex - offset];
+                    if (prev && prev.tabIndex === 0) {
+                        target = prev;
+                        break;
+                    }
+                    const next = children[focusedIndex + offset];
+                    if (next && next.tabIndex === 0) {
+                        target = next;
+                        break;
+                    }
+                }
+                if (target) {
+                    target.focus();
+                } else {
+                    const codebox = this._editor
+                        ? this._editor.querySelector(".editor")
+                        : document.querySelector(".editor");
+                    if (codebox && typeof codebox.focus === "function") {
+                        codebox.focus();
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns rendered vertical bounds for a 0-based line within codebox,
+     * falling back to fixed lineHeight spacing when layout rects are unavailable.
+     *
+     * @param {HTMLElement} codebox - editor code container
+     * @param {Number} lineNumber - 0-based line index
+     * @param {Number} lineHeight - fallback row height in pixels
+     * @returns {{ top: Number, bottom: Number }} top and bottom offsets in pixels
+     */
+    _getRenderedLineBounds(codebox, lineNumber, lineHeight) {
+        const fallbackTop = lineNumber * lineHeight;
+        const fallback = { top: fallbackTop, bottom: fallbackTop + lineHeight };
+
+        if (
+            typeof document.createTreeWalker !== "function" ||
+            typeof document.createRange !== "function" ||
+            typeof codebox.getBoundingClientRect !== "function"
+        ) {
+            return fallback;
+        }
+
+        const walker = document.createTreeWalker(codebox, NodeFilter.SHOW_TEXT, null);
+        let remaining = lineNumber;
+        let startNode = null;
+        let startOffset = 0;
+        let endNode = null;
+        let endOffset = 0;
+        let node = walker.nextNode();
+
+        while (node) {
+            const text = node.nodeValue || "";
+            if (!startNode) {
+                if (remaining === 0) {
+                    startNode = node;
+                    startOffset = 0;
+                } else {
+                    let pos = 0;
+                    while (remaining > 0) {
+                        const nl = text.indexOf("\n", pos);
+                        if (nl === -1) break;
+                        remaining--;
+                        pos = nl + 1;
+                    }
+                    if (remaining === 0) {
+                        startNode = node;
+                        startOffset = pos;
+                    }
+                }
+            }
+            if (startNode) {
+                const searchFrom = node === startNode ? startOffset : 0;
+                const nl = text.indexOf("\n", searchFrom);
+                if (nl !== -1) {
+                    endNode = node;
+                    endOffset = nl;
+                    break;
+                }
+                endNode = node;
+                endOffset = text.length;
+            }
+            node = walker.nextNode();
+        }
+
+        if (!startNode) {
+            return fallback;
+        }
+
+        const range = document.createRange();
+        range.setStart(startNode, startOffset);
+        range.setEnd(endNode || startNode, endNode ? endOffset : startOffset);
+        const lineRect = range.getBoundingClientRect();
+        const codeRect = codebox.getBoundingClientRect();
+
+        if (!lineRect || !lineRect.height || lineRect.height <= 0) {
+            return fallback;
+        }
+
+        return {
+            top: codebox.scrollTop + (lineRect.top - codeRect.top),
+            bottom: codebox.scrollTop + (lineRect.bottom - codeRect.top)
+        };
     }
 
     /**
@@ -1215,6 +1803,7 @@ class JSEditor {
      * @returns {void}
      */
     _addDebuggerToLine(lineNumber) {
+        if (this._showingHelp) return;
         const lines = this._code.split("\n");
         if (lineNumber < 0 || lineNumber >= lines.length || !lines[lineNumber]) {
             return;
@@ -1273,7 +1862,7 @@ class JSEditor {
      * @returns {void}
      */
     _removeDebuggerFromLine(lineNumber) {
-        // Allow removing breakpoints at any time
+        if (this._showingHelp) return;
         const lines = this._code.split("\n");
         if (lineNumber < 0 || lineNumber >= lines.length || !lines[lineNumber]) {
             return;
@@ -1303,15 +1892,25 @@ class JSEditor {
         const helpBtn = docById("js_editor_help_btn");
 
         if (this._showingHelp) {
-            helpBtn.style.color = "gold";
+            if (helpBtn) {
+                helpBtn.style.color = "gold";
+                helpBtn.setAttribute("aria-pressed", "true");
+            }
             this._codeBck = this._code;
             this._jar.updateCode(JS_API);
             this._setLinesCount(JS_API);
         } else {
-            helpBtn.style.color = "white";
+            if (helpBtn) {
+                helpBtn.style.color = "white";
+                helpBtn.setAttribute("aria-pressed", "false");
+            }
             this._jar.updateCode(this._codeBck);
             this._setLinesCount(this._codeBck);
             this._code = this._codeBck;
+        }
+        if (this._runBtn) this._runBtn.setAttribute("aria-disabled", String(this._showingHelp));
+        if (this._convertBtn) {
+            this._convertBtn.setAttribute("aria-disabled", String(this._showingHelp));
         }
     }
 
@@ -1366,11 +1965,17 @@ class JSEditor {
         if (this.isOpen) {
             this.isOpen = false;
             editorconsole.style.display = "none";
-            if (arrowBtn) arrowBtn.textContent = "keyboard_arrow_up";
+            if (arrowBtn) {
+                arrowBtn.textContent = "keyboard_arrow_up";
+                arrowBtn.setAttribute("aria-expanded", "false");
+            }
         } else {
             this.isOpen = true;
             editorconsole.style.display = "block";
-            if (arrowBtn) arrowBtn.textContent = "keyboard_arrow_down";
+            if (arrowBtn) {
+                arrowBtn.textContent = "keyboard_arrow_down";
+                arrowBtn.setAttribute("aria-expanded", "true");
+            }
         }
     }
 

@@ -44,6 +44,7 @@ global.normalizeNoteAccidentals = note => note;
 global.Singer = { defaultBPMFactor: 1 };
 global.MATRIXSOLFEHEIGHT = 30;
 global.MATRIXSOLFEWIDTH = 80;
+global.DEFAULTVOICE = "electronic synth";
 
 const PitchDrumMatrixPlayback = global.PitchDrumMatrixPlayback;
 const METHODS = [
@@ -133,6 +134,16 @@ describe("PitchDrumMatrixPlayback", () => {
         pdm._setPlayButtonIcon("play");
         expect(icon()).toBe("Play");
         expect(pdm.playButton.querySelectorAll("img")).toHaveLength(1);
+    });
+
+    test("_setPlayButtonIcon updates the button's own accessible name, not just the icon's tooltip", () => {
+        grid([]);
+
+        pdm._setPlayButtonIcon("stop");
+        expect(pdm.playButton.getAttribute("aria-label")).toBe("Stop");
+
+        pdm._setPlayButtonIcon("play");
+        expect(pdm.playButton.getAttribute("aria-label")).toBe("Play");
     });
 
     test("plays each mapped row in turn, a second apart", () => {

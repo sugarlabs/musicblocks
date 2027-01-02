@@ -58,6 +58,138 @@ describe("ASTUtils", () => {
         });
     });
 
+    describe("_getBlockAST with skipUnsupportedBlocks option", () => {
+        beforeEach(() => {
+            ASTUtils.skippedBlocks.clear();
+        });
+
+        it("keeps surrounding blocks when skipUnsupportedBlocks is true", () => {
+            JSInterface.isSetter.mockImplementation(name => name === "setKey");
+            JSInterface.getSetterName.mockImplementation(name => name);
+            JSInterface.isMethod.mockReturnValue(false);
+
+            const result = ASTUtils._getBlockAST(
+                [
+                    ["setKey", ["C"]],
+                    ["blockWithNoMapping", []],
+                    ["setKey", ["G"]]
+                ],
+                1,
+                { skipUnsupportedBlocks: true }
+            );
+
+            expect(result).toHaveLength(2);
+            expect(result[0]).toEqual(ASTUtils._getSetAST("setKey", ["C"]));
+            expect(result[1]).toEqual(ASTUtils._getSetAST("setKey", ["G"]));
+            expect([...ASTUtils.skippedBlocks]).toEqual(["blockWithNoMapping"]);
+        });
+
+        it("keeps inner blocks of an unsupported clamp and unmapped underscore block", () => {
+            JSInterface.isSetter.mockImplementation(name => name === "setKey");
+            JSInterface.getSetterName.mockImplementation(name => name);
+            JSInterface.isMethod.mockReturnValue(false);
+
+            const result = ASTUtils._getBlockAST(
+                [
+                    [
+                        "unsupportedClamp",
+                        [],
+                        [["setKey", ["A"]]],
+                        [["unknown_subblock", [], [["setKey", ["B"]]]]]
+                    ]
+                ],
+                1,
+                { skipUnsupportedBlocks: true }
+            );
+
+            expect(result).toHaveLength(2);
+            expect(result[0]).toEqual(ASTUtils._getSetAST("setKey", ["A"]));
+            expect(result[1]).toEqual(ASTUtils._getSetAST("setKey", ["B"]));
+            expect([...ASTUtils.skippedBlocks].sort()).toEqual([
+                "unknown_subblock",
+                "unsupportedClamp"
+            ]);
+        });
+
+        it("throws by default for unsupported blocks so stack-level skipping works", () => {
+            JSInterface.isSetter.mockReturnValue(false);
+            JSInterface.isMethod.mockReturnValue(false);
+
+            expect(() => ASTUtils._getBlockAST([["blockWithNoMapping", []]], 1)).toThrow(
+                'CANNOT PROCESS "blockWithNoMapping" BLOCK'
+            );
+            expect(ASTUtils.skippedBlocks.size).toBe(0);
+        });
+
+        it("forwards skipUnsupportedBlocks through repeat, if/ifthenelse, while, forever, until, and mapped clamps", () => {
+            JSInterface.isSetter.mockImplementation(name => name === "setKey");
+            JSInterface.getSetterName.mockImplementation(name => name);
+            JSInterface.isMethod.mockImplementation(name => name === "mappedClamp");
+            JSInterface.isClampBlock.mockImplementation(name => name === "mappedClamp");
+            JSInterface.getMethodName.mockImplementation(name => name);
+
+            const nestedWithUnsupported = tag => [
+                ["turtleshell_" + tag, []],
+                ["setKey", ["C"]]
+            ];
+
+            const containers = [
+                ["repeat", [2], nestedWithUnsupported("repeat")],
+                ["if", [true], nestedWithUnsupported("if")],
+                [
+                    "ifthenelse",
+                    [true],
+                    nestedWithUnsupported("ifthen"),
+                    nestedWithUnsupported("ifelse")
+                ],
+                ["while", [true], nestedWithUnsupported("while")],
+                ["forever", [], nestedWithUnsupported("forever")],
+                ["until", [false], nestedWithUnsupported("until")],
+                ["mappedClamp", [], nestedWithUnsupported("clamp")]
+            ];
+
+            const result = ASTUtils._getBlockAST(containers, 0, {
+                skipUnsupportedBlocks: true
+            });
+
+            expect(result).toHaveLength(7);
+            expect([...ASTUtils.skippedBlocks].sort()).toEqual([
+                "turtleshell_clamp",
+                "turtleshell_forever",
+                "turtleshell_if",
+                "turtleshell_ifelse",
+                "turtleshell_ifthen",
+                "turtleshell_repeat",
+                "turtleshell_until",
+                "turtleshell_while"
+            ]);
+        });
+
+        it("still throws inside nested containers when skipUnsupportedBlocks is omitted", () => {
+            JSInterface.isSetter.mockImplementation(name => name === "setKey");
+            JSInterface.getSetterName.mockImplementation(name => name);
+            JSInterface.isMethod.mockImplementation(name => name === "mappedClamp");
+            JSInterface.isClampBlock.mockImplementation(name => name === "mappedClamp");
+            JSInterface.getMethodName.mockImplementation(name => name);
+
+            const containers = [
+                ["repeat", [2], [["turtleshell", []]]],
+                ["if", [true], [["turtleshell", []]]],
+                ["ifthenelse", [true], [["setKey", ["C"]]], [["turtleshell", []]]],
+                ["while", [true], [["turtleshell", []]]],
+                ["forever", [], [["turtleshell", []]]],
+                ["until", [false], [["turtleshell", []]]],
+                ["mappedClamp", [], [["turtleshell", []]]]
+            ];
+
+            for (const container of containers) {
+                expect(() => ASTUtils._getBlockAST([container], 0)).toThrow(
+                    'CANNOT PROCESS "turtleshell" BLOCK'
+                );
+            }
+        });
+    });
+
     describe("_getSetAST", () => {
         it("should return the AST for a setter statement", () => {
             const identifier = "testIdentifier";
@@ -247,7 +379,7 @@ describe("ASTUtils", () => {
         // Repeat works out its count once before running the body, so a body
         // that changes the value the count came from mustn't change it.
         it("should work out a non-literal count once, before the loop runs", () => {
-            const code = astring.generate(ASTUtils._getForLoopAST(["box_n"], [], 0));
+            const code = astring.generate(ASTUtils._getForLoopAST([["box", "n"]], [], 0));
             let runs = 0;
             new Function(
                 "MathUtility",
@@ -340,7 +472,7 @@ describe("ASTUtils", () => {
 
     describe("_getIncrementStmntAST", () => {
         it("should return the AST for an increment statement", () => {
-            const args = ["box_testIdentifier", "testArg"];
+            const args = [["box", "testIdentifier"], "testArg"];
             const isIncrement = true;
             const result = ASTUtils._getIncrementStmntAST(args, isIncrement);
             expect(result).toEqual({
@@ -366,7 +498,7 @@ describe("ASTUtils", () => {
         });
 
         it("should return the AST for a decrement statement", () => {
-            const args = ["box_testIdentifier", "testArg"];
+            const args = [["box", "testIdentifier"], "testArg"];
             const isIncrement = false;
             const result = ASTUtils._getIncrementStmntAST(args, isIncrement);
             expect(result).toEqual({
@@ -389,6 +521,104 @@ describe("ASTUtils", () => {
                     }
                 }
             });
+        });
+
+        it("should keep a named box called box_x as identifier box_x", () => {
+            const result = ASTUtils._getIncrementStmntAST([["box", "box_x"], 1], true);
+            expect(result.expression.left).toEqual({ type: "Identifier", name: "box_x" });
+        });
+
+        it("should pass a non-identifier named box name to incrementBox", () => {
+            const result = ASTUtils._getIncrementStmntAST([["box", "my score"], 2], false);
+            expect(result.expression.argument.callee.property.name).toBe("incrementBox");
+            expect(result.expression.argument.arguments[0]).toEqual({
+                type: "Literal",
+                value: "my score"
+            });
+        });
+
+        it("should assign directly when incrementing a valid identifier inside a box block", () => {
+            const result = ASTUtils._getIncrementStmntAST([["box", ["score"]], 1], true);
+            expect(result).toEqual({
+                type: "ExpressionStatement",
+                expression: {
+                    type: "AssignmentExpression",
+                    left: { type: "Identifier", name: "score" },
+                    operator: "=",
+                    right: {
+                        type: "BinaryExpression",
+                        left: { type: "Identifier", name: "score" },
+                        right: { type: "Literal", value: 1 },
+                        operator: "+"
+                    }
+                }
+            });
+        });
+
+        it("should pass resolved name literal and negated delta to incrementBox for non-identifier box block names", () => {
+            const result = ASTUtils._getIncrementStmntAST([["box", ["my score"]], 2], false);
+            expect(result.expression.argument.callee.property.name).toBe("incrementBox");
+            expect(result.expression.argument.arguments).toEqual([
+                { type: "Literal", value: "my score" },
+                {
+                    type: "UnaryExpression",
+                    operator: "-",
+                    argument: { type: "Literal", value: 2 },
+                    prefix: true
+                }
+            ]);
+        });
+
+        it("should pass resolved dynamic expression to incrementBox for indirect box blocks", () => {
+            const result = ASTUtils._getIncrementStmntAST([["box", [["box", "target"]]], 1], true);
+            expect(result.expression.argument.callee.property.name).toBe("incrementBox");
+            expect(result.expression.argument.arguments[0]).toEqual({
+                type: "Identifier",
+                name: "target"
+            });
+        });
+
+        it("should treat literal text box_x values as identifier box_x instead of variable x", () => {
+            const result = ASTUtils._getIncrementStmntAST([["box", ["box_x"]], 1], true);
+            expect(result).toEqual({
+                type: "ExpressionStatement",
+                expression: {
+                    type: "AssignmentExpression",
+                    left: { type: "Identifier", name: "box_x" },
+                    operator: "=",
+                    right: {
+                        type: "BinaryExpression",
+                        left: { type: "Identifier", name: "box_x" },
+                        right: { type: "Literal", value: 1 },
+                        operator: "+"
+                    }
+                }
+            });
+        });
+
+        it.each(["class", "await"])(
+            "should fall back to incrementBox when box name is reserved word %p",
+            reserved => {
+                const result = ASTUtils._getIncrementStmntAST([["box", [reserved]], 1], true);
+                expect(result.expression.argument.callee.property.name).toBe("incrementBox");
+                expect(result.expression.argument.arguments).toEqual([
+                    { type: "Literal", value: reserved },
+                    { type: "Literal", value: 1 }
+                ]);
+            }
+        );
+
+        it.each([
+            ["empty string", ["box", [""]]],
+            ["null child", ["box", [null]]],
+            ["absent child", ["box", []]]
+        ])("should fall back to incrementBox with empty string for %s", (_label, target) => {
+            const result = ASTUtils._getIncrementStmntAST([target, 1], true);
+            expect(result.expression.argument.callee.property.name).toBe("incrementBox");
+            expect(result.expression.argument.arguments).toEqual([
+                { type: "Literal", value: "" },
+                { type: "Literal", value: 1 }
+            ]);
         });
     });
 
@@ -585,8 +815,8 @@ describe("ASTUtils", () => {
                 return new Function("MathUtility", `return ${astring.generate(ast)}`)(MathUtility);
             };
 
-            expect(compare("bool_true", "bool_false", "bool_true")).toBe(true);
-            expect(compare(1, 2, "bool_false")).toBe(true);
+            expect(compare(["bool", true], ["bool", false], ["bool", true])).toBe(true);
+            expect(compare(1, 2, ["bool", false])).toBe(true);
             expect(compare(0, 2, 2)).toBe(true);
         });
 
@@ -615,6 +845,37 @@ describe("ASTUtils", () => {
                 arguments: ASTUtils._getArgsAST(args)
             });
         });
+        // Every operator the JS importer turns into a block has to come back out as an operator
+        // that imports to the same block. A block missing from the export table falls through to
+        // JSInterface.getMethodName, which returns null in the app, so it exports as `null(a, b)`.
+        describe("round-trips every operator block through ast2blocks.json", () => {
+            const { argument_blocks: argumentBlocks } = require("../ast2blocks.json");
+            const operatorMap = type =>
+                argumentBlocks.find(entry =>
+                    entry.ast.identifiers.some(id => id.property === "type" && id.value === type)
+                ).name_map;
+            const binary = operatorMap("BinaryExpression");
+            const logical = operatorMap("LogicalExpression");
+            const mathUtility = argumentBlocks.find(entry =>
+                entry.ast.identifiers.some(
+                    id => id.property === "callee.object.name" && id.value === "MathUtility"
+                )
+            ).name_map;
+
+            it.each(Object.entries(binary))("%s imports as %s and exports back", (op, block) => {
+                const result = ASTUtils._getArgExpAST(block, ["arg1", "arg2"]);
+                if (result.type === "CallExpression") {
+                    // xor exports as MathUtility.doXor, which imports through that table instead.
+                    const [object, method] = result.callee.name.split(".");
+                    expect(object).toBe("MathUtility");
+                    expect(mathUtility[method]).toBe(block);
+                    return;
+                }
+                expect(["BinaryExpression", "LogicalExpression"]).toContain(result.type);
+                const imported = result.type === "LogicalExpression" ? logical : binary;
+                expect(imported[result.operator]).toBe(block);
+            });
+        });
     });
 
     describe("_getArgsAST", () => {
@@ -635,7 +896,7 @@ describe("ASTUtils", () => {
         });
 
         it("should return the AST for a boolean argument", () => {
-            const args = ["bool_true"];
+            const args = [["bool", true]];
             const result = ASTUtils._getArgsAST(args);
             expect(result).toEqual([
                 {
@@ -646,7 +907,7 @@ describe("ASTUtils", () => {
         });
 
         it("should return the AST for a box argument", () => {
-            const args = ["box_testBox"];
+            const args = [["box", "testBox"]];
             const result = ASTUtils._getArgsAST(args);
             expect(result).toEqual([
                 {
@@ -655,6 +916,20 @@ describe("ASTUtils", () => {
                 }
             ]);
         });
+
+        // Text that merely looks like the old box_/bool_ encoding is text:
+        // only the tagged ["box", name] / ["bool", value] forms are special.
+        it.each(["box_foo", "box_my box", "box_1", "bool_true", "bool_false"])(
+            "should export the literal text %p as a string",
+            text => {
+                expect(ASTUtils._getArgsAST([text])).toEqual([
+                    {
+                        type: "Literal",
+                        value: text
+                    }
+                ]);
+            }
+        );
 
         it("should return the AST for a getter argument", () => {
             const args = [{ 0: "getter_testGetter" }];
@@ -762,6 +1037,15 @@ describe("ASTUtils", () => {
             expect(ASTUtils._getBlockAST(null)).toEqual([]);
         });
 
+        it("should refuse a comment block, which JavaScript can't keep", () => {
+            JSInterface.isSetter.mockReturnValue(false);
+            JSInterface.isMethod.mockReturnValue(false);
+
+            expect(() => ASTUtils._getBlockAST([["comment", ["note to self"]]])).toThrow(
+                'CANNOT PROCESS "comment" BLOCK'
+            );
+        });
+
         it("should return the AST for an if block", () => {
             const flows = [["if", ["testArg"], [["action1", ["arg1"]]]]];
             JSInterface.isMethod.mockReturnValue(true);
@@ -844,6 +1128,54 @@ describe("ASTUtils", () => {
                     discriminant: ASTUtils._getArgsAST(["testArg"])[0],
                     cases: ASTUtils._getBlockAST(["flow"], iteratorNum)
                 }
+            ]);
+        });
+
+        it("should keep only the last Default block in a switch", () => {
+            // Music Blocks runs the last Default when no Case matches,
+            // and JavaScript allows only one default clause, so an
+            // earlier Default must not be exported.
+            const body = name => [["incrementOne", [name]]];
+            const flows = [
+                [
+                    "switch",
+                    [1],
+                    [
+                        ["case", [1], body("one")],
+                        ["defaultcase", null, body("first")],
+                        ["defaultcase", null, body("second")]
+                    ]
+                ]
+            ];
+            const result = ASTUtils._getBlockAST(flows, 0);
+            expect(result[0].cases).toHaveLength(2);
+            expect(result[0].cases[0].test).toEqual({ type: "Literal", value: 1 });
+            expect(result[0].cases[1].test).toBeNull();
+            expect(result[0].cases[1].consequent).toEqual([
+                ...ASTUtils._getBlockAST(body("second"), 0),
+                { type: "BreakStatement", label: null }
+            ]);
+        });
+
+        it("should keep only the last of three Default blocks with no Case", () => {
+            const body = name => [["incrementOne", [name]]];
+            const flows = [
+                [
+                    "switch",
+                    [1],
+                    [
+                        ["defaultcase", null, body("first")],
+                        ["defaultcase", null, body("second")],
+                        ["defaultcase", null, body("third")]
+                    ]
+                ]
+            ];
+            const result = ASTUtils._getBlockAST(flows, 0);
+            expect(result[0].cases).toHaveLength(1);
+            expect(result[0].cases[0].test).toBeNull();
+            expect(result[0].cases[0].consequent).toEqual([
+                ...ASTUtils._getBlockAST(body("third"), 0),
+                { type: "BreakStatement", label: null }
             ]);
         });
 
@@ -1110,6 +1442,140 @@ describe("ASTUtils", () => {
                 ];
                 expect(ASTUtils.getBoxNames(trees)).toEqual(["pitch", "count"]);
             });
+        });
+    });
+
+    describe("box names", () => {
+        const acorn = require("../../../lib/acorn.min");
+
+        // Stores, increments and reads a box with this name inside a mouse, then parses the code.
+        const exportBox = name => {
+            const body = ASTUtils._getBlockAST([
+                ["storein", [name, 5]],
+                ["storein2_" + name, [5]],
+                ["increment", [["box", name], 2]],
+                ["decrementOne", [["box", name]]]
+            ]);
+            body.push({
+                type: "ExpressionStatement",
+                expression: ASTUtils._getArgsAST([["box", name]])[0]
+            });
+            const code = astring.generate({ type: "Program", body });
+            acorn.parse(`(async mouse => { ${code} })`, { ecmaVersion: 2020 });
+            return code;
+        };
+
+        it("exports a box whose name is an identifier as a variable", () => {
+            const code = exportBox("count");
+            expect(code).toContain("var count = 5;");
+            expect(code).toContain("count = count + 2;");
+            expect(code).not.toContain("Box(");
+        });
+
+        it.each(["class", "for", "new", "mouse", "Math", "actionArgs", "undefined"])(
+            "exports a box named %p through setBox and getBox",
+            name => {
+                const code = exportBox(name);
+                expect(code).not.toMatch(/\bvar\b/);
+                expect(code).toContain(`await mouse.setBox("${name}", 5);`);
+                expect(code).toContain(`await mouse.incrementBox("${name}", 2);`);
+                expect(code).toContain(`mouse.getBox("${name}")`);
+            }
+        );
+    });
+
+    describe("boxes shared between stacks", () => {
+        afterEach(() => ASTUtils.setSharedBoxes([]));
+
+        // Exports each stack, printing its reads after its flows, and runs the stacks in order
+        // against one set of boxes.
+        const run = async stacks => {
+            ASTUtils.setSharedBoxes(stacks.map(({ flows, reads = [] }) => [...flows, reads]));
+            const codes = stacks.map(({ flows, reads = [] }) => {
+                const body = ASTUtils._getBlockAST(flows);
+                for (const read of ASTUtils._getArgsAST(reads)) {
+                    body.push({
+                        type: "ExpressionStatement",
+                        expression: ASTUtils._getMouseCallExpression("print", [read])
+                    });
+                }
+                return astring.generate({ type: "Program", body });
+            });
+            const boxes = {};
+            const printed = [];
+            const mouse = {
+                setBox: (name, value) => (boxes[name] = value),
+                getBox: name => boxes[name],
+                incrementBox: (name, delta) => (boxes[name] = (boxes[name] ?? 0) + delta),
+                print: value => printed.push(value)
+            };
+            const AsyncFunction = (async () => {}).constructor;
+            for (const code of codes) {
+                await new AsyncFunction("mouse", code)(mouse);
+            }
+            return { codes, printed, boxes };
+        };
+
+        it("keeps a box used in only one stack as a variable", async () => {
+            const { codes, printed } = await run([
+                {
+                    flows: [
+                        ["storein2_count", [5]],
+                        ["increment", [["box", "count"], 2]]
+                    ],
+                    reads: [["box", "count"]]
+                }
+            ]);
+            expect(codes[0]).toContain("var count = 5;");
+            expect(codes[0]).not.toContain("Box(");
+            expect(printed).toEqual([7]);
+        });
+
+        it("lets a stack read and change a box another stack stored", async () => {
+            const { codes, printed } = await run([
+                { flows: [["storein", ["count", 5]]] },
+                {
+                    flows: [["increment", [["box", "count"], 2]]],
+                    reads: [
+                        ["box", "count"],
+                        ["box", ["count"]]
+                    ]
+                }
+            ]);
+            expect(codes[0]).toContain('mouse.setBox("count", 5)');
+            expect(codes[1]).toContain('mouse.incrementBox("count", 2)');
+            expect(codes.join("\n")).not.toContain("var ");
+            expect(printed).toEqual([7, 7]);
+        });
+
+        it.each([
+            [["increment", ["count", 2]], 7],
+            [["incrementOne", ["count"]], 6],
+            [["decrementOne", ["count"]], 4]
+        ])(
+            "shares a box that another stack changes with %j naming it by text",
+            async (flow, expected) => {
+                const { codes, boxes } = await run([
+                    { flows: [["storein2_count", [5]]] },
+                    { flows: [flow] }
+                ]);
+                expect(codes.join("\n")).not.toContain("var ");
+                expect(boxes.count).toBe(expected);
+            }
+        );
+
+        it("reads a box that no stack stores through getBox", async () => {
+            const { codes } = await run([{ flows: [], reads: [["box", "count"]] }]);
+            expect(codes[0]).toContain('mouse.getBox("count")');
+        });
+
+        it("doesn't share boxes from an earlier program", async () => {
+            await run([
+                { flows: [["storein2_count", [5]]] },
+                { flows: [], reads: [["box", "count"]] }
+            ]);
+            const { codes } = await run([{ flows: [["storein2_count", [5]]] }]);
+            expect(codes[0]).toContain("var count = 5;");
         });
     });
 

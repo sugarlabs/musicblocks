@@ -68,6 +68,8 @@ class Notation {
      */
     set notationStaging(notationStaging) {
         this._notationStaging = notationStaging;
+        // Text still waiting for a note belongs to the run that was staged before.
+        this._markup = {};
     }
 
     /**
@@ -112,6 +114,98 @@ class Notation {
      */
 
     /**
+     * Sets aside what a turtle has notated so far and starts it empty, for
+     * runs that only count or measure notes.
+     *
+     * @param turtle
+     * @returns {Object} what was set aside, for restoreStaging.
+     */
+    setStagingAside(turtle) {
+        const saved = {
+            _notationStaging: this._notationStaging[turtle],
+            _notationDrumStaging: this._notationDrumStaging[turtle],
+            _markup: this._markup[turtle],
+            _pickupPOW2: this._pickupPOW2[turtle],
+            _pickupPoint: this._pickupPoint[turtle]
+        };
+
+        const temporary = [];
+        this._notationStaging[turtle] = temporary;
+        this._notationDrumStaging[turtle] = [];
+        this._markup[turtle] = [];
+        this._pickupPoint[turtle] = null;
+
+        return { saved, temporary };
+    }
+
+    /**
+     * Puts back what setStagingAside set aside, dropping anything notated since
+     * except the key and tempo it ends with.
+     *
+     * @param turtle
+     * @param {Object} aside - what setStagingAside returned.
+     * @returns {void}
+     */
+    restoreStaging(turtle, { saved, temporary }) {
+        // A turtle restarted in between has new staging, so its notation starts over.
+        if (this._notationStaging[turtle] !== temporary) {
+            this._markup[turtle] = [];
+            return;
+        }
+
+        for (const store in saved) {
+            if (saved[store] === undefined) {
+                delete this[store][turtle];
+            } else {
+                this[store][turtle] = saved[store];
+            }
+        }
+
+        // The meter is put back after a count, but a key or tempo set in it still plays.
+        const settings = this._lastKeyAndTempo(temporary);
+        if (settings.length > 0) {
+            if (this._notationStaging[turtle] === undefined) {
+                this._notationStaging[turtle] = [];
+            }
+            for (const [entry, first, second] of settings) {
+                if (entry === "key") {
+                    this.notationKey(turtle, first, second);
+                } else {
+                    this._notationStaging[turtle].push(entry, first, second);
+                }
+            }
+        }
+    }
+
+    /**
+     * Finds the last key and the last tempo in a staging list, in the order
+     * they were notated.
+     *
+     * @param {Array} staging
+     * @returns {Array} each as [entry, first argument, second argument].
+     */
+    _lastKeyAndTempo(staging) {
+        // How many arguments follow each entry that takes any.
+        const ARGUMENTS = { key: 2, tempo: 2, meter: 2, pickup: 1, markup: 1, markdown: 1 };
+        const last = {};
+
+        for (let i = 0; i < staging.length; i++) {
+            const entry = staging[i];
+            if (typeof entry !== "string" || !Object.hasOwn(ARGUMENTS, entry)) {
+                continue;
+            }
+            if (entry === "key" || entry === "tempo") {
+                last[entry] = { at: i, setting: staging.slice(i, i + 3) };
+            }
+            i += ARGUMENTS[entry];
+        }
+
+        return Object.values(last)
+            .sort((a, b) => a.at - b.at)
+            .map(({ setting }) => setting);
+    }
+
+    /**
      * Sets the notation markup.
      *
      * @param turtle
@@ -137,9 +231,11 @@ class Notation {
      * @param turtle
      * @param insideChord
      * @param drum
+     * @param {boolean} [continues=false] - true for the parts of a note written as several
+     *     before its last, which carries its staccato
      * @returns {void}
      */
-    doUpdateNotation(note, duration, turtle, insideChord, drum) {
+    doUpdateNotation(note, duration, turtle, insideChord, drum, continues = false) {
         const obj = durationToNoteValue(duration);
 
         const tur = this.activity.turtles.ithTurtle(turtle);
@@ -147,7 +243,11 @@ class Notation {
             name => !["noise1", "noise2", "noise3"].includes(name)
         );
         const isNotatedDrum = notatedDrums.length > 0;
-
+        const instrumentName = tur.singer.instrumentNames?.length
+            ? last(tur.singer.instrumentNames)
+            : tur.singer.voices?.length
+              ? last(tur.singer.voices)
+              : "electronic synth";
         this._notationStaging[turtle].push([
             note,
             obj[0],
@@ -155,8 +255,9 @@ class Notation {
             obj[2],
             obj[3],
             insideChord,
-            tur.singer.staccato.length > 0 && last(tur.singer.staccato) > 0,
-            isNotatedDrum ? notatedDrums : null
+            !continues && tur.singer.staccato.length > 0 && last(tur.singer.staccato) > 0,
+            isNotatedDrum ? notatedDrums : null,
+            instrumentName
         ]);
 
         // If an identifiable drum is specified, add the drum.
@@ -226,23 +327,13 @@ class Notation {
      * @returns {void}
      */
     notationVoices(turtle, arg) {
-        switch (arg) {
-            case 1:
-                this._notationStaging[turtle].push("voice one");
-                break;
-            case 2:
-                this._notationStaging[turtle].push("voice two");
-                break;
-            case 3:
-                this._notationStaging[turtle].push("voice three");
-                break;
-            case 4:
-                this._notationStaging[turtle].push("voice four");
-                break;
-            default:
-                this._notationStaging[turtle].push("one voice");
-                break;
-        }
+        // Lilypond has four voice styles, so notes nested deeper share the last one.
+        const markers = ["one voice", "voice one", "voice two", "voice three", "voice four"];
+        const marker = markers[Math.min(arg, 4)];
+
+        this._notationStaging[turtle].push(marker);
+        // The drum staff has the same notes, so it needs the same voices.
+        this._notationDrumStaging[turtle].push(marker);
 
         this._pickupPoint[turtle] = null;
     }
@@ -256,8 +347,8 @@ class Notation {
      * @returns {void}
      */
     notationKey(turtle, key, mode) {
+        // A meter set after the key still goes before the pickup, so keep its place.
         this._notationStaging[turtle].push("key", key, mode);
-        this._pickupPoint[turtle] = null;
     }
 
     /**
@@ -329,17 +420,15 @@ class Notation {
 
         const pickupPoint = this._notationStaging[turtle].length;
 
-        // Lilypond partial must be a combination of powers of two.
         const beat = convertFactor(factor);
-        let obj;
         if (beat !== null) {
             this._notationStaging[turtle].push("pickup", beat);
             this._pickupPOW2[turtle] = true;
         } else {
-            obj = rationalToFraction(1 - factor);
-            for (let i = 0; i < obj[0]; i++) {
-                this.activity.logo.updateNotation(["R"], obj[1], turtle, false, "");
-            }
+            // A length with no note value of its own, such as a triplet eighth, is staged as
+            // Lilypond writes it: a fraction of a whole note, "1*1/12".
+            const [numerator, denominator] = rationalToFraction(factor);
+            this._notationStaging[turtle].push("pickup", `1*${numerator}/${denominator}`);
         }
 
         this._pickupPoint[turtle] = pickupPoint;
@@ -465,6 +554,214 @@ class Notation {
     }
 
     /**
+     * Marks the start of a forever loop whose passes are written out. Export
+     * keeps the loop as a repeat when every pass is the same, and wraps the
+     * written passes in a repeat when they change. The drum staff is built
+     * from the drum staging, so the marker goes there too.
+     *
+     * @param turtle
+     * @returns {void}
+     */
+    notationBeginForever(turtle) {
+        this._notationStaging[turtle].push("begin forever");
+        this._notationDrumStaging[turtle].push("begin forever");
+        this._pickupPoint[turtle] = null;
+    }
+
+    /**
+     * Collapses forever loops whose written passes are all the same into a
+     * repeat, leaving changing loops written out inside a repeat. A loop whose
+     * drum staff changes is left written out too, so both staves keep the same
+     * structure.
+     *
+     * @returns {void}
+     */
+    collapseForeverLoops() {
+        const FOREVER_PASSES = 20;
+        const ARGUMENTS = {
+            key: 2,
+            tempo: 2,
+            meter: 2,
+            pickup: 1,
+            markup: 1,
+            markdown: 1
+        };
+        const findMarkers = staging => {
+            const markers = [];
+            if (!Array.isArray(staging)) return markers;
+            for (let i = 0; i < staging.length; i++) {
+                const entry = staging[i];
+                if (entry === "begin forever") markers.push(i);
+                if (typeof entry === "string" && Object.hasOwn(ARGUMENTS, entry)) {
+                    i += ARGUMENTS[entry];
+                }
+            }
+            return markers;
+        };
+        const findLoopEnd = (staging, marker) => {
+            const stack = [];
+            const isSpan = entry => entry.startsWith("begin ") || entry.startsWith("end ");
+            const readSpans = (start, end, beforeMarker) => {
+                for (let i = start; i < end; i++) {
+                    const entry = staging[i];
+                    if (typeof entry !== "string") continue;
+                    if (Object.hasOwn(ARGUMENTS, entry)) {
+                        i += ARGUMENTS[entry];
+                        continue;
+                    }
+                    if (!isSpan(entry)) continue;
+                    const [edge, kind] = entry.split(" ");
+                    if (edge === "begin") {
+                        stack.push({ kind, beforeMarker });
+                    } else {
+                        const top = stack[stack.length - 1];
+                        if (top && top.kind === kind) {
+                            const popped = stack.pop();
+                            if (popped.beforeMarker) return i;
+                        }
+                    }
+                }
+                return null;
+            };
+            readSpans(0, marker, true);
+            const cleanup = readSpans(marker + 1, staging.length, false);
+            return cleanup === null ? staging.length : cleanup;
+        };
+        const noteDuration = row => {
+            const tuplet = row[3];
+            if (Array.isArray(tuplet) && Number.isFinite(tuplet[0]) && Number.isFinite(tuplet[1])) {
+                const denominator = tuplet[0] * tuplet[1];
+                if (denominator > 0) return 1 / denominator;
+            }
+            const noteValue = row[1];
+            if (!Number.isFinite(noteValue) || noteValue <= 0) return 0;
+            const dotCount = Number.isFinite(row[2]) && row[2] >= 0 ? row[2] : 0;
+            return (1 / noteValue) * (2 - 1 / Math.pow(2, dotCount));
+        };
+        const noteUnit = (row, start, end) => ({
+            kind: "note",
+            start,
+            end,
+            note: JSON.stringify(row[0]),
+            duration: noteDuration(row),
+            insideChord: row[5],
+            staccato: row[6],
+            extra: JSON.stringify(row.slice(7))
+        });
+        const unitKey = unit =>
+            unit.kind === "note"
+                ? JSON.stringify([
+                      unit.note,
+                      Math.round(unit.duration * 1e9) / 1e9,
+                      unit.insideChord,
+                      unit.staccato,
+                      unit.extra
+                  ])
+                : unit.key;
+        const normalize = (staging, marker, loopEnd) => {
+            const units = [];
+            let i = marker + 1;
+            while (i < loopEnd) {
+                const entry = staging[i];
+                if (Array.isArray(entry)) {
+                    units.push(noteUnit(entry, i, i + 1));
+                    i++;
+                    continue;
+                }
+                if (entry === "tie" && i + 1 < loopEnd && Array.isArray(staging[i + 1])) {
+                    const previous = units[units.length - 1];
+                    const next = staging[i + 1];
+                    if (
+                        previous &&
+                        previous.kind === "note" &&
+                        previous.note === JSON.stringify(next[0]) &&
+                        previous.insideChord === next[5] &&
+                        previous.extra === JSON.stringify(next.slice(7))
+                    ) {
+                        previous.duration += noteDuration(next);
+                        previous.staccato = next[6];
+                        previous.end = i + 2;
+                        i += 2;
+                        continue;
+                    }
+                }
+                const argCount =
+                    typeof entry === "string" && Object.hasOwn(ARGUMENTS, entry)
+                        ? ARGUMENTS[entry]
+                        : 0;
+                const end = Math.min(loopEnd, i + 1 + argCount);
+                units.push({
+                    kind: "marker",
+                    start: i,
+                    end,
+                    key: JSON.stringify(staging.slice(i, end))
+                });
+                i = end;
+            }
+            return units;
+        };
+        const analyze = (staging, marker) => {
+            const loopEnd = findLoopEnd(staging, marker);
+            const units = normalize(staging, marker, loopEnd);
+            const length = units.length / FOREVER_PASSES;
+            let same = units.length % FOREVER_PASSES === 0;
+            if (same) {
+                const first = JSON.stringify(units.slice(0, length).map(unitKey));
+                for (let pass = 1; pass < FOREVER_PASSES; pass++) {
+                    const start = pass * length;
+                    if (JSON.stringify(units.slice(start, start + length).map(unitKey)) !== first) {
+                        same = false;
+                        break;
+                    }
+                }
+            }
+            return {
+                same,
+                loopEnd,
+                firstPassEnd: same && length > 0 ? units[length].start : loopEnd
+            };
+        };
+        const prepare = staging => {
+            if (!Array.isArray(staging)) return null;
+            const markers = findMarkers(staging);
+            if (markers.length === 0) return null;
+            for (let m = markers.length - 2; m >= 0; m--) staging.splice(markers[m], 1);
+            const marker = markers[markers.length - 1] - (markers.length - 1);
+            return { marker, ...analyze(staging, marker) };
+        };
+        const normalizeStaging = (staging, info, collapse) => {
+            if (!info) return;
+            staging[info.marker] = "begin repeat";
+            if (collapse && info.firstPassEnd < info.loopEnd) {
+                staging.splice(info.firstPassEnd, info.loopEnd - info.firstPassEnd);
+            }
+        };
+
+        const turtles = new Set([
+            ...Object.keys(this._notationStaging || {}),
+            ...Object.keys(this._notationDrumStaging || {})
+        ]);
+        const entries = [];
+        let collapse = true;
+        for (const turtle of turtles) {
+            const melody = this._notationStaging?.[turtle];
+            const drums = this._notationDrumStaging?.[turtle];
+            const melodyInfo = prepare(melody);
+            const drumInfo = prepare(drums);
+            if (!melodyInfo && !drumInfo) continue;
+            if ((melodyInfo && !melodyInfo.same) || (drumInfo && !drumInfo.same)) {
+                collapse = false;
+            }
+            entries.push({ melody, drums, melodyInfo, drumInfo });
+        }
+        if (entries.length === 0) return;
+        for (const { melody, drums, melodyInfo, drumInfo } of entries) {
+            normalizeStaging(melody, melodyInfo, collapse);
+            normalizeStaging(drums, drumInfo, collapse);
+        }
+    }
+
+    /**
      * Adds a tie.
      *
      * @param turtle
@@ -473,6 +770,20 @@ class Notation {
     notationInsertTie(turtle) {
         this._notationStaging[turtle].push("tie");
         this._pickupPoint[turtle] = null;
+    }
+
+    /**
+     * Ties the last drum to the next one. A note without a drum is a rest on the
+     * drum staff, and rests aren't tied.
+     *
+     * @param turtle
+     * @returns {void}
+     */
+    notationInsertDrumTie(turtle) {
+        const staging = this._notationDrumStaging[turtle];
+        if (last(staging)[0][0] !== "R") {
+            staging.push("tie");
+        }
     }
 
     /**

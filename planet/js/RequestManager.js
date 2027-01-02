@@ -13,6 +13,16 @@
    exported RequestManager
 */
 
+const resolveNumericOption = (value, defaultValue, { allowZero = true, integer = false } = {}) => {
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+        return defaultValue;
+    }
+    if (integer && !Number.isInteger(value)) {
+        return defaultValue;
+    }
+    return (allowZero ? value >= 0 : value > 0) ? value : defaultValue;
+};
+
 /**
  * RequestManager - Handles rate limiting, request throttling, and retry logic
  * for Planet API calls. Prevents API abuse and improves reliability.
@@ -27,11 +37,18 @@ class RequestManager {
      * @param {number} options.maxConcurrent - Maximum concurrent requests (default: 3)
      */
     constructor(options = {}) {
-        this.minDelay = options.minDelay || 500;
-        this.maxRetries = options.maxRetries || 3;
-        this.baseRetryDelay = options.baseRetryDelay || 1000;
-        this.maxConcurrent = options.maxConcurrent || 3;
-        this.timeoutMs = options.timeoutMs || 30000;
+        const opts = options && typeof options === "object" ? options : {};
+        this.minDelay = resolveNumericOption(opts.minDelay, 500, { allowZero: true });
+        this.maxRetries = resolveNumericOption(opts.maxRetries, 3, {
+            allowZero: true,
+            integer: true
+        });
+        this.baseRetryDelay = resolveNumericOption(opts.baseRetryDelay, 1000, { allowZero: true });
+        this.maxConcurrent = resolveNumericOption(opts.maxConcurrent, 3, {
+            allowZero: false,
+            integer: true
+        });
+        this.timeoutMs = resolveNumericOption(opts.timeoutMs, 30000, { allowZero: false });
 
         // Track pending requests to prevent duplicates
         this.pendingRequests = new Map();

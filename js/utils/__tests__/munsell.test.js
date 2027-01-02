@@ -48,6 +48,30 @@ describe("munsell", () => {
             expect(interpColor(undefined, "#123456", 0.5)).toBe("rgba(18, 52, 86, 1)");
             expect(interpColor("#123456", undefined, 0.5)).toBe("rgba(18, 52, 86, 1)");
         });
+
+        it("should return null when both colors are undefined or null", () => {
+            expect(interpColor(undefined, undefined, 0.5)).toBeNull();
+            expect(interpColor(null, null, 0.5)).toBeNull();
+            expect(interpColor(undefined, null, 0.5)).toBeNull();
+            expect(interpColor(null, undefined, 0.5)).toBeNull();
+            expect(interpColor(undefined, undefined, 0)).toBeNull();
+            expect(interpColor(undefined, undefined, 1)).toBeNull();
+            expect(interpColor(null, null, 0)).toBeNull();
+            expect(interpColor(null, null, 1)).toBeNull();
+        });
+
+        it("should handle null color inputs gracefully", () => {
+            expect(interpColor(null, "#ff0000", 0.5)).toBe("rgba(255, 0, 0, 1)");
+            expect(interpColor("#00ff00", null, 0.5)).toBe("rgba(0, 255, 0, 1)");
+            expect(interpColor(null, "#ff0000", 0)).toBe("#ff0000");
+            expect(interpColor(null, "#ff0000", 1)).toBe("#ff0000");
+            expect(interpColor("#00ff00", null, 0)).toBe("#00ff00");
+            expect(interpColor("#00ff00", null, 1)).toBe("#00ff00");
+            expect(interpColor(undefined, "#ff0000", 0)).toBe("#ff0000");
+            expect(interpColor(undefined, "#ff0000", 1)).toBe("#ff0000");
+            expect(interpColor("#00ff00", undefined, 0)).toBe("#00ff00");
+            expect(interpColor("#00ff00", undefined, 1)).toBe("#00ff00");
+        });
     });
 
     describe("getMunsellColor", () => {
@@ -78,6 +102,33 @@ describe("munsell", () => {
             expect(getcolor(0)).toBeDefined();
             expect(getcolor(-10)).toBeDefined();
             expect(getcolor(110)).toBeDefined();
+        });
+
+        it("should fall back to color 0 for non-numeric or non-finite inputs", () => {
+            const fallback = getcolor(0);
+            for (const invalid of [
+                NaN,
+                Infinity,
+                -Infinity,
+                undefined,
+                null,
+                "abc",
+                "50",
+                "",
+                true,
+                {},
+                [],
+                Symbol("color")
+            ]) {
+                expect(getcolor(invalid)).toEqual(fallback);
+            }
+        });
+
+        it("should wrap negative and huge finite values without hanging", () => {
+            expect(getcolor(-10)).toEqual(getcolor(90));
+            expect(getcolor(-100)).toEqual(getcolor(0));
+            expect(getcolor(-1e12)).toEqual(getcolor(0));
+            expect(getcolor(-1e20)).toEqual(getcolor(0));
         });
     });
 

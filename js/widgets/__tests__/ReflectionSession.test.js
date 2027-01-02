@@ -204,6 +204,39 @@ describe("ReflectionSession", () => {
             expect(activity.errorMsg).toHaveBeenCalledWith("Failed to send message.", 3000);
             expect(reflection.isProcessingPendingMessage).toBe(false);
         });
+
+        test("enables Summary when user message reaches minimum even if reply fails", async () => {
+            const historyNine = Array.from({ length: 9 }, (_, i) => ({
+                role: i % 2 ? "user" : "meta",
+                content: "m"
+            }));
+            const reflection = await open(historyNine);
+            expect(reflection.summaryButton.getAttribute("aria-disabled")).toBe("true");
+            // jsdom does not clear the background shorthand on removeProperty.
+            const removeSpy = jest.spyOn(reflection.summaryButton.style, "removeProperty");
+            answers["/chat"] = { error: "Failed to send message." };
+
+            await send(reflection, "Tenth message");
+
+            expect(reflection.chatHistory).toHaveLength(10);
+            expect(reflection.summaryButton.getAttribute("aria-disabled")).toBe("false");
+            expect(removeSpy).toHaveBeenCalledWith("background");
+        });
+
+        test("keeps Summary disabled when history remains below minimum after failed reply", async () => {
+            const historySeven = Array.from({ length: 7 }, (_, i) => ({
+                role: i % 2 ? "user" : "meta",
+                content: "m"
+            }));
+            const reflection = await open(historySeven);
+            answers["/chat"] = { error: "Failed to send message." };
+
+            await send(reflection, "Eighth message");
+
+            expect(reflection.chatHistory).toHaveLength(8);
+            expect(reflection.summaryButton.getAttribute("aria-disabled")).toBe("true");
+            expect(reflection.summaryButton.style.background).toBe("gray");
+        });
     });
 
     describe("updateProjectCode", () => {
@@ -297,6 +330,109 @@ describe("ReflectionSession", () => {
 
             expect(requests("/chat")[0].query).toBe("Question");
             expect(shown(reflection).pop()).toBe("ROHAN: Tell me more.");
+        });
+    });
+
+    describe("error recovery", () => {
+        test("processPendingMessages resets processing state and drains already-queued messages after rejection", async () => {
+            const reflection = await open();
+            let rejectFirst;
+            jest.spyOn(reflection, "generateBotReply")
+                .mockImplementationOnce(() => {
+                    reflection.showTypingIndicator();
+                    return new Promise((_resolve, reject) => {
+                        rejectFirst = reject;
+                    });
+                })
+                .mockResolvedValueOnce({ response: "Queued reply." })
+                .mockResolvedValueOnce({ response: "Recovered." });
+
+            // Send First and keep its reply pending while queueing Second before rejection.
+            reflection.input.value = "First";
+            reflection.sendMessage();
+            reflection.input.value = "Second";
+            reflection.sendMessage();
+            await Promise.resolve();
+
+            rejectFirst(new Error("boom"));
+            await settle();
+
+            expect(reflection.isProcessingPendingMessage).toBe(false);
+            expect(reflection._unansweredTurn).toBeNull();
+            expect(reflection.typingDiv).toBeNull();
+            expect(activity.errorMsg).toHaveBeenCalledWith("Failed to send message.", 3000);
+            expect(shown(reflection)).toEqual([
+                "ROHAN: What did you make?",
+                "YOU: First",
+                "YOU: Second",
+                "ROHAN: Queued reply."
+            ]);
+
+            await send(reflection, "Third");
+            expect(shown(reflection).pop()).toBe("ROHAN: Recovered.");
+        });
+
+        test("processPendingMessages does not clobber a reopened mount when a stale request rejects", async () => {
+            let rejectReply;
+            const reflection = await open();
+            jest.spyOn(reflection, "generateBotReply").mockImplementationOnce(
+                () =>
+                    new Promise((_resolve, reject) => {
+                        rejectReply = reject;
+                    })
+            );
+
+            reflection.pendingMessages.push({
+                text: "First",
+                mentor: reflection.AImentor,
+                algorithm: reflection.projectAlgorithm
+            });
+            const pending = reflection.processPendingMessages();
+            await Promise.resolve();
+
+            // Simulate closing and reopening the widget while the first reply is in flight.
+            reflection._lifecycle.unmount();
+            reflection._lifecycle.mount();
+            reflection.isProcessingPendingMessage = true;
+
+            rejectReply(new Error("stale rejection"));
+            await pending;
+
+            expect(reflection.isProcessingPendingMessage).toBe(true);
+        });
+
+        test("startChatSession resets triggerFirst and clears typing timeout when prepareExport rejects", async () => {
+            const reflection = new ReflectionMatrix();
+            activity.prepareExport.mockRejectedValueOnce(new Error("export failed"));
+            reflection.init(activity);
+            await settle();
+
+            expect(reflection.triggerFirst).toBe(false);
+            expect(reflection.startChatTypingTimeout).toBeNull();
+            expect(reflection.typingDiv).toBeFalsy();
+            expect(activity.errorMsg).toHaveBeenCalledWith("Failed to send message.", 3000);
+
+            // Retrying after failure succeeds once prepareExport recovers.
+            activity.prepareExport.mockResolvedValueOnce("code v1");
+            await reflection.startChatSession();
+            expect(reflection.triggerFirst).toBe(true);
+            expect(shown(reflection)).toEqual(["ROHAN: What did you make?"]);
+        });
+
+        test("getAnalysis hides typing indicator when generateAnalysis rejects", async () => {
+            const historyTen = Array.from({ length: 10 }, (_, i) => ({
+                role: i % 2 ? "user" : "meta",
+                content: "m"
+            }));
+            const reflection = await open(historyTen);
+            jest.spyOn(reflection, "generateAnalysis").mockRejectedValueOnce(
+                new Error("analysis boom")
+            );
+
+            await reflection.getAnalysis();
+
+            expect(reflection.typingDiv).toBeNull();
+            expect(activity.errorMsg).toHaveBeenCalledWith("Failed to send message.", 3000);
         });
     });
 });

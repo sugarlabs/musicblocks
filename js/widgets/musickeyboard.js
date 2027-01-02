@@ -18,7 +18,7 @@
    Singer, noteToFrequency, i18nSolfege, toFraction, DEFAULTVOICE,
    SOLFEGECONVERSIONTABLE, PITCHES, PITCHES2, convertFromSolfege,
    announceToScreenReader, MusicKeyboardEditing, MusicKeyboardRendering,
-   MusicKeyboardPlayback, MusicKeyboardInput */
+   MusicKeyboardPlayback, MusicKeyboardInput, MusicKeyboardLayout, MusicKeyboardSave */
 /*
    Global Locations
     - js/utils/utils.js
@@ -41,6 +41,10 @@
         MusicKeyboardPlayback
     - js/widgets/MusicKeyboardInput.js
         MusicKeyboardInput
+    - js/widgets/MusicKeyboardLayout.js
+        MusicKeyboardLayout
+    - js/widgets/MusicKeyboardSave.js
+        MusicKeyboardSave
 */
 /* exported MusicKeyboard */
 
@@ -50,6 +54,8 @@ MusicKeyboard.dependencies = [
     "widgets/MusicKeyboardRendering",
     "widgets/MusicKeyboardPlayback",
     "widgets/MusicKeyboardInput",
+    "widgets/MusicKeyboardLayout",
+    "widgets/MusicKeyboardSave",
     "widgets/musickeyboard"
 ];
 
@@ -176,6 +182,7 @@ function MusicKeyboard(activity) {
             if (stack.length === 0) {
                 MusicKeyboard._baseKeyDown = document.onkeydown;
                 MusicKeyboard._baseKeyUp = document.onkeyup;
+                window.addEventListener("blur", MusicKeyboard._releaseNotesOnWindowBlur);
             } else {
                 // Opening a new keyboard takes input from the previous owner;
                 // finish any note it is still holding.
@@ -205,6 +212,9 @@ function MusicKeyboard(activity) {
         const wasActive =
             document.onkeydown === this._boundKeyDown && document.onkeyup === this._boundKeyUp;
         stack.splice(existing, 1);
+        if (stack.length === 0) {
+            window.removeEventListener("blur", MusicKeyboard._releaseNotesOnWindowBlur);
+        }
         if (!wasActive) return;
         const owner = stack[stack.length - 1];
         document.onkeydown = owner ? owner._boundKeyDown : MusicKeyboard._baseKeyDown;
@@ -417,10 +427,24 @@ function MusicKeyboard(activity) {
     let selectedNotes = [];
 
     /**
-     * String of active note.
-     * @type {Array}
+     * Active pointer inputs and their associated key releases.
+     * @type {Map}
      */
-    let activeKey = null;
+    const activePointers = new Map();
+
+    const releasePointer = pointerId => {
+        const active = activePointers.get(pointerId);
+        if (!active) return;
+
+        activePointers.delete(pointerId);
+
+        // Keep the note active while another pointer holds the same key.
+        for (const pointer of activePointers.values()) {
+            if (pointer.element === active.element) return;
+        }
+
+        active.onEnd(active.element);
+    };
 
     /**
      * Array of row blocks.
@@ -629,30 +653,28 @@ function MusicKeyboard(activity) {
 
         element.addEventListener("pointerdown", function (e) {
             e.preventDefault(); // prevent ghost mouse events on touch screens
+
+            if (activePointers.has(e.pointerId)) return;
+
             element.setPointerCapture(e.pointerId); // keep events even if finger slides off
-            activeKey = element;
-            onStart(element);
+
+            const alreadyHeld = Array.from(activePointers.values()).some(
+                pointer => pointer.element === element
+            );
+
+            activePointers.set(e.pointerId, { element, onEnd });
+
+            if (!alreadyHeld) onStart(element);
         });
 
-        element.addEventListener("pointerup", function () {
-            if (activeKey === element) {
-                onEnd(element);
-                activeKey = null;
-            } else if (activeKey !== null) {
-                activeKey.dispatchEvent(new Event("pointerup"));
-            }
-        });
+        const finishPointer = e => {
+            releasePointer(e.pointerId);
+        };
 
-        // Clean up note state if the pointer is cancelled mid-press
-        // (e.g., an incoming phone call dismisses the touch).
-        element.addEventListener("pointercancel", function () {
-            if (activeKey === element) {
-                onEnd(element);
-                activeKey = null;
-            } else if (activeKey !== null) {
-                activeKey.dispatchEvent(new Event("pointerup"));
-            }
-        });
+        element.addEventListener("pointerup", finishPointer);
+        // Clean up note state if the pointer is cancelled mid-press.
+        element.addEventListener("pointercancel", finishPointer);
+        element.addEventListener("lostpointercapture", finishPointer);
     };
 
     /**
@@ -666,6 +688,10 @@ function MusicKeyboard(activity) {
          */
         const widgetWindow = window.widgetWindows.windowFor(this, "music keyboard");
         this._midiClosed = false;
+        // The token advances on close, not on every init(): running the Music
+        // Keyboard block again reuses an open window and must not invalidate
+        // the live session's state-change handler or pending MIDI requests.
+        if (!this._midiWindowToken) this._midiWindowToken = 1;
         announceToScreenReader(_("Music Keyboard opened"));
         this.widgetWindow = widgetWindow;
         widgetWindow.clear();
@@ -699,6 +725,15 @@ function MusicKeyboard(activity) {
          */
         widgetWindow.onclose = () => {
             let myNode;
+
+            // Finish all held pointer notes before removing the key elements.
+            for (const pointerId of activePointers.keys()) {
+                releasePointer(pointerId);
+            }
+
+            // Finish any computer-key notes still held before the key handlers
+            // and DOM nodes are torn down.
+            if (typeof this._releaseActiveNotes === "function") this._releaseActiveNotes();
             this._releaseDocumentKeyHandlers();
 
             const keyboardHolder = this._mkbEl("keyboardHolder2");
@@ -732,11 +767,6 @@ function MusicKeyboard(activity) {
             this.stopMetronome();
             this._clearWidgetTimers();
 
-            // Stop any active pointer/keyboard notes
-            if (activeKey !== null) {
-                activeKey.dispatchEvent(new Event("pointerup"));
-            }
-
             // Release any active synthesizer sounds when closing the widget
             if (this.displayLayout) {
                 this.displayLayout.forEach(layoutItem => {
@@ -755,14 +785,31 @@ function MusicKeyboard(activity) {
 
             // Detach only the MIDI listeners this keyboard attached so other
             // keyboards sharing the same input keep receiving messages.
-            if (this._midiInputs && this._midiHandler) {
+            if (this._midiInputs) {
                 this._midiInputs.forEach(input => {
-                    input.removeEventListener("midimessage", this._midiHandler);
+                    const handler =
+                        (this._midiInputHandlers && this._midiInputHandlers.get(input)) ||
+                        this._midiHandler;
+                    if (handler && typeof input.removeEventListener === "function") {
+                        input.removeEventListener("midimessage", handler);
+                    }
                 });
                 this._midiInputs.clear();
             }
+            if (
+                this.midiAccess &&
+                this._midiStateChangeHandler &&
+                typeof this.midiAccess.removeEventListener === "function"
+            ) {
+                this.midiAccess.removeEventListener("statechange", this._midiStateChangeHandler);
+            }
+            this._midiStateChangeHandler = null;
             this._midiHandler = null;
+            MusicKeyboardInput.closeSession(this);
+            this._midiActiveNotes = null;
+            this._midiInputHandlers = null;
             this._midiClosed = true;
+            this._midiWindowToken = (this._midiWindowToken || 0) + 1;
             this.midiON = false;
             // Don't hold on to the turtle once the keyboard is closed.
             this.turtle = null;
@@ -874,16 +921,33 @@ function MusicKeyboard(activity) {
 
                         if (this.metronomeON) {
                             this.tick = true;
-                            this.activity.logo.synth.loadSynth(0, "cow bell");
-                            this.loopTick = this.activity.logo.synth.loop(
-                                0,
-                                "cow bell",
-                                "C5",
-                                1 / 64,
-                                0,
-                                this.bpm || 90,
-                                0.07
-                            );
+                            const synth = this.activity.logo.synth;
+                            const stopEpoch = synth._stopEpoch;
+                            const metronomeStart = (this._metronomeStart = {});
+                            synth.loadSynth(0, "cow bell").then(() => {
+                                // Stopped, or stopped and started again, while the cow bell loaded.
+                                if (!this.metronomeON || this._metronomeStart !== metronomeStart) {
+                                    return;
+                                }
+                                // Project Stop disposed the instruments while the cow bell loaded.
+                                if (synth._stopEpoch !== stopEpoch) {
+                                    this.stopMetronome();
+                                    return;
+                                }
+                                this.loopTick = synth.loop(
+                                    0,
+                                    "cow bell",
+                                    "C5",
+                                    1 / 64,
+                                    0,
+                                    this.bpm || 90,
+                                    0.07
+                                );
+                                // The cow bell did not load, so there is nothing to tick.
+                                if (!this.loopTick) {
+                                    this.stopMetronome();
+                                }
+                            });
                         }
                     } else {
                         countdownDisplay.textContent = count;
@@ -896,55 +960,6 @@ function MusicKeyboard(activity) {
                 }
             }
         };
-    };
-
-    /**
-     * Creates the keyboard/table container divs, wires their scroll-propagation
-     * guards, appends them to the widget body, and renders the initial keyboard
-     * and note table.
-     */
-    this._createKeyboardContainers = function () {
-        const widgetWindow = this.widgetWindow;
-
-        // Append keyboard and div on widget windows
-        /**
-         * Keyboard div for displaying musical notes.
-         * @type {HTMLDivElement}
-         */
-        this.keyboardDiv = document.createElement("div");
-        const attr = document.createAttribute("id");
-        attr.value = "mkbKeyboardDiv";
-        this.keyboardDiv.setAttributeNode(attr);
-        /**
-         * Table div for the MusicKeyboard.
-         * @type {HTMLDivElement}
-         */
-        this.keyTable = document.createElement("div");
-
-        this._stopPropagationHandler = e => {
-            e.stopPropagation();
-        };
-        this.keyboardDiv.addEventListener("wheel", this._stopPropagationHandler);
-        this.keyboardDiv.addEventListener("DOMMouseScroll", this._stopPropagationHandler);
-        this.keyTable.addEventListener("wheel", this._stopPropagationHandler);
-        this.keyTable.addEventListener("DOMMouseScroll", this._stopPropagationHandler);
-
-        // Focus this window explicitly so physical-key input follows the keyboard being played.
-        this.keyboardDiv.addEventListener("pointerdown", () => {
-            this.widgetWindow.takeFocus();
-        });
-
-        /**
-         * Appends keyboard and table divs to the widget window body.
-         */
-        widgetWindow.getWidgetBody().append(this.keyboardDiv);
-        widgetWindow.getWidgetBody().append(this.keyTable);
-        widgetWindow.getWidgetBody().style.height = "550px";
-        widgetWindow.getWidgetBody().style.width = "1000px";
-
-        this._createKeyboard();
-
-        this._createTable();
     };
 
     /**
@@ -1120,128 +1135,9 @@ function MusicKeyboard(activity) {
         return newList;
     }
 
-    /**
-     * Generates a sorted and filtered layout of keys based on note information.
-     *
-     * @returns {Object[]} An array of objects representing the layout of keys:
-     * [
-     *   {
-     *     noteName: string,
-     *     noteOctave: number,
-     *     blockNumber: number,
-     *     voice: string
-     *   },
-     *   ...
-     * ]
-     */
-    this._keysLayout = function () {
-        this.layout = [];
-        const sortableList = [];
-        for (let i = 0; i < this.noteNames.length; i++) {
-            if (this.noteNames[i] === "drum") {
-                sortableList.push({
-                    frequency: 1000000 + sortableList.length, // for sorting purposes
-                    noteName: this.noteNames[i],
-                    noteOctave: this.octaves[i],
-                    blockNumber: this._rowBlocks[i],
-                    voice: this.instruments[i]
-                });
-            } else if (this.noteNames[i] === "hertz") {
-                sortableList.push({
-                    frequency: this.octaves[i],
-                    noteName: this.noteNames[i],
-                    noteOctave: this.octaves[i],
-                    blockNumber: this._rowBlocks[i],
-                    voice: this.instruments[i]
-                });
-            } else {
-                sortableList.push({
-                    frequency: noteToFrequency(
-                        convertFromSolfege(this.noteNames[i]) + this.octaves[i],
-                        (this.turtle || this.activity.turtles.ithTurtle(0)).singer.keySignature
-                    ),
-                    noteName: this.noteNames[i],
-                    noteOctave: this.octaves[i],
-                    blockNumber: this._rowBlocks[i],
-                    voice: this.instruments[i]
-                });
-            }
-        }
-
-        let sortedList = sortableList.sort(function (a, b) {
-            if (a.frequency === b.frequency) {
-                return a.blockNumber - b.blockNumber;
-            }
-            return a.frequency - b.frequency;
-        });
-
-        // Use Set for O(1) lookup instead of Array.includes() O(n)
-        const unique = new Set();
-        this.remove = [];
-
-        sortedList = sortedList.filter(item => {
-            const key = item.noteName + item.noteOctave;
-            if (!unique.has(key)) {
-                unique.add(key);
-                return true;
-            } else if (item.noteName === "drum") {
-                unique.add(key);
-                return true;
-            }
-
-            if (
-                item.blockNumber !== undefined &&
-                item.blockNumber !== null &&
-                this.activity &&
-                this.activity.blocks &&
-                this.activity.blocks.blockList &&
-                this.activity.blocks.blockList[item.blockNumber]
-            ) {
-                this.remove.push(item.blockNumber);
-            }
-            return false;
-        });
-
-        for (const blockNumber of this.remove) {
-            this._setWidgetTimeout(() => {
-                this._removePitchBlock(blockNumber);
-            }, 200);
-        }
-
-        const sortedHertzList = sortedList.filter(note => note.noteName === "hertz");
-        const sortedNotesList = sortedList.filter(note => note.noteName !== "hertz");
-        sortedList = sortedNotesList.concat(sortedHertzList);
-        let newList = fillChromaticGaps(sortedNotesList);
-        newList = newList.concat(sortedHertzList);
-
-        const originalNotesMap = {};
-        for (const note of sortedList) {
-            const alphaName = convertFromSolfege(note.noteName);
-            originalNotesMap[alphaName + note.noteOctave] = note;
-        }
-
-        for (let i = 0; i < newList.length; i++) {
-            const key = newList[i].noteName + newList[i].noteOctave;
-            if (originalNotesMap[key]) {
-                newList[i].blockNumber = originalNotesMap[key].blockNumber;
-                this.layout.push({
-                    noteName: originalNotesMap[key].noteName,
-                    noteOctave: originalNotesMap[key].noteOctave,
-                    blockNumber: originalNotesMap[key].blockNumber,
-                    voice: originalNotesMap[key].voice
-                });
-            } else {
-                this.layout.push({
-                    noteName: newList[i].noteName,
-                    noteOctave: newList[i].noteOctave,
-                    blockNumber: newList[i].blockNumber,
-                    voice: newList[i].voice
-                });
-            }
-        }
-
-        return newList;
-    };
+    // Layout lives in MusicKeyboardLayout.js: the keyboard and table containers,
+    // and the sorted list of keys built from the notes.
+    MusicKeyboardLayout.install.call(this, { fillChromaticGaps });
 
     // Drawing lives in MusicKeyboardRendering.js: the piano keys, the note
     // table under them, and sizing the widget window around both.
@@ -1282,300 +1178,8 @@ function MusicKeyboard(activity) {
         resolveSynthNoteName
     });
 
-    this._save = function () {
-        this.processSelected();
-
-        // This function organizes notes into groups with same voices.
-        // We need to cluster adjacent notes with same voice to wrap
-        // "settimbre" block .  eg, piano-do piano-re piano-mi
-        // guitar-fa piano-sol piano-la piano-ti --> piano-[do re mi]
-        // guitar-fa piano-[la ti]
-        /**
-         * Process the selected notes and organize them into groups based on voice similarity.
-         * Adjacent notes with the same voice are clustered together to facilitate wrapping in "settimbre" block.
-         * For example, notes like piano-do piano-re piano-mi guitar-fa piano-sol piano-la piano-ti
-         * will be organized into clusters such as piano-[do re mi], guitar-fa, and piano-[sol la ti].
-         *
-         * @param {Array<Object>} selectedNotes - Array of selected notes to be processed.
-         * @returns {Array<Array<number>>} - Array of arrays containing indices of selected notes grouped by voice.
-         */
-        this._clusterNotes = selectedNotes => {
-            let i = 0;
-            const newNotes = [];
-            let prevNote = DEFAULTVOICE;
-            while (i < selectedNotes.length) {
-                if (i === 0) {
-                    newNotes.push([i]);
-                    if (selectedNotes[i].noteOctave[0] !== "drumnull") {
-                        prevNote = selectedNotes[i].voice[0];
-                    }
-                } else if (selectedNotes[i].noteOctave[0] === "drumnull") {
-                    // Don't trigger a new group with a drum block.
-                    newNotes[newNotes.length - 1].push(i);
-                } else if (selectedNotes[i].noteOctave[0] === "R") {
-                    // Don't trigger a new group with a rest
-                    newNotes[newNotes.length - 1].push(i);
-                } else if (selectedNotes[i].voice[0] !== prevNote) {
-                    newNotes.push([i]);
-                    prevNote = selectedNotes[i].voice[0];
-                } else {
-                    newNotes[newNotes.length - 1].push(i);
-                    prevNote = selectedNotes[i].voice[0];
-                }
-                i++;
-            }
-            return newNotes;
-        };
-
-        // Find the position of next setTimbre block
-        /**
-         * Calculate the required length of the next "setTimbre" block based on selected notes.
-         * This function computes the length of the next "setTimbre" block by considering the types and properties of the selected notes.
-         *
-         * @param {Array<Array<number>>} selectedNotesGrp - Groups of selected notes (indices) organized by voice similarity.
-         * @param {Array<Object>} selectedNotes - Array of selected notes.
-         * @returns {number} - Required length for the next "setTimbre" block.
-         */
-        this.findLen = (selectedNotesGrp, selectedNotes) => {
-            let ans = 0;
-            for (let i = 0; i < selectedNotesGrp.length; i++) {
-                const note = selectedNotes[selectedNotesGrp[i]];
-                if (note.noteOctave[0] === "R") {
-                    ans += 6; // rest note uses 6
-                } else if (note.noteOctave[0] === "drumnull") {
-                    ans += 7; // drum note uses 7
-                } else {
-                    ans += 5 + 3 * note.noteOctave.length; // notes with pitches
-                }
-            }
-            return ans;
-        };
-
-        const actionGroupInterval = 50;
-        const actionGroups = Math.ceil(selectedNotes.length / actionGroupInterval);
-
-        if (actionGroups === 0) {
-            activity.textMsg(_("No notes to save."), 3000);
-            return;
-        }
-
-        for (let actionGroup = 0; actionGroup < actionGroups; actionGroup++) {
-            const currentSelectedNotes = selectedNotes.slice(
-                actionGroup * actionGroupInterval,
-                (actionGroup + 1) * actionGroupInterval
-            );
-
-            const newNotes = this._clusterNotes(currentSelectedNotes);
-            const newStack = [
-                [0, ["action", { collapsed: false }], 100, 100, [null, 1, 2, null]],
-                [1, ["text", { value: _("action") + "" + actionGroup }], 0, 0, [0]],
-                [2, "hidden", 0, 0, [0, selectedNotes.length === 0 ? null : 3]]
-            ];
-
-            // Add BPM
-            newStack.push(
-                [3, "setmasterbpm2", 0, 0, [2, 4, 5, 8]],
-                [4, ["number", { value: this.bpm }], 0, 0, [3]],
-                [5, "divide", 0, 0, [3, 6, 7]],
-                [6, ["number", { value: 1 }], 0, 0, [5]],
-                [7, ["number", { value: 4 }], 0, 0, [5]],
-                [8, "vspace", 0, 0, [3, 9]]
-            );
-
-            let prevId = 8;
-            let endOfStackIdx, id;
-
-            for (let noteGrp = 0; noteGrp < newNotes.length; noteGrp++) {
-                const selectedNotesGrp = newNotes[noteGrp];
-                const isLast = noteGrp === newNotes.length - 1;
-                id = newStack.length;
-                let voice = currentSelectedNotes[selectedNotesGrp[0]].voice[0] || DEFAULTVOICE;
-                // Don't use a drum name with set timbre.
-                if (currentSelectedNotes[selectedNotesGrp[0]].noteOctave[0] === "drumnull") {
-                    voice = DEFAULTVOICE;
-                }
-                const next = isLast
-                    ? null
-                    : id + 3 + this.findLen(selectedNotesGrp, currentSelectedNotes);
-
-                newStack.push(
-                    [id, "settimbre", 0, 0, [prevId, id + 1, id + 3, id + 2]],
-                    [id + 1, ["voicename", { value: voice }], 0, 0, [id]],
-                    [id + 2, "hidden", 0, 0, [id, next]]
-                );
-
-                prevId = id + 2;
-                endOfStackIdx = id;
-
-                for (let i = 0; i < selectedNotesGrp.length; i++) {
-                    const note = currentSelectedNotes[selectedNotesGrp[i]];
-
-                    // Add the Note block and its value
-                    const idx = newStack.length;
-                    newStack.push([idx, "newnote", 0, 0, [endOfStackIdx, idx + 2, idx + 1, null]]);
-                    const n = newStack[idx][4].length;
-                    if (i === 0) {
-                        // the action block
-                        newStack[endOfStackIdx][4][n - 2] = idx;
-                    } else {
-                        // the previous note block
-                        newStack[endOfStackIdx][4][n - 1] = idx;
-                    }
-
-                    endOfStackIdx = idx;
-
-                    const delta = 5;
-
-                    // Add a vspace to prevent divide block from obscuring the pitch block.
-                    newStack.push([idx + 1, "vspace", 0, 0, [idx, idx + delta]]);
-
-                    // note value is saved as a fraction
-                    newStack.push([idx + 2, "divide", 0, 0, [idx, idx + 3, idx + 4]]);
-                    const maxWidth = Math.max.apply(Math, note.duration);
-
-                    const obj = toFraction(maxWidth);
-                    newStack.push([idx + 3, ["number", { value: obj[0] }], 0, 0, [idx + 2]]);
-                    newStack.push([idx + 4, ["number", { value: obj[1] }], 0, 0, [idx + 2]]);
-
-                    let thisBlock = idx + delta;
-
-                    // We need to point to the previous note or pitch block.
-                    let previousBlock = idx + 1; // Note block
-
-                    // The last connection in last pitch block is null.
-                    const lastConnection = null;
-
-                    if (note.noteOctave[0] === "R") {
-                        newStack.push([
-                            thisBlock + 1,
-                            "rest2",
-                            0,
-                            0,
-                            [previousBlock, lastConnection]
-                        ]);
-                    } else if (note.noteOctave[0] === "drumnull") {
-                        newStack.push([
-                            thisBlock,
-                            "playdrum",
-                            0,
-                            0,
-                            [previousBlock, thisBlock + 1, lastConnection]
-                        ]);
-                        newStack.push([
-                            thisBlock + 1,
-                            [
-                                "drumname",
-                                {
-                                    value: note.voice[0]
-                                }
-                            ],
-                            0,
-                            0,
-                            [thisBlock]
-                        ]);
-                    } else {
-                        for (let j = 0; j < note.noteOctave.length; j++) {
-                            if (j > 0) {
-                                if (typeof note.noteOctave[j - 1] === "string") {
-                                    thisBlock = previousBlock + 3;
-                                } else {
-                                    thisBlock = previousBlock + 2;
-                                }
-                                const n = newStack[previousBlock][4].length;
-                                newStack[previousBlock][4][n - 1] = thisBlock;
-                            }
-                            if (typeof note.noteOctave[j] === "string") {
-                                newStack.push([
-                                    thisBlock,
-                                    "pitch",
-                                    0,
-                                    0,
-                                    [previousBlock, thisBlock + 1, thisBlock + 2, lastConnection]
-                                ]);
-                                if (["#", "b", "♯", "♭"].includes(note.noteOctave[j][1])) {
-                                    newStack.push([
-                                        thisBlock + 1,
-                                        [
-                                            "solfege",
-                                            {
-                                                value:
-                                                    SOLFEGECONVERSIONTABLE[note.noteOctave[j][0]] +
-                                                    note.noteOctave[j][1]
-                                            }
-                                        ],
-                                        0,
-                                        0,
-                                        [thisBlock]
-                                    ]);
-                                    newStack.push([
-                                        thisBlock + 2,
-                                        [
-                                            "number",
-                                            {
-                                                value: note.noteOctave[j][
-                                                    note.noteOctave[j].length - 1
-                                                ]
-                                            }
-                                        ],
-                                        0,
-                                        0,
-                                        [thisBlock]
-                                    ]);
-                                } else {
-                                    newStack.push([
-                                        thisBlock + 1,
-                                        [
-                                            "solfege",
-                                            {
-                                                value: SOLFEGECONVERSIONTABLE[note.noteOctave[j][0]]
-                                            }
-                                        ],
-                                        0,
-                                        0,
-                                        [thisBlock]
-                                    ]);
-                                    newStack.push([
-                                        thisBlock + 2,
-                                        [
-                                            "number",
-                                            {
-                                                value: note.noteOctave[j][
-                                                    note.noteOctave[j].length - 1
-                                                ]
-                                            }
-                                        ],
-                                        0,
-                                        0,
-                                        [thisBlock]
-                                    ]);
-                                }
-                            } else {
-                                newStack.push([
-                                    thisBlock,
-                                    "hertz",
-                                    0,
-                                    0,
-                                    [previousBlock, thisBlock + 1, lastConnection]
-                                ]);
-                                newStack.push([
-                                    thisBlock + 1,
-                                    ["number", { value: note.noteOctave[j] }],
-                                    0,
-                                    0,
-                                    [thisBlock]
-                                ]);
-                            }
-                            previousBlock = thisBlock;
-                        }
-                    }
-                }
-            }
-            this.activity.blocks.loadNewBlocks(newStack);
-        }
-
-        if (actionGroups > 1) activity.textMsg(_("New action blocks generated."), 3000);
-        else activity.textMsg(_("New action block generated."), 3000);
-    };
+    // Saving lives in MusicKeyboardSave.js.
+    MusicKeyboardSave.install.call(this, { activity, getSelectedNotes: () => selectedNotes });
 
     /**
      * Clears the note names and octaves arrays.
@@ -1591,6 +1195,9 @@ function MusicKeyboard(activity) {
 MusicKeyboard._keyHandlerStack = [];
 MusicKeyboard._baseKeyDown = undefined;
 MusicKeyboard._baseKeyUp = undefined;
+MusicKeyboard._releaseNotesOnWindowBlur = () => {
+    MusicKeyboard._keyHandlerStack.at(-1)?._releaseActiveNotes?.();
+};
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = MusicKeyboard;

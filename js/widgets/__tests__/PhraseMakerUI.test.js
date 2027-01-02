@@ -612,5 +612,21 @@ describe("PhraseMakerUI", () => {
             expect(noteCell.style.backgroundColor).toBe("rgb(255, 255, 255)");
             expect(tupletCell.style.backgroundColor).toBe("rgb(224, 224, 224)");
         });
+
+        test("removes pm-note-playing class from noteValueRow and tupletNoteValueRow cells", () => {
+            const pm = createMockPM();
+            const noteCell = document.createElement("td");
+            noteCell.classList.add("pm-note-playing");
+            const tupletCell = document.createElement("td");
+            tupletCell.classList.add("pm-note-playing");
+            pm._noteValueRow = { cells: [noteCell] };
+            pm._tupletNoteValueRow = { cells: [tupletCell] };
+            pm._matrixHasTuplets = true;
+
+            PhraseMakerUI.resetMatrix(pm);
+
+            expect(noteCell.classList.contains("pm-note-playing")).toBe(false);
+            expect(tupletCell.classList.contains("pm-note-playing")).toBe(false);
+        });
     });
 });

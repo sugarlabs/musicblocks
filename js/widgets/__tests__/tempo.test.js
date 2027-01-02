@@ -54,6 +54,7 @@ const mockWidgetWindowInstance = {
     addButton: jest.fn().mockReturnValue({ onclick: () => {} }),
     addInputButton: jest.fn().mockImplementation(val => ({
         value: val,
+        setAttribute: jest.fn(),
         addEventListener: jest.fn()
     })),
     getWidgetBody: jest.fn().mockReturnValue({
@@ -1952,7 +1953,7 @@ describe("Tap Tempo feature", () => {
         expect(tapSpy).toHaveBeenCalledWith(0);
     });
 
-    test("pressing 't' triggers tapTempo when window is focused", () => {
+    test("tap tempo counts separate T presses and ignores auto-repeat", () => {
         tempoWidget.init(mockActivity);
         const tapSpy = jest.spyOn(tempoWidget, "tapTempo");
 
@@ -1964,9 +1965,13 @@ describe("Tap Tempo feature", () => {
 
         window.widgetWindows.focused = tempoWidget.widgetWindow;
         tempoWidget._keyHandler(event);
+        tempoWidget._keyHandler({ ...event, repeat: true });
 
         expect(event.preventDefault).toHaveBeenCalled();
-        expect(tapSpy).toHaveBeenCalled();
+        expect(tapSpy).toHaveBeenCalledTimes(1);
+
+        tempoWidget._keyHandler(event);
+        expect(tapSpy).toHaveBeenCalledTimes(2);
     });
 
     test("widgetWindow.onclose cleans up tap timeout and times", () => {

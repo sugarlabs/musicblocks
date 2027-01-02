@@ -19,7 +19,7 @@ The code corresponding to the JavaScript Editor widget is in
 * `ast2blocklist.js` - contains the utilities for generating blocks from the code in the editor
 
 * `ast2blocks.json` - contains the block configurations for code to block conversion.
-  For detailed information on how to add blocks for code to block support see `./conversion_config_guide.md`
+  For detailed information on how to add blocks for code to block support see [CONVERSION_GUIDE.md](./CONVERSION_GUIDE.md)
 
 * `ASTutils.js` — contains the utilities for generating the *Abstract
   Syntax Tree* (*AST*) in `ESTree` specification, for the corresponding
@@ -32,7 +32,7 @@ The code corresponding to the JavaScript Editor widget is in
 * `constraints.js` — contains the constraint definitions for the API methods'
   arguments, for validation in `interface.js`.
 
-* `sample.js` — contains the help (guide) for the API, and some example codes.
+* `samples/sample.js` — contains the help (guide) for the API, and some example codes.
 
 The `API` subdirectory stores the API method definitions of each block.
 
@@ -172,8 +172,8 @@ relevant methods inside it.
 
 ## How to add Argument Validation
 
-Argument constraints are added in the `_methodArgConstraints` object
-in `interface.js`.
+Argument constraints are added in the `__MB_methodArgConstraints` object
+in `constraints.js`.
 
 To add constraints for a new block, follow the format:
 
@@ -300,6 +300,23 @@ more types or subtypes work on the `switch-case` block inside it.
     ```
     await action1(mouse);
     ```
+
+  * switch
+    ```
+    switch (value) {
+        case 1:
+            // statements
+            break;
+        default:
+            // statements
+    }
+    ```
+    A Case block runs only its own statements, so every case except the last has to end
+    in `break` (or `return`, `continue` or `throw`): a case that falls through into the
+    next one is not converted to blocks. Nor is a case with a `break` nested inside it, in
+    an `if` for example. In JavaScript that `break` only leaves the switch, but as a Stop
+    block it would end the loop around the Switch. A `break` inside a loop within the case
+    is fine.
 
   * setter
     ```

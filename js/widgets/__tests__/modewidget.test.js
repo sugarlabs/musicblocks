@@ -46,8 +46,25 @@ global.DEFAULTVOICE = "piano";
 global.last = arr => arr[arr.length - 1];
 
 // Mock utils
+const createClassListMock = () => {
+    const classes = new Set();
+    return {
+        add: jest.fn((...cls) => cls.forEach(c => classes.add(c))),
+        remove: jest.fn((...cls) => cls.forEach(c => classes.delete(c))),
+        contains: jest.fn(c => classes.has(c)),
+        toggle: jest.fn((c, force) => {
+            const has = classes.has(c);
+            const next = force !== undefined ? !!force : !has;
+            if (next) classes.add(c);
+            else classes.delete(c);
+            return next;
+        })
+    };
+};
+
 global.docById = jest.fn().mockImplementation(id => ({
     style: {},
+    classList: createClassListMock(),
     innerHTML: "",
     append: jest.fn(),
     appendChild: jest.fn(),
@@ -58,6 +75,7 @@ global.docById = jest.fn().mockImplementation(id => ({
     insertRow: jest.fn().mockReturnValue({
         insertCell: jest.fn().mockReturnValue({
             style: {},
+            classList: createClassListMock(),
             innerHTML: "",
             appendChild: jest.fn(),
             append: jest.fn()
@@ -231,6 +249,7 @@ window.widgetWindows = {
                 appendChild: jest.fn(),
                 replaceChildren: jest.fn(),
                 removeChild: jest.fn(),
+                setAttribute: jest.fn(),
                 firstChild: null
             };
             btn.onclick = jest.fn();
@@ -262,6 +281,7 @@ if (typeof document === "undefined") {
 }
 document.createElement = jest.fn().mockImplementation(tag => ({
     style: {},
+    classList: createClassListMock(),
     setAttribute: jest.fn(),
     innerHTML: "",
     append: jest.fn(),
@@ -279,6 +299,7 @@ document.createElement = jest.fn().mockImplementation(tag => ({
     insertRow: jest.fn().mockReturnValue({
         insertCell: jest.fn().mockReturnValue({
             style: {},
+            classList: createClassListMock(),
             innerHTML: ""
         })
     }),
@@ -315,7 +336,9 @@ describe("ModeWidget", () => {
                 })
             },
             blocks: {
-                blockList: []
+                blockList: [],
+                isLoading: jest.fn(() => false),
+                runAfterLoad: jest.fn(callback => callback())
             },
             storage: {},
             textMsg: jest.fn(),
@@ -646,6 +669,90 @@ describe("ModeWidget", () => {
         });
     });
 
+    describe("messages can be translated", () => {
+        // A translation can only be found if the text passed to _() is always the same.
+        const translations = {
+            "Mode remapped from %1-EDO to %2-EDO. Some notes may have changed.": "remap %2 < %1",
+            "Restored your %s-EDO selection.": "restored %s",
+            "Mode %1 is %2-EDO; tuning switched from %3-EDO to %2-EDO.": "%3 > %2: %1",
+            "Mode %1 restored temperament %2.": "%2 for %1",
+            "Switched to %s-EDO tuning.": "now %s",
+            "Switched to %s.": "now in %s"
+        };
+        let savedTranslate, savedGetCurrentEDO, savedTemperament;
+
+        beforeEach(() => {
+            savedTranslate = global._;
+            savedGetCurrentEDO = global.getCurrentEDO;
+            savedTemperament = global.TEMPERAMENT;
+            global._ = msg => translations[msg] ?? msg;
+            global.getCurrentEDO = jest.fn(key => (key === "equal19" ? 19 : 12));
+            global.TEMPERAMENT = {
+                ...savedTemperament,
+                equal19: { isEDO: true, pitchNumber: 19 }
+            };
+            modeWidget._activeTemperamentKey = "equal";
+            modeWidget.logo.synth.inTemperament = "equal";
+            modeWidget._activeEDO = 12;
+            modeWidget._selectedNotes = Array(12).fill(true);
+            modeWidget._edoNoteCache = {};
+            mockActivity.textMsg.mockClear();
+        });
+
+        afterEach(() => {
+            global._ = savedTranslate;
+            global.getCurrentEDO = savedGetCurrentEDO;
+            global.TEMPERAMENT = savedTemperament;
+        });
+
+        test("remapping to a smaller EDO and restoring a cached one", () => {
+            const select = prepareSelect(modeWidget);
+            fireEdoChange(select, "equal19");
+            modeWidget._edoNoteCache = {};
+            fireEdoChange(select, "equal");
+            expect(mockActivity.textMsg).toHaveBeenLastCalledWith("remap 12 < 19", 3000);
+
+            fireEdoChange(select, "equal19");
+            expect(mockActivity.textMsg).toHaveBeenLastCalledWith("restored 19", 3000);
+        });
+
+        test("switching the tuning", () => {
+            const select = prepareSelect(modeWidget);
+            fireEdoChange(select, "equal19");
+            expect(mockActivity.textMsg).toHaveBeenCalledWith("now 19", 3000);
+
+            global.TEMPERAMENT["my $& tuning"] = { isEDO: false, pitchNumber: 12 };
+            fireEdoChange(select, "my $& tuning");
+            expect(mockActivity.textMsg).toHaveBeenCalledWith("now in my $& tuning", 3000);
+        });
+
+        test("loading a mode that switches the tuning", () => {
+            const pattern = Array(19).fill(1);
+            localStorage.setItem(
+                "customModes",
+                JSON.stringify([
+                    { name: "my %2 mode", pattern, edo: 19, temperamentKey: "equal19" }
+                ])
+            );
+            modeWidget._loadMode("my %2 mode", pattern, prepareSelect(modeWidget));
+            expect(mockActivity.textMsg).toHaveBeenLastCalledWith("12 > 19: my %2 mode", 3000);
+            localStorage.removeItem("customModes");
+        });
+
+        test("loading a mode that restores its temperament", () => {
+            const pattern = Array(12).fill(1);
+            modeWidget._activeTemperamentKey = "just intonation";
+            modeWidget._saveCustomMode("jiMode", pattern);
+            modeWidget._activeTemperamentKey = "equal";
+            modeWidget._loadMode("jiMode", pattern, prepareSelect(modeWidget));
+            expect(mockActivity.textMsg).toHaveBeenLastCalledWith(
+                expect.stringMatching(/^just intonation for jiMode$/i),
+                3000
+            );
+            modeWidget._deleteCustomMode("jiMode");
+        });
+    });
+
     test("should fall back to generated names when numberToPitch returns a NaN octave", () => {
         modeWidget._activeEDO = 5;
         global.numberToPitch = jest.fn().mockReturnValue([undefined, NaN]);
@@ -655,40 +762,6 @@ describe("ModeWidget", () => {
 
         // j=3 with aIndex=4 ("A" at index 4 in a 5-EDO table): name E, octave 5.
         expect(result).toEqual(["E", 5]);
-    });
-
-    test("should show textMsg when notes are remapped on EDO switch", () => {
-        modeWidget._activeEDO = 12;
-        modeWidget._selectedNotes = [
-            true,
-            false,
-            true,
-            false,
-            true,
-            true,
-            false,
-            true,
-            false,
-            true,
-            false,
-            true
-        ];
-
-        // Simulate _wireEdoSelect cache-miss path
-        modeWidget._edoNoteCache[12] = modeWidget._selectedNotes.slice();
-        const oldEDO = modeWidget._activeEDO;
-        modeWidget._translateNotesToEDO(5);
-        modeWidget._edoNoteCache[5] = modeWidget._selectedNotes.slice();
-
-        modeWidget.textMsg(
-            `Mode remapped from ${oldEDO}-EDO to 5-EDO. Some notes may have changed.`,
-            3000
-        );
-
-        expect(mockActivity.textMsg).toHaveBeenCalledWith(
-            expect.stringContaining("remapped from 12"),
-            3000
-        );
     });
 
     test("should persist a custom mode to the registry and localStorage", () => {
@@ -960,6 +1033,50 @@ describe("ModeWidget", () => {
         );
     });
 
+    test("should refuse to save a mode with nothing but the tonic selected", () => {
+        // The state left behind by Clear: _calculateMode() returns [12].
+        modeWidget._selectedNotes = Array(12).fill(false);
+        modeWidget._selectedNotes[0] = true;
+
+        const result = modeWidget._saveCustomMode("emptyMode", modeWidget._calculateMode());
+
+        expect(result).toBe(false);
+        expect(MUSICALMODES["emptyMode"]).toBeUndefined();
+        expect(getSavedCustomModes().some(m => m.name === "emptyMode")).toBe(false);
+        expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+            expect.stringContaining("at least one note in addition to the tonic")
+        );
+    });
+
+    test("should refuse to save an empty pattern", () => {
+        // Not reachable from the wheel, but a guard written as `=== 1` would let it through.
+        const result = modeWidget._saveCustomMode("emptyPattern", []);
+
+        expect(result).toBe(false);
+        expect(MUSICALMODES["emptyPattern"]).toBeUndefined();
+        expect(getSavedCustomModes().some(m => m.name === "emptyPattern")).toBe(false);
+        expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+            expect.stringContaining("at least one note in addition to the tonic")
+        );
+    });
+
+    test("should save a mode with the tonic and one other note", () => {
+        // Two intervals is the smallest pattern the length guard accepts.
+        modeWidget._activeEDO = 12;
+        modeWidget._activeTemperamentKey = "equal";
+
+        try {
+            expect(modeWidget._saveCustomMode("tritoneMode", [6, 6])).toBe(true);
+            expect(MUSICALMODES["tritonemode"]).toEqual([6, 6]);
+            expect(getSavedCustomModes().some(m => m.name === "tritoneMode")).toBe(true);
+            expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+        } finally {
+            delete MUSICALMODES["tritoneMode"];
+            delete MUSICALMODES["tritonemode"];
+            localStorage.removeItem("customModes");
+        }
+    });
+
     test("should refuse to overwrite a built-in mode on save", () => {
         const originalIonian = MUSICALMODES.ionian;
 
@@ -1073,6 +1190,33 @@ describe("ModeWidget", () => {
             pitchNumber: 21
         });
         delete TEMPERAMENT.equal21;
+    });
+
+    test("_modeExportData refuses a tonic-only mode, since import would reject the file", () => {
+        // The state left behind by Clear: _calculateMode() returns [12].
+        modeWidget._activeEDO = 12;
+        modeWidget._selectedNotes = Array(12).fill(false);
+        modeWidget._selectedNotes[0] = true;
+        global.downloadTextFile = jest.fn();
+
+        expect(modeWidget._modeExportData()).toBeNull();
+        expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+            expect.stringContaining("at least one note in addition to the tonic")
+        );
+
+        modeWidget._exportJson();
+        modeWidget._exportScl();
+        expect(global.downloadTextFile).not.toHaveBeenCalled();
+    });
+
+    test("_modeExportData exports a mode with the tonic and one other note", () => {
+        modeWidget._activeEDO = 12;
+        modeWidget._selectedNotes = Array(12).fill(false);
+        modeWidget._selectedNotes[0] = true;
+        modeWidget._selectedNotes[6] = true;
+
+        expect(modeWidget._modeExportData()).toEqual({ pattern: [6, 6], edo: 12 });
+        expect(mockActivity.errorMsg).not.toHaveBeenCalled();
     });
 
     test("_exportJson produces valid JSON with name, edo, pattern", () => {
@@ -1272,9 +1416,10 @@ describe("ModeWidget", () => {
     });
 
     describe("the 0.5-cent EDO tolerance on .scl import", () => {
-        // A major scale with its third moved off 400 cents. 400 is a step of 12, 24, 36 and
-        // 48 EDO and of no other division up to 55, so 48 EDO (25-cent steps) is the only fit.
+        // A major scale with its third moved off 400 cents. Every other pitch is a whole
+        // semitone, so within the tolerance the coarsest fit is 12 EDO (#9615).
         const importMajorWithThird = third => {
+            modeWidget._activeEDO = 5;
             const saveSpy = jest.spyOn(modeWidget, "_saveCustomMode").mockReturnValue(true);
             jest.spyOn(modeWidget, "_temperamentKeyForEDO").mockReturnValue("equal");
             jest.spyOn(modeWidget, "_cacheState").mockImplementation(() => {});
@@ -1307,8 +1452,8 @@ describe("ModeWidget", () => {
             const calls = importMajorWithThird("400.5");
 
             expect(calls.length).toBe(1);
-            expect(calls[0][2]).toBe(48);
-            expect(calls[0][1]).toEqual([8, 8, 4, 8, 8, 8, 4]);
+            expect(calls[0][2]).toBe(12);
+            expect(calls[0][1]).toEqual([2, 2, 1, 2, 2, 2, 1]);
             expect(mockActivity.errorMsg).not.toHaveBeenCalled();
         });
 
@@ -1692,13 +1837,96 @@ describe("ModeWidget", () => {
             expect(svg.style.pointerEvents).toBe("auto");
         });
 
-        test("closing the widget still cancels a pending export", () => {
+        test.each(["managed", "fallback"])(
+            "closing right after Save still adds the Define Mode block with %s timers",
+            timers => {
+                if (timers === "fallback") {
+                    modeWidget._timerManager = null;
+                }
+                modeWidget.blocks.loadNewBlocks = jest.fn();
+                modeWidget._save();
+                modeWidget.widgetWindow.onclose();
+                jest.advanceTimersByTime(2000);
+
+                expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(2);
+                const exported = modeWidget.blocks.loadNewBlocks.mock.calls[1][0];
+                expect(exported[0][1][0]).toBe("definemode");
+            }
+        );
+
+        test("Save does not add the Define Mode block to a project opened meanwhile", () => {
+            modeWidget.activity.workspaceClears = 0;
             modeWidget.blocks.loadNewBlocks = jest.fn();
             modeWidget._save();
             modeWidget.widgetWindow.onclose();
-            jest.runAllTimers();
+            // New Project, Load or a lesson clears the workspace.
+            modeWidget.activity.workspaceClears += 1;
+            jest.advanceTimersByTime(2000);
 
             expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+        });
+
+        test("Save waits for a load in progress and checks again before adding Define Mode", () => {
+            modeWidget.activity.workspaceClears = 0;
+            modeWidget.blocks.loadNewBlocks = jest.fn();
+            const waiting = [];
+            modeWidget.blocks.runAfterLoad = jest.fn(callback => waiting.push(callback));
+            modeWidget._save();
+            jest.advanceTimersByTime(2000);
+            expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+
+            // A lesson clears the workspace before the other load finishes.
+            modeWidget.activity.workspaceClears += 1;
+            waiting.forEach(callback => callback());
+
+            expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+        });
+
+        test("Save still adds Define Mode when a load in progress fails", () => {
+            modeWidget.blocks.loadNewBlocks = jest.fn();
+            const waiting = [];
+            modeWidget.blocks.runAfterLoad = jest.fn((callback, onFailure) =>
+                waiting.push({ callback, onFailure })
+            );
+            modeWidget._save();
+            jest.advanceTimersByTime(2000);
+
+            // The other load fails, which drops the waiting callback.
+            waiting.shift().onFailure(new Error("load failed"));
+            jest.advanceTimersByTime(0);
+            expect(waiting).toHaveLength(1);
+            waiting.shift().callback();
+
+            expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(2);
+            expect(modeWidget.blocks.loadNewBlocks.mock.calls[1][0][0][1][0]).toBe("definemode");
+        });
+
+        test("Save waits again if another callback starts a load first", () => {
+            modeWidget.activity.workspaceClears = 0;
+            modeWidget.blocks.loadNewBlocks = jest.fn();
+            const waiting = [];
+            modeWidget.blocks.runAfterLoad = jest.fn(callback => waiting.push(callback));
+            modeWidget._save();
+            jest.advanceTimersByTime(2000);
+
+            // An earlier callback started a load before this one ran.
+            modeWidget.blocks.isLoading = jest.fn(() => true);
+            waiting.shift()();
+            expect(waiting).toHaveLength(1);
+
+            // A lesson clears the workspace before that load finishes.
+            modeWidget.activity.workspaceClears += 1;
+            modeWidget.blocks.isLoading = jest.fn(() => false);
+            waiting.shift()();
+
+            expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+        });
+
+        test("closing the widget still cancels its own timers", () => {
+            modeWidget._rotateRight();
+            expect(modeWidget._timerManager.activeTimeoutCount).toBeGreaterThan(0);
+            modeWidget.widgetWindow.onclose();
+
             expect(modeWidget._timerManager.activeTimeoutCount).toBe(0);
         });
     });
@@ -1757,6 +1985,20 @@ describe("ModeWidget", () => {
             expect(modeWidget._locked).toBe(false);
             expect(mockActivity.logo.synth.trigger).toHaveBeenCalledTimes(triggerCount);
             expect(setIcon).toHaveBeenCalledWith("play-button.svg", "Play all");
+        });
+
+        test("play button's accessible name tracks Play/Stop so screen readers hear its current state", () => {
+            modeWidget._playButton.onclick();
+            expect(modeWidget._playButton.setAttribute).toHaveBeenLastCalledWith(
+                "aria-label",
+                "Stop"
+            );
+
+            modeWidget._playButton.onclick();
+            expect(modeWidget._playButton.setAttribute).toHaveBeenLastCalledWith(
+                "aria-label",
+                "Play all"
+            );
         });
 
         test("idle Clear preserves the root and can be undone", () => {
@@ -1834,6 +2076,11 @@ describe("ModeWidget", () => {
             expect(widget._playing).toBe(false);
             expect(widget._newPattern).toBeNull();
             expect(widget._notesToPlay).toBeNull();
+            // Changing tuning mid-playback must not leave a stale "Stop" label (#10399).
+            expect(widget._playButton.setAttribute).toHaveBeenLastCalledWith(
+                "aria-label",
+                "Play all"
+            );
         });
 
         test("widgetWindow.onclose invokes _clearWidgetTimers and stops synth", () => {

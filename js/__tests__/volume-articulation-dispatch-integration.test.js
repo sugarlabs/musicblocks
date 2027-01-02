@@ -105,12 +105,12 @@ function createTurtle() {
         id: 0,
         singer: {
             inNoteBlock: [],
-            inDuplicate: false,
             backward: [],
             suppressOutput: true,
             justCounting: [],
             synthVolume: { [DEFAULTVOICE]: [60] },
-            crescendoInitialVolume: {}
+            crescendoInitialVolume: {},
+            volumeClamps: []
         },
         painter: { closeSVG: jest.fn() },
         queue: [],

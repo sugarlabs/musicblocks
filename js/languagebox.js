@@ -58,12 +58,7 @@ class LanguageBox {
      * @returns {void}
      */
     ja_onclick() {
-        this._language = "ja-kanji";
-        this.activity.storage.kanaPreference = "kanji";
-        if (typeof window !== "undefined" && typeof window._resetKanaCache === "function") {
-            window._resetKanaCache();
-        }
-        this.hide();
+        this._selectJapanese("ja-kanji", "kanji");
     }
 
     /**
@@ -71,12 +66,43 @@ class LanguageBox {
      * @returns {void}
      */
     kana_onclick() {
-        this._language = "ja-kana";
-        this.activity.storage.kanaPreference = "kana";
-        if (typeof window !== "undefined" && typeof window._resetKanaCache === "function") {
-            window._resetKanaCache();
+        this._selectJapanese("ja-kana", "kana");
+    }
+
+    /**
+     * @private
+     * @param {string} language
+     * @param {string} kana
+     * @returns {void}
+     */
+    _selectJapanese(language, kana) {
+        let savedLanguage = null;
+        try {
+            savedLanguage = localStorage.getItem("languagePreference") ?? null;
+        } catch (e) {
+            // Fall back to null so language selection still proceeds.
         }
-        this.hide();
+        let previousKana = null;
+        this._language = language;
+        try {
+            previousKana = this.activity.storage.kanaPreference ?? null;
+        } catch (e) {
+            // Continue switching language even if preference cannot be read.
+        }
+        const kanaMatches = kana === "kana" ? previousKana === "kana" : previousKana !== "kana";
+        const isSame = (savedLanguage === language || savedLanguage === "ja") && kanaMatches;
+        if (!isSame) {
+            // Guard against SecurityError if activity.storage points to restricted storage.
+            try {
+                this.activity.storage.kanaPreference = kana;
+            } catch (e) {
+                // Continue switching language even if preference cannot be persisted.
+            }
+            if (typeof window !== "undefined" && typeof window._resetKanaCache === "function") {
+                window._resetKanaCache();
+            }
+        }
+        this.hide(previousKana, savedLanguage);
     }
 
     /**
@@ -323,7 +349,7 @@ class LanguageBox {
         reloadWindow();
     }
 
-    hide() {
+    hide(previousKana, savedLanguage) {
         const MSGPrefix = "<a href='#' class='language-link'>";
         const MSGSuffix = "</a>";
         const MSG = {
@@ -354,28 +380,61 @@ class LanguageBox {
             gug: "Actualice su navegador para cambiar su preferencia de idioma.",
             ur: "اپنی زبان کی ترجیح کو تبدیل کرنے کے لئے اپنے براؤزر کو تازہ دم کریں۔"
         };
-        if (localStorage.getItem("languagePreference") === this._language) {
-            if (this._language.includes("ja")) {
-                this._language = this._language.split("-")[0];
-            }
-
+        let savedLanguagePreference = savedLanguage;
+        if (savedLanguagePreference === undefined) {
+            savedLanguagePreference = null;
+            // Guard against SecurityError when localStorage is restricted or disabled.
             try {
-                localStorage.setItem("languagePreference", this._language);
+                savedLanguagePreference = localStorage.getItem("languagePreference");
             } catch (e) {
-                console.warn("Could not save language preference:", e);
+                // Fall back to null so language selection still proceeds.
             }
+        }
+
+        const isSameJapanese =
+            savedLanguagePreference === "ja" &&
+            ((this._language === "ja-kanji" && previousKana !== "kana") ||
+                (this._language === "ja-kana" && previousKana === "kana"));
+
+        if (savedLanguagePreference === this._language || isSameJapanese) {
             this.activity.textMsg(_("Music Blocks is already set to this language."));
         } else {
-            this.activity.storage.languagePreference = this._language;
+            // Guard against SecurityError if activity.storage points to restricted storage.
+            try {
+                this.activity.storage.languagePreference = this._language;
+            } catch (e) {
+                if (previousKana !== undefined) {
+                    try {
+                        if (previousKana === null) {
+                            delete this.activity.storage.kanaPreference;
+                        } else {
+                            this.activity.storage.kanaPreference = previousKana;
+                        }
+                    } catch (restoreError) {
+                        // Storage is restricted; ignore rollback failure.
+                    }
+                    if (
+                        typeof window !== "undefined" &&
+                        typeof window._resetKanaCache === "function"
+                    ) {
+                        window._resetKanaCache();
+                    }
+                }
+                this.activity.textMsg(_("Could not save language preference."));
+                return;
+            }
 
-            if (this._language === "ja" && this.activity.storage.kanaPreference === "kana") {
+            if (
+                this._language === "ja-kana" ||
+                (this._language === "ja" && this.activity.storage.kanaPreference === "kana")
+            ) {
                 this.activity.textMsg(MSGPrefix + MSG["kana"] + MSGSuffix);
             } else {
-                if (this._language.includes("ja")) {
-                    this._language = this._language.split("-")[0];
-                }
+                const msgKey = this._language.includes("ja")
+                    ? this._language.split("-")[0]
+                    : this._language;
 
-                this.activity.textMsg(MSGPrefix + MSG[this._language] + MSGSuffix);
+                this.activity.textMsg(MSGPrefix + (MSG[msgKey] || MSG.default) + MSGSuffix);
             }
         }
 

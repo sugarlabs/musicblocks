@@ -115,6 +115,14 @@ reviews:
                   Fail: A required section is missing, empty, or contains only placeholder comment text.
                   Inconclusive: No Category box is checked and no visual changes are detected in the diff or description.
 
+            - name: "Test Materials for Bug Fixes"
+              mode: "warning"
+              instructions: |
+                  Applies when "Bug Fix" is checked under "Category" in the PR description, or the diff clearly fixes a bug.
+                  Pass: The PR adds or updates a test that would fail without the fix, or the description attaches or links an example that reproduces the bug (an uploaded file, a shared Music Blocks project link, or a sample file).
+                  Fail: Neither exists. For fixes to import or export code (MusicXML, ABC, MIDI, LilyPond, project files), say which sample file the author should attach so reviewers do not have to build one.
+                  Inconclusive: The PR is not a bug fix, or the fix cannot reasonably be tested or reproduced with a file (explain why).
+
             - name: "Hidden Code in Executable Config"
               mode: "error"
               instructions: |

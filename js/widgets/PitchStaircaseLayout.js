@@ -24,7 +24,7 @@
     Globals location
     - js/utils/utils.js
         _
-    - js/base64Utils.js
+    - js/utils/musicutils-modecore.js
         base64Encode
     - js/utils/utils-logic.js
         clampNumber
@@ -314,7 +314,7 @@ class PitchStaircaseLayout {
             this._stopRow();
         }
         pscTable.replaceChildren();
-        pscTable.style.textAlign = "center";
+        pscTable.classList.add("mb-text-center");
         pscTable.style.borderCollapse = "separate";
         pscTable.style.borderSpacing = "0 8px"; // Vertical gap between stair rows
 
@@ -386,19 +386,12 @@ class PitchStaircaseLayout {
 
             let encodedSvg = "";
             try {
-                if (typeof base64Encode === "function") {
-                    const encoded = base64Encode(svgString);
-                    if (
-                        encoded === svgString &&
-                        typeof window !== "undefined" &&
-                        typeof window.btoa === "function"
-                    ) {
-                        encodedSvg = window.btoa(encoded);
-                    } else {
-                        encodedSvg = encoded;
-                    }
-                } else if (typeof window !== "undefined" && typeof window.btoa === "function") {
-                    encodedSvg = window.btoa(svgString);
+                if (typeof window !== "undefined" && typeof window.btoa === "function") {
+                    // musicutils-modecore.js base64Encode converts UTF-8 text to a binary string
+                    // for window.btoa(), matching all other callers across Music Blocks.
+                    const binary =
+                        typeof base64Encode === "function" ? base64Encode(svgString) : svgString;
+                    encodedSvg = window.btoa(binary);
                 }
             } catch (e) {
                 encodedSvg = "";

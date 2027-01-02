@@ -16,14 +16,12 @@
  * MA 02110-1335 USA.
  */
 
-/* global Singer, MusicBlocks, Mouse */
+/* global Singer */
 
 /*
    Global Locations
     js/turtle-singer.js
         Singer
-    js/js-export/export.js
-        MusicBlocks, Mouse
 */
 
 /* exported setupOrnamentActions */
@@ -51,17 +49,9 @@ function setupOrnamentActions(activity) {
             }
             tur.singer.staccato.push(1 / value);
 
-            const listenerName = "_staccato_" + turtle + "_" + blk;
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            const __listener = () => tur.singer.staccato.pop();
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            activity.logo.setClampListener("staccato", blk, turtle, () =>
+                tur.singer.staccato.pop()
+            );
         }
 
         /**
@@ -85,22 +75,12 @@ function setupOrnamentActions(activity) {
                 activity.logo.notation.notationBeginSlur(turtle);
             }
 
-            const listenerName = "_slur_" + turtle + "_" + blk;
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            const __listener = () => {
+            activity.logo.setClampListener("slur", blk, turtle, () => {
                 tur.singer.staccato.pop();
                 if (tur.singer.justCounting.length === 0) {
                     activity.logo.notation.notationEndSlur(turtle);
                 }
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
         }
 
         /**
@@ -118,7 +98,8 @@ function setupOrnamentActions(activity) {
                 return;
             }
 
-            if (!Number.isFinite(noteValue) || noteValue <= 0) {
+            // Reject positive subnormals whose reciprocal (used by RhythmActions.playNote as 1 / neighborNoteValue) overflows to Infinity.
+            if (!Number.isFinite(noteValue) || noteValue <= 0 || !Number.isFinite(1 / noteValue)) {
                 activity.errorMsg(_("Neighbor note value must be a positive number."), blk);
                 return;
             }
@@ -129,21 +110,11 @@ function setupOrnamentActions(activity) {
             tur.singer.neighborStepPitch.push(interval);
             tur.singer.neighborNoteValue.push(noteValue);
 
-            const listenerName = "_neighbor_" + turtle + "_" + blk;
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            const __listener = () => {
+            activity.logo.setClampListener("neighbor", blk, turtle, () => {
                 tur.singer.inNeighbor.pop();
                 tur.singer.neighborStepPitch.pop();
                 tur.singer.neighborNoteValue.pop();
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
         }
     };
 }

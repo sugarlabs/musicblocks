@@ -113,6 +113,7 @@ let MYDEFINES = [
     "utils/retryWithBackoff",
     "utils/error-handler",
     "utils/debugLog",
+    "utils/jsEditorLoader",
     "activity/artwork",
     "widgets/HarmonyUtils",
     "widgets/status",
@@ -234,10 +235,23 @@ function lazyLoad(modulePaths) {
         return Promise.resolve();
     }
 
-    // In browser with RequireJS (AMD), load modules dynamically.
-    return new Promise(resolve => {
-        require(Array.isArray(modulePaths) ? modulePaths : [modulePaths], function () {
+    const modules = Array.isArray(modulePaths) ? modulePaths : [modulePaths];
+
+    // In browser with RequireJS (AMD), load modules dynamically and propagate errors
+    // with RequireJS undef cleanup so subsequent attempts can retry cleanly.
+    return new Promise((resolve, reject) => {
+        require(modules, function () {
             resolve();
+        }, err => {
+            const reqJs =
+                typeof window !== "undefined" && window.requirejs ? window.requirejs : null;
+            if (reqJs && typeof reqJs.undef === "function") {
+                const failed = Array.isArray(err?.requireModules) ? err.requireModules : modules;
+                for (const mod of failed) {
+                    reqJs.undef(mod);
+                }
+            }
+            reject(err);
         });
     });
 }
@@ -360,6 +374,9 @@ class Activity {
         this.keyboardEnableFlag;
         this.inTempoWidget = false;
         this.projectID = null;
+        // Goes up each time the workspace is cleared for another project,
+        // so a delayed block load can tell its project is gone.
+        this.workspaceClears = 0;
         try {
             this.storage = localStorage;
         } catch (e) {
@@ -391,19 +408,24 @@ class Activity {
 
         this.themes = ["light", "dark", "highcontrast"];
 
-        if (navigator.userAgent.includes("Firefox")) {
-            let lastPixelRatio = window.devicePixelRatio;
-
-            setInterval(() => {
-                if (window.devicePixelRatio !== lastPixelRatio) {
-                    lastPixelRatio = window.devicePixelRatio;
-
+        // Moving the window to a screen with another pixel density changes
+        // devicePixelRatio without a resize event; redraw at the new resolution.
+        const watchPixelRatio = () => {
+            if (typeof window.matchMedia !== "function") {
+                return;
+            }
+            window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener(
+                "change",
+                () => {
                     if (typeof this._onResize === "function") {
                         this._onResize(false);
                     }
-                }
-            }, 1000);
-        }
+                    watchPixelRatio();
+                },
+                { once: true }
+            );
+        };
+        watchPixelRatio();
         try {
             // Detect system theme preference (using same logic as ThemeBox)
             const getSystemTheme = () => {
@@ -432,8 +454,13 @@ class Activity {
 
         this.beginnerMode = true;
         try {
+            const welcomeTourSeen =
+                this.storage.welcomeTourSeen === "true" || this.storage.welcomeTourSeen === true;
             if (this.storage.beginnerMode === undefined) {
-                this.firstTimeUser = true;
+                // Closing the welcome tour saves welcomeTourSeen (see
+                // HelpWidget), so returning users are not shown it again
+                // even if they never toggled Beginner/Advanced mode.
+                this.firstTimeUser = !welcomeTourSeen;
             } else if (this.storage.beginnerMode !== null) {
                 this.beginnerMode = this.storage.beginnerMode;
                 if (typeof this.beginnerMode === "string") {
@@ -463,11 +490,7 @@ class Activity {
                 // named en/en_GB/zh_CN. Hand i18next the file name, not the menu id.
                 i18next.changeLanguage(normalizeLanguageCode(lang));
             } else {
-                lang = navigator.language;
-                if (lang.includes("-")) {
-                    lang = lang.slice(0, lang.indexOf("-"));
-                }
-                i18next.changeLanguage(lang);
+                i18next.changeLanguage(normalizeLanguageCode(navigator.language));
             }
         } catch (e) {
             ErrorHandler.recoverable(e, { operation: "loadLanguagePreference" });
@@ -661,7 +684,7 @@ class Activity {
                             // the rest of the session. Report the frame and keep going.
                             frameErrored = true;
                             this.stageDirty = true;
-                            console.error("Music Blocks: render frame failed", err);
+                            ErrorHandler.capture(err, { operation: "renderFrame" });
                         }
 
                         // On error: always keep the loop alive (prevents canvas freeze).
@@ -803,6 +826,9 @@ class Activity {
                 this.logo.time = 0;
                 this.hideMsgs();
                 this.hideGrids();
+                // Reset active grid state on Clear Screen without clearing it inside
+                // hideGrids(), which __collapse relies on to restore grids on expand.
+                this.turtles.currentGrid = null;
                 this.turtles.setBackgroundColor(-1);
                 this.logo.svgOutput = "";
                 this.logo.notationOutput = "";
@@ -1101,7 +1127,6 @@ class Activity {
          */
         const setScroller = activity => {
             activity._setScroller();
-            activity._setupBlocksContainerEvents();
             activity.closeHelpfulWheel();
         };
         // Exposed so ContextMenuController (activity/context-menu-controller.js) can
@@ -1165,17 +1190,12 @@ class Activity {
                 return;
             }
 
-            // Pass protoList if available
-            const protoList = this.palettes.dict[paletteName]
-                ? this.palettes.dict[paletteName].protoList
-                : undefined;
+            const protoList = this.pluginController.getPaletteBlocks(paletteName);
             const deleted = this.pluginController.deletePluginFromStorage(paletteName, protoList);
 
             if (deleted) {
                 // 1. Remove from session memory
-                if (this.pluginObjs && this.pluginObjs["PALETTEPLUGINS"]) {
-                    delete this.pluginObjs["PALETTEPLUGINS"][paletteName];
-                }
+                this.pluginController.deletePluginFromSession(paletteName, protoList);
 
                 // 2. Remove from palettes dictionary and hide it if it's currently showing
                 if (this.palettes && this.palettes.dict) {
@@ -1436,12 +1456,14 @@ class Activity {
             // Remove previous touchend event listener if it exists
             if (this._touchEndHandler) {
                 this.removeEventListener(myCanvas, "touchend", this._touchEndHandler);
+                this.removeEventListener(myCanvas, "touchcancel", this._touchEndHandler);
             }
 
             // Store the handler reference for future cleanup
             this._touchEndHandler = __touchEndHandler;
 
             this.addEventListener(myCanvas, "touchend", __touchEndHandler);
+            this.addEventListener(myCanvas, "touchcancel", __touchEndHandler);
 
             /**
              * Handles wheel event on the canvas.
@@ -1549,15 +1571,19 @@ class Activity {
                     // Deselect active block if moving the block container
                     that.blocks.activeBlock = null;
 
+                    // stageX is in canvas pixels; blocksContainer is in stage units.
                     const delta =
-                        Math.abs(event.stageX - lastCoords.x) +
-                        Math.abs(event.stageY - lastCoords.y);
+                        (Math.abs(event.stageX - lastCoords.x) +
+                            Math.abs(event.stageY - lastCoords.y)) /
+                        that.turtleBlocksScale;
 
                     if (that.scrollBlockContainer) {
-                        that.blocksContainer.x += event.stageX - lastCoords.x;
+                        that.blocksContainer.x +=
+                            (event.stageX - lastCoords.x) / that.turtleBlocksScale;
                     }
 
-                    that.blocksContainer.y += event.stageY - lastCoords.y;
+                    that.blocksContainer.y +=
+                        (event.stageY - lastCoords.y) / that.turtleBlocksScale;
                     lastCoords = {
                         x: event.stageX,
                         y: event.stageY,
@@ -1573,12 +1599,13 @@ class Activity {
         };
 
         /**
-         * Sets up scrolling functionality in palette and across canvas
-         * Retrieves the scale of the stage.
+         * CSS pixels per stage unit, for placing DOM elements over the canvas.
+         * Stage units are CSS pixels, so this is 1; canvas pixels per stage unit
+         * (devicePixelRatio) is turtleBlocksScale.
          * @returns {number} - The scale of the stage.
          */
         this.getStageScale = () => {
-            return this.turtleBlocksScale;
+            return 1;
         };
 
         /**
@@ -1594,8 +1621,9 @@ class Activity {
          * @returns {number} - The Y coordinate of the stage.
          */
         this.getStageY = () => {
+            // stageY is in canvas pixels, toolbarHeight in CSS pixels.
             return this.turtles.screenY2turtleY(
-                (this.stageY - this.toolbarHeight) / this.turtleBlocksScale
+                this.stageY / this.turtleBlocksScale - this.toolbarHeight
             );
         };
 
@@ -1769,13 +1797,35 @@ class Activity {
                    */
             }
 
-            this.turtleBlocksScale = 1.0;
+            // Draw at the screen's real resolution: the canvas keeps its CSS size,
+            // gets devicePixelRatio pixels per CSS pixel, and the stage scales by
+            // the same ratio, so stage units stay CSS pixels.
+            this.turtleBlocksScale = window.devicePixelRatio || 1;
+
+            if (this.stage.scaleX !== this.turtleBlocksScale) {
+                // Caches drawn at the old ratio would be stretched; redraw them.
+                const recache = container => {
+                    for (const child of container.children || []) {
+                        if (
+                            child.bitmapCache &&
+                            child.bitmapCache.scale !== this.turtleBlocksScale
+                        ) {
+                            child.bitmapCache.scale = this.turtleBlocksScale;
+                            child.updateCache();
+                        }
+                        recache(child);
+                    }
+                };
+                recache(this.stage);
+            }
 
             this.stage.scaleX = this.turtleBlocksScale;
             this.stage.scaleY = this.turtleBlocksScale;
 
-            this.stage.canvas.width = w;
-            this.stage.canvas.height = h;
+            this.stage.canvas.style.width = w + "px";
+            this.stage.canvas.style.height = h + "px";
+            this.stage.canvas.width = Math.round(w * this.turtleBlocksScale);
+            this.stage.canvas.height = Math.round(h * this.turtleBlocksScale);
 
             // Viewport size changed — recompute culling on next render frame.
             this._lastCullContainerX = undefined;
@@ -1808,10 +1858,11 @@ class Activity {
                 }
             }
 
-            this.turtles.doScale(w, h, this.turtleBlocksScale);
+            // Turtle art (overlayCanvas) stays at CSS resolution: one pixel per stage unit.
+            this.turtles.doScale(w, h, 1);
 
-            this.boundary.setScale(w, h, this.turtleBlocksScale);
-            this.trashcan.resizeEvent(this.turtleBlocksScale);
+            this.boundary.setScale(w, h, 1);
+            this.trashcan.resizeEvent(1);
 
             // We need to reposition the palette buttons
             this.setupPaletteMenu();
@@ -1925,7 +1976,7 @@ class Activity {
             }
 
             for (let turtle = 0; turtle < this.turtles.getTurtleCount(); turtle++) {
-                this.turtles.getTurtle(turtle).painter.doClear(false, false, true);
+                this.turtles.getTurtle(turtle).painter.doClear(false, false, true, true);
             }
 
             const artcanvas = document.getElementById("overlayCanvas");
@@ -1936,6 +1987,10 @@ class Activity {
             } else {
                 artcanvas.width = w;
                 artcanvas.height = h;
+            }
+
+            if (this.turtles.getTurtleCount() > 0) {
+                this.turtles.getTurtle(0).painter.restoreScrollBuffer();
             }
 
             this.blocks.checkBounds();
@@ -1969,12 +2024,14 @@ class Activity {
 
             container.style.width = windowWidth + "px";
             container.style.height = windowHeight + "px";
-            canvas.width = windowWidth;
-            canvas.height = windowHeight;
-            overCanvas.width = canvas.width;
-            overCanvas.height = canvas.height;
-            canvasHolder.width = canvas.width;
-            canvasHolder.height = canvas.height;
+            // Same backing size as _onResize: devicePixelRatio pixels per CSS pixel.
+            const pixelRatio = window.devicePixelRatio || 1;
+            canvas.width = Math.round(windowWidth * pixelRatio);
+            canvas.height = Math.round(windowHeight * pixelRatio);
+            overCanvas.width = windowWidth;
+            overCanvas.height = windowHeight;
+            canvasHolder.width = windowWidth;
+            canvasHolder.height = windowHeight;
 
             const hideContents = document.getElementById("hideContents");
             if (hideContents) {
@@ -2091,6 +2148,12 @@ class Activity {
          * @param {boolean} closeAllWidgets  {if true close all open widgets}
          */
         this.sendAllToTrash = (addStartBlock, doNotSave, closeAllWidgets = true) => {
+            // Stop first: a running program keeps playing after its blocks are replaced.
+            if (this.turtles.running()) {
+                this._doHardStopButton();
+            }
+
+            this.workspaceClears += 1;
             // Return to home position after loading new blocks.
             this.blocksContainer.x = 0;
             this.blocksContainer.y = 0;
@@ -2105,25 +2168,32 @@ class Activity {
             const dx = 0;
             const dy = this.cellSize * 3;
 
-            // Defer checkBounds during bulk block moves to avoid O(N²)
-            // overhead: each moveBlockRelative call triggers checkBounds()
-            // which scans all blocks, so N moves × N blocks = O(N²).
-            this.blocks._beginDeferCheckBounds();
+            // Snapshot active blocks before deleteActionBlock() can mark related
+            // top-level action-call blocks as trashed during this bulk operation.
+            const activeBlockIds = Object.keys(this.blocks.blockList).filter(blk => {
+                const block = this.blocks.blockList[blk];
+                return block && !block.trash;
+            });
 
-            for (const blk of Object.keys(this.blocks.blockList)) {
-                const myBlock = this.blocks.blockList[blk];
-                // Blocks already in the trash were recorded when they were trashed.
-                if (!myBlock || myBlock.trash) continue;
+            for (const blk of activeBlockIds) {
+                const block = this.blocks.blockList[blk];
 
-                // If this block is at the top of a stack, push it
-                // onto the trashStacks list.
-                if (this.blocks.blockList[blk].connections[0] === null) {
+                if (block.connections[0] === null) {
                     const preview = this.blocks.captureStackPreview(blk);
                     if (preview) {
                         this.blocks.trashPreviews[blk] = preview;
                     }
                     this.blocks.trashStacks.push(blk);
                 }
+            }
+
+            // Defer checkBounds during bulk block moves to avoid O(N²)
+            // overhead: each moveBlockRelative call triggers checkBounds()
+            // which scans all blocks, so N moves × N blocks = O(N²).
+            this.blocks._beginDeferCheckBounds();
+            for (const blk of activeBlockIds) {
+                const myBlock = this.blocks.blockList[blk];
+                if (!myBlock) continue;
 
                 if (
                     this.blocks.blockList[blk].name === "start" ||
@@ -2178,6 +2248,22 @@ class Activity {
             }
 
             this.blocks._endDeferCheckBounds();
+            this.blocks.actionHistory = [];
+            this.blocks.redoActionHistory = [];
+            this.blocks.trimTrashHistory();
+
+            // A new or opened project starts with its blocks shown, even if
+            // the blocks were hidden when the old project was cleared.
+            if (this.blocks.visible === false) {
+                this._changeBlockVisibility();
+            }
+
+            if (typeof this.palettes?.clearCustomBoxPrototypes === "function") {
+                this.palettes.clearCustomBoxPrototypes();
+                if (typeof this.hideSearchWidget === "function") {
+                    this.hideSearchWidget();
+                }
+            }
 
             if (addStartBlock) {
                 this.blocks.loadNewBlocks(DATAOBJS);
@@ -2543,33 +2629,33 @@ class Activity {
             });
         };
 
-        this.handlePluginFileSelected = file => {
-            const that = this;
-            const reader = new FileReader();
+        this.handlePluginFileSelected = async file => {
+            if (!file) {
+                return;
+            }
+            const label = file.name || "local-file";
+            this.loading = true;
+            document.body.style.cursor = "wait";
 
-            reader.onload = () => {
-                that.loading = true;
-                document.body.style.cursor = "wait";
-
-                setTimeout(async () => {
-                    const source = file.name ? "file:" + file.name : "file:local-file";
-                    await that.pluginController.loadPluginFromFileContent(reader.result, source);
-
-                    that.textMsg(_("Plugin added"));
-
-                    // Refresh the palettes.
+            try {
+                const loaded = await this.pluginController.loadPluginFromFile(file);
+                if (loaded !== false) {
+                    this.textMsg(_("Plugin added"));
                     setTimeout(() => {
-                        if (that.palettes.visible) {
-                            that.palettes.hide();
+                        if (this.palettes.visible) {
+                            this.palettes.hide();
                         }
                     }, 1000);
-
-                    document.body.style.cursor = "default";
-                    that.loading = false;
-                }, 200);
-            };
-
-            reader.readAsText(file);
+                } else {
+                    this.textMsg(_("Could not load plugin: ") + label, 5000);
+                }
+            } catch (error) {
+                ErrorHandler.recoverable(error, { operation: "loadPluginFile" });
+                this.textMsg(_("Could not load plugin: ") + label, 5000);
+            } finally {
+                document.body.style.cursor = "default";
+                this.loading = false;
+            }
         };
 
         // Palette/bottom-toolbar menu construction (_setupPaletteMenu and the
@@ -2698,14 +2784,13 @@ class Activity {
                                 this.storage["SESSION_TIMESTAMP" + p] = timestamp.toString();
                             }
                         } catch (storageErr) {
-                            console.warn(
-                                "Failed to write session timestamp to localStorage:",
-                                storageErr
-                            );
+                            ErrorHandler.recoverable(storageErr, {
+                                operation: "saveSessionTimestamp"
+                            });
                         }
                     }
                 } catch (e) {
-                    console.error("Failed to save session to IndexedDB:", e);
+                    ErrorHandler.capture(e, { operation: "saveSession" });
                     throw e;
                 }
             }
@@ -2923,6 +3008,8 @@ class Activity {
                 this.toolbar.renderChooseKeyIcon(chooseKeyMenu);
             }
             this.toolbar.renderJavaScriptIcon(this.toggleJSWindow);
+            /* istanbul ignore next -- toolbar wiring executed in browser init */
+            this.toolbar.renderCodeMapIcon(this.showCodeMap);
             this.toolbar.renderLanguageSelectIcon(this.languageBox);
             this.toolbar.renderWrapIcon();
             this._perfMark("activity.init.ui_ready");
@@ -3055,7 +3142,7 @@ class Activity {
                 this.bassFlatBitmap[i] = this._createGrid(encodedGridUris.trebleF);
             }
 
-            this._onResize(true);
+            this._layOutWhenVisible();
             this.projectManager.start();
 
             this.prepSearchWidget();
@@ -3156,6 +3243,23 @@ class Activity {
      */
     setupResizeListeners() {
         this.addEventListener(window, "resize", this._handleWindowResize);
+    }
+
+    /**
+     * Runs the first layout now, or once the tab is first shown. A hidden tab
+     * cannot be laid out, and this layout builds the floating button containers.
+     */
+    _layOutWhenVisible() {
+        if (!document.hidden) {
+            this._onResize(true);
+            return;
+        }
+        const layOutWhenShown = () => {
+            if (document.hidden) return;
+            this._onResize(true);
+            this.removeEventListener(document, "visibilitychange", layOutWhenShown);
+        };
+        this.addEventListener(document, "visibilitychange", layOutWhenShown);
     }
 
     /**

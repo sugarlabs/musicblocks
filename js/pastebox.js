@@ -58,9 +58,9 @@ class PasteBox {
      * @param {number} y coordinate
      */
     createBox(scale, x, y) {
+        // Refresh the scale each time: it changes with the screen's pixel density.
+        this._scale = scale;
         if (this._container === null) {
-            this._scale = scale;
-
             this._container = new createjs.Container();
             this.activity.stage.addChild(this._container);
             this._container.x = x;

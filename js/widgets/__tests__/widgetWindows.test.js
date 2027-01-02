@@ -543,6 +543,333 @@ describe("widgetWindows", () => {
             );
             removeSpy.mockRestore();
         });
+
+        test("resets activity.isInputON when destroyed with focus inside (#10570)", () => {
+            const win = createTestWindow();
+            const input = document.createElement("input");
+            win._frame.appendChild(input);
+            input.focus();
+
+            const mockActivity = { isInputON: true };
+            window.ActivityContext = {
+                getActivity: jest.fn(() => mockActivity)
+            };
+
+            try {
+                win.destroy();
+                expect(mockActivity.isInputON).toBe(false);
+            } finally {
+                delete window.ActivityContext;
+            }
+        });
+
+        test("keeps activity.isInputON true when focus restores to a previously focused text input (#10570)", () => {
+            const prevInput = document.createElement("input");
+            document.body.appendChild(prevInput);
+            const win = createTestWindow();
+            win._previouslyFocused = prevInput;
+
+            const innerInput = document.createElement("input");
+            win._frame.appendChild(innerInput);
+            innerInput.focus();
+
+            const mockActivity = { isInputON: true };
+            window.ActivityContext = {
+                getActivity: jest.fn(() => mockActivity)
+            };
+
+            try {
+                win.destroy();
+                expect(document.activeElement).toBe(prevInput);
+                expect(mockActivity.isInputON).toBe(true);
+            } finally {
+                delete window.ActivityContext;
+                prevInput.remove();
+            }
+        });
+
+        test.each(["range", "checkbox", "button"])(
+            "resets activity.isInputON when focus restores to non-text input type=%s (#10570)",
+            inputType => {
+                const nonTextInput = document.createElement("input");
+                nonTextInput.type = inputType;
+                document.body.appendChild(nonTextInput);
+
+                const win = createTestWindow();
+                win._previouslyFocused = nonTextInput;
+
+                const innerInput = document.createElement("input");
+                win._frame.appendChild(innerInput);
+                innerInput.focus();
+
+                const mockActivity = { isInputON: true };
+                window.ActivityContext = {
+                    getActivity: jest.fn(() => mockActivity)
+                };
+
+                try {
+                    win.destroy();
+                    expect(document.activeElement).toBe(nonTextInput);
+                    expect(mockActivity.isInputON).toBe(false);
+                } finally {
+                    delete window.ActivityContext;
+                    nonTextInput.remove();
+                }
+            }
+        );
+
+        test("leaves activity.isInputON unchanged when destroyed while focus is outside (#10570)", () => {
+            const outsideInput = document.createElement("input");
+            document.body.appendChild(outsideInput);
+            outsideInput.focus();
+
+            const win = createTestWindow();
+            const mockActivity = { isInputON: true };
+            window.ActivityContext = {
+                getActivity: jest.fn(() => mockActivity)
+            };
+
+            try {
+                win.destroy();
+                expect(mockActivity.isInputON).toBe(true);
+                expect(document.body.contains(win._frame)).toBe(false);
+            } finally {
+                delete window.ActivityContext;
+                outsideInput.remove();
+            }
+        });
+
+        test("still removes frame and registration when ActivityContext.getActivity throws (#10570)", () => {
+            const win = createTestWindow();
+            const key = win._key;
+            window.widgetWindows.openWindows[key] = win;
+            const input = document.createElement("input");
+            win._frame.appendChild(input);
+            input.focus();
+
+            window.ActivityContext = {
+                getActivity: jest.fn(() => {
+                    throw new Error("not initialized");
+                })
+            };
+
+            try {
+                expect(() => win.destroy()).not.toThrow();
+                expect(document.body.contains(win._frame)).toBe(false);
+                expect(window.widgetWindows.openWindows[key]).toBeUndefined();
+            } finally {
+                delete window.ActivityContext;
+            }
+        });
+
+        test("preserves isInputON when closing overlay over an input-locking window, and resets when last window closes", () => {
+            const debuggerWin = windowFor({ blockNo: "Debugger" }, "AI Debugger", undefined, true);
+            debuggerWin._ownsInputLock = true;
+            window.widgetWindows.openWindows[debuggerWin._key] = debuggerWin;
+
+            const statusWin = createTestWindow("Status");
+            window.widgetWindows.openWindows[statusWin._key] = statusWin;
+            const statusButton = document.createElement("button");
+            statusWin._frame.appendChild(statusButton);
+            statusButton.focus();
+
+            const mockActivity = { isInputON: true };
+            window.ActivityContext = {
+                getActivity: jest.fn(() => mockActivity)
+            };
+
+            try {
+                statusWin.destroy();
+                expect(mockActivity.isInputON).toBe(true);
+                expect(document.activeElement).toBe(debuggerWin._frame);
+
+                debuggerWin._ownsInputLock = false;
+                debuggerWin.destroy();
+                expect(mockActivity.isInputON).toBe(false);
+            } finally {
+                delete window.ActivityContext;
+            }
+        });
+
+        test("resets isInputON when closing an input window while a non-locking window remains open", () => {
+            const statsWin = createTestWindow("Stats");
+            window.widgetWindows.openWindows[statsWin._key] = statsWin;
+
+            const formWin = createTestWindow("Form");
+            window.widgetWindows.openWindows[formWin._key] = formWin;
+            const input = document.createElement("input");
+            formWin._frame.appendChild(input);
+            input.focus();
+
+            const mockActivity = { isInputON: true };
+            window.ActivityContext = {
+                getActivity: jest.fn(() => mockActivity)
+            };
+
+            try {
+                formWin.destroy();
+                expect(mockActivity.isInputON).toBe(false);
+            } finally {
+                statsWin.destroy();
+                delete window.ActivityContext;
+            }
+        });
+
+        test("canReleaseInputLock reconciles chained external editable blurs and restores shortcuts", () => {
+            const bpmInput = document.createElement("input");
+            bpmInput.type = "text";
+            const aiTextarea = document.createElement("textarea");
+            document.body.append(bpmInput, aiTextarea);
+
+            const mockActivity = { isInputON: true };
+            window.widgetWindows.openWindows = {};
+
+            try {
+                // Moving focus from widget input -> BPM input keeps lock and tracks BPM blur
+                expect(
+                    window.widgetWindows.canReleaseInputLock(mockActivity, null, bpmInput, null)
+                ).toBe(false);
+                expect(mockActivity.isInputON).toBe(true);
+
+                // Moving from BPM input -> AI textarea chains tracking and keeps lock
+                aiTextarea.focus();
+                bpmInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: aiTextarea }));
+                expect(mockActivity.isInputON).toBe(true);
+
+                // Leaving AI textarea for canvas/body releases isInputON cleanly
+                document.body.focus();
+                aiTextarea.dispatchEvent(new FocusEvent("blur", { relatedTarget: document.body }));
+                expect(mockActivity.isInputON).toBe(false);
+            } finally {
+                bpmInput.remove();
+                aiTextarea.remove();
+            }
+        });
+
+        test("destroy restoring focus to external input releases isInputON when that input later blurs", () => {
+            const externalInput = document.createElement("input");
+            externalInput.type = "text";
+            document.body.appendChild(externalInput);
+
+            const win = createTestWindow();
+            win._previouslyFocused = externalInput;
+            const innerInput = document.createElement("input");
+            win._frame.appendChild(innerInput);
+            innerInput.focus();
+
+            const mockActivity = { isInputON: true };
+            window.ActivityContext = { getActivity: jest.fn(() => mockActivity) };
+
+            try {
+                win.destroy();
+                expect(document.activeElement).toBe(externalInput);
+                expect(mockActivity.isInputON).toBe(true);
+
+                document.body.focus();
+                externalInput.dispatchEvent(
+                    new FocusEvent("blur", { relatedTarget: document.body })
+                );
+                expect(mockActivity.isInputON).toBe(false);
+            } finally {
+                delete window.ActivityContext;
+                externalInput.remove();
+            }
+        });
+
+        test("releases activity.isInputON when a tracked external editable is removed without blur", async () => {
+            const container = document.createElement("div");
+            const meterInput = document.createElement("input");
+            meterInput.type = "number";
+            container.appendChild(meterInput);
+            document.body.appendChild(container);
+
+            const mockActivity = { isInputON: true };
+            window.widgetWindows.openWindows = {};
+
+            try {
+                expect(
+                    window.widgetWindows.canReleaseInputLock(mockActivity, null, meterInput, null)
+                ).toBe(false);
+                expect(mockActivity.isInputON).toBe(true);
+
+                // Simulate in-place toolbar clear() / node removal in Firefox (no blur dispatched)
+                container.replaceChildren();
+                await Promise.resolve();
+
+                expect(mockActivity.isInputON).toBe(false);
+                expect(window.widgetWindows._trackedRemovalObserver).toBeNull();
+            } finally {
+                container.remove();
+            }
+        });
+
+        test("keeps activity.isInputON true when a removed tracked input yields to a live editable or lock owner", async () => {
+            const removedInput = document.createElement("input");
+            removedInput.type = "text";
+            const liveInput = document.createElement("textarea");
+            document.body.append(removedInput, liveInput);
+
+            const mockActivity = { isInputON: true };
+            window.widgetWindows.openWindows = {};
+
+            try {
+                // Case 1: live editable still holds focus when tracked input is removed
+                window.widgetWindows.canReleaseInputLock(mockActivity, null, removedInput, null);
+                liveInput.focus();
+                removedInput.remove();
+                await Promise.resolve();
+                expect(mockActivity.isInputON).toBe(true);
+
+                // Leaving the live editable later releases the lock cleanly
+                liveInput.blur();
+                liveInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: document.body }));
+                expect(mockActivity.isInputON).toBe(false);
+
+                // Case 2: lock-owning window remains open when a tracked external input is removed
+                const restoredInput = document.createElement("input");
+                restoredInput.type = "text";
+                document.body.appendChild(restoredInput);
+
+                const lockWin = windowFor({ blockNo: "Debugger" }, "AI Debugger", undefined, true);
+                lockWin._ownsInputLock = true;
+                window.widgetWindows.openWindows[lockWin._key] = lockWin;
+                mockActivity.isInputON = true;
+                window.ActivityContext = { getActivity: jest.fn(() => mockActivity) };
+
+                try {
+                    expect(
+                        window.widgetWindows.canReleaseInputLock(
+                            mockActivity,
+                            null,
+                            restoredInput,
+                            null
+                        )
+                    ).toBe(false);
+                    restoredInput.remove();
+                    await Promise.resolve();
+                    expect(mockActivity.isInputON).toBe(true);
+                    expect(window.widgetWindows._trackedRemovalObserver).toBeNull();
+
+                    // Once the lock-owning window closes and no editable remains, lock clears
+                    lockWin._ownsInputLock = false;
+                    lockWin.destroy();
+                    expect(mockActivity.isInputON).toBe(true); // focus was outside lockWin
+                    window.widgetWindows.canReleaseInputLock(mockActivity, null, null, null);
+                    expect(mockActivity.isInputON).toBe(false);
+                } finally {
+                    restoredInput.remove();
+                    if (window.widgetWindows.openWindows[lockWin._key]) {
+                        lockWin._ownsInputLock = false;
+                        lockWin.destroy();
+                    }
+                }
+            } finally {
+                delete window.ActivityContext;
+                window.widgetWindows.openWindows = {};
+                removedInput.remove();
+                liveInput.remove();
+            }
+        });
     });
 
     describe("widget scroll handling", () => {
@@ -918,6 +1245,37 @@ describe("widgetWindows", () => {
             }
         });
 
+        test("restores toolbar-clamped positions with subpixel layout differences", () => {
+            const { toolbars, auxToolbar } = createToolbarLayout("none");
+            const originalWidth = window.innerWidth;
+            const originalHeight = window.innerHeight;
+            window.innerWidth = 1024;
+            window.innerHeight = 700;
+
+            try {
+                const win = createTestWindow("Subpixel toolbar restore");
+                win.setPosition(100, 64);
+                win._frame.getBoundingClientRect = () => ({
+                    left: 100,
+                    top: parseFloat(win._frame.style.top) + 0.5,
+                    width: 300,
+                    height: 300
+                });
+
+                auxToolbar.style.display = "block";
+                window.widgetWindows._handleResize();
+                expect(win._frame.style.top).toBe("128px");
+
+                auxToolbar.style.display = "none";
+                window.widgetWindows._handleResize();
+                expect(win._frame.style.top).toBe("64.5px");
+            } finally {
+                window.innerWidth = originalWidth;
+                window.innerHeight = originalHeight;
+                toolbars.remove();
+            }
+        });
+
         test("repositions hidden windows when they are shown after a resize", () => {
             const single = createTestWindow("Single");
             const all = createTestWindow("All");
@@ -1012,6 +1370,120 @@ describe("widgetWindows", () => {
                 toolbars.remove();
             }
         });
+
+        test("resizes a floating window after clamping it below the auxiliary toolbar", () => {
+            const { toolbars } = createToolbarLayout("block");
+            const originalWidth = window.innerWidth;
+            const originalHeight = window.innerHeight;
+            window.innerWidth = 1024;
+            window.innerHeight = 700;
+
+            try {
+                const win = createTestWindow();
+                win._frame.getBoundingClientRect = () => ({
+                    left: 100,
+                    top: 64,
+                    width: 900,
+                    height: 650
+                });
+                let topWhenResized;
+                win.onresize = jest.fn(() => {
+                    topWhenResized = win._frame.style.top;
+                });
+
+                window.widgetWindows._handleResize();
+
+                expect(win._frame.style.top).toBe("128px");
+                expect(win.onresize).toHaveBeenCalled();
+                expect(topWhenResized).toBe("128px");
+            } finally {
+                window.innerWidth = originalWidth;
+                window.innerHeight = originalHeight;
+                toolbars.remove();
+            }
+        });
+
+        test("restores a floating window and its content height when the auxiliary toolbar closes", () => {
+            const { toolbars, auxToolbar } = createToolbarLayout("none");
+            const originalWidth = window.innerWidth;
+            const originalHeight = window.innerHeight;
+            window.innerWidth = 1024;
+            window.innerHeight = 700;
+
+            try {
+                const win = createTestWindow();
+                win.setPosition(100, 64);
+                win._frame.getBoundingClientRect = () => ({
+                    left: 100,
+                    top: parseFloat(win._frame.style.top),
+                    width: 900,
+                    height: 650
+                });
+                let bodyHeight;
+                win.onresize = jest.fn(() => {
+                    bodyHeight = Math.min(
+                        600,
+                        window.innerHeight - parseFloat(win._frame.style.top) - 33
+                    );
+                });
+
+                auxToolbar.style.display = "block";
+                window.widgetWindows._handleResize();
+
+                expect(win._frame.style.top).toBe("128px");
+                expect(bodyHeight).toBe(539);
+
+                auxToolbar.style.display = "none";
+                window.widgetWindows._handleResize();
+
+                expect(win._frame.style.top).toBe("64px");
+                expect(bodyHeight).toBe(600);
+                expect(win.onresize).toHaveBeenCalledTimes(2);
+            } finally {
+                window.innerWidth = originalWidth;
+                window.innerHeight = originalHeight;
+                toolbars.remove();
+            }
+        });
+
+        test("reflows only the requested window when individually resized", () => {
+            const { toolbars, auxToolbar } = createToolbarLayout("none");
+            const originalWidth = window.innerWidth;
+            const originalHeight = window.innerHeight;
+            window.innerWidth = 1024;
+            window.innerHeight = 700;
+
+            try {
+                const target = createTestWindow("Target");
+                const other = createTestWindow("Other");
+
+                target.setPosition(100, 64);
+                other.setPosition(100, 200);
+                target.onresize = jest.fn();
+                other.onresize = jest.fn();
+                for (const win of [target, other]) {
+                    win._frame.getBoundingClientRect = () => ({
+                        left: 100,
+                        top: parseFloat(win._frame.style.top),
+                        width: 300,
+                        height: 300
+                    });
+                }
+
+                expect(target._frame.style.top).toBe("64px");
+                auxToolbar.style.display = "block";
+                window.widgetWindows._handleWindowResize(target);
+
+                expect(target._frame.style.top).toBe("128px");
+                expect(other._frame.style.top).toBe("200px");
+                expect(target.onresize).toHaveBeenCalledTimes(1);
+                expect(other.onresize).not.toHaveBeenCalled();
+            } finally {
+                window.innerWidth = originalWidth;
+                window.innerHeight = originalHeight;
+                toolbars.remove();
+            }
+        });
     });
 
     describe("_maximize and _restore", () => {
@@ -1097,6 +1569,19 @@ describe("widgetWindows", () => {
 
             expect(win._frame.style.width).toBe("auto");
             expect(win._frame.style.height).toBe("auto");
+        });
+
+        test("_restore runs the resize callback after restoring frame dimensions", () => {
+            const win = createTestWindow();
+            win._maximize();
+            win.onresize = jest.fn(() => {
+                win._frame.style.minHeight = "372px";
+            });
+
+            win._restore();
+
+            expect(win.onresize).toHaveBeenCalledTimes(1);
+            expect(win._frame.style.minHeight).toBe("372px");
         });
 
         test("_restore clears _savedPos", () => {
@@ -1415,6 +1900,19 @@ describe("widgetWindows", () => {
             expect(win._frame.style.minWidth).toBe("470px");
         });
 
+        test("unroll runs the resize callback after restoring frame dimensions", () => {
+            const win = createTestWindow("testUnrollResizeCallback");
+            win.onresize = jest.fn(() => {
+                win._frame.style.minHeight = "372px";
+            });
+            win._rollup();
+
+            win.unroll();
+
+            expect(win.onresize).toHaveBeenCalledTimes(1);
+            expect(win._frame.style.minHeight).toBe("372px");
+        });
+
         test("unroll on narrow screens (<= 600px) does not force minWidth 470px", () => {
             const originalInnerWidth = window.innerWidth;
             window.innerWidth = 390;
@@ -1591,6 +2089,41 @@ describe("widgetWindows", () => {
             const win = windowFor(widget, "FallbackTitle");
 
             expect(window.widgetWindows.openWindows["FallbackTitle"]).toBe(win);
+        });
+
+        test("windowFor falls back to saveAs when widget.blockNo is null", () => {
+            const widget = { blockNo: null };
+            const win = windowFor(widget, "Title", "mySaveKey");
+
+            expect(window.widgetWindows.openWindows["mySaveKey"]).toBe(win);
+            expect(window.widgetWindows.openWindows[null]).toBeUndefined();
+        });
+
+        test("windowFor falls back to title when widget.blockNo is null and saveAs is missing", () => {
+            const widget = { blockNo: null };
+            const win = windowFor(widget, "FallbackTitle");
+
+            expect(window.widgetWindows.openWindows["FallbackTitle"]).toBe(win);
+            expect(window.widgetWindows.openWindows[null]).toBeUndefined();
+        });
+
+        test("windowFor prevents window collision between multiple widgets with blockNo: null", () => {
+            const widgetA = { blockNo: null };
+            const widgetB = { blockNo: null };
+            const winA = windowFor(widgetA, "WidgetA", "saveA");
+            const winB = windowFor(widgetB, "WidgetB", "saveB");
+
+            expect(winA).not.toBe(winB);
+            expect(window.widgetWindows.openWindows["saveA"]).toBe(winA);
+            expect(window.widgetWindows.openWindows["saveB"]).toBe(winB);
+            expect(window.widgetWindows.openWindows[null]).toBeUndefined();
+        });
+
+        test("windowFor preserves blockNo when it is 0", () => {
+            const widget = { blockNo: 0 };
+            const win = windowFor(widget, "ZeroBlockWidget");
+
+            expect(window.widgetWindows.openWindows[0]).toBe(win);
         });
     });
 
@@ -2083,13 +2616,22 @@ describe("widgetWindows", () => {
 
         test("addRangeSlider creates configured range input element", () => {
             const win = createTestWindow();
-            const slider = win.addRangeSlider(50, null, 0, 100, "custom-slider");
+            const slider = win.addRangeSlider(466.16, null, 220, 880, "custom-slider");
 
             expect(slider.type).toBe("range");
-            expect(slider.value).toBe("50");
-            expect(slider.min).toBe("0");
-            expect(slider.max).toBe("100");
+            expect(slider.step).toBe("any");
+            expect(slider.min).toBe("220");
+            expect(slider.max).toBe("880");
+            expect(slider.value).toBe("466.16");
             expect(slider.className).toBe("custom-slider");
+        });
+
+        test("addRangeSlider honors explicit step parameter", () => {
+            const win = createTestWindow();
+            const slider = win.addRangeSlider(50, null, 0, 100, "stepped-slider", 5);
+
+            expect(slider.step).toBe("5");
+            expect(slider.value).toBe("50");
         });
 
         test("rollup button click toggles rollup and unroll state", () => {
@@ -2205,6 +2747,19 @@ describe("widgetWindows", () => {
             expect(window.widgetWindows.closeWindow).toHaveBeenCalledWith("LEGO Bricks");
         });
 
+        it("closes timbre and phrase maker using mapped keys", () => {
+            window.widgetWindows.openWindows = {
+                "timbre": { close: jest.fn() },
+                "phrase maker": { close: jest.fn() }
+            };
+
+            window.widgetWindows.closeBlkWidgets("timbre");
+            expect(window.widgetWindows.closeWindow).toHaveBeenCalledWith("timbre");
+
+            window.widgetWindows.closeBlkWidgets("phrase maker");
+            expect(window.widgetWindows.closeWindow).toHaveBeenCalledWith("phrase maker");
+        });
+
         it("closes widgets when receiving localized block titles", () => {
             const originalI18n = global._;
             const translations = {
@@ -2212,7 +2767,9 @@ describe("widgetWindows", () => {
                 "music keyboard": "teclado musical",
                 "pitch staircase": "escalera de tono",
                 "status": "estado",
-                "sampler": "muestreador"
+                "sampler": "muestreador",
+                "timbre": "timbre traducido",
+                "phrase maker": "creador de frases"
             };
             global._ = jest.fn(str => translations[str] || str);
 
@@ -2220,7 +2777,9 @@ describe("widgetWindows", () => {
                 "slider": { close: jest.fn() },
                 "pitch staircase": { close: jest.fn() },
                 "status": { close: jest.fn() },
-                "sampler": { close: jest.fn() }
+                "sampler": { close: jest.fn() },
+                "timbre": { close: jest.fn() },
+                "phrase maker": { close: jest.fn() }
             };
             windowFor({ blockNo: 7 }, "music keyboard");
 
@@ -2239,6 +2798,12 @@ describe("widgetWindows", () => {
 
                 window.widgetWindows.closeBlkWidgets("muestreador");
                 expect(window.widgetWindows.closeWindow).toHaveBeenCalledWith("sampler");
+
+                window.widgetWindows.closeBlkWidgets("timbre traducido");
+                expect(window.widgetWindows.closeWindow).toHaveBeenCalledWith("timbre");
+
+                window.widgetWindows.closeBlkWidgets("creador de frases");
+                expect(window.widgetWindows.closeWindow).toHaveBeenCalledWith("phrase maker");
             } finally {
                 global._ = originalI18n;
             }
@@ -2525,6 +3090,37 @@ describe("widgetWindows", () => {
             win._maxminButton.dispatchEvent(spaceEvent);
 
             expect(win._maximized).toBe(false);
+        });
+
+        test("orders titlebar focus sequence as close, maximize, then minimize", () => {
+            const win = createTestWindow("Fullscreen Window", true);
+            const buttons = Array.from(win._drag.querySelectorAll('.wftButton[tabindex="0"]'));
+
+            expect(buttons).toEqual([win._closeButton, win._maxminButton, win._rollButton]);
+        });
+
+        test("keeps keyboard focus on visible rollButton after minimizing via keyboard", () => {
+            const win = createTestWindow("Fullscreen Window", true);
+            win._rollButton.focus();
+            expect(document.activeElement).toBe(win._rollButton);
+
+            win._rollButton.dispatchEvent(
+                new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+            );
+
+            expect(win._rolled).toBe(true);
+            expect(win._body.style.display).toBe("none");
+            expect(win._frame.style.display).not.toBe("none");
+            expect(win._drag.style.display).not.toBe("none");
+            expect(win._rollButton.style.display).not.toBe("none");
+            expect(win._rollButton.style.visibility).not.toBe("hidden");
+            expect(win._rollButton.style.opacity).not.toBe("0");
+            const rollStyle = window.getComputedStyle(win._rollButton);
+            expect(rollStyle.display).not.toBe("none");
+            expect(rollStyle.visibility).not.toBe("hidden");
+            expect(rollStyle.opacity).not.toBe("0");
+            expect(document.activeElement).toBe(win._rollButton);
+            expect(win._rollButton.getAttribute("aria-expanded")).toBe("false");
         });
 
         test("ignores repeated keydown events when activation key is held down", () => {

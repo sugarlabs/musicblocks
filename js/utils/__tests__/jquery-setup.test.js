@@ -356,4 +356,93 @@ describe("jquery-setup", () => {
             expect(() => jQuery.fn.tooltip.call(asSet([origin]), {})).not.toThrow();
         });
     });
+
+    describe("real jQuery UI 1.14+ integration", () => {
+        let savedJQuery;
+        let savedDollar;
+        let realJQuery;
+        let preBridgePlugin;
+
+        beforeEach(() => {
+            savedJQuery = global.jQuery;
+            savedDollar = global.$;
+            preBridgePlugin = jest.fn();
+            // Undo the outer mock assigned on document so real jQuery selectors work.
+            delete document.querySelector;
+            document.body.innerHTML = '<input id="search" />';
+
+            jest.isolateModules(() => {
+                realJQuery = require("jquery");
+                global.jQuery = realJQuery;
+                global.$ = realJQuery;
+                realJQuery.fn.tooltip = jest.fn();
+                require("jquery-ui/dist/jquery-ui");
+                // Simulate Materialize defining $.fn.autocomplete before jquery-setup runs.
+                realJQuery.fn.autocomplete = preBridgePlugin;
+                require("../jquery-setup");
+            });
+
+            const searchInput = document.getElementById("search");
+            searchInput.getBoundingClientRect = () => ({
+                left: 50,
+                bottom: 120,
+                width: 240
+            });
+        });
+
+        afterEach(() => {
+            try {
+                const $search = realJQuery && realJQuery("#search");
+                if ($search && $search.data("ui-autocomplete")) {
+                    $search.autocomplete("destroy");
+                }
+            } catch {
+                // Ignore if widget was never initialised.
+            }
+            document.body.innerHTML = "";
+            global.jQuery = savedJQuery;
+            global.$ = savedDollar;
+        });
+
+        test("loads jQuery UI >= 1.14 and bridges autocomplete with Materialize", () => {
+            const [major, minor] = String(realJQuery.ui.version || "0.0")
+                .split(".")
+                .map(Number);
+            expect(major > 1 || (major === 1 && minor >= 14)).toBe(true);
+
+            jest.runAllTimers();
+
+            expect(realJQuery.fn.materializeAutocomplete).toBe(preBridgePlugin);
+            expect(typeof realJQuery.fn.autocomplete).toBe("function");
+            expect(realJQuery.fn.autocomplete).not.toBe(preBridgePlugin);
+        });
+
+        test("initialises search autocomplete, positions menu, and destroys cleanly", () => {
+            jest.runAllTimers();
+            const $search = realJQuery("#search");
+            $search.autocomplete({
+                source: ["note value", "forward"],
+                appendTo: "body",
+                minLength: 0
+            });
+
+            expect(window.fixSearchAutocompletePosition()).toBe(true);
+            expect(window.fixSearchAutocompletePosition()).toBe(false);
+
+            $search.autocomplete("search", "note");
+            jest.advanceTimersByTime(0);
+
+            const menu = document.querySelector("ul.ui-autocomplete");
+            expect(menu).not.toBeNull();
+            expect(menu.textContent).toContain("note value");
+            expect(menu.style.position).toBe("fixed");
+            expect(menu.style.left).toBe("50px");
+            expect(menu.style.top).toBe("122px");
+            expect(menu.style.width).toBe("240px");
+
+            $search.autocomplete("close");
+            $search.autocomplete("destroy");
+            expect($search.data("ui-autocomplete")).toBeUndefined();
+        });
+    });
 });

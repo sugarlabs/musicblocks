@@ -88,7 +88,7 @@ const MAX_DIVISIONS = 57;
 /** True (after warning) when a division count exceeds what the UI can show. */
 const overDivisionCap = (activity, count) => {
     if (count <= MAX_DIVISIONS) return false;
-    activity.errorMsg(_("Maximum 57 divisions. For larger, use a dedicated tool."), 3000);
+    activity.errorMsg(_("Maximum 57 divisions. For larger, use a dedicated tool."));
     return true;
 };
 
@@ -299,6 +299,7 @@ function TemperamentWidget() {
     };
 
     this.MAX_DIVISIONS = MAX_DIVISIONS;
+    this.MESSAGE_DURATION_MS = 3000;
     this.overDivisionCap = overDivisionCap;
     this.ratioToCents = ratioToCents;
     this.trustedKey = trustedKey;
@@ -590,7 +591,7 @@ function TemperamentWidget() {
         const canvas = document.createElement("canvas");
         canvas.width = canvasSize;
         canvas.height = canvasSize;
-        canvas.style.width = "100%";
+        canvas.classList.add("mb-w-full");
         canvas.style.maxWidth = canvasSize + "px";
         canvas.style.display = "block";
         canvas.style.margin = "0 auto";
@@ -770,7 +771,11 @@ function TemperamentWidget() {
                     cy + 8
                 );
             } else {
-                ctx.fillText(that.inTemperament + " vs 12-EDO", cx, cy);
+                ctx.fillText(
+                    _("%s vs 12-EDO").replace("%s", () => _getTemperamentLabel(that.inTemperament)),
+                    cx,
+                    cy
+                );
             }
         };
 
@@ -778,12 +783,12 @@ function TemperamentWidget() {
 
         // ── Table ──
         const tableDiv = document.createElement("div");
-        tableDiv.style.width = "100%";
+        tableDiv.classList.add("mb-w-full");
         tableDiv.style.marginTop = "8px";
         temperamentTableDiv.appendChild(tableDiv);
 
         const table = document.createElement("table");
-        table.style.width = "100%";
+        table.classList.add("mb-w-full");
         table.style.borderCollapse = "collapse";
         table.style.fontSize = "12px";
         tableDiv.appendChild(table);
@@ -801,7 +806,7 @@ function TemperamentWidget() {
             th.textContent = h;
             th.style.border = "1px solid var(--color-border-secondary, #333)";
             th.style.padding = "6px 8px";
-            th.style.textAlign = "center";
+            th.classList.add("mb-text-center");
             th.style.backgroundColor = "var(--color-bg-tertiary, #2a2a3e)";
             th.style.color = "var(--color-text-secondary, #ccc)";
             th.style.fontWeight = "bold";
@@ -830,7 +835,7 @@ function TemperamentWidget() {
             el.style.color = "var(--color-text-primary, #e0e0e0)";
             el.style.border = "1px solid var(--color-border-primary, #555)";
             el.style.borderRadius = "3px";
-            el.style.textAlign = "center";
+            el.classList.add("mb-text-center");
         };
         const _makeEditable = (td, i, getPrev, getNext, getCur, opts, onCommit) => {
             td.style.cursor = _isLocked(i) ? "default" : "text";
@@ -918,7 +923,7 @@ function TemperamentWidget() {
                 for (const td of [tdName, tdStep, tdFreq, tdCents, tdRatio]) {
                     td.style.border = "1px solid var(--color-border-secondary, #333)";
                     td.style.padding = "6px 8px";
-                    td.style.textAlign = "center";
+                    td.classList.add("mb-text-center");
                     td.style.backgroundColor = bgColor;
                     tr.appendChild(td);
                 }
@@ -1052,7 +1057,7 @@ function TemperamentWidget() {
 
         const hint = document.createElement("div");
         hint.textContent = _("scroll for all") + " " + that.pitchNumber + " " + _("pitches");
-        hint.style.textAlign = "center";
+        hint.classList.add("mb-text-center");
         hint.style.fontSize = "11px";
         hint.style.color = "var(--color-text-tertiary, #777)";
         hint.style.marginTop = "4px";
@@ -1564,8 +1569,7 @@ function TemperamentWidget() {
                         _("Invalid temperament: %s. Skipping to next temperament.").replace(
                             /%s/g,
                             temperament
-                        ),
-                        3000
+                        )
                     );
                     continue;
                 }
@@ -1612,24 +1616,28 @@ function TemperamentWidget() {
             }
             const ratio = Number(raw);
             if (!isFinite(ratio)) {
-                this.activity.errorMsg(_("No temperament to export."), 3000);
+                this.activity.errorMsg(_("No temperament to export."));
                 return null;
             }
             ratios.push(ratio);
         }
 
-        const interval = [];
-        for (let i = 0; i <= this.pitchNumber; i++) {
-            if (typeof this.intervals[i] === "string") {
-                interval.push(this.intervals[i]);
-            } else if (Array.isArray(this.notes[i])) {
-                interval.push(this.notes[i][0]);
-            } else if (typeof this.notes[i] === "string") {
-                interval.push(parseNoteString(_cleanNoteName(this.notes[i]))[0]);
-            } else {
-                interval.push("");
+        const interval = ratios.map((ratio, i) => {
+            const label = this.intervals[i];
+            if (typeof label === "string" && label.trim()) return label;
+
+            const note = this.notes[i];
+            const name =
+                typeof note === "string" ? parseNoteString(_cleanNoteName(note))[0] : note?.[0];
+            if (typeof name === "string" && name.trim()) return name;
+
+            // Edited tunings only store notes for playable pitches, excluding the period.
+            const hz = Number(this.frequencies[0]) * ratio;
+            if (Number.isFinite(hz) && hz > 0) {
+                return frequencyToPitch(hz, this.trustedKey(this.inTemperament))[0];
             }
-        }
+            return String(ratio);
+        });
 
         return {
             name: this.inTemperament,
@@ -1670,8 +1678,24 @@ function TemperamentWidget() {
         }
 
         const lines = ["! temperament.scl", "!", data.name, String(data.pitchNumber)];
+        // Close pitches can round to the same cent value, which Scala import rejects.
+        const cents = data.ratios.map(ratio => ratioToCents(ratio, 2));
+        const rounded = cents.map(value => value.toFixed(2));
+        const needsPrecision = rounded.some(
+            (value, i) => i > 0 && Number(value) === Number(rounded[i - 1])
+        );
+        let previous = 1;
         for (let i = 1; i <= data.pitchNumber; i++) {
-            lines.push(ratioToCents(data.ratios[i], 2).toFixed(2));
+            const value = needsPrecision ? cents[i].toFixed(14) : rounded[i];
+            const ratio = Math.pow(2, Number(value) / 1200);
+            if (!(ratio > previous)) {
+                this.activity.errorMsg(
+                    _("Invalid .scl file: pitches must be strictly ascending above 1/1.")
+                );
+                return;
+            }
+            lines.push(value);
+            previous = ratio;
         }
 
         downloadTextFile(
@@ -1777,7 +1801,7 @@ function TemperamentWidget() {
      */
     this._registerImportedTemperament = function (name, pitchNumber, ratios, startHz) {
         if (isUnsafeObjectKey(name)) {
-            this.activity.errorMsg(_("Invalid temperament name."), 3000);
+            this.activity.errorMsg(_("Invalid temperament name."));
             return false;
         }
 
@@ -1793,13 +1817,13 @@ function TemperamentWidget() {
                 ? Number(startHz)
                 : Number(this.frequencies[0]);
         if (!isFinite(resolvedHz) || resolvedHz <= 0) {
-            this.activity.errorMsg(_("Cannot import: no reference frequency."), 3000);
+            this.activity.errorMsg(_("Cannot import: no reference frequency."));
             return false;
         }
 
         const period = ratios[pitchNumber];
         if (!Number.isFinite(period) || period <= 1 || period > 1e6) {
-            this.activity.errorMsg(_("Invalid temperament: octave ratio out of range."), 3000);
+            this.activity.errorMsg(_("Invalid temperament: octave ratio out of range."));
             return false;
         }
 
@@ -1819,7 +1843,7 @@ function TemperamentWidget() {
 
         this._loadTemperament(name);
 
-        this.activity.textMsg(_("Temperament imported: ") + name, 3000);
+        this.activity.textMsg(_("Temperament imported: ") + name, this.MESSAGE_DURATION_MS);
         return true;
     };
 
@@ -1917,8 +1941,10 @@ function TemperamentWidget() {
             for (let i = 0; i < this.pitchNumber; i++) {
                 if (!parsedNotes[i] || !Number.isFinite(parsedNotes[i][1])) {
                     this.activity.errorMsg(
-                        _(`Cannot save temperament: pitch ${i + 1} has no valid octave.`),
-                        3000
+                        _("Cannot save temperament: pitch %s has no valid octave.").replace(
+                            /%s/g,
+                            i + 1
+                        )
                     );
                     return;
                 }
@@ -1926,21 +1952,27 @@ function TemperamentWidget() {
             }
         }
 
+        const value = this.activity.blocks.findUniqueTemperamentName(this.inTemperament);
         const startPitchParsed = parseNoteString(this._logo.synth.startingPitch);
         const note = startPitchParsed[0];
         const octave = startPitchParsed[1];
         const newStack1 = [
             [0, "settemperament", 150, 150, [null, 1, 2, 3, null]],
-            [1, ["temperamentname", { value: this.inTemperament }], 0, 0, [0]],
+            // Only a custom temperament is registered under its unique name below.
+            [1, ["temperamentname", { value: isCustom ? value : this.inTemperament }], 0, 0, [0]],
             [2, ["notename", { value: note }], 0, 0, [0]],
             [3, ["number", { value: octave }], 0, 0, [0]]
         ];
         this.activity.blocks.loadNewBlocks(newStack1);
 
-        const value = this.activity.blocks.findUniqueTemperamentName(this.inTemperament);
         // Change from temporary "custom" to "custom1" or "custom2" ...
         this.inTemperament = value;
-        const octaveFraction = rationalToFraction(this.powerBase);
+        // A bounded fraction can round a playable pitch to unison or the period.
+        const exactFraction = ratio => {
+            const [numerator, denominator] = rationalToFraction(ratio);
+            return numerator / denominator === ratio ? [numerator, denominator] : [ratio, 1];
+        };
+        const octaveFraction = exactFraction(this.powerBase);
         const newStack = [
             [
                 0,
@@ -1969,8 +2001,9 @@ function TemperamentWidget() {
         for (let i = 0; i < this.pitchNumber; i++) {
             const idx = newStack.length;
             if (
+                // 1/3-comma meantone has 19 pitches but is not 19 EDO: it saves
+                // its ratios below, like 1/4-comma meantone.
                 this.inTemperament.startsWith("equal") ||
-                this.inTemperament === "1/3 comma meantone" ||
                 (this.typeOfEdit === "equal" && this.divisions === this.pitchNumber)
             ) {
                 newStack.push([
@@ -2044,8 +2077,7 @@ function TemperamentWidget() {
                     [idx + 1]
                 ]);
                 newStack.push([idx + 3, ["divide"], 0, 0, [idx + 1, idx + 4, idx + 5]]);
-                // Cache rationalToFraction result to avoid duplicate calls
-                const ratioFraction = rationalToFraction(this.ratios[i]);
+                const ratioFraction = exactFraction(this.ratios[i]);
                 newStack.push([idx + 4, ["number", { value: ratioFraction[0] }], 0, 0, [idx + 3]]);
                 newStack.push([idx + 5, ["number", { value: ratioFraction[1] }], 0, 0, [idx + 3]]);
                 newStack.push([idx + 6, "vspace", 0, 0, [idx, idx + 7]]);
@@ -2089,7 +2121,7 @@ function TemperamentWidget() {
         const that = this;
         setTimeout(() => {
             that.activity.blocks.loadNewBlocks(newStack);
-            that.activity.textMsg(_("New action block generated."), 3000);
+            that.activity.textMsg(_("New action block generated."), that.MESSAGE_DURATION_MS);
         }, 500);
 
         if (isCustom) {
@@ -2285,10 +2317,7 @@ function TemperamentWidget() {
         let t = getTemperament(this.inTemperament);
         // Ensure we have a valid temperament object
         if (!t || !t.pitchNumber) {
-            that.activity.errorMsg(
-                _("Invalid temperament. Falling back to equal temperament."),
-                3000
-            );
+            that.activity.errorMsg(_("Invalid temperament. Falling back to equal temperament."));
             t = getTemperament("equal");
         }
         this.pitchNumber = t.pitchNumber;
@@ -2350,8 +2379,7 @@ function TemperamentWidget() {
                         _("Invalid temperament interval data. Skipping note %s.").replace(
                             /%s/g,
                             i.toString()
-                        ),
-                        3000
+                        )
                     );
                     continue;
                 }
