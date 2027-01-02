@@ -13,6 +13,9 @@
  * MA 02110-1335 USA.
  */
 
+const fs = require("fs");
+const path = require("path");
+
 global.LegoBricksRows = require("../LegoBricksRows");
 global.LegoBricksLayout = require("../LegoBricksLayout");
 global.LegoBricksExport = require("../LegoBricksExport");
@@ -25,6 +28,10 @@ global.LegoWidget = require("../legobricks");
 
 const LegoWidget = global.LegoWidget;
 const LegoBricksRows = global.LegoBricksRows;
+const legoCss = fs
+    .readFileSync(path.join(__dirname, "..", "..", "..", "css", "activities.css"), "utf8")
+    .match(/^\.lego-[^{}]*\{[^}]*\}/gm)
+    .join("\n");
 const METHODS = [
     "clearBlocks",
     "addRowBlock",
@@ -158,6 +165,25 @@ describe("LegoBricksRows", () => {
             expect(rows[0].textContent).toBe("So (4)");
             expect(rows[0].querySelectorAll("div")).toHaveLength(2);
             expect(rows[1].querySelectorAll("div")).toHaveLength(1);
+        });
+
+        test("takes its colors from CSS and keeps the labels dark in every theme", () => {
+            const style = document.createElement("style");
+            style.textContent = legoCss;
+            // The dark themes give the widget body light text, which the cells would inherit.
+            const body = document.createElement("div");
+            body.style.color = "rgb(255, 255, 255)";
+            body.append(style, widget.rowHeaderTable);
+            document.body.appendChild(body);
+
+            const [pitch, control] = Array.from(widget.rowHeaderTable.rows, row =>
+                window.getComputedStyle(row.cells[0])
+            );
+            expect(pitch.color).toBe("rgb(40, 40, 40)");
+            expect(pitch.backgroundColor).toBe("rgb(119, 196, 40)");
+            expect(control.color).toBe("rgb(40, 40, 40)");
+            expect(control.backgroundColor).toBe("rgb(135, 206, 235)");
+            body.remove();
         });
 
         test("a pitch header plays its note and gives press feedback", () => {

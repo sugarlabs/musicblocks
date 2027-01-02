@@ -3741,6 +3741,24 @@ table {
     height: 10px;
 }
 
+/* These backgrounds are light in every theme, so their text must stay dark. */
+.lego-row-header,
+.lego-zoom-controls {
+    color: #282828;
+}
+
+.lego-row-header {
+    background-color: #87ceeb;
+}
+
+.lego-row-header-pitch {
+    background-color: #77c428;
+}
+
+.lego-zoom-controls {
+    background-color: #f0f0f0;
+}
+
 /* Pitch Staircase Widget CSS */
 .pitch-staircase-btn,
 .pitch-staircase-step {
