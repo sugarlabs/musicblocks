@@ -68,6 +68,14 @@ function _blockFindTurtle(activity, turtle, blk, receivedArg) {
 }
 
 function setupEnsembleBlocks(activity) {
+    function syncTurtleTime(turtle) {
+        const firstNoteTime = activity.logo.firstNoteTime;
+        if (firstNoteTime !== null && firstNoteTime !== undefined) {
+            activity.turtles.ithTurtle(turtle).singer.turtleTime =
+                (Date.now() - firstNoteTime) / 1000;
+        }
+    }
+
     // Extract common block setup logic
     function setupBlock(blockClass) {
         new blockClass().setup(activity);
@@ -324,6 +332,7 @@ function setupEnsembleBlocks(activity) {
                     }
                 }
                 if (foundStartBlock) {
+                    syncTurtleTime(targetTurtle);
                     logo.runFromBlock(logo, targetTurtle, startBlk, isflow, receivedArg);
                 } else {
                     activity.errorMsg(_("Cannot find start block") + " " + args[0], blk);
@@ -535,6 +544,7 @@ function setupEnsembleBlocks(activity) {
 
             const targetTurtle = getTargetTurtle(activity.turtles, args[0]);
             if (targetTurtle !== null) {
+                syncTurtleTime(targetTurtle);
                 logo.runFromBlock(logo, targetTurtle, args[1], isflow, receivedArg);
             } else {
                 if (_THIS_IS_MUSIC_BLOCKS_) {

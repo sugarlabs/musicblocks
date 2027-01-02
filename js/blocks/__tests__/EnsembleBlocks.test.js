@@ -580,6 +580,20 @@ describe("setupEnsembleBlocks", () => {
             expect(tur.queue).toEqual([]);
         });
 
+        it("should align turtleTime with the music clock when starting a turtle", () => {
+            const tur = turtles.ithTurtle(0);
+            const now = 6000;
+            const dateNowSpy = jest.spyOn(Date, "now").mockReturnValue(now);
+            logo.firstNoteTime = 1000;
+            tur.singer.turtleTime = 20;
+
+            startTurtleBlock.flow(["Yertle"], logo, 0, 50, null, [], false);
+
+            const alignedTime = tur.singer.turtleTime;
+            dateNowSpy.mockRestore();
+            expect(alignedTime).toBe(5);
+        });
+
         it("should return error if start block not found", () => {
             const tur = turtles.ithTurtle(0);
             tur.running = false;
@@ -684,6 +698,20 @@ describe("setupEnsembleBlocks", () => {
         it("should run from block for valid turtle", () => {
             setTurtleBlock.flow(["Yertle", 100], logo, 0, 10, null, [], false);
             expect(logo.runFromBlock).toHaveBeenCalledWith(logo, "0", 100, false, null);
+        });
+
+        it("should align turtleTime with the music clock when setting a turtle", () => {
+            const tur = turtles.ithTurtle(0);
+            const now = 6000;
+            const dateNowSpy = jest.spyOn(Date, "now").mockReturnValue(now);
+            logo.firstNoteTime = 1000;
+            tur.singer.turtleTime = 1;
+
+            setTurtleBlock.flow(["Yertle", 100], logo, 0, 10, null, [], false);
+
+            const alignedTime = tur.singer.turtleTime;
+            dateNowSpy.mockRestore();
+            expect(alignedTime).toBe(5);
         });
 
         it("should return error if turtle not found", () => {
