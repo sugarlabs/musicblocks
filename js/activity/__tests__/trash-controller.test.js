@@ -249,6 +249,24 @@ describe("TrashController.restoreTrashById", () => {
         }
     );
 
+    test("rebuilds collapse artwork when restoring a collapsible block whose blockArt was freed", () => {
+        const activity = makeActivity();
+        const block = makeBlock();
+        block.isCollapsible = jest.fn(() => true);
+        block.collapseArtwork = "<svg></svg>";
+        block._generateCollapseArtwork = jest.fn();
+        block.container.bitmapCache = null;
+        activity.blocks.blockList.blk1 = block;
+        activity.blocks.trashStacks = ["blk1"];
+        activity.blocks.blockArt.blk1 = undefined;
+        const controller = new TrashController(activity);
+
+        controller.restoreTrashById("blk1");
+
+        expect(block.regenerateArtwork).toHaveBeenCalledWith(true);
+        expect(block._generateCollapseArtwork).toHaveBeenCalledWith(null);
+    });
+
     test("restores the primary and companion turtle for a trashed start block", () => {
         const activity = makeActivity();
         const block = makeBlock({ name: "start" });
