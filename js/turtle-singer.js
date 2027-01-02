@@ -1005,6 +1005,7 @@ class Singer {
         const saveColor = tur.painter.color;
         const saveValue = tur.painter.value;
         const saveChroma = tur.painter.chroma;
+        const saveCanvasColor = tur.painter.canvasColor;
         const saveStroke = tur.painter.stroke;
         const saveFont = tur.painter._font;
         const saveCanvasAlpha = tur.painter.canvasAlpha;
@@ -1074,9 +1075,12 @@ class Singer {
         tur.painter.color = saveColor;
         tur.painter.value = saveValue;
         tur.painter.chroma = saveChroma;
+        tur.painter.canvasColor = saveCanvasColor;
         tur.painter.stroke = saveStroke;
         tur.painter._font = saveFont;
         tur.painter.canvasAlpha = saveCanvasAlpha;
+        // The canvas context still holds the counted color; a hollow curve would stroke with it.
+        tur.painter._processColor();
         tur.painter.doSetHeading(saveOrientation);
         tur.painter.penState = savePenState;
 
@@ -1128,6 +1132,7 @@ class Singer {
             color: tur.painter.color,
             value: tur.painter.value,
             chroma: tur.painter.chroma,
+            canvasColor: tur.painter.canvasColor,
             stroke: tur.painter.stroke,
             font: tur.painter._font,
             canvasAlpha: tur.painter.canvasAlpha,
@@ -1195,11 +1200,13 @@ class Singer {
             color: saveState.color,
             value: saveState.value,
             chroma: saveState.chroma,
+            canvasColor: saveState.canvasColor,
             stroke: saveState.stroke,
             _font: saveState.font,
             canvasAlpha: saveState.canvasAlpha,
             penState: saveState.penState
         });
+        tur.painter._processColor();
 
         activity.logo.boxes = saveState.boxes ?? {};
         activity.logo.turtleHeaps[turtle] = saveState.turtleHeaps ?? [];
