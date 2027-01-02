@@ -7,7 +7,7 @@ Usage:
 Reads open PRs from --source-repo and writes the rendered dashboard into the
 body of the open issue titled ISSUE_TITLE on --issue-repo, creating it on the
 first run. Uses the `gh` CLI for all GitHub calls, so the only credential
-needed is GH_TOKEN with permission to write issues there.
+needed is GH_TOKEN with issue write access and read access to PRs, checks and Actions.
 
 Sections:
 
@@ -48,7 +48,7 @@ query($owner: String!, $name: String!, $cursor: String) {
     pullRequests(first: 50, after: $cursor, states: OPEN, orderBy: {field: CREATED_AT, direction: ASC}) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        number title url isDraft createdAt reviewDecision mergeable
+        number title url isDraft createdAt reviewDecision mergeable headRefOid
         author { login __typename }
         labels(first: 20) { nodes { name } }
         files(first: 100) { totalCount nodes { path } }
@@ -97,6 +97,58 @@ def fetch_prs(repo, attempts=5, wait=20):
         if not any(pr["mergeable"] == "UNKNOWN" for pr in prs) or attempt == attempts - 1:
             return prs
         time.sleep(wait)
+
+
+BOT_WORKFLOWS = {
+    ".github/workflows/ci.yml": "CI",
+    ".github/workflows/dco-check.yml": "DCO",
+}
+
+
+def bot_workflow_status(pr, runs):
+    """Use only the newest run for each workflow on this PR and head."""
+    latest = {}
+    for run in runs:
+        path = run["path"]
+        if path not in BOT_WORKFLOWS or run["head_sha"] != pr["headRefOid"]:
+            continue
+        if not any(item["number"] == pr["number"] for item in run["pull_requests"]):
+            continue
+        if path not in latest or run["run_number"] > latest[path]["run_number"]:
+            latest[path] = run
+
+    labels = []
+    for path, name in BOT_WORKFLOWS.items():
+        run = latest.get(path)
+        if run is None:
+            labels.append(f"{name} run not found")
+            continue
+        state = run["conclusion"] or run["status"]
+        label = "action required" if state == "action_required" else state.replace("_", " ")
+        labels.append(f"[{name} {label}]({run['html_url']})")
+    return " · ".join(labels)
+
+
+def fetch_bot_workflows(prs, repo):
+    """Look up bot heads once, after mergeability retries. Keep the dashboard
+    available when the token cannot read Actions or GitHub times out."""
+    statuses = {}
+    for pr in prs:
+        if pr["isDraft"] or (pr["author"] or {}).get("__typename") != "Bot":
+            continue
+        endpoint = f"repos/{repo}/actions/runs?event=pull_request&head_sha={pr['headRefOid']}&per_page=100"
+        try:
+            result = subprocess.run(["gh", "api", endpoint], capture_output=True,
+                                    text=True, check=True, timeout=15)
+            data = json.loads(result.stdout)
+            runs = data["workflow_runs"]
+            if data["total_count"] > len(runs):
+                raise ValueError("incomplete workflow run list")
+            statuses[pr["number"]] = bot_workflow_status(pr, runs)
+        except (subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
+            print(f"Actions lookup failed for PR #{pr['number']}: {error}", file=sys.stderr)
+            statuses[pr["number"]] = "Workflow status unavailable"
+    return statuses
 
 
 def read_codeowners(path):
@@ -359,7 +411,7 @@ def details(summary, body, open_=False):
     return f"{tag}\n<summary>{summary}</summary>\n\n{body}\n\n</details>\n"
 
 
-def render(prs, source_repo, rules, order):
+def render(prs, source_repo, rules, order, bot_workflows=None):
     by_area_owners = owners_by_area(rules)
     entries = [evaluate(pr, rules, order) for pr in prs if not pr["isDraft"]]
     drafts = sum(1 for pr in prs if pr["isDraft"])
@@ -375,6 +427,12 @@ def render(prs, source_repo, rules, order):
     review = [e for e in review if not e["bot"]]
     authors = [e for e in authors if not e["bot"]]
     hold = [e for e in hold if not e["bot"]]
+
+    bot_workflows = bot_workflows or {}
+    for entry in entries:
+        status = bot_workflows.get(entry["number"])
+        if entry["bot"] and status:
+            entry["waiting"] = status + " · " + entry["waiting"]
 
     unassigned = sum(1 for e in review if e["unassigned"])
 
@@ -432,9 +490,9 @@ def render(prs, source_repo, rules, order):
         "",
         subsections(stale, lambda e: e["kinds"], KIND_ORDER, label=KIND_ACTION.get, last_col="Idle", last_key="idle", mid_col="Blocked by", author=True),
         "",
-        heading("Automated", len(bots), "Opened by bots."),
+        heading("Automated", len(bots), "Review the linked runs and the PR before approving any workflows."),
         "",
-        section(bots),
+        section(bots, mid_col="Checks and review"),
         "",
         f"<sub>{len(prs)} open = {len(ready) + len(review) + len(authors) + len(hold) + len(stale)} above + {len(bots)} automated + {drafts} drafts · "
         "Waiting / Idle = days since the author last pushed or commented · Age = days since opened"
@@ -462,7 +520,9 @@ def main():
     a = p.parse_args()
 
     rules, order = read_codeowners(a.codeowners)
-    body = render(fetch_prs(a.source_repo), a.source_repo, rules, order)
+    prs = fetch_prs(a.source_repo)
+    bot_workflows = fetch_bot_workflows(prs, a.source_repo)
+    body = render(prs, a.source_repo, rules, order, bot_workflows)
     if a.dry_run:
         print(body)
         return
