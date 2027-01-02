@@ -672,7 +672,25 @@ function setupHeapBlocks(activity) {
          * @param {number} turtle - The turtle number.
          * @returns {number} The value removed from the top of the heap.
          */
-        arg(logo, turtle) {
+        arg(logo, turtle, blk) {
+            const connections = activity.blocks.blockList[blk]?.connections;
+            const parentId = connections?.[0];
+            const isStatusPrint =
+                logo.inStatusMatrix &&
+                parentId !== null &&
+                parentId !== undefined &&
+                parentId in activity.blocks.blockList &&
+                activity.blocks.blockList[parentId]?.name === "print";
+
+            if (isStatusPrint) {
+                logo.statusFields.push([blk, "pop"]);
+            }
+
+            if (isStatusPrint || logo.updatingStatusMatrix) {
+                const heap = logo.turtleHeaps[turtle];
+                return heap && heap.length > 0 ? heap[heap.length - 1] : 0;
+            }
+
             if (turtle in logo.turtleHeaps && logo.turtleHeaps[turtle].length > 0) {
                 return logo.turtleHeaps[turtle].pop();
             }
