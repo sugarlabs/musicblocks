@@ -361,6 +361,23 @@ describe("MusicKeyboardRendering", () => {
             expect(docById("whiteRow2").textContent).toBe("(D)");
         });
 
+        test("labels flat keys only below the padding threshold", () => {
+            drawKeyboard([
+                { noteName: "D♭", noteOctave: 4, blockNumber: 99999 },
+                { noteName: "E♭", noteOctave: 4, blockNumber: 100000 }
+            ]);
+
+            expect(docById("blackRow0").textContent).toBe("(Q)D♭4");
+            expect(docById("blackRow1").textContent).toBe("");
+        });
+
+        test("does not treat a numeric note name as a padding block number", () => {
+            const keyboard = drawKeyboard([{ noteName: "100001", noteOctave: 4, blockNumber: 5 }]);
+
+            expect(keyboard.displayLayout[0].objId).toBe("whiteRow0");
+            expect(docById("whiteRow0").style.visibility).not.toBe("hidden");
+        });
+
         test("always ends the white keys with a rest key", () => {
             drawKeyboard([{ noteName: "hertz", noteOctave: 440, blockNumber: 6 }]);
 
