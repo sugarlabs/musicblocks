@@ -22,8 +22,8 @@
 /*
    global
 
-   Singer, DEFAULTDRUM, DRUMNAMES, DRUM_ALIASES, last, DEFAULTVOLUME, MusicBlocks,
-   Mouse, NOISENAMES, _
+   Singer, DEFAULTDRUM, DRUMNAMES, DRUM_ALIASES, last, DEFAULTVOLUME,
+   NOISENAMES, _
 */
 
 /*
@@ -38,8 +38,6 @@
         DEFAULTDRUM, DRUM_ALIASES
     js/logo.js/
         DEFAULTVOLUME
-    js/js-export/export.js
-        MusicBlocks, Mouse
 */
 
 /* exported setupDrumActions */
@@ -162,15 +160,7 @@ function setupDrumActions(activity) {
             // mapping that happens to exist when this clamp closes.
             const pitchDrumTableSnapshot = { ...tur.singer.pitchDrumTable };
 
-            const listenerName = "_setdrum_" + turtle + "_" + blk;
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            const __listener = () => {
+            activity.logo.setClampListener("setdrum", blk, turtle, () => {
                 tur.singer.drumStyle.pop();
                 // Restore pitchDrumTable to what it was before this clamp
                 // opened: entries this clamp added are discarded (so a note
@@ -178,9 +168,7 @@ function setupDrumActions(activity) {
                 // #1381), and any entry this clamp overwrote is restored,
                 // without touching mappings that predate the clamp.
                 tur.singer.pitchDrumTable = pitchDrumTableSnapshot;
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
             if (activity.logo.inRhythmRuler) {
                 activity.logo._currentDrumBlock = blk;
                 activity.logo.rhythmRuler.Drums.push(blk);
@@ -202,17 +190,9 @@ function setupDrumActions(activity) {
 
             tur.singer.drumStyle.push(drumname);
 
-            const listenerName = "_mapdrum_" + turtle;
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            const __listener = () => tur.singer.drumStyle.pop();
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            activity.logo.setClampListener("mapdrum", blk, turtle, () =>
+                tur.singer.drumStyle.pop()
+            );
             if (activity.logo.inRhythmRuler) {
                 activity.logo._currentDrumBlock = blk;
                 activity.logo.rhythmRuler.Drums.push(blk);

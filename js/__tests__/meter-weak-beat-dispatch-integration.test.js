@@ -19,6 +19,7 @@
 
 const setupMeterActions = require("../turtleactions/MeterActions");
 const setupRhythmActions = require("../turtleactions/RhythmActions");
+const { Logo } = require("../logo");
 const { getMeasurePosition, getMeterAnchor } = require("../utils/musicutils-rhythm");
 
 describe("weak beat dispatch across meter changes", () => {
@@ -99,6 +100,12 @@ describe("weak beat dispatch across meter changes", () => {
                 })
             },
             logo: {
+                setClampListener(...args) {
+                    this.turtles ||= activity.turtles;
+                    this.blockList = activity.blocks.blockList;
+                    Logo.prototype.setClampListener.apply(this, args);
+                },
+                constructListenerName: (prefix, blk, turtle) => `_${prefix}_${turtle}_${blk}`,
                 actions: {
                     testAction: "testAction"
                 },

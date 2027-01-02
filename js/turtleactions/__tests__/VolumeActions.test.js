@@ -99,6 +99,11 @@ describe("setupVolumeActions", () => {
                 blockList: {}
             },
             logo: {
+                setClampListener(...args) {
+                    this.turtles ||= activity.turtles;
+                    this.blockList = activity.blocks.blockList;
+                    Logo.prototype.setClampListener.apply(this, args);
+                },
                 constructListenerName: Logo.prototype.constructListenerName,
                 setDispatchBlock: jest.fn(),
                 setTurtleListener: jest.fn(),
