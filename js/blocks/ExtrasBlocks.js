@@ -241,9 +241,7 @@ function setupExtrasBlocks(activity) {
                         '" width="' +
                         activity.canvas.width / activity.turtleBlocksScale +
                         '" fill="' +
-                        (getComputedStyle(document.body)
-                            .getPropertyValue("--color-bg-primary")
-                            .trim() || "#ffffff") +
+                        activity.turtles._backgroundColor +
                         '"/> ' +
                         logo.svgOutput;
                 }
