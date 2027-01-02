@@ -1,5 +1,5 @@
 /**
- * @file This contains the prototype of the Turtle's Painter component.
+ * @file This contains the prototype of the Turtle's Singer component.
  * @author Walter Bender
  *
  * @copyright 2014-2020 Walter Bender
@@ -3904,43 +3904,52 @@ class Singer {
 
             if (last(tur.singer.inNoteBlock) !== null || noteInNote) {
                 __playnote();
-
                 if (activity.logo.specialArgs.length > 0) {
                     const runAgainBlockParam = activity.logo.specialArgs.pop();
                     const _ar = runAgainBlockParam;
                     const blockN = _ar[3];
+                    const blockObj = activity.blocks?.blockList?.[blockN];
 
-                    // Update args for pitch in hertz and current pitch and then redo the flow block they are attached to(print/storein etc).
+                    const dockTypes = blockObj?.protoblock?.dockTypes;
+                    const connections = blockObj?.connections;
+                    if (
+                        blockObj &&
+                        blockObj.protoblock &&
+                        Array.isArray(dockTypes) &&
+                        Array.isArray(connections)
+                    ) {
+                        // Update args for pitch in hertz and current pitch and then redo the flow block they are attached to(print/storein etc).
 
-                    const args = [];
-                    for (let i = 1; i <= activity.blocks.blockList[blockN].protoblock.args; i++) {
-                        if (activity.blocks.blockList[blockN].protoblock.dockTypes[i] === "in") {
-                            if (activity.blocks.blockList[blockN].connections[i] !== null) {
-                                args.push(activity.blocks.blockList[blockN].connections[i]);
+                        const args = [];
+                        for (let i = 1; i <= blockObj.protoblock.args; i++) {
+                            if (dockTypes[i] === "in") {
+                                if (connections[i] !== null && connections[i] !== undefined) {
+                                    args.push(connections[i]);
+                                }
+                            } else {
+                                args.push(
+                                    activity.logo.parseArg(
+                                        activity.logo,
+                                        _ar[2],
+                                        connections[i],
+                                        blockN,
+                                        _ar[4]
+                                    )
+                                );
                             }
-                        } else {
-                            args.push(
-                                activity.logo.parseArg(
-                                    activity.logo,
-                                    _ar[2],
-                                    activity.blocks.blockList[blockN].connections[i],
-                                    blockN,
-                                    _ar[4]
-                                )
+                        }
+                        // args, logo, turtle, blk, receivedArg, null, isflow
+                        if (typeof blockObj.protoblock.flow === "function") {
+                            blockObj.protoblock.flow(
+                                args,
+                                _ar[1],
+                                _ar[2],
+                                _ar[3],
+                                _ar[4],
+                                _ar[5],
+                                _ar[6]
                             );
                         }
-                    }
-                    // args, logo, turtle, blk, receivedArg, null, isflow
-                    if (typeof activity.blocks.blockList[blockN].protoblock.flow === "function") {
-                        activity.blocks.blockList[blockN].protoblock.flow(
-                            args,
-                            _ar[1],
-                            _ar[2],
-                            _ar[3],
-                            _ar[4],
-                            _ar[5],
-                            _ar[6]
-                        );
                     }
                 }
             }
