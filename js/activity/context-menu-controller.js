@@ -147,6 +147,8 @@ class ContextMenuController {
             selectedBlocksCount > 0;
         activity.helpfulWheelItems.find(ele => ele.label === "Duplicate").display =
             selectedBlocksCount > 0;
+        activity.helpfulWheelItems.find(ele => ele.label === "Deselect").display =
+            selectedBlocksCount > 0;
 
         helpfulWheelDiv.style.display = "";
 
@@ -376,6 +378,22 @@ class ContextMenuController {
                 icon: "imgsrc:data:image/svg+xml;base64," + window.btoa(base64Encode(SELECTBUTTON)),
                 display: true,
                 fn: activity.selectMode
+            });
+
+        if (!activity.helpfulWheelItems.find(ele => ele.label === "Select all"))
+            activity.helpfulWheelItems.push({
+                label: "Select all",
+                icon: "imgsrc:data:image/svg+xml;base64," + window.btoa(base64Encode(SELECTBUTTON)),
+                display: true,
+                fn: activity.selectAllBlocks
+            });
+
+        if (!activity.helpfulWheelItems.find(ele => ele.label === "Deselect"))
+            activity.helpfulWheelItems.push({
+                label: "Deselect",
+                icon: "imgsrc:header-icons/cancel-button.svg",
+                display: false,
+                fn: activity.deselectAllBlocks
             });
 
         if (!activity.helpfulWheelItems.find(ele => ele.label === "Move to trash"))

@@ -1065,3 +1065,87 @@ describe("_create2Ddrag", () => {
         });
     });
 });
+
+// ---------------------------------------------------------------------------
+// selectAllBlocks / deselectAllBlocks
+// ---------------------------------------------------------------------------
+
+describe("selectAllBlocks", () => {
+    function setup(blockList) {
+        const activity = makeActivity();
+        activity.blocks.blockList = blockList;
+        blockList.forEach((block, i) => {
+            if (block) block.blockIndex = i;
+        });
+        setupSelectionController(activity);
+        return { activity, sc: activity.selectionController };
+    }
+
+    test("selects every block that is not trashed and skips empty slots", () => {
+        const kept = [makeBlock(), makeBlock()];
+        const trashed = { ...makeBlock(), trash: true };
+        const { activity, sc } = setup([kept[0], null, trashed, kept[1]]);
+
+        sc.selectAllBlocks();
+
+        expect(sc.selectedBlocks).toEqual(kept);
+        expect(sc.selectionModeOn).toBe(true);
+        expect(activity.blocks.setSelection).toHaveBeenCalledWith(true);
+        expect(activity.blocks.setSelectedBlocks).toHaveBeenCalledWith(kept);
+        expect(activity.blocks.unhighlightSelectedBlocks).toHaveBeenCalledTimes(2);
+        expect(activity.refreshCanvas).toHaveBeenCalled();
+        expect(activity.closeHelpfulWheel).toHaveBeenCalled();
+    });
+
+    test("does nothing when the workspace has no blocks", () => {
+        const { activity, sc } = setup([]);
+
+        sc.selectAllBlocks();
+
+        expect(sc.selectionModeOn).toBe(false);
+        expect(activity.blocks.setSelectedBlocks).not.toHaveBeenCalled();
+        expect(activity.closeHelpfulWheel).toHaveBeenCalled();
+    });
+
+    test("is exposed on activity through delegation stubs", () => {
+        const { activity, sc } = setup([makeBlock()]);
+
+        activity.selectAllBlocks();
+
+        expect(sc.selectedBlocks).toHaveLength(1);
+    });
+
+    test("selected blocks can then be deleted with the existing bulk action", () => {
+        const blocks = [makeBlock(), makeBlock()];
+        const { activity, sc } = setup(blocks);
+        activity.blocks.selectionModeOn = true;
+
+        sc.selectAllBlocks();
+        activity.blocks.selectedBlocks = activity.blocks.setSelectedBlocks.mock.calls[0][0];
+        sc.deleteMultipleBlocks();
+
+        expect(activity.blocks.sendStackToTrash).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("deselectAllBlocks", () => {
+    test("clears the selection, leaves selection mode and closes the wheel", () => {
+        const activity = makeActivity();
+        const block = makeBlock();
+        block.blockIndex = 0;
+        activity.blocks.blockList = [block];
+        setupSelectionController(activity);
+        const sc = activity.selectionController;
+        sc.selectAllBlocks();
+        activity.blocks.setSelectedBlocks.mockClear();
+        activity.blocks.setSelection.mockClear();
+
+        sc.deselectAllBlocks();
+
+        expect(sc.selectedBlocks).toEqual([]);
+        expect(sc.selectionModeOn).toBe(false);
+        expect(activity.blocks.setSelection).toHaveBeenCalledWith(false);
+        expect(activity.blocks.setSelectedBlocks).toHaveBeenCalledWith([]);
+        expect(activity.closeHelpfulWheel).toHaveBeenCalled();
+    });
+});
