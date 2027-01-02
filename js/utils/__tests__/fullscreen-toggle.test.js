@@ -85,8 +85,92 @@ describe("fullscreen-toggle", () => {
         expect(document.getElementById("FullScrIcon").textContent).toBe("");
     });
 
-    test("is reachable as window.setIcon for the inline onclick handler", () => {
+    test("is reachable as window.setIcon and binds click on #FullScreen", () => {
+        document.documentElement.requestFullscreen = jest.fn();
         require("../fullscreen-toggle");
+        expect(typeof window.setIcon).toBe("function");
+
+        document.getElementById("FullScreen").click();
+        expect(document.documentElement.requestFullscreen).toHaveBeenCalled();
+        expect(document.getElementById("FullScrIcon").textContent).toBe("");
+    });
+
+    test.each(["Enter", " "])(
+        "activates #FullScreen once on %j keydown and ignores repeats even with toolbar keyboard handlers",
+        key => {
+            const { makeKeyboardAccessible } = require("../dom-helpers");
+            const parentKeydown = jest.fn();
+            document.body.innerHTML = `
+                <div id="toolbar">
+                    <a id="FullScreen" role="button" tabindex="0"><i id="FullScrIcon"></i></a>
+                </div>
+            `;
+            const toolbar = document.getElementById("toolbar");
+            const btn = document.getElementById("FullScreen");
+            toolbar.addEventListener("keydown", parentKeydown);
+            document.documentElement.requestFullscreen = jest.fn();
+
+            require("../fullscreen-toggle");
+            // Simulate toolbar-ui.js attaching makeKeyboardAccessible after deferred scripts run.
+            makeKeyboardAccessible(btn, undefined, () => btn.click());
+
+            const press = new KeyboardEvent("keydown", {
+                key,
+                bubbles: true,
+                cancelable: true,
+                repeat: false
+            });
+            btn.dispatchEvent(press);
+
+            expect(press.defaultPrevented).toBe(true);
+            expect(parentKeydown).not.toHaveBeenCalled();
+            expect(document.documentElement.requestFullscreen).toHaveBeenCalledTimes(1);
+            expect(document.getElementById("FullScrIcon").textContent).toBe("");
+
+            document.documentElement.requestFullscreen.mockClear();
+            const repeat = new KeyboardEvent("keydown", {
+                key,
+                bubbles: true,
+                cancelable: true,
+                repeat: true
+            });
+            btn.dispatchEvent(repeat);
+
+            expect(repeat.defaultPrevented).toBe(true);
+            expect(parentKeydown).not.toHaveBeenCalled();
+            expect(document.documentElement.requestFullscreen).not.toHaveBeenCalled();
+        }
+    );
+
+    test("ignores unrelated keys on anchor #FullScreen and skips custom keydown on <button>", () => {
+        document.body.innerHTML = `
+            <a id="FullScreen" role="button" tabindex="0"><i id="FullScrIcon"></i></a>
+        `;
+        document.documentElement.requestFullscreen = jest.fn();
+        require("../fullscreen-toggle");
+
+        const ignored = new KeyboardEvent("keydown", { key: "a", cancelable: true });
+        document.getElementById("FullScreen").dispatchEvent(ignored);
+        expect(ignored.defaultPrevented).toBe(false);
+        expect(document.documentElement.requestFullscreen).not.toHaveBeenCalled();
+
+        jest.resetModules();
+        document.body.innerHTML = `
+            <button id="FullScreen" class="tooltipped"><i id="FullScrIcon"></i></button>
+        `;
+        document.documentElement.requestFullscreen = jest.fn();
+        require("../fullscreen-toggle");
+
+        const enterOnButton = new KeyboardEvent("keydown", { key: "Enter", cancelable: true });
+        document.getElementById("FullScreen").dispatchEvent(enterOnButton);
+        expect(enterOnButton.defaultPrevented).toBe(false);
+        expect(document.documentElement.requestFullscreen).not.toHaveBeenCalled();
+    });
+
+    test("initializes without throwing when #FullScreen is absent", () => {
+        delete window.setIcon;
+        document.body.innerHTML = "";
+        expect(() => require("../fullscreen-toggle")).not.toThrow();
         expect(typeof window.setIcon).toBe("function");
     });
 

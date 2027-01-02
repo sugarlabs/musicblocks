@@ -82,80 +82,21 @@
         <!-- Stylesheets -->
         <link rel="stylesheet" href="css/tokens.css?v=fixed" />
         <link rel="stylesheet" href="css/themes.css?v=fixed" />
-        <link
-            rel="preload"
-            href="fonts/material-icons.css"
-            as="style"
-            onload="
-                this.onload = null;
-                this.rel = 'stylesheet';
-            "
-        />
+        <link rel="preload" href="fonts/material-icons.css" as="style" data-async-stylesheet />
         <!-- NOTE: The exact query-string URL here must be listed in sw.js `precacheFiles`.
          If you change `?v=fixed` (or remove/add a query param), update sw.js so offline still works. -->
         <link
             rel="preload"
             href="css/activities.css?v=fixed"
             as="style"
-            onload="
-                this.onload = null;
-                this.rel = 'stylesheet';
-            "
+            data-async-stylesheet
         />
-        <link
-            rel="preload"
-            href="dist/css/style.css"
-            as="style"
-            onload="
-                this.onload = null;
-                this.rel = 'stylesheet';
-            "
-        />
-        <link
-            rel="preload"
-            href="dist/css/keyboard.css"
-            as="style"
-            onload="
-                this.onload = null;
-                this.rel = 'stylesheet';
-            "
-        />
-        <link
-            rel="preload"
-            href="dist/css/windows.css"
-            as="style"
-            onload="
-                this.onload = null;
-                this.rel = 'stylesheet';
-            "
-        />
-        <link
-            rel="preload"
-            href="lib/materialize-iso.css"
-            as="style"
-            onload="
-                this.onload = null;
-                this.rel = 'stylesheet';
-            "
-        />
-        <link
-            rel="preload"
-            href="css/darkmode.css"
-            as="style"
-            onload="
-                this.onload = null;
-                this.rel = 'stylesheet';
-            "
-        />
-        <link
-            rel="preload"
-            href="css/svgAssetSelector.css"
-            as="style"
-            onload="
-                this.onload = null;
-                this.rel = 'stylesheet';
-            "
-        />
+        <link rel="preload" href="dist/css/style.css" as="style" data-async-stylesheet />
+        <link rel="preload" href="dist/css/keyboard.css" as="style" data-async-stylesheet />
+        <link rel="preload" href="dist/css/windows.css" as="style" data-async-stylesheet />
+        <link rel="preload" href="lib/materialize-iso.css" as="style" data-async-stylesheet />
+        <link rel="preload" href="css/darkmode.css" as="style" data-async-stylesheet />
+        <link rel="preload" href="css/svgAssetSelector.css" as="style" data-async-stylesheet />
         <link rel="prefetch" as="video" href="loading-animation.webm" type="video/webm" />
 
         <!-- <script src="js/utils/detectIE.js"></script> -->
@@ -172,10 +113,7 @@
             rel="preload"
             href="https://code.jquery.com/ui/1.14.2/themes/base/jquery-ui.css"
             as="style"
-            onload="
-                this.onload = null;
-                this.rel = 'stylesheet';
-            "
+            data-async-stylesheet
         />
         <noscript
             ><link
@@ -197,10 +135,7 @@
             as="style"
             integrity="sha384-oaMLBGEzBOJx3UHwac0cVndtX5fxGQIfnAeFZ35RTgqPcYlbprH9o9PUV/F8Le07"
             crossorigin="anonymous"
-            onload="
-                this.onload = null;
-                this.rel = 'stylesheet';
-            "
+            data-async-stylesheet
         />
         <noscript
             ><link
@@ -209,6 +144,7 @@
                 integrity="sha384-oaMLBGEzBOJx3UHwac0cVndtX5fxGQIfnAeFZ35RTgqPcYlbprH9o9PUV/F8Le07"
                 crossorigin="anonymous"
         /></noscript>
+        <script src="js/utils/async-stylesheets.js" defer></script>
 
         <!-- libgif.js (SuperGif) provides low-level GIF frame extraction.
              Browsers expose only the first frame of a GIF; SuperGif lets us
@@ -318,7 +254,6 @@
                         <span id="printTextContent"></span>
                         <button
                             class="msgCloseIcon"
-                            onclick="hidePrintText()"
                             aria-label="Close notification"
                             tabindex="0"
                         >
@@ -337,7 +272,6 @@
                         <span id="errorTextContent"></span>
                         <button
                             class="msgCloseIcon"
-                            onclick="hideErrorText()"
                             aria-label="Close error message"
                             tabindex="0"
                         >
@@ -810,7 +744,6 @@
                                             data-position="bottom"
                                             role="button"
                                             tabindex="0"
-                                            onclick="setIcon()"
                                         >
                                             <i class="material-icons" id="FullScrIcon"
                                                 >fullscreen</i
