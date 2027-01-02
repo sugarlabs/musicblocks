@@ -594,6 +594,7 @@ class ProjectManager {
 
     async _loadStart(that) {
         if (!that) that = this.activity;
+        const startupProjectId = that.planet?.getCurrentProjectID?.();
 
         const __afterLoad = async () => {
             if (!that.turtles.running()) {
@@ -631,9 +632,12 @@ class ProjectManager {
             if (
                 (sessionSource === "local" || sessionSource === "idb") &&
                 that.toolbar &&
-                typeof that.toolbar.updateProjectName === "function"
+                typeof that.toolbar.updateProjectName === "function" &&
+                that.storage?.currentProject === currentProject &&
+                that.planet?.getCurrentProjectID?.() === startupProjectId
             ) {
-                that.toolbar.updateProjectName(currentProject);
+                const projectName = that.planet?.getCurrentProjectName?.() || currentProject;
+                that.toolbar.updateProjectName(projectName);
             }
             that.keyboardEnableFlag = 1;
 
@@ -1106,9 +1110,16 @@ class ProjectManager {
             setTimeout(() => {
                 that.sendAllToTrash(false, false);
                 const projectName = _("My Project");
-                that.storage.currentProject = projectName;
-
-                if (that.toolbar && typeof that.toolbar.updateProjectName === "function") {
+                try {
+                    that.storage.currentProject = projectName;
+                } catch (error) {
+                    console.error("Failed to update current project:", error);
+                }
+                if (
+                    that.storage.currentProject === projectName &&
+                    that.toolbar &&
+                    typeof that.toolbar.updateProjectName === "function"
+                ) {
                     that.toolbar.updateProjectName(projectName);
                 }
                 that.blocks.loadNewBlocks(DATAOBJS);
