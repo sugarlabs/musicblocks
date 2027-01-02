@@ -145,9 +145,22 @@ branches, functions or lines drop by more than 0.1 percentage points.
 
 ### Cypress
 
-The E2E job installs dependencies, starts Music Blocks with `npm start`, waits
-for `http://127.0.0.1:3000`, and runs Cypress in Chrome. Video recording is
-disabled. Screenshots are uploaded when the job fails.
+The E2E matrix runs two independent Electron jobs. Each starts Music Blocks
+with `npm start` and waits for `http://127.0.0.1:3000`. The
+[spec selector](../.github/scripts/cypress-shard.js) sorts the E2E spec paths
+and alternates whole files between runners. Keep its file extensions in sync
+with [Cypress configuration](../cypress.config.js). Cypress handles retries
+within each job. Both jobs finish even if one fails, and both must pass for
+`CI passed`. Failed jobs upload screenshots as `cypress-screenshots-<shard>`.
+
+To reproduce the first shard, start the server and run these commands in a
+second terminal from the repository root. Change the first argument to `2`
+for the second shard.
+
+```bash
+selection=$(node .github/scripts/cypress-shard.js 1 2) || exit 1
+npm run cypress:run -- --browser electron --config video=false --spec "${selection#files=}"
+```
 
 ### Security audit
 
