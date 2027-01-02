@@ -422,7 +422,11 @@ class Painter {
             }
             this.turtle.ctx.moveTo(nx, ny);
         } else if (this._penDown) {
-            const capAngleRadians = (this.turtle.orientation * Math.PI) / 180.0;
+            // Back moves against the mouse's heading, so face the ends along the line.
+            const capAngleRadians =
+                nx === ox && ny === oy
+                    ? (this.turtle.orientation * Math.PI) / 180.0
+                    : Math.atan2(nx - ox, oy - ny);
 
             if (linePart) {
                 if (this.turtle.ctx.lineCap !== "butt") {

@@ -618,6 +618,30 @@ describe("Drawing - doForward", () => {
         expect(mockTurtle.ctx.arc).toHaveBeenCalled();
     });
 
+    test.each([
+        ["forward", 10],
+        ["back", -10]
+    ])("the round ends of a line drawn %s in a note point away from the line", (_, steps) => {
+        // Middle of each half circle, in screen coordinates (y grows down).
+        const middle = ([x, y, r, start, end, anticlockwise]) => {
+            const angle = (start + end) / 2 + (anticlockwise ? Math.PI : 0);
+            return [x + r * Math.cos(angle), y + r * Math.sin(angle)];
+        };
+        mockTurtle.turtles.turtleY2screenY = jest.fn(y => -y);
+        mockTurtle.turtles.screenY2turtleY = jest.fn(y => -y);
+        painter.wrap = false;
+        painter.stroke = 4;
+
+        painter.doForward(steps, "first");
+        painter.doForward(steps, "last");
+
+        const [near, far] = mockTurtle.ctx.arc.mock.calls.map(middle);
+        expect(near[0]).toBeCloseTo(0);
+        expect(near[1]).toBeCloseTo(steps > 0 ? 2 : -2);
+        expect(far[0]).toBeCloseTo(0);
+        expect(far[1]).toBeCloseTo(steps > 0 ? -22 : 22);
+    });
+
     test("doForward with wrap ON and out of bounds should wrap around right", () => {
         painter.wrap = true;
         mockTurtle.container.x = 795;
