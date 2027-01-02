@@ -1352,6 +1352,47 @@ describe("setupPitchBlocks", () => {
             }
         });
 
+        it.each([
+            ["B major", ["B", "C♯", "D♯", "E", "F♯", "G♯", "A♯"], -2, ["A♯", 3], -2],
+            ["B major", ["B", "C♯", "D♯", "E", "F♯", "G♯", "A♯"], -3, ["G♯", 3], -4],
+            ["B major", ["B", "C♯", "D♯", "E", "F♯", "G♯", "A♯"], -4, ["F♯", 3], -6],
+            ["A major", ["A", "B", "C♯", "D", "E", "F♯", "G♯"], -3, ["G♯", 3], -4]
+        ])(
+            "preserves key-signature accidentals below C4 in %s (scale %j, %d steps)",
+            (key, scale, steps, expectedPitch, expectedPitchNumber) => {
+                const block = createdBlocks["ytopitch"];
+                const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(0));
+                const origKey = tur.singer.keySignature;
+                const origBuildScale = global.buildScale;
+                const origKeySignatureToMode = global.keySignatureToMode;
+                const {
+                    keySignatureToMode: nativeKeySignatureToMode
+                } = require("../../utils/musicutils");
+                const y = steps * global.YSTAFFNOTEHEIGHT;
+
+                tur.singer.keySignature = key;
+                global.keySignatureToMode = nativeKeySignatureToMode;
+                global.buildScale = jest.fn().mockReturnValue([scale, []]);
+                logo.parseArg.mockReturnValue(y);
+                logo.synth = { inTemperament: "equal" };
+
+                try {
+                    activity.blocks.blockList[30] = { value: y };
+                    activity.blocks.blockList[20] = { name: "pitch" };
+                    activity.blocks.blockList[10].connections = [20, 30];
+                    expect(block.arg(logo, 0, 10)).toEqual(expectedPitch);
+
+                    activity.blocks.blockList[20] = { name: "pitchnumber" };
+                    expect(block.arg(logo, 0, 10)).toBe(expectedPitchNumber);
+                } finally {
+                    tur.singer.keySignature = origKey;
+                    global.buildScale = origBuildScale;
+                    global.keySignatureToMode = origKeySignatureToMode;
+                    logo.synth = undefined;
+                }
+            }
+        );
+
         it("safely handles unsupported 5-EDO tonics with native buildScale in StaffYToPitch", () => {
             const block = createdBlocks["ytopitch"];
             const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(0));
