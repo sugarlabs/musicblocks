@@ -470,8 +470,14 @@ describe("PitchSlider Widget", () => {
             expect(buttons[1].getAttribute("aria-label")).toBe("Move down, Pitch slider 1");
             expect(buttons[2].getAttribute("aria-label")).toBe("Save, Pitch slider 1");
             expect(buttons[3].getAttribute("aria-label")).toBe("Reset, Pitch slider 1");
+            expect(buttons[4].getAttribute("aria-label")).toBe(
+                "reference tone 392 Hz, Pitch slider 1"
+            );
             expect(buttons[5].getAttribute("aria-label")).toBe("Move up, Pitch slider 2");
             expect(buttons[8].getAttribute("aria-label")).toBe("Reset, Pitch slider 2");
+            expect(buttons[9].getAttribute("aria-label")).toBe(
+                "reference tone 440 Hz, Pitch slider 2"
+            );
 
             global.announceToScreenReader.mockClear();
             slider.isActive = true;
@@ -1570,14 +1576,14 @@ describe("PitchSlider Widget", () => {
 
             slider._toggleReferenceMode();
             expect(btn.getAttribute("aria-pressed")).toBe("true");
-            expect(btn.getAttribute("aria-label")).toBe("pause reference tone");
+            expect(btn.getAttribute("aria-label")).toBe("pause reference tone, Pitch slider 1");
             expect(btn.replaceChildren).toHaveBeenCalled();
             const pauseImg = btn._children.find(n => n.src !== undefined);
             expect(pauseImg.src).toContain("header-icons/pause-button.svg");
 
             slider._toggleReferenceMode();
             expect(btn.getAttribute("aria-pressed")).toBe("false");
-            expect(btn.getAttribute("aria-label")).toBe("reference tone 440 Hz");
+            expect(btn.getAttribute("aria-label")).toBe("reference tone 440 Hz, Pitch slider 1");
             const playImg = btn._children.find(n => n.src !== undefined);
             expect(playImg.src).toContain("header-icons/play-button.svg");
         });

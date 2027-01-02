@@ -296,7 +296,7 @@ class PitchSlider {
             const freqLabel = document.createElement("div");
             freqLabel.className = "wfbtItem";
             toolBarDiv.appendChild(freqLabel);
-            const sliderName = _("Pitch slider %s").replace("%s", String(Number(id) + 1));
+            const sliderName = this._getSliderName(id);
             slider.setAttribute("aria-label", sliderName);
             const updateFrequencyLabel = () => {
                 const formatted = String(parseFloat(Number(this.frequencies[id]).toFixed(2)));
@@ -350,10 +350,7 @@ class PitchSlider {
 
             const labelButtonForSlider = (btn, label) => {
                 if (btn && typeof btn.setAttribute === "function") {
-                    btn.setAttribute(
-                        "aria-label",
-                        _("%s, %s").replace("%s", label).replace("%s", sliderName)
-                    );
+                    btn.setAttribute("aria-label", this._formatButtonAriaLabel(label, id));
                 }
                 return btn;
             };
@@ -431,13 +428,15 @@ class PitchSlider {
                 }
             };
 
+            const refTitle = this._getReferenceButtonTitle(id);
             const refBtn = this.widgetWindow.addButton(
                 "play-button.svg",
                 PitchSlider.ICONSIZE,
-                this._getReferenceButtonTitle(id),
+                refTitle,
                 toolBarDiv
             );
             if (refBtn) {
+                labelButtonForSlider(refBtn, refTitle);
                 if (typeof refBtn.setAttribute === "function") {
                     refBtn.setAttribute("aria-pressed", "false");
                 }
@@ -552,6 +551,29 @@ class PitchSlider {
     }
 
     /**
+     * Returns the localized accessible name for a slider column.
+     *
+     * @private
+     * @param {string} id - Slider index key.
+     * @returns {string} Localized slider name.
+     */
+    _getSliderName(id) {
+        return _("Pitch slider %s").replace("%s", String(Number(id) + 1));
+    }
+
+    /**
+     * Formats an accessible button label that includes its owning slider name.
+     *
+     * @private
+     * @param {string} label - Base button action label.
+     * @param {string} id - Slider index key.
+     * @returns {string} Localized accessible button label.
+     */
+    _formatButtonAriaLabel(label, id) {
+        return _("%s, %s").replace("%s", label).replace("%s", this._getSliderName(id));
+    }
+
+    /**
      * Returns the hover help title for a slider's reference-tone toggle button.
      *
      * @private
@@ -591,7 +613,7 @@ class PitchSlider {
             btn.tip = title;
             btn.title = title;
             if (typeof btn.setAttribute === "function") {
-                btn.setAttribute("aria-label", title);
+                btn.setAttribute("aria-label", this._formatButtonAriaLabel(title, id));
                 btn.setAttribute("aria-pressed", pressed);
             }
             if (typeof btn.replaceChildren === "function") {
