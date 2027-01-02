@@ -38,6 +38,34 @@
  * set on the widget instance and `this` inside it is still the widget.
  */
 function LegoBricksMedia() {
+    const _displayImageSrc = (src, message) => {
+        // The image replaces a running webcam, so release the camera.
+        this._stopWebcam();
+        this.webcamVideo = null;
+        this.imageDisplayArea.replaceChildren();
+
+        this.imageWrapper = LegoWidget.createImageWrapper();
+
+        const img = document.createElement("img");
+        img.src = src;
+        img.style.maxWidth = "100%";
+        img.style.maxHeight = "100%";
+        img.style.objectFit = "contain";
+        img.style.borderRadius = "8px";
+        img.style.boxShadow = "0 2px 8px rgba(0,0,0,0.2)";
+        // Rebuild the off-screen canvas once natural dimensions are available.
+        img.onload = () => this._buildOffscreenCanvas();
+
+        this.imageWrapper.appendChild(img);
+        this.imageDisplayArea.appendChild(this.imageWrapper);
+
+        this._activateMediaDisplay();
+
+        if (this.activity && typeof this.activity.textMsg === "function") {
+            this.activity.textMsg(message);
+        }
+    };
+
     /**
      * Uploads an image.
      * @private
@@ -48,42 +76,68 @@ function LegoBricksMedia() {
     };
 
     /**
+     * Reads an image File and displays it inside the widget.
+     * @private
+     * @param {File} file - The selected or dropped image file.
+     * @returns {void}
+     */
+    this._loadImageFile = function (file) {
+        if (file && file.type && file.type.startsWith("image/")) {
+            const reader = new FileReader();
+            reader.onload = e => {
+                _displayImageSrc(e.target.result, _("Image uploaded successfully"));
+            };
+            reader.readAsDataURL(file);
+        }
+    };
+
+    /**
+     * Loads a built-in color-grid sample preset into the image display area so
+     * first-time users can immediately scan and hear music.
+     * @private
+     * @param {string} presetName - Preset key ("rainbow" or "melody").
+     * @returns {void}
+     */
+    this._loadSamplePreset = function (presetName) {
+        const presets = {
+            rainbow: {
+                label: _("Rainbow sample loaded"),
+                svg:
+                    '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300" viewBox="0 0 600 300">' +
+                    '<rect x="0" y="0" width="600" height="60" fill="#FF0000"/>' +
+                    '<rect x="0" y="60" width="600" height="60" fill="#FFFF00"/>' +
+                    '<rect x="0" y="120" width="600" height="60" fill="#0000FF"/>' +
+                    '<rect x="0" y="180" width="600" height="60" fill="#800080"/>' +
+                    '<rect x="0" y="240" width="600" height="60" fill="#00FFFF"/>' +
+                    "</svg>"
+            },
+            melody: {
+                label: _("Melody Blocks sample loaded"),
+                svg:
+                    '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300" viewBox="0 0 600 300">' +
+                    '<rect x="0" y="0" width="600" height="300" fill="#00FF00"/>' +
+                    '<rect x="20" y="240" width="100" height="50" rx="6" fill="#FF0000"/>' +
+                    '<rect x="135" y="180" width="100" height="50" rx="6" fill="#FFA500"/>' +
+                    '<rect x="250" y="120" width="100" height="50" rx="6" fill="#FFFF00"/>' +
+                    '<rect x="365" y="60" width="100" height="50" rx="6" fill="#0000FF"/>' +
+                    '<rect x="480" y="10" width="100" height="50" rx="6" fill="#800080"/>' +
+                    "</svg>"
+            }
+        };
+        const preset = presets[presetName] || presets.rainbow;
+        const src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(preset.svg);
+        _displayImageSrc(src, preset.label);
+    };
+
+    /**
      * Handles image upload.
      * @private
      * @param {Event} event - The file input change event.
      * @returns {void}
      */
     this._handleImageUpload = function (event) {
-        const file = event.target.files[0];
-        if (file && file.type.startsWith("image/")) {
-            const reader = new FileReader();
-            reader.onload = e => {
-                // The image replaces a running webcam, so release the camera.
-                this._stopWebcam();
-                this.webcamVideo = null;
-                this.imageDisplayArea.replaceChildren();
-
-                this.imageWrapper = LegoWidget.createImageWrapper();
-
-                const img = document.createElement("img");
-                img.src = e.target.result;
-                img.style.maxWidth = "100%";
-                img.style.maxHeight = "100%";
-                img.style.objectFit = "contain";
-                img.style.borderRadius = "8px";
-                img.style.boxShadow = "0 2px 8px rgba(0,0,0,0.2)";
-                // Rebuild the off-screen canvas once natural dimensions are available.
-                img.onload = () => this._buildOffscreenCanvas();
-
-                this.imageWrapper.appendChild(img);
-                this.imageDisplayArea.appendChild(this.imageWrapper);
-
-                this._activateMediaDisplay();
-
-                this.activity.textMsg(_("Image uploaded successfully"));
-            };
-            reader.readAsDataURL(file);
-        }
+        const file = event && event.target && event.target.files ? event.target.files[0] : null;
+        this._loadImageFile(file);
     };
 
     /**
