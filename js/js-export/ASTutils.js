@@ -1006,8 +1006,8 @@ class ASTUtils {
             mod: ["binexp", "%"],
             equal: ["binexp", "==="],
             not_equal_to: ["binexp", "!=="],
-            less: ["binexp", "<"],
-            greater: ["binexp", ">"],
+            less: ["method", "MathUtility.doLess"],
+            greater: ["method", "MathUtility.doGreater"],
             less_than_or_equal_to: ["binexp", "<="],
             greater_than_or_equal_to: ["binexp", ">="],
             or: ["binexp", "||"],
@@ -1050,6 +1050,13 @@ class ASTUtils {
                 },
                 arguments: ASTUtils._getArgsAST(args)
             };
+        }
+
+        // These blocks compare numbers, but "<" and ">" compare two strings alphabetically. With
+        // a number on either side the operators convert the other one, so they stay readable.
+        const comparisonOps = { less: "<", greater: ">" };
+        if (methodName in comparisonOps && args.some(arg => typeof arg === "number")) {
+            return getBinaryExpAST(comparisonOps[methodName], ...args);
         }
 
         if (methodName in mathOps) {

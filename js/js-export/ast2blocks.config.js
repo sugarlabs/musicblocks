@@ -180,7 +180,9 @@ window.ast2blocklist_config = {
             },
             name_map: {
                 doCalculateDistance: "distance",
+                doGreater: "greater",
                 doInt: "int",
+                doLess: "less",
                 doOneOf: "oneOf",
                 doRandom: "random",
                 doXor: "xor"

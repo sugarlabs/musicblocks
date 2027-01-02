@@ -391,6 +391,142 @@ MusicBlocks.run();`;
             expect(normalizedRecovered).toEqual(normalizedOriginal);
         });
     });
+
+    // The Less Than and Greater Than blocks convert both operands with Number(), so the exported
+    // program has to compare numeric text as numbers too (#12316).
+    describe("Less Than and Greater Than runtime semantics", () => {
+        const MathUtility = require("../../utils/mathutils");
+        const nativeBlocks = {};
+
+        beforeAll(() => {
+            const previousBooleanBlock = global.BooleanBlock;
+            global.BooleanBlock = class {
+                constructor(name) {
+                    nativeBlocks[name] = this;
+                }
+                setPalette() {}
+                beginnerBlock() {}
+                setHelpString() {}
+                formBlock() {}
+                setCapability() {}
+                setup() {}
+            };
+            const activity = { blocks: { blockList: { cmp: { connections: [null, 0, 1] } } } };
+            require("../../blocks/BooleanBlocks").setupBooleanBlocks(activity);
+            global.BooleanBlock = previousBooleanBlock;
+        });
+
+        /** What the real block returns for two operand values. */
+        const runNative = (name, operands) =>
+            nativeBlocks[name].arg({ parseArg: (logo, turtle, cblk) => operands[cblk] }, 0, "cmp");
+
+        /** Runs the exported program and returns what it prints. */
+        const runExported = async blocks => {
+            const printed = [];
+            const flows = [];
+            class Mouse {
+                constructor(flow) {
+                    flows.push(flow);
+                }
+            }
+            const boxes = new Map();
+            const mouse = {
+                print: async value => printed.push(value),
+                setBox: async (name, value) => boxes.set(name, value),
+                getBox: name => boxes.get(name)
+            };
+            new Function("Mouse", "MusicBlocks", "MathUtility", exportBlocksToJS(blocks))(
+                Mouse,
+                { run() {} },
+                MathUtility
+            );
+            for (const flow of flows) await flow(mouse);
+            return printed;
+        };
+
+        const literal = value => [typeof value === "number" ? "number" : "text", { value }];
+
+        const printLiterals = (name, left, right) => [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, "print", 0, 0, [0, 2, null]],
+            [2, name, 0, 0, [1, 3, 4]],
+            [3, literal(left), 0, 0, [2]],
+            [4, literal(right), 0, 0, [2]]
+        ];
+
+        const printBoxes = (name, left, right, boxes = ["small", "large"]) => [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, ["storein2", { value: boxes[0] }], 0, 0, [0, 2, 3]],
+            [2, literal(left), 0, 0, [1]],
+            [3, ["storein2", { value: boxes[1] }], 0, 0, [1, 4, 5]],
+            [4, literal(right), 0, 0, [3]],
+            [5, "print", 0, 0, [3, 6, null]],
+            [6, name, 0, 0, [5, 7, 8]],
+            [7, ["namedbox", { value: boxes[0] }], 0, 0, [6]],
+            [8, ["namedbox", { value: boxes[1] }], 0, 0, [6]]
+        ];
+
+        test.each([
+            // left, right, left < right, left > right
+            ["2", "10", true, false],
+            ["10", "2", false, true],
+            [2, 10, true, false],
+            ["2", 10, true, false],
+            [10, "2", false, true],
+            ["-2", "-10", false, true],
+            ["-2", "-1", true, false],
+            ["2.5", "10.5", true, false],
+            ["02", "2", false, false],
+            ["apple", "banana", false, false],
+            ["banana", "apple", false, false],
+            ["", "-1", false, true],
+            [" 10 ", "2", false, true]
+        ])("compares %j with %j like the blocks do", async (left, right, less, greater) => {
+            for (const [name, expected] of [
+                ["less", less],
+                ["greater", greater]
+            ]) {
+                expect(runNative(name, [left, right])).toBe(expected);
+                expect(await runExported(printLiterals(name, left, right))).toEqual([expected]);
+                expect(await runExported(printBoxes(name, left, right))).toEqual([expected]);
+            }
+        });
+
+        test.each(["Number", "MathUtility"])("is not affected by a box named %s", async box => {
+            expect(await runExported(printBoxes("less", "2", "10", [box, "large"]))).toEqual([
+                true
+            ]);
+        });
+
+        test("compares a computed operand as a number", async () => {
+            const blocks = [
+                [0, "start", 200, 200, [null, 1, null]],
+                [1, "print", 0, 0, [0, 2, null]],
+                [2, "less", 0, 0, [1, 3, 4]],
+                [3, ["text", { value: "2" }], 0, 0, [2]],
+                [4, "plus", 0, 0, [2, 5, 6]],
+                [5, ["text", { value: "1" }], 0, 0, [4]],
+                [6, ["text", { value: "0" }], 0, 0, [4]]
+            ];
+            expect(await runExported(blocks)).toEqual([true]);
+        });
+
+        test.each([
+            ["text_boxes_less_than_in_ifthenelse", "YES"],
+            ["boxes_greater_than_nested_in_logical_expression", true]
+        ])("runs %s from the corpus like the blocks do", async (name, expected) => {
+            const { blocks } = allCorpusCases.find(entry => entry.name === name);
+            expect(await runExported(blocks)).toEqual([expected]);
+        });
+
+        test("keeps the plain operator when an operand is already a number", () => {
+            const { blocks } = allCorpusCases.find(
+                entry => entry.name === "variable_in_comparison_expression"
+            );
+            expect(exportBlocksToJS(blocks)).toContain("mouse.print(score > 50)");
+        });
+    });
+
     describe("Second-Export Stability and Fixed-Point Invariance", () => {
         test.each(allCorpusCases)("$description ($name)", ({ blocks, name }) => {
             const result = verifySecondExportStability(blocks);

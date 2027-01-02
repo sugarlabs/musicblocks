@@ -768,6 +768,19 @@ describe("MathUtility", () => {
         });
     });
 
+    describe("doLess and doGreater", () => {
+        test.each([
+            [2, 10, true, false],
+            ["2", "10", true, false],
+            [10, "2", false, true],
+            ["02", "2", false, false],
+            ["apple", "banana", false, false]
+        ])("compare %j with %j as numbers", (a, b, less, greater) => {
+            expect(MathUtility.doLess(a, b)).toBe(less);
+            expect(MathUtility.doGreater(a, b)).toBe(greater);
+        });
+    });
+
     describe("doRepeatCount", () => {
         test("keeps whole counts", () => {
             expect(MathUtility.doRepeatCount(4)).toBe(4);
