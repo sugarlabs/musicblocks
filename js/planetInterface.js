@@ -183,6 +183,13 @@ class PlanetInterface {
         this.closePlanet = () => {
             this.hidePlanet();
             this.showMusicBlocks();
+            if (
+                this.activity &&
+                this.activity.save &&
+                typeof this.activity.save.syncTimeLastSaved === "function"
+            ) {
+                this.activity.save.syncTimeLastSaved();
+            }
         };
 
         /**
@@ -232,11 +239,38 @@ class PlanetInterface {
             // First, hide the palettes as they will need updating.
             this.activity.blocks.palettes._hideMenus(true);
 
-            const __afterLoad = () => {
+            let loadToken = null;
+            const belongsToThisLoad = payload =>
+                loadToken === null ||
+                loadToken === undefined ||
+                !payload ||
+                payload.token === undefined ||
+                payload.token === loadToken;
+            const stopWatching = () => {
                 pubsub.off("finishedLoading", __afterLoad);
+                pubsub.off("loadFailed", __onLoadFailed);
+            };
+            const __afterLoad = payload => {
+                if (!belongsToThisLoad(payload)) return;
+                stopWatching();
+                if (!this.activity || !this.activity.save) return;
+                if (!merge && this._isLoadedSnapshotPersisted(data)) {
+                    if (typeof this.activity.save.markSaved === "function") {
+                        this.activity.save.markSaved();
+                    }
+                } else if (typeof this.activity.save.markUnsaved === "function") {
+                    this.activity.save.markUnsaved();
+                } else if (typeof this.activity.save.markSaveFailed === "function") {
+                    this.activity.save.markSaveFailed();
+                }
+            };
+            const __onLoadFailed = payload => {
+                if (!belongsToThisLoad(payload)) return;
+                stopWatching();
             };
 
             pubsub.on("finishedLoading", __afterLoad);
+            pubsub.on("loadFailed", __onLoadFailed);
 
             try {
                 if (
@@ -256,15 +290,59 @@ class PlanetInterface {
                     ) {
                         this.activity.justLoadStart();
                     } else {
-                        this.activity.blocks.loadNewBlocks(obj, merge);
+                        loadToken = this.activity.blocks.loadNewBlocks(obj, merge);
                     }
                 }
             } catch (e) {
+                stopWatching();
                 this.activity.errorMsg(e);
             }
 
             this.activity.loading = false;
             document.body.style.cursor = "default";
+        };
+
+        /**
+         * Returns true when the loaded workspace snapshot matches a clean persisted record
+         * in ProjectStorage (used to distinguish openProject/replacement loads from
+         * unpersisted merge/fork/failed-save loads).
+         * @param {*} data - Project payload passed to loadProjectFromData.
+         * @returns {boolean}
+         */
+        this._isLoadedSnapshotPersisted = data => {
+            const projectStorage = this._getProjectStorage();
+            if (
+                !projectStorage ||
+                projectStorage._lastSaveFailed ||
+                projectStorage._saveInProgress ||
+                projectStorage._pendingWrites > 0
+            ) {
+                return false;
+            }
+            if (typeof projectStorage.getCurrentProjectID !== "function") {
+                return false;
+            }
+            const currentId = projectStorage.getCurrentProjectID();
+            const projects =
+                projectStorage.baseData && projectStorage.baseData.Projects
+                    ? projectStorage.baseData.Projects
+                    : projectStorage.data && projectStorage.data.Projects;
+            const currentRecord =
+                currentId !== undefined && projects ? projects[currentId] : undefined;
+            if (!currentRecord) {
+                return false;
+            }
+            if (currentRecord.ProjectData === data) {
+                return true;
+            }
+            const isEmptyLoadData =
+                data === null ||
+                data === undefined ||
+                data === "undefined" ||
+                data === "null" ||
+                data === "[]" ||
+                (typeof data === "string" && data.trim() === "");
+            return currentRecord.ProjectData === null && isEmptyLoadData;
         };
 
         /**
@@ -308,6 +386,14 @@ class PlanetInterface {
 
             return initialization.then(projectID => {
                 document.title = this.getCurrentProjectName();
+                if (this.activity && this.activity.save) {
+                    if (typeof this.activity.save.syncTimeLastSaved === "function") {
+                        this.activity.save.syncTimeLastSaved();
+                    }
+                    if (typeof this.activity.save.markUnsaved === "function") {
+                        this.activity.save.markUnsaved();
+                    }
+                }
                 return projectID;
             });
         };
@@ -388,16 +474,72 @@ class PlanetInterface {
                 }
                 return false;
             };
+            let projectId = currentProjectId;
+            const markProjectSaved = result => {
+                if (result === false) {
+                    markProjectSaveFailed();
+                    const skippedError = new Error(
+                        "Project write was skipped because the target project does not exist."
+                    );
+                    reportSaveError(skippedError);
+                    if (rejectOnProjectSaveError) throw skippedError;
+                    return false;
+                }
+                const activeProjectId =
+                    typeof projectStorage.getCurrentProjectID === "function"
+                        ? projectStorage.getCurrentProjectID()
+                        : undefined;
+                const targetsActiveProject =
+                    projectId === undefined || activeProjectId === projectId;
+                const committedProjects =
+                    projectStorage.baseData && projectStorage.baseData.Projects;
+                const targetIdForSnapshot = projectId !== undefined ? projectId : activeProjectId;
+                const hasCommittedRegistry = Boolean(committedProjects);
+                const committedRecord =
+                    hasCommittedRegistry && targetIdForSnapshot !== undefined
+                        ? committedProjects[targetIdForSnapshot]
+                        : undefined;
+                if (
+                    targetsActiveProject &&
+                    (!hasCommittedRegistry || committedRecord !== undefined) &&
+                    this.activity &&
+                    this.activity.save &&
+                    typeof this.activity.save.markSaved === "function"
+                ) {
+                    const committedData =
+                        committedRecord !== undefined ? committedRecord.ProjectData : data;
+                    this.activity.save.markSaved(committedData);
+                }
+                return result;
+            };
+            const markProjectSaveFailed = () => {
+                if (
+                    this.activity &&
+                    this.activity.save &&
+                    typeof this.activity.save.markSaveFailed === "function"
+                ) {
+                    this.activity.save.markSaveFailed();
+                }
+            };
+            const syncThumbnailSaveTimestamp = result => {
+                if (
+                    result !== false &&
+                    result !== null &&
+                    this.activity &&
+                    this.activity.save &&
+                    typeof this.activity.save.syncTimeLastSaved === "function"
+                ) {
+                    this.activity.save.syncTimeLastSaved();
+                }
+                return result;
+            };
             const handleProjectSaveError = e => {
+                markProjectSaveFailed();
                 const result = reportSaveError(e);
                 if (rejectOnProjectSaveError) throw e;
                 return result;
             };
             try {
-                let projectId =
-                    typeof projectStorage.getCurrentProjectID === "function"
-                        ? projectStorage.getCurrentProjectID()
-                        : undefined;
                 const saveProject = image => {
                     if (projectId !== undefined) {
                         return projectStorage.saveLocally(data, image, projectId);
@@ -453,18 +595,20 @@ class PlanetInterface {
                     return projectStorage.saveLocally(data, image);
                 };
                 if (reuseThumbnail) {
-                    return Promise.resolve(saveProject(cachedThumbnail.url)).catch(
-                        handleProjectSaveError
-                    );
+                    return Promise.resolve(saveProject(cachedThumbnail.url))
+                        .then(markProjectSaved)
+                        .catch(handleProjectSaveError);
                 } else if (svgData === null || svgData === undefined || svgData === "") {
                     // No image to save, so drop any cached thumbnail to avoid
                     // reusing a stale URL on a subsequent save.
                     this._thumbnailCache = { projectId: undefined, url: null, revision: -1 };
-                    return Promise.resolve(saveProject(undefined)).catch(handleProjectSaveError);
+                    return Promise.resolve(saveProject(undefined))
+                        .then(markProjectSaved)
+                        .catch(handleProjectSaveError);
                 } else {
-                    const savePromise = Promise.resolve(saveProject(undefined)).catch(
-                        handleProjectSaveError
-                    );
+                    const savePromise = Promise.resolve(saveProject(undefined))
+                        .then(markProjectSaved)
+                        .catch(handleProjectSaveError);
                     const img = new Image();
                     img.onload = () => {
                         try {
@@ -489,10 +633,13 @@ class PlanetInterface {
                                 return saveThumbnail(thumbUrl);
                             };
                             if (projectId !== undefined) {
-                                Promise.resolve(commitThumbnail()).catch(reportSaveError);
+                                Promise.resolve(commitThumbnail())
+                                    .then(syncThumbnailSaveTimestamp)
+                                    .catch(reportSaveError);
                             } else {
                                 Promise.resolve(savePromise)
                                     .then(commitThumbnail)
+                                    .then(syncThumbnailSaveTimestamp)
                                     .catch(reportSaveError);
                             }
                         } catch (error) {
@@ -503,6 +650,7 @@ class PlanetInterface {
                     return savePromise;
                 }
             } catch (e) {
+                markProjectSaveFailed();
                 if (isQuotaError(e)) {
                     const result = reportSaveError(e);
                     if (rejectOnProjectSaveError) throw e;

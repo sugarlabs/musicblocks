@@ -32,8 +32,10 @@ class ProjectStorage {
         this.VersionKey = "StorageVersion";
         this.Version = "v2";
         this.TimeLastSaved = -1;
+        this._lastSaveFailed = false;
         this._autoSaveInterval = null;
         this._saveInProgress = false;
+        this._pendingWrites = 0;
         this._saveQueue = Promise.resolve();
 
         this.ImageDataURL =
@@ -59,11 +61,11 @@ class ProjectStorage {
     }
 
     async saveLocally(data, image, projectId) {
-        if (!this.data || !this.data.Projects) return;
+        if (!this.data || !this.data.Projects) return false;
 
         if (projectId !== undefined) {
             if (this.data.Projects[projectId] === undefined) {
-                return;
+                return false;
             }
             if (data !== undefined) {
                 this.data.Projects[projectId].ProjectData = data;
@@ -575,20 +577,29 @@ class ProjectStorage {
         await this.set(this.LocalStorageKey, writtenData);
         this.baseData = writtenData;
         this.TimeLastSaved = Date.now();
+        this._lastSaveFailed = false;
     }
 
     _enqueueWrite(fn) {
-        const run = this._saveQueue.then(() =>
-            this._withCrossTabLock(async () => {
-                this._saveInProgress = true;
-                try {
-                    const existing = await this.get(this.LocalStorageKey);
-                    return await fn(existing);
-                } finally {
-                    this._saveInProgress = false;
-                }
-            })
-        );
+        this._pendingWrites += 1;
+        const run = this._saveQueue
+            .then(() =>
+                this._withCrossTabLock(async () => {
+                    this._saveInProgress = true;
+                    try {
+                        const existing = await this.get(this.LocalStorageKey);
+                        return await fn(existing);
+                    } catch (err) {
+                        this._lastSaveFailed = true;
+                        throw err;
+                    } finally {
+                        this._saveInProgress = false;
+                    }
+                })
+            )
+            .finally(() => {
+                this._pendingWrites = Math.max(0, this._pendingWrites - 1);
+            });
 
         // Keep the queue chain alive for later saves; callers observe the
         // failure through the returned promise.

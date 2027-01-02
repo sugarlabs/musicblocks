@@ -589,13 +589,23 @@ class ProjectManager {
     }
 
     justLoadStart() {
-        this.activity.blocks.loadNewBlocks(DATAOBJS);
+        return this.activity.blocks.loadNewBlocks(DATAOBJS);
     }
 
     async _loadStart(that) {
         if (!that) that = this.activity;
 
-        const __afterLoad = async () => {
+        let expectedLoadToken;
+        const __afterLoad = async payload => {
+            if (
+                expectedLoadToken !== undefined &&
+                expectedLoadToken !== null &&
+                payload &&
+                payload.token !== undefined &&
+                payload.token !== expectedLoadToken
+            ) {
+                return;
+            }
             if (!that.turtles.running()) {
                 /* istanbul ignore next -- _loadStart's __afterLoad runs post-project-load in a browser-only path; inaccessible from Jest */
                 that.stage.update();
@@ -631,6 +641,21 @@ class ProjectManager {
             that.keyboardEnableFlag = 1;
 
             pubsub.off("finishedLoading", __afterLoad);
+            if (that.save) {
+                if (sessionSource === "planet") {
+                    if (typeof that.save.markSaved === "function") {
+                        that.save.markSaved();
+                    }
+                } else if (sessionSource === "idb" || sessionSource === "local") {
+                    if (typeof that.save.markUnsaved === "function") {
+                        that.save.markUnsaved();
+                    } else if (typeof that.save.markSaveFailed === "function") {
+                        that.save.markSaveFailed();
+                    }
+                } else if (typeof that.save.recordBaseline === "function") {
+                    that.save.recordBaseline();
+                }
+            }
         };
 
         that.keyboardEnableFlag = 0;
@@ -732,7 +757,10 @@ class ProjectManager {
         // justLoadStart() instead).
         const tryParseAndLoad = data => {
             if (data === "undefined" || data === "[]") {
-                that.justLoadStart();
+                const starterToken = that.justLoadStart();
+                if (starterToken !== undefined && starterToken !== null) {
+                    expectedLoadToken = starterToken;
+                }
                 return null;
             }
             const parsed = JSON.parse(data);
@@ -747,7 +775,10 @@ class ProjectManager {
                 // literal "[]" case keeps that synchronous emit from
                 // leaving watchForDeferredLoadFailure()'s listeners
                 // stranded (review comment on issue #8855's fix).
-                that.justLoadStart();
+                const starterToken = that.justLoadStart();
+                if (starterToken !== undefined && starterToken !== null) {
+                    expectedLoadToken = starterToken;
+                }
                 return null;
             }
             window.loadedSession = data;
@@ -866,10 +897,13 @@ class ProjectManager {
 
             if (fallbackData) {
                 fallbackAttempted = true;
+                sessionSource = fallbackSource;
+                expectedLoadToken = undefined;
                 try {
                     that.sessionData = fallbackData;
                     const loadToken = tryParseAndLoad(fallbackData);
                     if (loadToken !== null) {
+                        expectedLoadToken = loadToken;
                         watchForDeferredLoadFailure(fallbackSource, loadToken);
                     }
                     return;
@@ -883,6 +917,8 @@ class ProjectManager {
                 }
             }
 
+            sessionSource = null;
+            expectedLoadToken = undefined;
             that.errorMsg(_("Your saved project could not be loaded. Starting a new project."));
             // Start the new project in its own Planet slot, so saving it
             // doesn't overwrite the project that failed to load.
@@ -896,7 +932,10 @@ class ProjectManager {
                     ErrorHandler.recoverable(e, { operation: "newProjectAfterLoadFailure" });
                 }
             }
-            that.justLoadStart();
+            const starterToken = that.justLoadStart();
+            if (starterToken !== undefined && starterToken !== null) {
+                expectedLoadToken = starterToken;
+            }
         };
 
         if (that.sessionData) {
@@ -904,13 +943,17 @@ class ProjectManager {
             try {
                 const loadToken = tryParseAndLoad(that.sessionData);
                 if (loadToken !== null) {
+                    expectedLoadToken = loadToken;
                     watchForDeferredLoadFailure(sessionSource, loadToken);
                 }
             } catch (e) {
                 await recoverFromLoadFailure(sessionSource, e);
             }
         } else {
-            that.justLoadStart();
+            const starterToken = that.justLoadStart();
+            if (starterToken !== undefined && starterToken !== null) {
+                expectedLoadToken = starterToken;
+            }
         }
 
         that.update = true;
