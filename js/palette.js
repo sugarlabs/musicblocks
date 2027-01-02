@@ -2512,14 +2512,17 @@ class Palette {
                 return null;
             }
             const newBlock = paletteBlockButtonPush(this.activity.blocks, newBlk, arg);
+            const restore = { type: "restore", blockId: newBlock };
+            // Dropped between two blocks, the new block takes the ones below it on. Record
+            // where its own stack ends before it docks, so undo can leave those in place.
+            if (this.activity.blocks.blockList[newBlock]?.protoblock?.dockTypes?.[0] === "out") {
+                restore.bottom = this.activity.blocks.findBottomBlock(newBlock);
+            }
             callback(newBlock);
 
             // Add block creation to the undo history
             if (this.activity.blocks.actionHistory && !this.activity.blocks.isUndoingOrRedoing) {
-                this.activity.blocks.actionHistory.push({
-                    type: "restore",
-                    blockId: newBlock
-                });
+                this.activity.blocks.actionHistory.push(restore);
                 this.activity.blocks.redoActionHistory = [];
             }
             return newBlock;

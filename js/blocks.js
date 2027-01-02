@@ -9694,7 +9694,19 @@ class Blocks {
                 await this._dockStack(action.blockId, action.from);
             } else if (action.type === "restore") {
                 const block = this.blockList[action.blockId];
-                if (block) this.sendStackToTrash(block);
+                const bottom = this.blockList[action.bottom];
+                const below = bottom ? last(bottom.connections) : null;
+                if (block && below !== null && block.connections[0] !== null) {
+                    // It was added between two blocks. Take it out first, so the
+                    // blocks that were below it close the gap instead of going to
+                    // the trash with it.
+                    const from = this.dockOf(block);
+                    await this._moveStack(action, {}, block.container.x, block.container.y);
+                    action.below = below;
+                    this.sendStackToTrash(block, true, from);
+                } else if (block) {
+                    this.sendStackToTrash(block);
+                }
             } else if (action.type === "value_change") {
                 applyValueChange(
                     action.blockId,
@@ -9744,7 +9756,14 @@ class Blocks {
             } else if (action.type === "restore") {
                 const dock = this.trashPositions[action.blockId]?.dock;
                 this.activity._restoreTrashById(action.blockId);
-                if (dock) await this.reconnectFromTrash(action.blockId, dock);
+                const slotHolds = dock && this.blockList[dock.parent]?.connections[dock.slot];
+                if (action.below !== undefined && slotHolds === action.below) {
+                    // Undo left the blocks that were below it in its place. Put it back
+                    // above them.
+                    await this._dockStack(action.blockId, dock);
+                } else if (dock) {
+                    await this.reconnectFromTrash(action.blockId, dock);
+                }
             } else if (action.type === "value_change") {
                 applyValueChange(
                     action.blockId,
