@@ -140,6 +140,20 @@ describe("SessionStorageManager", () => {
         consoleSpy.mockRestore();
     });
 
+    test("loadSession rethrows errors when throwOnError is true", async () => {
+        jest.spyOn(sessionManager, "init").mockRejectedValue(new Error("Init failed"));
+        const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+        await expect(sessionManager.loadSession("key", { throwOnError: true })).rejects.toThrow(
+            "Init failed"
+        );
+        expect(consoleSpy).toHaveBeenCalledWith(
+            "[SessionStorageManager] Error loading session:",
+            expect.any(Error)
+        );
+        consoleSpy.mockRestore();
+    });
+
     test("loadSession returns null when store.get request triggers onerror", async () => {
         const db = await sessionManager.init();
         const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
@@ -203,6 +217,56 @@ describe("SessionStorageManager", () => {
         });
 
         expect(await sessionManager.loadSession("k2")).toBeNull();
+
+        consoleSpy.mockRestore();
+    });
+
+    test("loadSession rethrows request, tx error, and tx abort when throwOnError is true", async () => {
+        const db = await sessionManager.init();
+        const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+        // Request error
+        const requestErr = new Error("Get Request Error");
+        jest.spyOn(db, "transaction").mockImplementationOnce(() => {
+            const req = {};
+            return {
+                objectStore: () => ({
+                    get: () => {
+                        queueMicrotask(() => {
+                            if (req.onerror) req.onerror({ target: { error: requestErr } });
+                        });
+                        return req;
+                    }
+                })
+            };
+        });
+        await expect(
+            sessionManager.loadSession("corruptedKey", { throwOnError: true })
+        ).rejects.toBe(requestErr);
+
+        // Transaction error
+        const txErr = new Error("Load Tx Error");
+        jest.spyOn(db, "transaction").mockImplementationOnce(() => {
+            const tx = { objectStore: () => ({ get: () => ({}) }) };
+            queueMicrotask(() => {
+                if (tx.onerror) tx.onerror({ target: { error: txErr } });
+            });
+            return tx;
+        });
+        await expect(sessionManager.loadSession("k1", { throwOnError: true })).rejects.toBe(txErr);
+
+        // Transaction abort
+        const abortErr = new Error("Load Tx Aborted");
+        jest.spyOn(db, "transaction").mockImplementationOnce(() => {
+            const tx = { objectStore: () => ({ get: () => ({}) }) };
+            queueMicrotask(() => {
+                if (tx.onabort) tx.onabort({ target: { error: abortErr } });
+            });
+            return tx;
+        });
+        await expect(sessionManager.loadSession("k2", { throwOnError: true })).rejects.toBe(
+            abortErr
+        );
 
         consoleSpy.mockRestore();
     });

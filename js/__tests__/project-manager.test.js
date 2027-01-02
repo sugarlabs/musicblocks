@@ -3632,7 +3632,9 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(storage["SESSIONOriginal Project"]).toBe("latest original data");
         expect(storage.currentProject).toBe("student-song 3");
         expect(storage["SESSIONstudent-song 2"]).toBe("existing local project");
-        expect(sessionStorageManager.loadSession).toHaveBeenCalledWith("SESSIONstudent-song");
+        expect(sessionStorageManager.loadSession).toHaveBeenCalledWith("SESSIONstudent-song", {
+            throwOnError: true
+        });
 
         global.pubsub.emit("finishedLoading", { token: 7 });
         await jest.advanceTimersByTimeAsync(0);
@@ -3641,6 +3643,124 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(storage["SESSIONstudent-song 3"]).toBe("new imported data");
         expect(saveSessionAsync).toHaveBeenCalledTimes(2);
         expect(saveLocally).not.toHaveBeenCalled();
+        expect(activity.loading).toBe(false);
+    });
+
+    it("aborts local import without changing project name when IndexedDB lookup fails", async () => {
+        origFileReader = global.FileReader;
+
+        class MockFR {
+            constructor() {
+                this.result = '[[0,"start",0,0,[]]]';
+                this.onload = null;
+            }
+
+            readAsText() {
+                if (this.onload) this.onload();
+            }
+        }
+        global.FileReader = MockFR;
+
+        const storage = {
+            currentProject: "Original Project"
+        };
+        const sessionStorageManager = {
+            loadSession: jest.fn(() => Promise.reject(new Error("IndexedDB unavailable")))
+        };
+        const saveSessionAsync = jest.fn(() => Promise.resolve());
+        const blocks = {
+            ...makeActivity().blocks,
+            loadNewBlocks: jest.fn()
+        };
+        const activity = makeActivity({
+            storage,
+            blocks,
+            saveSessionAsync,
+            sessionStorageManager
+        });
+        activity.sendAllToTrash = jest.fn();
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "student-song.tb" }];
+        handlers.change();
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(sessionStorageManager.loadSession).toHaveBeenCalledWith("SESSIONstudent-song", {
+            throwOnError: true
+        });
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Could not check saved projects. Please try again."
+        );
+        expect(storage.currentProject).toBe("Original Project");
+        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(blocks.loadNewBlocks).not.toHaveBeenCalled();
+        expect(activity.loading).toBe(false);
+    });
+
+    it("keeps previous saved session intact if a local import fails after clearing workspace", async () => {
+        origFileReader = global.FileReader;
+
+        class MockFR {
+            constructor() {
+                this.result = '[[0,"start",0,0,[]]]';
+                this.onload = null;
+            }
+
+            readAsText() {
+                if (this.onload) this.onload();
+            }
+        }
+        global.FileReader = MockFR;
+
+        const listeners = {};
+        const stage = {
+            addEventListener: jest.fn((event, handler) => {
+                listeners[event] = handler;
+            }),
+            removeAllEventListeners: jest.fn(event => {
+                delete listeners[event];
+            }),
+            dispatchEvent: jest.fn(event => listeners[event]?.())
+        };
+        const storage = {
+            "currentProject": "Original Project",
+            "SESSIONOriginal Project": "old project data"
+        };
+        const sessionStorageManager = {
+            loadSession: jest.fn(() => Promise.resolve(null))
+        };
+        const saveSessionAsync = jest.fn(() => Promise.resolve());
+        const blocks = {
+            ...makeActivity().blocks,
+            loadNewBlocks: jest.fn(() => 99)
+        };
+        const activity = makeActivity({
+            stage,
+            storage,
+            blocks,
+            saveSessionAsync,
+            sessionStorageManager
+        });
+        activity.prepareExport = jest.fn(() => "[]");
+        activity.sendAllToTrash = jest.fn(() => stage.dispatchEvent("trashsignal"));
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "broken-import.tb" }];
+        handlers.change();
+        await jest.advanceTimersByTimeAsync(200);
+        expect(storage.currentProject).toBe("broken-import");
+
+        global.pubsub.emit("loadFailed", { token: 99, error: new Error("bad block") });
+        await jest.advanceTimersByTimeAsync(0);
+
+        pm.saveLocally();
+
+        expect(storage.currentProject).toBe("broken-import");
+        expect(storage["SESSIONOriginal Project"]).toBe("old project data");
         expect(activity.loading).toBe(false);
     });
 

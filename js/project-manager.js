@@ -1637,7 +1637,9 @@ class ProjectManager {
                 return Boolean(
                     that.sessionStorageManager &&
                     typeof that.sessionStorageManager.loadSession === "function" &&
-                    (await that.sessionStorageManager.loadSession("SESSION" + name))
+                    (await that.sessionStorageManager.loadSession("SESSION" + name, {
+                        throwOnError: true
+                    }))
                 );
             };
             while (await projectExists(projectName)) {
@@ -1731,11 +1733,16 @@ class ProjectManager {
                 }
                 that.planet.closePlanet();
             } else {
+                const previousLocalProject = that.storage.currentProject;
                 try {
                     await saveLocalSession();
                     await initialiseLocalImportedProject(file);
                 } catch (error) {
+                    if (previousLocalProject !== undefined) {
+                        that.storage.currentProject = previousLocalProject;
+                    }
                     ErrorHandler.capture(error, { operation: "saveProjectBeforeImport" });
+                    that.errorMsg(_("Could not check saved projects. Please try again."));
                     finishLoading();
                     return;
                 }
