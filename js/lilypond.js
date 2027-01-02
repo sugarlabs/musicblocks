@@ -817,7 +817,11 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                         !__isDeepestVoice()
                     ) {
                         j++; // The next note inside the same note goes on in this voice.
-                    } else if ([1, 0.5, 0.25, 0.125, 0.0625].includes(totalTupletDuration)) {
+                    } else if (
+                        [1, 0.5, 0.25, 0.125, 0.0625].some(
+                            v => Math.abs(totalTupletDuration - v) < 1e-9
+                        )
+                    ) {
                         // Break up tuplet on POW2 values
                         incompleteTuplet = j;
                         break;
