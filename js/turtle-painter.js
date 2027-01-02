@@ -97,6 +97,8 @@ class Painter {
 
         this._svgOutput = "";
         this._svgPath = false;
+        // Elements waiting for the open SVG path to be closed
+        this._svgPending = "";
 
         // Reset control points and close open SVG path if any
         this.reset();
@@ -840,6 +842,25 @@ class Painter {
             const strokeScaled = this.stroke * this.turtles.scale;
             this._svgOutput += "stroke-width:" + strokeScaled + ';" />';
             this._svgPath = false;
+
+            this._svgOutput += this._svgPending;
+            this._svgPending = "";
+        }
+    }
+
+    /**
+     * Adds a complete element, such as the text from a Show block, to the SVG output.
+     * While a path is open its points are still being written into the d attribute, so
+     * the element waits for closeSVG(). Closing the path here instead would split the
+     * shape of a Fill block in two.
+     *
+     * @param {String} element - SVG markup
+     */
+    addSVGElement(element) {
+        if (this._svgPath) {
+            this._svgPending += element;
+        } else {
+            this._svgOutput += element;
         }
     }
 
@@ -1592,6 +1613,7 @@ class Painter {
 
         this._svgOutput = "";
         this._svgPath = false;
+        this._svgPending = "";
         this.turtle.penstrokes.image = null;
         this.turtle.ctx.beginPath();
         this.turtle.ctx.clearRect(0, 0, this.turtle.canvas.width, this.turtle.canvas.height);

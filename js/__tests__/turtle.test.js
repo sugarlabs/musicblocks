@@ -942,7 +942,14 @@ describe("Turtle.TurtleView", () => {
         view._media = [];
         view._startBlock = null;
         view._createCache = jest.fn();
-        view.painter = { font: "sans-serif", canvasColor: "#f00", svgOutput: "" };
+        view.painter = {
+            font: "sans-serif",
+            canvasColor: "#f00",
+            svgOutput: "",
+            addSVGElement(element) {
+                this.svgOutput += element;
+            }
+        };
         view.turtles = { scale: 1, stage: { canvas: canvasStub, addChild: jest.fn() } };
         return view;
     }

@@ -1118,7 +1118,7 @@ Turtle.TurtleView = class {
                 const sizeScaled = size * this.turtles.scale;
                 // Both come from the user, so escape them: a bare "&" or "<"
                 // makes the whole SVG invalid and nothing of it renders.
-                this.painter.svgOutput +=
+                const textSVG =
                     '<text x="' +
                     xScaled +
                     '" y = "' +
@@ -1136,6 +1136,7 @@ Turtle.TurtleView = class {
                     ">" +
                     escapeHTML(lineContent) +
                     "</text>";
+                this.painter.addSVGElement(textSVG);
             }
         }
         this.activity.artworkRevision = (this.activity.artworkRevision || 0) + 1;
