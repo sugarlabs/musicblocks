@@ -1022,6 +1022,28 @@ describe("Oscilloscope", () => {
             expect(mockConnect).toHaveBeenCalledTimes(2);
             expect(mockConnect).toHaveBeenCalledWith(mockAnalyser);
         });
+
+        test("connects a live PolySynth glide voice returned by synth.getGlideVoice", () => {
+            const parentConnect = jest.fn();
+            const glideConnect = jest.fn();
+            const parentSynth = { connect: parentConnect };
+            const glideVoice = { connect: glideConnect, disposed: false };
+            const osc = createOscilloscope();
+            osc.activity.logo.synth = {
+                getGlideVoice: jest.fn(node => (node === parentSynth ? glideVoice : null))
+            };
+            const mockAnalyser = { getValue: jest.fn(), connect: jest.fn() };
+            Tone.Analyser.mockImplementationOnce(() => mockAnalyser);
+            global.instruments = { 0: { "electronic synth": parentSynth } };
+
+            osc.reconnectSynthsToAnalyser(0);
+            osc.reconnectSynthsToAnalyser(0);
+
+            expect(parentConnect).toHaveBeenCalledTimes(1);
+            expect(parentConnect).toHaveBeenCalledWith(mockAnalyser);
+            expect(glideConnect).toHaveBeenCalledTimes(1);
+            expect(glideConnect).toHaveBeenCalledWith(mockAnalyser);
+        });
     });
 
     describe("_renderFrame", () => {

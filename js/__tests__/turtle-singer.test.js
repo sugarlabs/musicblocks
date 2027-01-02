@@ -1247,21 +1247,25 @@ describe("killAllVoices lifecycle safety", () => {
     test("should stop, release, or disconnect all active voices and clear set", () => {
         const stopMock = jest.fn();
         const releaseMock = jest.fn();
+        const triggerReleaseMock = jest.fn();
         const disconnectMock = jest.fn();
 
         const voice1 = { stop: stopMock };
         const voice2 = { releaseAll: releaseMock };
-        const voice3 = { disconnect: disconnectMock };
+        const voice3 = { triggerRelease: triggerReleaseMock, disconnect: disconnectMock };
+        const voice4 = { disconnect: disconnectMock };
 
         singer.activeVoices.add(voice1);
         singer.activeVoices.add(voice2);
         singer.activeVoices.add(voice3);
+        singer.activeVoices.add(voice4);
 
         singer.killAllVoices();
 
         expect(stopMock).toHaveBeenCalled();
         expect(releaseMock).toHaveBeenCalled();
-        expect(disconnectMock).toHaveBeenCalled();
+        expect(triggerReleaseMock).toHaveBeenCalled();
+        expect(disconnectMock).toHaveBeenCalledTimes(1);
         expect(singer.activeVoices.size).toBe(0);
     });
 
@@ -2915,6 +2919,87 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         const allEvents = getScheduledEvents();
         expect(allEvents).toHaveLength(2);
         expect(activityMock.logo.synth.trigger.mock.calls[1][6]).toBe(true);
+    });
+
+    test("uses each note's own duration inside Glide when the instrument cannot glide", () => {
+        seedNoteBlock(singer, "note1", "C", 4, 2);
+        seedNoteBlock(singer, "note2", "F", 4, 2);
+        singer.instrumentNames = ["violin"];
+        singer.glide = [0.0625];
+        singer.glideOverride = 1; // two half notes
+        activityMock.logo.synth.supportsGlide = jest.fn(() => false);
+
+        singer.inNoteBlock = ["note1"];
+        Singer.processNote(activityMock, 2, false, "note1", 0, jest.fn());
+        singer.inNoteBlock = ["note2"];
+        Singer.processNote(activityMock, 2, false, "note2", 0, jest.fn());
+
+        const events = getScheduledEvents();
+        expect(activityMock.logo.synth.supportsGlide).toHaveBeenCalledWith(0, "violin", 0.0625);
+        expect(events).toHaveLength(2);
+        expect(events[0].beatValue).toBeCloseTo(events[1].beatValue);
+    });
+
+    test("dispatches chord pitches inside Glide as normal non-gliding notes", () => {
+        seedNoteBlock(singer, "note1", "C", 4, 2);
+        singer.notePitches.note1 = ["C", "E"];
+        singer.noteOctaves.note1 = [4, 4];
+        singer.noteCents.note1 = [0, 0];
+        singer.noteHertz.note1 = [0, 0];
+        singer.instrumentNames = ["electronic synth"];
+        singer.glide = [0.0625];
+        singer.glideOverride = 1; // two half notes
+        activityMock.logo.synth.supportsGlide = jest.fn(() => true);
+
+        singer.inNoteBlock = ["note1"];
+        Singer.processNote(activityMock, 2, false, "note1", 0, jest.fn());
+
+        const events = getScheduledEvents();
+        expect(events).toHaveLength(2);
+        const call0 = activityMock.logo.synth.trigger.mock.calls[0];
+        const call1 = activityMock.logo.synth.trigger.mock.calls[1];
+        expect(call0[6]).toBe(false);
+        expect(call1[6]).toBe(false);
+        expect(call0[4].doPortamento).toBe(false);
+        expect(call0[4].portamento).toBe(0);
+        expect(call1[4].doPortamento).toBe(false);
+        expect(call1[4].portamento).toBe(0);
+        expect(call0[2]).toBeCloseTo(call1[2]);
+        expect(singer.glideOverride).toBeCloseTo(0.5);
+    });
+
+    test("dispatches a chord following a single note inside Glide (glideOverride === 0) as non-gliding notes", () => {
+        seedNoteBlock(singer, "note1", "C", 4, 2);
+        seedNoteBlock(singer, "note2", "D", 4, 2);
+        singer.notePitches.note2 = ["D", "F#"];
+        singer.noteOctaves.note2 = [4, 4];
+        singer.noteCents.note2 = [0, 0];
+        singer.noteHertz.note2 = [0, 0];
+        singer.instrumentNames = ["electronic synth"];
+        singer.glide = [0.0625];
+        singer.glideOverride = 1; // half note + half-note chord
+        activityMock.logo.synth.supportsGlide = jest.fn(() => true);
+
+        singer.inNoteBlock = ["note1"];
+        Singer.processNote(activityMock, 2, false, "note1", 0, jest.fn());
+        expect(singer.glideOverride).toBe(0);
+
+        singer.inNoteBlock = ["note2"];
+        Singer.processNote(activityMock, 2, false, "note2", 0, jest.fn());
+
+        const calls = activityMock.logo.synth.trigger.mock.calls;
+        expect(calls).toHaveLength(3);
+        // First note starts the glide; the following chord pitches play normally with no portamento.
+        expect(calls[0][6]).toBe(false);
+        expect(calls[1][6]).toBe(false);
+        expect(calls[2][6]).toBe(false);
+        expect(calls[1][4].doPortamento).toBe(false);
+        expect(calls[1][4].portamento).toBe(0);
+        expect(calls[2][4].doPortamento).toBe(false);
+        expect(calls[2][4].portamento).toBe(0);
+        expect(calls[1][2]).toBeCloseTo(calls[2][2]);
+        expect(calls[1][2]).toBeCloseTo(calls[0][2] / 2);
+        expect(singer.glideOverride).toBe(0);
     });
 
     test("a tie spanning a tempo change schedules one sound with both tempo durations", () => {
