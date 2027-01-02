@@ -297,19 +297,30 @@ function setupVolumeActions(activity) {
          * @param {Number} volume
          * @param {Number} turtle - Turtle index in turtles.turtleList
          * @param {Number} [blk] - corresponding Block index in blocks.blockList
+         * @param {Boolean} [replaceCurrent] - Replace the active level instead
+         *     of pushing a new one (parameter setters, whose value is the
+         *     current level rather than a new clamp level)
          * @returns {void}
          */
-        static setMasterVolume(volume, turtle, blk) {
+        static setMasterVolume(volume, turtle, blk, replaceCurrent = false) {
             if (!Number.isFinite(volume)) return;
             volume = clampNumber(volume, 0, 100);
 
             if (volume === 0) activity.errorMsg(_("Setting volume to 0."), blk);
 
-            if (Singer.masterVolume.length === 2) {
-                Singer.masterVolume.pop();
-            }
+            if (replaceCurrent && Singer.masterVolume.length > 0) {
+                // Nested clamps each push a level and pop it on exit, so
+                // appending here would leave a stale level behind once the
+                // clamps finish. Replace the active level and keep the
+                // enclosing clamp levels untouched.
+                Singer.masterVolume[Singer.masterVolume.length - 1] = volume;
+            } else {
+                if (Singer.masterVolume.length === 2) {
+                    Singer.masterVolume.pop();
+                }
 
-            Singer.masterVolume.push(volume);
+                Singer.masterVolume.push(volume);
+            }
 
             const tur = activity.turtles.ithTurtle(turtle);
             if (!tur.singer.suppressOutput) {

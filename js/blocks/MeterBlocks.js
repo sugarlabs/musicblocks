@@ -138,8 +138,22 @@ function setupMeterBlocks(activity) {
          * @param {Logo} logo - The logo object.
          * @param {*} value - The value to set.
          * @param {number} turtle - The turtle identifier.
+         * @param {string} blk - The block identifier.
          */
-        setter(logo, value, turtle) {
+        setter(logo, value, turtle, blk) {
+            // An add-to block can drive the beat factor to zero or below
+            // (add -2 to the default 1), which gives every following note a
+            // negative duration, or to a value so large that scaling a note
+            // value by it overflows. Keep the previous factor instead, with
+            // the same cap multiplyNoteValue applies.
+            if (!Number.isFinite(value) || value <= 0) {
+                activity.errorMsg(_("Beat factor must be a positive number."), blk);
+                return;
+            }
+            if (value > Number.MAX_VALUE / 1024) {
+                activity.errorMsg(_("Beat factor is too large."), blk);
+                return;
+            }
             activity.turtles.ithTurtle(turtle).singer.beatFactor = value;
         }
 
