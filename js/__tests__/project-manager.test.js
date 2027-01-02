@@ -2208,7 +2208,7 @@ describe("start() URL parameter parsing", () => {
     });
 
     it("leaves parameters owned by other modules alone", () => {
-        setURL("/?id=proj&music=true&debug=true&layoutProfiling=true&mbPerf=1");
+        setURL("/?id=proj&music=true&debug=true&layoutProfiling=true&mbPerf=1&doodle=off");
         const activity = makeStartActivity();
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers = jest.fn();

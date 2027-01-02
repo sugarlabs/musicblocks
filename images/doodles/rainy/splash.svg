@@ -1,0 +1,200 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3338 1442" width="3338" height="1442">
+  <style>.a{transform-box:fill-box;transform-origin:50% 100%}@keyframes drop{0%{transform:translateY(-40px);opacity:0}15%{opacity:1}80%{opacity:1}100%{transform:translateY(760px);opacity:0}}.drop{animation:drop linear infinite}@keyframes fall{from{transform:translateY(-60px)}to{transform:translateY(1520px)}}.fall{animation:fall linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.spin{transform-box:fill-box;transform-origin:center;animation:spin 2s linear infinite}@keyframes tw{0%,100%{opacity:.15;transform:scale(.4)}50%{opacity:1;transform:scale(1.1) rotate(45deg)}}.tw{transform-box:fill-box;transform-origin:center;animation:tw 1.6s ease-in-out infinite}@keyframes bob{0%,100%{transform:translateY(0) rotate(-5deg)}50%{transform:translateY(-18px) rotate(5deg)}}.bob{animation:bob 1.4s ease-in-out infinite}@keyframes sway{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}.sway{animation:sway 1.8s ease-in-out infinite}@keyframes hop{0%,60%,100%{transform:translateY(0) scale(1,1)}20%{transform:translateY(0) scale(1.1,.88)}38%{transform:translateY(-30px) scale(.95,1.06)}}.hop{animation:hop 1.5s ease-in-out infinite}@keyframes beat{0%,100%{transform:scale(1)}15%{transform:scale(1.08,.9)}35%{transform:scale(.96,1.08) translateY(-12px)}}.beat{animation:beat .8s ease-in-out infinite}@keyframes wave{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}.wave{animation:wave 1.2s ease-in-out infinite}@keyframes dropdown{0%{transform:translateY(-6px);opacity:0}20%{opacity:1}100%{transform:translateY(70px);opacity:0}}.dropdown{animation:dropdown 1.8s ease-in infinite;opacity:0}@keyframes rain{0%{transform:translate(0,0);opacity:0}20%{opacity:1}100%{transform:translate(-20px,90px);opacity:0}}.rain{animation:rain .9s linear infinite}@keyframes drift{0%,100%{transform:translateX(-12px)}50%{transform:translateX(12px)}}.drift{animation:drift 4s ease-in-out infinite}@media (prefers-reduced-motion: reduce){*{animation:none!important}}</style>
+  <defs>
+    <path id="gB" d="M-40.4 75Q-50 75 -54.1 72.1Q-58.2 69.2 -59 64.6Q-59.9 60 -59.9 55.1V-55.5Q-59.9 -60.2 -59 -64.7Q-58.2 -69.2 -54.1 -72.1Q-50 -75 -40.2 -75H10Q23 -75 33.3 -68.7Q43.6 -62.4 49.6 -51.9Q55.6 -41.4 55.6 -29.1Q55.6 -25.1 54.9 -20.9Q54.1 -16.7 52.5 -12.8Q50.9 -8.8 48.5 -5.1Q52.2 -0.6 54.8 4.6Q57.3 9.9 58.6 15.3Q59.9 20.8 59.9 26.4Q59.7 36.6 55.9 45.5Q52.2 54.4 45.5 61Q38.9 67.5 30.3 71.2Q21.8 75 12.1 75ZM-20.7 35.8H10Q11.5 35.8 14 35.2Q16.6 34.7 18.6 32.2Q20.7 29.8 20.7 24Q20.7 21 20.1 19Q19.6 16.9 18.5 15.7Q17.5 14.6 16.1 14Q14.7 13.5 12.9 13.3Q11 13.1 8.9 13.1H6.1Q-2.5 13.1 -6.1 9.4Q-9.8 5.8 -9.8 -3.4Q-9.8 -12.2 -5.8 -15.8Q-1.8 -19.3 7.2 -19.3H9.8Q11.5 -19.3 12.7 -19.5Q14 -19.7 14.8 -20.6Q15.5 -21.4 16 -23Q16.4 -24.6 16.4 -27.4Q16.4 -32.4 14.1 -34.1Q11.9 -35.8 5.2 -35.8H-20.7Z"/>
+    <clipPath id="kB">
+      <use href="#gB"/>
+    </clipPath>
+    <path id="gC" d="M12.9 76.8Q4.5 76.8 -5.8 74.1Q-16.1 71.5 -26.5 65.7Q-36.9 59.9 -45.5 50.7Q-54.2 41.5 -59.5 28.6Q-64.7 15.8 -64.7 -1.2Q-64.7 -17.5 -59.5 -29.9Q-54.2 -42.3 -45.6 -51.3Q-37.1 -60.3 -26.7 -65.9Q-16.3 -71.5 -5.8 -74.1Q4.7 -76.8 13.5 -76.8Q24.4 -76.8 32.8 -74.1Q41.1 -71.5 46.4 -68.6Q51.6 -65.7 52.9 -64.8Q57.2 -62 61 -58.7Q64.7 -55.4 64.7 -49.8Q64.7 -47 63.5 -44Q62.4 -41 60 -37.8Q55.7 -31.8 52 -29Q48.2 -26.2 44.6 -26.2Q41.8 -26.2 39.2 -27.5Q36.6 -28.8 33 -31.2Q31.5 -32.2 29.1 -33.6Q26.8 -35 22.7 -36.2Q18.6 -37.4 12 -37.4Q6.4 -37.4 -0.1 -35.4Q-6.6 -33.3 -12.4 -28.9Q-18.2 -24.5 -21.9 -17.4Q-25.5 -10.2 -25.5 -0.1Q-25.5 10.2 -21.7 17.3Q-18 24.3 -12.2 28.7Q-6.4 33.1 0.1 35.1Q6.6 37.2 12 37.2Q17.6 37.2 21.4 36.2Q25.3 35.2 28.4 33.5Q31.5 31.8 34.1 30.1Q36.4 28.4 39.2 27.1Q42 25.8 44.8 25.8Q48.4 25.8 52.1 28.8Q55.7 31.8 59.8 38Q62.1 41.7 63.3 44.8Q64.5 47.9 64.5 50.5Q64.5 55.8 60.7 59Q57 62.2 52.7 64.8Q51.2 65.7 46.3 68.7Q41.4 71.7 33 74.2Q24.6 76.8 12.9 76.8Z"/>
+    <clipPath id="kC">
+      <use href="#gC"/>
+    </clipPath>
+    <path id="gI" d="M-0.1 75Q-9.7 75 -13.8 72.1Q-17.9 69.2 -18.7 64.6Q-19.6 60 -19.6 55.3V-55.5Q-19.6 -60.2 -18.7 -64.7Q-17.9 -69.2 -13.8 -72.1Q-9.7 -75 0.1 -75Q10 -75 13.9 -72.1Q17.9 -69.2 18.8 -64.7Q19.6 -60.2 19.6 -55.3V55.5Q19.6 60.2 18.8 64.7Q17.9 69.2 13.8 72.1Q9.8 75 -0.1 75Z"/>
+    <clipPath id="kI">
+      <use href="#gI"/>
+    </clipPath>
+    <path id="gK" d="M-37.5 75Q-47.1 75 -51.2 72.1Q-55.2 69.2 -56.1 64.6Q-57 60 -57 55.3V-55.5Q-57 -60.2 -56.1 -64.7Q-55.2 -69.2 -51.2 -72.1Q-47.1 -75 -37.2 -75Q-27.4 -75 -23.4 -72.1Q-19.5 -69.2 -18.6 -64.7Q-17.7 -60.2 -17.7 -55.3V-25.7L19.5 -68.3Q24.5 -73.7 28.8 -75.8Q33 -78 37.5 -76.7Q42 -75.4 47.4 -70.3Q56.2 -62.3 56.4 -56.3Q56.6 -50.3 49.3 -42.6L7.3 0.2L49.5 42.4Q57.5 50.4 56.9 56.7Q56.4 63 47.6 70.3Q41.2 75.4 36.7 76.7Q32.2 78 28.3 75.8Q24.5 73.5 19.8 67.9L-17.7 25.3V55.5Q-17.7 60.2 -18.6 64.7Q-19.5 69.2 -23.5 72.1Q-27.6 75 -37.5 75Z"/>
+    <clipPath id="kK">
+      <use href="#gK"/>
+    </clipPath>
+    <path id="gL" d="M-34.5 75Q-44.1 75 -48.2 72.1Q-52.3 69.2 -53.1 64.6Q-54 60 -54 55.3V-55.5Q-54 -60.2 -53.1 -64.7Q-52.3 -69.2 -48.2 -72.1Q-44.1 -75 -34.3 -75Q-24.4 -75 -20.5 -72.1Q-16.5 -69.2 -15.6 -64.7Q-14.8 -60.2 -14.8 -55.3V41.6H37.5Q41.6 41.6 45.3 42.2Q49.1 42.9 51.5 46.4Q54 49.9 54 58.3Q54 66.4 51.4 70Q48.9 73.5 45.1 74.2Q41.4 75 37.3 75Z"/>
+    <clipPath id="kL">
+      <use href="#gL"/>
+    </clipPath>
+    <path id="gM" d="M-61.4 74.8Q-70.8 74.8 -74.9 72Q-79 69.2 -79.8 64.7Q-80.7 60.2 -80.7 55.1V-55.5Q-80.7 -60.2 -79.8 -64.6Q-79 -69 -74.9 -71.9Q-70.8 -74.8 -61 -74.8Q-54.3 -74.8 -51.2 -73.9Q-48.1 -73.1 -46.7 -71.8Q-45.3 -70.5 -43.8 -68.8L0.5 -11.8H-0.8L43.4 -68.6Q45.5 -70.9 47.4 -72.2Q49.2 -73.5 52.3 -74.1Q55.4 -74.8 61.2 -74.8Q70.8 -74.8 74.9 -71.9Q79 -69 79.8 -64.5Q80.7 -60 80.7 -55.1V55.5Q80.7 60.2 79.8 64.7Q79 69.2 74.9 72Q70.8 74.8 61 74.8Q51.3 74.8 47.2 71.9Q43.2 69 42.3 64.4Q41.5 59.8 41.5 55.1V-5.8L16.4 28.3Q15.5 29.4 13.8 31.5Q12.1 33.6 8.9 35.4Q5.7 37.1 -0.1 37.1Q-5.9 37.1 -9.2 35.4Q-12.5 33.6 -14.3 31.6Q-16 29.6 -16.8 28.3L-41.7 -5.6V55.5Q-41.7 60.2 -42.5 64.7Q-43.4 69.2 -47.5 72Q-51.5 74.8 -61.4 74.8Z"/>
+    <clipPath id="kM">
+      <use href="#gM"/>
+    </clipPath>
+    <path id="gS" d="M-0 77.2Q-13.1 77.2 -22.2 74Q-31.3 70.8 -37.1 66.4Q-42.9 62 -45.9 58.4Q-48.9 54.8 -49.5 53.9Q-53.8 48.5 -54.8 44.2Q-55.7 40 -53.5 35.7Q-51.2 31.4 -45.9 26.3Q-40.9 21.5 -36.2 21Q-31.5 20.5 -26.9 23Q-22.3 25.6 -18 30.5Q-12.9 36.3 -9.2 38.4Q-5.6 40.4 -0.9 40.4Q4.9 40.4 8.6 39Q12.2 37.6 13.9 34.7Q15.6 31.8 15.6 27.3Q15.6 23.7 12 21.6Q8.3 19.6 2.4 18.1Q-3.4 16.6 -10.7 14.8Q-18 13 -25.1 10Q-29.4 8.2 -33.4 5.7Q-37.5 3.1 -41.1 -0.2Q-44.6 -3.5 -47.2 -8.1Q-49.7 -12.8 -51.1 -18.5Q-52.5 -24.3 -52.5 -31.6Q-52.5 -44.7 -46 -55Q-39.4 -65.2 -28 -71.2Q-16.5 -77.2 -1.9 -77.2Q8.6 -77.2 16.1 -75.5Q23.6 -73.8 28.4 -71.5Q33.2 -69.1 35.8 -67.1Q38.3 -65 39 -64.4Q46.1 -58 46.7 -53.4Q47.3 -48.7 41.6 -40.2Q35.1 -31 28.9 -29.8Q22.7 -28.6 14.6 -33.7Q12.8 -35 11.1 -36.6Q9.4 -38.2 6.5 -39.4Q3.6 -40.6 -2.2 -40.6Q-4.3 -40.6 -6.4 -39.9Q-8.6 -39.1 -10.1 -37.9Q-11.6 -36.7 -12.6 -35Q-13.5 -33.3 -13.5 -31.4Q-13.5 -26.9 -10.1 -24.4Q-6.7 -22 -1 -20.7Q4.7 -19.4 11.6 -18.1Q18.4 -16.8 25.5 -14.7Q31.3 -12.8 36.6 -9.8Q42 -6.8 46.1 -2Q50.1 2.7 52.6 9.6Q55.1 16.6 55.1 26.7Q55.1 40.6 49.7 50.4Q44.3 60.1 35.9 66Q27.4 71.9 17.9 74.6Q8.3 77.2 -0 77.2Z"/>
+    <clipPath id="kS">
+      <use href="#gS"/>
+    </clipPath>
+    <path id="gU" d="M-0.3 76.3Q-16.6 76.3 -28.9 69.8Q-41.2 63.2 -49.6 52.5Q-58 41.8 -62.1 28.9Q-66.3 16.1 -66.3 3.4V-56.6Q-66.3 -61.5 -65.5 -66Q-64.6 -70.5 -60.5 -73.4Q-56.5 -76.3 -46.6 -76.3Q-36.8 -76.3 -32.7 -73.4Q-28.6 -70.5 -27.8 -66Q-26.9 -61.5 -26.9 -56.4V3.4Q-26.9 10.5 -24.5 18.2Q-22.2 25.9 -16.3 31.4Q-10.4 36.9 0.3 36.9Q8.5 36.9 14.5 32.7Q20.5 28.5 23.8 20.9Q27.1 13.3 27.1 3.2V-57.6Q27.1 -62.4 28.1 -66.5Q29 -70.7 33.1 -73.5Q37.2 -76.3 46.8 -76.3Q56.7 -76.3 60.6 -73.3Q64.6 -70.3 65.5 -65.8Q66.3 -61.3 66.3 -56.4V3.9Q66.3 16.7 62 29.5Q57.7 42.2 49.3 52.8Q40.8 63.4 28.4 69.9Q16 76.3 -0.3 76.3Z"/>
+    <clipPath id="kU">
+      <use href="#gU"/>
+    </clipPath>
+    <linearGradient id="wet" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c9ecff"/>
+      <stop offset="0.5" stop-color="#5fb6ee"/>
+      <stop offset="1" stop-color="#2a6fc9"/>
+    </linearGradient>
+  </defs>
+  <defs>
+    <path id="er" d="M2393 714L2375 712L2354 702L2324 674L2312 659L2302 637L2294 611L2294 577L2296 562L2285 556L2264 535L2260 527L2252 503L2252 484L2239 478L2231 472L2220 461L2210 447L2206 438L2206 425L2214 410L2191 404L2156 384L2140 370L2112 339L2106 328L2100 309L2102 292L2106 280L2093 282L2069 282L2041 274L2021 262L1994 236L1984 218L1979 204L1966 212L1951 218L1942 218L1917 210L1867 188L1848 178L1826 156L1822 144L1809 158L1801 162L1787 168L1765 172L1725 172L1707 170L1678 164L1666 158L1644 135L1636 111L1642 32L1650 13L1663 -0L1770 -0L1786 2L1807 12L1830 35L1838 47L1840 58L1863 34L1898 20L1920 20L1932 26L1950 43L1954 52L1958 69L1958 84L1956 100L1950 112L1974 124L1990 140L2020 112L2038 102L2054 98L2072 98L2092 100L2118 112L2133 122L2156 146L2170 173L2172 187L2172 206L2166 228L2188 224L2218 224L2237 230L2257 244L2280 269L2290 286L2296 307L2296 324L2294 337L2276 356L2304 344L2318 340L2333 342L2343 346L2360 364L2366 373L2370 391L2368 411L2384 420L2398 430L2416 449L2428 466L2430 481L2426 491L2411 506L2400 514L2422 528L2446 553L2458 569L2472 600L2474 610L2474 634L2466 659L2462 666L2450 678L2443 682L2437 682L2425 676L2422 687L2418 695L2405 708L2393 714ZM1004 686L981 686L951 682L931 674L907 660L878 632L868 619L862 603L862 586L866 577L872 566L894 544L904 538L922 530L914 510L910 488L914 471L924 456L943 438L965 426L978 426L1000 430L988 412L984 395L986 382L992 368L1007 354L1021 346L1038 346L1058 351L1048 338L1040 320L1038 306L1046 289L1061 274L1067 270L1080 266L1103 266L1128 276L1120 259L1120 248L1124 230L1130 217L1148 191L1171 168L1194 154L1218 146L1239 146L1253 150L1270 166L1272 171L1272 183L1287 184L1276 155L1272 136L1274 119L1280 103L1300 82L1310 78L1323 78L1333 82L1351 92L1377 120L1382 93L1392 68L1404 52L1420 36L1435 26L1459 16L1484 16L1509 22L1529 32L1548 52L1552 60L1552 74L1546 87L1560 101L1570 124L1568 135L1562 146L1533 172L1500 188L1472 196L1440 196L1431 194L1417 188L1402 176L1402 201L1398 213L1377 236L1367 240L1350 240L1335 234L1319 222L1316 245L1306 267L1296 281L1268 308L1249 322L1232 330L1211 336L1193 338L1196 349L1196 362L1192 377L1180 405L1170 420L1142 450L1126 464L1109 474L1086 480L1098 496L1102 508L1104 525L1102 532L1098 539L1078 558L1058 569L1062 578L1060 588L1056 595L1044 607L1054 629L1054 642L1050 654L1025 678L1015 684L1004 686Z"/>
+    <clipPath id="ell">
+      <ellipse cx="1673.9" cy="827.3" rx="700.8" ry="719.6"/>
+    </clipPath>
+    <clipPath id="out">
+      <path clip-rule="evenodd" d="M0 0H3338V1442H0ZM973.1 827.3A700.8 719.6 0 1 0 2374.7 827.3A700.8 719.6 0 1 0 973.1 827.3Z"/>
+    </clipPath>
+  </defs>
+  <use href="#er" fill="#fff" clip-path="url(#out)"/>
+  <use href="#er" fill="#a0b4c0" clip-path="url(#ell)"/>
+  <g transform="translate(960.4 546) rotate(-65)">
+    <g class="a sway" style="animation-delay:0.00s">
+      <use href="#gM" fill="none" stroke="#4d4d4d" stroke-width="38" stroke-linejoin="round"/>
+      <use href="#gM" fill="url(#wet)" stroke="url(#wet)" stroke-width="14" stroke-linejoin="round"/>
+      <g clip-path="url(#kM)">
+        <ellipse cx="-24" cy="-50" rx="46" ry="17" fill="#fff" opacity=".5"/>
+      </g>
+      <path class="dropdown" style="animation-delay:0.0s" d="M-20 84q10 14 0 22q-10-8 0-22Z" fill="#7cc4f5" stroke="#4d4d4d" stroke-width="4"/>
+    </g>
+  </g>
+  <g transform="translate(1093.7 348.3) rotate(-47)">
+    <g class="a sway" style="animation-delay:0.14s">
+      <use href="#gU" fill="none" stroke="#4d4d4d" stroke-width="38" stroke-linejoin="round"/>
+      <use href="#gU" fill="url(#wet)" stroke="url(#wet)" stroke-width="14" stroke-linejoin="round"/>
+      <g clip-path="url(#kU)">
+        <ellipse cx="-24" cy="-50" rx="46" ry="17" fill="#fff" opacity=".5"/>
+      </g>
+      <path class="dropdown" style="animation-delay:0.6s" d="M-2 84q10 14 0 22q-10-8 0-22Z" fill="#7cc4f5" stroke="#4d4d4d" stroke-width="4"/>
+    </g>
+  </g>
+  <g transform="translate(1224.9 236.3) rotate(-34)">
+    <g class="a sway" style="animation-delay:0.28s">
+      <use href="#gS" fill="none" stroke="#4d4d4d" stroke-width="38" stroke-linejoin="round"/>
+      <use href="#gS" fill="url(#wet)" stroke="url(#wet)" stroke-width="14" stroke-linejoin="round"/>
+      <g clip-path="url(#kS)">
+        <ellipse cx="-24" cy="-50" rx="46" ry="17" fill="#fff" opacity=".5"/>
+      </g>
+      <path class="dropdown" style="animation-delay:1.2s" d="M16 84q10 14 0 22q-10-8 0-22Z" fill="#7cc4f5" stroke="#4d4d4d" stroke-width="4"/>
+    </g>
+  </g>
+  <g transform="translate(1353.3 166.6) rotate(-23)">
+    <g class="a sway" style="animation-delay:0.42s">
+      <use href="#gI" fill="none" stroke="#4d4d4d" stroke-width="38" stroke-linejoin="round"/>
+      <use href="#gI" fill="url(#wet)" stroke="url(#wet)" stroke-width="14" stroke-linejoin="round"/>
+      <g clip-path="url(#kI)">
+        <ellipse cx="-24" cy="-50" rx="46" ry="17" fill="#fff" opacity=".5"/>
+      </g>
+      <path class="dropdown" style="animation-delay:0.0s" d="M-20 84q10 14 0 22q-10-8 0-22Z" fill="#7cc4f5" stroke="#4d4d4d" stroke-width="4"/>
+    </g>
+  </g>
+  <g transform="translate(1492.6 122.7) rotate(-12)">
+    <g class="a sway" style="animation-delay:0.56s">
+      <use href="#gC" fill="none" stroke="#4d4d4d" stroke-width="38" stroke-linejoin="round"/>
+      <use href="#gC" fill="url(#wet)" stroke="url(#wet)" stroke-width="14" stroke-linejoin="round"/>
+      <g clip-path="url(#kC)">
+        <ellipse cx="-24" cy="-50" rx="46" ry="17" fill="#fff" opacity=".5"/>
+      </g>
+      <path class="dropdown" style="animation-delay:0.6s" d="M-2 84q10 14 0 22q-10-8 0-22Z" fill="#7cc4f5" stroke="#4d4d4d" stroke-width="4"/>
+    </g>
+  </g>
+  <g transform="translate(1743.9 111.7) rotate(7)">
+    <g class="a sway" style="animation-delay:0.70s">
+      <use href="#gB" fill="none" stroke="#4d4d4d" stroke-width="38" stroke-linejoin="round"/>
+      <use href="#gB" fill="url(#wet)" stroke="url(#wet)" stroke-width="14" stroke-linejoin="round"/>
+      <g clip-path="url(#kB)">
+        <ellipse cx="-24" cy="-50" rx="46" ry="17" fill="#fff" opacity=".5"/>
+      </g>
+      <path class="dropdown" style="animation-delay:1.2s" d="M16 84q10 14 0 22q-10-8 0-22Z" fill="#7cc4f5" stroke="#4d4d4d" stroke-width="4"/>
+    </g>
+  </g>
+  <g transform="translate(1911.6 152) rotate(20)">
+    <g class="a sway" style="animation-delay:0.84s">
+      <use href="#gL" fill="none" stroke="#4d4d4d" stroke-width="38" stroke-linejoin="round"/>
+      <use href="#gL" fill="url(#wet)" stroke="url(#wet)" stroke-width="14" stroke-linejoin="round"/>
+      <g clip-path="url(#kL)">
+        <ellipse cx="-24" cy="-50" rx="46" ry="17" fill="#fff" opacity=".5"/>
+      </g>
+      <path class="dropdown" style="animation-delay:0.0s" d="M-20 84q10 14 0 22q-10-8 0-22Z" fill="#7cc4f5" stroke="#4d4d4d" stroke-width="4"/>
+    </g>
+  </g>
+  <g transform="translate(2066 228.9) rotate(33)">
+    <g class="a sway" style="animation-delay:0.98s">
+      <g class="sway">
+        <path d="M0-10V70q0 22 22 22t22-22" fill="none" stroke="#4d4d4d" stroke-width="20" stroke-linecap="round"/>
+        <path d="M0-10V70q0 22 22 22t22-22" fill="none" stroke="#8a5a2b" stroke-width="9" stroke-linecap="round"/>
+        <path d="M-92-20A92 92 0 0 1 92-20Q69-38 46-20Q23-38 0-20Q-23-38-46-20Q-69-38-92-20Z" fill="#ff5a5f" stroke="#4d4d4d" stroke-width="11" stroke-linejoin="round"/>
+        <path d="M-46-20Q-40-96 0-112Q40-96 46-20Q23-38 0-20Q-23-38-46-20Z" fill="#ffd23f" stroke="#4d4d4d" stroke-width="9" stroke-linejoin="round"/>
+        <path d="M0-112V-130" stroke="#4d4d4d" stroke-width="10" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(2199.1 338.7) rotate(46)">
+    <g class="a sway" style="animation-delay:1.12s">
+      <use href="#gC" fill="none" stroke="#4d4d4d" stroke-width="38" stroke-linejoin="round"/>
+      <use href="#gC" fill="url(#wet)" stroke="url(#wet)" stroke-width="14" stroke-linejoin="round"/>
+      <g clip-path="url(#kC)">
+        <ellipse cx="-24" cy="-50" rx="46" ry="17" fill="#fff" opacity=".5"/>
+      </g>
+      <path class="dropdown" style="animation-delay:1.2s" d="M16 84q10 14 0 22q-10-8 0-22Z" fill="#7cc4f5" stroke="#4d4d4d" stroke-width="4"/>
+    </g>
+  </g>
+  <g transform="translate(2304.2 475.5) rotate(59)">
+    <g class="a sway" style="animation-delay:1.26s">
+      <use href="#gK" fill="none" stroke="#4d4d4d" stroke-width="38" stroke-linejoin="round"/>
+      <use href="#gK" fill="url(#wet)" stroke="url(#wet)" stroke-width="14" stroke-linejoin="round"/>
+      <g clip-path="url(#kK)">
+        <ellipse cx="-24" cy="-50" rx="46" ry="17" fill="#fff" opacity=".5"/>
+      </g>
+      <path class="dropdown" style="animation-delay:0.0s" d="M-20 84q10 14 0 22q-10-8 0-22Z" fill="#7cc4f5" stroke="#4d4d4d" stroke-width="4"/>
+    </g>
+  </g>
+  <g transform="translate(2375.7 632.5) rotate(72)">
+    <g class="a sway" style="animation-delay:1.40s">
+      <use href="#gS" fill="none" stroke="#4d4d4d" stroke-width="38" stroke-linejoin="round"/>
+      <use href="#gS" fill="url(#wet)" stroke="url(#wet)" stroke-width="14" stroke-linejoin="round"/>
+      <g clip-path="url(#kS)">
+        <ellipse cx="-24" cy="-50" rx="46" ry="17" fill="#fff" opacity=".5"/>
+      </g>
+      <path class="dropdown" style="animation-delay:0.6s" d="M-2 84q10 14 0 22q-10-8 0-22Z" fill="#7cc4f5" stroke="#4d4d4d" stroke-width="4"/>
+    </g>
+  </g>
+  <g transform="translate(930 130) scale(1.2)">
+    <g class="drift" style="animation-delay:0.0s">
+      <g stroke="#7cc4f5" stroke-width="8" stroke-linecap="round">
+        <path class="rain" style="animation-delay:0.00s" d="M-50 30l-10 34"/>
+        <path class="rain" style="animation-delay:-0.17s" d="M-20 30l-10 34"/>
+        <path class="rain" style="animation-delay:-0.34s" d="M10 30l-10 34"/>
+        <path class="rain" style="animation-delay:-0.51s" d="M40 30l-10 34"/>
+        <path class="rain" style="animation-delay:-0.68s" d="M70 30l-10 34"/>
+      </g>
+      <path d="M-80 30a34 34 0 0 1 10-62a46 46 0 0 1 86-10a36 36 0 0 1 64 22a30 30 0 0 1 0 50Z" fill="#eef4f8" stroke="#4d4d4d" stroke-width="9" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <g transform="translate(2430 140) scale(1.2)">
+    <g class="drift" style="animation-delay:-0.7s">
+      <g stroke="#7cc4f5" stroke-width="8" stroke-linecap="round">
+        <path class="rain" style="animation-delay:0.00s" d="M-50 30l-10 34"/>
+        <path class="rain" style="animation-delay:-0.17s" d="M-20 30l-10 34"/>
+        <path class="rain" style="animation-delay:-0.34s" d="M10 30l-10 34"/>
+        <path class="rain" style="animation-delay:-0.51s" d="M40 30l-10 34"/>
+        <path class="rain" style="animation-delay:-0.68s" d="M70 30l-10 34"/>
+      </g>
+      <path d="M-80 30a34 34 0 0 1 10-62a46 46 0 0 1 86-10a36 36 0 0 1 64 22a30 30 0 0 1 0 50Z" fill="#eef4f8" stroke="#4d4d4d" stroke-width="9" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <g transform="translate(2560 470) scale(1.2)">
+    <g class="drift" style="animation-delay:-1.4s">
+      <g stroke="#7cc4f5" stroke-width="8" stroke-linecap="round">
+        <path class="rain" style="animation-delay:0.00s" d="M-50 30l-10 34"/>
+        <path class="rain" style="animation-delay:-0.17s" d="M-20 30l-10 34"/>
+        <path class="rain" style="animation-delay:-0.34s" d="M10 30l-10 34"/>
+        <path class="rain" style="animation-delay:-0.51s" d="M40 30l-10 34"/>
+        <path class="rain" style="animation-delay:-0.68s" d="M70 30l-10 34"/>
+      </g>
+      <path d="M-80 30a34 34 0 0 1 10-62a46 46 0 0 1 86-10a36 36 0 0 1 64 22a30 30 0 0 1 0 50Z" fill="#eef4f8" stroke="#4d4d4d" stroke-width="9" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>
