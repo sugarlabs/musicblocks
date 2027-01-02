@@ -1384,6 +1384,14 @@ body.highcontrast #themedropdown li > a:hover {
     background: #00ffff !important;
     color: #000000 !important;
 }
+body.highcontrast #themedropdown li > a .material-icons {
+    color: #00ffff !important;
+}
+
+body.highcontrast #themedropdown li > a:hover .material-icons,
+body.highcontrast #themedropdown li > a:focus-visible .material-icons {
+    color: #000000 !important;
+}
 
 #themedropdown li > a .material-icons {
     font-size: 20px !important;
@@ -1466,6 +1474,16 @@ body.highcontrast #themedropdown li > a:hover {
         max-height: min(380px, calc(100vh - 120px)) !important;
         overflow-y: auto !important;
     }
+    /* Allow the Theme dropdown to escape toolbar overflow clipping on small screens. */
+    #aux-toolbar .aux-group > li:has(> [data-activates="themedropdown"]) {
+        position: static !important;
+    }
+    #themedropdown[style*="display: block"] {
+        left: auto !important;
+        right: 16px !important;
+        transform: none !important;
+    }
+
     #aux-toolbar .aux-nav-container::-webkit-scrollbar {
         display: none;
     }
