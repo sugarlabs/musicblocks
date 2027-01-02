@@ -570,6 +570,42 @@ describe("LocalCard", () => {
     // ─── duplicate() then closing the Planet, with the real classes ──────────────
 
     describe("duplicate() and Planet.closeButton()", () => {
+        it("does not replace the open project when a duplicate ID collides", async () => {
+            const ProjectStorage = require("../ProjectStorage");
+            const realPlanet = makeMockPlanet();
+            const saved = {};
+            const storage = new ProjectStorage(realPlanet);
+            realPlanet.ProjectStorage = storage;
+            storage.LocalStorage = {
+                setItem: async (key, value) => {
+                    saved[key] = value;
+                },
+                getItem: async key => saved[key] ?? null
+            };
+            storage.data = {
+                CurrentProject: "123",
+                Projects: {
+                    123: { ProjectName: "Open", ProjectData: "open blocks", ProjectImage: null },
+                    456: { ProjectName: "Source", ProjectData: "source blocks", ProjectImage: null }
+                }
+            };
+            jest.spyOn(storage, "generateID").mockReturnValue("123");
+            realPlanet.LocalPlanet.ProjectTable = storage.data.Projects;
+            const card = new LocalCard(realPlanet);
+            card.init("456");
+
+            card.duplicate();
+            await storage._saveQueue;
+
+            const persisted = await storage.get(storage.LocalStorageKey);
+            expect(persisted.CurrentProject).toBe("123");
+            expect(persisted.Projects["123"].ProjectData).toBe("open blocks");
+            expect(Object.values(persisted.Projects).map(project => project.ProjectName)).toContain(
+                "Source (Copy)"
+            );
+            expect(Object.keys(persisted.Projects)).toHaveLength(3);
+        });
+
         it("keeps the open project after duplicating another one", async () => {
             const ProjectStorage = require("../ProjectStorage");
             const { Planet } = require("../Planet");
