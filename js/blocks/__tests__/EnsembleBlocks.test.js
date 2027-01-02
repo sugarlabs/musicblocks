@@ -831,6 +831,19 @@ describe("setupEnsembleBlocks", () => {
             expect(activity.errorMsg.mock.calls.map(([message]) => message)).toEqual(errors);
         });
 
+        it("should read the movable setting of the named mouse", () => {
+            const target = turtles.ithTurtle(0);
+            target.singer.lastNotePlayed = null;
+            target.singer.movable = true;
+            const caller = { singer: { ...target.singer, movable: false } };
+            turtles.getTurtle = jest.fn(() => target);
+            turtles.ithTurtle = jest.fn(() => caller);
+            logo.parseArg.mockReturnValue("Yertle");
+
+            turtlePitchBlock.arg(logo, 1, blk, null);
+            expect(getNote.mock.calls[0][4]).toBe(true);
+        });
+
         it("should return default pitch if no notes available", () => {
             const tur = turtles.ithTurtle(0);
             tur.singer.lastNotePlayed = null;

@@ -761,7 +761,7 @@ function setupEnsembleBlocks(activity) {
                             thisTurtle.singer.noteOctaves[noteBlock][0],
                             0,
                             thisTurtle.singer.keySignature,
-                            tur.singer.movable,
+                            thisTurtle.singer.movable,
                             null,
                             activity.errorMsg,
                             logo.synth.inTemperament
