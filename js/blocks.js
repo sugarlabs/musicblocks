@@ -9955,22 +9955,24 @@ class Blocks {
          * @returns {void}
          */
         this.clearParameterBlocks = () => {
-            for (const blk of Object.keys(this.blockList)) {
-                if (
-                    this.blockList[blk]?.protoblock.parameter &&
-                    this.blockList[blk].text !== null
-                ) {
+            let updated = false;
+            for (let blk = 0, len = this.blockList.length; blk < len; blk++) {
+                const block = this.blockList[blk];
+                if (block?.protoblock.parameter && block.text !== null) {
                     /** The audiofile block label is handled in block.js */
-                    if (this.blockList[blk].name === "audiofile") {
+                    if (block.name === "audiofile" || block.text.text === "") {
                         continue;
                     }
-                    this.blockList[blk].text.text = "";
-                    if (this.blockList[blk].container.cacheCanvas !== null) {
-                        this.blockList[blk].container.updateCache();
+                    block.text.text = "";
+                    if (block.container.cacheCanvas !== null && block._viewportVisible !== false) {
+                        block.container.updateCache();
+                        updated = true;
                     }
                 }
             }
-            this.activity.refreshCanvas();
+            if (updated) {
+                this.activity.refreshCanvas();
+            }
         };
 
         /**
@@ -10029,7 +10031,12 @@ class Blocks {
                     return false;
                 }
 
-                this.blockList[blk].container.updateCache();
+                const block = this.blockList[blk];
+                if (block.container.cacheCanvas === null || block._viewportVisible === false) {
+                    return false;
+                }
+
+                block.container.updateCache();
                 return true;
             }
 

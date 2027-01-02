@@ -3425,6 +3425,79 @@ describe("Blocks Foundation", () => {
             expect(parameterBlock.text.text).toBe("10");
             expect(updateCache).toHaveBeenCalledTimes(2);
         });
+
+        it("skips cache rebuild and returns false when block is off-screen or uncached", () => {
+            const blocks = new Blocks(mockActivity);
+            const updateParameter = jest.fn(() => 42);
+            const offscreenUpdateCache = jest.fn();
+            const uncachedUpdateCache = jest.fn();
+            const offscreenBlock = {
+                name: "heading",
+                protoblock: { parameter: true, updateParameter },
+                text: { text: "0" },
+                _viewportVisible: false,
+                container: { cacheCanvas: {}, updateCache: offscreenUpdateCache }
+            };
+            const uncachedBlock = {
+                name: "heading",
+                protoblock: { parameter: true, updateParameter },
+                text: { text: "0" },
+                _viewportVisible: true,
+                container: { cacheCanvas: null, updateCache: uncachedUpdateCache }
+            };
+            blocks.blockList = [offscreenBlock, uncachedBlock];
+
+            expect(blocks.updateParameterBlock({}, 0, 0)).toBe(false);
+            expect(offscreenBlock.text.text).toBe("42");
+            expect(offscreenUpdateCache).not.toHaveBeenCalled();
+
+            expect(blocks.updateParameterBlock({}, 0, 1)).toBe(false);
+            expect(uncachedBlock.text.text).toBe("42");
+            expect(uncachedUpdateCache).not.toHaveBeenCalled();
+        });
+
+        it("clearParameterBlocks skips empty, off-screen, and uncached blocks and avoids redundant refresh", () => {
+            const blocks = new Blocks(mockActivity);
+            const emptyUpdateCache = jest.fn();
+            const offscreenUpdateCache = jest.fn();
+            const visibleUpdateCache = jest.fn();
+            blocks.blockList = [
+                {
+                    name: "heading",
+                    protoblock: { parameter: true },
+                    text: { text: "" },
+                    _viewportVisible: true,
+                    container: { cacheCanvas: {}, updateCache: emptyUpdateCache }
+                },
+                {
+                    name: "heading",
+                    protoblock: { parameter: true },
+                    text: { text: "10" },
+                    _viewportVisible: false,
+                    container: { cacheCanvas: {}, updateCache: offscreenUpdateCache }
+                }
+            ];
+
+            mockActivity.refreshCanvas.mockClear();
+            blocks.clearParameterBlocks();
+            expect(emptyUpdateCache).not.toHaveBeenCalled();
+            expect(offscreenUpdateCache).not.toHaveBeenCalled();
+            expect(blocks.blockList[1].text.text).toBe("");
+            expect(mockActivity.refreshCanvas).not.toHaveBeenCalled();
+
+            blocks.blockList.push({
+                name: "heading",
+                protoblock: { parameter: true },
+                text: { text: "20" },
+                _viewportVisible: true,
+                container: { cacheCanvas: {}, updateCache: visibleUpdateCache }
+            });
+
+            blocks.clearParameterBlocks();
+            expect(blocks.blockList[2].text.text).toBe("");
+            expect(visibleUpdateCache).toHaveBeenCalledTimes(1);
+            expect(mockActivity.refreshCanvas).toHaveBeenCalledTimes(1);
+        });
     });
 
     describe("Edge-scroll root cache", () => {
