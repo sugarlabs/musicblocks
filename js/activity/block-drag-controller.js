@@ -809,10 +809,17 @@ class BlockDragController {
      *   a keyboard drop chose. When several docks sit at the same spot it wins the tie, instead
      *   of the first one found. Trash restoration sets exact to exclude all other docks.
      *   Pointer drops leave the target unset and keep nearest-dock selection.
+     * @param {{ from: object, bottom: number|null, below: number|null } | null} [extracted] - Where a
+     *   block already pulled out of its stack was, for the undo history.
      * @public
      * @returns {void}
      */
-    async blockMoved(thisBlock, recordDockChange = false, preferredTarget = null) {
+    async blockMoved(
+        thisBlock,
+        recordDockChange = false,
+        preferredTarget = null,
+        extracted = null
+    ) {
         const blocks = this.blocks;
         if (typeof blocks.hideSnapIndicator === "function") {
             blocks.hideSnapIndicator();
@@ -840,7 +847,8 @@ class BlockDragController {
                             bottom:
                                 myBlock.docks[0][2] === "out"
                                     ? blocks.findBottomBlock(thisBlock)
-                                    : null
+                                    : null,
+                            ...extracted
                         };
                     }
                 }

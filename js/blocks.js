@@ -1330,16 +1330,20 @@ class Blocks {
         /**
          * Extract the blocks
          * @public
+         * @param {boolean} [undoable] - Record it as one step in the undo history.
          * @returns {void}
          */
-        this.extract = () => {
+        this.extract = (undoable = false) => {
+            if (undoable && (this.isUndoingOrRedoing || this.blockList[this.activeBlock]?.trash)) {
+                return;
+            }
             if (this.activeBlock !== null) {
                 /** Don't extract silence blocks. */
                 if (this.blockList[this.activeBlock].name !== "rest2") {
                     const thisBlock = this.activeBlock;
 
                     const parentExpandableBlk = this.insideExpandableBlock(thisBlock);
-                    this._extractBlock(this.activeBlock, true);
+                    this._extractBlock(this.activeBlock, true, undoable);
 
                     this.addDefaultBlock(parentExpandableBlk, thisBlock);
                 }
@@ -1350,12 +1354,27 @@ class Blocks {
          * Pull a block from a stack, then readjust the docks.
          * @param - blk - blocks
          * @param - adjustDock - new variable
+         * @param {boolean} [undoable] - Record it in the undo history.
          * @private
          * @returns {void}
          */
-        this._extractBlock = async (blk, adjustDock) => {
+        this._extractBlock = async (blk, adjustDock, undoable = false) => {
             /** Remove a single block from within a stack. */
             const blkObj = this.blockList[blk];
+            const from = undoable ? this.dockOf(blkObj) : null;
+
+            const moveAside = (bottom, below) => {
+                if (undoable) {
+                    /** blockMoved() records the move for undo from this start position. */
+                    this.dragStartX = blkObj.container.x;
+                    this.dragStartY = blkObj.container.y;
+                }
+                this.moveStackRelative(blk, 4 * STANDARDBLOCKHEIGHT, 0);
+                const extracted = undoable ? { from, bottom, below } : null;
+                const moved = this.blockMoved(blk, false, null, extracted);
+                /** Undo and redo wait until it is recorded. */
+                if (undoable) this._queueHistoryStep(() => moved);
+            };
 
             const firstConnection = blkObj.connections[0];
             let connectionIdx;
@@ -1408,8 +1427,10 @@ class Blocks {
                     this.blockList[firstConnection].connections[connectionIdx] = lastConnection;
                 }
 
-                this.moveStackRelative(blk, 4 * STANDARDBLOCKHEIGHT, 0);
-                this.blockMoved(blk);
+                moveAside(
+                    isReporter ? null : this.findBottomBlock(blk),
+                    firstConnection === null ? lastConnection : null
+                );
 
                 if (adjustDock && firstConnection !== null) {
                     this.adjustDocks(firstConnection, true);
@@ -1428,8 +1449,7 @@ class Blocks {
                     blkObj.connections[0] = null;
                 }
 
-                this.moveStackRelative(blk, 4 * STANDARDBLOCKHEIGHT, 0);
-                this.blockMoved(blk);
+                moveAside(null, null);
             }
         };
 
@@ -9442,8 +9462,7 @@ class Blocks {
 
         /**
          * Put back the argument slots an insert into an occupied arg-clamp slot shifted.
-         * Delete extracts blocks without recording history, so a clamp that no longer
-         * holds the same arguments is left as it is.
+         * A clamp that no longer holds the same arguments is left as it is.
          * @param {{blk: number, args?: Array<number|null>, slots?: number[]}} saved
          * @private
          * @returns {boolean} false when the slots could not be put back
@@ -9637,6 +9656,7 @@ class Blocks {
                         action.blockId,
                         action.bottom,
                         action.displaced,
+                        action.below,
                         action.from?.parent,
                         action.to?.parent
                     ].some(id => id !== null && id !== undefined && evictedIds.has(String(id)));
@@ -9688,6 +9708,13 @@ class Blocks {
                     action.displaced,
                     action.argClampBefore
                 );
+                /** A block taken from the top of a stack goes back on top of it. */
+                if (this.blockList[action.below]?.connections[0] === null) {
+                    await this._dockStack(action.below, {
+                        parent: action.bottom,
+                        slot: this.blockList[action.bottom].connections.length - 1
+                    });
+                }
                 this.activity.refreshCanvas();
             } else if (action.type === "trash") {
                 this.activity._restoreTrashById(action.blockId);
@@ -9729,6 +9756,11 @@ class Blocks {
             this.isUndoingOrRedoing = true;
 
             if (action.type === "move") {
+                const below = this.blockList[action.below];
+                if (below && below.connections[0] === action.bottom) {
+                    below.connections[0] = null;
+                    this.blockList[action.bottom].connections.splice(-1, 1, null);
+                }
                 await this._moveStack(
                     action,
                     action.to,

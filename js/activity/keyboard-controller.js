@@ -443,7 +443,7 @@ class KeyboardController {
                         break;
                     case DEL:
                         activity.textMsg("DEL " + _("Extracting block"));
-                        activity.blocks.extract();
+                        activity.blocks.extract(true);
                         break;
                     case KEYCODE_UP:
                         if (activity.inTempoWidget) {
