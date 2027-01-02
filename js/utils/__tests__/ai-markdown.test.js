@@ -100,4 +100,37 @@ describe("ai-markdown", () => {
             "<p>0 and <code>start</code></p>"
         );
     });
+
+    it("keeps balanced parentheses inside a link address", () => {
+        expect(renderChatMarkdown("See [Pitch](https://en.wikipedia.org/wiki/Pitch_(music))")).toBe(
+            '<p>See <a href="https://en.wikipedia.org/wiki/Pitch_(music)" target="_blank" rel="noopener noreferrer">Pitch</a></p>'
+        );
+        expect(
+            renderChatMarkdown(
+                "Compare [A](https://example.com/a_(1)_b_(2)) and (note [B](https://example.com/b))"
+            )
+        ).toBe(
+            '<p>Compare <a href="https://example.com/a_(1)_b_(2)" target="_blank" rel="noopener noreferrer">A</a> and (note <a href="https://example.com/b" target="_blank" rel="noopener noreferrer">B</a>)</p>'
+        );
+        expect(
+            renderChatMarkdown("(see [Pitch](https://en.wikipedia.org/wiki/Pitch_(music)))")
+        ).toBe(
+            '<p>(see <a href="https://en.wikipedia.org/wiki/Pitch_(music)" target="_blank" rel="noopener noreferrer">Pitch</a>)</p>'
+        );
+    });
+
+    it("keeps nested balanced parentheses inside a link address", () => {
+        expect(renderChatMarkdown("[Graph](https://example.com/plot?y=sin(cos(x)))")).toBe(
+            '<p><a href="https://example.com/plot?y=sin(cos(x))" target="_blank" rel="noopener noreferrer">Graph</a></p>'
+        );
+        expect(renderChatMarkdown("([Deep](https://example.com/f(g(h(x)))))")).toBe(
+            '<p>(<a href="https://example.com/f(g(h(x)))" target="_blank" rel="noopener noreferrer">Deep</a>)</p>'
+        );
+        expect(renderChatMarkdown("[Http](http://example.com/plot?y=sin(cos(x)))")).toBe(
+            '<p><a href="http://example.com/plot?y=sin(cos(x))" target="_blank" rel="noopener noreferrer">Http</a></p>'
+        );
+        expect(renderChatMarkdown("[Broken](https://example.com/plot?y=sin(cos(x))")).toBe(
+            "<p>[Broken](https://example.com/plot?y=sin(cos(x))</p>"
+        );
+    });
 });

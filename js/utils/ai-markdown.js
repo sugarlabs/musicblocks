@@ -34,6 +34,73 @@ function escapeChatText(text) {
 }
 
 /**
+ * Scans inline text left-to-right for code spans and http(s) Markdown links.
+ * Balanced URL parentheses of arbitrary nesting depth stay part of the href
+ * while the enclosing Markdown link terminator stops the match.
+ * @param {string} source
+ * @param {function(string): string} save
+ * @param {function(string): string} codeSpans
+ * @returns {string}
+ */
+function renderCodeAndLinks(source, save, codeSpans) {
+    let result = "";
+    let i = 0;
+
+    while (i < source.length) {
+        if (source[i] === "`") {
+            const closeTick = source.indexOf("`", i + 1);
+            if (closeTick > i + 1) {
+                result += save(`<code>${source.slice(i + 1, closeTick)}</code>`);
+                i = closeTick + 1;
+                continue;
+            }
+        } else if (source[i] === "[") {
+            const closeBracket = source.indexOf("]", i + 1);
+            if (
+                closeBracket > i + 1 &&
+                source[closeBracket + 1] === "(" &&
+                !source.slice(i + 1, closeBracket).includes("[")
+            ) {
+                const urlStart = closeBracket + 2;
+                const schemeLength = source.startsWith("https://", urlStart)
+                    ? 8
+                    : source.startsWith("http://", urlStart)
+                      ? 7
+                      : 0;
+                if (schemeLength > 0) {
+                    let depth = 0;
+                    let urlEnd = -1;
+                    for (let j = urlStart; j < source.length; j += 1) {
+                        const ch = source[j];
+                        if (/\s/.test(ch)) break;
+                        if (ch === "(") {
+                            depth += 1;
+                        } else if (ch === ")") {
+                            if (depth === 0) {
+                                urlEnd = j;
+                                break;
+                            }
+                            depth -= 1;
+                        }
+                    }
+                    if (urlEnd > urlStart + schemeLength) {
+                        const label = source.slice(i + 1, closeBracket);
+                        const url = source.slice(urlStart, urlEnd);
+                        result += `<a href="${save(url)}" target="_blank" rel="noopener noreferrer">${codeSpans(label)}</a>`;
+                        i = urlEnd + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        result += source[i];
+        i += 1;
+    }
+
+    return result;
+}
+
+/**
  * Adds inline Markdown to escaped text, which is code, bold, italic and http(s) links.
  * @param {string} text - Escaped text.
  * @returns {string}
@@ -54,14 +121,7 @@ function renderInline(text) {
     // One pass from left to right, so whatever starts first wins: a link inside
     // a code span stays code, and a backtick inside a link address stays part of
     // the address. The link text is still formatted.
-    const html = text
-        .split(marker)
-        .join("")
-        .replace(/`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (match, code, label, url) =>
-            code === undefined
-                ? `<a href="${save(url)}" target="_blank" rel="noopener noreferrer">${codeSpans(label)}</a>`
-                : save(`<code>${code}</code>`)
-        )
+    const html = renderCodeAndLinks(text.split(marker).join(""), save, codeSpans)
         .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
         .replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, "$1<em>$2</em>");
     return html.replace(
