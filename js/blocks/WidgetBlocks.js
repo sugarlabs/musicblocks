@@ -968,6 +968,9 @@ function setupWidgetBlocks(activity) {
             const listenerName = "_modewidget_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
+            // Keep the turtle itself, not its index, so the widget reads this turtle's key.
+            const modeTurtle = activity.turtles.ithTurtle(turtle);
+
             const resetFlag = () => {
                 logo.insideModeWidget = false;
             };
@@ -976,6 +979,11 @@ function setupWidgetBlocks(activity) {
                 // Re-show an already-open widget instead of building a second
                 // instance (duplicate toolbar buttons, overwritten handlers).
                 if (logo.modeWidget && logo.modeWidget !== "loading") {
+                    // Point the open widget at this turtle's key. Closing and rebuilding
+                    // it would stop the shared synth that other turtles are using.
+                    if (typeof logo.modeWidget.useTurtle === "function") {
+                        logo.modeWidget.useTurtle(modeTurtle);
+                    }
                     logo.modeWidget.widgetWindow.show();
                     resetFlag();
                     return;
@@ -986,7 +994,7 @@ function setupWidgetBlocks(activity) {
                     _getWidgetDependencies(typeof ModeWidget !== "undefined" ? ModeWidget : null, [
                         "widgets/modewidget"
                     ]),
-                    () => new ModeWidget(activity)
+                    () => new ModeWidget(activity, { turtle: modeTurtle })
                 );
             };
 

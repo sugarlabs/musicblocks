@@ -395,6 +395,152 @@ describe("ModeWidget", () => {
         });
     });
 
+    test("should use the key of the turtle passed in, not turtle 0", () => {
+        // Turtle 0 is an old turtle still in C major (e.g. in the trash after New project).
+        mockActivity.turtles.ithTurtle.mockReturnValue({
+            singer: { keySignature: "C major" }
+        });
+        const runningTurtle = { singer: { keySignature: "A minor" } };
+        // Answer from the key signature actually passed in.
+        global.keySignatureToMode.mockImplementation(ks =>
+            ks === "A minor" ? ["A", "minor"] : ["C", "ionian"]
+        );
+        // Only count reads made by the widget built below.
+        global.keySignatureToMode.mockClear();
+        global.getNote.mockClear();
+
+        try {
+            const widget = new ModeWidget(mockActivity, { turtle: runningTurtle });
+            expect(widget._turtle).toBe(runningTurtle);
+            expect(widget._pitch).toBe("A");
+
+            // _setMode() (run while building) and _setModeName() read the key.
+            widget._setModeName();
+            // _triggerNote() plays in that key.
+            widget._triggerNote(0, 12);
+
+            const keysRead = global.keySignatureToMode.mock.calls.map(c => c[0]);
+            expect(keysRead.length).toBeGreaterThan(0);
+            expect(keysRead).not.toContain("C major");
+            expect(global.getNote).toHaveBeenCalledWith(
+                "A",
+                4,
+                0,
+                "A minor",
+                false,
+                null,
+                expect.any(Function)
+            );
+        } finally {
+            global.keySignatureToMode.mockReset();
+            global.keySignatureToMode.mockReturnValue(["C", "ionian"]);
+        }
+    });
+
+    test("useTurtle switches an open widget to another turtle's key and mode", () => {
+        const otherTurtle = { singer: { keySignature: "A minor" } };
+        const setModeSpy = jest.spyOn(modeWidget, "_setMode").mockImplementation(() => {});
+        mockActivity.logo.modeBlock = 7;
+
+        modeWidget.useTurtle(otherTurtle);
+
+        expect(modeWidget._turtle).toBe(otherTurtle);
+        expect(modeWidget._pitch).toBe("A");
+        expect(modeWidget._modeBlock).toBe(7);
+        expect(setModeSpy).toHaveBeenCalled();
+        expect(mockActivity.logo.synth.stop).not.toHaveBeenCalled();
+    });
+
+    test("useTurtle with another turtle drops the old turtle's Undo and pending rotation", () => {
+        jest.spyOn(modeWidget, "_setMode").mockImplementation(() => {});
+        const cancelSpy = jest.spyOn(modeWidget, "_cancelAnimations");
+        modeWidget._undoStack = [[true, false, true]];
+
+        modeWidget.useTurtle({ singer: { keySignature: "A minor" } });
+
+        expect(cancelSpy).toHaveBeenCalled();
+        expect(modeWidget._undoStack).toEqual([]);
+        expect(mockActivity.logo.synth.stop).not.toHaveBeenCalled();
+    });
+
+    test("useTurtle with the same turtle keeps Undo history", () => {
+        const history = [[true, false, true]];
+        modeWidget._undoStack = history;
+
+        modeWidget.useTurtle(modeWidget._turtle);
+
+        expect(modeWidget._undoStack).toBe(history);
+    });
+
+    test("_setMode passes the tuning dropdown to _loadMode once it exists", () => {
+        const loadSpy = jest.spyOn(modeWidget, "_loadMode").mockImplementation(() => {});
+        global.keySignatureToMode.mockReturnValueOnce(["C", "ionian"]);
+        modeWidget._edoSelect = { value: "equal" };
+
+        modeWidget._setMode();
+
+        expect(loadSpy).toHaveBeenCalledWith("ionian", expect.any(Array), modeWidget._edoSelect);
+    });
+
+    test("useTurtle with the same turtle refreshes the tonic and keeps the mode", () => {
+        const turtle = modeWidget._turtle;
+        turtle.singer.keySignature = "D major";
+        const setModeSpy = jest.spyOn(modeWidget, "_setMode").mockImplementation(() => {});
+        global.keySignatureToMode.mockImplementation(ks => [String(ks).split(" ")[0], "ionian"]);
+
+        try {
+            modeWidget.useTurtle(turtle);
+
+            expect(modeWidget._pitch).toBe("D");
+            expect(setModeSpy).not.toHaveBeenCalled();
+            // The label follows the new tonic.
+            expect(modeWidget._modeLabelCell.textContent).toBe("D ionian");
+        } finally {
+            global.keySignatureToMode.mockReset();
+            global.keySignatureToMode.mockReturnValue(["C", "ionian"]);
+        }
+    });
+
+    test("useTurtle with the same turtle does not change the user's blocks", () => {
+        // A Set key block whose mode the user changed to dorian in the workspace.
+        const notename = { name: "notename", value: "C", text: { text: "C" }, connections: [] };
+        const modename = {
+            name: "modename",
+            value: "dorian",
+            text: { text: "dorian" },
+            updateCache: jest.fn(),
+            connections: [2]
+        };
+        const setkey = { name: "setkey2", connections: [null, 0, 1] };
+        notename.updateCache = jest.fn();
+        mockActivity.blocks.blockList = [notename, modename, setkey];
+        mockActivity.logo.modeBlock = 1;
+        modeWidget._turtle.singer.keySignature = "C dorian";
+        global.keySignatureToMode.mockImplementation(ks => String(ks).split(" "));
+
+        try {
+            modeWidget.useTurtle(modeWidget._turtle);
+
+            // The widget follows the Set key block that just ran...
+            expect(modeWidget._modeBlock).toBe(1);
+            // ...but leaves the blocks as the user set them.
+            expect(modename.value).toBe("dorian");
+            expect(notename.value).toBe("C");
+            expect(modename.updateCache).not.toHaveBeenCalled();
+            expect(notename.updateCache).not.toHaveBeenCalled();
+        } finally {
+            global.keySignatureToMode.mockReset();
+            global.keySignatureToMode.mockReturnValue(["C", "ionian"]);
+        }
+    });
+
+    test("should fall back to turtle 0 when no turtle is passed in", () => {
+        const widget = new ModeWidget(mockActivity);
+
+        expect(mockActivity.turtles.ithTurtle).toHaveBeenCalledWith(0);
+        expect(widget._pitch).toBe("C");
+    });
+
     test("should calculate major scale intervals correctly", () => {
         modeWidget._selectedNotes = [
             true,

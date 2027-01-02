@@ -73,12 +73,13 @@ class ModeWidget {
         this.refreshCanvas =
             this._deps.refreshCanvas || this.activity.refreshCanvas.bind(this.activity);
 
+        // The turtle that ran the Mode block. Turtle 0 can be an old turtle in the
+        // trash (for example after New project), so it is only the fallback.
+        this._turtle = this._deps.turtle || this.turtles.ithTurtle(0);
+
         this._modeBlock = this.logo.modeBlock;
         this._locked = false;
-        const keySignature = this.turtles.ithTurtle(0).singer.keySignature;
-        this._pitch = Array.isArray(keySignature)
-            ? keySignature[0]
-            : String(keySignature).split(" ")[0];
+        this._syncPitchFromKey();
         this._noteValue = 0.333;
         this._undoStack = [];
         this._playing = false;
@@ -966,16 +967,55 @@ class ModeWidget {
 
     // ── Mode display ──────────────────────────────────────────────
 
+    /**
+     * Read the tonic of the turtle's current key into _pitch.
+     */
+    _syncPitchFromKey() {
+        const keySignature = this._turtle.singer.keySignature;
+        this._pitch = Array.isArray(keySignature)
+            ? keySignature[0]
+            : String(keySignature).split(" ")[0];
+    }
+
+    /**
+     * Point an open widget at the turtle that ran the Mode block again.
+     * A different turtle loads its own key and mode; the same turtle only
+     * refreshes the tonic, so edits to the mode are kept.
+     * @param {object} turtle - The turtle that ran the Mode block.
+     */
+    useTurtle(turtle) {
+        if (turtle && turtle !== this._turtle) {
+            // Drop the previous turtle's pending rotation and Undo history so
+            // neither can write its pattern into the new turtle's blocks.
+            // _cancelAnimations() does not stop the shared synth.
+            this._cancelAnimations();
+            this._undoStack = [];
+            this._turtle = turtle;
+            this._modeBlock = this.logo.modeBlock;
+            this._syncPitchFromKey();
+            this._setMode();
+            return;
+        }
+        // Same turtle: its key may have changed. Follow the Set key block that
+        // just ran, and refresh the tonic and the label only. Writing the
+        // widget's selection back here would overwrite edits the user made to
+        // the blocks (for example major changed to dorian).
+        this._modeBlock = this.logo.modeBlock;
+        this._syncPitchFromKey();
+        this._setModeName(false);
+    }
+
     _setMode() {
         // Read in the current mode to start.
-        const currentModeName = keySignatureToMode(this.turtles.ithTurtle(0).singer.keySignature);
+        const currentModeName = keySignatureToMode(this._turtle.singer.keySignature);
         const currentMode = MUSICALMODES[currentModeName[1]];
         if (!currentMode) {
             return;
         }
 
         // _loadMode covers a different native EDO and a same-EDO temperament drift.
-        this._loadMode(currentModeName[1], currentMode, null);
+        // Pass the tuning dropdown once it exists, so it follows a tuning change.
+        this._loadMode(currentModeName[1], currentMode, this._edoSelect || null);
     }
 
     _loadMode(modeName, mode, edoSelect) {
@@ -1291,7 +1331,7 @@ class ModeWidget {
     }
 
     _triggerNote(note, edo) {
-        const ks = this.turtles.ithTurtle(0).singer.keySignature;
+        const ks = this._turtle.singer.keySignature;
 
         const result = getNonEDOFrequency(note, 4, this._activeTemperamentKey, ks);
         if (result) {
@@ -1426,14 +1466,19 @@ class ModeWidget {
         return null;
     }
 
-    _setModeName() {
+    /**
+     * Show the mode name for the current selection and, by default, write it
+     * into the Set key block the widget edits.
+     * @param {boolean} [writeBlocks=true] - false only refreshes the label.
+     */
+    _setModeName(writeBlocks = true) {
         const currentMode = this._calculateMode();
-        const currentKey = keySignatureToMode(this.turtles.ithTurtle(0).singer.keySignature)[0];
+        const currentKey = keySignatureToMode(this._turtle.singer.keySignature)[0];
         const matchedMode = this._findModeNameForPattern(currentMode);
 
         if (matchedMode) {
             this._selectedModeName = matchedMode;
-            if (this._modeBlock !== null) {
+            if (writeBlocks && this._modeBlock !== null) {
                 const modeBlock = this.blocks.blockList[this._modeBlock];
                 if (modeBlock && modeBlock.name === "modename") {
                     modeBlock.value = matchedMode;

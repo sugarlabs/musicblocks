@@ -1784,6 +1784,32 @@ describe("setupWidgetBlocks", () => {
             expect(global.MeterWidget).toHaveBeenCalledWith(activity, "meterBlk", 3);
         });
 
+        it("gives the Mode widget the turtle that ran the block", () => {
+            getBlock("modewidget").flow(["childBlk"], logo, 2, "modeBlk");
+            logo.setTurtleListener.mock.calls[0][2]();
+
+            expect(global.ModeWidget).toHaveBeenCalledWith(activity, {
+                turtle: activity.turtles.ithTurtle(2)
+            });
+        });
+
+        it("points an open Mode widget at the turtle that ran the block", () => {
+            const show = jest.fn();
+            const onclose = jest.fn();
+            const useTurtle = jest.fn();
+            logo.modeWidget = { useTurtle, widgetWindow: { show, onclose } };
+
+            getBlock("modewidget").flow(["childBlk"], logo, 2, "modeBlk");
+            logo.setTurtleListener.mock.calls[0][2]();
+
+            expect(useTurtle).toHaveBeenCalledWith(activity.turtles.ithTurtle(2));
+            expect(show).toHaveBeenCalled();
+            // Closing would stop the shared synth, so the open window is reused.
+            expect(onclose).not.toHaveBeenCalled();
+            expect(global.ModeWidget).not.toHaveBeenCalled();
+            expect(logo.insideModeWidget).toBe(false);
+        });
+
         it("does not open when the meter block input is disconnected", () => {
             activity.blocks.blockList = {
                 1: { connections: [null, 2, null] },
