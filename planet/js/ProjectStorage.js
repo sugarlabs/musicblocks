@@ -27,6 +27,7 @@ class ProjectStorage {
         this.LocalStorage = null;
         this.data = null;
         this.baseData = null;
+        this._sentData = {};
         this.LocalStorageKey = "ProjectData";
         this.BackupStorageKey = "ProjectData_backup";
         this.VersionKey = "StorageVersion";
@@ -65,6 +66,7 @@ class ProjectStorage {
             if (this.data.Projects[projectId] === undefined) {
                 return;
             }
+            if (this._keepsNewerBlocks(projectId, data)) return;
             if (data !== undefined) {
                 this.data.Projects[projectId].ProjectData = data;
                 this.data.Projects[projectId].DateLastModified = Date.now();
@@ -95,6 +97,7 @@ class ProjectStorage {
             this.data.Projects[c].DateLastModified = Date.now();
         }
 
+        if (this._keepsNewerBlocks(c, data)) return;
         if (data !== undefined) {
             this.data.Projects[c].ProjectData = data;
             this.data.Projects[c].DateLastModified = Date.now();
@@ -105,6 +108,15 @@ class ProjectStorage {
             this.data.Projects[c].ProjectImage = image;
         }
         await this.save();
+    }
+
+    // A workspace still holding the blocks it last saved must not write them over blocks
+    // another tab has saved to the project since.
+    _keepsNewerBlocks(id, data) {
+        if (data === undefined) return false;
+        const stale = data === this._sentData[id] && this.data.Projects[id].ProjectData !== data;
+        this._sentData[id] = data;
+        return stale;
     }
 
     async saveThumbnail(image, projectId) {
@@ -501,6 +513,17 @@ class ProjectStorage {
         }
     }
 
+    // port() stores the legacy table as a JSON string, so it may be encoded twice.
+    async _getTable() {
+        let table = await this.get(this.LocalStorageKey);
+        try {
+            if (typeof table === "string") table = JSON.parse(table);
+        } catch (e) {
+            return null;
+        }
+        return typeof table === "object" ? table : null;
+    }
+
     async _withCrossTabLock(fn) {
         if (
             typeof navigator !== "undefined" &&
@@ -559,6 +582,46 @@ class ProjectStorage {
         }
     }
 
+    // Every tab holds the whole table, so put this tab's changes since it last read or
+    // wrote it on top of the stored one instead of overwriting what other tabs saved.
+    // Merged in place since LocalPlanet and its cards hold references into the table.
+    _rebase(stored) {
+        const same = (a, b) =>
+            a === b || (typeof a === "object" && JSON.stringify(a) === JSON.stringify(b));
+        const pick = (ours, base, theirs) => (same(ours, base) ? theirs : ours);
+        const merge = (ours = {}, base = {}, theirs = {}, pickEntry = pick) => {
+            for (const key of new Set([ours, base, theirs].flatMap(Object.keys))) {
+                const value = pickEntry(ours[key], base[key], theirs[key], key);
+                if (value === undefined) delete ours[key];
+                else ours[key] = value;
+            }
+            return ours;
+        };
+        const edited = (project, base) =>
+            project.ProjectData !== base.ProjectData || project.ProjectName !== base.ProjectName;
+        const mergeProject = (ours, base, theirs, id) => {
+            if (base === undefined) return ours ?? theirs;
+            if (ours === undefined) return theirs && edited(theirs, base) ? theirs : undefined;
+            if (theirs === undefined) {
+                return id === this.data.CurrentProject || edited(ours, base) ? ours : undefined;
+            }
+            if (ours.ProjectData === base.ProjectData && theirs.ProjectData !== base.ProjectData) {
+                ours.ProjectImage = theirs.ProjectImage;
+                ours.DateLastModified = theirs.DateLastModified;
+            }
+            return merge(ours, base, theirs);
+        };
+
+        merge(this.data, this.baseData ?? {}, stored, (ours, base, theirs, key) => {
+            if (key === "CurrentProject") return ours;
+            if (key === "Projects") return merge(ours, base, theirs, mergeProject);
+            if (key === "LikedProjects" || key === "ReportedProjects") {
+                return merge(ours, base, theirs);
+            }
+            return pick(ours, base, theirs);
+        });
+    }
+
     async _commitToStorage(existing) {
         // Write backup of current persisted data before overwriting primary.
         // Best-effort: if the backup slot hits quota, do not block saving
@@ -581,11 +644,18 @@ class ProjectStorage {
         const run = this._saveQueue.then(() =>
             this._withCrossTabLock(async () => {
                 this._saveInProgress = true;
+                const base = this.baseData;
+                let existing = null;
                 try {
-                    const existing = await this.get(this.LocalStorageKey);
+                    existing = await this._getTable();
+                    if (existing !== null) this._rebase(existing);
                     return await fn(existing);
                 } finally {
                     this._saveInProgress = false;
+                    // Nothing was written so the table read above is still the base.
+                    if (existing !== null && this.baseData === base) {
+                        this.baseData = await this._getTable();
+                    }
                 }
             })
         );
@@ -638,6 +708,21 @@ class ProjectStorage {
         } else {
             this.baseData = null;
         }
+    }
+
+    sync() {
+        this._saveQueue = this._saveQueue
+            .then(() =>
+                this._withCrossTabLock(async () => {
+                    const stored = await this._getTable();
+                    if (stored === null) return;
+                    this._rebase(stored);
+                    this._mergeCommitDrafts(stored);
+                    this.baseData = JSON.parse(JSON.stringify(stored));
+                })
+            )
+            .catch(e => console.error("[ProjectStorage] Sync failed:", e));
+        return this._saveQueue;
     }
 
     async initialiseStorage() {
