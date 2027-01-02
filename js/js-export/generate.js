@@ -184,12 +184,32 @@ class JSGenerate {
                                     "arg",
                                     Number.isInteger(index) && index >= 0 ? [index] : []
                                 ]);
+                            } else if (
+                                arg.name === "namedcalc" &&
+                                arg.privateData !== null &&
+                                arg.privateData !== undefined &&
+                                String(arg.privateData) !== ""
+                            ) {
+                                args.push(["namedcalc_" + arg.privateData, null]);
                             } else {
                                 args.push(arg.value);
                             }
                         }
                     } else if (arg.protoblock.style === "arg") {
-                        args.push([arg.name, ParseArg(arg)]);
+                        if (
+                            arg.name === "namedcalcArg" &&
+                            arg.privateData !== null &&
+                            arg.privateData !== undefined &&
+                            String(arg.privateData) !== ""
+                        ) {
+                            const callArgs = ParseArg(arg);
+                            args.push([
+                                "namedcalcArg_" + arg.privateData,
+                                callArgs.length === 0 ? null : callArgs
+                            ]);
+                        } else {
+                            args.push([arg.name, ParseArg(arg)]);
+                        }
                     }
                 }
 
