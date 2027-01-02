@@ -14,6 +14,7 @@
  * MA 02110-1335 USA.
  */
 
+/* global _ */
 /* exported MeterWidgetSave */
 
 /**
@@ -43,6 +44,18 @@ class MeterWidgetSave {
             }
         }
 
+        // A project made in English keeps its "action" stack when opened in another language.
+        const blockList = this.activity.blocks.blockList ?? [];
+        const hasAction = name =>
+            Object.values(blockList).some(
+                block =>
+                    block &&
+                    !block.trash &&
+                    block.name === "action" &&
+                    blockList[block.connections[1]]?.value === name
+            );
+        const actionName = !hasAction(_("action")) && hasAction("action") ? "action" : _("action");
+
         let n = 0;
 
         for (let i = 0; i < strongBeats.length; i++) {
@@ -50,20 +63,20 @@ class MeterWidgetSave {
                 if (strongBeats.length === 1) {
                     newStack.push([0, "onbeatdo", 100, 100, [null, 1, 2, null]]);
                     newStack.push([1, ["number", { value: strongBeats[i] + 1 }], 0, 0, [0]]);
-                    newStack.push([2, ["text", { value: "action" }], 0, 0, [0]]);
+                    newStack.push([2, ["text", { value: actionName }], 0, 0, [0]]);
                 } else {
                     newStack.push([0, "onbeatdo", 100, 100, [null, 1, 2, 3]]);
                     newStack.push([1, ["number", { value: strongBeats[i] + 1 }], 0, 0, [0]]);
-                    newStack.push([2, ["text", { value: "action" }], 0, 0, [0]]);
+                    newStack.push([2, ["text", { value: actionName }], 0, 0, [0]]);
                 }
             } else if (i === strongBeats.length - 1) {
                 newStack.push([n, "onbeatdo", 0, 0, [n - 3, n + 1, n + 2, null]]);
                 newStack.push([n + 1, ["number", { value: strongBeats[i] + 1 }], 0, 0, [n]]);
-                newStack.push([n + 2, ["text", { value: "action" }], 0, 0, [n]]);
+                newStack.push([n + 2, ["text", { value: actionName }], 0, 0, [n]]);
             } else {
                 newStack.push([n, "onbeatdo", 0, 0, [n - 3, n + 1, n + 2, n + 3]]);
                 newStack.push([n + 1, ["number", { value: strongBeats[i] + 1 }], 0, 0, [n]]);
-                newStack.push([n + 2, ["text", { value: "action" }], 0, 0, [n]]);
+                newStack.push([n + 2, ["text", { value: actionName }], 0, 0, [n]]);
             }
             n += 3;
         }
