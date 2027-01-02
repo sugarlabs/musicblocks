@@ -49,6 +49,7 @@ class OfflineCommitManager {
 
         // Per-project sync lock map — prevents concurrent syncPending for the same project
         this._syncingProjects = {};
+        this._destroyed = false;
 
         // Auto-trigger on reconnect
         this._monitor = new NetworkMonitor(() => {
@@ -69,14 +70,15 @@ class OfflineCommitManager {
         // no change and _onOnline() is never called — leaving pending offline
         // drafts unsynced indefinitely.
         //
-        // Fix: if the monitor reports online immediately, wait for ProjectStorage
-        // to finish loading its IndexedDB data (storage.dataLoaded), then run an
-        // initial sync pass. The 0ms setTimeout keeps it off the synchronous
-        // constructor path and ensures Planet finishes wiring everything up first.
+        // Wait for both storage and the health probe before using the optimistic
+        // browser state to start a replay.
         if (this._monitor.isOnline) {
             setTimeout(() => {
-                (this.storage.dataLoaded || Promise.resolve())
-                    .then(() => this._onOnline())
+                Promise.resolve(this.storage.dataLoaded)
+                    .then(() => this._monitor.waitForClassification?.())
+                    .then(() => {
+                        if (!this._destroyed) return this.triggerSync();
+                    })
                     .catch(err =>
                         console.warn("[OfflineCommitManager] Initial sync on load failed:", err)
                     );
@@ -616,6 +618,7 @@ class OfflineCommitManager {
 
     /** Removes event listeners. Call if the Planet iframe is torn down. */
     destroy() {
+        this._destroyed = true;
         this._monitor.destroy();
     }
 }
