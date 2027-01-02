@@ -5820,3 +5820,493 @@ describe("Test 21: Slurs", () => {
         expectSoundGraph(blocks);
     });
 });
+
+describe("Navigation marks", () => {
+    const sound = attributes => `<direction><sound ${attributes}/></direction>`;
+    const FINE = sound('fine="yes"');
+    const DA_CAPO = sound('dacapo="yes"');
+    const SEGNO = sound('segno="s"');
+    const DAL_SEGNO = sound('dalsegno="s"');
+    const TO_CODA = sound('tocoda="c"');
+    const CODA = sound('coda="c"');
+    const FORWARD = '<barline location="left"><repeat direction="forward"/></barline>';
+    const BACKWARD = '<barline location="right"><repeat direction="backward"/></barline>';
+    const endingStart = number =>
+        `<barline location="left"><ending number="${number}" type="start"/></barline>`;
+    const endingStop = (number, repeat = "") =>
+        `<barline location="right"><ending number="${number}" type="stop"/>${repeat}</barline>`;
+    const BACK = '<repeat direction="backward"/>';
+    const dynamics = mark =>
+        `<direction><direction-type><dynamics><${mark}/></dynamics></direction-type></direction>`;
+    const fifths = value => `<attributes><key><fifths>${value}</fifths></key></attributes>`;
+    const transpose = (diatonic, chromatic) =>
+        `<attributes><transpose><diatonic>${diatonic}</diatonic><chromatic>${chromatic}</chromatic></transpose></attributes>`;
+    const note = (step, extra = "", duration = 4) =>
+        `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>${duration}</duration>${extra}</note>`;
+
+    // A letter outside any tag stands for a whole note.
+    const expand = content =>
+        content.replace(/<note>.*?<\/note>|<[^>]*>|[A-G]/g, match =>
+            match.startsWith("<") ? match : note(match)
+        );
+
+    // Each part is a list of measures.
+    const score = (...parts) =>
+        `<score-partwise><part-list>${parts
+            .map((_part, i) => `<score-part id="P${i}"><part-name>Piano</part-name></score-part>`)
+            .join("")}</part-list>${parts
+            .map(
+                (measures, i) =>
+                    `<part id="P${i}">${measures
+                        .map(
+                            (content, m) =>
+                                `<measure number="${m + 1}">${expand(content)}</measure>`
+                        )
+                        .join("")}</part>`
+            )
+            .join("")}</score-partwise>`;
+
+    // Follows the flow of every part as Music Blocks runs it, and describes each
+    // note as it is played: its pitch and the key, tempo and volume in force.
+    const play = blocks => {
+        const valueOf = id => {
+            const block = blocks[id];
+            if (blockName(block) === "divide") return valueOf(block[4][1]) / valueOf(block[4][2]);
+            return block[1][1].value;
+        };
+        // Jest can't time out a loop, so blocks linked in a circle have to be caught here.
+        let stepsLeft = 20000;
+        return blocks
+            .filter(block => blockName(block) === "settimbre")
+            .map(timbre => {
+                const state = {};
+                const notes = [];
+                const walk = id => {
+                    for (let next = id; next !== null; next = blocks[next][4].at(-1)) {
+                        if (stepsLeft-- === 0) throw new Error("The blocks never end");
+                        const connections = blocks[next][4];
+                        const name = blockName(blocks[next]);
+                        if (name === "repeat") {
+                            for (let i = 0; i < valueOf(connections[1]); i++) walk(connections[2]);
+                        } else if (name === "setkey2") state.key = valueOf(connections[1]);
+                        else if (name === "setbpm3") state.tempo = valueOf(connections[1]);
+                        else if (name === "setsynthvolume") state.volume = valueOf(connections[2]);
+                        else if (name === "newslur") {
+                            const first = notes.length;
+                            walk(connections[2]);
+                            notes.slice(first).forEach(slurred => (slurred.slur = first));
+                        } else if (name === "newnote") {
+                            const pitch = blocks[blocks[connections[2]][4][1]];
+                            const step =
+                                blockName(pitch) === "pitch" ? valueOf(pitch[4][1]) : "rest";
+                            notes.push({ step, length: valueOf(connections[1]), ...state });
+                        }
+                    }
+                };
+                walk(timbre[4][2]);
+                return notes;
+            });
+    };
+
+    const importScore = async (...parts) => {
+        const { blocks } = await parseAndCapture(score(...parts));
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+        return play(blocks);
+    };
+    const steps = notes => notes.map(({ step }) => step).join(" ");
+
+    it.each([
+        ["D.C.", ["C", `D${DA_CAPO}`], "C D C D"],
+        ["D.C. al Fine", ["C", `D${FINE}`, "E", `F${DA_CAPO}`], "C D E F C D"],
+        [
+            "D.C. al Coda",
+            ["C", `D${TO_CODA}`, "E", `F${DA_CAPO}`, `${CODA}G`, "A"],
+            "C D E F C D G A"
+        ],
+        ["D.S.", ["C", `${SEGNO}D`, `E${DAL_SEGNO}`], "C D E D E"],
+        ["D.S. al Fine", ["C", `${SEGNO}D`, `E${FINE}`, `F${DAL_SEGNO}`], "C D E F D E"],
+        [
+            "D.S. al Coda",
+            ["C", `${SEGNO}D`, `E${TO_CODA}`, `F${DAL_SEGNO}`, `${CODA}G`],
+            "C D E F D E G"
+        ],
+        [
+            "a bare sound element",
+            ["C", `D<sound fine="yes"/>`, `E<sound dacapo="yes"/>`],
+            "C D E C D"
+        ],
+        ["marks ahead of a measure's notes", ["C", `${FINE}D`, `E${DA_CAPO}`], "C D E C"]
+    ])("plays %s in order", async (_name, measures, expected) => {
+        const [notes] = await importScore(measures);
+        expect(steps(notes)).toBe(expected);
+    });
+
+    it("matches signs to the nearest target when their ids differ", async () => {
+        const [notes] = await importScore([
+            "C",
+            `${sound('segno="1"')}D`,
+            `E${sound('tocoda="coda"')}`,
+            `F${sound('dalsegno="segno"')}`,
+            `${sound('coda="codab"')}G`
+        ]);
+        expect(steps(notes)).toBe("C D E F D E G");
+    });
+
+    it("follows a second D.S. to a second coda", async () => {
+        const [notes] = await importScore([
+            `${SEGNO}C${TO_CODA}`,
+            `D${sound('tocoda="c2"')}`,
+            `E${DAL_SEGNO}`,
+            `${CODA}F${DAL_SEGNO}`,
+            `${sound('coda="c2"')}G`
+        ]);
+        expect(steps(notes)).toBe("C D E C F C D G");
+    });
+
+    it.each([
+        ["a D.S. with no segno", ["C", `D${DAL_SEGNO}`, "E"], "C D E"],
+        ["a Fine with no jump", ["C", `D${FINE}`, "E"], "C D E"],
+        ["a To Coda with no jump", ["C", `D${TO_CODA}`, `${CODA}E`], "C D E"],
+        ["a To Coda with no coda", ["C", `D${TO_CODA}`, `E${DA_CAPO}`], "C D E C D E"],
+        ["dacapo and fine set to no", ["C", `D${sound('fine="no" dacapo="no"')}`, "E"], "C D E"]
+    ])("handles %s", async (_name, measures, expected) => {
+        const [notes] = await importScore(measures);
+        expect(steps(notes)).toBe(expected);
+    });
+
+    it("imports the same blocks when a mark sends the music nowhere", async () => {
+        const marked = await parseAndCapture(score(["C", `D${FINE}${DAL_SEGNO}`, `E${BACKWARD}`]));
+        const plain = await parseAndCapture(score(["C", "D", `E${BACKWARD}`]));
+        expect(marked.blocks).toEqual(plain.blocks);
+    });
+
+    it("takes repeats the first time through but not after the jump", async () => {
+        const [notes] = await importScore([
+            `${FORWARD}C`,
+            `D${BACKWARD}${FINE}`,
+            `${FORWARD}E`,
+            `F${BACKWARD}${DA_CAPO}`
+        ]);
+        expect(steps(notes)).toBe("C D C D E F E F C D");
+    });
+
+    it("takes only the last ending after the jump", async () => {
+        const [notes] = await importScore([
+            `${FORWARD}C`,
+            `${endingStart(1)}D${endingStop(1, BACK)}`,
+            `${endingStart(2)}E${endingStop(2)}${FINE}`,
+            `F${DA_CAPO}`
+        ]);
+        expect(steps(notes)).toBe("C D C E F C E");
+    });
+
+    it("skips a first ending with no second ending marked", async () => {
+        const [notes] = await importScore([
+            `${FORWARD}C`,
+            `${endingStart(1)}D${endingStop(1, BACK)}`,
+            `E${DA_CAPO}`
+        ]);
+        expect(steps(notes)).toBe("C D C E C E");
+    });
+
+    it("repeats the coda alone when its repeat has no start", async () => {
+        const [notes] = await importScore([
+            `C${TO_CODA}`,
+            `D${DA_CAPO}`,
+            `${CODA}E`,
+            `F${BACKWARD}`
+        ]);
+        expect(steps(notes)).toBe("C D C E F E F");
+    });
+
+    it.each([
+        [
+            "opens with one",
+            [`${CODA}${FORWARD}E`, `F${BACKWARD}`, `G${BACKWARD}`],
+            "C D C E F E F G G"
+        ],
+        [
+            "has one further on",
+            [`${CODA}E`, `${FORWARD}F${BACKWARD}`, `G${BACKWARD}`],
+            "C D C E F F G G"
+        ]
+    ])("adds no repeat start to a coda that %s", async (_name, coda, expected) => {
+        const [notes] = await importScore([`C${TO_CODA}`, `D${DA_CAPO}`, ...coda]);
+        expect(steps(notes)).toBe(expected);
+    });
+
+    it.each([
+        [
+            "from a repeat start before it",
+            [`${FORWARD}C`, `D${DA_CAPO}`, `E${BACKWARD}`],
+            "C D C D E"
+        ],
+        ["with no repeat start", ["C", `D${DA_CAPO}`, `E${BACKWARD}`], "C D C D E"],
+        [
+            "but takes one that is all after it",
+            [`${FORWARD}C`, `D${DA_CAPO}`, `${FORWARD}E${BACKWARD}`, `F${BACKWARD}`],
+            "C D C D E E F F"
+        ],
+        [
+            "but takes one that is all before it",
+            ["C", `${FORWARD}D${BACKWARD}`, `E${DA_CAPO}`, "F"],
+            "C D D E C D E F"
+        ]
+    ])("doesn't take a repeat across a jump, %s", async (_name, measures, expected) => {
+        const [notes] = await importScore(measures);
+        expect(steps(notes)).toBe(expected);
+    });
+
+    it("follows a To Coda to its own coda, even one already played", async () => {
+        const [notes] = await importScore([
+            `C${sound('tocoda="c2"')}`,
+            `${sound('coda="c1"')}D`,
+            `${sound('coda="c2"')}E`,
+            `F${DA_CAPO}`
+        ]);
+        expect(steps(notes)).toBe("C D E F C E F");
+    });
+
+    it.each([
+        ["a direction", '<direction><sound fine="yes"/><offset sound="yes">2</offset></direction>'],
+        ["a sound", '<sound fine="yes"><offset>2</offset></sound>']
+    ])("counts the playback offset of %s", async (_name, fine) => {
+        const [notes] = await importScore(["C", `${fine}D`, `E${DA_CAPO}`]);
+        expect(steps(notes)).toBe("C D E C D");
+    });
+
+    it("counts an offset back over notes in different divisions", async () => {
+        const divisions = value => `<attributes><divisions>${value}</divisions></attributes>`;
+        const fine = '<direction><sound fine="yes"/><offset sound="yes">-6</offset></direction>';
+        const [notes] = await importScore([
+            `${divisions(1)}C`,
+            `${note("D", "", 1)}${divisions(4)}${note("E", "", 4)}${fine}`,
+            `${divisions(1)}F${DA_CAPO}`
+        ]);
+        expect(steps(notes)).toBe("C D E F C D E");
+    });
+
+    it("ignores an offset that only moves the printed mark", async () => {
+        const fine = '<direction><offset>2</offset><sound fine="yes"/></direction>';
+        const [notes] = await importScore(["C", `${fine}D`, `E${DA_CAPO}`]);
+        expect(steps(notes)).toBe("C D E C");
+    });
+
+    it("applies marks written in one part to every part and voice", async () => {
+        const twoVoices = (first, second) =>
+            `${note(first, "<voice>1</voice>")}<backup><duration>4</duration></backup>` +
+            note(second, "<voice>2</voice>");
+        const voices = await importScore(
+            [`C${FINE}`, "D", `E${DA_CAPO}`],
+            [twoVoices("F", "A"), twoVoices("G", "B"), twoVoices("A", "C")]
+        );
+        expect(voices.map(steps)).toEqual(["C D E C", "F G A F", "A B C A"]);
+    });
+
+    it("goes back to the key, tempo and volume in force at the target", async () => {
+        const [notes] = await importScore([
+            `${fifths(1)}${sound('tempo="60"')}${dynamics("p")}C`,
+            `${SEGNO}D${FINE}`,
+            `${fifths(-1)}${sound('tempo="120"')}${dynamics("ff")}E${DAL_SEGNO}`
+        ]);
+        expect(notes.map(({ step, tempo, volume }) => [step, tempo, volume])).toEqual([
+            ["C", undefined, 35],
+            ["D", undefined, 35],
+            ["E", 120, 100],
+            ["D", 60, 35]
+        ]);
+        expect(notes.map(({ key }) => key)).toEqual([undefined, undefined, "F", "G"]);
+    });
+
+    it("goes back to the defaults when nothing was marked before the target", async () => {
+        const [notes] = await importScore([
+            `C${FINE}`,
+            `${fifths(2)}${sound('tempo="120"')}${dynamics("ff")}D${DA_CAPO}`
+        ]);
+        expect(notes[2]).toEqual({ step: "C", length: 1, key: "C", tempo: 90, volume: 50 });
+    });
+
+    it("doesn't go back to the volume of another voice", async () => {
+        const voiced = (mark, voice) =>
+            dynamics(mark).replace("</direction>", `<voice>${voice}</voice></direction>`);
+        const [notes] = await importScore([
+            `${voiced("ff", 2)}${note("C", "<voice>1</voice>")}`,
+            `${SEGNO}${note("D", "<voice>1</voice>")}`,
+            `${voiced("p", 1)}${note("E", "<voice>1</voice>")}${DAL_SEGNO}`
+        ]);
+        expect(notes.map(({ step, volume }) => [step, volume])).toEqual([
+            ["C", undefined],
+            ["D", undefined],
+            ["E", 35],
+            ["D", 50],
+            ["E", 35]
+        ]);
+    });
+
+    it("doesn't go back to the volume of a grace note, which isn't imported", async () => {
+        const grace =
+            "<note><grace/><pitch><step>B</step><octave>4</octave></pitch>" +
+            "<notations><dynamics><ff/></dynamics></notations></note>";
+        const [notes] = await importScore([
+            `${dynamics("p")}C${grace}`,
+            `${SEGNO}D${FINE}`,
+            `${dynamics("f")}E${DAL_SEGNO}`
+        ]);
+        expect(steps(notes)).toBe("C D E D");
+        expect(notes.map(({ volume }) => volume)).toEqual([35, 35, 80, 35]);
+    });
+
+    it("goes by the volume played, not written, around alternate endings", async () => {
+        const endings = [
+            `${FORWARD}${dynamics("ff")}B`,
+            `${endingStart(1)}${dynamics("mp")}C${endingStop(1, BACK)}`
+        ];
+        const [daCapo] = await importScore([
+            `A${FINE}`,
+            ...endings,
+            `${endingStart(2)}D${endingStop(2)}${DA_CAPO}`
+        ]);
+        expect(steps(daCapo)).toBe("A B C B D A");
+        expect(daCapo.at(-1).volume).toBe(50);
+
+        const [dalSegno] = await importScore([
+            ...endings,
+            `${endingStart(2)}D${endingStop(2)}`,
+            `${SEGNO}E${FINE}`,
+            `${dynamics("p")}F${DAL_SEGNO}`
+        ]);
+        expect(steps(dalSegno)).toBe("B C B D E F E");
+        expect(dalSegno.slice(-3).map(({ volume }) => volume)).toEqual([100, 35, 100]);
+    });
+
+    it.each([
+        ["nothing else is marked", "", "", 100, 120],
+        [
+            "something is marked before the repeat",
+            `${dynamics("p")}${sound('tempo="80"')}A`,
+            "",
+            100,
+            80
+        ],
+        ["the repeated measures are marked", "", `${dynamics("mp")}${sound('tempo="70"')}`, 50, 70]
+    ])(
+        "goes back to what a first ending left in force when %s",
+        async (_name, before, body, volume, tempo) => {
+            const [notes] = await importScore([
+                ...(before === "" ? [] : [before]),
+                `${FORWARD}${body}B`,
+                `${endingStart(1)}${dynamics("ff")}${sound('tempo="120"')}C${endingStop(1, BACK)}`,
+                `${endingStart(2)}D${endingStop(2)}`,
+                `${SEGNO}E${FINE}`,
+                `${dynamics("pp")}${sound('tempo="60"')}F${DAL_SEGNO}`
+            ]);
+            const [first, , returned] = notes.slice(-3);
+            expect(steps(notes.slice(-3))).toBe("E F E");
+            expect(returned).toMatchObject({ volume, tempo });
+            expect(returned).toEqual(first);
+        }
+    );
+
+    it("goes back to the tempo of the repeat it follows, not of an earlier ending", async () => {
+        const repeat = (tempo, first) => [
+            `${FORWARD}B`,
+            `${endingStart(1)}${sound(`tempo="${tempo}"`)}${first}${endingStop(1, BACK)}`,
+            `${endingStart(2)}D${endingStop(2)}`
+        ];
+        const [notes] = await importScore([
+            ...repeat(120, "C"),
+            ...repeat(100, "G"),
+            `${SEGNO}E${FINE}`,
+            `${sound('tempo="60"')}F${DAL_SEGNO}`
+        ]);
+        expect(steps(notes)).toBe("B C B D B G B D E F E");
+        expect(notes.at(-1).tempo).toBe(notes.at(-3).tempo);
+    });
+
+    it("goes back into a repeat at the volume marked ahead of it", async () => {
+        const [notes] = await importScore([
+            `${dynamics("p")}A`,
+            `${FORWARD}${SEGNO}B${FINE}`,
+            `${endingStart(1)}${dynamics("ff")}C${endingStop(1, BACK)}`,
+            `${endingStart(2)}D${endingStop(2)}${DAL_SEGNO}`
+        ]);
+        expect(steps(notes)).toBe("A B C B D B");
+        expect(notes.at(-1).volume).toBe(35);
+    });
+
+    it("goes back to the key and tempo after alternate endings that changed them", async () => {
+        const [notes] = await importScore([
+            `${fifths(0)}${sound('tempo="90"')}A${FINE}`,
+            `${FORWARD}${fifths(1)}${sound('tempo="120"')}B`,
+            `${endingStart(1)}${fifths(0)}${sound('tempo="90"')}C${endingStop(1, BACK)}`,
+            `${endingStart(2)}D${endingStop(2)}${DA_CAPO}`
+        ]);
+        expect(steps(notes)).toBe("A B C B D A");
+        expect(notes.at(-1)).toMatchObject({ key: "C", tempo: 90 });
+
+        const [dalSegno] = await importScore([
+            `${FORWARD}${sound('tempo="120"')}B`,
+            `${endingStart(1)}${sound('tempo="90"')}C${endingStop(1, BACK)}`,
+            `${endingStart(2)}D${endingStop(2)}`,
+            `${SEGNO}E${FINE}`,
+            `${sound('tempo="60"')}F${DAL_SEGNO}`
+        ]);
+        expect(steps(dalSegno)).toBe("B C B D E F E");
+        expect(dalSegno.slice(-3).map(({ tempo }) => tempo)).toEqual([120, 60, 120]);
+    });
+
+    it("goes back to the transposition and divisions in force at the target", async () => {
+        const [notes] = await importScore([
+            `<attributes><divisions>1</divisions></attributes>C${FINE}`,
+            `<attributes><divisions>2</divisions></attributes>${transpose(-1, -2)}${note("D", "", 8)}${DA_CAPO}`
+        ]);
+        expect(notes.map(({ step, length }) => [step, length])).toEqual([
+            ["C", 1],
+            ["C", 1],
+            ["C", 1]
+        ]);
+    });
+
+    it("keeps parts together when one has fewer measures", async () => {
+        const divisions = value => `<attributes><divisions>${value}</divisions></attributes>`;
+        const [long, short] = await importScore(
+            ["C", note("D", "", 2), `E${DA_CAPO}`],
+            [`${divisions(2)}${note("F", "", 8)}`]
+        );
+        expect(steps(long)).toBe("C D E C D E");
+        expect(steps(short)).toBe("F rest rest F rest rest");
+        expect(short.map(({ length }) => length)).toEqual(long.map(({ length }) => length));
+    });
+
+    it("plays slurs again after a jump, and carries one into the coda", async () => {
+        const slur = type => `<notations><slur type="${type}"/></notations>`;
+        const [notes] = await importScore([
+            note("C", slur("start")),
+            note("D", slur("stop")),
+            `${note("E", slur("start"))}${TO_CODA}`,
+            `${note("F", slur("stop"))}${DA_CAPO}`,
+            `${CODA}${note("G", slur("stop"))}`,
+            "A"
+        ]);
+        expect(steps(notes)).toBe("C D E F C D E G A");
+        expect(notes.map(({ slur: first }) => first)).toEqual([0, 0, 2, 2, 4, 4, 6, 6, undefined]);
+    });
+
+    it("accepts a long score with a single jump", async () => {
+        const measures = Array.from({ length: 1500 }, () => "C");
+        const { blocks } = await parseAndCapture(score([...measures, `D${DA_CAPO}`]));
+        expect(blocks.filter(block => blockName(block) === "newnote")).toHaveLength(3002);
+    });
+
+    it.each([
+        ["measures", "C"],
+        ["empty measures", ""]
+    ])("rejects a chain of jumps over %s that grows out of proportion", async (_name, content) => {
+        const activity = makeActivity();
+        const measures = Array.from({ length: 200 }, () => `${content}${DA_CAPO}`);
+        await expect(activity.parseMXML(score(["C", ...measures]))).resolves.toBeNull();
+        expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+        expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+    });
+});
