@@ -121,6 +121,18 @@ class ToolbarUI {
      */
     init(activity) {
         this.activity = activity;
+
+        const element = document.querySelector(".project-name");
+        if (
+            element &&
+            this.activity.planet &&
+            typeof this.activity.planet.getCurrentProjectName === "function"
+        ) {
+            element.textContent = this.activity.planet.getCurrentProjectName();
+        } else if (element) {
+            element.textContent = activity.storage.currentProject || _("My Project");
+        }
+
         let strings;
         if (_THIS_IS_MUSIC_BLOCKS_) {
             strings = [
@@ -379,6 +391,12 @@ class ToolbarUI {
         this.syncToolbarHeight();
         if (typeof window !== "undefined") {
             window.addEventListener("resize", () => this.syncToolbarHeight());
+        }
+    }
+    updateProjectName(newName) {
+        const element = document.querySelector(".project-name");
+        if (element) {
+            element.textContent = newName;
         }
     }
 

@@ -819,22 +819,30 @@ body.highcontrast #toolbars .main-nav-container {
     gap: 8px;
     line-height: normal !important;
 }
-
 .toolbar-section.left-section {
     flex-shrink: 0;
 }
-
 .toolbar-section.center-section {
     flex: 1;
     min-width: 0;
     justify-content: center;
+    padding: 0;
 }
-
+.toolbar-section.center-section .project-name {
+    margin: 0;
+    max-width: 100%;
+    font-size: 25px;
+    color: white;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-family: sans-serif;
+    font-weight: 500;
+}
 .toolbar-section.right-section {
     flex-shrink: 0;
     gap: 10px;
 }
-
 /* Pill container groups */
 .toolbar-pill-group {
     display: inline-flex !important;
@@ -1428,12 +1436,12 @@ body.highcontrast #themedropdown li > a:hover {
     #toolbars .main-nav-container::-webkit-scrollbar {
         display: none;
     }
-    .toolbar-section.center-section {
-        display: none !important;
-    }
     .toolbar-section.left-section,
     .toolbar-section.right-section {
         flex-shrink: 0;
+    }
+    .toolbar-section.center-section {
+        min-width: 80px;
     }
     .toolbar-pill-group {
         padding: 2px 4px !important;
