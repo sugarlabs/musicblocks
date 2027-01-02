@@ -6024,12 +6024,26 @@ class Blocks {
         };
 
         /**
+         * Gets the paste origin in workspace coordinates.
+         * @param {HTMLElement} [wheel] - The helpful wheel element.
+         * @returns {{x: number, y: number}} The paste origin.
+         */
+        this.getPasteAnchor = (wheel = docById("helpfulWheelDiv")) => {
+            const { x, y } = this.activity.blocksContainer;
+            return wheel.style.display === "none"
+                ? { x: 175 - x, y: 75 - y }
+                : { x: wheel.offsetLeft + 240 - x, y: wheel.offsetTop + 130 - y };
+        };
+
+        /**
          * Copy a stack of blocks by creating a blockObjs and pasting.
+         * @param {boolean} [queueIfLoading=false] - Queue a paste from an already-started bulk duplicate.
+         * @param {{x: number, y: number}} [pasteAnchor] - Shared workspace origin for a bulk duplicate.
          * @public
          * @returns {void}
          */
-        this.pasteStack = () => {
-            if (this.selectedStack === null || this.isLoading()) {
+        this.pasteStack = (queueIfLoading = false, pasteAnchor = null) => {
+            if (this.selectedStack === null || (!queueIfLoading && this.isLoading())) {
                 return;
             }
 
@@ -6041,18 +6055,15 @@ class Blocks {
             /** Reposition the paste location relative to the stage position. */
             if (this.selectedBlocksObj !== null) {
                 const helpfulWheelDiv = docById("helpfulWheelDiv");
-                if (helpfulWheelDiv.style.display !== "none") {
-                    this.selectedBlocksObj[0][2] =
-                        helpfulWheelDiv.offsetLeft + 240 - this.activity.blocksContainer.x;
-                    this.selectedBlocksObj[0][3] =
-                        helpfulWheelDiv.offsetTop + 130 - this.activity.blocksContainer.y;
+                const wheelVisible = helpfulWheelDiv.style.display !== "none";
+                const { x, y } = pasteAnchor ?? this.getPasteAnchor(helpfulWheelDiv);
+                const useOffset = pasteAnchor !== null || !wheelVisible;
+                this.selectedBlocksObj[0][2] = x + (useOffset ? this.pasteDx : 0);
+                this.selectedBlocksObj[0][3] = y + (useOffset ? this.pasteDy : 0);
 
+                if (wheelVisible) {
                     this.activity.closeHelpfulWheel();
                 } else {
-                    this.selectedBlocksObj[0][2] =
-                        175 - this.activity.blocksContainer.x + this.pasteDx;
-                    this.selectedBlocksObj[0][3] =
-                        75 - this.activity.blocksContainer.y + this.pasteDy;
                     this.pasteDx += 21;
                     this.pasteDy += 21;
                 }
