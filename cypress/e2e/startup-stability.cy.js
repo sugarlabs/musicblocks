@@ -1,15 +1,21 @@
-describe("startup stability", () => {
-    const startupRuns = 8;
+const productionVersion = Cypress.expose("productionVersion");
+
+describe("startup stability", productionVersion ? { retries: 0 } : {}, () => {
+    const productionUrl = "https://musicblocks.sugarlabs.org";
+    const startupRuns = productionVersion ? 1 : 8;
     const startupTimeout = 60000;
 
-    it("loads the app repeatedly without startup failures", () => {
+    it("loads the app without startup failures", () => {
         const consoleErrors = [];
         const pageErrors = [];
         const promiseRejections = [];
         const alerts = [];
 
         for (let i = 0; i < startupRuns; i++) {
-            cy.visit(`http://127.0.0.1:3000/?startupRun=${i}`, {
+            const url = productionVersion
+                ? productionUrl
+                : `http://127.0.0.1:3000/?startupRun=${i}`;
+            cy.visit(url, {
                 timeout: startupTimeout,
                 onBeforeLoad(win) {
                     const originalConsoleError = win.console.error.bind(win.console);
@@ -36,7 +42,11 @@ describe("startup stability", () => {
                 }
             });
 
-            cy.get("#hideContents", { timeout: startupTimeout }).should("be.visible");
+            if (productionVersion) {
+                cy.waitForAppReady();
+            } else {
+                cy.get("#hideContents", { timeout: startupTimeout }).should("be.visible");
+            }
             cy.get("#load-container", { timeout: startupTimeout }).should("not.be.visible");
             cy.get("#toolbars", { timeout: startupTimeout }).should("be.visible");
             cy.get("#myCanvas", { timeout: startupTimeout }).should("be.visible");
@@ -69,4 +79,14 @@ describe("startup stability", () => {
             expect(alerts, "unexpected startup alerts").to.deep.equal([]);
         });
     });
+
+    if (productionVersion) {
+        it("serves the expected release version", () => {
+            cy.request(`${productionUrl}/js/turtledefs.js`).then(({ body }) => {
+                const match = body.match(/^const VERSION = "([^"]+)";/m);
+                expect(match, "VERSION declaration in js/turtledefs.js").to.exist;
+                expect(match[1], "deployed version").to.equal(productionVersion);
+            });
+        });
+    }
 });

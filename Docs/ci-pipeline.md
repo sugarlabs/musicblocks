@@ -30,8 +30,6 @@ possible.
 
 **Last verified:** 2026-08-20 against `master` at commit `e0f443758`.
 
-There are currently 11 workflow files.
-
 ## Workflows
 
 | Workflow                                                                      | Main triggers                                                                    | Purpose                                                                                                                                                                                                                                       |
@@ -48,6 +46,18 @@ There are currently 11 workflow files.
 | [`pr-title-check.yml`](../.github/workflows/pr-title-check.yml)               | Pull request opened, edited, reopened, or synchronized against `master`          | Checks the pull-request title against the repository’s Conventional Commit rules.                                                                                                                                                             |
 | [`release-please.yml`](../.github/workflows/release-please.yml)               | Push to `master`; manual dispatch                                                | Maintains the release pull request and changelog with Release Please. When a release is created, it reports the released version; production deployment remains manual.                                                                       |
 | [`stale.yml`](../.github/workflows/stale.yml)                                 | Daily schedule; manual dispatch                                                  | Marks eligible pull requests stale after 60 days without qualifying human activity, including a human code push or Draft-to-Ready transition, and closes them three days after a successful warning. Issues are not managed by this workflow. |
+| [`verify-production.yml`](../.github/workflows/verify-production.yml)         | Manual dispatch after a production deployment                                    | Checks that the live editor opens in Chrome and the public site serves the expected release version.                                                                                                                                          |
+
+## Verify a production release
+
+After updating [Music Blocks](https://musicblocks.sugarlabs.org/), open
+**Actions → Verify production → Run workflow** on `master`. Enter the
+deployed version (for example, `3.8.0` or `v3.8.0`).
+
+The workflow opens the editor once in Chrome with test retries disabled so a
+successful refresh cannot hide a startup failure. It also checks the version
+in the site's `js/turtledefs.js`. On failure, inspect the Cypress log and any
+screenshots attached to the run. The workflow cannot deploy or roll back a release.
 
 ## Stale pull-request policy
 
