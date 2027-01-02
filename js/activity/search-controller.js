@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global _, $j, docByClass, STANDARDBLOCKHEIGHT */
+/* global _, $j, docByClass, STANDARDBLOCKHEIGHT, announceToScreenReader */
 
 /* exported setupSearchController, SearchController */
 
@@ -524,6 +524,7 @@ class SearchController {
         const protoName = protoblk.name;
 
         if (Object.prototype.hasOwnProperty.call(activity.blocks.protoBlockDict, protoName)) {
+            const addedLabel = activity.searchWidget.value || protoName;
             activity.palettes.dict[paletteName].makeBlockFromSearch(
                 protoblk,
                 protoName,
@@ -533,6 +534,7 @@ class SearchController {
                         100 + that.searchBlockPosition[0] - activity.blocksContainer.x,
                         that.searchBlockPosition[1] - activity.blocksContainer.y
                     );
+                    that._announceBlockAdded(newBlock, addedLabel);
                 }
             );
 
@@ -546,6 +548,24 @@ class SearchController {
 
         activity.searchWidget.value = "";
         activity.update = true;
+    }
+
+    /**
+     * Announces a block added from search using the same phrasing as palette adds.
+     * @param {number} blockId - Newly created block ID.
+     * @param {string} fallbackLabel - Readable label captured before clearing the input.
+     */
+    _announceBlockAdded(blockId, fallbackLabel) {
+        if (typeof announceToScreenReader !== "function") return;
+        const blockList = this.activity.blocks && this.activity.blocks.blockList;
+        const block = blockList && blockList[blockId];
+        const label =
+            (block && typeof block.getAccessibleLabel === "function"
+                ? block.getAccessibleLabel()
+                : "") || fallbackLabel;
+        if (label) {
+            announceToScreenReader(_("Added %s on its own").replace(/%s/g, () => label));
+        }
     }
 
     /**
@@ -875,6 +895,7 @@ class SearchController {
         const protoName = protoblk.name;
 
         if (Object.prototype.hasOwnProperty.call(activity.blocks.protoBlockDict, protoName)) {
+            const addedLabel = activity.helpfulSearchWidget.value || protoName;
             activity.palettes.dict[paletteName].makeBlockFromSearch(
                 protoblk,
                 protoName,
@@ -884,6 +905,7 @@ class SearchController {
                         100 + that.searchBlockPosition[0] - activity.blocksContainer.x,
                         that.searchBlockPosition[1] - activity.blocksContainer.y
                     );
+                    that._announceBlockAdded(newBlock, addedLabel);
                 }
             );
 

@@ -1701,3 +1701,115 @@ describe("SearchController touch result placement", () => {
         expect(placeBlock).toHaveBeenCalledTimes(1);
     });
 });
+
+// ---------------------------------------------------------------------------
+// Screen-reader announcements on block add
+// ---------------------------------------------------------------------------
+
+describe("SearchController screen-reader announcements", () => {
+    let originalAnnounce;
+    let originalJQuery;
+
+    beforeEach(() => {
+        originalAnnounce = global.announceToScreenReader;
+        originalJQuery = window.jQuery;
+        global.announceToScreenReader = jest.fn();
+
+        const $elem = {
+            data: jest.fn(() => true),
+            autocomplete: jest.fn()
+        };
+        window.jQuery = jest.fn(() => $elem);
+    });
+
+    afterEach(() => {
+        if (originalAnnounce === undefined) {
+            delete global.announceToScreenReader;
+        } else {
+            global.announceToScreenReader = originalAnnounce;
+        }
+        window.jQuery = originalJQuery;
+        const div = document.getElementById("helpfulSearchDiv");
+        if (div) div.remove();
+    });
+
+    test("announces the readable label captured before clearing searchWidget.value", () => {
+        const block = makeProtoBlock("newnote", "new note");
+        const activity = makeActivity({ newnote: block });
+        setupSearchController(activity);
+
+        activity.searchWidget.idInput_custom = "newnote";
+        activity.searchWidget.value = "new note";
+        activity.searchWidget.protoblk = block;
+
+        activity.searchController.doSearch();
+
+        expect(activity.searchWidget.value).toBe("");
+        expect(global.announceToScreenReader).toHaveBeenCalledWith("Added new note on its own");
+    });
+
+    test("prefers block.getAccessibleLabel when available on main search add", () => {
+        const block = makeProtoBlock("newnote", "new note");
+        const activity = makeActivity({ newnote: block });
+        activity.blocks.blockList = {
+            42: { getAccessibleLabel: () => "New Note block" }
+        };
+        setupSearchController(activity);
+
+        activity.searchWidget.idInput_custom = "newnote";
+        activity.searchWidget.value = "new note";
+        activity.searchWidget.protoblk = block;
+
+        activity.searchController.doSearch();
+
+        expect(global.announceToScreenReader).toHaveBeenCalledWith(
+            "Added New Note block on its own"
+        );
+    });
+
+    test("announces the added block from helpful search", () => {
+        const div = document.createElement("div");
+        div.id = "helpfulSearchDiv";
+        document.body.appendChild(div);
+
+        const block = makeProtoBlock("newnote", "new note");
+        const activity = makeActivity({ newnote: block });
+        setupSearchController(activity);
+
+        activity.helpfulSearchWidget.idInput_custom = "newnote";
+        activity.helpfulSearchWidget.value = "new note";
+        activity.helpfulSearchWidget.protoblk = block;
+
+        activity.searchController.doHelpfulSearch();
+
+        expect(activity.helpfulSearchWidget.value).toBe("");
+        expect(global.announceToScreenReader).toHaveBeenCalledWith("Added new note on its own");
+    });
+
+    test("does not throw when announceToScreenReader is unavailable", () => {
+        delete global.announceToScreenReader;
+        const block = makeProtoBlock("newnote", "new note");
+        const activity = makeActivity({ newnote: block });
+        setupSearchController(activity);
+
+        activity.searchWidget.idInput_custom = "newnote";
+        activity.searchWidget.value = "new note";
+        activity.searchWidget.protoblk = block;
+
+        expect(() => activity.searchController.doSearch()).not.toThrow();
+    });
+
+    test("handles $ characters literally when announcing block labels", () => {
+        const block = makeProtoBlock("custom", "$100 note");
+        const activity = makeActivity({ custom: block });
+        setupSearchController(activity);
+
+        activity.searchWidget.idInput_custom = "custom";
+        activity.searchWidget.value = "$100 note";
+        activity.searchWidget.protoblk = block;
+
+        activity.searchController.doSearch();
+
+        expect(global.announceToScreenReader).toHaveBeenCalledWith("Added $100 note on its own");
+    });
+});

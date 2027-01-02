@@ -1682,6 +1682,33 @@ describe("SearchUI.appendSuggestionLabel", () => {
         expect(li[0].querySelector("img").style.flexShrink).toBe("0");
         expect(li[0].querySelector("a").style.minWidth).toBe("0");
     });
+
+    test("sets aria-label with the readable block name and arguments", () => {
+        const li = makeRow();
+        const ui = new SearchUI(makeActivity());
+        ui.appendSuggestionLabel(li, {
+            label: "new note",
+            argLabels: "beats, pitch"
+        });
+
+        expect(li[0].getAttribute("aria-label")).toBe("new note beats, pitch");
+    });
+
+    test("sets aria-label without trailing space when arguments are missing", () => {
+        const li = makeRow();
+        const ui = new SearchUI(makeActivity());
+        ui.appendSuggestionLabel(li, { label: "new note", argLabels: "" });
+
+        expect(li[0].getAttribute("aria-label")).toBe("new note");
+    });
+
+    test("omits aria-label when label and arguments are blank", () => {
+        const li = makeRow();
+        const ui = new SearchUI(makeActivity());
+        ui.appendSuggestionLabel(li, { label: "   ", argLabels: "" });
+
+        expect(li[0].hasAttribute("aria-label")).toBe(false);
+    });
 });
 
 describe("SearchUI touch result placement", () => {
