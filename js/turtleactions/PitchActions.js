@@ -590,8 +590,11 @@ function setupPitchActions(activity) {
             );
             tur.singer.scalarTranspositionValues.push(transValue);
 
-            const baseListenerName = "_scalar_transposition_" + turtle + "_" + blk;
-            const listenerName = getUniqueListenerName(tur, baseListenerName);
+            const listenerName = activity.logo.constructListenerName(
+                "scalar_transposition",
+                blk,
+                turtle
+            );
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -623,6 +626,7 @@ function setupPitchActions(activity) {
                 );
             };
 
+            __listener.clampBlock = blk;
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
         }
 
@@ -642,8 +646,7 @@ function setupPitchActions(activity) {
             tur.singer.transposition = _addTransposition(tur.singer.transposition, applied);
             tur.singer.transpositionValues.push(transValue);
 
-            const baseListenerName = "_transposition_" + turtle + "_" + blk;
-            const listenerName = getUniqueListenerName(tur, baseListenerName);
+            const listenerName = activity.logo.constructListenerName("transposition", blk, turtle);
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -672,6 +675,7 @@ function setupPitchActions(activity) {
                 tur.singer.transposition = _addTransposition(tur.singer.transposition, -applied);
             };
 
+            __listener.clampBlock = blk;
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
         }
 
@@ -688,8 +692,11 @@ function setupPitchActions(activity) {
             const tur = activity.turtles.ithTurtle(turtle);
             tur.singer.transpositionRatios.push(value);
 
-            const baseListenerName = "_transposition_ratio_" + turtle + "_" + blk;
-            const listenerName = getUniqueListenerName(tur, baseListenerName);
+            const listenerName = activity.logo.constructListenerName(
+                "transposition_ratio",
+                blk,
+                turtle
+            );
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -717,6 +724,7 @@ function setupPitchActions(activity) {
                 }
             };
 
+            __listener.clampBlock = blk;
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
         }
 

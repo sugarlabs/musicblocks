@@ -49,7 +49,8 @@ Object.assign(global, {
     noteToObj: musicUtils.noteToObj
 });
 
-global.NANERRORMSG = require("../../logo").NANERRORMSG;
+const { Logo, NANERRORMSG } = require("../../logo");
+global.NANERRORMSG = NANERRORMSG;
 
 const exp = require("../../../js/js-export/export");
 global.MusicBlocks = exp.MusicBlocks;
@@ -97,6 +98,7 @@ describe("Tests for Singer.PitchActions setup", () => {
             turtles: { ithTurtle: () => turtle },
             blocks: { blockList: { [blkId]: {} } },
             logo: {
+                constructListenerName: Logo.constructListenerName,
                 inMatrix: false,
                 inMusicKeyboard: false,
                 inPitchDrumMatrix: false,
@@ -1415,7 +1417,11 @@ describe("Tests for Singer.PitchActions setup", () => {
             const tl = jest.spyOn(activity.logo, "setTurtleListener");
             Singer.PitchActions.setScalarTranspose(1, 0, 999); // 999 is not a key in blockList
             expect(dsp).not.toHaveBeenCalled();
-            expect(tl).toHaveBeenCalledWith(0, "_scalar_transposition_0_999", expect.any(Function));
+            expect(tl).toHaveBeenCalledWith(
+                0,
+                expect.stringMatching(/^_scalar_transposition_0_999_\d+$/),
+                expect.any(Function)
+            );
             dsp.mockRestore();
             tl.mockRestore();
         });
@@ -1427,7 +1433,7 @@ describe("Tests for Singer.PitchActions setup", () => {
             MusicBlocks.isRun = false;
             Singer.PitchActions.setScalarTranspose(1, 0);
             expect(dsp).not.toHaveBeenCalled();
-            expect(fakeMouse.MB.listeners).not.toContain("_scalar_transposition_0_undefined");
+            expect(fakeMouse.MB.listeners).toEqual([]);
             dsp.mockRestore();
             Mouse.getMouseFromTurtle = originalGetMouse;
         });
@@ -1481,7 +1487,11 @@ describe("Tests for Singer.PitchActions setup", () => {
             const tl = jest.spyOn(activity.logo, "setTurtleListener");
             Singer.PitchActions.setSemitoneTranspose(1, 0, 999);
             expect(dsp).not.toHaveBeenCalled();
-            expect(tl).toHaveBeenCalledWith(0, "_transposition_0_999", expect.any(Function));
+            expect(tl).toHaveBeenCalledWith(
+                0,
+                expect.stringMatching(/^_transposition_0_999_\d+$/),
+                expect.any(Function)
+            );
             dsp.mockRestore();
             tl.mockRestore();
         });
@@ -1493,7 +1503,7 @@ describe("Tests for Singer.PitchActions setup", () => {
             MusicBlocks.isRun = false;
             Singer.PitchActions.setSemitoneTranspose(1, 0);
             expect(dsp).not.toHaveBeenCalled();
-            expect(fakeMouse.MB.listeners).not.toContain("_transposition_0_undefined");
+            expect(fakeMouse.MB.listeners).toEqual([]);
             dsp.mockRestore();
             Mouse.getMouseFromTurtle = originalGetMouse;
         });
@@ -1520,7 +1530,11 @@ describe("Tests for Singer.PitchActions setup", () => {
             const tl = jest.spyOn(activity.logo, "setTurtleListener");
             Singer.PitchActions.setRatioTranspose(2, 0, 999);
             expect(dsp).not.toHaveBeenCalled();
-            expect(tl).toHaveBeenCalledWith(0, "_transposition_ratio_0_999", expect.any(Function));
+            expect(tl).toHaveBeenCalledWith(
+                0,
+                expect.stringMatching(/^_transposition_ratio_0_999_\d+$/),
+                expect.any(Function)
+            );
             dsp.mockRestore();
             tl.mockRestore();
         });
@@ -1532,7 +1546,7 @@ describe("Tests for Singer.PitchActions setup", () => {
             MusicBlocks.isRun = false;
             Singer.PitchActions.setRatioTranspose(2, 0);
             expect(dsp).not.toHaveBeenCalled();
-            expect(fakeMouse.MB.listeners).not.toContain("_transposition_ratio_0_undefined");
+            expect(fakeMouse.MB.listeners).toEqual([]);
             dsp.mockRestore();
             Mouse.getMouseFromTurtle = originalGetMouse;
         });
@@ -1812,17 +1826,21 @@ describe("Tests for Singer.PitchActions setup", () => {
         test("setScalarTranspose: blockList path", () => {
             Singer.PitchActions.setScalarTranspose(5, 0, blkId);
             expect(turtle.singer.scalarTranspositionValues.pop()).toBe(5);
-            expect(dsp).toHaveBeenCalledWith(blkId, 0, "_scalar_transposition_0_1");
-            expect(tl).toHaveBeenCalledWith(0, "_scalar_transposition_0_1", expect.any(Function));
+            expect(dsp).toHaveBeenCalledWith(blkId, 0, tl.mock.calls[0][1]);
+            expect(tl).toHaveBeenCalledWith(
+                0,
+                expect.stringMatching(/^_scalar_transposition_0_1_\d+$/),
+                expect.any(Function)
+            );
         });
 
         test("setScalarTranspose: MusicBlocks.isRun path", () => {
             MusicBlocks.isRun = true;
             Singer.PitchActions.setScalarTranspose(2, 0);
-            expect(fakeMouse.MB.listeners).toContain("_scalar_transposition_0_undefined");
+            expect(fakeMouse.MB.listeners).toEqual([tl.mock.calls[0][1]]);
             expect(tl).toHaveBeenCalledWith(
                 0,
-                "_scalar_transposition_0_undefined",
+                expect.stringMatching(/^_scalar_transposition_0_none_\d+$/),
                 expect.any(Function)
             );
         });
@@ -1830,31 +1848,43 @@ describe("Tests for Singer.PitchActions setup", () => {
         test("setSemitoneTranspose: blockList path", () => {
             Singer.PitchActions.setSemitoneTranspose(3, 0, blkId);
             expect(turtle.singer.transpositionValues.pop()).toBe(3);
-            expect(dsp).toHaveBeenCalledWith(blkId, 0, "_transposition_0_1");
-            expect(tl).toHaveBeenCalledWith(0, "_transposition_0_1", expect.any(Function));
+            expect(dsp).toHaveBeenCalledWith(blkId, 0, tl.mock.calls[0][1]);
+            expect(tl).toHaveBeenCalledWith(
+                0,
+                expect.stringMatching(/^_transposition_0_1_\d+$/),
+                expect.any(Function)
+            );
         });
 
         test("setSemitoneTranspose: MusicBlocks.isRun path", () => {
             MusicBlocks.isRun = true;
             Singer.PitchActions.setSemitoneTranspose(4, 0);
-            expect(fakeMouse.MB.listeners).toContain("_transposition_0_undefined");
-            expect(tl).toHaveBeenCalledWith(0, "_transposition_0_undefined", expect.any(Function));
+            expect(fakeMouse.MB.listeners).toEqual([tl.mock.calls[0][1]]);
+            expect(tl).toHaveBeenCalledWith(
+                0,
+                expect.stringMatching(/^_transposition_0_none_\d+$/),
+                expect.any(Function)
+            );
         });
 
         test("setRatioTranspose: blockList path", () => {
             Singer.PitchActions.setRatioTranspose(7, 0, blkId);
             expect(turtle.singer.transpositionRatios.pop()).toBe(7);
-            expect(dsp).toHaveBeenCalledWith(blkId, 0, "_transposition_ratio_0_1");
-            expect(tl).toHaveBeenCalledWith(0, "_transposition_ratio_0_1", expect.any(Function));
+            expect(dsp).toHaveBeenCalledWith(blkId, 0, tl.mock.calls[0][1]);
+            expect(tl).toHaveBeenCalledWith(
+                0,
+                expect.stringMatching(/^_transposition_ratio_0_1_\d+$/),
+                expect.any(Function)
+            );
         });
 
         test("setRatioTranspose: MusicBlocks.isRun path", () => {
             MusicBlocks.isRun = true;
             Singer.PitchActions.setRatioTranspose(9, 0);
-            expect(fakeMouse.MB.listeners).toContain("_transposition_ratio_0_undefined");
+            expect(fakeMouse.MB.listeners).toEqual([tl.mock.calls[0][1]]);
             expect(tl).toHaveBeenCalledWith(
                 0,
-                "_transposition_ratio_0_undefined",
+                expect.stringMatching(/^_transposition_ratio_0_none_\d+$/),
                 expect.any(Function)
             );
         });
@@ -1980,21 +2010,25 @@ describe("Tests for Singer.PitchActions setup", () => {
             Singer.PitchActions.setScalarTranspose(3, 0);
             expect(tl).toHaveBeenCalledWith(
                 0,
-                "_scalar_transposition_0_undefined",
+                expect.stringMatching(/^_scalar_transposition_0_none_\d+$/),
                 expect.any(Function)
             );
         });
 
         test("setSemitoneTranspose registers listener only", () => {
             Singer.PitchActions.setSemitoneTranspose(2, 0);
-            expect(tl).toHaveBeenCalledWith(0, "_transposition_0_undefined", expect.any(Function));
+            expect(tl).toHaveBeenCalledWith(
+                0,
+                expect.stringMatching(/^_transposition_0_none_\d+$/),
+                expect.any(Function)
+            );
         });
 
         test("setRatioTranspose registers listener only", () => {
             Singer.PitchActions.setRatioTranspose(5, 0);
             expect(tl).toHaveBeenCalledWith(
                 0,
-                "_transposition_ratio_0_undefined",
+                expect.stringMatching(/^_transposition_ratio_0_none_\d+$/),
                 expect.any(Function)
             );
         });
@@ -2133,9 +2167,9 @@ describe("Tests for Singer.PitchActions setup", () => {
         let callbacks;
 
         beforeEach(() => {
-            callbacks = {};
-            activity.logo.setTurtleListener = (_t, name, cb) => {
-                callbacks[name] = cb;
+            callbacks = [];
+            activity.logo.setTurtleListener = (_t, _name, cb) => {
+                callbacks.push(cb);
             };
         });
 
@@ -2145,11 +2179,11 @@ describe("Tests for Singer.PitchActions setup", () => {
             expect(turtle.singer.scalarTransposition).toBe(5);
             expect(turtle.singer.scalarTranspositionValues).toEqual([2, 3]);
 
-            callbacks["_scalar_transposition_0_2"]();
+            callbacks[1]();
             expect(turtle.singer.scalarTransposition).toBe(2);
             expect(turtle.singer.scalarTranspositionValues).toEqual([2]);
 
-            callbacks["_scalar_transposition_0_1"]();
+            callbacks[0]();
             expect(turtle.singer.scalarTransposition).toBe(0);
             expect(turtle.singer.scalarTranspositionValues).toEqual([]);
         });
@@ -2160,11 +2194,11 @@ describe("Tests for Singer.PitchActions setup", () => {
             expect(turtle.singer.scalarTransposition).toBe(5);
             expect(turtle.singer.scalarTranspositionValues).toEqual([2, 3]);
 
-            callbacks["_scalar_transposition_0_1"]();
+            callbacks[0]();
             expect(turtle.singer.scalarTransposition).toBe(3);
             expect(turtle.singer.scalarTranspositionValues).toEqual([3]);
 
-            callbacks["_scalar_transposition_0_2"]();
+            callbacks[1]();
             expect(turtle.singer.scalarTransposition).toBe(0);
             expect(turtle.singer.scalarTranspositionValues).toEqual([]);
         });
@@ -2175,11 +2209,11 @@ describe("Tests for Singer.PitchActions setup", () => {
             expect(turtle.singer.scalarTransposition).toBe(4);
             expect(turtle.singer.scalarTranspositionValues).toEqual([2, 2]);
 
-            callbacks["_scalar_transposition_0_1"]();
+            callbacks[0]();
             expect(turtle.singer.scalarTransposition).toBe(2);
             expect(turtle.singer.scalarTranspositionValues).toEqual([2]);
 
-            callbacks["_scalar_transposition_0_2"]();
+            callbacks[1]();
             expect(turtle.singer.scalarTransposition).toBe(0);
             expect(turtle.singer.scalarTranspositionValues).toEqual([]);
         });
@@ -2190,11 +2224,11 @@ describe("Tests for Singer.PitchActions setup", () => {
             expect(turtle.singer.transposition).toBe(11);
             expect(turtle.singer.transpositionValues).toEqual([4, 7]);
 
-            callbacks["_transposition_0_2"]();
+            callbacks[1]();
             expect(turtle.singer.transposition).toBe(4);
             expect(turtle.singer.transpositionValues).toEqual([4]);
 
-            callbacks["_transposition_0_1"]();
+            callbacks[0]();
             expect(turtle.singer.transposition).toBe(0);
             expect(turtle.singer.transpositionValues).toEqual([]);
         });
@@ -2205,11 +2239,11 @@ describe("Tests for Singer.PitchActions setup", () => {
             expect(turtle.singer.transposition).toBe(11);
             expect(turtle.singer.transpositionValues).toEqual([4, 7]);
 
-            callbacks["_transposition_0_1"]();
+            callbacks[0]();
             expect(turtle.singer.transposition).toBe(7);
             expect(turtle.singer.transpositionValues).toEqual([7]);
 
-            callbacks["_transposition_0_2"]();
+            callbacks[1]();
             expect(turtle.singer.transposition).toBe(0);
             expect(turtle.singer.transpositionValues).toEqual([]);
         });
@@ -2219,10 +2253,10 @@ describe("Tests for Singer.PitchActions setup", () => {
             Singer.PitchActions.setRatioTranspose(2.0, 0, 2);
             expect(turtle.singer.transpositionRatios).toEqual([1.5, 2.0]);
 
-            callbacks["_transposition_ratio_0_2"]();
+            callbacks[1]();
             expect(turtle.singer.transpositionRatios).toEqual([1.5]);
 
-            callbacks["_transposition_ratio_0_1"]();
+            callbacks[0]();
             expect(turtle.singer.transpositionRatios).toEqual([]);
         });
 
@@ -2231,10 +2265,10 @@ describe("Tests for Singer.PitchActions setup", () => {
             Singer.PitchActions.setRatioTranspose(2.0, 0, 2);
             expect(turtle.singer.transpositionRatios).toEqual([1.5, 2.0]);
 
-            callbacks["_transposition_ratio_0_1"]();
+            callbacks[0]();
             expect(turtle.singer.transpositionRatios).toEqual([2.0]);
 
-            callbacks["_transposition_ratio_0_2"]();
+            callbacks[1]();
             expect(turtle.singer.transpositionRatios).toEqual([]);
         });
 
@@ -2243,10 +2277,10 @@ describe("Tests for Singer.PitchActions setup", () => {
             Singer.PitchActions.invert("G", 4, "odd", 0, 2);
             expect(turtle.singer.invertList).toHaveLength(2);
 
-            callbacks["_invert_0_2"]();
+            callbacks[1]();
             expect(turtle.singer.invertList).toHaveLength(1);
 
-            callbacks["_invert_0_1"]();
+            callbacks[0]();
             expect(turtle.singer.invertList).toHaveLength(0);
         });
 
@@ -2255,46 +2289,46 @@ describe("Tests for Singer.PitchActions setup", () => {
             Singer.PitchActions.invert("G", 4, "odd", 0, 2);
             expect(turtle.singer.invertList).toHaveLength(2);
 
-            callbacks["_invert_0_1"]();
+            callbacks[0]();
             expect(turtle.singer.invertList).toHaveLength(1);
             expect(turtle.singer.invertList[0]).toEqual(["G", 4, "odd"]);
 
-            callbacks["_invert_0_2"]();
+            callbacks[1]();
             expect(turtle.singer.invertList).toHaveLength(0);
         });
 
         test("listener callbacks are idempotent and ignore duplicate dispatches", () => {
             Singer.PitchActions.setScalarTranspose(2, 0, 1);
-            callbacks["_scalar_transposition_0_1"]();
+            callbacks[0]();
             expect(turtle.singer.scalarTransposition).toBe(0);
             expect(turtle.singer.scalarTranspositionValues).toEqual([]);
 
             // Second dispatch should be a no-op
-            callbacks["_scalar_transposition_0_1"]();
+            callbacks[0]();
             expect(turtle.singer.scalarTransposition).toBe(0);
             expect(turtle.singer.scalarTranspositionValues).toEqual([]);
 
             Singer.PitchActions.setSemitoneTranspose(3, 0, 2);
-            callbacks["_transposition_0_2"]();
+            callbacks[1]();
             expect(turtle.singer.transposition).toBe(0);
             expect(turtle.singer.transpositionValues).toEqual([]);
 
-            callbacks["_transposition_0_2"]();
+            callbacks[1]();
             expect(turtle.singer.transposition).toBe(0);
             expect(turtle.singer.transpositionValues).toEqual([]);
 
             Singer.PitchActions.setRatioTranspose(1.5, 0, 3);
-            callbacks["_transposition_ratio_0_3"]();
+            callbacks[2]();
             expect(turtle.singer.transpositionRatios).toEqual([]);
 
-            callbacks["_transposition_ratio_0_3"]();
+            callbacks[2]();
             expect(turtle.singer.transpositionRatios).toEqual([]);
 
             Singer.PitchActions.invert("C", 4, "even", 0, 4);
-            callbacks["_invert_0_4"]();
+            callbacks[3]();
             expect(turtle.singer.invertList).toHaveLength(0);
 
-            callbacks["_invert_0_4"]();
+            callbacks[3]();
             expect(turtle.singer.invertList).toHaveLength(0);
         });
 
@@ -2307,7 +2341,7 @@ describe("Tests for Singer.PitchActions setup", () => {
             turtle.singer.invertList = [];
 
             // Semitone clamp finishes: should undo -3 (restoring 0) rather than dynamically subtracting +3
-            callbacks["_transposition_0_1"]();
+            callbacks[0]();
             expect(turtle.singer.transposition).toBe(0);
             expect(turtle.singer.transpositionValues).toEqual([]);
         });
@@ -2317,11 +2351,11 @@ describe("Tests for Singer.PitchActions setup", () => {
             Singer.PitchActions.invert("D", 4, "invalid_mode", 0, 2);
             expect(turtle.singer.invertList).toHaveLength(1);
 
-            callbacks["_invert_0_2"]();
+            callbacks[1]();
             expect(turtle.singer.invertList).toHaveLength(1);
             expect(turtle.singer.invertList[0]).toEqual(["C", 4, "even"]);
 
-            callbacks["_invert_0_1"]();
+            callbacks[0]();
             expect(turtle.singer.invertList).toHaveLength(0);
         });
     });
@@ -2345,61 +2379,90 @@ describe("Tests for Singer.PitchActions setup", () => {
             };
         });
 
-        test("concurrent setScalarTranspose with undefined blk allocates suffixed listener names and cleans up independently", () => {
-            Singer.PitchActions.setScalarTranspose(2, 0, undefined);
-            expect("_scalar_transposition_0_undefined" in turtle.listeners).toBe(true);
+        test.each([
+            ["setScalarTranspose", "scalarTranspositionValues", 2, 3, undefined, true],
+            ["setSemitoneTranspose", "transpositionValues", 4, 7, 1, false],
+            ["setRatioTranspose", "transpositionRatios", 1.5, 2, undefined, false]
+        ])(
+            "%s gives concurrent invocations distinct listeners and cleans up independently",
+            (method, field, outer, inner, blk, innerFirst) => {
+                Singer.PitchActions[method](outer, 0, blk);
+                const [outerName] = Object.keys(turtle.listeners);
+                Singer.PitchActions[method](inner, 0, blk);
+                const [, innerName] = Object.keys(turtle.listeners);
 
-            Singer.PitchActions.setScalarTranspose(3, 0, undefined);
-            expect("_scalar_transposition_0_undefined_1" in turtle.listeners).toBe(true);
-            expect(turtle.singer.scalarTransposition).toBe(5);
+                expect(innerName).toBeDefined();
+                expect(innerName).not.toBe(outerName);
+                expect(turtle.singer[field]).toEqual([outer, inner]);
 
-            // Fire inner callback
-            turtle.listeners["_scalar_transposition_0_undefined_1"]();
-            expect(turtle.singer.scalarTransposition).toBe(2);
-            expect("_scalar_transposition_0_undefined_1" in turtle.listeners).toBe(false);
-            expect("_scalar_transposition_0_undefined" in turtle.listeners).toBe(true);
+                const firstName = innerFirst ? innerName : outerName;
+                const lastName = innerFirst ? outerName : innerName;
+                turtle.listeners[firstName]();
+                expect(turtle.singer[field]).toEqual([innerFirst ? outer : inner]);
+                expect(Object.keys(turtle.listeners)).toEqual([lastName]);
 
-            // Fire outer callback
-            turtle.listeners["_scalar_transposition_0_undefined"]();
+                turtle.listeners[lastName]();
+                expect(turtle.singer[field]).toEqual([]);
+                expect(turtle.listeners).toEqual({});
+                expect(turtle.singer.scalarTransposition).toBe(0);
+                expect(turtle.singer.transposition).toBe(0);
+            }
+        );
+
+        test.each([
+            ["setScalarTranspose", "scalarTranspositionValues", 2, 3],
+            ["setSemitoneTranspose", "transpositionValues", 4, 7],
+            ["setRatioTranspose", "transpositionRatios", 1.5, 2]
+        ])("%s never reuses a completed listener's name", (method, field, first, second) => {
+            const stage = new EventTarget();
+            activity.stage = stage;
+            activity.logo.stage = stage;
+            activity.logo.setTurtleListener = Logo.prototype.setTurtleListener;
+
+            Singer.PitchActions[method](first, 0, blkId);
+            const [oldName] = Object.keys(turtle.listeners);
+            stage.dispatchEvent(new Event(oldName));
+            expect(turtle.listeners).toEqual({});
+            expect(turtle.singer[field]).toEqual([]);
+
+            Singer.PitchActions[method](second, 0, blkId);
+            const [newName] = Object.keys(turtle.listeners);
+            expect(newName).not.toBe(oldName);
+
+            // A stale signal from the earlier activation must leave the new one active.
+            stage.dispatchEvent(new Event(oldName));
+            expect(turtle.singer[field]).toEqual([second]);
+            expect(Object.keys(turtle.listeners)).toEqual([newName]);
+            stage.dispatchEvent(new Event(newName));
+            expect(turtle.singer[field]).toEqual([]);
+            expect(turtle.listeners).toEqual({});
             expect(turtle.singer.scalarTransposition).toBe(0);
-            expect("_scalar_transposition_0_undefined" in turtle.listeners).toBe(false);
-        });
-
-        test("concurrent setSemitoneTranspose with identical blk allocates suffixed listener names and cleans up independently", () => {
-            Singer.PitchActions.setSemitoneTranspose(4, 0, 1);
-            expect("_transposition_0_1" in turtle.listeners).toBe(true);
-
-            Singer.PitchActions.setSemitoneTranspose(7, 0, 1);
-            expect("_transposition_0_1_1" in turtle.listeners).toBe(true);
-            expect(turtle.singer.transposition).toBe(11);
-
-            // Fire outer callback first (out of order)
-            turtle.listeners["_transposition_0_1"]();
-            expect(turtle.singer.transposition).toBe(7);
-            expect("_transposition_0_1" in turtle.listeners).toBe(false);
-            expect("_transposition_0_1_1" in turtle.listeners).toBe(true);
-
-            // Fire inner callback second
-            turtle.listeners["_transposition_0_1_1"]();
             expect(turtle.singer.transposition).toBe(0);
-            expect("_transposition_0_1_1" in turtle.listeners).toBe(false);
         });
 
-        test("concurrent setRatioTranspose with undefined blk allocates suffixed listener names and cleans up independently", () => {
-            Singer.PitchActions.setRatioTranspose(1.5, 0, undefined);
-            expect("_transposition_ratio_0_undefined" in turtle.listeners).toBe(true);
+        test.each([
+            ["setScalarTranspose", "scalarTranspositionValues", 2, 3],
+            ["setSemitoneTranspose", "transpositionValues", 4, 7],
+            ["setRatioTranspose", "transpositionRatios", 1.5, 2]
+        ])("%s finishes one activation at a shared clamp exit", (method, field, outer, inner) => {
+            Singer.PitchActions[method](outer, 0, blkId);
+            Singer.PitchActions[method](inner, 0, blkId);
+            const signals = Object.keys(turtle.listeners);
+            const [outerName] = signals;
+            const stage = { dispatchEvent: name => turtle.listeners[name]() };
 
-            Singer.PitchActions.setRatioTranspose(2.0, 0, undefined);
-            expect("_transposition_ratio_0_undefined_1" in turtle.listeners).toBe(true);
-            expect(turtle.singer.transpositionRatios).toEqual([1.5, 2.0]);
+            Logo.dispatchClampSignals(signals, stage, turtle.listeners);
 
-            turtle.listeners["_transposition_ratio_0_undefined"]();
-            expect(turtle.singer.transpositionRatios).toEqual([2.0]);
-            expect("_transposition_ratio_0_undefined" in turtle.listeners).toBe(false);
+            expect(signals).toEqual([outerName]);
+            expect(turtle.singer[field]).toEqual([outer]);
+            expect(Object.keys(turtle.listeners)).toEqual([outerName]);
 
-            turtle.listeners["_transposition_ratio_0_undefined_1"]();
-            expect(turtle.singer.transpositionRatios).toEqual([]);
-            expect("_transposition_ratio_0_undefined_1" in turtle.listeners).toBe(false);
+            Logo.dispatchClampSignals(signals, stage, turtle.listeners);
+            expect(signals).toEqual([]);
+            expect(turtle.singer[field]).toEqual([]);
+            expect(turtle.listeners).toEqual({});
+            expect(turtle.singer.scalarTransposition).toBe(0);
+            expect(turtle.singer.transposition).toBe(0);
         });
 
         test("concurrent invert with identical blk allocates suffixed listener names and cleans up independently", () => {
