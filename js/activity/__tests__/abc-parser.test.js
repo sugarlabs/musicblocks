@@ -2001,9 +2001,12 @@ describe("Test 11: Inline accidentals last for the rest of the bar", () => {
 /**
  * Walks the imported start stack the way Logo runs it and returns the note
  * letters in play order: repeat blocks play their clamp twice and nameddo
- * blocks run their action.
+ * blocks run their action. Slur, accent and staccato clamps play the blocks
+ * inside them. With withTempo, each tempo change is listed too,
+ * as (bpm), or as (saved) when it reads a tempo stored at runtime. With
+ * withVolume, each volume change is listed as {volume} or {saved}.
  */
-function playOrder(blocks) {
+function playOrder(blocks, voiceIndex = 0, { withTempo = false, withVolume = false } = {}) {
     const byId = new Map(blocks.map(b => [b[0], b]));
     const type = b => (Array.isArray(b[1]) ? b[1][0] : b[1]);
     const value = id => byId.get(id)[1][1].value;
@@ -2016,15 +2019,23 @@ function playOrder(blocks) {
             if (type(block) === "repeat") {
                 run(byId.get(block[4][2]));
                 run(byId.get(block[4][2]));
+            } else if (["newslur", "articulation", "newstaccato"].includes(type(block))) {
+                run(byId.get(block[4][2]));
             } else if (type(block) === "nameddo") {
                 run(byId.get(actions.get(value(block[0]))[4][1]));
             } else if (type(block) === "newnote") {
                 const pitch = byId.get(byId.get(block[4][2])[4][1]);
                 notes.push(value(pitch[4][1]));
+            } else if (withTempo && type(block) === "setbpm3") {
+                const bpm = byId.get(block[4][1]);
+                notes.push(type(bpm) === "namedbox" ? "(saved)" : `(${bpm[1][1].value})`);
+            } else if (withVolume && type(block) === "setsynthvolume") {
+                const volume = byId.get(block[4][2]);
+                notes.push(type(volume) === "namedbox" ? "{saved}" : `{${volume[1][1].value}}`);
             }
         }
     };
-    const settimbre = blocksOfType(blocks, "settimbre")[0];
+    const settimbre = blocksOfType(blocks, "settimbre")[voiceIndex];
     run(byId.get(settimbre[4][2]));
     return notes.join("");
 }
@@ -2042,6 +2053,77 @@ describe("Test 12: Repeat bars wrap only their own bars", () => {
                 staff: [{ meter: { value: [{ num: 4, den: 4 }] }, key, voices: [voice] }]
             }))
         });
+
+    test("plays first and second endings on their respective passes", async () => {
+        const abc = [
+            "X:1",
+            "T:Alternate Endings Test",
+            "M:2/4",
+            "L:1/4",
+            "K:C",
+            "|: C D |1 E F :|2 G A |]"
+        ].join("\n");
+
+        const tune = ABCJS.parseOnly(abc)[0];
+        const blocks = await parseAndCapture(tune);
+
+        // First pass: C D E F
+        // Second pass: C D G A
+        expect(playOrder(blocks)).toBe("CDEFCDGA");
+    });
+
+    test("handles a first ending with no shared notes", async () => {
+        const abc = ["X:1", "M:2/4", "L:1/4", "K:C", "|: |1 C D :|2 E F |]"].join("\n");
+
+        const tune = ABCJS.parseOnly(abc)[0];
+        const blocks = await parseAndCapture(tune);
+
+        expect(playOrder(blocks)).toBe("CDEF");
+    });
+
+    test("keeps alternate endings independent across two voices", async () => {
+        const abc = [
+            "X:1",
+            "T:Multiple Voice Alternate Endings",
+            "M:2/4",
+            "L:1/4",
+            "K:C",
+            "V:1",
+            "|: C D |1 E F :|2 G A |]",
+            "V:2",
+            "|: G, A, |1 B, C :|2 D E |]"
+        ].join("\n");
+
+        const tune = ABCJS.parseOnly(abc)[0];
+        const blocks = await parseAndCapture(tune);
+
+        expect(blocksOfType(blocks, "start")).toHaveLength(2);
+        expect(blocksOfType(blocks, "settimbre")).toHaveLength(2);
+
+        // Each voice must follow its own alternate endings.
+        expect(playOrder(blocks, 0)).toBe("CDEFCDGA");
+        expect(playOrder(blocks, 1)).toBe("GABCGADE");
+
+        // Verify block ID ordering and reciprocal connections.
+        blocks.forEach((block, position) => {
+            expect(block[0]).toBe(position);
+
+            for (const target of block[4] || []) {
+                if (target === null) continue;
+
+                expect(blocks[target]).toBeDefined();
+                expect(blocks[target][4]).toContain(block[0]);
+            }
+        });
+    });
+
+    test("supports separate first and second ending markers", async () => {
+        const abc = ["X:1", "M:2/4", "L:1/4", "K:C", "|: C D | [1 E F :| [2 G A |]"].join("\n");
+
+        const blocks = await parseAndCapture(ABCJS.parseOnly(abc)[0]);
+
+        expect(playOrder(blocks)).toBe("CDEFCDGA");
+    });
 
     test("a repeat that ends mid-line repeats only its own bars", async () => {
         const blocks = await parseLines([
@@ -2092,6 +2174,221 @@ describe("Test 12: Repeat bars wrap only their own bars", () => {
             [...melody("EF", 2), makeBar("bar_right_repeat"), ...melody("G", 4), makeBar()]
         ]);
         expect(playOrder(blocks)).toBe("CDEFCDEFG");
+    });
+
+    test("restores the repeat's tempo before replaying the shared bars", async () => {
+        const abc = [
+            "X:1",
+            "M:2/4",
+            "L:1/4",
+            "Q:1/4=120",
+            "K:C",
+            "|: C D |1 [Q:1/4=60] E F :|2 G A |]"
+        ].join("\n");
+
+        const blocks = await parseAndCapture(ABCJS.parseOnly(abc)[0]);
+
+        // The first ending slows down; the second pass starts at 120 again.
+        expect(playOrder(blocks, 0, { withTempo: true })).toBe("CD(60)EF(120)CDGA");
+        blocks.forEach((block, position) => {
+            expect(block[0]).toBe(position);
+            for (const target of block[4] || []) {
+                if (target === null) continue;
+                expect(blocks[target][4]).toContain(block[0]);
+            }
+        });
+    });
+
+    test("restores a runtime tempo before the second ending without a header tempo", async () => {
+        const abc = ["X:1", "M:2/4", "L:1/4", "K:C", "|: C D |1 [Q:1/4=60] E F :|2 G A |]"].join(
+            "\n"
+        );
+
+        const blocks = await parseAndCapture(ABCJS.parseOnly(abc)[0]);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const capture = byId.get(blocksOfType(blocks, "settimbre")[0][4][2]);
+
+        // The tempo is stored before the first pass and read back for the second.
+        expect(capture[1][0]).toBe("storein2");
+        expect(byId.get(capture[4][1])[1]).toBe("bpmfactor");
+        expect(playOrder(blocks, 0, { withTempo: true })).toBe("CD(60)EF(saved)CDGA");
+        const saved = blocksOfType(blocks, "namedbox");
+        expect(saved).toHaveLength(1);
+        expect(saved[0][1][1].value).toBe(capture[1][1].value);
+    });
+
+    test("restores the repeat's volume before replaying the shared bars", async () => {
+        const abc = ["X:1", "M:2/4", "L:1/4", "K:C", "!p!C D |: C D |1 !f!E F :|2 G A |]"].join(
+            "\n"
+        );
+
+        const blocks = await parseAndCapture(ABCJS.parseOnly(abc)[0]);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const [capture] = blocksOfType(blocks, "storein2");
+
+        // The volume is stored before the first pass and read back for the second.
+        expect(byId.get(capture[4][1])[1]).toBe("synthvolumefactor");
+        expect(playOrder(blocks, 0, { withVolume: true })).toBe("{35}CDCD{80}EF{saved}CDGA");
+        const [saved] = blocksOfType(blocks, "namedbox");
+        expect(saved[1][1].value).toBe(capture[1][1].value);
+        blocks.forEach((block, position) => {
+            expect(block[0]).toBe(position);
+            for (const target of block[4] || []) {
+                if (target === null) continue;
+                expect(blocks[target][4]).toContain(block[0]);
+            }
+        });
+    });
+
+    test("restores both volume and tempo before the second ending", async () => {
+        const abc = [
+            "X:1",
+            "M:2/4",
+            "L:1/4",
+            "Q:1/4=120",
+            "K:C",
+            "|: C D |1 !f!E [Q:1/4=60] F :|2 G A |]"
+        ].join("\n");
+
+        const blocks = await parseAndCapture(ABCJS.parseOnly(abc)[0]);
+
+        expect(playOrder(blocks, 0, { withTempo: true, withVolume: true })).toBe(
+            "CD{80}E(60)F{saved}(120)CDGA"
+        );
+        blocks.forEach((block, position) => {
+            expect(block[0]).toBe(position);
+            for (const target of block[4] || []) {
+                if (target === null) continue;
+                expect(blocks[target][4]).toContain(block[0]);
+            }
+        });
+    });
+
+    test("keeps slurs that cross into or out of an ending inside one action", async () => {
+        const abc = ["X:1", "M:2/4", "L:1/4", "K:C", "|: C (D |1 E) F :|2 (G A |] B) c |]"].join(
+            "\n"
+        );
+
+        const blocks = await parseAndCapture(ABCJS.parseOnly(abc)[0]);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const actionOf = new Map();
+        for (const action of blocksOfType(blocks, "action")) {
+            const visit = block => {
+                for (; block; block = byId.get(block[4][block[4].length - 1])) {
+                    actionOf.set(block[0], action[0]);
+                    if (block[1] === "newslur") visit(byId.get(block[4][2]));
+                }
+            };
+            visit(byId.get(action[4][2]));
+        }
+
+        expect(playOrder(blocks)).toBe("CDEFCDGABC");
+        // Each slur block opens and closes in the same action.
+        for (const slur of blocksOfType(blocks, "newslur")) {
+            expect(actionOf.get(slur[4][3])).toBe(actionOf.get(slur[0]));
+        }
+        blocks.forEach((block, position) => {
+            expect(block[0]).toBe(position);
+            for (const target of block[4] || []) {
+                if (target === null) continue;
+                expect(blocks[target][4]).toContain(block[0]);
+            }
+        });
+    });
+
+    test("does not add a tempo reset to endings without a tempo change", async () => {
+        const abc = ["X:1", "M:2/4", "L:1/4", "Q:1/4=120", "K:C", "|: C D |1 E F :|2 G A |]"].join(
+            "\n"
+        );
+
+        const blocks = await parseAndCapture(ABCJS.parseOnly(abc)[0]);
+
+        expect(blocksOfType(blocks, "setbpm3")).toHaveLength(1);
+        expect(blocksOfType(blocks, "storein2")).toHaveLength(0);
+        expect(playOrder(blocks)).toBe("CDEFCDGA");
+    });
+
+    // A :| or :: right after a second ending repeats back to the previous :|,
+    // so the second ending's bars play again. This matches abcjs's own player.
+    test.each([
+        "|: C D |1 E F :|2 G A :: B c :|",
+        "|: C D |1 E F :|2 G A :|",
+        "|: C D |1 E F :|2 G A | B c :|",
+        "|: C D |1 E F :|2 G A || B c :|",
+        "|: C D |1 E F :|2 G A |: B c :|",
+        "|: C D :: E F |1 G A :|2 B c |]",
+        "|: C D |1 E F :|2 G A :: B c |1 d e :|2 f g |]"
+    ])("plays %s in the same order as abcjs", async body => {
+        const abc = `X:1\nM:2/4\nL:1/4\nK:C\n${body}`;
+        const expected = ABCJS.synth
+            .sequence(ABCJS.parseOnly(abc)[0], {})[0]
+            .filter(event => event.el_type === "note" && event.pitches?.length)
+            .map(event => event.pitches[0].name.toUpperCase())
+            .join("");
+
+        const blocks = await parseAndCapture(ABCJS.parseOnly(abc)[0]);
+
+        expect(playOrder(blocks)).toBe(expected);
+        blocks.forEach((block, position) => {
+            expect(block[0]).toBe(position);
+        });
+    });
+
+    test("plays notes after the second ending only once", async () => {
+        const abc = [
+            "X:1",
+            "T:Alternate Endings With Following Notes",
+            "M:2/4",
+            "L:1/4",
+            "K:C",
+            "|: C D |1 E F :|2 G A | B c |]"
+        ].join("\n");
+
+        const tune = ABCJS.parseOnly(abc)[0];
+        const blocks = await parseAndCapture(tune);
+
+        // First pass: C D E F
+        // Second pass: C D G A
+        // Following notes: B C (played once)
+        expect(playOrder(blocks)).toBe("CDEFCDGABC");
+
+        // Every block must occupy its own ID position for loading.
+        blocks.forEach((block, position) => {
+            expect(block[0]).toBe(position);
+        });
+    });
+
+    test("handles consecutive alternate-ending repeats with valid block connections", async () => {
+        const abc = [
+            "X:1",
+            "T:Consecutive Alternate Endings",
+            "M:2/4",
+            "L:1/4",
+            "K:C",
+            "|: C D |1 E F :|2 G A |",
+            "|: A B |1 C D :|2 E F |]"
+        ].join("\n");
+
+        const tune = ABCJS.parseOnly(abc)[0];
+        const blocks = await parseAndCapture(tune);
+
+        // First section: CDEF -> CDGA
+        // Second section: ABCD -> ABEF
+        expect(playOrder(blocks)).toBe("CDEFCDGAABCDABEF");
+
+        // loadNewBlocks expects every block at its ID position.
+        blocks.forEach((block, position) => {
+            expect(block[0]).toBe(position);
+
+            // Every connection must point to an existing block,
+            // which must also reference this block.
+            for (const target of block[4] || []) {
+                if (target === null) continue;
+
+                expect(blocks[target]).toBeDefined();
+                expect(blocks[target][4]).toContain(block[0]);
+            }
+        });
     });
 });
 

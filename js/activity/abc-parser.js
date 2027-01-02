@@ -302,9 +302,9 @@ function _createAccentBlocks(blockId, actionBlock, addNote) {
  *
  * Blocks nest but can't overlap, so a slur starting on the note that ends the one before,
  * as in (CD(E)FG), takes up from the next note. A slur inside another one doesn't change
- * how its notes play, so the outer one covers it. Each line and each part of a repeat
- * becomes an action of its own, so a slur that runs from one to the next becomes a slur
- * block in each. A slur joins two notes or more, so a part of one note gets no block.
+ * how its notes play, so the outer one covers it. Each line, each part of a repeat and
+ * each first or second ending becomes an action of its own, so a slur that runs from one
+ * to the next becomes a slur block in each. A slur joins two notes or more, so a part of one note gets no block.
  * @param {Array<Array>} lines - the voice's elements, line by line
  * @returns {{starts: Set<object>, ends: Set<object>}} the first and last notes, as elements
  */
@@ -313,10 +313,27 @@ function _slurEdgesOf(lines) {
     const slurs = [];
     const open = new Map();
     let action = 0;
+    let inSecondEnding = false;
     for (const line of lines) {
         action++;
         for (const element of line) {
-            if (element.el_type === "bar" && _ABC_REPEAT_BARS.includes(element.type)) action++;
+            // Start a new action wherever _processVoice closes a segment: at repeat
+            // bars, where a first ending starts, and where a second ending ends.
+            if (element.el_type === "bar") {
+                if (_ABC_REPEAT_BARS.includes(element.type)) {
+                    action++;
+                    if (element.type === "bar_left_repeat" || element.type === "bar_dbl_repeat") {
+                        inSecondEnding = false;
+                    } else if (element.type === "bar_right_repeat" && element.startEnding === "2") {
+                        inSecondEnding = true;
+                    }
+                } else if (element.startEnding === "1") {
+                    action++;
+                } else if (element.endEnding === true && inSecondEnding) {
+                    action++;
+                    inSecondEnding = false;
+                }
+            }
             if (element.el_type !== "note" || _isSpacer(element)) continue;
 
             const index = notes.push({ element, action }) - 1;
@@ -408,6 +425,22 @@ function _chainBlocks(chain, parent, slot) {
         block[4][0] = i === 0 ? parent[0] : chain[i - 1][0];
         block[4][block[4].length - 1] = i === chain.length - 1 ? null : chain[i + 1][0];
     });
+}
+
+/**
+ * Routes a volume or tempo reset (made by _createAbcVolumeBlocks or
+ * _createAbcTempoBlocks) through its hidden block. _chainBlocks links only
+ * the reset's first block, so its next connection points past the hidden
+ * block until this is called.
+ *
+ * @param {Array} reset - The reset's blocks, ending with its hidden block (mutated in place).
+ * @param {Array|undefined} nextBlock - The block played after the reset (mutated in place).
+ */
+function _linkResetFlow(reset, nextBlock) {
+    const hidden = reset[reset.length - 1];
+    reset[0][4][3] = hidden[0];
+    hidden[4][1] = nextBlock ? nextBlock[0] : null;
+    if (nextBlock) nextBlock[4][0] = hidden[0];
 }
 
 /**
@@ -1012,10 +1045,57 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
             }
         } else if (element.el_type === "bar") {
             barAccidentals[voiceIdx] = {};
-            if (_ABC_REPEAT_BARS.includes(element.type)) {
+
+            const isRepeatBar = _ABC_REPEAT_BARS.includes(element.type);
+
+            if (element.startEnding === "1" && !isRepeatBar) {
                 blockId = _closeSegment(actionBlock, blockId, voiceNumber, staffRecord);
                 actionBlock = [];
+                staffRecord.firstEndingStart = staffRecord.baseBlocks.length;
+            }
+
+            if (isRepeatBar) {
+                blockId = _closeSegment(actionBlock, blockId, voiceNumber, staffRecord);
+                actionBlock = [];
+
+                if (element.type === "bar_left_repeat" || element.type === "bar_dbl_repeat") {
+                    // A new repeat section also ends the preceding second ending.
+                    // ABCJS does not always provide endEnding on this boundary.
+                    if (staffRecord.activeSecondEnding) {
+                        staffRecord.activeSecondEnding.secondEndingEnd =
+                            staffRecord.baseBlocks.length - 1;
+                        staffRecord.activeSecondEnding = null;
+                    }
+                    // A first ending with no :|2 belongs to the repeat before
+                    // this one, so it never applies to the new repeat.
+                    staffRecord.firstEndingStart = null;
+                }
+
                 _handleRepeatBar(element.type, staffRecord);
+
+                if (element.type === "bar_right_repeat" && element.startEnding === "2") {
+                    const repeat = staffRecord.repeatArray.at(-1);
+
+                    if (
+                        repeat &&
+                        staffRecord.firstEndingStart !== null &&
+                        staffRecord.firstEndingStart >= repeat.start &&
+                        staffRecord.firstEndingStart <= repeat.end
+                    ) {
+                        repeat.firstEndingStart = staffRecord.firstEndingStart;
+                        repeat.secondEndingStart = staffRecord.baseBlocks.length;
+                        staffRecord.activeSecondEnding = repeat;
+                    }
+
+                    staffRecord.firstEndingStart = null;
+                }
+            } else if (element.endEnding === true && staffRecord.activeSecondEnding) {
+                blockId = _closeSegment(actionBlock, blockId, voiceNumber, staffRecord);
+                actionBlock = [];
+
+                staffRecord.activeSecondEnding.secondEndingEnd = staffRecord.baseBlocks.length - 1;
+
+                staffRecord.activeSecondEnding = null;
             }
         } else if (element.el_type === "clef") {
             octaveShift = clefShift(element);
@@ -1071,9 +1151,16 @@ function _finalizeStaffBlocks(staffRecord, blockId, finalBlock, importId) {
         ([actionBlock]) => actionBlock[actionBlock.length - 4]
     );
     const stack = [];
+    // Volume and tempo resets that sit directly in the stack, linked once it is chained.
+    const stackResets = [];
     let next = 0;
-    for (const { start, end, tempo } of staffRecord.repeatArray) {
+    for (const [index, range] of staffRecord.repeatArray.entries()) {
+        const { start, end, tempo, firstEndingStart, secondEndingStart } = range;
         stack.push(...segments.slice(next, start));
+
+        // The second pass must start at the volume and tempo the repeat
+        // started with, so a repeat that changes them restores them before
+        // playing again.
         const hasVolumeChange = staffRecord.baseBlocks
             .slice(start, end + 1)
             .some(([blocks]) => blocks.some(block => block[1] === "setsynthvolume"));
@@ -1112,48 +1199,98 @@ function _finalizeStaffBlocks(staffRecord, blockId, finalBlock, importId) {
             stack.push(capture);
             blockId += 2;
         }
+        // Builds the volume reset, then the tempo reset, for whichever changed.
+        const makeResetFlows = () => {
+            const resetFlows = [];
+            if (hasVolumeChange) {
+                const reset = [];
+                blockId += _createAbcVolumeBlocks(blockId, 50, staffRecord.instrument, reset);
+                reset[2][1] = ["namedbox", { value: volumeBox }];
+                staffRecord.repeatBlock.push(...reset);
+                resetFlows.push(reset);
+            }
+            if (hasTempoChange) {
+                const reset = [];
+                blockId += _createAbcTempoBlocks(
+                    tempo
+                        ? { bpm: tempo.bpm, duration: [tempo.duration[0] / tempo.duration[1]] }
+                        : { bpm: 90, duration: [1 / 4] },
+                    blockId,
+                    reset
+                );
+                if (tempoBox) reset[1][1] = ["namedbox", { value: tempoBox }];
+                staffRecord.repeatBlock.push(...reset);
+                resetFlows.push(reset);
+            }
+            return resetFlows;
+        };
+
+        // First and second endings (|1 ... :|2 ...): play the shared bars and
+        // the first ending, then the shared bars again and the second ending.
+        // The second pass calls the shared actions with new nameddo blocks
+        // instead of using a repeat block, which cannot skip the first ending.
+        if (
+            Number.isInteger(firstEndingStart) &&
+            Number.isInteger(secondEndingStart) &&
+            firstEndingStart >= start &&
+            firstEndingStart <= end &&
+            secondEndingStart === end + 1
+        ) {
+            const nextRepeatStart = staffRecord.repeatArray[index + 1]?.start;
+            const endingEnd = Math.min(
+                range.secondEndingEnd ?? segments.length - 1,
+                nextRepeatStart === undefined ? segments.length - 1 : nextRepeatStart - 1
+            );
+            const shared = segments.slice(start, firstEndingStart);
+
+            // First pass: shared bars and first ending.
+            stack.push(...segments.slice(start, secondEndingStart));
+
+            for (const reset of makeResetFlows()) {
+                stackResets.push({ reset, position: stack.length });
+                stack.push(reset[0]);
+            }
+
+            // Second pass: call the shared actions again. The new nameddo
+            // blocks take ids after every voice's own blocks, so finalBlock
+            // is sorted by id before loading (see setupActivityAbcParser).
+            for (const original of shared) {
+                const duplicate = [
+                    blockId,
+                    ["nameddo", { value: original[1][1].value }],
+                    0,
+                    0,
+                    [null, null]
+                ];
+                staffRecord.repeatBlock.push(duplicate);
+                stack.push(duplicate);
+                blockId++;
+            }
+
+            // The second ending plays only on the second pass.
+            stack.push(...segments.slice(secondEndingStart, endingEnd + 1));
+            next = endingEnd + 1;
+            continue;
+        }
+
         const repeat = [blockId, "repeat", 0, 0, [null, blockId + 1, null, null]];
         const count = [blockId + 1, ["number", { value: 2 }], 0, 0, [blockId]];
         staffRecord.repeatBlock.push(repeat, count);
+        blockId += 2;
         const repeatedSegments = segments.slice(start, end + 1);
-        const resetFlows = [];
-        if (hasVolumeChange) {
-            const reset = [];
-            blockId += 2;
-            _createAbcVolumeBlocks(blockId, 50, staffRecord.instrument, reset);
-            reset[2][1] = ["namedbox", { value: volumeBox }];
-            staffRecord.repeatBlock.push(...reset);
-            resetFlows.push(reset);
-            blockId += reset.length;
-        } else {
-            blockId += 2;
-        }
-        if (hasTempoChange) {
-            const reset = [];
-            _createAbcTempoBlocks(
-                tempo
-                    ? { bpm: tempo.bpm, duration: [tempo.duration[0] / tempo.duration[1]] }
-                    : { bpm: 90, duration: [1 / 4] },
-                blockId,
-                reset
-            );
-            if (tempoBox) reset[1][1] = ["namedbox", { value: tempoBox }];
-            staffRecord.repeatBlock.push(...reset);
-            resetFlows.push(reset);
-            blockId += reset.length;
-        }
+        const resetFlows = makeResetFlows();
         _chainBlocks([...resetFlows.map(reset => reset[0]), ...repeatedSegments], repeat, 2);
-        resetFlows.forEach((reset, index) => {
-            const nextBlock = resetFlows[index + 1]?.[0] || repeatedSegments[0];
-            reset[0][4][3] = reset[reset.length - 1][0];
-            reset[reset.length - 1][4][1] = nextBlock[0];
-            nextBlock[4][0] = reset[reset.length - 1][0];
-        });
+        resetFlows.forEach((reset, index) =>
+            _linkResetFlow(reset, resetFlows[index + 1]?.[0] || repeatedSegments[0])
+        );
         stack.push(repeat);
+
         next = end + 1;
     }
+
     stack.push(...segments.slice(next));
     _chainBlocks(stack, staffRecord.startBlock[staffRecord.startBlock.length - 3], 2);
+    stackResets.forEach(({ reset, position }) => _linkResetFlow(reset, stack[position + 1]));
 
     const lineBlock = staffRecord.baseBlocks.reduce((acc, curr) => acc.concat(curr), []);
     // Flatten the multidimensional array
@@ -1174,8 +1311,8 @@ function _finalizeStaffBlocks(staffRecord, blockId, finalBlock, importId) {
  * Blocks. However, the following aspects need work:
  *
  * Hammers, pulls, and sliding offs grace notes (breaking the
- * conversion) Alternate endings (not failing but not showing
- * correctly) and DS al coda Bass voicing (failing)
+ * conversion), alternate endings beyond a first and second ending,
+ * and DS al coda Bass voicing (failing)
  *
  * @param {object} activityInstance - The activity instance.
  */
@@ -1231,6 +1368,8 @@ const setupActivityAbcParser = activityInstance => {
                             currentTempo: tempo,
                             repeatFromTempo: tempo,
                             repeatStartTempo: null,
+                            firstEndingStart: null,
+                            activeSecondEnding: null,
                             nameddoIds: [],
                             barAccidentals: [],
                             tuplets: [],
