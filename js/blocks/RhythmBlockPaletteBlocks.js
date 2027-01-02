@@ -87,30 +87,46 @@ function setupRhythmBlockPaletteBlocks(activity) {
         // the next block, so in a Repeat the next pass of this block starts first and the
         // late note clears that pass's note state. Tone runs events that fall due together
         // in the order they were scheduled, and the notes are scheduled before the next
-        // block, so on the same clock the last note always plays first.
+        // block, so a note on the transport plays before it.
+        let play = processNote;
         const tur = activity.turtles.ithTurtle(turtle);
         const transport = logo.synth?.transport;
         if (
-            timeout > 0 &&
             logo.turtleDelay === 0 &&
             transport?.isAvailable &&
             transport.isClockRunning &&
             tur._transportTime !== null &&
             tur._transportTime !== undefined
         ) {
+            // The first note plays now. On a timer, a short note after it that falls due in
+            // the same batch of transport events could play first and clear its state.
+            if (timeout === 0) {
+                processNote();
+                return;
+            }
+
+            // The timer below stays too: when the last turtle finishes, the run's cleanup
+            // cancels the transport (Logo._cleanupAfterCompletion), and a Rhythm at the end
+            // of a stack can still have notes to play. Whichever fires first plays the note.
+            let played = false;
+            play = () => {
+                if (!played) {
+                    played = true;
+                    processNote();
+                }
+            };
             const generation = tur.runGeneration;
             transport.schedule(
                 () => {
                     if (!logo.stopTurtle && tur.runGeneration === generation) {
-                        processNote();
+                        play();
                     }
                 },
                 Math.max(tur._transportTime + timeout / 1000, transport.seconds)
             );
-            return;
         }
 
-        logo._timerManager.setGuardedTimeout(processNote, timeout, () => logo.stopTurtle);
+        logo._timerManager.setGuardedTimeout(play, timeout, () => logo.stopTurtle);
     };
 
     /**

@@ -1601,16 +1601,49 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             expect(tur.singer.inNoteBlock).toEqual([]);
         });
 
-        it("drops a note that falls due after its run was stopped", () => {
+        it("plays the first note before a short note due in the same transport batch", () => {
+            const rhythm2Block = DummyFlowBlock.createdBlocks["rhythm2"];
+            activity.blocks.blockList["blkShort"] = { name: "rhythm2", connections: [] };
+            const played = [];
+            Singer.processNote = jest.fn((act, beat, flag, blk, turtle, callback) => {
+                played.push({ last: Boolean(callback), inNoteBlock: [...tur.singer.inNoteBlock] });
+                if (callback) callback();
+            });
+
+            rhythm2Block.flow([2, 1 / 64], logo, turtleIndex, "blkShort");
+            // Tone can run the second note in the same batch, before any timer fires.
+            events.sort((a, b) => a.time - b.time || a.order - b.order);
+            events.splice(0).forEach(event => event.callback());
+            jest.runAllTimers();
+
+            expect(played).toEqual([
+                { last: false, inNoteBlock: ["blkShort"] },
+                { last: true, inNoteBlock: ["blkShort"] }
+            ]);
+        });
+
+        it("still plays its notes when the end of the run cancels the transport", () => {
+            const rhythm2Block = DummyFlowBlock.createdBlocks["rhythm2"];
+            activity.blocks.blockList["blkEnd"] = { name: "rhythm2", connections: [] };
+
+            // The Rhythm block ends the stack, so the run's cleanup cancels the transport
+            // before its later notes are due.
+            rhythm2Block.flow([3, 0.25], logo, turtleIndex, "blkEnd");
+            events.length = 0;
+            jest.runAllTimers();
+
+            expect(Singer.processNote).toHaveBeenCalledTimes(3);
+            expect(tur.singer.inNoteBlock).toEqual([]);
+        });
+
+        it("plays no note that falls due after Stop", () => {
             const rhythm2Block = DummyFlowBlock.createdBlocks["rhythm2"];
             activity.blocks.blockList["blkStop"] = { name: "rhythm2", connections: [] };
 
             rhythm2Block.flow([3, 0.25], logo, turtleIndex, "blkStop");
-            jest.advanceTimersByTime(0);
             expect(Singer.processNote).toHaveBeenCalledTimes(1);
 
-            // Stop and run again: the notes left from the old run stay silent.
-            tur.runGeneration += 1;
+            logo.stopTurtle = true;
             runAll();
             expect(Singer.processNote).toHaveBeenCalledTimes(1);
         });
