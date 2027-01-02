@@ -307,6 +307,8 @@ describe("MusicKeyboardRendering", () => {
 
         keyboard._createTable();
 
+        expect(docById("mkbInnerDiv").getAttribute("dir")).toBe("ltr");
+
         const durationCells = docById("mkbNoteDurationRow").cells;
         expect(durationCells.length).toBe(2);
         expect(durationCells[0].textContent).toBe("1/4");
@@ -330,6 +332,13 @@ describe("MusicKeyboardRendering", () => {
             keyboard._createKeyboard();
             return keyboard;
         };
+
+        test("keeps the musical keyboard and timeline in LTR direction", () => {
+            const keyboard = drawKeyboard([{ noteName: "C", noteOctave: 4, blockNumber: 5 }]);
+
+            expect(keyboard.keyboardDiv.getAttribute("dir")).toBe("ltr");
+            expect(docById("keyboardHolder2").getAttribute("dir")).toBe("ltr");
+        });
 
         test("labels drum and hertz keys with the injected key codes", () => {
             const keyboard = drawKeyboard(

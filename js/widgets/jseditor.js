@@ -635,6 +635,7 @@ class JSEditor {
         codebox.setAttribute("role", "textbox");
         codebox.setAttribute("aria-multiline", "true");
         codebox.setAttribute("aria-label", _("JavaScript Editor"));
+        codebox.setAttribute("dir", "ltr");
         codebox.style.height = "100%";
         codebox.style.position = "absolute";
         codebox.style.top = "0";

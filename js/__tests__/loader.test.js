@@ -215,7 +215,7 @@ describe("loader.js coverage", () => {
         expect(mockI18next.t).toHaveBeenCalled();
     });
 
-    test("Sets the page language and keeps it in step with language changes", async () => {
+    test("Sets page language and direction correctly across language changes", async () => {
         Object.defineProperty(document, "readyState", {
             value: "complete",
             configurable: true
@@ -225,13 +225,34 @@ describe("loader.js coverage", () => {
         mockI18next.resolvedLanguage = "ar";
 
         await loadScript();
+
         expect(document.documentElement.lang).toBe("ar");
+        expect(document.documentElement.dir).toBe("rtl");
 
         const onCall = mockI18next.on.mock.calls.find(call => call[0] === "languageChanged");
+        const updateLanguage = onCall[1];
+
+        for (const language of ["he", "fa-IR", "ur-PK"]) {
+            mockI18next.language = language;
+            mockI18next.resolvedLanguage = language;
+            updateLanguage();
+
+            expect(document.documentElement.lang).toBe(language);
+            expect(document.documentElement.dir).toBe("rtl");
+        }
+
         mockI18next.language = "zh_CN";
         mockI18next.resolvedLanguage = "zh_CN";
-        onCall[1]();
+        updateLanguage();
+
         expect(document.documentElement.lang).toBe("zh-CN");
+        expect(document.documentElement.dir).toBe("ltr");
+
+        mockI18next.language = "en";
+        mockI18next.resolvedLanguage = "en";
+        updateLanguage();
+
+        expect(document.documentElement.dir).toBe("ltr");
     });
 
     test("Keeps the page language as English when the requested language has no locale", async () => {

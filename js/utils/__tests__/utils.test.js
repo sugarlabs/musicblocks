@@ -1463,6 +1463,7 @@ describe("announceToScreenReader()", () => {
         freshAnnounceToScreenReader("Test message 1");
         expect(document.createElement).toHaveBeenCalledWith("div");
         expect(mockElement.id).toBe("mbA11yLiveRegion");
+        expect(mockElement.className).toBe("visually-hidden");
         expect(mockElement.setAttribute).toHaveBeenCalledWith("aria-live", "polite");
         expect(document.body.appendChild).toHaveBeenCalledWith(mockElement);
         // The region must exist in the DOM for at least a tick before its
