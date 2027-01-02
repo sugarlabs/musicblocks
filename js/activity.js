@@ -127,6 +127,7 @@ let MYDEFINES = [
     "activity/block",
     "activity/turtledefs",
     "activity/notation",
+    "utils/score-ir",
     "activity/logo",
     "activity/turtle",
     "activity/turtles",

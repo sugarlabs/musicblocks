@@ -199,6 +199,9 @@ requirejs.config({
             deps: ["utils/utils", "utils/musicutils-constants"],
             exports: "MusicUtilsRhythm"
         },
+        "utils/score-ir": {
+            exports: "ScoreIR"
+        },
         "utils/musicutils-solfege": {
             deps: ["utils/utils", "utils/musicutils-constants", "utils/musicutils-i18n"],
             exports: "MusicUtilsSolfege"
