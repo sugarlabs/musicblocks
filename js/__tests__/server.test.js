@@ -189,11 +189,11 @@ describe("Express server static file access control (SEC-04)", () => {
 
         test("emits HSTS only for direct HTTPS requests in production mode", () => {
             const originalEnv = process.env.NODE_ENV;
-            process.env.NODE_ENV = "production";
-            try {
-                let prodApp;
+            const invokeHeaderMiddleware = (nodeEnv, secure) => {
+                process.env.NODE_ENV = nodeEnv;
+                let isolatedApp;
                 jest.isolateModules(() => {
-                    prodApp = require("../../index");
+                    isolatedApp = require("../../index");
                 });
                 const headers = {};
                 const res = {
@@ -202,17 +202,25 @@ describe("Express server static file access control (SEC-04)", () => {
                     },
                     removeHeader: () => {}
                 };
-                const middleware = prodApp.router.stack.find(
+                const middleware = isolatedApp.router.stack.find(
                     layer => !layer.route && layer.name === "<anonymous>"
                 ).handle;
+                middleware({ secure }, res, () => {});
+                return headers;
+            };
 
-                middleware({ secure: false }, res, () => {});
-                expect(headers["strict-transport-security"]).toBeUndefined();
+            try {
+                expect(
+                    invokeHeaderMiddleware("development", true)["strict-transport-security"]
+                ).toBeUndefined();
 
-                middleware({ secure: true }, res, () => {});
-                expect(headers["strict-transport-security"]).toBe(
-                    "max-age=31536000; includeSubDomains"
-                );
+                expect(
+                    invokeHeaderMiddleware("production", false)["strict-transport-security"]
+                ).toBeUndefined();
+
+                expect(
+                    invokeHeaderMiddleware("production", true)["strict-transport-security"]
+                ).toBe("max-age=31536000; includeSubDomains");
             } finally {
                 process.env.NODE_ENV = originalEnv;
             }
