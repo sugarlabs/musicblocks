@@ -358,6 +358,9 @@ const _timeModification = noteEl => {
     return [actual, normal];
 };
 
+// Original [duration, divisions] for notes rescaled during voice splitting.
+const _mxmlSourceDurations = new WeakMap();
+
 /**
  * A note's length as a Music Blocks [numerator, denominator] fraction.
  *
@@ -395,13 +398,18 @@ function _noteDuration(noteEl, divisions) {
         const writtenDuration = [(2 ** (dots + 1) - 1) * normal, denominator * 2 ** dots * actual];
 
         if (_isUsableFraction(writtenDuration)) {
-            const encodedDivisions = encodedDuration[0];
-            const expectedDivisions = (writtenDuration[0] / writtenDuration[1]) * 4 * divisions;
+            const [sourceDuration, sourceDivisions] = _mxmlSourceDurations.get(noteEl) ?? [
+                encodedDuration[0],
+                divisions
+            ];
+            const expectedDivisions =
+                (writtenDuration[0] / writtenDuration[1]) * 4 * sourceDivisions;
             const isRoundedTuplet =
                 actual !== normal &&
-                Number.isInteger(encodedDivisions) &&
+                sourceDivisions > 0 &&
+                Number.isInteger(sourceDuration) &&
                 Number.isFinite(expectedDivisions) &&
-                Math.abs(encodedDivisions - expectedDivisions) < 1 - 1e-9;
+                Math.abs(sourceDuration - expectedDivisions) < 1 - 1e-9;
 
             if (
                 !hasEncodedDuration ||
@@ -2039,8 +2047,10 @@ function _splitPartVoices(partEl) {
                     // Express its source duration in the units active in this stream.
                     const length = copy.querySelector(":scope > duration");
                     if (length) {
+                        const sourceDuration = Number(length.textContent);
+                        _mxmlSourceDurations.set(copy, [sourceDuration, event.divisions]);
                         length.textContent = String(
-                            (Number(length.textContent) * voiceDivisions) / event.divisions
+                            (sourceDuration * voiceDivisions) / event.divisions
                         );
                     }
                 }

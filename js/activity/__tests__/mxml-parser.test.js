@@ -527,6 +527,55 @@ describe("Encoded note duration", () => {
         ]);
     });
 
+    it("keeps rounded triplet fractions after voice splitting rescales divisions", async () => {
+        const tripletNote = (step, duration) =>
+            `<note><pitch><step>${step}</step><octave>4</octave></pitch>` +
+            `<duration>${duration}</duration><voice>1</voice><type>eighth</type>` +
+            "<time-modification><actual-notes>3</actual-notes>" +
+            "<normal-notes>2</normal-notes></time-modification></note>";
+        const xml =
+            '<score-partwise><part id="P1"><measure number="1">' +
+            "<attributes><divisions>256</divisions></attributes>" +
+            tripletNote("C", 85) +
+            tripletNote("D", 86) +
+            tripletNote("E", 85) +
+            "<backup><duration>256</duration></backup>" +
+            "<attributes><divisions>1024</divisions></attributes>" +
+            "<note><pitch><step>G</step><octave>3</octave></pitch><duration>1024</duration><voice>2</voice><type>quarter</type></note>" +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+        expect(noteValues(blocks)).toEqual([
+            [2, 24],
+            [2, 24],
+            [2, 24],
+            [1, 4]
+        ]);
+    });
+
+    it("keeps non-rounding encoded tuplet durations after voice splitting rescales divisions", async () => {
+        const tripletNote = (step, duration) =>
+            `<note><pitch><step>${step}</step><octave>4</octave></pitch>` +
+            `<duration>${duration}</duration><voice>1</voice><type>eighth</type>` +
+            "<time-modification><actual-notes>3</actual-notes>" +
+            "<normal-notes>2</normal-notes></time-modification></note>";
+        const xml =
+            '<score-partwise><part id="P1"><measure number="1">' +
+            "<attributes><divisions>256</divisions></attributes>" +
+            tripletNote("C", 84) +
+            tripletNote("D", 87) +
+            "<backup><duration>171</duration></backup>" +
+            "<attributes><divisions>1024</divisions></attributes>" +
+            "<note><pitch><step>G</step><octave>3</octave></pitch><duration>684</duration><voice>2</voice><type>quarter</type></note>" +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+        expect(noteValues(blocks).slice(0, 2)).toEqual([
+            [84, 1024],
+            [348, 4096]
+        ]);
+    });
+
     it("keeps encoded tuplet durations when they differ by at least one division", async () => {
         const tripletNote = (step, duration) =>
             `<note><pitch><step>${step}</step><octave>4</octave></pitch>` +
