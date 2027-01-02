@@ -18,7 +18,7 @@
 /* global
 
    _, durationToNoteValue, last, getDrumSymbol, toFixed2,
-   convertFactor, rationalToFraction
+   convertFactor, rationalToFraction, buildScale, getCurrentEDO, isEquallyTempered
  */
 
 /*
@@ -55,6 +55,8 @@ class Notation {
         // _pickup is used to manage the specification of a pickup
         this._pickupPOW2 = {};
         this._pickupPoint = {};
+        // Tuning active when each staged note row was recorded.
+        this._noteTemperaments = new WeakMap();
     }
 
     /*
@@ -248,7 +250,7 @@ class Notation {
             : tur.singer.voices?.length
               ? last(tur.singer.voices)
               : "electronic synth";
-        this._notationStaging[turtle].push([
+        const row = [
             note,
             obj[0],
             obj[1],
@@ -258,7 +260,9 @@ class Notation {
             !continues && tur.singer.staccato.length > 0 && last(tur.singer.staccato) > 0,
             isNotatedDrum ? notatedDrums : null,
             instrumentName
-        ]);
+        ];
+        this._notationStaging[turtle].push(row);
+        this._noteTemperaments.set(row, this.activity?.logo?.synth?.inTemperament);
 
         // If an identifiable drum is specified, add the drum.
         // Otherwise (no drum, or noise), add a rest to the drum line.
@@ -758,6 +762,298 @@ class Notation {
         for (const { melody, drums, melodyInfo, drumInfo } of entries) {
             normalizeStaging(melody, melodyInfo, collapse);
             normalizeStaging(drums, drumInfo, collapse);
+        }
+    }
+
+    /**
+     * Respells single chromatic notes outside the current key so their spelling
+     * resolves toward the next pitch when it is a half step away: a rising note
+     * keeps the letter of the scale note below it, and a falling note keeps the
+     * letter of the scale note above it. Only 12-EDO names are changed, and
+     * chords, drums, rests and notes that would need a triple accidental are
+     * left alone.
+     *
+     * @returns {void}
+     */
+    respellChromaticNotes() {
+        if (typeof buildScale !== "function") {
+            return;
+        }
+
+        const isTwelveToneEqual = temperament => {
+            if (!temperament) {
+                return true;
+            }
+            if (typeof getCurrentEDO === "function" && getCurrentEDO(temperament) !== 12) {
+                return false;
+            }
+            if (typeof isEquallyTempered === "function") {
+                return isEquallyTempered(temperament);
+            }
+            return typeof temperament === "string" && temperament.startsWith("equal");
+        };
+
+        const LETTER_SEMITONES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+        const ACCIDENTAL_VALUES = {
+            "#": 1,
+            "♯": 1,
+            "b": -1,
+            "♭": -1,
+            "x": 2,
+            "𝄪": 2,
+            "𝄫": -2,
+            "♮": 0
+        };
+        const ACCIDENTAL_SYMBOLS = { "-2": "𝄫", "-1": "♭", "0": "", "1": "♯", "2": "𝄪" };
+        const SKIP_ARGS = { key: 2, tempo: 2, meter: 2, pickup: 1, markup: 1, markdown: 1 };
+        const VOICE_MARKERS = new Set([
+            "one voice",
+            "voice one",
+            "voice two",
+            "voice three",
+            "voice four"
+        ]);
+
+        const parsePitch = (name, needOctave) => {
+            if (typeof name !== "string") {
+                return null;
+            }
+            const match = /^([A-Ga-g])([#b♯♭𝄪𝄫x♮]*)(-?\d+)?([#b♯♭𝄪𝄫x♮]*)$/u.exec(name);
+            if (!match || (needOctave && match[3] === undefined)) {
+                return null;
+            }
+            const letter = match[1].toUpperCase();
+            let accidental = 0;
+            for (const symbol of match[2] + match[4]) {
+                const value = ACCIDENTAL_VALUES[symbol];
+                if (value === undefined) {
+                    return null;
+                }
+                accidental += value;
+            }
+            const natural = LETTER_SEMITONES[letter];
+            if (!needOctave) {
+                return { letter, offset: natural + accidental };
+            }
+            const octave = Number(match[3]);
+            const height = octave * 12 + natural + accidental;
+            return {
+                letter,
+                accidental,
+                octave,
+                height,
+                pitchClass: ((height % 12) + 12) % 12
+            };
+        };
+
+        for (const turtle of Object.keys(this._notationStaging || {})) {
+            const staging = this._notationStaging[turtle];
+            if (!Array.isArray(staging)) {
+                continue;
+            }
+
+            // Look ahead once per note to the next different single pitch. Repeated
+            // notes and tied pieces share the same target. Printed text staged after
+            // a directive is not a voice boundary even when it matches a marker.
+            const isDirectiveArg = new Array(staging.length).fill(false);
+            for (let i = 0; i < staging.length; i++) {
+                const entry = staging[i];
+                if (typeof entry === "string" && Object.hasOwn(SKIP_ARGS, entry)) {
+                    for (let j = 1; j <= SKIP_ARGS[entry] && i + j < staging.length; j++) {
+                        isDirectiveArg[i + j] = true;
+                    }
+                    i += SKIP_ARGS[entry];
+                }
+            }
+            const nextHeights = new Array(staging.length).fill(null);
+            let nextHeight = null;
+            let nextDifferentAfterNext = null;
+            for (let i = staging.length - 1; i >= 0; i--) {
+                const entry = staging[i];
+                if (typeof entry === "string") {
+                    if (!isDirectiveArg[i] && VOICE_MARKERS.has(entry)) {
+                        nextHeight = null;
+                        nextDifferentAfterNext = null;
+                    }
+                    continue;
+                }
+                if (!Array.isArray(entry) || !Array.isArray(entry[0])) {
+                    continue;
+                }
+                const notes = entry[0];
+                if (notes.length === 1) {
+                    if (notes[0] === "R") {
+                        continue;
+                    }
+                    const parsed = parsePitch(notes[0], true);
+                    if (parsed) {
+                        const nextDifferent =
+                            nextHeight === null || nextHeight === parsed.height
+                                ? nextDifferentAfterNext
+                                : nextHeight;
+                        nextHeights[i] = nextDifferent;
+                        nextHeight = parsed.height;
+                        nextDifferentAfterNext = nextDifferent;
+                    } else {
+                        nextHeight = null;
+                        nextDifferentAfterNext = null;
+                    }
+                } else {
+                    nextHeight = null;
+                    nextDifferentAfterNext = null;
+                }
+            }
+
+            // Tied notes share one spelling group, even when a key change sits between
+            // the endpoints. Markers between a tie and its next endpoint do not split it.
+            const groups = [];
+            const groupAt = new Map();
+            let previousGroup = null;
+            let pendingTie = false;
+            for (let i = 0; i < staging.length; i++) {
+                const entry = staging[i];
+                if (typeof entry === "string") {
+                    if (entry === "tie") {
+                        pendingTie = true;
+                    } else if (Object.hasOwn(SKIP_ARGS, entry)) {
+                        i += SKIP_ARGS[entry];
+                    }
+                    continue;
+                }
+                if (!Array.isArray(entry) || !Array.isArray(entry[0])) {
+                    continue;
+                }
+                const notes = entry[0];
+                if (notes.length !== 1 || notes[0] === "R") {
+                    previousGroup = null;
+                    pendingTie = false;
+                    continue;
+                }
+                const parsed = parsePitch(notes[0], true);
+                if (!parsed || Math.abs(parsed.accidental) > 2) {
+                    previousGroup = null;
+                    pendingTie = false;
+                    continue;
+                }
+                let group;
+                if (pendingTie && previousGroup && previousGroup.height === parsed.height) {
+                    group = previousGroup;
+                    group.indices.push(i);
+                } else {
+                    group = { indices: [i], height: parsed.height };
+                    groups.push(group);
+                }
+                groupAt.set(i, group);
+                previousGroup = group;
+                pendingTie = false;
+            }
+
+            let keySignature = "C major";
+            const scaleCache = new Map();
+            for (let i = 0; i < staging.length; i++) {
+                const entry = staging[i];
+                if (typeof entry === "string") {
+                    if (
+                        entry === "key" &&
+                        typeof staging[i + 1] === "string" &&
+                        typeof staging[i + 2] === "string"
+                    ) {
+                        keySignature = `${staging[i + 1]} ${staging[i + 2]}`;
+                    }
+                    if (Object.hasOwn(SKIP_ARGS, entry)) {
+                        i += SKIP_ARGS[entry];
+                    }
+                    continue;
+                }
+                if (!Array.isArray(entry) || !Array.isArray(entry[0])) {
+                    continue;
+                }
+                const group = groupAt.get(i);
+                if (!group || group.indices[0] !== i) {
+                    continue;
+                }
+
+                // Eligibility comes from the tuning each note was staged under, so a
+                // temperament change after playing cannot rewrite earlier notes.
+                const eligible = group.indices.every(index => {
+                    const row = staging[index];
+                    const temperament = this._noteTemperaments?.has(row)
+                        ? this._noteTemperaments.get(row)
+                        : this.activity?.logo?.synth?.inTemperament;
+                    return isTwelveToneEqual(temperament);
+                });
+                if (!eligible) {
+                    continue;
+                }
+
+                const notes = entry[0];
+                const parsed = parsePitch(notes[0], true);
+                if (!parsed || Math.abs(parsed.accidental) > 2) {
+                    continue;
+                }
+                let spelling = notes[0];
+                const nextPitch = nextHeights[i];
+
+                if (nextPitch !== null && Math.abs(nextPitch - parsed.height) === 1) {
+                    let scale = scaleCache.get(keySignature);
+                    if (scale === undefined) {
+                        const scaleNames = buildScale(keySignature, 12)?.[0];
+                        const degrees = Array.isArray(scaleNames)
+                            ? scaleNames
+                                  .slice(0, -1)
+                                  .map(name => parsePitch(name, false))
+                                  .filter(degree => degree !== null)
+                            : [];
+                        const pitchClasses = new Set(
+                            degrees.map(degree => ((degree.offset % 12) + 12) % 12)
+                        );
+                        scale = { degrees, pitchClasses };
+                        scaleCache.set(keySignature, scale);
+                    }
+
+                    if (scale.degrees.length > 0 && !scale.pitchClasses.has(parsed.pitchClass)) {
+                        let below = null;
+                        let above = null;
+                        for (const degree of scale.degrees) {
+                            for (
+                                let octave = parsed.octave - 2;
+                                octave <= parsed.octave + 2;
+                                octave++
+                            ) {
+                                const height = octave * 12 + degree.offset;
+                                if (height < parsed.height && (!below || height > below.height)) {
+                                    below = { letter: degree.letter, height };
+                                } else if (
+                                    height > parsed.height &&
+                                    (!above || height < above.height)
+                                ) {
+                                    above = { letter: degree.letter, height };
+                                }
+                            }
+                        }
+                        if (below && above) {
+                            const letter = nextPitch > parsed.height ? below.letter : above.letter;
+                            let accidental =
+                                (((parsed.height - LETTER_SEMITONES[letter]) % 12) + 12) % 12;
+                            if (accidental > 6) {
+                                accidental -= 12;
+                            }
+                            if (Math.abs(accidental) <= 2) {
+                                const octave =
+                                    (parsed.height - LETTER_SEMITONES[letter] - accidental) / 12;
+                                spelling = `${letter}${ACCIDENTAL_SYMBOLS[String(accidental)]}${octave}`;
+                            }
+                        }
+                    }
+                }
+
+                for (const index of group.indices) {
+                    const groupNotes = staging[index][0];
+                    if (groupNotes[0] !== spelling) {
+                        groupNotes[0] = spelling;
+                    }
+                }
+            }
         }
     }
 

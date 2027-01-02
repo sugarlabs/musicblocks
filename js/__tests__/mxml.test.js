@@ -18,10 +18,53 @@
  */
 
 const saveMxmlOutput = require("../mxml");
+const Notation = require("../notation");
 const { frequencyToPitch } = require("../utils/musicutils");
 global.frequencyToPitch = frequencyToPitch;
 global.getMidiDrum = () => ({ "snare drum": 38, "kick drum": 36 });
 global.MIDI_INSTRUMENTS = require("../utils/musicutils-constants").MIDI_INSTRUMENTS;
+
+describe("saveMxmlOutput - chromatic pitch spelling", () => {
+    it("respells an off-scale pitch toward the next note before export", () => {
+        const previousBuildScale = global.buildScale;
+        global.buildScale = require("../utils/musicutils-buildscale").buildScale;
+        try {
+            const note = pitch => [[pitch], 4, 0, null, null, -1, false];
+            const notation = new Notation({});
+            notation.notationStaging = {
+                0: ["key", "E", "major", note("D4"), note("D♯4")]
+            };
+            const output = saveMxmlOutput({ notation });
+            expect(output).toContain("<step>C</step>");
+            expect(output).toContain("<alter>2</alter>");
+        } finally {
+            global.buildScale = previousBuildScale;
+        }
+    });
+
+    it("collapses an identical forever loop before respelling renames the passes", () => {
+        const previousBuildScale = global.buildScale;
+        global.buildScale = require("../utils/musicutils-buildscale").buildScale;
+        try {
+            const note = pitch => [[pitch], 4, 0, null, null, -1, false];
+            const passes = Array.from({ length: 20 }, () => [
+                note("D4"),
+                note("G4"),
+                note("D♯4")
+            ]).flat();
+            const notation = new Notation({});
+            notation.notationStaging = {
+                0: ["key", "C", "major", note("C4"), "begin forever", ...passes]
+            };
+            const output = saveMxmlOutput({ notation });
+            expect(output.match(/<note>/g)).toHaveLength(4);
+            expect(output).not.toContain("<step>E</step>");
+            expect(output.match(/<alter>1<\/alter>/g)).toHaveLength(1);
+        } finally {
+            global.buildScale = previousBuildScale;
+        }
+    });
+});
 
 describe("saveMxmlOutput", () => {
     it("preserves the violin instrument in pitched MusicXML", () => {

@@ -1155,6 +1155,7 @@ const processABCNotes = function (
  */
 const saveAbcOutput = function (activity) {
     activity.logo.notation?.collapseForeverLoops?.();
+    activity.logo.notation?.respellChromaticNotes?.();
     const outputParts = [getABCHeader(activity.planet?.getCurrentProjectName?.())];
     const roundedFrequencyWarnings = [];
     let atLineStart = true;

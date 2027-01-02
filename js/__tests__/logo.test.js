@@ -4715,12 +4715,14 @@ describe("Logo runFromBlockNow", () => {
         });
 
         test("handles lilypond stats and notation buffering", () => {
+            const respellSpy = jest.fn();
             logo.runningLilypond = true;
             logo.collectingStats = true;
             logo.notationOutput = ["n1"];
             logo.notationNotes = { a: 1 };
             logo.notation.notationStaging[0] = ["st0"];
             logo.notation.notationDrumStaging[0] = ["dr0"];
+            logo.notation.respellChromaticNotes = respellSpy;
             logo.recordingBuffer = {
                 hasData: false,
                 notationOutput: null,
@@ -4732,6 +4734,7 @@ describe("Logo runFromBlockNow", () => {
             logo.runFromBlockNow(logo, 0, 0, 0, null);
 
             expect(getStatsFromNotation).toHaveBeenCalledWith(mockActivity);
+            expect(respellSpy).not.toHaveBeenCalled();
             expect(mockActivity.statsWindow.displayInfo).toHaveBeenCalled();
             expect(logo.runningLilypond).toBe(false);
 
