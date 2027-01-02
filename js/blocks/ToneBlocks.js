@@ -1065,24 +1065,22 @@ function setupToneBlocks(activity) {
                     logo.rhythmRuler.Drums.push(blk);
                     logo.rhythmRuler.Rulers.push([[], []]);
                 } else if (logo.inSample) {
-                    logo.sample.timbreBlock = blk;
-                    if (typeof args[0] === "object") {
-                        logo.sample.timbreBlock = blk;
-                        logo.sample.sampleName = args[0][0];
-                        logo.sample.sampleData = args[0][1];
-                        if (args[0].length > 2) {
-                            logo.sample.samplePitch = args[0][2];
-                            logo.sample.sampleOctave = args[0][3];
-                        } else {
-                            logo.sample.samplePitch = "la";
-                            logo.sample.sampleOctave = 4;
-                        }
-                    } else {
-                        logo.sample.sampleName = "";
-                        logo.sample.sampleData = "";
-                        logo.sample.samplePitch = "la";
-                        logo.sample.sampleOctave = 4;
-                    }
+                    const isSample = typeof args[0] === "object";
+                    const hasPitch = isSample && args[0].length > 2;
+                    const { sampleName, sampleData, samplePitch, sampleOctave } = logo.sample;
+                    // The widget saves into the connected block, so link it only to a sample.
+                    // A voice name there would be replaced by the sample's values.
+                    const blockList = activity.blocks.blockList;
+                    const inputBlock = blockList[blockList[blk]?.connections?.[1]];
+                    logo.sample.pending = logo.sample.pending || {};
+                    logo.sample.pending[turtle] = {
+                        timbreBlock: inputBlock?.name === "customsample" ? blk : null,
+                        before: { sampleName, sampleData, samplePitch, sampleOctave },
+                        sampleName: isSample ? args[0][0] : "",
+                        sampleData: isSample ? args[0][1] : "",
+                        samplePitch: hasPitch ? args[0][2] : "la",
+                        sampleOctave: hasPitch ? args[0][3] : 4
+                    };
                 }
 
                 Singer.ToneActions.setTimbre(args[0], turtle, blk);

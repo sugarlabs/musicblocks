@@ -604,12 +604,25 @@ function setupWidgetBlocks(activity) {
             if (interruption) return interruption;
 
             logo.inSample = true;
+            // The widget is reused between runs and may still be open. Collect this run's
+            // Set Sample values aside, so a run stopped early leaves the widget as it was.
+            // Each turtle has its own slot, so one clamp cannot erase another's.
+            logo.sample.pending = logo.sample.pending || {};
+            logo.sample.pending[turtle] = { timbreBlock: null };
 
             const listenerName = "_sampler_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = event => {
-                logo.sample.init(activity);
+                const { timbreBlock, before, ...values } = logo.sample.pending[turtle];
+                // Keep what was changed in the open widget while this run was going.
+                const edited =
+                    timbreBlock === logo.sample.timbreBlock &&
+                    Object.keys(values).some(key => logo.sample[key] !== before[key]);
+                if (!edited) {
+                    Object.assign(logo.sample, values);
+                }
+                logo.sample.init(activity, timbreBlock);
                 logo.inSample = false;
             };
 
