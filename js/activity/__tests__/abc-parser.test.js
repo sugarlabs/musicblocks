@@ -2279,6 +2279,104 @@ describe("Chords", () => {
     });
 });
 
+describe("Grace notes", () => {
+    const parse = abc => parseAndCapture(ABCJS.parseOnly(`X:1\nL:1/8\nM:4/4\nK:C\n${abc}|]\n`)[0]);
+
+    // Each newnote as its pitches and its note value, in order.
+    const notes = blocks => {
+        const byId = new Map(blocks.map(b => [b[0], b]));
+        const value = id => byId.get(id)[1][1].value;
+        return blocksOfType(blocks, "newnote").map(newnote => {
+            const divide = byId.get(newnote[4][1]);
+            const pitches = [];
+            for (let p = byId.get(byId.get(newnote[4][2])[4][1]); p?.[1] === "pitch";) {
+                pitches.push(`${value(p[4][1])}${value(p[4][2])}`);
+                p = byId.get(p[4][3]);
+            }
+            return [pitches.join("+") || "rest", `${value(divide[4][1])}/${value(divide[4][2])}`];
+        });
+    };
+
+    test("plays grace notes in half the note they lead into, as abcjs does", async () => {
+        const blocks = await parse("{ga}c2 d");
+
+        expect(notes(blocks)).toEqual([
+            ["G5", "1/16"],
+            ["A5", "1/16"],
+            ["C5", "1/8"],
+            ["D5", "1/8"]
+        ]);
+    });
+
+    test("an accidental on a grace note carries to the end of the bar", async () => {
+        const blocks = await parse("{^f}c2 f2 | f2");
+
+        expect(notes(blocks).map(([pitches]) => pitches)).toEqual(["F♯5", "C5", "F♯5", "F5"]);
+    });
+
+    // The second voice's notes, under an inline tempo change in the first.
+    const underTempoChange = async (first, second) => {
+        const blocks = await parseAndCapture(
+            ABCJS.parseOnly(
+                `X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2\nK:C\n[V:1] ${first}|\n[V:2] ${second}|`
+            )[0]
+        );
+        return {
+            notes: notes(blocks).filter(([pitches]) => /^[AG]/.test(pitches)),
+            tempos: blocksOfType(blocks, "setbpm3").length
+        };
+    };
+
+    test("splits the note after its grace notes at a tempo change", async () => {
+        const { notes: played, tempos } = await underTempoChange("C D E [Q:1/4=60] F", "{a}G4");
+        const withoutGraces = await underTempoChange("C D E [Q:1/4=60] F", "G4");
+
+        expect(played).toEqual([
+            ["A5", "1/2"],
+            ["G4", "1/4"],
+            ["G4", "1/4"]
+        ]);
+        // No tempo change is lost or repeated.
+        expect(tempos).toBe(withoutGraces.tempos);
+    });
+
+    test("starts the note at a tempo change that falls among its grace notes", async () => {
+        const { notes: played, tempos } = await underTempoChange("C [Q:1/4=60] D E F", "{a}G4");
+        const withoutGraces = await underTempoChange("C [Q:1/4=60] D E F", "G4");
+
+        expect(played).toEqual([
+            ["A5", "1/2"],
+            ["G4", "1/2"]
+        ]);
+        // No tempo change is lost or repeated.
+        expect(tempos).toBe(withoutGraces.tempos);
+    });
+
+    test("leads into a staccato note, which alone is staccato", async () => {
+        const blocks = await parse("{g}.c2 d");
+
+        expect(notes(blocks)).toEqual([
+            ["G5", "1/8"],
+            ["C5", "1/8"],
+            ["D5", "1/8"]
+        ]);
+        const staccatos = blocksOfType(blocks, "newstaccato");
+        expect(staccatos).toHaveLength(1);
+        const c = blocksOfType(blocks, "newnote")[1];
+        expect(blocks[staccatos[0][4][2]][4][1]).toBe(c[0]);
+    });
+
+    test("leads into a chord, and is not played before a rest", async () => {
+        const blocks = await parse("{g}[CE]2 {g}z2");
+
+        expect(notes(blocks)).toEqual([
+            ["G5", "1/8"],
+            ["C4+E4", "1/8"],
+            ["rest", "1/4"]
+        ]);
+    });
+});
+
 describe("Key and meter changes inside a tune", () => {
     const parse = abc => parseAndCapture(ABCJS.parseOnly(abc)[0]);
 
@@ -2613,7 +2711,8 @@ describe("Accents", () => {
         ["the L shorthand", "LC D|", ["C"]],
         ["a chord", "!accent![CE] D|", ["C", "E"]],
         ["the first note of a repeat", "D|:!accent!C E:|", ["C"]],
-        ["a note in a triplet", "(3!accent!CDE F|", ["C"]]
+        ["a note in a triplet", "(3!accent!CDE F|", ["C"]],
+        ["a note after a grace note", "!accent!{d}C D|", ["C"]]
     ])("reads an accent written as %s", async (_case, music, pitches) => {
         const blocks = await parse(music);
 
@@ -2803,7 +2902,9 @@ describe("Slurs", () => {
         ["a slur inside another one", "(C(DE)F)|", ["C D E F"]],
         ["two slurs that start together", "((CD)E)F|", ["C D E"]],
         ["a slur that starts where one ends", "(CD(E)FG)|", ["C D E", "F G"]],
-        ["a slur that starts on a grace note", "{(c}CD)E|", ["C D"]],
+        ["a slur that starts on a grace note", "{(c}CD)E|", ["C C D"]],
+        ["a slur that starts after a grace note", "{c}(CD)E|", ["C D"]],
+        ["a slur with a grace note inside", "(C{c}D)E|", ["C C D"]],
         ["a slur that ends on a grace note", "(CD{e)}F|", ["C D"]],
         ["a slur over grace notes alone", "{(cd)}CD|", []],
         ["slurs over grace notes alone on two notes", "{(cd)}CD{(ef)}EF|", []],
@@ -2934,6 +3035,16 @@ describe("octave-transposing ABC clefs", () => {
         expect(pitchesOf(await parseAndCapture(tune))).toEqual([
             ["C", 2],
             ["D", 2]
+        ]);
+    });
+
+    test("shifts grace notes with the note they lead into", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C clef=treble-8\n{ga}c d|\n")[0];
+        expect(pitchesOf(await parseAndCapture(tune))).toEqual([
+            ["G", 4],
+            ["A", 4],
+            ["C", 4],
+            ["D", 4]
         ]);
     });
 
