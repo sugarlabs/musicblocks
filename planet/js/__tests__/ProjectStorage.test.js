@@ -1596,6 +1596,34 @@ describe("ProjectStorage", () => {
             expect(mockPlanet._postGitState).not.toHaveBeenCalled();
         });
 
+        it("rejects inherited project entries without mutating or saving them", async () => {
+            const inherited = { ProjectName: "old" };
+            const projects = Object.create({ previous: inherited });
+            storage.data = { Projects: projects };
+            mockPlanet._postGitState = jest.fn();
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+
+            await expect(storage.renameProject("previous", "New Name")).resolves.toBeUndefined();
+            await expect(storage.addPublishedData("previous", { id: 42 })).resolves.toBeUndefined();
+
+            expect(inherited).toEqual({ ProjectName: "old" });
+            expect(Object.prototype.hasOwnProperty.call(projects, "previous")).toBe(false);
+            expect(saveSpy).not.toHaveBeenCalled();
+            expect(mockPlanet._postGitState).not.toHaveBeenCalled();
+        });
+
+        it("rejects own project entries with a null value", async () => {
+            storage.data = { Projects: { deleted: null } };
+            mockPlanet._postGitState = jest.fn();
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+
+            await expect(storage.renameProject("deleted", "New Name")).resolves.toBeUndefined();
+            await expect(storage.addPublishedData("deleted", { id: 42 })).resolves.toBeUndefined();
+
+            expect(saveSpy).not.toHaveBeenCalled();
+            expect(mockPlanet._postGitState).not.toHaveBeenCalled();
+        });
+
         it("persists published data for an existing project", async () => {
             const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
             const published = { id: 42 };
