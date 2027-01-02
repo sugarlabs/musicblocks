@@ -13,7 +13,7 @@
    global
 
    last, _, ValueBlock, FlowClampBlock, FlowBlock, MusicBlocks, Mouse,
-   NOINPUTERRORMSG, NANERRORMSG, toFixed2, _THIS_IS_MUSIC_BLOCKS_
+   NOINPUTERRORMSG, NANERRORMSG, toFixed2, _THIS_IS_MUSIC_BLOCKS_, WRAP
  */
 
 /*
@@ -28,6 +28,8 @@
     NOINPUTERRORMSG, NANERRORMSG
    - js/utils/utils.js
    toFixed2
+   - js/toolbar-ui.js
+    WRAP
  */
 
 /* exported setupGraphicsBlocks */
@@ -40,6 +42,19 @@ function setupGraphicsBlocks(activity) {
         }
         logo.phraseMaker.rowLabels.push(activity.blocks.blockList[blk].name);
         logo.phraseMaker.rowArgs.push(rowArgs);
+    }
+
+    /**
+     * A Wrap clamp's value wins; without one, the toolbar Wrap setting applies.
+     * The value is read from the mouse that actually moves (the owner, when the
+     * running turtle is a companion), because that is the one the painter reads.
+     * @param {number} turtle - The turtle number.
+     * @returns {boolean} Whether Wrap Mode is on for this turtle.
+     */
+    function isWrapOn(turtle) {
+        const mover = activity.turtles.companionTurtle(turtle);
+        const wrap = activity.turtles.ithTurtle(mover).painter.wrap;
+        return wrap !== null ? wrap : WRAP;
     }
 
     /**
@@ -642,7 +657,7 @@ function setupGraphicsBlocks(activity) {
          */
         flow(args, logo, turtle, blk) {
             const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle));
-            const isWrap = activity.turtles.ithTurtle(turtle).painter.wrap;
+            const isWrap = isWrapOn(turtle);
 
             if (args.length === 2) {
                 if (
@@ -652,15 +667,12 @@ function setupGraphicsBlocks(activity) {
                     !Number.isFinite(args[1])
                 ) {
                     activity.errorMsg(NANERRORMSG, blk);
-                } else if (
-                    (args[1] > 5000 || args[1] < -5000) &&
-                    (isWrap === false || isWrap === null)
-                ) {
+                } else if ((args[1] > 5000 || args[1] < -5000) && !isWrap) {
                     activity.errorMsg(
                         _("Value must be within -5000 to 5000 when Wrap Mode is off."),
                         blk
                     );
-                } else if ((args[1] > 20000 || args[1] < -20000) && isWrap === true) {
+                } else if ((args[1] > 20000 || args[1] < -20000) && isWrap) {
                     activity.errorMsg(
                         _("Value must be within -20000 to 20000 when Wrap Mode is on."),
                         blk
@@ -791,7 +803,7 @@ function setupGraphicsBlocks(activity) {
          */
         flow(args, logo, turtle, blk) {
             const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle));
-            const isWrap = activity.turtles.ithTurtle(turtle).painter.wrap;
+            const isWrap = isWrapOn(turtle);
 
             if (args.length === 2) {
                 if (
@@ -803,7 +815,7 @@ function setupGraphicsBlocks(activity) {
                     activity.errorMsg(NANERRORMSG, blk);
                 } else if (
                     (args[0] > 5000 || args[1] > 5000 || args[0] < -5000 || args[1] < -5000) &&
-                    (isWrap === false || isWrap === null)
+                    !isWrap
                 ) {
                     activity.errorMsg(
                         _("Value must be within -5000 to 5000 when Wrap Mode is off."),
@@ -811,7 +823,7 @@ function setupGraphicsBlocks(activity) {
                     );
                 } else if (
                     (args[0] > 20000 || args[1] > 20000 || args[0] < -20000 || args[1] < -20000) &&
-                    isWrap === true
+                    isWrap
                 ) {
                     activity.errorMsg(
                         _("Value must be within -20000 to 20000 when Wrap Mode is on."),
@@ -1034,20 +1046,17 @@ function setupGraphicsBlocks(activity) {
          */
         flow(args, logo, turtle, blk) {
             const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle));
-            const isWrap = activity.turtles.ithTurtle(turtle).painter.wrap;
+            const isWrap = isWrapOn(turtle);
 
             if (args.length === 1) {
                 if (typeof args[0] === "string" || !Number.isFinite(args[0])) {
                     activity.errorMsg(NANERRORMSG, blk);
-                } else if (
-                    (args[0] > 5000 || args[0] < -5000) &&
-                    (isWrap === false || isWrap === null)
-                ) {
+                } else if ((args[0] > 5000 || args[0] < -5000) && !isWrap) {
                     activity.errorMsg(
                         _("Value must be within -5000 to 5000 when Wrap Mode is off."),
                         blk
                     );
-                } else if ((args[0] > 20000 || args[0] < -20000) && isWrap === true) {
+                } else if ((args[0] > 20000 || args[0] < -20000) && isWrap) {
                     activity.errorMsg(
                         _("Value must be within -20000 to 20000 when Wrap Mode is on."),
                         blk
@@ -1119,20 +1128,17 @@ function setupGraphicsBlocks(activity) {
          */
         flow(args, logo, turtle, blk) {
             const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle));
-            const isWrap = activity.turtles.ithTurtle(turtle).painter.wrap;
+            const isWrap = isWrapOn(turtle);
 
             if (args.length === 1) {
                 if (typeof args[0] === "string" || !Number.isFinite(args[0])) {
                     activity.errorMsg(NANERRORMSG, blk);
-                } else if (
-                    (args[0] > 5000 || args[0] < -5000) &&
-                    (isWrap === false || isWrap === null)
-                ) {
+                } else if ((args[0] > 5000 || args[0] < -5000) && !isWrap) {
                     activity.errorMsg(
                         _("Value must be within -5000 to 5000 when Wrap Mode is off."),
                         blk
                     );
-                } else if ((args[0] > 20000 || args[0] < -20000) && isWrap === true) {
+                } else if ((args[0] > 20000 || args[0] < -20000) && isWrap) {
                     activity.errorMsg(
                         _("Value must be within -20000 to 20000 when Wrap Mode is on."),
                         blk
