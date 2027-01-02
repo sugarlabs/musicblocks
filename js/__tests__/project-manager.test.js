@@ -1878,6 +1878,26 @@ describe("newProject / _afterDelete", () => {
         expect(pm._afterDelete).toHaveBeenCalled();
     });
 
+    it("waits for a project that is still loading before starting a new one", () => {
+        const activity = makeActivity();
+        activity.blocks.isLoading.mockReturnValue(true);
+        activity.blocks.runAfterLoad = jest.fn();
+        const pm = new ProjectManager(activity);
+        pm._afterDelete = jest.fn();
+
+        pm.newProject();
+        expect(pm._afterDelete).not.toHaveBeenCalled();
+
+        const [onLoaded, onFailure] = activity.blocks.runAfterLoad.mock.calls[0];
+        onLoaded();
+        expect(pm._afterDelete).toHaveBeenCalledTimes(1);
+
+        const error = new Error("load failed");
+        onFailure(error);
+        expect(activity.errorMsg).toHaveBeenCalledWith(error);
+        expect(pm._afterDelete).toHaveBeenCalledTimes(1);
+    });
+
     it("stops running turtles before deleting", () => {
         const activity = makeActivity({
             turtles: { ...makeActivity().turtles, running: jest.fn(() => true) }
@@ -1953,23 +1973,57 @@ describe("newProject / _afterDelete", () => {
         }
     });
 
-    it("does not use planet path when project name is 'My Project'", () => {
+    it("saves a project named 'My Project' and starts the new one in its own slot", async () => {
+        const calls = [];
         const planet = {
             planet: {},
             getCurrentProjectName: jest.fn(() => "My Project"),
-            saveLocally: jest.fn(),
-            initialiseNewProject: jest.fn()
+            saveLocally: jest.fn(async () => calls.push("save")),
+            initialiseNewProject: jest.fn(async () => calls.push("initialise"))
         };
         const activity = makeActivity({ planet });
         const pm = new ProjectManager(activity);
-        jest.useFakeTimers();
+        pm._loadStart = jest.fn(async () => {
+            await Promise.resolve();
+            calls.push("load");
+        });
 
         pm._afterDelete();
-        jest.advanceTimersByTime(1000);
+        await new Promise(resolve => setTimeout(resolve, 0));
 
-        expect(activity.sendAllToTrash).toHaveBeenCalled();
-        jest.useRealTimers();
+        // The last save puts the starter blocks in the new project.
+        expect(calls).toEqual(["save", "initialise", "load", "save"]);
     });
+
+    it.each(["resolves", "rejects"])(
+        "ignores New project until the one being started %s",
+        async outcome => {
+            const planet = {
+                planet: {},
+                getCurrentProjectName: jest.fn(() => "My Project"),
+                saveLocally: jest.fn(async () => {}),
+                initialiseNewProject: jest.fn(async () => "id")
+            };
+            const pm = new ProjectManager(makeActivity({ planet }));
+            let finishLoad;
+            pm._loadStart = jest.fn(
+                () =>
+                    new Promise((resolve, reject) => {
+                        finishLoad = outcome === "resolves" ? resolve : reject;
+                    })
+            );
+
+            pm.newProject();
+            pm.newProject();
+            expect(planet.initialiseNewProject).toHaveBeenCalledTimes(1);
+            expect(pm._loadStart).toHaveBeenCalledTimes(1);
+
+            finishLoad();
+            await new Promise(resolve => setTimeout(resolve, 0));
+            pm.newProject();
+            expect(pm._loadStart).toHaveBeenCalledTimes(2);
+        }
+    );
 });
 
 // ---------------------------------------------------------------------------
