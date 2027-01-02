@@ -248,7 +248,7 @@ class MusicBlocks {
         globalActivity.logo.prepSynths();
         globalActivity.logo.firstNoteTime = null;
 
-        Mouse.MouseList.forEach(mouse => mouse.run());
+        [...Mouse.MouseList].forEach(mouse => mouse.run());
     }
 
     /**
