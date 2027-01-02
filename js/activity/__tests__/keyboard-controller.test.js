@@ -349,6 +349,101 @@ describe("KeyboardController", () => {
             expect(blocks.blockMoved).toHaveBeenCalledTimes(2);
         });
 
+        it("joins the moves of a held arrow key into one undo step", async () => {
+            const activity = makeActivity();
+            const { blocks } = activity;
+            blocks.activeBlock = 0;
+            blocks.actionHistory = [];
+            const loose = { parent: null, slot: null };
+            const docked = { parent: 1, slot: 2 };
+            let x = 0;
+            const press = async (repeat, to = loose) => {
+                blocks.blockMoved.mockImplementationOnce(async () => {
+                    const from = blocks.actionHistory.at(-1)?.to ?? docked;
+                    const blockId = blocks.activeBlock;
+                    blocks.actionHistory.push({ blockId, from, to, oldX: x, newX: x + 10 });
+                    x += 10;
+                });
+                controller.__keyPressed(makeEvent({ keyCode: KEYCODE.RIGHT, repeat }));
+                await new Promise(resolve => setTimeout(resolve, 0));
+            };
+            const steps = () => blocks.actionHistory.map(({ oldX, newX }) => [oldX, newX]);
+            const controller = createController(activity);
+
+            await press(false);
+            await press(true);
+            await press(true);
+            expect(blocks.actionHistory).toEqual([
+                { blockId: 0, from: docked, to: loose, oldX: 0, oldY: undefined, newX: 30 }
+            ]);
+
+            // A new press starts a new step.
+            await press(false);
+            expect(steps()).toEqual([
+                [0, 30],
+                [30, 40]
+            ]);
+
+            // So does leaving a dock the block landed in.
+            await press(true, docked);
+            await press(true);
+            expect(steps()).toEqual([
+                [0, 30],
+                [30, 50],
+                [50, 60]
+            ]);
+
+            // And so does another block, or a step recorded in between.
+            blocks.blockList[1] = blocks.blockList[0];
+            blocks.activeBlock = 1;
+            await press(true);
+            blocks.actionHistory.push({ type: "restore", blockId: 1 });
+            await press(true);
+            expect(blocks.actionHistory.length).toBe(6);
+        });
+
+        it("keeps a step that is recorded while a held arrow key move is waiting", async () => {
+            const activity = makeActivity();
+            const { blocks } = activity;
+            blocks.activeBlock = 0;
+            blocks.actionHistory = [];
+            const loose = { parent: null, slot: null };
+            const edit = { type: "value_change", blockId: 5 };
+            const move = { blockId: 0, from: loose, to: loose, oldX: 0, newX: 10 };
+            const controller = createController(activity);
+
+            blocks.blockMoved.mockImplementationOnce(async () => {
+                blocks.actionHistory.push(move);
+            });
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.RIGHT }));
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            const next = { ...move, oldX: 10, newX: 20 };
+            blocks.blockMoved.mockImplementationOnce(async () => {
+                blocks.actionHistory.push(edit, next);
+            });
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.RIGHT, repeat: true }));
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            expect(blocks.actionHistory).toEqual([move, edit, next]);
+        });
+
+        it("keeps a held arrow key that moves nothing out of earlier steps", async () => {
+            const activity = makeActivity();
+            const { blocks } = activity;
+            blocks.activeBlock = 0;
+            const earlier = { blockId: 0, to: { parent: null }, oldX: 0, newX: 10 };
+            blocks.actionHistory = [earlier];
+            blocks.blockMoved.mockImplementation(async () => {});
+            const controller = createController(activity);
+
+            for (const repeat of [false, true]) {
+                controller.__keyPressed(makeEvent({ keyCode: KEYCODE.RIGHT, repeat }));
+                await new Promise(resolve => setTimeout(resolve, 0));
+            }
+            expect(blocks.actionHistory).toEqual([earlier]);
+        });
+
         it("skips arrow keys while an undo or redo is running", () => {
             const activity = makeActivity();
             const { blocks } = activity;

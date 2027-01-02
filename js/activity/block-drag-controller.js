@@ -1633,7 +1633,10 @@ class BlockDragController {
                 move.argClampAfter = blocks._snapshotArgSlots(move.argClampBefore.blk, thisBlock);
             }
             const sameDock = move.to.parent === move.from.parent && move.to.slot === move.from.slot;
-            if (move.oldX !== move.newX || move.oldY !== move.newY || !sameDock) {
+            // A block that snapped back into the dock it came from has not moved.
+            const movedLoose =
+                move.to.parent === null && (move.oldX !== move.newX || move.oldY !== move.newY);
+            if (movedLoose || !sameDock) {
                 blocks.actionHistory.push(move);
                 blocks.redoActionHistory = [];
             }

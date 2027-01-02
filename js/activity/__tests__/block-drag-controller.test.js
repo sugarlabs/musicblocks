@@ -3225,6 +3225,28 @@ describe("BlockDragController", () => {
 
                 expect(blocks.actionHistory).toEqual([]);
             });
+
+            it("records nothing when a moved block snaps back into its dock", async () => {
+                const { blocks, host, moving } = makeLooseOnDock();
+                const target = blocks
+                    .findKeyboardDropTargets(1)
+                    .find(t => t.targetBlock === 0 && t.connectionIndex === 1);
+                await blocks.dropBlockAtTarget(1, target);
+                blocks.actionHistory = [];
+                const redo = [{ type: "move" }];
+                blocks.redoActionHistory = redo;
+
+                blocks.dragStartX = moving.container.x;
+                blocks.dragStartY = moving.container.y;
+                moving.container.x += 5;
+                blocks.adjustDocks.mockClear();
+                await blocks.blockMoved(1);
+
+                expect(host.connections[1]).toBe(1);
+                expect(blocks.adjustDocks).toHaveBeenCalledWith(0, true);
+                expect(blocks.actionHistory).toEqual([]);
+                expect(blocks.redoActionHistory).toBe(redo);
+            });
         });
 
         it("connects to the chosen dock when another compatible dock sits at the same spot", async () => {
