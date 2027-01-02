@@ -477,7 +477,16 @@ class GIFAnimator {
             document.body.appendChild(container);
 
             gifPlayer = new window.SuperGif({ gif: img });
-            await new Promise(resolve => gifPlayer.load(resolve));
+
+            const loaded = await new Promise(resolve => {
+                gifPlayer.load(resolve);
+            });
+
+            if (loaded === false) {
+                gifPlayer.pause();
+                this._removeElement(container);
+                return null;
+            }
 
             if (generation !== this.generation) {
                 gifPlayer.pause();

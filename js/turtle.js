@@ -802,6 +802,56 @@ Turtle.TurtleView = class {
             bitmap.rotation = this.orientation;
             this.activity.refreshCanvas();
         };
+
+        image.onerror = () => {
+            if (
+                requestId !== this._imageRequestId ||
+                (gifAnimator && gifAnimator.generation !== animatorGeneration)
+            ) {
+                return;
+            }
+
+            this.activity.errorMsg(_("Failed to load image"));
+
+            const fallbackImage = new Image();
+
+            fallbackImage.onload = () => {
+                if (
+                    requestId !== this._imageRequestId ||
+                    (gifAnimator && gifAnimator.generation !== animatorGeneration)
+                ) {
+                    return;
+                }
+
+                const bitmap = new createjs.Bitmap(fallbackImage);
+                this.imageContainer.addChild(bitmap);
+                this._media.push(bitmap);
+
+                bitmap.scaleX = Number(size) / fallbackImage.width;
+                bitmap.scaleY = bitmap.scaleX;
+                bitmap.scale = bitmap.scaleX;
+                bitmap.x = this.container.x;
+                bitmap.y = this.container.y;
+                bitmap.regX = fallbackImage.width / 2;
+                bitmap.regY = fallbackImage.height / 2;
+                bitmap.rotation = this.orientation;
+
+                this.activity.refreshCanvas();
+            };
+
+            fallbackImage.src =
+                "data:image/svg+xml;charset=utf-8," +
+                encodeURIComponent(`
+                    <svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+                        <rect x="2" y="2" width="92" height="92" rx="12" fill="#eeeeee" stroke="#bdbdbd" stroke-width="2"/>
+                        <rect x="23" y="25" width="50" height="42" rx="4" fill="none" stroke="#757575" stroke-width="4"/>
+                        <circle cx="59" cy="37" r="5" fill="#757575"/>
+                        <path d="M26 61 L42 45 L52 55 L59 48 L70 61" fill="none" stroke="#757575" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M23 74 L73 20" stroke="#d32f2f" stroke-width="5" stroke-linecap="round"/>
+                    </svg>
+                `);
+        };
+
         image.src = myImage;
     }
 

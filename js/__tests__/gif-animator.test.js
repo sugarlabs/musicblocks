@@ -139,6 +139,29 @@ describe("GIFAnimator", () => {
             expect(animator.isRunning).toBe(true);
         });
 
+        test("returns null and cleans up when GIF loading fails", async () => {
+            mockSuperGifInstance.load.mockImplementation(callback => {
+                callback(false);
+            });
+
+            const id = await animator.createAnimation(
+                validGifData,
+                mockCanvas,
+                10,
+                10,
+                100,
+                100,
+                0
+            );
+
+            expect(mockSuperGifInstance.load).toHaveBeenCalled();
+            expect(id).toBeNull();
+            expect(animator.getActiveCount()).toBe(0);
+            expect(animator.isRunning).toBe(false);
+            expect(mockSuperGifInstance.pause).toHaveBeenCalled();
+            expect(document.body.querySelectorAll("img").length).toBe(0);
+        });
+
         test("returns null and cleans up if GIF has <= 1 frame (static)", async () => {
             mockSuperGifInstance.get_length.mockReturnValue(1);
 
