@@ -153,4 +153,69 @@ describe("Express server static file access control (SEC-04)", () => {
             expect(status).toBe(400);
         });
     });
+
+    describe("Baseline HTTP security headers", () => {
+        test.each(["/", "/env.js", "/healthz", "/js/gitDropdown.js", "/package.json"])(
+            "sets baseline security headers and omits X-Powered-By on %s",
+            async route => {
+                const res = await fetch(`${baseUrl}${route}`);
+                expect(res.headers.get("x-powered-by")).toBeNull();
+                expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+                expect(res.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+                expect(res.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+                expect(res.headers.get("strict-transport-security")).toBeNull();
+            }
+        );
+
+        test("sets baseline security headers on 400 Bad Request responses", async () => {
+            const res = await new Promise((resolve, reject) => {
+                const req = http.request(
+                    { hostname: "127.0.0.1", port: serverPort, path: "/%FF%FE", method: "GET" },
+                    response => {
+                        response.resume();
+                        resolve(response);
+                    }
+                );
+                req.on("error", reject);
+                req.end();
+            });
+            expect(res.statusCode).toBe(400);
+            expect(res.headers["x-powered-by"]).toBeUndefined();
+            expect(res.headers["x-content-type-options"]).toBe("nosniff");
+            expect(res.headers["x-frame-options"]).toBe("SAMEORIGIN");
+            expect(res.headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+            expect(res.headers["strict-transport-security"]).toBeUndefined();
+        });
+
+        test("emits HSTS only for direct HTTPS requests in production mode", () => {
+            const originalEnv = process.env.NODE_ENV;
+            process.env.NODE_ENV = "production";
+            try {
+                let prodApp;
+                jest.isolateModules(() => {
+                    prodApp = require("../../index");
+                });
+                const headers = {};
+                const res = {
+                    setHeader: (k, v) => {
+                        headers[k.toLowerCase()] = v;
+                    },
+                    removeHeader: () => {}
+                };
+                const middleware = prodApp.router.stack.find(
+                    layer => !layer.route && layer.name === "<anonymous>"
+                ).handle;
+
+                middleware({ secure: false }, res, () => {});
+                expect(headers["strict-transport-security"]).toBeUndefined();
+
+                middleware({ secure: true }, res, () => {});
+                expect(headers["strict-transport-security"]).toBe(
+                    "max-age=31536000; includeSubDomains"
+                );
+            } finally {
+                process.env.NODE_ENV = originalEnv;
+            }
+        });
+    });
 });
