@@ -2033,6 +2033,104 @@ describe("Utility Functions (logic-only)", () => {
         });
     });
 
+    describe("sample center notes", () => {
+        // Bassoon and celeste are stored as MP3, which can't be measured without decoding it.
+        const MP3_VOICES = ["bassoon", "celeste"];
+        const { SAMPLE_INFO } = synthutilsModule;
+        const voices = Object.keys(SAMPLE_INFO.voice).filter(name => !MP3_VOICES.includes(name));
+        const LETTERS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+        const loadVoiceSamples = name => {
+            const { path: samplePath, global: getter } = SAMPLE_INFO.voice[name];
+            const file = path.join(__dirname, "../../../sounds", samplePath + ".js");
+            return new Function(fs.readFileSync(file, "utf8") + `\nreturn ${getter}();`)();
+        };
+
+        const readWav = dataUri => {
+            const wav = Buffer.from(dataUri.split(",")[1], "base64");
+            const chunks = {};
+            for (let at = 12; at + 8 <= wav.length;) {
+                const size = wav.readUInt32LE(at + 4);
+                chunks[wav.toString("latin1", at, at + 4)] = wav.subarray(at + 8, at + 8 + size);
+                at += 8 + size + (size % 2);
+            }
+            const format = chunks["fmt "];
+            const isFloat = format.readUInt16LE(0) === 3;
+            const frameBytes = format.readUInt16LE(12);
+            const sampleBytes = format.readUInt16LE(14) / 8;
+            return {
+                rate: format.readUInt32LE(4),
+                length: Math.floor(chunks.data.length / frameBytes),
+                // The first channel is enough to hear the pitch.
+                sampleAt: i =>
+                    isFloat
+                        ? chunks.data.readFloatLE(i * frameBytes)
+                        : chunks.data.readIntLE(i * frameBytes, sampleBytes)
+            };
+        };
+
+        // The pitch a sample sounds, as a MIDI note number: the shortest delay at which a
+        // tenth of a second of it repeats itself.
+        const soundingPitch = dataUri => {
+            const { rate, length, sampleAt } = readWav(dataUri);
+            const size = Math.round(rate / 10);
+            let start = 0;
+            let loudest = 0;
+            for (let at = 0; at + 3 * size <= length; at += size) {
+                let energy = 0;
+                for (let i = 0; i < size; i += 8) energy += sampleAt(at + i) ** 2;
+                if (energy > loudest) {
+                    loudest = energy;
+                    start = at + size; // Past the attack.
+                }
+            }
+            const wave = Float64Array.from({ length: 2 * size }, (_, i) => sampleAt(start + i));
+
+            const shortest = Math.floor(rate / 2000);
+            const longest = Math.ceil(rate / 100);
+            const match = [];
+            for (let lag = shortest; lag <= longest; lag++) {
+                let product = 0;
+                let power = 0;
+                let laggedPower = 0;
+                for (let i = 0; i < size; i++) {
+                    product += wave[i] * wave[i + lag];
+                    power += wave[i] ** 2;
+                    laggedPower += wave[i + lag] ** 2;
+                }
+                match[lag] = product / Math.sqrt(power * laggedPower);
+            }
+
+            const isPeak = lag => match[lag] >= match[lag - 1] && match[lag] >= match[lag + 1];
+            const peaks = [];
+            for (let lag = shortest + 1; lag < longest; lag++) {
+                if (isPeak(lag)) peaks.push(lag);
+            }
+            const best = Math.max(...peaks.map(lag => match[lag]));
+            const lag = peaks.find(peak => match[peak] > 0.95 * best);
+            const [before, at, after] = [match[lag - 1], match[lag], match[lag + 1]];
+            const period = lag + (before - after) / (2 * (before - 2 * at + after));
+            return 69 + 12 * Math.log2(rate / period / 440);
+        };
+
+        it.each(voices)("tunes %s to the pitch its sample sounds", name => {
+            const synth = new SynthClass();
+            synth.loadSamples();
+            synth.samples.voice[name] = loadVoiceSamples(name);
+
+            const { noteDict } = synth._createSampleSynth("turtle0", name, name);
+            const centerNotes = Object.entries(noteDict);
+            expect(centerNotes.length).toBeGreaterThan(0);
+
+            for (const [note, sample] of centerNotes) {
+                // Some voices are set an octave away from their sample, so only the note is compared.
+                const semitonesOff = soundingPitch(sample) - LETTERS.indexOf(note.slice(0, -1));
+                const fromNearestOctave = semitonesOff - 12 * Math.round(semitonesOff / 12);
+                expect(Math.abs(fromNearestOctave)).toBeLessThan(0.5);
+            }
+        });
+    });
+
     describe("startSound", () => {
         it("it should start the sound", () => {
             expect(startSound("turtle1", "guitar", "A")).toBe(undefined);
