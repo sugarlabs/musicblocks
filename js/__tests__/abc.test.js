@@ -1751,6 +1751,54 @@ describe("processABCNotes - bar lines", () => {
         expect(exportBody(staged)).toContain("| !<(!D4");
     });
 
+    it.each([
+        ["begin crescendo", "!<(!"],
+        ["end crescendo", "!<)!"],
+        ["begin decrescendo", "!>(!"],
+        ["end decrescendo", "!>)!"]
+    ])("starts a new line before a waiting %s, not after it", (marker, decoration) => {
+        const staged = [...quarters(8), marker, note("D4")];
+
+        expect(exportBody(staged)).toContain(`| \n${decoration}D4`);
+    });
+
+    it("starts a new line before a waiting mark in the middle of a measure", () => {
+        const staged = ["meter", 3, 4, ...quarters(8), "begin crescendo", note("D4")];
+
+        expect(exportBody(staged)).toMatch(/[^|] \n!<\(!D4/);
+    });
+
+    it.each([
+        ["begin crescendo", "!<(!"],
+        ["end crescendo", "!<)!"],
+        ["begin decrescendo", "!>(!"],
+        ["end decrescendo", "!>)!"]
+    ])("breaks the line before a waiting %s, not after it", (marker, decoration) => {
+        const staged = [...quarters(2), marker, "break", note("D4")];
+
+        expect(exportBody(staged)).toContain(` \n${decoration}D4`);
+    });
+
+    it("keeps a leading crescendo with its note when a break follows the mark", () => {
+        const staged = ["begin crescendo", "break", note("D4")];
+
+        expect(exportBody(staged)).toMatch(/^!<\(!D4/);
+    });
+
+    it.each([
+        ["a waiting begin crescendo", ["begin crescendo"], "!<(!"],
+        ["a waiting end crescendo", ["end crescendo"], "!<)!"],
+        ["a waiting begin decrescendo", ["begin decrescendo"], "!>(!"],
+        ["a waiting end decrescendo", ["end decrescendo"], "!>)!"],
+        ["no waiting mark", [], ""]
+    ])("adds no blank line after a voice's meter with %s", (_, marks, decoration) => {
+        const staged = ["meter", 3, 4, ...quarters(8), ...marks, "voice two", note("D4")];
+        const body = exportBody(staged);
+
+        expect(body).toContain(`M:3/4\n${decoration}D4`);
+        expect(body).not.toContain("\n\n");
+    });
+
     // A note that runs over a barline would have to be split in two and tied for the
     // barline to have anywhere to go. Until then it costs that one barline, and the
     // barlines after it still land where they belong.
