@@ -84,8 +84,9 @@ class TrashController {
      * Restores a specific block (and its drag group) from the trash by id.
      * @param {number} blockId
      * @param {Array} [batch] - Defer docking until all parents are visible.
+     * @param {boolean} [addToHistory=true] - Whether undo can take a loose restore back.
      */
-    restoreTrashById(blockId, batch) {
+    restoreTrashById(blockId, batch, addToHistory = true) {
         const activity = this.activity;
         const blockIndex = activity.blocks.trashStacks.indexOf(blockId);
         if (blockIndex === -1) return; // Block not found in trash
@@ -299,10 +300,23 @@ class TrashController {
         activity.refreshCanvas();
 
         // Undo already docks its own restored stack.
-        if (dock && !activity.blocks.isUndoingOrRedoing) {
+        const { blocks } = activity;
+        if (dock && !blocks.isUndoingOrRedoing) {
             const entry = { blockId, dock };
             if (batch) batch.push(entry);
             else return this._reconnectRestored([entry]);
+        } else if (
+            addToHistory &&
+            blocks.actionHistory &&
+            !blocks.isUndoingOrRedoing &&
+            // Trashing an action again also removes its calls and palette entry,
+            // which redo does not bring back.
+            blocks.blockList[blockId].name !== "action"
+        ) {
+            // A loose stack has no dock to go back to, but undo must still trash it again.
+            // Bulk trash records string ids, but undo trashes the block by number.
+            blocks.actionHistory.push({ type: "restore", blockId: Number(blockId) });
+            blocks.redoActionHistory = [];
         }
     }
 
@@ -548,7 +562,7 @@ const setupTrashController = activity => {
 
     activity.restoreTrash = () => controller.restoreTrash();
     activity.restoreTrashPop = () => controller.restoreLastFromTrash();
-    activity._restoreTrashById = blockId => controller.restoreTrashById(blockId);
+    activity._restoreTrashById = (...args) => controller.restoreTrashById(...args);
     activity._renderTrashView = () => controller.renderTrashView();
     activity._showTrashPreviewPopup = (imgSrc, event) =>
         controller._showTrashPreviewPopup(imgSrc, event);

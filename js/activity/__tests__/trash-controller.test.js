@@ -184,6 +184,48 @@ describe("TrashController.restoreTrashById", () => {
         expect(activity.refreshCanvas).not.toHaveBeenCalled();
     });
 
+    test.each([1, "1"])("records the restore of loose stack %p so undo can take it back", id => {
+        const activity = makeActivity();
+        activity.blocks.blockList[1] = makeBlock({ name: "number" });
+        activity.blocks.trashStacks = [id];
+        activity.blocks.actionHistory = [];
+        activity.blocks.redoActionHistory = [{ type: "move", blockId: 1 }];
+        const controller = new TrashController(activity);
+
+        controller.restoreTrashById(id);
+
+        expect(activity.blocks.actionHistory).toEqual([{ type: "restore", blockId: 1 }]);
+        expect(activity.blocks.redoActionHistory).toEqual([]);
+    });
+
+    test("does not record the restore of a loose action stack", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList[1] = makeBlock({ name: "action", connections: [null, null] });
+        activity.blocks.trashStacks = [1];
+        activity.blocks.actionHistory = [];
+        const controller = new TrashController(activity);
+
+        controller.restoreTrashById(1);
+
+        expect(activity.blocks.actionHistory).toEqual([]);
+    });
+
+    test.each([
+        ["undo or redo is running", true, undefined],
+        ["the caller opts out", false, false]
+    ])("does not record a loose restore when %s", (_name, isUndoingOrRedoing, addToHistory) => {
+        const activity = makeActivity();
+        activity.blocks.blockList[1] = makeBlock({ name: "number" });
+        activity.blocks.trashStacks = [1];
+        activity.blocks.actionHistory = [];
+        activity.blocks.isUndoingOrRedoing = isUndoingOrRedoing;
+        const controller = new TrashController(activity);
+
+        controller.restoreTrashById(1, null, addToHistory);
+
+        expect(activity.blocks.actionHistory).toEqual([]);
+    });
+
     test("removes the block from trashStacks, repositions it, and shows it", () => {
         const activity = makeActivity();
         const block = makeBlock({ name: "note" });
