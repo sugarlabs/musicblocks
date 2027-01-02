@@ -184,8 +184,8 @@ describe("setupEnsembleBlocks", () => {
                 notesPlayed: [10, 20],
                 turtleTime: 100,
                 lastNotePlayed: ["C4", 0.5],
-                notePitches: [["C"]],
-                noteOctaves: [[4]],
+                notePitches: { 0: ["C"] },
+                noteOctaves: { 0: [4] },
                 noteValue: { 0: 4 },
                 noteBeat: [0.25],
                 inNoteBlock: [0],
@@ -793,10 +793,27 @@ describe("setupEnsembleBlocks", () => {
             expect(getNote).toHaveBeenCalled();
         });
 
+        it.each([
+            ["the named mouse", "Yertle", []],
+            ["the current mouse when none matches", "Missing", ["Cannot find turtle Missing"]]
+        ])("should read the note being built for %s", (_description, name, errors) => {
+            const { singer } = turtles.ithTurtle(0);
+            singer.lastNotePlayed = null;
+            singer.inNoteBlock = [3, 7];
+            singer.notePitches = { 3: ["D"], 7: ["A"] };
+            singer.noteOctaves = { 3: [4], 7: [5] };
+            getNote.mockImplementation((pitch, octave) => [pitch, octave]);
+            logo.parseArg.mockReturnValue(name);
+
+            expect(turtlePitchBlock.arg(logo, 0, blk, null)).toBe(40);
+            expect(pitchToNumber).toHaveBeenLastCalledWith("A", 5, "C", "equal");
+            expect(activity.errorMsg.mock.calls.map(([message]) => message)).toEqual(errors);
+        });
+
         it("should return default pitch if no notes available", () => {
             const tur = turtles.ithTurtle(0);
             tur.singer.lastNotePlayed = null;
-            tur.singer.notePitches = [];
+            tur.singer.notePitches = {};
             logo.parseArg.mockReturnValue("Yertle");
             turtlePitchBlock.arg(logo, 0, blk, null);
             expect(activity.errorMsg).toHaveBeenCalledWith(INVALIDPITCH, blk);
