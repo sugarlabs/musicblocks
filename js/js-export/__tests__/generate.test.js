@@ -490,6 +490,32 @@ describe("JSGenerate Class", () => {
         expect(console.log).toHaveBeenCalledWith("%cno action trees generated", "color: tomato");
     });
 
+    test("should print action trees even when startTrees is empty", () => {
+        JSGenerate.startTrees = [];
+        JSGenerate.actionTrees = [[["forward", [100], null]]];
+
+        JSGenerate.printStacksTree();
+
+        expect(console.log).toHaveBeenCalledWith("%cno start trees generated", "color: tomato");
+        expect(console.log).not.toHaveBeenCalledWith(
+            "%cno action trees generated",
+            "color: tomato"
+        );
+        expect(console.log).toHaveBeenCalledWith(
+            "\n   %c ACTION ",
+            "background: green; color: white; font-weight: bold"
+        );
+    });
+
+    test("should log no action trees when only startTrees is non-empty", () => {
+        JSGenerate.startTrees = [[["forward", [100], null]]];
+        JSGenerate.actionTrees = [];
+
+        JSGenerate.printStacksTree();
+
+        expect(console.log).toHaveBeenCalledWith("%cno action trees generated", "color: tomato");
+    });
+
     test("should handle invalid action name", () => {
         globalActivity.blocks.stackList = [1];
         globalActivity.blocks.blockList = {
@@ -775,6 +801,15 @@ describe("JSGenerate Class", () => {
                 "background: greenyellow; color: midnightblue; font-weight: bold"
             );
         });
+
+        test("should print divider for any truthy printStacksTree and printCode values", () => {
+            JSGenerate.run(2, 1);
+
+            expect(console.log).toHaveBeenCalledWith(
+                "%c _______________________________________",
+                "color: darkorange"
+            );
+        });
     });
     test("should set generateFailed when astring.generate throws", () => {
         JSGenerate.actionTrees = [];
@@ -841,7 +876,8 @@ describe("JSGenerate Class", () => {
 
         JSGenerate.printStacksTree();
 
-        expect(console.log).toHaveBeenCalledTimes(4);
+        expect(console.log).toHaveBeenCalledTimes(5);
+        expect(console.log).toHaveBeenCalledWith("%cno action trees generated", "color: tomato");
     });
 
     test("should run without printing separator when printCode is false", () => {

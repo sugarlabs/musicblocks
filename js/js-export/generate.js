@@ -349,7 +349,7 @@ class JSGenerate {
             }
         }
 
-        if (JSGenerate.startTrees.length === 0) {
+        if (JSGenerate.actionTrees.length === 0) {
             console.log("%cno action trees generated", "color: tomato");
         } else {
             for (const tree of JSGenerate.actionTrees) {
@@ -530,7 +530,7 @@ class JSGenerate {
 
         JSGenerate.generateCode(options);
 
-        if (printStacksTree & printCode) {
+        if (printStacksTree && printCode) {
             console.log("%c _______________________________________", "color: darkorange");
         }
 
