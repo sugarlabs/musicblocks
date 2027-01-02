@@ -160,8 +160,14 @@ if (typeof module !== "undefined" && module.exports) {
     var MusicUtilsSolfege =
         (typeof window !== "undefined" && window.MusicUtilsSolfege) ||
         (typeof require !== "undefined" ? require("./musicutils-solfege") : {});
-    var { noteIsSolfege, splitSolfege, i18nSolfege, splitScaleDegree, convertFromSolfege } =
-        MusicUtilsSolfege;
+    var {
+        noteIsSolfege,
+        splitSolfege,
+        i18nSolfege,
+        splitScaleDegree,
+        convertFromSolfege,
+        convertFromSolfegeWithOctave
+    } = MusicUtilsSolfege;
     var MusicUtilsModeWheel =
         (typeof window !== "undefined" && window.MusicUtilsModeWheel) ||
         (typeof require !== "undefined" ? require("./musicutils-modewheel") : {});
@@ -254,7 +260,7 @@ if (typeof module !== "undefined" && module.exports) {
    nthDegreeToPitch, getInterval, _parse_pitch_string, calcNoteValueToDisplay,
    durationToNoteValue, noteToFrequency, computeTargetPitchFrequency, getSolfege, splitScaleDegree,
    getNumNote, calcOctave, calcOctaveInterval, isInt,
-   convertFromSolfege, getPitchInfo, i18nSolfege,
+   convertFromSolfege, convertFromSolfegeWithOctave, getPitchInfo, i18nSolfege,
    convertFactor, getMeasurePosition, getMeterAnchor, saveMeterState, restoreMeterState,
    getReverseDrumMidi, getOctaveRatio, getEffectiveOctaveRatio, setOctaveRatio, getTemperamentsList,
    edoTransposition, edoTranspositionCents,
@@ -331,6 +337,7 @@ if (typeof module !== "undefined" && module.exports) {
         calcOctaveInterval,
         isInt,
         convertFromSolfege,
+        convertFromSolfegeWithOctave,
         convertFactor,
         getMeasurePosition,
         getMeterAnchor,

@@ -118,6 +118,59 @@ describe("musicutils-solfege", () => {
         // EQUIVALENTNATURALS then resolves the sharp/flat spelling to its natural.
         expect(solfege.convertFromSolfege("E♯")).toBe("F");
         expect(solfege.convertFromSolfege("B♯")).toBe("C");
+        expect(solfege.convertFromSolfege("E#")).toBe("F");
+        expect(solfege.convertFromSolfege("C##")).toBe("D");
+        // Double-accidental solfege names resolve via FIXEDSOLFEGE1.
+        expect(solfege.convertFromSolfege("do##")).toBe("D");
+        expect(solfege.convertFromSolfege("do♯♯")).toBe("D");
+        expect(solfege.convertFromSolfege("rebb")).toBe("C");
+        expect(solfege.convertFromSolfege("re♭♭")).toBe("C");
+        expect(solfege.convertFromSolfege("mi##")).toBe("F♯");
+        expect(solfege.convertFromSolfege("fa##")).toBe("G");
+        expect(solfege.convertFromSolfege("do#")).toBe("C♯");
+        expect(solfege.convertFromSolfege("dob")).toBe("B");
+        expect(solfege.convertFromSolfege("toString")).toBe("toString");
+        expect(solfege.convertFromSolfege("banana")).toBe("banana");
+    });
+
+    it("adjusts SPN octaves cleanly when enharmonic names cross B/C boundaries", () => {
+        expect(solfege.convertFromSolfegeWithOctave("B#", 4)).toEqual(["C", 5]);
+        expect(solfege.convertFromSolfegeWithOctave("B♯", 4)).toEqual(["C", 5]);
+        expect(solfege.convertFromSolfegeWithOctave("B##", 4)).toEqual(["C♯", 5]);
+        expect(solfege.convertFromSolfegeWithOctave("ti#", 4)).toEqual(["C", 5]);
+        expect(solfege.convertFromSolfegeWithOctave("ti##", 4)).toEqual(["C♯", 5]);
+        expect(solfege.convertFromSolfegeWithOctave("ti𝄪", 4)).toEqual(["C♯", 5]);
+
+        expect(solfege.convertFromSolfegeWithOctave("Cb", 4)).toEqual(["B", 3]);
+        expect(solfege.convertFromSolfegeWithOctave("C♭", 4)).toEqual(["B", 3]);
+        expect(solfege.convertFromSolfegeWithOctave("Cbb", 4)).toEqual(["B♭", 3]);
+        expect(solfege.convertFromSolfegeWithOctave("dob", 4)).toEqual(["B", 3]);
+        expect(solfege.convertFromSolfegeWithOctave("do𝄫", 4)).toEqual(["B♭", 3]);
+        expect(solfege.convertFromSolfegeWithOctave("dobb", 4)).toEqual(["B♭", 3]);
+
+        // Conversions inside the same octave keep the octave unchanged.
+        expect(solfege.convertFromSolfegeWithOctave("E#", 4)).toEqual(["F", 4]);
+        expect(solfege.convertFromSolfegeWithOctave("rebb", 4)).toEqual(["C", 4]);
+        expect(solfege.convertFromSolfegeWithOctave("la##", 4)).toEqual(["B", 4]);
+        expect(solfege.convertFromSolfegeWithOctave("hertz", 440)).toEqual(["hertz", 440]);
+        expect(solfege.convertFromSolfegeWithOctave("drum", null)).toEqual(["drum", null]);
+
+        // Verify converted frequencies match true SPN boundary pitches.
+        const [bSharpName, bSharpOct] = solfege.convertFromSolfegeWithOctave("B#", 4);
+        const [cFlatName, cFlatOct] = solfege.convertFromSolfegeWithOctave("Cb", 4);
+        const [tiDoubleName, tiDoubleOct] = solfege.convertFromSolfegeWithOctave("ti##", 4);
+        expect(musicutils.noteToFrequency(bSharpName + bSharpOct)).toBeCloseTo(
+            musicutils.noteToFrequency("C5"),
+            2
+        );
+        expect(musicutils.noteToFrequency(cFlatName + cFlatOct)).toBeCloseTo(
+            musicutils.noteToFrequency("B3"),
+            2
+        );
+        expect(musicutils.noteToFrequency(tiDoubleName + tiDoubleOct)).toBeCloseTo(
+            musicutils.noteToFrequency("C♯5"),
+            2
+        );
     });
 
     it("returns the seven solfege syllable names, high to low", () => {

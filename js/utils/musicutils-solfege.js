@@ -19,7 +19,8 @@
    exported
 
    noteIsSolfege, splitSolfege, getI18nSolfNotes, splitI18nSolfege,
-   i18nSolfege, splitScaleDegree, convertFromSolfege, MusicUtilsSolfege
+   i18nSolfege, splitScaleDegree, convertFromSolfege,
+   convertFromSolfegeWithOctave, MusicUtilsSolfege
  */
 
 // var, not const or let: a hoisted var in musicutils.js cannot redeclare a top-level const or let.
@@ -28,7 +29,8 @@ if (typeof module !== "undefined" && module.exports) {
     var MusicUtilsConstants =
         (typeof window !== "undefined" && window.MusicUtilsConstants) ||
         (typeof require !== "undefined" ? require("./musicutils-constants") : {});
-    var { SHARP, FLAT, SOLFNOTES, NATURAL, EQUIVALENTNATURALS } = MusicUtilsConstants;
+    var { SHARP, FLAT, DOUBLESHARP, DOUBLEFLAT, SOLFNOTES, NATURAL, EQUIVALENTNATURALS } =
+        MusicUtilsConstants;
     var MusicUtilsI18n =
         (typeof window !== "undefined" && window.MusicUtilsI18n) ||
         (typeof require !== "undefined" ? require("./musicutils-i18n") : {});
@@ -174,6 +176,14 @@ var splitScaleDegree = value => {
     return [note, attr];
 };
 
+function _normalizeSolfegeAccidentals(note) {
+    return note
+        .replace(/##|♯♯/g, DOUBLESHARP)
+        .replace(/bb|♭♭/g, DOUBLEFLAT)
+        .replace(/#/g, SHARP)
+        .replace(/b/g, FLAT);
+}
+
 /**
  * Convert a solfege note to a common letter class.
  * @function
@@ -182,19 +192,64 @@ var splitScaleDegree = value => {
  */
 var convertFromSolfege = note => {
     if (typeof note === "string") {
-        const unicodeNote = note.replace("#", SHARP).replace("b", FLAT);
-        if (unicodeNote in FIXEDSOLFEGE1) {
+        const unicodeNote = _normalizeSolfegeAccidentals(note);
+        if (Object.prototype.hasOwnProperty.call(FIXEDSOLFEGE1, unicodeNote)) {
             note = FIXEDSOLFEGE1[unicodeNote];
+        } else if (Object.prototype.hasOwnProperty.call(EQUIVALENTNATURALS, unicodeNote)) {
+            note = EQUIVALENTNATURALS[unicodeNote];
         }
     }
     // Convert to common letter class
-    if (note in FIXEDSOLFEGE1) {
+    if (Object.prototype.hasOwnProperty.call(FIXEDSOLFEGE1, note)) {
         note = FIXEDSOLFEGE1[note];
     }
-    if (note in EQUIVALENTNATURALS) {
+    if (Object.prototype.hasOwnProperty.call(EQUIVALENTNATURALS, note)) {
         note = EQUIVALENTNATURALS[note];
     }
     return note;
+};
+
+/**
+ * Convert a solfege or note name to its canonical letter class and adjust
+ * the paired SPN octave when enharmonic wrapping crosses the B/C boundary
+ * (e.g. B♯4 -> ["C", 5], C♭4 -> ["B", 3], ti##4 -> ["C♯", 5], do𝄫4 -> ["B♭", 3]).
+ * @function
+ * @param {string} note - The solfege or note name.
+ * @param {number} octave - The SPN octave paired with the note.
+ * @returns {[string, number]} The converted note name and adjusted octave.
+ */
+var convertFromSolfegeWithOctave = (note, octave) => {
+    const converter =
+        typeof globalThis !== "undefined" && typeof globalThis.convertFromSolfege === "function"
+            ? globalThis.convertFromSolfege
+            : convertFromSolfege;
+    const converted = converter(note);
+    if (typeof note !== "string") {
+        return [converted, octave];
+    }
+    const numOctave =
+        typeof octave === "number"
+            ? octave
+            : typeof octave === "string" && octave.trim() !== ""
+              ? Number(octave)
+              : NaN;
+    if (!Number.isFinite(numOctave)) {
+        return [converted, octave];
+    }
+    const normalized = _normalizeSolfegeAccidentals(note.trim());
+    const baseLetter = /^do(?:♯|♭|𝄪|𝄫)*$/u.test(normalized)
+        ? "C"
+        : /^ti(?:♯|♭|𝄪|𝄫)*$/u.test(normalized)
+          ? "B"
+          : normalized.charAt(0);
+    const convertedLetter = typeof converted === "string" ? converted.charAt(0) : "";
+    if (baseLetter === "B" && convertedLetter === "C") {
+        return [converted, numOctave + 1];
+    }
+    if (baseLetter === "C" && convertedLetter === "B") {
+        return [converted, numOctave - 1];
+    }
+    return [converted, octave];
 };
 
 var MusicUtilsSolfege = {
@@ -204,7 +259,8 @@ var MusicUtilsSolfege = {
     splitI18nSolfege,
     i18nSolfege,
     splitScaleDegree,
-    convertFromSolfege
+    convertFromSolfege,
+    convertFromSolfegeWithOctave
 };
 
 if (typeof module !== "undefined" && module.exports) {

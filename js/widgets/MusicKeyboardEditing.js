@@ -13,8 +13,8 @@
    global
 
    docById, platformColor, last, debugLog, Singer, wheelnav, slicePath, getNote,
-   noteToFrequency, i18nSolfege, convertFromSolfege, normalizeNoteAccidentals,
-   FIXEDSOLFEGE1, DEFAULTVOICE, PREVIEWVOLUME, LETTER_SEMITONES
+   noteToFrequency, i18nSolfege, convertFromSolfege, convertFromSolfegeWithOctave,
+   normalizeNoteAccidentals, FIXEDSOLFEGE1, DEFAULTVOICE, PREVIEWVOLUME, LETTER_SEMITONES
 */
 /*
    Global locations
@@ -26,7 +26,7 @@
         Singer
     - js/utils/musicutils.js
         getNote, noteToFrequency, i18nSolfege, convertFromSolfege,
-        normalizeNoteAccidentals, FIXEDSOLFEGE1, DEFAULTVOICE
+        convertFromSolfegeWithOctave, normalizeNoteAccidentals, FIXEDSOLFEGE1, DEFAULTVOICE
     - js/utils/platformstyle.js
         platformColor
     - js/logo.js
@@ -118,8 +118,13 @@ const MusicKeyboardEditing = {
          * @param {number|string} octave
          * @returns {number} NaN if the name isn't a pitch.
          */
+        const resolvePitchAndOctave = (noteName, octave) =>
+            typeof convertFromSolfegeWithOctave === "function"
+                ? convertFromSolfegeWithOctave(noteName, octave)
+                : [convertFromSolfege(noteName), octave];
+
         const semitoneStep = (noteName, octave) => {
-            const name = convertFromSolfege(String(noteName));
+            const [name, adjOctave] = resolvePitchAndOctave(String(noteName), octave);
             let step = LETTER_SEMITONES[name.charAt(0)];
             if (step === undefined) {
                 return NaN;
@@ -127,7 +132,7 @@ const MusicKeyboardEditing = {
             for (const accidental of name.slice(1)) {
                 step += ACCIDENTALSTEPS[accidental] || 0;
             }
-            return Number(octave) * 12 + step;
+            return Number(adjOctave) * 12 + step;
         };
 
         /**
@@ -739,27 +744,23 @@ const MusicKeyboardEditing = {
          * Sorts the layout of notes based on their frequency values.
          * Removes duplicate notes and adjusts connections accordingly.
          */
+        const layoutNoteFrequency = item => {
+            if (item.noteName === "hertz") {
+                return item.noteOctave;
+            }
+            const [alphaName, adjOctave] = resolvePitchAndOctave(item.noteName, item.noteOctave);
+            return noteToFrequency(
+                alphaName + adjOctave,
+                this.activity.turtles.ithTurtle(0).singer.keySignature
+            );
+        };
+
         this._sortLayout = function () {
             this.layout.sort((a, b) => {
-                let aValue, bValue;
-                if (a.noteName === "hertz") {
-                    if (b.noteName !== "hertz") return 1;
-                    aValue = a.noteOctave;
-                } else {
-                    aValue = noteToFrequency(
-                        convertFromSolfege(a.noteName) + a.noteOctave,
-                        this.activity.turtles.ithTurtle(0).singer.keySignature
-                    );
-                }
-                if (b.noteName === "hertz") {
-                    if (a.noteName !== "hertz") return -1;
-                    bValue = b.noteOctave;
-                } else {
-                    bValue = noteToFrequency(
-                        convertFromSolfege(b.noteName) + b.noteOctave,
-                        this.activity.turtles.ithTurtle(0).singer.keySignature
-                    );
-                }
+                if (a.noteName === "hertz" && b.noteName !== "hertz") return 1;
+                if (b.noteName === "hertz" && a.noteName !== "hertz") return -1;
+                const aValue = layoutNoteFrequency(a);
+                const bValue = layoutNoteFrequency(b);
 
                 if (aValue === bValue) {
                     return a.blockNumber - b.blockNumber;
@@ -821,7 +822,11 @@ const MusicKeyboardEditing = {
             // Gap-fill from the real rows only. The padding rows are rebuilt here,
             // and keeping the old ones would duplicate a row added on top of one.
             this.displayLayout = originalLayout.map(note => {
-                return { ...note, noteName: convertFromSolfege(note.noteName) };
+                const [alphaName, adjOctave] = resolvePitchAndOctave(
+                    note.noteName,
+                    note.noteOctave
+                );
+                return { ...note, noteName: alphaName, noteOctave: adjOctave };
             });
 
             const sortedHertzList = this.displayLayout.filter(note => note.noteName === "hertz");
@@ -831,8 +836,11 @@ const MusicKeyboardEditing = {
 
             const originalNotesMap = {};
             for (const note of originalLayout) {
-                const alphaName = convertFromSolfege(note.noteName);
-                originalNotesMap[alphaName + note.noteOctave] = note;
+                const [alphaName, adjOctave] = resolvePitchAndOctave(
+                    note.noteName,
+                    note.noteOctave
+                );
+                originalNotesMap[alphaName + adjOctave] = note;
             }
 
             this.displayLayout = this.displayLayout.map(note => {
@@ -1108,10 +1116,11 @@ const MusicKeyboardEditing = {
                 }
                 this._mkbEl("labelcol" + (displayLayout.length - index - 1)).textContent =
                     i18nSolfege(noteName) + noteOctave;
+                const [resolvedName, resolvedOctave] = resolvePitchAndOctave(noteName, noteOctave);
                 const synthNote =
                     noteName === "hertz"
                         ? noteOctave
-                        : resolveSynthNoteName(convertFromSolfege(noteName), noteOctave);
+                        : resolveSynthNoteName(resolvedName, resolvedOctave);
                 for (const note of this._notesPlayed) {
                     if (note.blockNumber === block) {
                         note.noteOctave = synthNote;

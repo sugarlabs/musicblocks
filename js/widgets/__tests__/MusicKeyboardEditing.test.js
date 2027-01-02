@@ -452,4 +452,49 @@ describe("MusicKeyboardEditing", () => {
             expect(keyboard._notesPlayed).toEqual(notes);
         });
     });
+
+    describe("_sortLayout and _syncLayouts SPN octave-crossing", () => {
+        test("sorts and syncs B#4 above B4 and Cb4 below C4 when convertFromSolfegeWithOctave is loaded", () => {
+            const origConvert = global.convertFromSolfege;
+            const origConvertWithOctave = global.convertFromSolfegeWithOctave;
+            const origNoteToFrequency = global.noteToFrequency;
+            const mu = require("../../utils/musicutils.js");
+            global.convertFromSolfege = mu.convertFromSolfege;
+            global.convertFromSolfegeWithOctave = mu.convertFromSolfegeWithOctave;
+            global.noteToFrequency = mu.noteToFrequency;
+            try {
+                const fillChromaticGaps = jest.fn(list => list.map(item => ({ ...item })));
+                const keyboard = makeKeyboard({ fillChromaticGaps });
+                keyboard._createKeyboard = jest.fn();
+                keyboard.keyboardShown = false;
+                keyboard.noteNames = [];
+                keyboard.octaves = [];
+                keyboard.instruments = [];
+                keyboard._rowBlocks = [];
+                keyboard._notesPlayed = [];
+                keyboard.activity = {
+                    turtles: { ithTurtle: () => ({ singer: { keySignature: "C major" } }) },
+                    blocks: { blockList: {} }
+                };
+                keyboard.layout = [
+                    { noteName: "B#", noteOctave: 4, blockNumber: 10, voice: "piano" },
+                    { noteName: "B", noteOctave: 4, blockNumber: 11, voice: "piano" },
+                    { noteName: "Cb", noteOctave: 4, blockNumber: 12, voice: "piano" }
+                ];
+
+                keyboard._sortLayout();
+
+                expect(keyboard.layout.map(n => n.noteName)).toEqual(["Cb", "B", "B#"]);
+                expect(keyboard.displayLayout.map(n => n.noteName + n.noteOctave)).toEqual([
+                    "B3",
+                    "B4",
+                    "C5"
+                ]);
+            } finally {
+                global.convertFromSolfege = origConvert;
+                global.convertFromSolfegeWithOctave = origConvertWithOctave;
+                global.noteToFrequency = origNoteToFrequency;
+            }
+        });
+    });
 });
