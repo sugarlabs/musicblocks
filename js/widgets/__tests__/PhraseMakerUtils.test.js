@@ -155,18 +155,23 @@ describe("PhraseMakerUtils", () => {
 
     describe("generateDataURI", () => {
         describe("normal input", () => {
-            test("returns a data URI string for simple content", () => {
+            test("returns a valid RFC 2397 data URI string for simple content", () => {
                 const result = PhraseMakerUtils.generateDataURI("Hello World");
 
-                expect(result).toContain("data: text/html;charset=utf-8, ");
+                expect(result.startsWith("data:text/html;charset=utf-8,")).toBe(true);
+                expect(result).not.toContain("data: ");
+                expect(result).not.toContain("charset=utf-8, ");
             });
 
-            test("encodes the file content in the URI", () => {
+            test("encodes the file content in the URI without a leading space", () => {
                 const result = PhraseMakerUtils.generateDataURI("Hello World");
 
                 expect(result).toBe(
-                    "data: text/html;charset=utf-8, " + encodeURIComponent("Hello World")
+                    "data:text/html;charset=utf-8," + encodeURIComponent("Hello World")
                 );
+                expect(
+                    decodeURIComponent(result.slice("data:text/html;charset=utf-8,".length))
+                ).toBe("Hello World");
             });
 
             test("correctly encodes HTML content", () => {
@@ -189,7 +194,7 @@ describe("PhraseMakerUtils", () => {
                 const result = PhraseMakerUtils.generateDataURI(content);
 
                 expect(result).toBe(
-                    "data: text/html;charset=utf-8, " + encodeURIComponent("♪ Music ♫")
+                    "data:text/html;charset=utf-8," + encodeURIComponent("♪ Music ♫")
                 );
             });
 
@@ -197,9 +202,7 @@ describe("PhraseMakerUtils", () => {
                 const content = "line1\nline2\nline3";
                 const result = PhraseMakerUtils.generateDataURI(content);
 
-                expect(result).toBe(
-                    "data: text/html;charset=utf-8, " + encodeURIComponent(content)
-                );
+                expect(result).toBe("data:text/html;charset=utf-8," + encodeURIComponent(content));
             });
         });
 
@@ -207,20 +210,20 @@ describe("PhraseMakerUtils", () => {
             test("returns data URI prefix for empty string", () => {
                 const result = PhraseMakerUtils.generateDataURI("");
 
-                expect(result).toBe("data: text/html;charset=utf-8, ");
+                expect(result).toBe("data:text/html;charset=utf-8,");
             });
 
             test("handles whitespace-only string", () => {
                 const result = PhraseMakerUtils.generateDataURI("   ");
 
-                expect(result).toBe("data: text/html;charset=utf-8, " + encodeURIComponent("   "));
+                expect(result).toBe("data:text/html;charset=utf-8," + encodeURIComponent("   "));
             });
 
             test("handles very long string", () => {
                 const longStr = "a".repeat(10000);
                 const result = PhraseMakerUtils.generateDataURI(longStr);
 
-                expect(result).toContain("data: text/html;charset=utf-8, ");
+                expect(result).toContain("data:text/html;charset=utf-8,");
                 expect(result.length).toBeGreaterThan(10000);
             });
         });
