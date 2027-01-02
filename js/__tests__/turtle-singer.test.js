@@ -2148,15 +2148,22 @@ describe("processPitch widget-row definition adds one row per visit", () => {
     ])(
         "$name converts solfege for exact C major string with whitespace and casing",
         ({ flag, widget }) => {
-            activityMock.logo[flag] = true;
-            turtleMock.singer.keySignature = "  c   MAJOR  ";
             global.noteIsSolfege.mockReturnValue(true);
             global.getSolfege.mockReturnValue("do");
 
-            Singer.processPitch(activityMock, "do", 4, 0, 0, 123);
+            for (const keySignature of ["C major", "  c   MAJOR  "]) {
+                activityMock.logo.inMatrix = false;
+                activityMock.logo.inLegoWidget = false;
+                activityMock.logo[flag] = true;
+                activityMock.logo[widget].rowLabels = [];
+                turtleMock.singer.keySignature = keySignature;
+                global.getSolfege.mockClear();
 
-            expect(global.getSolfege).toHaveBeenCalled();
-            expect(activityMock.logo[widget].rowLabels).toEqual(["do"]);
+                Singer.processPitch(activityMock, "do", 4, 0, 0, 123);
+
+                expect(global.getSolfege).toHaveBeenCalled();
+                expect(activityMock.logo[widget].rowLabels).toEqual(["do"]);
+            }
         }
     );
 
