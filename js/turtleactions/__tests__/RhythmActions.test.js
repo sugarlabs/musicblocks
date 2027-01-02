@@ -1892,8 +1892,9 @@ describe("setupRhythmActions", () => {
         expect(targetTurtle.singer.swingTarget).toContain(0.25);
     });
 
-    it("calls notationSwing and leaves swing arrays untouched when output is suppressed", () => {
+    it("records notation swing and leaves swing arrays untouched when output is suppressed", () => {
         targetTurtle.singer.suppressOutput = true;
+        activity.logo.runningMIDI = false;
         targetTurtle.singer.swing = [99];
         targetTurtle.singer.swingTarget = [99];
         activity.logo.notation.notationSwing = jest.fn();
@@ -1908,6 +1909,30 @@ describe("setupRhythmActions", () => {
         expect(activity.logo.notation.notationSwing).toHaveBeenCalledWith(0);
         expect(targetTurtle.singer.swing).toEqual([99]);
         expect(targetTurtle.singer.swingTarget).toEqual([99]);
+
+        listener();
+
+        expect(targetTurtle.singer.swing).toEqual([99]);
+        expect(targetTurtle.singer.swingTarget).toEqual([99]);
+    });
+
+    it("applies swing during a MIDI export even when output is suppressed", () => {
+        targetTurtle.singer.suppressOutput = true;
+        activity.logo.runningMIDI = true;
+        targetTurtle.singer.swing = [99];
+        targetTurtle.singer.swingTarget = [99];
+        activity.logo.notation.notationSwing = jest.fn();
+
+        let listener;
+        activity.logo.setTurtleListener = jest.fn((_, __, cb) => {
+            listener = cb;
+        });
+
+        Singer.RhythmActions.addSwing(2, 4, 0, 1);
+
+        expect(activity.logo.notation.notationSwing).toHaveBeenCalledWith(0);
+        expect(targetTurtle.singer.swing).toEqual([99, 0.5]);
+        expect(targetTurtle.singer.swingTarget).toEqual([99, 0.25]);
 
         listener();
 
