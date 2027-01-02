@@ -2970,6 +2970,11 @@ class Singer {
                         }
                         tur.singer.swingCarryOver = 0;
                     }
+
+                    // A skipped swing note never reaches updateNotation.
+                    if (noteBeatValue === 0 && activity.logo.runningMxml) {
+                        activity.logo.notation.takeLyrics(turtle, blk);
+                    }
                 }
             }
 
@@ -3491,7 +3496,10 @@ class Singer {
                                         d,
                                         turtle,
                                         -1,
-                                        playedDrums
+                                        playedDrums,
+                                        ...(activity.logo.runningMxml
+                                            ? [undefined, false, undefined, blk]
+                                            : [])
                                     );
                                 }
                             }

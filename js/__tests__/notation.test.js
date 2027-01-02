@@ -79,6 +79,48 @@ describe("Notation Class", () => {
             expect(notation.notationDrumStaging).toEqual(drumStaging);
         });
 
+        it("keeps lyrics on their owning note through nested notes and pickup rests", () => {
+            const turtle = "turtle1";
+            const lyric = { number: "2", text: "Hello", syllabic: "begin" };
+            notation.queueLyric(turtle, 10, lyric);
+            notation.doUpdateNotation(["R"], 4, turtle, false, []);
+            notation.doUpdateNotation(["D4"], 4, turtle, false, [], false, 11);
+            notation.doUpdateNotation(["C4"], 4, turtle, false, [], false, 10);
+            notation.doUpdateNotation(["E4"], 4, turtle, false, [], false, 10);
+            const staging = notation.notationStaging[turtle];
+            expect(staging[0][9]).toBeUndefined();
+            expect(staging[1][9]).toBeUndefined();
+            expect(staging[2][8]).toBe("electronic synth");
+            expect(staging[2][9]).toEqual([lyric]);
+            expect(staging[3][9]).toBeUndefined();
+        });
+
+        it("keeps the lyric on the pitch after a 1/3 pickup", () => {
+            const turtle = "turtle1";
+            const lyric = { number: "1", text: "Hello", syllabic: "single" };
+            convertFactor.mockReturnValueOnce(null);
+            global.rationalToFraction.mockReturnValueOnce([1, 3]);
+
+            notation.queueLyric(turtle, 10, lyric);
+            notation.notationPickup(turtle, 1 / 3);
+            notation.doUpdateNotation(["C4"], 4, turtle, false, [], false, 10);
+
+            const entries = notation.notationStaging[turtle];
+            expect(entries).toHaveLength(3);
+            expect(entries.slice(0, 2)).toEqual(["pickup", "1*1/3"]);
+            expect(entries[2][0]).toEqual(["C4"]);
+            expect(entries[2][9]).toEqual([lyric]);
+            expect(notation._pendingLyrics.size).toBe(0);
+        });
+
+        it("clears pending lyrics when notation staging resets", () => {
+            const turtle = "turtle1";
+            notation.queueLyric(turtle, 10, { text: "Old" });
+            notation.notationStaging = { [turtle]: [] };
+            notation.doUpdateNotation(["C4"], 4, turtle, false, [], false, 10);
+            expect(notation.notationStaging[turtle][0][9]).toBeUndefined();
+        });
+
         it("should queue markup for the next note using notationMarkup", () => {
             const turtle = "turtle1";
             notation.notationMarkup(turtle, 440.25);
@@ -565,6 +607,27 @@ describe("Notation Class", () => {
     });
 
     describe("setStagingAside and restoreStaging", () => {
+        it("isolates queued lyrics during a temporary note count", () => {
+            const turtle = "turtle1";
+            notation.queueLyric(turtle, 10, { text: "Original" });
+            const saved = notation.setStagingAside(turtle);
+            notation.queueLyric(turtle, 10, { text: "Temporary" });
+            notation.restoreStaging(turtle, saved);
+            notation.doUpdateNotation(["C4"], 4, turtle, false, [], false, 10);
+            expect(notation.notationStaging[turtle][0][9]).toEqual([{ text: "Original" }]);
+        });
+
+        it("keeps the new run's lyric if staging restarts during a count", () => {
+            const turtle = "turtle1";
+            notation.queueLyric(turtle, 10, { text: "Old" });
+            const saved = notation.setStagingAside(turtle);
+            notation.notationStaging = { [turtle]: [] };
+            notation.queueLyric(turtle, 10, { text: "New" });
+            notation.restoreStaging(turtle, saved);
+            notation.doUpdateNotation(["C4"], 4, turtle, false, [], false, 10);
+            expect(notation.notationStaging[turtle][0][9]).toEqual([{ text: "New" }]);
+        });
+
         it("should drop everything notated in between", () => {
             const turtle = "turtle1";
             notation.notationPickup(turtle, 1 / 4);
