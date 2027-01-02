@@ -5,21 +5,73 @@
 
 const fs = require("fs");
 const path = require("path");
+const babel = require("@babel/core");
 
 const JS_DIR = path.join(__dirname, "../js");
 const BASELINE_FILE = path.join(__dirname, "console-usage-baseline.json");
-const CONSOLE_CALL = /\bconsole\s*\.\s*(log|debug|warn|error)\s*\(/g;
+const CONSOLE_METHODS = new Set(["log", "debug", "warn", "error"]);
+const GLOBAL_OBJECTS = new Set(["window", "globalThis", "self", "global"]);
 const SKIP_DIRS = new Set(["__tests__", "node_modules"]);
 
 /**
- * Counts direct console.log/debug/warn/error calls in a string.
+ * Gets a statically named property from a regular or optional member expression.
+ *
+ * @param {Object} node - AST node.
+ * @returns {string|null} - Property name, or null when it is not statically named.
+ */
+function memberName(node) {
+    if (node.type !== "MemberExpression" && node.type !== "OptionalMemberExpression") {
+        return null;
+    }
+    if (!node.computed) return node.property.name;
+    return node.property.type === "StringLiteral" ? node.property.value : null;
+}
+
+/**
+ * Recognizes unshadowed console and explicit global-object console references.
+ *
+ * @param {Object} node - AST node.
+ * @param {Object} scope - Babel scope containing the call.
+ * @returns {boolean} - Whether the expression refers to a supported console receiver.
+ */
+function isConsole(node, scope) {
+    if (node.type === "Identifier") {
+        return node.name === "console" && !scope.getBinding(node.name);
+    }
+    return (
+        memberName(node) === "console" &&
+        node.object.type === "Identifier" &&
+        GLOBAL_OBJECTS.has(node.object.name) &&
+        !scope.getBinding(node.object.name)
+    );
+}
+
+/**
+ * Counts statically named console.log/debug/warn/error call expressions.
+ * Parsing distinguishes calls from comments, strings and other literal text.
  *
  * @param {string} text - Source text to scan.
+ * @param {string} [filename] - Path used for parse error diagnostics.
  * @returns {number} - Number of matching calls.
  */
-function countInText(text) {
-    const matches = String(text).match(CONSOLE_CALL);
-    return matches ? matches.length : 0;
+function countInText(text, filename) {
+    const ast = babel.parseSync(String(text), {
+        babelrc: false,
+        configFile: false,
+        sourceType: "unambiguous",
+        filename
+    });
+    let count = 0;
+    function visitCall({ node, scope }) {
+        if (CONSOLE_METHODS.has(memberName(node.callee)) && isConsole(node.callee.object, scope)) {
+            count++;
+        }
+    }
+    babel.traverse(ast, {
+        CallExpression: visitCall,
+        OptionalCallExpression: visitCall
+    });
+    return count;
 }
 
 /**
@@ -29,7 +81,7 @@ function countInText(text) {
  * @returns {number} - Number of matching calls.
  */
 function countInFile(filePath) {
-    return countInText(fs.readFileSync(filePath, "utf8"));
+    return countInText(fs.readFileSync(filePath, "utf8"), filePath);
 }
 
 /**
