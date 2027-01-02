@@ -23,6 +23,11 @@ const path = require("path");
 const zlib = require("zlib");
 
 const COMPARISON_MARKER = "<!-- pr-ci-comparison:v1 -->";
+const RECHECK_NOTE_START = "<!-- recheck-note:start -->";
+const RECHECK_NOTE_END = "<!-- recheck-note:end -->";
+const RECHECK_HEADING = "### CI Recheck";
+const REBASE_TITLE = "Please rebase your PR";
+const WARNING_TITLE = "Don't merge yet";
 const TRUSTED_BOT_AUTHOR = "github-actions[bot]";
 const MANIFEST_ARTIFACT_NAME = "jest-failure-manifest";
 const MANIFEST_ARTIFACT_PREFIX = "failure-manifest-";
@@ -947,6 +952,29 @@ function formatErrorPreviewLines(item) {
 }
 
 /**
+ * Formats a message as a coloured GitHub alert with a title, so it stands out from other comments.
+ *
+ * @param {string} type - NOTE, TIP, IMPORTANT, WARNING or CAUTION.
+ * @param {string} title - Short title.
+ * @param {Array<string>} lines - Markdown lines below the title.
+ * @returns {string} Markdown alert.
+ */
+function formatAlert(type, title, lines) {
+    return [`[!${type}]`, `### ${title}`, "", ...lines]
+        .map(line => (line ? `> ${line}` : ">"))
+        .join("\n");
+}
+
+// Mentions the author, except for bots such as Dependabot.
+function getAuthorMention(pr) {
+    return pr && pr.user && pr.user.login && pr.user.type !== "Bot" ? `@${pr.user.login}` : null;
+}
+
+function wrapNote(note) {
+    return `${RECHECK_NOTE_START}\n${note}\n${RECHECK_NOTE_END}`;
+}
+
+/**
  * Shortens a comment between lines, so a cut never leaves an open code span or section.
  *
  * @param {string} body - Assembled Markdown comment.
@@ -1051,7 +1079,8 @@ function formatFailureComment({
     diff,
     prManifest,
     failedJobs,
-    prJobsUnavailable = false
+    prJobsUnavailable = false,
+    advice = null
 }) {
     const prSha = (prRun && prRun.head_sha ? prRun.head_sha : "").slice(0, 7) || "unknown";
     const runRef =
@@ -1062,6 +1091,7 @@ function formatFailureComment({
     const lines = [
         COMPARISON_MARKER,
         `<!-- run:${String(prRun && prRun.id)} -->`,
+        ...(advice ? [wrapNote(advice), ""] : []),
         "### CI Failure Comparison (`master` vs PR)",
         ""
     ];
@@ -1216,9 +1246,9 @@ function formatSuccessComment(prRun) {
     return [
         COMPARISON_MARKER,
         `<!-- run:${String(prRun && prRun.id)} -->`,
-        "### CI Status Update",
-        "",
-        `CI is now passing on commit \`${prSha}\` (${runRef}). Previous failure comparison is resolved.`
+        formatAlert("TIP", "All good now", [
+            `CI is now passing on commit \`${prSha}\` (${runRef}). Previous failure comparison is resolved.`
+        ])
     ].join("\n");
 }
 
@@ -1646,6 +1676,97 @@ async function upsertComparisonComment({ github, owner, repo, prNumber, existing
 }
 
 /**
+ * Tells the author what to do next: fix new failures, wait for master, or rebase. The PR may have
+ * been tested on an older master, so shared failures are looked up on the latest one.
+ *
+ * @param {Object} diff - Result of compareManifests.
+ * @param {Object|null} latestManifest - Manifest of the latest finished master run.
+ * @param {string|null} [author] - Mention of the PR author.
+ * @returns {string|null} Markdown alert, or null when there is no clear advice.
+ */
+function getAdvice(diff, latestManifest, author = null) {
+    const to = author ? `${author}, ` : "";
+    const count = diff.newFailures.length;
+    if (count > 0) {
+        return formatAlert("CAUTION", `This PR has ${count} new failure(s)`, [
+            `${to}the failure(s) below happen on this PR but not on \`master\`. Please check them.`
+        ]);
+    }
+    const isOnlyShared =
+        diff.existing.length > 0 &&
+        !diff.existing.some(item => item.errorChanged || item.errorNotCompared);
+    if (!isOnlyShared || !latestManifest) {
+        return null;
+    }
+    const failing = new Set(latestManifest.failures.map(getItemKey));
+    const passed = new Set(latestManifest.passedHashes || []);
+    const keys = diff.existing.map(getItemKey);
+    if (keys.some(key => failing.has(key))) {
+        return formatAlert("WARNING", "Hold off on rebasing", [
+            `${to}the failing test(s) are broken on \`master\`, **not by this PR**. You don't need to do anything for them now. This comment will be updated when \`master\` is fixed.`
+        ]);
+    }
+    return keys.every(key => passed.has(hashId(key)))
+        ? formatAlert("IMPORTANT", REBASE_TITLE, [
+              `${to}the failing test(s) already pass on the latest \`master\`. **Rebase on \`master\`** to get the fix.`
+          ])
+        : null;
+}
+
+/**
+ * Adds or replaces the recheck note at the top of the bot comment and keeps the comparison below.
+ *
+ * @param {string|null} body - Current comment, if the PR has one.
+ * @param {string} note - New note.
+ * @returns {string} Updated comment.
+ */
+function updateRecheckNote(body, note) {
+    const block = wrapNote(note);
+    const recheckOnly = `${COMPARISON_MARKER}\n${RECHECK_HEADING}\n\n${block}`;
+    if (!body) {
+        return recheckOnly;
+    }
+    const start = body.indexOf(RECHECK_NOTE_START);
+    const end = body.indexOf(RECHECK_NOTE_END);
+    const rest =
+        start !== -1 && end > start
+            ? body.slice(0, start) + body.slice(end + RECHECK_NOTE_END.length)
+            : body;
+    const kept = rest
+        .replace(COMPARISON_MARKER, "")
+        .split("\n")
+        .filter(line => line !== RECHECK_HEADING)
+        .join("\n")
+        .trim();
+    if (!kept) {
+        return recheckOnly;
+    }
+    return truncateComment(`${COMPARISON_MARKER}\n${block}\n\n${kept}`);
+}
+
+/**
+ * Finds a "Don't merge yet" note that this CI run cannot answer. Running a job again keeps its
+ * original merge commit, so a run created before the warning did not test the newer master.
+ *
+ * @param {Object|null} comment - Current bot comment.
+ * @param {Object} workflowRun - CI run that finished.
+ * @returns {string|null} Note to keep, or null.
+ */
+function getNewerWarning(comment, workflowRun) {
+    const body = comment ? comment.body : "";
+    const start = body.indexOf(RECHECK_NOTE_START);
+    const end = body.indexOf(RECHECK_NOTE_END);
+    if (start === -1 || end < start) {
+        return null;
+    }
+    const note = body.slice(start + RECHECK_NOTE_START.length, end).trim();
+    // The comment's own date changes with every edit, so the note has its own.
+    const [, warnedAt] = /<!-- warned-at:(\S+) -->/.exec(note) || [];
+    const isNewer = Date.parse(workflowRun.created_at) < Date.parse(warnedAt);
+    return isNewer && note.includes(`### ${WARNING_TITLE}`) ? note : null;
+}
+
+/**
  * Main handler invoked by `.github/workflows/pr-ci-comparison.yml`.
  *
  * @param {Object} params - `actions/github-script` context objects.
@@ -1694,9 +1815,13 @@ async function handlePrCiComparison({ github, context, core }) {
         prNumber: pr.number
     });
 
+    const newerWarning = getNewerWarning(existingComment, workflowRun);
     if (isSuccess) {
         if (!existingComment) {
             return { action: "skipped-green-no-comment", prNumber: pr.number };
+        }
+        if (newerWarning) {
+            return { action: "kept-recheck-warning", prNumber: pr.number };
         }
         const body = formatSuccessComment(workflowRun);
         const op = await upsertComparisonComment({
@@ -1777,6 +1902,21 @@ async function handlePrCiComparison({ github, context, core }) {
         }
     }
 
+    let advice = null;
+    if (diff && masterBaseline.matchType === "pr-base") {
+        const isShared = diff.newFailures.length === 0 && diff.existing.length > 0;
+        const latest = isShared
+            ? await findBaselineMaster({
+                  github,
+                  owner,
+                  repo,
+                  workflowId: workflowRun.workflow_id,
+                  baseSha: null
+              }).catch(() => null)
+            : null;
+        advice = getAdvice(diff, latest && latest.manifest, getAuthorMention(pr));
+    }
+
     const effectivePr = testedBaseSha
         ? { ...pr, base: { ...(pr.base || {}), sha: testedBaseSha } }
         : pr;
@@ -1787,7 +1927,8 @@ async function handlePrCiComparison({ github, context, core }) {
         diff,
         prManifest,
         failedJobs: prJobs.failedJobs,
-        prJobsUnavailable: Boolean(prJobs.jobsUnavailable)
+        prJobsUnavailable: Boolean(prJobs.jobsUnavailable),
+        advice
     });
 
     const op = await upsertComparisonComment({
@@ -1796,7 +1937,7 @@ async function handlePrCiComparison({ github, context, core }) {
         repo,
         prNumber: pr.number,
         existingComment,
-        body
+        body: newerWarning ? updateRecheckNote(body, newerWarning) : body
     });
 
     return {
@@ -1864,8 +2005,17 @@ module.exports = {
     extractFileFromZipBuffer,
     appendJobLevelFailures,
     compareManifests,
+    formatFailureSection,
     formatFailureComment,
     formatSuccessComment,
+    getItemKey,
+    getAdvice,
+    formatAlert,
+    getAuthorMention,
+    REBASE_TITLE,
+    WARNING_TITLE,
+    updateRecheckNote,
+    upsertComparisonComment,
     resolvePullRequest,
     fetchRunJobs,
     downloadManifestForRun,
