@@ -110,17 +110,20 @@ understanding of the codebase.
 
 For detailed testing guidance, including the shared test infrastructure and reusable test utilities, see the [Testing Guide](Docs/TESTING.md#shared-test-infrastructure).
 
+Prerequisites for `npm test`: Node.js dependencies (`npm ci`) and Python 3 with the `python3` executable on `PATH` (required by `scripts/__tests__/analyze-dependencies.test.js`).
+
 Run these commands locally before submitting a PR:
 
 ```bash
 npm run lint              # ESLint
-npx prettier --check .    # Formatting
+npx prettier --check <changed .js and .mjs files>    # Formatting
 npm test                  # Jest
 ```
 
-NOTE: Only run `prettier` on the files you have modified.
+NOTE: CI runs `prettier` only on the `.js` and `.mjs` files you changed. Running it on the whole
+repository, or on other files such as Markdown, reports many pre-existing formatting issues.
 
-If formatting fails, run `npx prettier --write .` to fix it.
+If formatting fails, run `npx prettier --write <changed .js and .mjs files>` to fix it.
 
 ### Dependencies and `package-lock.json`
 
@@ -181,7 +184,7 @@ Follow these steps when contributing:
 
     ```
     npm run lint
-    npx prettier --check .
+    npx prettier --check <changed .js and .mjs files>
     npm test
     ```
 

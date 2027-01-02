@@ -244,7 +244,7 @@ another process is already using port `3000`.
 Stop the conflicting process or run on another port:
 
 ```bash
-npm run dev -- --port 3001
+PORT=3001 npm run dev
 ```
 
 ---

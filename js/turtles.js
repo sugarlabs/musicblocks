@@ -22,7 +22,7 @@
    setupVolumeActions, setupDrumActions, setupDictActions, _, Turtle, TURTLESVG, METRONOMESVG,
    FILLCOLORS, STROKECOLORS, getMunsellColor, DEFAULTVALUE, DEFAULTCHROMA,
    jQuery, docById, LEADING, CARTESIANBUTTON, piemenuGrid, CLEARBUTTON, COLLAPSEBUTTON,
-   EXPANDBUTTON, MBOUNDARY, makeKeyboardAccessible
+   EXPANDBUTTON, MBOUNDARY, makeKeyboardAccessible, ManagedTimer
  */
 
 /* exported Turtles */
@@ -105,7 +105,7 @@ class Turtles {
         }
 
         const blkInfoAvailable =
-            typeof infoDict === "object" && Object.keys(infoDict).length > 0 ? true : false;
+            infoDict !== null && typeof infoDict === "object" && Object.keys(infoDict).length > 0;
 
         // Unique ID of turtle is time of instantiation for the first time
         const id =
@@ -117,6 +117,26 @@ class Turtles {
 
         // Instantiate a new Turtle object
         const turtle = new Turtle(this.activity, id, turtleName, this, startBlock);
+        // The companion that plays a mouse's "on every beat" action follows
+        // that mouse (which already points to the index it is about to get).
+        // Otherwise, a mouse saved as muted loads muted, and a mouse added
+        // while another one is soloed is muted, so the solo goes on.
+        let owner = null;
+        for (let j = 0; j < this.getTurtleCount(); j++) {
+            if (this.getTurtle(j).companionTurtle === this.getTurtleCount()) {
+                owner = this.getTurtle(j);
+                break;
+            }
+        }
+        const soloed = this._soloTurtle;
+        if (owner) {
+            turtle.muted = owner.muted;
+        } else if (
+            (blkInfoAvailable && infoDict["muted"] === true) ||
+            (soloed && !soloed.inTrash && this.turtleList.includes(soloed))
+        ) {
+            this._mute(turtle, true);
+        }
 
         // Add turtle model properties and store color index for turtle
         this.addTurtleStageProps(turtle, blkInfoAvailable, infoDict);
@@ -153,7 +173,8 @@ class Turtles {
         */
 
         turtle.container.on("mousedown", event => {
-            const scale = this.scale;
+            // stageX is in canvas pixels.
+            const scale = this.activity.turtleBlocksScale;
             const offset = {
                 x: turtle.container.x - event.stageX / scale,
                 y: turtle.container.y - event.stageY / scale
@@ -236,6 +257,80 @@ class Turtles {
         }
 
         this.activity.refreshCanvas();
+    }
+
+    /**
+     * Mutes or unmutes a mouse. A muted mouse still runs and keeps time, so it
+     * stays in step with the others, but its notes and drums are not heard.
+     * Its Start block is drawn faded.
+     *
+     * @param {Object} turtle - Turtle object
+     * @param {Boolean} muted
+     * @returns {void}
+     */
+    setMuted(turtle, muted) {
+        this._mute(turtle, muted);
+        // Muting by hand ends a solo, so the next Solo solos again.
+        this._soloTurtle = null;
+    }
+
+    /**
+     * @private
+     * @param {Object} turtle - Turtle object
+     * @param {Boolean} muted
+     * @returns {void}
+     */
+    _mute(turtle, muted) {
+        turtle.muted = muted;
+        // The companion that plays this mouse's "on every beat" action follows
+        // it. Read the list directly, since getTurtle() throws for a bad index.
+        const companion = this.turtleList?.[turtle.companionTurtle];
+        if (companion) {
+            companion.muted = muted;
+        }
+        const startBlock = turtle.startBlock;
+        if (startBlock?.container && ["start", "drum"].includes(startBlock.name)) {
+            startBlock.container.alpha = muted ? 0.5 : 1;
+        }
+        this.activity.refreshCanvas();
+    }
+
+    /**
+     * @private
+     * @param {Object} turtle - Turtle object
+     * @returns {Boolean} Whether this is the companion that plays another
+     *     mouse's "on every beat" action.
+     */
+    _isCompanion(turtle) {
+        const index = this.turtleList.indexOf(turtle);
+        return index !== -1 && this.turtleList.some(other => other.companionTurtle === index);
+    }
+
+    /**
+     * @param {Object} turtle - Turtle object
+     * @returns {Boolean} Whether this mouse was soloed and nothing was muted by hand since.
+     */
+    isSoloed(turtle) {
+        return this._soloTurtle === turtle;
+    }
+
+    /**
+     * Solo: hears only this mouse by muting every other one. Soloing the same
+     * mouse again unmutes them all.
+     *
+     * @param {Object} turtle - Turtle object
+     * @returns {void}
+     */
+    toggleSolo(turtle) {
+        const unsolo = this.isSoloed(turtle);
+        this._mute(turtle, false);
+        // Companions are muted and unmuted with their mouse.
+        for (const other of this.turtleList) {
+            if (other !== turtle && !other.inTrash && !this._isCompanion(other)) {
+                this._mute(other, !unsolo);
+            }
+        }
+        this._soloTurtle = unsolo ? null : turtle;
     }
 
     // ================================ MODEL =================================
@@ -469,11 +564,30 @@ Turtles.TurtlesModel = class {
         if (index >= 0 && index < this._turtleList.length) {
             const turtle = this._turtleList[index];
 
-            // Clear any active intervals to prevent memory leaks
+            // Clear any active intervals/timeouts to prevent memory leaks
+            turtle.everyBeatActive = false;
+            turtle.everyBeatSyncPending = false;
             if (turtle.interval !== undefined) {
                 const intervalId = turtle.interval;
                 clearInterval(intervalId);
                 turtle.interval = undefined;
+            }
+            if (turtle.everyBeatTimeout !== undefined) {
+                clearTimeout(turtle.everyBeatTimeout);
+                turtle.everyBeatTimeout = undefined;
+            }
+            if (turtle.everyBeatPendingSyncTimeout !== undefined) {
+                clearTimeout(turtle.everyBeatPendingSyncTimeout);
+                turtle.everyBeatPendingSyncTimeout = undefined;
+            }
+
+            // Reject image loads still in flight and release an active GIF
+            // before its image container is detached from the stage.
+            if (typeof turtle._imageRequestId === "number") {
+                turtle._imageRequestId += 1;
+            }
+            if (typeof turtle._stopActiveGif === "function") {
+                turtle._stopActiveGif();
             }
 
             // addTurtle() attaches three children to the stage for every
@@ -572,16 +686,18 @@ Turtles.TurtlesModel = class {
                     turtle.painter.doSetPensize(infoDict["pensize"]);
                 }
 
+                // Setting the color also sets the shade and grey that go with it, so
+                // restore the color first and the saved grey and shade after it.
+                if ("color" in infoDict) {
+                    turtle.painter.doSetColor(infoDict["color"]);
+                }
+
                 if ("grey" in infoDict) {
                     turtle.painter.doSetChroma(infoDict["grey"]);
                 }
 
                 if ("shade" in infoDict) {
                     turtle.painter.doSetValue(infoDict["shade"]);
-                }
-
-                if ("color" in infoDict) {
-                    turtle.painter.doSetColor(infoDict["color"]);
                 }
 
                 if ("name" in infoDict) {
@@ -629,10 +745,14 @@ Turtles.TurtlesModel = class {
     }
 
     /**
-     * @returns number of turtles
-     * (excluding turtles in the trash and companion turtles)
+     * The turtles a user can address as mice, in list order: every turtle
+     * except those in the trash and the companion turtles that play another
+     * mouse's "on every beat" action. Mouse count and nth mouse name both
+     * read this list, so the nth name always exists for n up to the count.
+     *
+     * @returns {Object[]} countable turtles
      */
-    turtleCount() {
+    getCountableTurtles() {
         const totalTurtles = this.getTurtleCount();
         const firstClaimer = new Int32Array(totalTurtles).fill(-1);
 
@@ -643,14 +763,22 @@ Turtles.TurtlesModel = class {
             }
         }
 
-        let count = 0;
+        const countable = [];
         for (let t = 0; t < totalTurtles; t++) {
             const comp = firstClaimer[t] !== -1 ? firstClaimer[t] : t;
             if (comp === t && !this.getTurtle(t).inTrash) {
-                count += 1;
+                countable.push(this.getTurtle(t));
             }
         }
-        return count;
+        return countable;
+    }
+
+    /**
+     * @returns number of turtles
+     * (excluding turtles in the trash and companion turtles)
+     */
+    turtleCount() {
+        return this.getCountableTurtles().length;
     }
 };
 
@@ -690,6 +818,20 @@ Turtles.TurtlesView = class {
 
         this._locked = false; // whether the canvas is locked
         this._queue = []; // temporarily stores [w, h, scale]
+        this._boundaryBuildId = 0; // generation counter to invalidate superseded builds
+        this._resizeTimeout = null; // debounce timer for canvas resize boundary rebuilds
+        if (typeof ManagedTimer !== "undefined") {
+            this._timerManager = new ManagedTimer();
+        } else if (typeof require !== "undefined") {
+            try {
+                const ManagedTimerCtor = require("./utils/ManagedTimer");
+                this._timerManager = new ManagedTimerCtor();
+            } catch (e) {
+                this._timerManager = null;
+            }
+        } else {
+            this._timerManager = null;
+        }
 
         this.currentGrid = null; // currently selected grid
 
@@ -764,6 +906,7 @@ Turtles.TurtlesView = class {
         if (this._locked) {
             this._queue = [w, h, scale];
         } else {
+            this._queue = [];
             this._scale = scale;
             this._w = w / scale;
             this._h = h / scale;
@@ -812,6 +955,25 @@ Turtles.TurtlesView = class {
     }
 
     /**
+     * Canvas size in CSS pixels (stage units). The canvas has turtleBlocksScale
+     * (devicePixelRatio) pixels per CSS pixel.
+     *
+     * @private
+     * @returns {Number}
+     */
+    _canvasWidth() {
+        return this.canvas.width / (this.activity.turtleBlocksScale || 1);
+    }
+
+    /**
+     * @private
+     * @returns {Number} canvas height in CSS pixels (stage units)
+     */
+    _canvasHeight() {
+        return this.canvas.height / (this.activity.turtleBlocksScale || 1);
+    }
+
+    /**
      * Invert y coordinate.
      *
      * @private
@@ -819,7 +981,7 @@ Turtles.TurtlesView = class {
      * @returns {Number} inverted y coordinate
      */
     _invertY(y) {
-        return this.canvas.height / (2.0 * this._scale) - y;
+        return this._canvasHeight() / (2.0 * this._scale) - y;
     }
 
     /**
@@ -829,7 +991,7 @@ Turtles.TurtlesView = class {
      * @returns {Number} turtle x coordinate
      */
     screenX2turtleX(x) {
-        return x - this.canvas.width / (2.0 * this._scale);
+        return x - this._canvasWidth() / (2.0 * this._scale);
     }
 
     /**
@@ -849,7 +1011,7 @@ Turtles.TurtlesView = class {
      * @returns {Number} screen x coordinate
      */
     turtleX2screenX(x) {
-        return this.canvas.width / (2.0 * this._scale) + x;
+        return this._canvasWidth() / (2.0 * this._scale) + x;
     }
 
     /**
@@ -976,15 +1138,19 @@ Turtles.TurtlesView = class {
             let offset;
             turtlesStage.removeAllEventListeners("pressmove");
             turtlesStage.removeAllEventListeners("mousedown");
+            // stageX is in canvas pixels; turtlesStage is placed in stage units.
+            // Read the ratio per drag: the window may have moved to another screen.
+            let ratio = 1;
             turtlesStage.on("mousedown", event => {
+                ratio = this.activity.turtleBlocksScale || 1;
                 offset = {
-                    y: event.stageY - turtlesStage.y,
-                    x: event.stageX - turtlesStage.x
+                    y: event.stageY / ratio - turtlesStage.y,
+                    x: event.stageX / ratio - turtlesStage.x
                 };
             });
             turtlesStage.on("pressmove", event => {
-                const x = event.stageX - offset.x;
-                const y = event.stageY - offset.y;
+                const x = event.stageX / ratio - offset.x;
+                const y = event.stageY / ratio - offset.y;
                 turtlesStage.x = Math.max(0, Math.min((this._w * 3) / 4, x));
                 turtlesStage.y = Math.max(55, Math.min((this._h * 3) / 4, y));
                 activity.refreshCanvas();
@@ -1055,6 +1221,9 @@ Turtles.TurtlesView = class {
                 this._w - 10 - 3 * 55,
                 getTopButtonY()
             );
+            if (this.gridButton !== null) {
+                this.gridButton.style.visibility = this._isShrunk ? "hidden" : "visible";
+            }
             const that = this;
             this.gridButton.onclick = () => {
                 piemenuGrid(that.activity);
@@ -1093,6 +1262,9 @@ Turtles.TurtlesView = class {
                 this._w - 55,
                 getTopButtonY()
             );
+            if (this._collapseButton !== null) {
+                this._collapseButton.style.visibility = this._isShrunk ? "hidden" : "visible";
+            }
 
             this._collapseButton.onclick = () => {
                 __hideAuxToolbar();
@@ -1148,7 +1320,7 @@ Turtles.TurtlesView = class {
                 getTopButtonY()
             );
             if (this._expandButton !== null) {
-                this._expandButton.style.visibility = "hidden";
+                this._expandButton.style.visibility = this._isShrunk ? "visible" : "hidden";
             }
 
             this._expandButton.onclick = () => {
@@ -1235,7 +1407,9 @@ Turtles.TurtlesView = class {
             }
             const cont = document.createElement("div");
             document.body.appendChild(cont);
-            cont.style.display = second ? "block" : "none";
+            // showContents() reveals only the buttons that exist when the loading screen goes away.
+            const loaded = docById("load-container")?.style.display === "none";
+            cont.style.display = second || loaded ? "block" : "none";
             cont.setAttribute("id", "buttoncontainerTOP");
             __makeCollapseButton();
             __makeExpandButton();
@@ -1250,6 +1424,11 @@ Turtles.TurtlesView = class {
                     });
                 });
             this._locked = false;
+            if (this._queue && this._queue.length === 3 && typeof this.doScale === "function") {
+                const [w, h, scale] = this._queue;
+                this._queue = [];
+                this.doScale(w, h, scale);
+            }
         };
 
         /**
@@ -1271,10 +1450,16 @@ Turtles.TurtlesView = class {
             this.activity.refreshCanvas();
         };
 
-        const __makeBoundary2 = () => {
+        const __makeBoundary2 = buildId => {
             const img = new Image();
             img.onload = () => {
+                if (buildId !== this._boundaryBuildId) {
+                    return;
+                }
                 if (this._collapsedBoundary !== null) {
+                    if (typeof borderContainer.removeChild === "function") {
+                        borderContainer.removeChild(this._collapsedBoundary);
+                    }
                     this._collapsedBoundary.visible = false;
                 }
 
@@ -1282,7 +1467,16 @@ Turtles.TurtlesView = class {
                 this._collapsedBoundary.x = 0;
                 this._collapsedBoundary.y = 55 + LEADING;
                 borderContainer.addChild(this._collapsedBoundary);
-                this._collapsedBoundary.visible = false;
+                this._collapsedBoundary.visible = this._isShrunk;
+                if (
+                    this._expandedBoundary !== null &&
+                    borderContainer.children &&
+                    borderContainer.children.indexOf(this._expandedBoundary) === -1
+                ) {
+                    borderContainer.addChild(this._expandedBoundary);
+                    this._expandedBoundary.visible = !this._isShrunk;
+                }
+                __makeAllButtons();
             };
 
             const dx = this._w - 20;
@@ -1302,7 +1496,6 @@ Turtles.TurtlesView = class {
                             .replace("STROKE", 20)
                     )
                 );
-            __makeAllButtons();
         };
         // Call the __makeBoundary2 function once the document is loaded
         /**
@@ -1311,17 +1504,25 @@ Turtles.TurtlesView = class {
          */
         const __makeBoundary = () => {
             this._locked = true;
+            const currentBuildId = (this._boundaryBuildId = (this._boundaryBuildId || 0) + 1);
             const img = new Image();
             img.onload = () => {
+                if (currentBuildId !== this._boundaryBuildId) {
+                    return;
+                }
                 if (this._expandedBoundary !== null) {
+                    if (typeof borderContainer.removeChild === "function") {
+                        borderContainer.removeChild(this._expandedBoundary);
+                    }
                     this._expandedBoundary.visible = false;
                 }
 
                 this._expandedBoundary = new createjs.Bitmap(img);
                 this._expandedBoundary.x = 0;
                 this._expandedBoundary.y = 55 + LEADING;
+                this._expandedBoundary.visible = !this._isShrunk;
                 borderContainer.addChild(this._expandedBoundary);
-                __makeBoundary2();
+                __makeBoundary2(currentBuildId);
             };
 
             const dx = this._w - 5;
@@ -1347,30 +1548,70 @@ Turtles.TurtlesView = class {
             __makeBoundary();
         }
 
-        // Debounce or throttle the resize event based on device capability
-        let resizeTimeout;
+        if (this._timerManager === undefined) {
+            if (typeof ManagedTimer !== "undefined") {
+                this._timerManager = new ManagedTimer();
+            } else if (typeof require !== "undefined") {
+                try {
+                    const ManagedTimerCtor = require("./utils/ManagedTimer");
+                    this._timerManager = new ManagedTimerCtor();
+                } catch (e) {
+                    this._timerManager = null;
+                }
+            } else {
+                this._timerManager = null;
+            }
+        }
+
+        // Debounce expensive boundary and button rebuilds during resize
+        // to prevent DOM layout thrashing and tooltip teardown on every frame.
+        if (this._resizeTimeout) {
+            if (this._timerManager !== null) {
+                this._timerManager.clearTimeout(this._resizeTimeout);
+            } else {
+                clearTimeout(this._resizeTimeout);
+            }
+            this._resizeTimeout = null;
+        }
         let ticking = false;
 
         const resizeHandler = () => {
-            const isHighEndDevice =
-                navigator.hardwareConcurrency && navigator.hardwareConcurrency >= 4;
+            const scheduleRaf =
+                typeof window !== "undefined" && typeof window.requestAnimationFrame === "function"
+                    ? window.requestAnimationFrame
+                    : typeof requestAnimationFrame === "function"
+                      ? requestAnimationFrame
+                      : null;
 
-            if (isHighEndDevice) {
+            if (scheduleRaf) {
                 if (!ticking) {
-                    window.requestAnimationFrame(() => {
+                    scheduleRaf(() => {
                         handleCanvasResize();
-                        __makeBoundary();
-                        __makeBoundary2();
                         ticking = false;
                     });
                     ticking = true;
                 }
             } else {
-                clearTimeout(resizeTimeout);
-                resizeTimeout = setTimeout(() => {
+                handleCanvasResize();
+            }
+
+            if (this._timerManager !== null) {
+                if (this._resizeTimeout) {
+                    this._timerManager.clearTimeout(this._resizeTimeout);
+                }
+                this._resizeTimeout = this._timerManager.setTimeout(() => {
+                    this._resizeTimeout = null;
                     handleCanvasResize();
                     __makeBoundary();
-                    __makeBoundary2();
+                }, 150);
+            } else {
+                if (this._resizeTimeout) {
+                    clearTimeout(this._resizeTimeout);
+                }
+                this._resizeTimeout = setTimeout(() => {
+                    this._resizeTimeout = null;
+                    handleCanvasResize();
+                    __makeBoundary();
                 }, 150); // Wait 150ms after the last resize event to execute
             }
         };

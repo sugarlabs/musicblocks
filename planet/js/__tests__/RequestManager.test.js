@@ -44,6 +44,58 @@ describe("RequestManager", () => {
             expect(rm.timeoutMs).toBe(1234);
         });
 
+        it("should preserve explicit 0 for minDelay, maxRetries, and baseRetryDelay", () => {
+            const rm = new RequestManager({
+                minDelay: 0,
+                maxRetries: 0,
+                baseRetryDelay: 0
+            });
+            expect(rm.minDelay).toBe(0);
+            expect(rm.maxRetries).toBe(0);
+            expect(rm.baseRetryDelay).toBe(0);
+        });
+
+        it("should fall back to defaults for invalid or non-positive concurrency/timeout options", () => {
+            const rm = new RequestManager({
+                minDelay: -10,
+                maxRetries: NaN,
+                baseRetryDelay: Infinity,
+                maxConcurrent: 0,
+                timeoutMs: 0
+            });
+            expect(rm.minDelay).toBe(500);
+            expect(rm.maxRetries).toBe(3);
+            expect(rm.baseRetryDelay).toBe(1000);
+            expect(rm.maxConcurrent).toBe(3);
+            expect(rm.timeoutMs).toBe(30000);
+
+            const nullRm = new RequestManager(null);
+            expect(nullRm.minDelay).toBe(500);
+            expect(nullRm.maxRetries).toBe(3);
+        });
+
+        it("should reject fractional counts for maxConcurrent and maxRetries while allowing fractional durations", () => {
+            const rm = new RequestManager({
+                minDelay: 12.5,
+                baseRetryDelay: 0.5,
+                timeoutMs: 1500.5,
+                maxConcurrent: 1.5,
+                maxRetries: 2.5
+            });
+            expect(rm.minDelay).toBe(12.5);
+            expect(rm.baseRetryDelay).toBe(0.5);
+            expect(rm.timeoutMs).toBe(1500.5);
+            expect(rm.maxConcurrent).toBe(3);
+            expect(rm.maxRetries).toBe(3);
+
+            const subOneRm = new RequestManager({
+                maxConcurrent: 0.5,
+                maxRetries: 0.25
+            });
+            expect(subOneRm.maxConcurrent).toBe(3);
+            expect(subOneRm.maxRetries).toBe(3);
+        });
+
         it("should initialize empty pending requests", () => {
             expect(requestManager.pendingRequests.size).toBe(0);
         });
@@ -166,6 +218,22 @@ describe("RequestManager", () => {
 
             // After all retries, should return the failure result
             expect(result.success).toBe(false);
+        });
+
+        it("should not retry when maxRetries is explicitly 0", async () => {
+            const rm = new RequestManager({ maxRetries: 0, minDelay: 0, baseRetryDelay: 0 });
+            const delaySpy = jest.spyOn(rm, "_delay");
+            const mockRequestFn = jest.fn(callback => {
+                callback({ success: false, error: "ERROR_CONNECTION_FAILURE" });
+            });
+
+            const result = await rm.throttledRequest({ action: "test-no-retry" }, mockRequestFn);
+
+            expect(result).toEqual({ success: false, error: "ERROR_CONNECTION_FAILURE" });
+            expect(mockRequestFn).toHaveBeenCalledTimes(1);
+            expect(delaySpy).not.toHaveBeenCalled();
+            expect(rm.getStats().retries).toBe(0);
+            expect(rm.getStats().failures).toBe(1);
         });
 
         it("should retry on request timeout", async () => {

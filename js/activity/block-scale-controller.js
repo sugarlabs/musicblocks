@@ -25,53 +25,40 @@ class BlockScaleController {
     /**
      * Increases the size of blocks in the activity.
      */
-    async doLargerBlocks() {
-        const activity = this.activity;
-        if (!activity || !activity.blocks) return;
-        activity.blocks.activeBlock = null;
-
-        if (!activity.resizeDebounce) {
-            if (activity.blockscale < BLOCKSCALES.length - 1) {
-                activity.resizeDebounce = true;
-                activity.blockscale += 1;
-                activity.clearCache();
-                await activity.blocks.setBlockScale(BLOCKSCALES[activity.blockscale]);
-                activity.blocks.checkBounds();
-                activity.refreshCanvas();
-            }
-
-            setTimeout(() => {
-                activity.resizeDebounce = false;
-            }, 200);
-        }
-
-        await this.setSmallerLargerStatus();
-        activity.stageDirty = true;
-
-        this._hideHelpfulWheelIfVisible();
+    doLargerBlocks() {
+        return this._resizeBlocks(1);
     }
 
     /**
      * Decreases the size of blocks in the activity.
      */
-    async doSmallerBlocks() {
+    doSmallerBlocks() {
+        return this._resizeBlocks(-1);
+    }
+
+    /**
+     * @param {number} step - Direction to move in BLOCKSCALES.
+     * @returns {Promise<void>}
+     */
+    async _resizeBlocks(step) {
         const activity = this.activity;
         if (!activity || !activity.blocks) return;
         activity.blocks.activeBlock = null;
 
-        if (!activity.resizeDebounce) {
-            if (activity.blockscale > 0) {
-                activity.resizeDebounce = true;
-                activity.blockscale -= 1;
+        const nextIndex = activity.blockscale + step;
+        if (!activity.resizeDebounce && nextIndex >= 0 && nextIndex < BLOCKSCALES.length) {
+            activity.resizeDebounce = true;
+            try {
                 activity.clearCache();
-                await activity.blocks.setBlockScale(BLOCKSCALES[activity.blockscale]);
+                await activity.blocks.setBlockScale(BLOCKSCALES[nextIndex]);
+                activity.blockscale = nextIndex;
                 activity.blocks.checkBounds();
                 activity.refreshCanvas();
+            } finally {
+                setTimeout(() => {
+                    activity.resizeDebounce = false;
+                }, 200);
             }
-
-            setTimeout(() => {
-                activity.resizeDebounce = false;
-            }, 200);
         }
 
         await this.setSmallerLargerStatus();

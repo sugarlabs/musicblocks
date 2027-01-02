@@ -32,8 +32,35 @@ class StringHelper {
             ["planet-new-project", _("New project"), "data-tooltip"],
             ["local-tab", _("Local")],
             ["global-tab", _("Global")],
-            ["global-search", _("Search for a project"), "placeholder"],
+            ["local-search", _("Search for projects"), "placeholder"],
+            ["global-search", _("Search for projects"), "placeholder"],
+            ["local-search", _("Search for projects"), "aria-label"],
+            ["global-search", _("Search for projects"), "aria-label"],
+            ["search-close", _("Clear search"), "aria-label"],
+            ["local-search-empty", _("No projects match your search.")],
             ["localtitle", _("My Projects")],
+            ["local-export-backup-label", _("Export")],
+            ["local-import-backup-label", _("Import")],
+            [
+                "local-export-backup",
+                _("Export all local projects as a backup (.zip)"),
+                "data-tooltip"
+            ],
+            [
+                "local-import-backup",
+                _("Import a Music Blocks backup (.zip or .json)"),
+                "data-tooltip"
+            ],
+            [
+                "local-export-backup",
+                _("Export all local projects as a backup (.zip)"),
+                "aria-label"
+            ],
+            [
+                "local-import-backup",
+                _("Import a Music Blocks backup (.zip or .json)"),
+                "aria-label"
+            ],
             ["publisher-ptitle", _("Publish project")],
             ["publish-title-label", _("Project title")],
             ["publish-tags-label", _("Tags (max 5)")],
@@ -53,7 +80,8 @@ class StringHelper {
             ["unpublisher-cancel", _("Cancel")],
             ["globaltitle", _("Explore Projects")],
             ["view-more-chips", _("Show all tags") + " ▼"],
-            ["option-recent", _("Most recent")],
+            ["option-recent", _("Recently updated")],
+            ["option-created", _("Recently created")],
             ["option-liked", _("Most liked")],
             ["option-downloaded", _("Most downloaded")],
             ["option-alphabetical", _("A-Z")],

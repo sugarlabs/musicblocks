@@ -1,0 +1,32 @@
+# Dependabot configuration for automated GitHub Actions SHA pin updates.
+# Pairs with SHA-pinned workflows to keep action commits current without
+# sacrificing supply-chain integrity.
+
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    # Wait 7 days before raising PRs for newly published non-security releases
+    # so compromised upstream versions have time to be detected and yanked.
+    cooldown:
+      default-days: 7
+    # Bundle routine patch/minor SHA updates into one weekly PR while keeping
+    # major version upgrades isolated for explicit review.
+    groups:
+      actions:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    # Produce `ci(deps): ...` titles/commits matching commitlint.config.js.
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    open-pull-requests-limit: 5
+    labels:
+      - "ci"
+      - "dependencies"

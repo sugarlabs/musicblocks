@@ -103,6 +103,10 @@ global.Turtle = {
     }
 };
 
+const { isUnsafeObjectKey } = jest.requireActual("../../utils/utils-logic");
+global.isUnsafeObjectKey = isUnsafeObjectKey;
+global.normalizeBoxName = require("../../blocks/BoxesBlocks").normalizeBoxName;
+
 describe("Mouse Class", () => {
     let mouse;
     const mockFlow = jest.fn();
@@ -139,6 +143,126 @@ describe("Mouse Class", () => {
         mouse.run();
         expect(mouse.turtle.doWait).toHaveBeenCalledWith(0);
         expect(mockFlow).toHaveBeenCalledWith(mouse.MB);
+    });
+});
+
+describe("MusicBlocks box methods", () => {
+    let musicBlocks;
+
+    beforeEach(() => {
+        globalActivity.turtles.getTurtleCount.mockReturnValue(1);
+        globalActivity.turtles.getTurtle.mockReturnValue({
+            id: 1,
+            initTurtle: jest.fn(),
+            doWait: jest.fn(),
+            container: { x: 10, y: 20 }
+        });
+        globalActivity.turtles.getIndexOfTurtle.mockReturnValue(0);
+        globalActivity.logo.boxes = {};
+        JSEditor.logConsole.mockClear();
+        const mouse = new Mouse(jest.fn());
+        musicBlocks = new MusicBlocks(mouse);
+    });
+
+    test("setBox stores a value under an ordinary name and getBox reads it back", () => {
+        musicBlocks.setBox("mybox", 42);
+        expect(Object.prototype.hasOwnProperty.call(globalActivity.logo.boxes, "mybox")).toBe(true);
+        expect(musicBlocks.getBox("mybox")).toBe(42);
+    });
+
+    test("setBox refuses __proto__ and does not touch the prototype", () => {
+        musicBlocks.setBox("__proto__", { polluted: true });
+        const boxes = globalActivity.logo.boxes;
+        expect(Object.prototype.hasOwnProperty.call(boxes, "__proto__")).toBe(false);
+        expect(Object.getPrototypeOf(boxes)).toBe(Object.prototype);
+        expect("polluted" in boxes).toBe(false);
+        expect(JSEditor.logConsole).toHaveBeenCalledWith("The box name is reserved.", "maroon");
+        expect(musicBlocks.getBox("__proto__")).toBe(0);
+    });
+
+    test("setBox stores an empty name as an own property and getBox returns a stored 0", () => {
+        musicBlocks.setBox("", 0);
+        const boxes = globalActivity.logo.boxes;
+        expect(Object.prototype.hasOwnProperty.call(boxes, "")).toBe(true);
+        expect(musicBlocks.getBox("")).toBe(0);
+        expect(JSEditor.logConsole).not.toHaveBeenCalled();
+    });
+
+    test("setBox stores toString as an own property and getBox returns the stored value", () => {
+        musicBlocks.setBox("toString", 0);
+        const boxes = globalActivity.logo.boxes;
+        expect(Object.prototype.hasOwnProperty.call(boxes, "toString")).toBe(true);
+        expect(boxes.toString).toBe(0);
+        expect(musicBlocks.getBox("toString")).toBe(0);
+        musicBlocks.setBox("toString", 42);
+        expect(musicBlocks.getBox("toString")).toBe(42);
+    });
+
+    test("setBox refuses constructor and prototype", () => {
+        musicBlocks.setBox("constructor", { polluted: true });
+        musicBlocks.setBox("prototype", { polluted: true });
+        const boxes = globalActivity.logo.boxes;
+        expect(Object.prototype.hasOwnProperty.call(boxes, "constructor")).toBe(false);
+        expect(Object.prototype.hasOwnProperty.call(boxes, "prototype")).toBe(false);
+        expect(boxes.constructor).toBe(Object);
+    });
+
+    test("incrementBox refuses __proto__ and does not touch the prototype", () => {
+        musicBlocks.incrementBox("__proto__", 1);
+        const boxes = globalActivity.logo.boxes;
+        expect(Object.prototype.hasOwnProperty.call(boxes, "__proto__")).toBe(false);
+        expect(Object.getPrototypeOf(boxes)).toBe(Object.prototype);
+        expect(JSEditor.logConsole).toHaveBeenCalledWith("The box name is reserved.", "maroon");
+        expect(musicBlocks.getBox("__proto__")).toBe(0);
+    });
+
+    test("incrementBox refuses constructor and prototype", () => {
+        musicBlocks.incrementBox("constructor", 1);
+        musicBlocks.incrementBox("prototype", 1);
+        const boxes = globalActivity.logo.boxes;
+        expect(Object.prototype.hasOwnProperty.call(boxes, "constructor")).toBe(false);
+        expect(Object.prototype.hasOwnProperty.call(boxes, "prototype")).toBe(false);
+        expect(boxes.constructor).toBe(Object);
+    });
+
+    test.each([" __proto__ ", "\tconstructor", "prototype\n"])(
+        "setBox and incrementBox refuse the reserved name in %p",
+        name => {
+            musicBlocks.setBox(name, { polluted: true });
+            musicBlocks.incrementBox(name, 1);
+            const boxes = globalActivity.logo.boxes;
+            expect(Object.getOwnPropertyNames(boxes)).toEqual([]);
+            expect(Object.getPrototypeOf(boxes)).toBe(Object.prototype);
+            expect(JSEditor.logConsole.mock.calls).toEqual([
+                ["The box name is reserved.", "maroon"],
+                ["The box name is reserved.", "maroon"]
+            ]);
+        }
+    );
+
+    test("the box methods ignore spaces around a name", () => {
+        musicBlocks.setBox(" my box ", 1);
+        musicBlocks.incrementBox("my box  ", 2);
+        expect(globalActivity.logo.boxes).toEqual({ "my box": 3 });
+        expect(musicBlocks.getBox("  my box")).toBe(3);
+    });
+
+    test.each([4, 0, false, null, undefined])("the box methods accept the name %p", name => {
+        musicBlocks.setBox(name, 1);
+        musicBlocks.incrementBox(name, 2);
+        expect(globalActivity.logo.boxes).toEqual({ [String(name)]: 3 });
+        expect(musicBlocks.getBox(name)).toBe(3);
+    });
+
+    test("incrementBox still increments ordinary and inherited names from zero", () => {
+        musicBlocks.incrementBox("counter", 2);
+        musicBlocks.incrementBox("counter", 3);
+        expect(musicBlocks.getBox("counter")).toBe(5);
+        musicBlocks.incrementBox("toString", 4);
+        expect(Object.prototype.hasOwnProperty.call(globalActivity.logo.boxes, "toString")).toBe(
+            true
+        );
+        expect(musicBlocks.getBox("toString")).toBe(4);
     });
 });
 
@@ -300,6 +424,39 @@ describe("MusicBlocks Class", () => {
                 "testString"
             ]);
         });
+
+        test.each([NaN, Infinity, -Infinity])(
+            "should reject non-finite setHeapEntry index %s without modifying the heap",
+            nonFinite => {
+                JSEditor.logConsole.mockClear();
+                globalActivity.logo.turtleHeaps[musicBlocks.turIndex] = [1, 2, 3];
+                musicBlocks.setHeapEntry(nonFinite, 99);
+                expect(JSEditor.logConsole).toHaveBeenCalledWith(
+                    "Heap index must be a number.",
+                    "maroon"
+                );
+                expect(globalActivity.logo.turtleHeaps[musicBlocks.turIndex]).toEqual([1, 2, 3]);
+                expect(Object.keys(globalActivity.logo.turtleHeaps[musicBlocks.turIndex])).toEqual([
+                    "0",
+                    "1",
+                    "2"
+                ]);
+            }
+        );
+
+        test.each([NaN, Infinity, -Infinity])(
+            "should keep an absent heap absent when setHeapEntry index is %s",
+            nonFinite => {
+                JSEditor.logConsole.mockClear();
+                delete globalActivity.logo.turtleHeaps[musicBlocks.turIndex];
+                musicBlocks.setHeapEntry(nonFinite, 99);
+                expect(JSEditor.logConsole).toHaveBeenCalledWith(
+                    "Heap index must be a number.",
+                    "maroon"
+                );
+                expect(musicBlocks.turIndex in globalActivity.logo.turtleHeaps).toBe(false);
+            }
+        );
 
         test("should push to heap", () => {
             globalActivity.logo.turtleHeaps[musicBlocks.turIndex] = [1];
@@ -876,6 +1033,15 @@ describe("MusicBlocks Class", () => {
 
             expect(mockClearTimers).toHaveBeenCalledTimes(1);
             expect(mockMouse.run).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe("ENDMOUSE cleanup", () => {
+        test("does not remove another mouse from Mouse.MouseList when this.mouse is absent", async () => {
+            const otherMouse = { id: "activeMouse" };
+            Mouse.MouseList = [otherMouse];
+            await mouse.MB.ENDMOUSE;
+            expect(Mouse.MouseList).toEqual([otherMouse]);
         });
     });
 });

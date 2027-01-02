@@ -355,6 +355,67 @@ const variablesAndBoxes = [
             [4, "print", 0, 0, [1, 5, null]],
             [5, ["namedbox", { value: "mybox" }], 0, 0, [4]]
         ]
+    },
+    {
+        name: "box_read_through_another_box",
+        description: "Prints the box whose name another box holds",
+        category: "variables",
+        blocks: [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, ["storein2", { value: "score" }], 0, 0, [0, 2, 3]],
+            [2, ["number", { value: 42 }], 0, 0, [1]],
+            [3, ["storein2", { value: "key" }], 0, 0, [1, 4, 5]],
+            [4, ["text", { value: "score" }], 0, 0, [3]],
+            [5, "print", 0, 0, [3, 6, null]],
+            [6, "box", 0, 0, [5, 7]],
+            [7, ["namedbox", { value: "key" }], 0, 0, [6]]
+        ]
+    },
+    {
+        name: "box_stored_through_another_box",
+        description: "Stores into the box whose name another box holds",
+        category: "variables",
+        blocks: [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, ["storein2", { value: "score" }], 0, 0, [0, 2, 3]],
+            [2, ["number", { value: 1 }], 0, 0, [1]],
+            [3, ["storein2", { value: "key" }], 0, 0, [1, 4, 5]],
+            [4, ["text", { value: "score" }], 0, 0, [3]],
+            [5, "storein", 0, 0, [3, 6, 7, 8]],
+            [6, ["namedbox", { value: "key" }], 0, 0, [5]],
+            [7, ["number", { value: 42 }], 0, 0, [5]],
+            [8, "print", 0, 0, [5, 9, null]],
+            [9, ["namedbox", { value: "score" }], 0, 0, [8]]
+        ]
+    },
+    {
+        name: "box_incremented_through_another_box",
+        description: "Adds to the box whose name another box holds",
+        category: "variables",
+        blocks: [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, ["storein2", { value: "key" }], 0, 0, [0, 2, 3]],
+            [2, ["text", { value: "score" }], 0, 0, [1]],
+            [3, "increment", 0, 0, [1, 4, 6, null]],
+            [4, "box", 0, 0, [3, 5]],
+            [5, ["namedbox", { value: "key" }], 0, 0, [4]],
+            [6, ["number", { value: 2 }], 0, 0, [3]]
+        ]
+    },
+    {
+        name: "instrument_read_through_another_box",
+        description: "Sets the instrument held by the box whose name another box holds",
+        category: "variables",
+        blocks: [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, ["storein2", { value: "key" }], 0, 0, [0, 2, 3]],
+            [2, ["text", { value: "voice" }], 0, 0, [1]],
+            [3, "settimbre", 0, 0, [1, 4, 6, null]],
+            [4, "box", 0, 0, [3, 5]],
+            [5, ["namedbox", { value: "key" }], 0, 0, [4]],
+            [6, "forward", 0, 0, [3, 7, null]],
+            [7, ["number", { value: 100 }], 0, 0, [6]]
+        ]
     }
 ];
 
@@ -463,6 +524,36 @@ const actionsAndCalls = [
             [5, ["namedbox", { value: "temp" }], 0, 0, [4]],
             [10, "start", 300, 100, [null, 11, null]],
             [11, ["nameddo", { value: "computeLocal" }], 0, 0, [10, null]]
+        ]
+    },
+    {
+        name: "box_stored_in_start_read_in_action",
+        description: "Start stores a box that the action it calls prints",
+        category: "actions",
+        blocks: [
+            [0, "action", 100, 100, [null, 1, 2, null]],
+            [1, ["text", { value: "show" }], 0, 0, [0]],
+            [2, "print", 0, 0, [0, 3, null]],
+            [3, ["namedbox", { value: "shared" }], 0, 0, [2]],
+            [10, "start", 300, 100, [null, 11, null]],
+            [11, ["storein2", { value: "shared" }], 0, 0, [10, 12, 13]],
+            [12, ["number", { value: 5 }], 0, 0, [11]],
+            [13, ["nameddo", { value: "show" }], 0, 0, [11, null]]
+        ]
+    },
+    {
+        name: "box_stored_in_action_read_in_start",
+        description: "An action stores a box that Start prints after calling it",
+        category: "actions",
+        blocks: [
+            [0, "action", 100, 100, [null, 1, 2, null]],
+            [1, ["text", { value: "setup" }], 0, 0, [0]],
+            [2, ["storein2", { value: "shared" }], 0, 0, [0, 3, null]],
+            [3, ["number", { value: 5 }], 0, 0, [2]],
+            [10, "start", 300, 100, [null, 11, null]],
+            [11, ["nameddo", { value: "setup" }], 0, 0, [10, 12]],
+            [12, "print", 0, 0, [11, 13, null]],
+            [13, ["namedbox", { value: "shared" }], 0, 0, [12]]
         ]
     }
 ];

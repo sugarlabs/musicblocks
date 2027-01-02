@@ -105,22 +105,20 @@ window.widgetWindows = {
         return bottom;
     },
 
-    // NOTE: This mapping only works for widgets that never set their own
-    // `blockNo` property (e.g. ModeWidget). window.widgetWindows.windowFor()
-    // keys a widget's window by `widget.blockNo` if that property is set to
-    // anything other than undefined (including null) — otherwise it falls
-    // back to the `saveAs` or `title` argument. Widgets like PhraseMaker set
-    // `this.blockNo` in their constructor, so they are keyed by blockNo, not
-    // by name, and will NOT be found via this KEY_MAPPING lookup. Adding such
-    // widgets here would silently do nothing. Before adding a new entry,
-    // verify the target widget's windowFor() call and confirm it does not
-    // rely on blockNo for its window key.
+    // NOTE: This mapping works for widgets that are keyed by name (e.g. ModeWidget,
+    // TimbreWidget when blockNo is null). window.widgetWindows.windowFor() keys a
+    // widget's window by `widget.blockNo` only when that property is a valid,
+    // defined identifier (neither undefined nor null). Otherwise it falls back to
+    // the `saveAs` or `title` argument. When a widget is bound to a specific block
+    // instance (e.g. PhraseMaker bound to blockNo 5), its window is keyed by that
+    // block number and closed via title DOM matching in closeBlkWidgets().
     KEY_MAPPING: {
         "pitch drum": "pitch drum",
         "custom mode": "custom mode",
         "tempo": "tempo",
         "arpeggio": "arpeggio",
         "timbre": "timbre",
+        "phrase maker": "phrase maker",
         "sampler": "sampler",
         "rhythm maker": "rhythm maker",
         "oscilloscope": "oscilloscope",
@@ -291,30 +289,61 @@ window.widgetWindows = {
         const toolbarBottom = this._getToolbarBottom();
 
         for (const win of Object.values(this.openWindows)) {
-            if (!win || win._frame.style.display === "none") continue;
+            this._handleWindowResize(win, toolbarBottom);
+        }
+    },
+    _handleWindowResize(win, toolbarBottom = this._getToolbarBottom()) {
+        if (!win || win._frame.style.display === "none") return;
 
-            if (win._maximized) {
-                win._frame.style.top = `${toolbarBottom}px`;
-                if (!win._rolled) {
-                    win._frame.style.height = `calc(100vh - ${toolbarBottom}px)`;
-                }
-                continue;
+        if (win._maximized) {
+            win._toolbarRestorePosition = null;
+            win._frame.style.top = `${toolbarBottom}px`;
+            if (!win._rolled) {
+                win._frame.style.height = `calc(100vh - ${toolbarBottom}px)`;
             }
+            if (typeof win.onresize === "function") win.onresize();
+            return;
+        }
 
-            // Preserve the existing small-screen behavior for floating windows.
-            if (window.innerWidth <= 600) continue;
+        // Preserve the existing small-screen behavior for floating windows.
+        if (window.innerWidth <= 600) {
+            if (typeof win.onresize === "function") win.onresize();
+            return;
+        }
 
-            const rect = win._frame.getBoundingClientRect();
-            const x = Math.min(Math.max(rect.left, 0), Math.max(0, window.innerWidth - rect.width));
-            const y = Math.min(
-                Math.max(rect.top, toolbarBottom),
-                Math.max(toolbarBottom, window.innerHeight - rect.height)
-            );
+        const rect = win._frame.getBoundingClientRect();
+        const x = Math.min(Math.max(rect.left, 0), Math.max(0, window.innerWidth - rect.width));
+        let top = rect.top;
+        const restorePosition = win._toolbarRestorePosition;
 
-            if (x !== rect.left || y !== rect.top) {
-                win.setPosition(x, y);
+        if (restorePosition) {
+            if (Math.abs(rect.top - restorePosition.clampedTop) > 1) {
+                win._toolbarRestorePosition = null;
+            } else if (toolbarBottom < restorePosition.clampedTop) {
+                top = restorePosition.top;
+                win._toolbarRestorePosition = null;
+            } else if (toolbarBottom > restorePosition.clampedTop) {
+                restorePosition.clampedTop = toolbarBottom;
             }
         }
+
+        if (top < toolbarBottom) {
+            if (!win._toolbarRestorePosition) {
+                win._toolbarRestorePosition = { top, clampedTop: toolbarBottom };
+            } else {
+                win._toolbarRestorePosition.clampedTop = toolbarBottom;
+            }
+        }
+
+        const y = Math.min(
+            Math.max(top, toolbarBottom),
+            Math.max(toolbarBottom, window.innerHeight - rect.height)
+        );
+
+        if (x !== rect.left || y !== rect.top) {
+            win.setPosition(x, y);
+        }
+        if (typeof win.onresize === "function") win.onresize();
     },
     _initGlobalListeners() {
         if (this._globalListenersInitialized) return;
@@ -427,6 +456,157 @@ window.widgetWindows = {
         if (previous && previous !== clickedWindow && typeof previous.onblurred === "function") {
             previous.onblurred();
         }
+    },
+
+    /**
+     * Checks whether a DOM element accepts text entry.
+     * @param {Element|null} el
+     * @returns {boolean}
+     */
+    isEditableElement(el) {
+        return Boolean(
+            el &&
+            ((el.tagName === "INPUT" &&
+                ["text", "search", "email", "url", "tel", "password", "number"].includes(
+                    el.type
+                )) ||
+                el.tagName === "TEXTAREA" ||
+                el.isContentEditable)
+        );
+    },
+
+    /**
+     * Returns true if any open, visible widget window (other than excludeWin)
+     * holds a widget-level keyboard input lock.
+     * @param {WidgetWindow} [excludeWin]
+     * @returns {boolean}
+     */
+    hasActiveInputLock(excludeWin) {
+        return Object.values(this.openWindows || {}).some(
+            win =>
+                win &&
+                win !== excludeWin &&
+                win._visible !== false &&
+                (win._ownsInputLock || win._key === "Debugger" || win._key === "reflection")
+        );
+    },
+
+    /**
+     * Stops tracking blur/removal for a previously focused external editable and
+     * disconnects the shared MutationObserver once no tracked elements remain.
+     *
+     * @private
+     * @param {Element} targetEl
+     * @returns {void}
+     */
+    _untrackExternalEditable(targetEl) {
+        if (!this._trackedExternalInputs) {
+            return;
+        }
+        const entry = this._trackedExternalInputs.get(targetEl);
+        if (!entry) {
+            return;
+        }
+        this._trackedExternalInputs.delete(targetEl);
+        if (entry.onBlur && typeof targetEl.removeEventListener === "function") {
+            targetEl.removeEventListener("blur", entry.onBlur);
+        }
+        if (this._trackedExternalInputs.size === 0 && this._trackedRemovalObserver) {
+            this._trackedRemovalObserver.disconnect();
+            this._trackedRemovalObserver = null;
+        }
+    },
+
+    /**
+     * Starts a shared MutationObserver while at least one external editable is
+     * tracked, so detached elements that do not emit blur (e.g. Firefox or
+     * in-place toolbar refreshes via clear()) still release activity.isInputON.
+     *
+     * @private
+     * @returns {void}
+     */
+    _ensureTrackedRemovalObserver() {
+        if (this._trackedRemovalObserver || typeof MutationObserver !== "function") {
+            return;
+        }
+        const root =
+            typeof document !== "undefined" ? document.body || document.documentElement : null;
+        if (!root) {
+            return;
+        }
+        this._trackedRemovalObserver = new MutationObserver(() => {
+            if (!this._trackedExternalInputs) {
+                return;
+            }
+            for (const [el, entry] of [...this._trackedExternalInputs.entries()]) {
+                if (entry.wasConnected && !el.isConnected) {
+                    this._untrackExternalEditable(el);
+                    this.canReleaseInputLock(entry.activity, null, null, el);
+                }
+            }
+        });
+        this._trackedRemovalObserver.observe(root, { childList: true, subtree: true });
+    },
+
+    /**
+     * Attaches a single guarded blur listener (and DOM-removal check) on an
+     * external editable element so leaving or removing it later reconciles
+     * activity.isInputON when no widget lock or subsequent editable focus remains.
+     *
+     * @private
+     * @param {Object|null} activity
+     * @param {Element|null} targetEl
+     * @returns {void}
+     */
+    _trackExternalEditableBlur(activity, targetEl) {
+        if (!activity || !targetEl || typeof targetEl.addEventListener !== "function") {
+            return;
+        }
+        this._trackedExternalInputs ??= new Map();
+        this._untrackExternalEditable(targetEl);
+        const onBlur = event => {
+            this._untrackExternalEditable(targetEl);
+            this.canReleaseInputLock(activity, null, event?.relatedTarget || null, targetEl);
+        };
+        this._trackedExternalInputs.set(targetEl, {
+            activity,
+            onBlur,
+            wasConnected: Boolean(targetEl.isConnected)
+        });
+        targetEl.addEventListener("blur", onBlur, { once: true });
+        if (targetEl.isConnected) {
+            this._ensureTrackedRemovalObserver();
+        }
+    },
+
+    /**
+     * Reconciles activity.isInputON when an editable control blurs or closes.
+     * Preserves isInputON if another lock-owning window is active or focus moves
+     * into another editable element (tracking that element's blur for later
+     * release); otherwise sets activity.isInputON = false.
+     *
+     * @param {Object|null} activity
+     * @param {WidgetWindow|null} [excludeWin=null]
+     * @param {Element|null} [nextFocused=null]
+     * @param {Element|null} [excludedEl=null]
+     * @returns {boolean} True when activity.isInputON was released.
+     */
+    canReleaseInputLock(activity, excludeWin = null, nextFocused = null, excludedEl = null) {
+        if (!activity) {
+            return false;
+        }
+        const lockedByOtherWindow = this.hasActiveInputLock(excludeWin);
+        const active = typeof document !== "undefined" ? document.activeElement : null;
+        const candidate = nextFocused || (active && active !== excludedEl ? active : null);
+        if (candidate && candidate !== excludedEl && this.isEditableElement(candidate)) {
+            this._trackExternalEditableBlur(activity, candidate);
+            return false;
+        }
+        if (lockedByOtherWindow) {
+            return false;
+        }
+        activity.isInputON = false;
+        return true;
     }
 };
 
@@ -445,8 +625,10 @@ class WidgetWindow {
         this._visible = true;
         this._rolled = false;
         this._savedPos = null;
+        this._toolbarRestorePosition = null;
         this._maximized = false;
         this._fullscreenEnabled = fullscreen;
+        this._ownsInputLock = false;
         this.timerManager = typeof ManagedTimer !== "undefined" ? new ManagedTimer() : null;
 
         // Drag offset for correct positioning
@@ -607,28 +789,6 @@ class WidgetWindow {
 
         this._nonclosebuttons = this._create("div", "nonclosebuttons", this._nonclose);
         this._nonclosebuttons.style.display = "flex";
-        this._rollButton = this._create("div", "wftButton rollup", this._nonclosebuttons);
-        const rollButton = this._rollButton;
-        rollButton.title = _("Minimize");
-        rollButton.setAttribute("role", "button");
-        rollButton.setAttribute("aria-label", _("Roll up window"));
-        rollButton.setAttribute("aria-expanded", "true");
-        rollButton.setAttribute("tabindex", "0");
-        rollButton.onclick = e => {
-            if (this._rolled) {
-                this.unroll();
-            } else {
-                this._rollup();
-            }
-            this.takeFocus();
-            if (e && typeof e.preventDefault === "function") {
-                e.preventDefault();
-            }
-            if (e && typeof e.stopPropagation === "function") {
-                e.stopPropagation();
-            }
-        };
-        makeKeyboardAccessible(rollButton, _("Roll up window"));
 
         if (this._fullscreenEnabled) {
             const maxminButton = this._create("div", "wftButton wftMaxmin", this._nonclosebuttons);
@@ -657,6 +817,29 @@ class WidgetWindow {
             this._maxminIcon = this._create("img", undefined, maxminButton);
             this._maxminIcon.setAttribute("src", "header-icons/icon-expand.svg");
         }
+
+        this._rollButton = this._create("div", "wftButton rollup", this._nonclosebuttons);
+        const rollButton = this._rollButton;
+        rollButton.title = _("Minimize");
+        rollButton.setAttribute("role", "button");
+        rollButton.setAttribute("aria-label", _("Roll up window"));
+        rollButton.setAttribute("aria-expanded", "true");
+        rollButton.setAttribute("tabindex", "0");
+        rollButton.onclick = e => {
+            if (this._rolled) {
+                this.unroll();
+            } else {
+                this._rollup();
+            }
+            this.takeFocus();
+            if (e && typeof e.preventDefault === "function") {
+                e.preventDefault();
+            }
+            if (e && typeof e.stopPropagation === "function") {
+                e.stopPropagation();
+            }
+        };
+        makeKeyboardAccessible(rollButton, _("Roll up window"));
 
         this._body = this._create("div", "wfWinBody", this._frame);
         this._toolbar = this._create("div", "wfbToolbar", this._body);
@@ -869,15 +1052,17 @@ class WidgetWindow {
      * @param {number} min
      * @param {number} max
      * @param {string} classNm
+     * @param {number|string} [step="any"]
      * @returns {HTMLElement}
      */
-    addRangeSlider(initial, parent, min, max, classNm) {
+    addRangeSlider(initial, parent, min, max, classNm, step = "any") {
         const el = this._create("div", "wfbtItem", parent || this._toolbar);
         const slider = document.createElement("input");
         slider.type = "range";
         if (classNm) slider.className = classNm; // Safe - DOM API escapes automatically
         slider.min = min;
         slider.max = max;
+        slider.step = step;
         slider.value = initial;
 
         el.style.height = "250px";
@@ -1057,6 +1242,7 @@ class WidgetWindow {
         this._frame.style.maxWidth = "100vw";
         this._frame.style.minWidth =
             window.innerWidth && window.innerWidth <= 600 ? "0px" : "470px";
+        this.onresize();
     }
 
     /**
@@ -1119,11 +1305,13 @@ class WidgetWindow {
      * @returns {void}
      */
     destroy() {
+        const activeBefore = document.activeElement;
         const isFocusInside =
             this._frame &&
-            document.activeElement &&
-            (this._frame === document.activeElement ||
-                this._frame.contains(document.activeElement));
+            activeBefore &&
+            (this._frame === activeBefore || this._frame.contains(activeBefore));
+        const wasEditableInside =
+            isFocusInside && window.widgetWindows.isEditableElement(activeBefore);
         if (this._widget && this._widgetWheelHandler) {
             this._widget.removeEventListener("wheel", this._widgetWheelHandler, false);
             this._widget.removeEventListener("DOMMouseScroll", this._widgetWheelHandler, false);
@@ -1164,6 +1352,40 @@ class WidgetWindow {
                     canvas.focus();
                 }
             }
+
+            try {
+                let act = null;
+                if (
+                    typeof window !== "undefined" &&
+                    window.ActivityContext &&
+                    typeof window.ActivityContext.getActivity === "function"
+                ) {
+                    act = window.ActivityContext.getActivity();
+                } else if (typeof globalActivity !== "undefined" && globalActivity) {
+                    act = globalActivity;
+                }
+                if (act && typeof act.isInputON !== "undefined") {
+                    const active = document.activeElement;
+                    const activeIsEditable = window.widgetWindows.isEditableElement(active);
+                    const remainingLocksInput =
+                        window.widgetWindows.hasActiveInputLock(this) &&
+                        remainingWindows.length > 0;
+                    if (activeIsEditable || remainingLocksInput) {
+                        act.isInputON = true;
+                        if (activeIsEditable) {
+                            window.widgetWindows._trackExternalEditableBlur(act, active);
+                        }
+                    } else if (
+                        remainingWindows.length === 0 ||
+                        wasEditableInside ||
+                        this._ownsInputLock
+                    ) {
+                        act.isInputON = false;
+                    }
+                }
+            } catch (e) {
+                // Ignore if ActivityContext is not initialized
+            }
         }
     }
 
@@ -1172,6 +1394,14 @@ class WidgetWindow {
      * @returns {WidgetWindow} this
      */
     onmaximize() {
+        return this;
+    }
+
+    /**
+     * @public
+     * @returns {WidgetWindow} this
+     */
+    onresize() {
         return this;
     }
 
@@ -1327,6 +1557,7 @@ class WidgetWindow {
             this._rollButton.setAttribute("aria-label", _("Roll up window"));
             this._rollButton.title = _("Minimize");
         }
+        this.onresize();
         return this;
     }
 }
@@ -1340,8 +1571,8 @@ class WidgetWindow {
  */
 window.widgetWindows.windowFor = (widget, title, saveAs, fullscreen) => {
     let key = undefined;
-    // Check for a blockNo attribute
-    if (typeof widget.blockNo !== "undefined") key = widget.blockNo;
+    // Check for a defined and non-null blockNo attribute
+    if (widget?.blockNo !== undefined && widget?.blockNo !== null) key = widget.blockNo;
     // Fall back on the next best thing we have
     else key = saveAs || title;
 

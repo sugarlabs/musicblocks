@@ -148,6 +148,35 @@ describe("ai-widget-lifecycle", () => {
             await assertion;
         });
 
+        it("aborts a stalled non-OK HTTP body read after timeout and returns the error value", async () => {
+            global.fetch.mockImplementation(
+                () =>
+                    new Promise(resolve => {
+                        const controller = lifecycle.pendingRequests.values().next().value;
+                        resolve({
+                            ok: false,
+                            status: 429,
+                            statusText: "Too Many Requests",
+                            json: () =>
+                                new Promise((_, reject) => {
+                                    controller.signal.addEventListener("abort", () => {
+                                        const error = new Error("aborted");
+                                        error.name = "AbortError";
+                                        reject(error);
+                                    });
+                                })
+                        });
+                    })
+            );
+
+            const promise = lifecycle.postJSON("http://localhost/api", {}, 1000, "timed out");
+
+            const assertion = expect(promise).resolves.toEqual({ error: "timed out" });
+            await Promise.resolve();
+            jest.advanceTimersByTime(1001);
+            await assertion;
+        });
+
         it("throws on timeout when throwOnError is set", async () => {
             global.fetch.mockImplementation(
                 () =>
@@ -193,7 +222,105 @@ describe("ai-widget-lifecycle", () => {
 
         await expect(
             lifecycle.postJSON("http://localhost/api", {}, null, null, true)
-        ).rejects.toMatchObject({ reply: { error: "Please wait a little." } });
+        ).rejects.toMatchObject({ status: 429, reply: { error: "Please wait a little." } });
+    });
+
+    it("returns reply.error on non-OK JSON responses and falls back to errorMessage on FastAPI detail without throwOnError", async () => {
+        global.fetch.mockResolvedValueOnce({
+            ok: false,
+            status: 429,
+            statusText: "Too Many Requests",
+            json: async () => ({ error: "Please wait a little." })
+        });
+        await expect(
+            lifecycle.postJSON("http://localhost/api", {}, null, "fallback error")
+        ).resolves.toEqual({ error: "Please wait a little." });
+
+        global.fetch.mockResolvedValueOnce({
+            ok: false,
+            status: 404,
+            statusText: "Not Found",
+            json: async () => ({ detail: "Not Found" })
+        });
+        await expect(
+            lifecycle.postJSON("http://localhost/api", {}, null, "fallback error")
+        ).resolves.toEqual({ error: "fallback error" });
+    });
+
+    it("returns errorMessage without throwing SyntaxError on non-JSON HTTP error responses", async () => {
+        const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        global.fetch.mockResolvedValue({
+            ok: false,
+            status: 502,
+            statusText: "Bad Gateway",
+            json: async () => {
+                throw new SyntaxError("Unexpected token '<'");
+            }
+        });
+
+        await expect(
+            lifecycle.postJSON("http://localhost/api", {}, null, "fallback error")
+        ).resolves.toEqual({ error: "fallback error" });
+        expect(errorSpy).not.toHaveBeenCalled();
+        errorSpy.mockRestore();
+    });
+
+    it("preserves explicit cancellation when aborted while reading a non-OK response body", async () => {
+        let abortListenerAttached;
+        const ready = new Promise(resolve => {
+            abortListenerAttached = resolve;
+        });
+
+        global.fetch.mockImplementation(async () => {
+            const controller = lifecycle.pendingRequests.values().next().value;
+            return {
+                ok: false,
+                status: 429,
+                statusText: "Too Many Requests",
+                json: () =>
+                    new Promise((_, reject) => {
+                        controller.signal.addEventListener("abort", () => {
+                            const error = new Error("aborted");
+                            error.name = "AbortError";
+                            reject(error);
+                        });
+                        abortListenerAttached();
+                    })
+            };
+        });
+
+        const promise = lifecycle.postJSON("http://localhost/api", {}, null, "fallback error");
+        await ready;
+        lifecycle.abortPendingRequests();
+
+        await expect(promise).resolves.toBeNull();
+        expect(lifecycle.pendingRequests.size).toBe(0);
+    });
+
+    it.each([null, "text", 42, true])(
+        "returns errorMessage when a non-throwing request resolves with %p JSON",
+        async payload => {
+            global.fetch.mockResolvedValue({
+                ok: true,
+                json: async () => payload
+            });
+
+            await expect(
+                lifecycle.postJSON("http://localhost/api", {}, null, "fallback error")
+            ).resolves.toEqual({ error: "fallback error" });
+        }
+    );
+
+    it("extracts trimmed user-facing server error reasons from reply.error", () => {
+        expect(lifecycle.extractErrorReason({ reply: { error: "  from error  " } })).toBe(
+            "from error"
+        );
+        expect(lifecycle.extractErrorReason({ reply: { error: "   " } })).toBe("");
+        expect(lifecycle.extractErrorReason({ reply: { error: 123 } })).toBe("");
+        expect(lifecycle.extractErrorReason({ reply: { error: {} } })).toBe("");
+        expect(lifecycle.extractErrorReason({ reply: { detail: "Not Found" } })).toBe("");
+        expect(lifecycle.extractErrorReason({ reply: null })).toBe("");
+        expect(lifecycle.extractErrorReason(null)).toBe("");
     });
 
     it("reads the open project's id, or undefined before Planet loads", () => {
@@ -260,6 +387,96 @@ describe("ai-widget-lifecycle", () => {
             expect(onDecline).toHaveBeenCalledTimes(1);
             expect(onAgree).not.toHaveBeenCalled();
             expect(container.querySelector(".reflection-consent-banner")).toBeNull();
+        });
+
+        it("sets region ARIA, button types, wrap layout, and outline visibility", () => {
+            lifecycle.showConsentBanner(container, {
+                classPrefix: "reflection",
+                text: "Send to ",
+                url: "http://localhost:8000",
+                onAgree: jest.fn(),
+                onDecline: jest.fn()
+            });
+
+            const banner = container.querySelector(".ai-consent-banner");
+            const acceptBtn = banner.querySelector(".ai-consent-accept");
+            const declineBtn = banner.querySelector(".ai-consent-cancel");
+
+            expect(banner.classList.contains("reflection-consent-banner")).toBe(true);
+            expect(banner.getAttribute("role")).toBe("region");
+            const titleId = banner.getAttribute("aria-labelledby");
+            expect(titleId).toMatch(/^reflection-consent-title-\d+$/);
+            expect(banner.querySelector(`#${titleId}`).textContent).toBe("Before we start");
+            expect(acceptBtn.type).toBe("button");
+            expect(acceptBtn.classList.contains("reflection-accept-btn")).toBe(true);
+            expect(acceptBtn.style.outline).toBe("2px solid transparent");
+            expect(acceptBtn.parentElement.style.flexWrap).toBe("wrap");
+            expect(declineBtn.type).toBe("button");
+            expect(declineBtn.classList.contains("reflection-cancel-btn")).toBe(true);
+            expect(declineBtn.style.outline).toBe("2px solid transparent");
+        });
+
+        it("defaults class prefix to ai when classPrefix is omitted", () => {
+            const banner = lifecycle.showConsentBanner(container, {
+                text: "Send to ",
+                url: "http://localhost:8000",
+                onAgree: jest.fn(),
+                onDecline: jest.fn()
+            });
+
+            const titleId = banner.getAttribute("aria-labelledby");
+            expect(banner.classList.contains("ai-consent-banner")).toBe(true);
+            expect(titleId).toMatch(/^ai-consent-title-\d+$/);
+            expect(banner.querySelector(`#${titleId}`)).not.toBeNull();
+        });
+
+        it("assigns unique title IDs across separate consent banners with the same prefix", () => {
+            const otherContainer = document.createElement("div");
+            const first = lifecycle.showConsentBanner(container, {
+                classPrefix: "reflection",
+                text: "Send to ",
+                url: "http://localhost:8000",
+                onAgree: jest.fn(),
+                onDecline: jest.fn()
+            });
+            const second = lifecycle.showConsentBanner(otherContainer, {
+                classPrefix: "reflection",
+                text: "Send to ",
+                url: "http://localhost:8000",
+                onAgree: jest.fn(),
+                onDecline: jest.fn()
+            });
+
+            expect(first.getAttribute("aria-labelledby")).not.toBe(
+                second.getAttribute("aria-labelledby")
+            );
+            expect(first.querySelector("div").id).toBe(first.getAttribute("aria-labelledby"));
+            expect(second.querySelector("div").id).toBe(second.getAttribute("aria-labelledby"));
+        });
+
+        it("replaces only banners with the same prefix when classPrefix is omitted", () => {
+            lifecycle.showConsentBanner(container, {
+                classPrefix: "reflection",
+                text: "Send to ",
+                url: "http://localhost:8000",
+                onAgree: jest.fn(),
+                onDecline: jest.fn()
+            });
+            lifecycle.showConsentBanner(container, {
+                text: "Send to ",
+                url: "http://localhost:8000",
+                onAgree: jest.fn(),
+                onDecline: jest.fn()
+            });
+            lifecycle.showConsentBanner(container, {
+                text: "Send again to ",
+                url: "http://localhost:8000",
+                onAgree: jest.fn(),
+                onDecline: jest.fn()
+            });
+
+            expect(container.querySelectorAll(".reflection-consent-banner")).toHaveLength(1);
+            expect(container.querySelectorAll(".ai-consent-banner")).toHaveLength(2);
         });
     });
 });

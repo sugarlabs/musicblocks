@@ -164,6 +164,28 @@
   position: relative;
 }
 
+/* System dialogs (alert / prompt modals) stay inside the viewport and scroll
+   their body when content is tall. This applies at every width, so short
+   landscape viewports keep the buttons reachable. */
+#floatingWindows > .windowFrame.mb-system-dialog {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  max-height: calc(100vh - var(--toolbar-total-height, 64px) - 24px);
+  overflow: hidden;
+}
+
+#floatingWindows > .windowFrame.mb-system-dialog > .wfTopBar {
+  flex-shrink: 0;
+}
+
+#floatingWindows > .windowFrame.mb-system-dialog > .wfWinBody {
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 #floatingWindows td {
   padding: 0;
 }
@@ -188,7 +210,7 @@
     z-index: 10000;
   }
 
-  #floatingWindows > .windowFrame {
+  #floatingWindows > .windowFrame:not(.windowOverlay):where(:not(.mb-system-dialog)) {
     border-radius: 0;
     border: none;
     width: 100vw;
@@ -199,7 +221,7 @@
     flex-direction: column;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar {
     height: 56px;
     background-color: var(--color-widget-titlebar-bg);
     border: none;
@@ -210,7 +232,7 @@
     min-width: auto;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftButton {
     padding: 0 15px;
     background: none;
     border-radius: 0;
@@ -220,29 +242,38 @@
     margin: 0;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton.wftMaxmin {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftButton.wftMaxmin {
     display: none;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton.rollup {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftButton.rollup {
     display: none;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton:hover {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftButton:hover {
     opacity: 1;
     background-color: rgba(0, 0, 0, 0.1);
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton.rollup::before {
+  #floatingWindows
+    > .windowFrame:not(.keyboard-shortcuts-frame)
+    > .wfTopBar
+    .wftButton.rollup::before {
     width: 40%;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton.close::before,
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton.close::after {
+  #floatingWindows
+    > .windowFrame:not(.keyboard-shortcuts-frame)
+    > .wfTopBar
+    .wftButton.close::before,
+  #floatingWindows
+    > .windowFrame:not(.keyboard-shortcuts-frame)
+    > .wfTopBar
+    .wftButton.close::after {
     width: 50%;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftTitle {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftTitle {
     flex-grow: 1;
     color: var(--color-widget-titlebar-text);
     font-size: 1.5em;
@@ -260,7 +291,11 @@
      extra element selector (body) keeps identical id/class specificity
      to that rule while adding one more selector segment, so this wins
      the cascade regardless of stylesheet load order. */
-  body.dark #floatingWindows > .windowFrame > .wfTopBar .wftTitle {
+  body.dark
+    #floatingWindows
+    > .windowFrame:not(.keyboard-shortcuts-frame)
+    > .wfTopBar
+    .wftTitle {
     color: var(--color-widget-titlebar-text);
   }
 
@@ -300,7 +335,7 @@
     z-index: 10000;
   }
 
-  #floatingWindows > .windowFrame {
+  #floatingWindows > .windowFrame:not(.windowOverlay):where(:not(.mb-system-dialog)) {
     border-radius: 0;
     border: none;
     width: 100vw;
@@ -311,7 +346,7 @@
     flex-direction: column;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar {
     height: 56px;
     background-color: var(--color-widget-titlebar-bg);
     border: none;
@@ -322,7 +357,7 @@
     min-width: auto;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftButton {
     padding: 0 10px;
     background: none;
     border-radius: 0;
@@ -332,12 +367,12 @@
     margin: 0;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton:hover {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftButton:hover {
     opacity: 1;
     background-color: rgba(0, 0, 0, 0.1);
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftTitle {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftTitle {
     flex-grow: 1;
     color: var(--color-widget-titlebar-text);
     font-size: 1.2em;
@@ -349,7 +384,11 @@
   }
 
   /* See the 600px breakpoint above for why this override is needed. */
-  body.dark #floatingWindows > .windowFrame > .wfTopBar .wftTitle {
+  body.dark
+    #floatingWindows
+    > .windowFrame:not(.keyboard-shortcuts-frame)
+    > .wfTopBar
+    .wftTitle {
     color: var(--color-widget-titlebar-text);
   }
 
@@ -380,7 +419,7 @@
     z-index: 10000;
   }
 
-  #floatingWindows > .windowFrame {
+  #floatingWindows > .windowFrame:not(.windowOverlay):where(:not(.mb-system-dialog)) {
     border-radius: 0;
     border: none;
     width: 100vw;
@@ -391,7 +430,7 @@
     flex-direction: column;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar {
     height: 48px;
     background-color: var(--color-widget-titlebar-bg);
     border: none;
@@ -402,7 +441,7 @@
     min-width: auto;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftButton {
     padding: 0 8px;
     background: none;
     border-radius: 0;
@@ -412,12 +451,12 @@
     margin: 0;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton:hover {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftButton:hover {
     opacity: 1;
     background-color: rgba(0, 0, 0, 0.1);
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftTitle {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftTitle {
     flex-grow: 1;
     color: var(--color-widget-titlebar-text);
     font-size: 1.1em;
@@ -429,7 +468,11 @@
   }
 
   /* See the 600px breakpoint above for why this override is needed. */
-  body.dark #floatingWindows > .windowFrame > .wfTopBar .wftTitle {
+  body.dark
+    #floatingWindows
+    > .windowFrame:not(.keyboard-shortcuts-frame)
+    > .wfTopBar
+    .wftTitle {
     color: var(--color-widget-titlebar-text);
   }
 
@@ -441,6 +484,57 @@
     background-color: rgba(0, 0, 0, 0.1);
     width: 100%;
     padding: 1px 3px;
+  }
+}
+
+/* System dialogs (alert / prompt modals) stay compact and centered within the
+   canvas on small viewports instead of filling the screen like widget windows. */
+@media (max-width: 600px) {
+  #floatingWindows > .windowFrame.mb-system-dialog {
+    position: fixed;
+    width: min(340px, calc(100vw - 24px));
+    min-width: 0 !important;
+    max-width: calc(100vw - 24px) !important;
+    border-radius: 8px;
+    border: 2px solid var(--color-widget-frame-border);
+  }
+
+  #floatingWindows > .windowFrame.mb-system-dialog > .wfTopBar {
+    height: 36px;
+    background-color: transparent;
+    border-bottom: 1px solid var(--color-widget-frame-border);
+    border: none;
+    padding: 4px;
+    align-items: center;
+    flex-shrink: 0;
+    box-shadow: none;
+    min-width: 0;
+  }
+
+  #floatingWindows > .windowFrame.mb-system-dialog > .wfTopBar .wftButton {
+    width: 21px;
+    height: 21px;
+    padding: 0;
+    margin-left: 4px;
+    margin-right: 4px;
+    background-color: var(--color-widget-frame-border);
+    border-radius: 2px;
+  }
+
+  #floatingWindows > .windowFrame.mb-system-dialog > .wfTopBar .wftTitle {
+    color: var(--color-text-secondary);
+    font-size: 1em;
+    padding: 0;
+    letter-spacing: 1.2px;
+  }
+
+  body.dark #floatingWindows > .windowFrame.mb-system-dialog > .wfTopBar .wftTitle {
+    color: var(--color-text-secondary);
+  }
+
+  #floatingWindows > .windowFrame.mb-system-dialog > .wfWinBody > .wfbWidget {
+    padding: 16px !important;
+    overflow: visible;
   }
 }
 

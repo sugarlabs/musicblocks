@@ -34,7 +34,18 @@ let documentMouseupHandler = null;
 let computedDisplay = "none";
 
 function makeWheelNavItem() {
-    return { setTooltip: jest.fn(), navigateFunction: undefined, selected: true };
+    const svgNS = "http://www.w3.org/2000/svg";
+    const navSlice = { node: document.createElementNS(svgNS, "path") };
+    const navTitle = { node: document.createElementNS(svgNS, "image") };
+    const navItem = [navSlice, navTitle];
+    return {
+        setTooltip: jest.fn(),
+        navigateFunction: undefined,
+        selected: true,
+        navSlice,
+        navTitle,
+        navItem
+    };
 }
 
 global.wheelnav = jest.fn().mockImplementation(function () {
@@ -112,6 +123,7 @@ beforeEach(() => {
     delete global.HelpWidget;
 
     document.getElementById = jest.fn(getDomElement);
+    getDomElement("toolbars").getBoundingClientRect = () => ({ bottom: 0 });
     document.body.addEventListener = jest.fn((event, handler) => {
         if (event === "click") bodyClickHandler = handler;
     });
@@ -135,6 +147,47 @@ afterEach(() => {
 });
 
 describe("piemenuBlockContext", () => {
+    test.each([
+        [198, 55],
+        [199, 55],
+        [200, 56]
+    ])("positions the wheel below the toolbar for block y=%i", (y, expectedTop) => {
+        const block = makeBlock();
+        block.blocks.blockList[block.blockIndex].container.y = y;
+        getDomElement("toolbars").getBoundingClientRect = () => ({ bottom: 65 });
+        const wheelDiv = getDomElement("contextWheelDiv");
+        wheelDiv.offsetParent = {
+            getBoundingClientRect: () => ({ top: 12 }),
+            clientTop: 3,
+            scrollTop: 5
+        };
+
+        piemenuBlockContext(block);
+
+        expect(wheelDiv.style.top).toBe(expectedTop + "px");
+    });
+
+    test.each([
+        ["the toolbar is missing", null, true],
+        ["the toolbar bottom is zero", 0, true],
+        ["the offset parent is null", 65, false]
+    ])("preserves the desired top when %s", (_description, toolbarBottom, hasOffsetParent) => {
+        const block = makeBlock();
+        const wheelDiv = getDomElement("contextWheelDiv");
+        const toolbar = getDomElement("toolbars");
+        toolbar.getBoundingClientRect = () => ({ bottom: toolbarBottom });
+        wheelDiv.offsetParent = hasOffsetParent
+            ? { getBoundingClientRect: () => ({ top: 0 }), clientTop: 0, scrollTop: 0 }
+            : null;
+
+        global.docById.withImplementation(
+            id => (id === "toolbars" && toolbarBottom === null ? null : getDomElement(id)),
+            () => piemenuBlockContext(block)
+        );
+
+        expect(wheelDiv.style.top).toBe("-124px");
+    });
+
     test("does nothing when there is no active block", () => {
         const block = makeBlock({ blocks: { activeBlock: null } });
 
@@ -483,4 +536,127 @@ describe("piemenuBlockContext", () => {
         expect(block.blocks.stageClick).toBe(false);
         jest.useRealTimers();
     });
+});
+
+describe("piemenuBlockContext Mute and Solo", () => {
+    const startBlock = (mouse, soloed = false) => {
+        const block = makeBlock({ name: "start", value: 0 });
+        block.activity.turtles = {
+            getTurtle: jest.fn(() => mouse),
+            setMuted: jest.fn(),
+            toggleSolo: jest.fn(),
+            isSoloed: jest.fn(() => soloed)
+        };
+        return block;
+    };
+
+    afterEach(() => {
+        delete global._THIS_IS_MUSIC_BLOCKS_;
+    });
+
+    test("adds Mute and Solo for a Start block in Music Blocks", () => {
+        global._THIS_IS_MUSIC_BLOCKS_ = true;
+        const mouse = { muted: false };
+        const block = startBlock(mouse);
+
+        piemenuBlockContext(block);
+
+        const wheel = global.wheelnav.mock.instances[0];
+        expect(wheel.initWheel).toHaveBeenCalledWith(
+            expect.arrayContaining([
+                "imgsrc:header-icons/volume-off.svg",
+                "imgsrc:header-icons/headphones.svg"
+            ])
+        );
+        expect(wheel.navItems[4].setTooltip).toHaveBeenCalledWith("Mute");
+        expect(wheel.navItems[4].navSlice.node.getAttribute("aria-label")).toBe("Mute");
+        expect(wheel.navItems[4].navTitle.node.getAttribute("aria-label")).toBe("Mute");
+        expect(wheel.navItems[5].setTooltip).toHaveBeenCalledWith("Solo");
+        expect(wheel.navItems[5].navSlice.node.getAttribute("aria-label")).toBe("Solo");
+        expect(wheel.navItems[5].navTitle.node.getAttribute("aria-label")).toBe("Solo");
+
+        wheel.navItems[4].navigateFunction();
+        expect(block.activity.turtles.setMuted).toHaveBeenCalledWith(mouse, true);
+        expect(getDomElement("contextWheelDiv").style.display).toBe("none");
+
+        wheel.navItems[5].navigateFunction();
+        expect(block.activity.turtles.toggleSolo).toHaveBeenCalledWith(mouse);
+    });
+
+    test("offers Unsolo for the soloed mouse", () => {
+        global._THIS_IS_MUSIC_BLOCKS_ = true;
+        const block = startBlock({ muted: false }, true);
+
+        piemenuBlockContext(block);
+
+        expect(global.wheelnav.mock.instances[0].navItems[5].setTooltip).toHaveBeenCalledWith(
+            "Unsolo"
+        );
+        expect(
+            global.wheelnav.mock.instances[0].navItems[5].navSlice.node.getAttribute("aria-label")
+        ).toBe("Unsolo");
+    });
+
+    test("offers Unmute for a muted mouse", () => {
+        global._THIS_IS_MUSIC_BLOCKS_ = true;
+        const mouse = { muted: true };
+        const block = startBlock(mouse);
+
+        piemenuBlockContext(block);
+
+        const wheel = global.wheelnav.mock.instances[0];
+        expect(wheel.initWheel).toHaveBeenCalledWith(
+            expect.arrayContaining(["imgsrc:header-icons/volume-up.svg"])
+        );
+        expect(wheel.navItems[4].setTooltip).toHaveBeenCalledWith("Unmute");
+        expect(wheel.navItems[4].navSlice.node.getAttribute("aria-label")).toBe("Unmute");
+        wheel.navItems[4].navigateFunction();
+        expect(block.activity.turtles.setMuted).toHaveBeenCalledWith(mouse, false);
+    });
+
+    test("adds them for a drum Start block too", () => {
+        global._THIS_IS_MUSIC_BLOCKS_ = true;
+        const block = startBlock({ muted: false });
+        block.name = "drum";
+
+        piemenuBlockContext(block);
+
+        expect(global.wheelnav.mock.instances[0].initWheel).toHaveBeenCalledWith(
+            expect.arrayContaining(["imgsrc:header-icons/headphones.svg"])
+        );
+    });
+
+    test("does not add them for other blocks or in Turtle Blocks", () => {
+        global._THIS_IS_MUSIC_BLOCKS_ = true;
+        piemenuBlockContext(makeBlock());
+        global._THIS_IS_MUSIC_BLOCKS_ = false;
+        piemenuBlockContext(startBlock({ muted: false }));
+
+        for (const wheel of global.wheelnav.mock.instances) {
+            expect(wheel.initWheel).toHaveBeenCalledWith(
+                expect.not.arrayContaining(["imgsrc:header-icons/headphones.svg"])
+            );
+        }
+    });
+
+    test.each([null, undefined])(
+        "omits Mute and Solo when a Start block has value %p",
+        missingValue => {
+            global._THIS_IS_MUSIC_BLOCKS_ = true;
+            const block = startBlock({ muted: false });
+            block.value = missingValue;
+
+            piemenuBlockContext(block);
+
+            const wheel = global.wheelnav.mock.instances[0];
+            for (const icon of [
+                "imgsrc:header-icons/headphones.svg",
+                "imgsrc:header-icons/volume-off.svg",
+                "imgsrc:header-icons/volume-up.svg"
+            ]) {
+                expect(wheel.initWheel).toHaveBeenCalledWith(expect.not.arrayContaining([icon]));
+            }
+            expect(block.activity.turtles.getTurtle).not.toHaveBeenCalled();
+        }
+    );
 });

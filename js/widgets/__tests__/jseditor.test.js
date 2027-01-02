@@ -22,7 +22,9 @@
 
 // Set up globals required by jseditor.js
 global._ = str => str;
+global.announceToScreenReader = jest.fn();
 global.docById = jest.fn(id => document.getElementById(id));
+global.makeKeyboardAccessible = require("../../utils/dom-helpers").makeKeyboardAccessible;
 
 // Mock CodeJar
 global.CodeJar = jest.fn().mockImplementation(() => ({
@@ -46,7 +48,10 @@ global.acorn = {
 // Mock JSGenerate
 global.JSGenerate = {
     run: jest.fn(),
-    code: 'console.log("hello");'
+    code: 'console.log("hello");',
+    convertedStacks: [],
+    skippedStacks: [],
+    stackASTs: new Map()
 };
 
 // Mock MusicBlocks
@@ -73,8 +78,8 @@ global.pubsub = {
         if (!this._listeners[event]) return;
         this._listeners[event] = this._listeners[event].filter(f => f !== fn);
     },
-    emit(event) {
-        (this._listeners[event] || []).forEach(fn => fn());
+    emit(event, payload) {
+        (this._listeners[event] || []).forEach(fn => fn(payload));
     }
 };
 
@@ -149,6 +154,9 @@ beforeEach(() => {
     // Reset mocks
     jest.clearAllMocks();
     global.JSGenerate.code = 'console.log("hello");';
+    global.JSGenerate.convertedStacks = [];
+    global.JSGenerate.skippedStacks = [];
+    global.JSGenerate.stackASTs = new Map();
     global.acorn.parse = jest.fn();
     global.AST2BlockList.toBlockList.mockReset();
     global.AST2BlockList.toBlockList.mockReturnValue(["blocks"]);
@@ -183,10 +191,31 @@ function createMockActivity() {
                 dict: {}
             },
             moveBlock: jest.fn(),
-            loadNewBlocks: jest.fn(() => {
+            blockList: [],
+            dragGroup: [],
+            isLoading: jest.fn(() => false),
+            findDragGroup: jest.fn(function (blk) {
+                const below = b => [
+                    b,
+                    ...(this.blockList[b]?.connections.slice(1) ?? [])
+                        .filter(c => c !== null)
+                        .flatMap(below)
+                ];
+                this.dragGroup = below(blk);
+            }),
+            trashStacks: [],
+            sendStackToTrash: jest.fn(function (block) {
+                block.trash = true;
+                this.trashStacks.push(block.blockIndex);
+            }),
+            loadNewBlocks: jest.fn(function () {
                 // Simulate the real loadNewBlocks → cleanupAfterLoad chain
                 // which emits "finishedLoading" once all blocks are processed.
-                global.pubsub.emit("finishedLoading");
+                global.pubsub.emit("finishedLoading", {
+                    token: 1,
+                    firstBlock: this.blockList.length
+                });
+                return 1;
             })
         },
         stage: {
@@ -313,6 +342,12 @@ describe("JSEditor", () => {
             );
         });
 
+        test("announces JavaScript Editor opened", () => {
+            createEditor();
+
+            expect(announceToScreenReader).toHaveBeenCalledWith("JavaScript Editor opened");
+        });
+
         test("calls takeFocus after setup", () => {
             createEditor();
 
@@ -329,6 +364,155 @@ describe("JSEditor", () => {
             createEditor();
 
             expect(JSGenerate.run).toHaveBeenCalledWith(true);
+        });
+
+        test("adds accessible toolbar, textbox, live console, and focus tooltip attributes", () => {
+            jest.useFakeTimers();
+            try {
+                createEditor();
+
+                const toolbar = document.querySelector('[role="toolbar"]');
+                expect(toolbar).not.toBeNull();
+                expect(toolbar.getAttribute("aria-label")).toBe("JavaScript Editor");
+
+                const expectedButtons = [
+                    "Help",
+                    "Reset Code",
+                    "Play",
+                    "Convert JavaScript to Blocks",
+                    "Change theme",
+                    "Toggle Console"
+                ];
+                expectedButtons.forEach(label => {
+                    const btn = toolbar
+                        .closest("#mockWidgetBody")
+                        .querySelector(`[aria-label="${label}"]`);
+                    expect(btn).not.toBeNull();
+                    expect(btn.getAttribute("role")).toBe("button");
+                    expect(btn.getAttribute("tabindex")).toBe("0");
+                });
+
+                const helpBtn = document.getElementById("js_editor_help_btn");
+                expect(helpBtn.getAttribute("aria-pressed")).toBe("false");
+
+                const arrowBtn = document.getElementById("editor_console_btn");
+                expect(arrowBtn.getAttribute("aria-expanded")).toBe("true");
+
+                const codebox = document.querySelector(".editor");
+                expect(codebox.getAttribute("role")).toBe("textbox");
+                expect(codebox.getAttribute("aria-multiline")).toBe("true");
+                expect(codebox.getAttribute("aria-label")).toBe("JavaScript Editor");
+
+                const consoleEl = document.getElementById("editorConsole");
+                expect(consoleEl.getAttribute("role")).toBe("log");
+                expect(consoleEl.getAttribute("aria-live")).toBe("polite");
+                expect(consoleEl.getAttribute("aria-label")).toBe("CONSOLE");
+
+                // Pointer focus (:focus-visible = false) does not keep tooltip open
+                const origMatches = helpBtn.matches.bind(helpBtn);
+                const matchesSpy = jest
+                    .spyOn(helpBtn, "matches")
+                    .mockImplementation(sel =>
+                        sel === ":focus-visible" ? false : origMatches(sel)
+                    );
+
+                helpBtn.dispatchEvent(new FocusEvent("focus"));
+                const visibleAfterMouseFocus = Array.from(
+                    document.body.querySelectorAll("div")
+                ).filter(el => el.textContent === "Help" && el.style.visibility === "visible");
+                expect(visibleAfterMouseFocus.length).toBe(0);
+
+                // Keyboard focus (:focus-visible = true) shows tooltip and blur hides it
+                matchesSpy.mockImplementation(sel =>
+                    sel === ":focus-visible" ? true : origMatches(sel)
+                );
+                helpBtn.dispatchEvent(new FocusEvent("focus"));
+                const tooltips = Array.from(document.body.querySelectorAll("div")).filter(
+                    el => el.textContent === "Help" && el.style.visibility === "visible"
+                );
+                expect(tooltips.length).toBeGreaterThan(0);
+
+                helpBtn.dispatchEvent(new FocusEvent("blur"));
+                jest.advanceTimersByTime(250);
+                expect(tooltips[0].style.visibility).toBe("hidden");
+
+                // Overlapping mouseout + blur followed by hover keeps tooltip visible
+                helpBtn.dispatchEvent(new MouseEvent("mouseout"));
+                jest.advanceTimersByTime(100);
+                helpBtn.dispatchEvent(new FocusEvent("blur"));
+                jest.advanceTimersByTime(50);
+                helpBtn.dispatchEvent(new MouseEvent("mouseover"));
+                jest.advanceTimersByTime(250);
+                expect(tooltips[0].style.visibility).toBe("visible");
+
+                // Mixed hover + focus keeps tooltip visible while either remains active
+                helpBtn.dispatchEvent(new FocusEvent("focus"));
+                helpBtn.dispatchEvent(new MouseEvent("mouseout"));
+                jest.advanceTimersByTime(250);
+                expect(tooltips[0].style.visibility).toBe("visible");
+
+                helpBtn.dispatchEvent(new MouseEvent("mouseover"));
+                helpBtn.dispatchEvent(new FocusEvent("blur"));
+                jest.advanceTimersByTime(250);
+                expect(tooltips[0].style.visibility).toBe("visible");
+
+                helpBtn.dispatchEvent(new MouseEvent("mouseout"));
+                jest.advanceTimersByTime(250);
+                expect(tooltips[0].style.visibility).toBe("hidden");
+                matchesSpy.mockRestore();
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
+        test("Escape inside codebox moves focus to the console toggle button", () => {
+            const editor = createEditor();
+            const codebox = editor._editor.querySelector(".editor");
+            const arrowBtn = document.getElementById("editor_console_btn");
+            codebox.tabIndex = 0;
+            codebox.focus();
+
+            const escEvent = new KeyboardEvent("keydown", {
+                key: "Escape",
+                bubbles: true,
+                cancelable: true
+            });
+            codebox.dispatchEvent(escEvent);
+
+            expect(escEvent.defaultPrevented).toBe(true);
+            expect(document.activeElement).toBe(arrowBtn);
+        });
+
+        test("activates toolbar and console buttons with Enter and Space keys", () => {
+            const editor = createEditor();
+            const helpBtn = document.getElementById("js_editor_help_btn");
+            const arrowBtn = document.getElementById("editor_console_btn");
+
+            helpBtn.dispatchEvent(
+                new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+            );
+            expect(editor._showingHelp).toBe(true);
+            expect(helpBtn.getAttribute("aria-pressed")).toBe("true");
+
+            arrowBtn.dispatchEvent(
+                new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })
+            );
+            expect(editor.isOpen).toBe(false);
+            expect(arrowBtn.getAttribute("aria-expanded")).toBe("false");
+        });
+
+        test("focusin inside editor claims widget focus when another widget owns it", () => {
+            const editor = createEditor();
+            mockWidgetWindow.takeFocus.mockClear();
+            window.widgetWindows.focused = {};
+
+            const helpBtn = document.getElementById("js_editor_help_btn");
+            helpBtn.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+            expect(mockWidgetWindow.takeFocus).toHaveBeenCalledTimes(1);
+
+            window.widgetWindows.focused = mockWidgetWindow;
+            helpBtn.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+            expect(mockWidgetWindow.takeFocus).toHaveBeenCalledTimes(1);
         });
 
         test("appends editor to widget body", () => {
@@ -355,6 +539,15 @@ describe("JSEditor", () => {
             expect(onclose).toHaveBeenCalled();
 
             removeEventListener.mockRestore();
+        });
+
+        test("announces JavaScript Editor closed on onclose", () => {
+            const editor = createEditor();
+            announceToScreenReader.mockClear();
+
+            editor.widgetWindow.onclose();
+
+            expect(announceToScreenReader).toHaveBeenCalledWith("JavaScript Editor closed");
         });
 
         test("onclose removes the editor's stylesheet links from document.head", () => {
@@ -552,6 +745,7 @@ describe("JSEditor", () => {
             expect(editor.isOpen).toBe(false);
             expect(consoleEl.style.display).toBe("none");
             expect(arrowBtn.innerHTML).toBe("keyboard_arrow_up");
+            expect(arrowBtn.getAttribute("aria-expanded")).toBe("false");
         });
 
         test("_toggleConsole shows console and changes arrow back", () => {
@@ -566,6 +760,7 @@ describe("JSEditor", () => {
             expect(editor.isOpen).toBe(true);
             expect(consoleEl.style.display).toBe("block");
             expect(arrowBtn.innerHTML).toBe("keyboard_arrow_down");
+            expect(arrowBtn.getAttribute("aria-expanded")).toBe("true");
         });
 
         test("_markErrorSpan inserts error span into editor", () => {
@@ -808,6 +1003,601 @@ describe("JSEditor", () => {
                 "No valid blocks could be generated from the code."
             );
             expect(editor.activity.sendAllToTrash).not.toHaveBeenCalled();
+        });
+
+        describe("replacing the stacks the code stands for", () => {
+            const stack = (name, connections) => ({
+                name,
+                trash: false,
+                connections,
+                show: jest.fn()
+            });
+            const place = (blocks, ...list) => {
+                for (const block of list) {
+                    block.blockIndex = blocks.blockList.length;
+                    blocks.blockList.push(block);
+                }
+            };
+            // Lets the conversion get past waiting for loads and trashing to its own load.
+            const settled = async () => {
+                await new Promise(resolve => setTimeout(resolve, 0));
+                await new Promise(resolve => setTimeout(resolve, 0));
+            };
+            // Stands in for what a stack exports as, which changes with its blocks and values.
+            const exportOf = (blocks, blk) => {
+                const block = blocks.blockList[blk];
+                if (!block) return undefined;
+                const inner = block.connections.slice(1).filter(c => c !== null);
+                return `${block.name}:${block.value}(${inner.map(c => exportOf(blocks, c))})`;
+            };
+            const exported = (blocks, ...stacks) =>
+                new Map(stacks.map(blk => [blk, exportOf(blocks, blk)]));
+            const keys = map => [...map.keys()];
+
+            afterEach(() => {
+                JSGenerate.run.mockReset();
+            });
+
+            const convert = (editor, blockList = [[0, "start", 200, 200, [null, null]]]) => {
+                JSGenerate.run.mockImplementation(() => {
+                    const { blocks } = editor.activity;
+                    JSGenerate.stackASTs = exported(
+                        blocks,
+                        ...blocks.blockList
+                            .filter(block => ["start", "action"].includes(block.name))
+                            .map(block => block.blockIndex)
+                            .filter(blk => editor._isLiveRoot(blk))
+                    );
+                });
+                global.ast2blocklist_config = { loaded: true };
+                window.ast2blocklist_config_ready = Promise.resolve(global.ast2blocklist_config);
+                acorn.parse.mockReturnValue(ast);
+                AST2BlockList.toBlockList.mockReturnValue(blockList);
+                editor.activity.blocks.loadNewBlocks.mockImplementation(function () {
+                    const firstBlock = this.blockList.length;
+                    place(this, stack("start", [null, null]));
+                    global.pubsub.emit("finishedLoading", { token: 7, firstBlock });
+                    return 7;
+                });
+                return editor._codeToBlocks();
+            };
+
+            test("_generateCode remembers the stacks in the code", () => {
+                const editor = createEditor();
+                JSGenerate.stackASTs = new Map([
+                    [0, "start"],
+                    [4, "action"]
+                ]);
+
+                editor._generateCode();
+
+                expect(editor._codeStacks).toBe(JSGenerate.stackASTs);
+            });
+
+            test("_generateCode lists the stacks it kept as blocks", () => {
+                const editor = createEditor();
+                JSGenerate.skippedStacks = [
+                    { blk: 0, name: null, error: 'CANNOT PROCESS "duplicatenotes" BLOCK' },
+                    { blk: 3, name: "chorus", error: 'CANNOT PROCESS "show" BLOCK' }
+                ];
+
+                editor._generateCode();
+
+                const text = document.getElementById("editorConsole").textContent;
+                expect(text).toContain('start (CANNOT PROCESS "duplicatenotes" BLOCK)');
+                expect(text).toContain('chorus (CANNOT PROCESS "show" BLOCK)');
+            });
+
+            test("_codeToBlocks trashes only the stacks the code was made from", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                place(
+                    blocks,
+                    stack("start", [null, null]),
+                    stack("matrix", [null, null, null]),
+                    stack("start", [null, null]),
+                    stack("newnote", [null, null, null, null])
+                );
+                editor._codeStacks = exported(blocks, 0);
+
+                await convert(editor);
+
+                expect(editor.activity.sendAllToTrash).not.toHaveBeenCalled();
+                expect(blocks.sendStackToTrash).toHaveBeenCalledTimes(1);
+                expect(blocks.sendStackToTrash).toHaveBeenCalledWith(blocks.blockList[0], false);
+                expect(blocks.blockList.slice(1, 4).map(block => block.trash)).toEqual([
+                    false,
+                    false,
+                    false
+                ]);
+            });
+
+            test("_codeToBlocks skips code stacks that are gone or no longer on top", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                place(
+                    blocks,
+                    { ...stack("start", [null, null]), trash: true },
+                    stack("start", [5, null])
+                );
+                editor._codeStacks = exported(blocks, 0, 1, 9);
+
+                await convert(editor);
+
+                expect(blocks.sendStackToTrash).not.toHaveBeenCalled();
+                expect(blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+            });
+
+            test("_codeToBlocks replaces its own blocks when run again", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                place(blocks, stack("start", [null, null]));
+                editor._codeStacks = exported(blocks, 0);
+
+                await convert(editor);
+                expect(keys(editor._codeStacks)).toEqual([1]);
+
+                await convert(editor);
+                expect(blocks.sendStackToTrash).toHaveBeenLastCalledWith(
+                    blocks.blockList[1],
+                    false
+                );
+                expect(blocks.blockList.filter(block => !block.trash)).toHaveLength(1);
+                expect(keys(editor._codeStacks)).toEqual([2]);
+            });
+
+            test("_codeToBlocks loads after trashed actions leave the palette", async () => {
+                jest.useFakeTimers();
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                place(
+                    blocks,
+                    stack("action", [null, null, null, null]),
+                    stack("action", [null, null, null, null]),
+                    stack("start", [null, null])
+                );
+                editor._codeStacks = exported(blocks, 0, 1, 2);
+
+                try {
+                    const converting = convert(editor);
+                    await jest.advanceTimersByTimeAsync(199);
+                    expect(blocks.loadNewBlocks).not.toHaveBeenCalled();
+                    await jest.advanceTimersByTimeAsync(1);
+                    await converting;
+
+                    expect(blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+                } finally {
+                    jest.useRealTimers();
+                }
+            });
+
+            test("_codeToBlocks gives actions and calls back their names", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                const blockList = [
+                    [0, "action", 0, 0, [null, 1, 2, null]],
+                    [1, ["text", { value: "chorus_2" }], 0, 0, [0]],
+                    [2, ["nameddo", { value: "verse_1" }], 0, 0, [0, null]],
+                    [3, ["nameddo", { value: "mine" }], 0, 0, [null, null]]
+                ];
+                editor._actionNames = new Map([
+                    ["chorus_2", "chorus 2"],
+                    ["verse_1", "verse 1"]
+                ]);
+                global.ast2blocklist_config = { loaded: true };
+                acorn.parse.mockReturnValue(ast);
+                AST2BlockList.toBlockList.mockReturnValue(blockList);
+
+                await editor._codeToBlocks();
+
+                expect(blocks.loadNewBlocks).toHaveBeenCalledWith(blockList);
+                expect(blockList.map(([, block]) => block[1]?.value)).toEqual([
+                    undefined,
+                    "chorus 2",
+                    "verse 1",
+                    "mine"
+                ]);
+            });
+
+            test("_generateCode keeps the action names of the code", () => {
+                const editor = createEditor();
+                JSGenerate.actionIdentifiers = new Map([["chorus_2", "chorus 2"]]);
+
+                editor._generateCode();
+
+                expect(editor._actionNames.get("chorus_2")).toBe("chorus 2");
+                delete JSGenerate.actionIdentifiers;
+            });
+
+            test("_codeToBlocks keeps loose calls to an action it replaces", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                place(
+                    blocks,
+                    stack("action", [null, null, null, null]),
+                    stack("do", [null, 2, null]),
+                    stack("text", [1])
+                );
+                blocks.sendStackToTrash.mockImplementation(block => {
+                    block.trash = true;
+                    blocks.blockList[1].trash = true;
+                    blocks.blockList[2].trash = true;
+                });
+                editor._codeStacks = exported(blocks, 0);
+
+                await convert(editor);
+
+                expect(blocks.blockList.slice(0, 3).map(block => block.trash)).toEqual([
+                    true,
+                    false,
+                    false
+                ]);
+                expect(blocks.blockList[2].show).toHaveBeenCalled();
+            });
+
+            test("_codeToBlocks runs one conversion at a time", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                place(blocks, stack("start", [null, null]));
+                editor._codeStacks = exported(blocks, 0);
+
+                const first = convert(editor);
+                expect(editor._codeToBlocks()).toBe(first);
+                await first;
+
+                expect(blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+                expect(blocks.sendStackToTrash).toHaveBeenCalledTimes(1);
+                expect(editor._conversion).toBeNull();
+            });
+
+            test("_codeToBlocks waits for its own load to finish", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                global.ast2blocklist_config = { loaded: true };
+                acorn.parse.mockReturnValue(ast);
+                AST2BlockList.toBlockList.mockReturnValue([[0, "start", 0, 0, [null, null]]]);
+                blocks.loadNewBlocks.mockReturnValue(7);
+                let done = false;
+
+                const converting = editor._codeToBlocks().then(() => {
+                    done = true;
+                });
+                await settled();
+                place(blocks, stack("start", [null, null]), stack("start", [null, null]));
+                global.pubsub.emit("finishedLoading", { token: 6, firstBlock: 0 });
+                await settled();
+                expect(done).toBe(false);
+
+                global.pubsub.emit("finishedLoading", { token: 7, firstBlock: 1 });
+                await converting;
+
+                expect(keys(editor._codeStacks)).toEqual([1]);
+                expect(global.pubsub._listeners.finishedLoading).toEqual([]);
+                expect(global.pubsub._listeners.loadFailed).toEqual([]);
+            });
+
+            test("_codeToBlocks stops waiting when its load fails", async () => {
+                const editor = createEditor();
+                global.ast2blocklist_config = { loaded: true };
+                acorn.parse.mockReturnValue(ast);
+                AST2BlockList.toBlockList.mockReturnValue([[0, "start", 0, 0, [null, null]]]);
+                editor.activity.blocks.loadNewBlocks.mockReturnValue(7);
+
+                const converting = editor._codeToBlocks();
+                await settled();
+                global.pubsub.emit("loadFailed", { token: 7, error: new Error("load broke") });
+
+                await expect(converting).rejects.toThrow("load broke");
+                expect(document.getElementById("editorConsole").textContent).toContain(
+                    "load broke"
+                );
+            });
+
+            test("_codeToBlocks puts the stacks back when its load fails", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                editor.activity._restoreTrashById = jest.fn(blk => {
+                    blocks.blockList[blk].trash = false;
+                });
+                place(blocks, stack("start", [null, null]));
+                editor._codeStacks = exported(blocks, 0);
+                const converting = convert(editor);
+                blocks.loadNewBlocks.mockImplementation(function () {
+                    const firstBlock = this.blockList.length;
+                    place(this, stack("start", [null, null]));
+                    global.pubsub.emit("loadFailed", {
+                        token: 7,
+                        firstBlock,
+                        error: new Error("load broke")
+                    });
+                    return 7;
+                });
+
+                await expect(converting).rejects.toThrow("load broke");
+
+                expect(blocks.blockList.map(block => block.trash)).toEqual([false, true]);
+                expect(keys(editor._codeStacks)).toEqual([0]);
+            });
+
+            test("_codeToBlocks puts the stacks back when its load throws", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                editor.activity._restoreTrashById = jest.fn(blk => {
+                    blocks.blockList[blk].trash = false;
+                });
+                place(blocks, stack("start", [null, null]));
+                editor._codeStacks = exported(blocks, 0);
+                const converting = convert(editor);
+                blocks.loadNewBlocks.mockImplementation(() => {
+                    throw new Error("first chunk broke");
+                });
+
+                await expect(converting).rejects.toThrow("first chunk broke");
+
+                expect(blocks.blockList[0].trash).toBe(false);
+                expect(global.pubsub._listeners.finishedLoading).toEqual([]);
+                expect(global.pubsub._listeners.loadFailed).toEqual([]);
+            });
+
+            test("_codeToBlocks keeps stacks changed after the code was made", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                place(
+                    blocks,
+                    stack("start", [null, null]),
+                    stack("newnote", [null, null, null, null])
+                );
+                editor._codeStacks = exported(blocks, 0);
+                blocks.blockList[0].connections = [null, 1];
+
+                await expect(convert(editor)).rejects.toThrow("The blocks changed");
+
+                expect(blocks.sendStackToTrash).not.toHaveBeenCalled();
+                expect(blocks.loadNewBlocks).not.toHaveBeenCalled();
+            });
+
+            test("_codeToBlocks keeps stacks with a value changed after the code was made", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                place(blocks, stack("start", [null, 1]), {
+                    ...stack("number", [0]),
+                    value: 4
+                });
+                editor._codeStacks = exported(blocks, 0);
+                blocks.blockList[1].value = 5;
+
+                await expect(convert(editor)).rejects.toThrow("The blocks changed");
+
+                expect(blocks.sendStackToTrash).not.toHaveBeenCalled();
+                expect(blocks.loadNewBlocks).not.toHaveBeenCalled();
+            });
+
+            test("_codeToBlocks replaces the loose blocks it made when run again", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                blocks.loadNewBlocks.mockImplementation(function () {
+                    const firstBlock = this.blockList.length;
+                    place(this, stack("start", [null, null]), stack("print", [null, null, null]));
+                    global.pubsub.emit("finishedLoading", { token: 7, firstBlock });
+                    return 7;
+                });
+                const blockList = [
+                    [0, "start", 0, 0, [null, null]],
+                    [1, "print", 0, 0, [null, null, null]]
+                ];
+                const twice = async () => {
+                    const loadNewBlocks = blocks.loadNewBlocks.getMockImplementation();
+                    const converting = convert(editor, blockList);
+                    blocks.loadNewBlocks.mockImplementation(loadNewBlocks);
+                    await converting;
+                };
+
+                await twice();
+                expect(keys(editor._codeStacks)).toEqual([0, 1]);
+                await twice();
+
+                expect(keys(editor._codeStacks)).toEqual([2, 3]);
+                expect(blocks.blockList.filter(block => !block.trash)).toHaveLength(2);
+            });
+
+            test("_codeToBlocks waits for queued loads before reading the blocks", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                let loading = true;
+                blocks.isLoading.mockImplementation(() => loading);
+                JSGenerate.run.mockClear();
+
+                const converting = convert(editor);
+                await settled();
+                expect(JSGenerate.run).not.toHaveBeenCalled();
+
+                loading = false;
+                global.pubsub.emit("finishedLoading", { token: 3 });
+                await converting;
+
+                expect(JSGenerate.run).toHaveBeenCalledTimes(2);
+            });
+
+            test("_codeToBlocks still lists the stacks kept as blocks", async () => {
+                const editor = createEditor();
+                JSGenerate.skippedStacks = [
+                    { blk: 0, name: null, error: 'CANNOT PROCESS "duplicatenotes" BLOCK' }
+                ];
+                editor._generateCode();
+                global.ast2blocklist_config = { loaded: true };
+                acorn.parse.mockReturnValue(ast);
+                AST2BlockList.toBlockList.mockReturnValue([]);
+
+                await expect(editor._codeToBlocks()).rejects.toThrow("No valid blocks");
+
+                const text = document.getElementById("editorConsole").textContent;
+                expect(text).toContain('start (CANNOT PROCESS "duplicatenotes" BLOCK)');
+                expect(text).toContain("No valid blocks could be generated from the code.");
+            });
+
+            test("_logSkippedStacks shows partial export notice when ASTUtils.skippedBlocks is non-empty", () => {
+                const prevASTUtils = global.ASTUtils;
+                global.ASTUtils = { skippedBlocks: new Set(["turtleshell", "setturtlename2"]) };
+                try {
+                    const editor = createEditor();
+                    editor._generateCode();
+                    const text = document.getElementById("editorConsole").textContent;
+                    expect(text).toContain(
+                        "Partial JavaScript export, skipped blocks without mapping: setturtlename2, turtleshell"
+                    );
+                } finally {
+                    if (prevASTUtils === undefined) {
+                        delete global.ASTUtils;
+                    } else {
+                        global.ASTUtils = prevASTUtils;
+                    }
+                }
+            });
+
+            test("_resetCode waits for a conversion in flight", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                place(blocks, stack("start", [null, null]));
+                editor._codeStacks = exported(blocks, 0);
+                const order = [];
+                const converting = convert(editor);
+                converting.then(() => order.push("converted"));
+                jest.spyOn(editor, "_generateCode").mockImplementation(() => order.push("reset"));
+
+                await editor._resetCode();
+
+                expect(order).toEqual(["converted", "reset"]);
+            });
+
+            test("_codeToBlocks keeps the stacks it replaces out of a full user trash", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                const evicted = [];
+                blocks.sendStackToTrash.mockImplementation(function (block) {
+                    block.trash = true;
+                    this.trashStacks.push(block.blockIndex);
+                    if (this.trashStacks.length > 2) evicted.push(this.trashStacks.shift());
+                });
+                place(blocks, stack("start", [null, null]), stack("start", [null, null]));
+                blocks.trashStacks.push(50, 51);
+                editor._codeStacks = exported(blocks, 0, 1);
+
+                await convert(editor);
+
+                expect(evicted).toEqual([]);
+                expect(blocks.trashStacks).toEqual([50, 51, 0, 1]);
+            });
+
+            test("_codeToBlocks keeps a loose stack with a value changed after it was made", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                const blockList = [
+                    [0, "storein2", 0, 0, [null, 1, null]],
+                    [1, "number", 0, 0, [0]]
+                ];
+                const converting = convert(editor, blockList);
+                blocks.loadNewBlocks.mockImplementation(function () {
+                    place(this, stack("storein2", [null, 1, null]), {
+                        ...stack("number", [0]),
+                        value: 1
+                    });
+                    global.pubsub.emit("finishedLoading", { token: 7, firstBlock: 0 });
+                    return 7;
+                });
+                await converting;
+                expect(keys(editor._codeStacks)).toEqual([0]);
+                blocks.blockList[1].value = 2;
+
+                await expect(convert(editor, blockList)).rejects.toThrow("The blocks changed");
+
+                expect(blocks.sendStackToTrash).not.toHaveBeenCalled();
+            });
+
+            test("_codeToBlocks keeps a stack edited while a queued load finishes", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                let loading = false;
+                blocks.isLoading.mockImplementation(() => loading);
+                const converting = convert(editor);
+                blocks.loadNewBlocks.mockImplementation(function () {
+                    place(this, stack("start", [null, 1]), { ...stack("number", [0]), value: 1 });
+                    global.pubsub.emit("finishedLoading", { token: 7, firstBlock: 0 });
+                    loading = true;
+                    return 7;
+                });
+                await settled();
+                blocks.blockList[1].value = 2;
+                loading = false;
+                global.pubsub.emit("finishedLoading", { token: 9 });
+                await converting;
+
+                await expect(convert(editor)).rejects.toThrow("The blocks changed");
+
+                expect(blocks.sendStackToTrash).not.toHaveBeenCalled();
+            });
+
+            test("_codeToBlocks rolls back a block its failed load left half made", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                editor.activity._restoreTrashById = jest.fn();
+                const converting = convert(editor);
+                blocks.loadNewBlocks.mockImplementation(function () {
+                    place(this, stack("start", []));
+                    global.pubsub.emit("loadFailed", {
+                        token: 7,
+                        firstBlock: 0,
+                        endBlock: 1,
+                        error: new Error("image broke")
+                    });
+                    return 7;
+                });
+
+                await expect(converting).rejects.toThrow("image broke");
+
+                expect(blocks.blockList[0].trash).toBe(true);
+            });
+
+            test("_codeToBlocks rolls back only the blocks its failed load made", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                editor.activity._restoreTrashById = jest.fn();
+                const converting = convert(editor, [
+                    [0, "start", 0, 0, [null, null]],
+                    [1, "start", 0, 0, [null, null]]
+                ]);
+                blocks.loadNewBlocks.mockImplementation(function () {
+                    place(this, stack("start", [null, null]), stack("start", [null, null]));
+                    global.pubsub.emit("loadFailed", {
+                        token: 7,
+                        firstBlock: 0,
+                        endBlock: 1,
+                        error: new Error("load broke")
+                    });
+                    return 7;
+                });
+
+                await expect(converting).rejects.toThrow("load broke");
+
+                expect(blocks.blockList.map(block => block.trash)).toEqual([true, false]);
+            });
+        });
+
+        test("_codeToBlocks does nothing when _showingHelp is true", async () => {
+            const editor = createEditor();
+            const consoleEl = document.getElementById("editorConsole");
+            consoleEl.textContent = "keep me";
+            editor._toggleHelp();
+            expect(editor._convertBtn.getAttribute("aria-disabled")).toBe("true");
+            expect(editor._runBtn.getAttribute("aria-disabled")).toBe("true");
+
+            await editor._codeToBlocks();
+
+            expect(consoleEl.textContent).toBe("keep me");
+            expect(acorn.parse).not.toHaveBeenCalled();
+            expect(editor.activity.sendAllToTrash).not.toHaveBeenCalled();
+
+            editor._toggleHelp();
+            expect(editor._convertBtn.getAttribute("aria-disabled")).toBe("false");
         });
 
         test("_runCode does nothing when _showingHelp is true", async () => {
@@ -1346,6 +2136,15 @@ describe("JSEditor", () => {
                 );
                 expect(editor._code).toBe("let x = 1;\ndebugger;\nlet y = 2;");
 
+                // blocked while Help is open
+                JSEditor.logConsole.mockClear();
+                editor._code = "let x = 1;\nlet y = 2;";
+                editor._showingHelp = true;
+                editor._addDebuggerToLine(0);
+                expect(editor._code).toBe("let x = 1;\nlet y = 2;");
+                expect(JSEditor.logConsole).not.toHaveBeenCalled();
+                editor._showingHelp = false;
+
                 // success
                 JSEditor.logConsole.mockClear();
                 editor._code = "let x = 1;\nlet y = 2;";
@@ -1375,12 +2174,375 @@ describe("JSEditor", () => {
                     "orange"
                 );
 
+                // Blocked while Help is open
+                JSEditor.logConsole.mockClear();
+                editor._code = "let x = 1;\ndebugger;\nlet y = 2;";
+                editor._showingHelp = true;
+                editor._removeDebuggerFromLine(1);
+                expect(editor._code).toBe("let x = 1;\ndebugger;\nlet y = 2;");
+                expect(JSEditor.logConsole).not.toHaveBeenCalled();
+                editor._showingHelp = false;
+
                 // Not a debugger line
                 JSEditor.logConsole.mockClear();
                 editor._code = "let x = 1;\nlet y = 2;";
                 editor._removeDebuggerFromLine(0);
                 expect(editor._code).toBe("let x = 1;\nlet y = 2;");
                 expect(JSEditor.logConsole).not.toHaveBeenCalled();
+            });
+
+            test("_updateDebugButtons renders keyboard-accessible breakpoint toggles", () => {
+                editor._code = "let x = 1;\n";
+                editor._updateDebugButtons(editor._code);
+
+                const debugContainer = document.getElementById("debugButtons");
+                const addBtn = debugContainer.children[0];
+                expect(addBtn.getAttribute("role")).toBe("button");
+                expect(addBtn.getAttribute("tabindex")).toBe("0");
+                expect(addBtn.getAttribute("aria-label")).toBe("Add breakpoint to line 1");
+                expect(addBtn.getAttribute("aria-pressed")).toBe("false");
+                expect(addBtn.style.opacity).toBe("0");
+
+                // Visible on keyboard focus, hidden on blur
+                addBtn.dispatchEvent(new FocusEvent("focus"));
+                expect(addBtn.style.opacity).toBe("1");
+                addBtn.dispatchEvent(new FocusEvent("blur"));
+                expect(addBtn.style.opacity).toBe("0");
+
+                // Activating via Enter inserts debugger statement and updates button state
+                addBtn.dispatchEvent(
+                    new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+                );
+                expect(editor._code).toContain("debugger;");
+
+                const removeBtn = debugContainer.children[1];
+                expect(removeBtn.getAttribute("role")).toBe("button");
+                expect(removeBtn.getAttribute("tabindex")).toBe("0");
+                expect(removeBtn.getAttribute("aria-label")).toBe("Remove debugger from line 2");
+                expect(removeBtn.getAttribute("aria-pressed")).toBe("true");
+
+                // Activating via Space removes debugger statement
+                removeBtn.dispatchEvent(
+                    new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })
+                );
+                expect(editor._code).not.toContain("debugger;");
+            });
+
+            test("_updateDebugButtons restores focus to nearby breakpoint control or editor when focused line is removed", () => {
+                // Case 1: Code ends in blank line after debugger removal -> fallback to line 0 control
+                editor._code = "let x = 1;\ndebugger;\n";
+                editor._updateDebugButtons(editor._code);
+
+                const debugContainer = document.getElementById("debugButtons");
+                const removeBtn = debugContainer.children[1];
+                removeBtn.focus();
+                expect(document.activeElement).toBe(removeBtn);
+
+                removeBtn.dispatchEvent(
+                    new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })
+                );
+                expect(editor._code).toBe("let x = 1;\n");
+                expect(document.activeElement).toBe(debugContainer.children[0]);
+
+                // Case 2: No breakpoint controls remain after removal -> fallback to editor
+                editor._code = "debugger;\n";
+                editor._updateDebugButtons(editor._code);
+                const codebox = editor._editor.querySelector(".editor");
+                codebox.tabIndex = 0;
+
+                const soleRemoveBtn = debugContainer.children[0];
+                soleRemoveBtn.focus();
+                expect(document.activeElement).toBe(soleRemoveBtn);
+
+                soleRemoveBtn.dispatchEvent(
+                    new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })
+                );
+                expect(document.activeElement).toBe(codebox);
+            });
+
+            test("_updateDebugButtons keeps focused breakpoint control visible on mouseleave and syncs code scroll", () => {
+                editor._code = Array.from({ length: 12 }, (_, i) => `let line${i} = ${i};`).join(
+                    "\n"
+                );
+                editor._updateDebugButtons(editor._code);
+
+                const debugContainer = document.getElementById("debugButtons");
+                const codebox = editor._editor.querySelector(".editor");
+                const codeLines = document.getElementById("editorLines");
+                Object.defineProperty(codebox, "clientHeight", {
+                    value: 60,
+                    configurable: true
+                });
+
+                const btnLine0 = debugContainer.children[0];
+                btnLine0.focus();
+                expect(btnLine0.style.opacity).toBe("1");
+                btnLine0.dispatchEvent(new MouseEvent("mouseleave"));
+                expect(btnLine0.style.opacity).toBe("1");
+                btnLine0.dispatchEvent(new FocusEvent("blur"));
+                expect(btnLine0.style.opacity).toBe("0");
+
+                // Focusing offscreen line 10 scrolls codebox, debugButtons, and editorLines together
+                const btnLine10 = debugContainer.children[10];
+                btnLine10.focus();
+                expect(codebox.scrollTop).toBe(160);
+                expect(debugContainer.scrollTop).toBe(160);
+                expect(codeLines.scrollTop).toBe(160);
+
+                // Bidirectional scroll from gutter updates codebox and line numbers
+                debugContainer.scrollTop = 40;
+                debugContainer.dispatchEvent(new Event("scroll"));
+                expect(codebox.scrollTop).toBe(40);
+                expect(codeLines.scrollTop).toBe(40);
+
+                // Clamped gutter scroll does not pull codebox back when wrapped source extends further
+                Object.defineProperty(debugContainer, "scrollHeight", {
+                    value: 100,
+                    configurable: true
+                });
+                Object.defineProperty(debugContainer, "clientHeight", {
+                    value: 60,
+                    configurable: true
+                });
+                codebox.scrollTop = 90;
+                codeLines.scrollTop = 90;
+                debugContainer.scrollTop = 40;
+                debugContainer.dispatchEvent(new Event("scroll"));
+                expect(codebox.scrollTop).toBe(90);
+                expect(codeLines.scrollTop).toBe(90);
+            });
+
+            test("_updateDebugButtons uses rendered line positions when lines wrap", () => {
+                editor._code = "let wrappedLine0 = true;\nlet targetLine1 = true;";
+                editor._updateDebugButtons(editor._code);
+
+                const debugContainer = document.getElementById("debugButtons");
+                const codebox = editor._editor.querySelector(".editor");
+                const codeLines = document.getElementById("editorLines");
+                codebox.textContent = editor._code;
+                codebox.scrollTop = 0;
+                Object.defineProperty(codebox, "clientHeight", {
+                    value: 60,
+                    configurable: true
+                });
+
+                const origCreateRange = document.createRange.bind(document);
+                const origGetBoundingClientRect = codebox.getBoundingClientRect.bind(codebox);
+                codebox.getBoundingClientRect = () => ({
+                    top: 100,
+                    bottom: 160,
+                    height: 60
+                });
+                const rangeSpy = jest.spyOn(document, "createRange").mockImplementation(() => {
+                    const r = origCreateRange();
+                    r.getBoundingClientRect = () => ({
+                        top: 220,
+                        bottom: 240,
+                        height: 20
+                    });
+                    return r;
+                });
+
+                try {
+                    debugContainer.children[1].focus();
+                    expect(codebox.scrollTop).toBe(80);
+                    expect(debugContainer.scrollTop).toBe(80);
+                    expect(codeLines.scrollTop).toBe(80);
+                } finally {
+                    rangeSpy.mockRestore();
+                    codebox.getBoundingClientRect = origGetBoundingClientRect;
+                }
+            });
+        });
+
+        describe("refreshHighlight", () => {
+            let editor;
+
+            beforeEach(() => {
+                editor = Object.create(JSEditor.prototype);
+                editor._editorClosed = false;
+                editor.isOpen = true;
+            });
+
+            afterEach(() => {
+                delete window.hljs;
+            });
+
+            test("no-ops when closed or when hljs is not loaded", () => {
+                const highlight = jest.fn();
+                editor._highlight = highlight;
+                editor._codebox = document.createElement("div");
+
+                window.hljs = undefined;
+                editor._editorClosed = false;
+                editor.refreshHighlight();
+                expect(highlight).not.toHaveBeenCalled();
+
+                window.hljs = { highlightElement: jest.fn() };
+                editor._editorClosed = true;
+                editor.refreshHighlight();
+                expect(highlight).not.toHaveBeenCalled();
+            });
+
+            test("still refreshes when console is collapsed (isOpen === false)", () => {
+                const highlight = jest.fn();
+                const codebox = document.createElement("div");
+                codebox.textContent = "const x = 1;";
+
+                window.hljs = { highlightElement: jest.fn() };
+                editor._editorClosed = false;
+                editor.isOpen = false;
+                editor._codebox = codebox;
+                editor._highlight = highlight;
+
+                editor.refreshHighlight();
+
+                expect(highlight).toHaveBeenCalledWith(codebox);
+            });
+
+            test("re-highlights live codebox and preserves caret selection offsets", () => {
+                const codebox = document.createElement("div");
+                codebox.textContent = "const x = 1;";
+                document.body.appendChild(codebox);
+
+                const initialRange = document.createRange();
+                initialRange.setStart(codebox.firstChild, 6);
+                initialRange.setEnd(codebox.firstChild, 7);
+                const selection = window.getSelection();
+                selection.removeAllRanges();
+                selection.addRange(initialRange);
+
+                const highlight = jest.fn(el => {
+                    el.innerHTML = "<span>const </span><span>x</span><span> = 1;</span>";
+                });
+
+                window.hljs = { highlightElement: jest.fn() };
+                editor._editorClosed = false;
+                editor._codebox = codebox;
+                editor._highlight = highlight;
+
+                editor.refreshHighlight();
+
+                expect(highlight).toHaveBeenCalledWith(codebox);
+                expect(selection.rangeCount).toBe(1);
+                expect(selection.toString()).toBe("x");
+
+                selection.removeAllRanges();
+                codebox.remove();
+            });
+
+            test("preserves backward selection direction (anchor after focus)", () => {
+                const codebox = document.createElement("div");
+                codebox.textContent = "const x = 1;";
+                document.body.appendChild(codebox);
+
+                const selection = window.getSelection();
+                selection.setBaseAndExtent(codebox.firstChild, 7, codebox.firstChild, 6);
+
+                const highlight = jest.fn(el => {
+                    el.innerHTML = "<span>const </span><span>x</span><span> = 1;</span>";
+                });
+
+                window.hljs = { highlightElement: jest.fn() };
+                editor._editorClosed = false;
+                editor._codebox = codebox;
+                editor._highlight = highlight;
+
+                editor.refreshHighlight();
+
+                expect(highlight).toHaveBeenCalledWith(codebox);
+                expect(selection.toString()).toBe("x");
+                // Anchor should remain at the end of "x" and focus at the start.
+                const preAnchor = document.createRange();
+                preAnchor.selectNodeContents(codebox);
+                preAnchor.setEnd(selection.anchorNode, selection.anchorOffset);
+                const preFocus = document.createRange();
+                preFocus.selectNodeContents(codebox);
+                preFocus.setEnd(selection.focusNode, selection.focusOffset);
+                expect(preAnchor.toString().length).toBe(7);
+                expect(preFocus.toString().length).toBe(6);
+
+                selection.removeAllRanges();
+                codebox.remove();
+            });
+
+            test("preserves selection crossing outside to inside the codebox", () => {
+                const wrapper = document.createElement("div");
+                const outside = document.createElement("span");
+                outside.textContent = "label ";
+                const codebox = document.createElement("div");
+                codebox.textContent = "const x = 1;";
+                wrapper.appendChild(outside);
+                wrapper.appendChild(codebox);
+                document.body.appendChild(wrapper);
+
+                const selection = window.getSelection();
+                selection.setBaseAndExtent(outside.firstChild, 2, codebox.firstChild, 5);
+
+                const highlight = jest.fn(el => {
+                    el.innerHTML = "<span>const</span><span> x = 1;</span>";
+                });
+
+                window.hljs = { highlightElement: jest.fn() };
+                editor._editorClosed = false;
+                editor._codebox = codebox;
+                editor._highlight = highlight;
+
+                editor.refreshHighlight();
+
+                expect(highlight).toHaveBeenCalledWith(codebox);
+                expect(selection.anchorNode).toBe(outside.firstChild);
+                expect(selection.anchorOffset).toBe(2);
+                const preFocus = document.createRange();
+                preFocus.selectNodeContents(codebox);
+                preFocus.setEnd(selection.focusNode, selection.focusOffset);
+                expect(preFocus.toString().length).toBe(5);
+
+                selection.removeAllRanges();
+                wrapper.remove();
+            });
+
+            test("handles empty codebox and collapsed caret at start and end", () => {
+                const codebox = document.createElement("div");
+                document.body.appendChild(codebox);
+                const selection = window.getSelection();
+                const highlight = jest.fn(el => {
+                    el.innerHTML = el.textContent ? `<span>${el.textContent}</span>` : "";
+                });
+
+                window.hljs = { highlightElement: jest.fn() };
+                editor._editorClosed = false;
+                editor._codebox = codebox;
+                editor._highlight = highlight;
+
+                // Empty codebox
+                selection.removeAllRanges();
+                editor.refreshHighlight();
+                expect(highlight).toHaveBeenCalledTimes(1);
+                expect(codebox.textContent).toBe("");
+
+                // Collapsed caret at start
+                codebox.textContent = "let a = 1;";
+                selection.setBaseAndExtent(codebox.firstChild, 0, codebox.firstChild, 0);
+                editor.refreshHighlight();
+                expect(codebox.textContent).toBe("let a = 1;");
+                const preStart = document.createRange();
+                preStart.selectNodeContents(codebox);
+                preStart.setEnd(selection.anchorNode, selection.anchorOffset);
+                expect(preStart.toString().length).toBe(0);
+
+                // Collapsed caret at end
+                codebox.textContent = "let a = 1;";
+                selection.setBaseAndExtent(codebox.firstChild, 10, codebox.firstChild, 10);
+                editor.refreshHighlight();
+                expect(codebox.textContent).toBe("let a = 1;");
+                const preEnd = document.createRange();
+                preEnd.selectNodeContents(codebox);
+                preEnd.setEnd(selection.anchorNode, selection.anchorOffset);
+                expect(preEnd.toString().length).toBe(10);
+
+                selection.removeAllRanges();
+                codebox.remove();
             });
         });
     });

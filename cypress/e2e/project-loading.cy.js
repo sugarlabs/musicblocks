@@ -38,7 +38,7 @@ describe("Project loading", () => {
             // loaded blocks confirms this project specifically loaded, not just
             // that some blocks appeared.
             const loadedPiHeap = blockList.some(
-                block => block.name === "loadFile" && block.value?.[0] === "heap.json"
+                block => block && block.name === "loadFile" && block.value?.[0] === "heap.json"
             );
             expect(loadedPiHeap, "pi.tb's heap.json loadFile block should be present").to.be.true;
         });
@@ -75,9 +75,9 @@ describe("Project loading", () => {
             // and a rest, so finding both confirms this file's content actually
             // made it onto the canvas, not just that some blocks appeared.
             const hasSharpF = blockList.some(
-                block => block.name === "notename" && block.value === "F♯"
+                block => block && block.name === "notename" && block.value === "F♯"
             );
-            const hasRest = blockList.some(block => block.name === "rest2");
+            const hasRest = blockList.some(block => block && block.name === "rest2");
             expect(
                 hasSharpF && hasRest,
                 "the F# note and rest from the MusicXML fixture should be present"
@@ -98,7 +98,9 @@ describe("Project loading", () => {
                 const { blocks } = win.ActivityContext.getActivity();
                 const fullyLoaded =
                     blocks._loadCounter === 0 &&
-                    blocks.blockList.some(block => !block.trash && block.name === blockName);
+                    blocks.blockList.some(
+                        block => block && !block.trash && block.name === blockName
+                    );
                 stableObservations = fullyLoaded ? stableObservations + 1 : 0;
                 expect(stableObservations, `${projectName} remains fully loaded`).to.be.at.least(5);
             });
@@ -106,5 +108,42 @@ describe("Project loading", () => {
             cy.get("#errorText").should("not.be.visible");
             cy.title().should("equal", projectName);
         }
+    });
+
+    it("loads a JSON project containing the word 'html' without error banner", () => {
+        let baselineBlockCount = 0;
+
+        cy.window().then(win => {
+            baselineBlockCount = win.ActivityContext.getActivity().blocks.blockList.length;
+        });
+
+        cy.get("#load").click();
+        cy.get("#myOpenFile").selectFile("cypress/fixtures/project-with-html-string.json", {
+            force: true
+        });
+
+        // Wait for completed load and the new non-trashed imported text block
+        cy.window({ timeout: 30000 }).should(win => {
+            const activity = win.ActivityContext.getActivity();
+            expect(activity, "activity context").to.exist;
+            expect(activity.blocks, "blocks manager").to.exist;
+            expect(activity.blocks._loadInProgress, "load in progress").to.be.false;
+
+            const { blockList } = activity.blocks;
+            expect(blockList.length).to.be.greaterThan(baselineBlockCount);
+
+            const hasHtmlTextBlock = blockList.some(
+                block =>
+                    !block.trash && block.name === "text" && block.value === "learning html basics"
+            );
+            expect(
+                hasHtmlTextBlock,
+                "project containing 'html' in non-trashed text block should be loaded"
+            ).to.be.true;
+        });
+
+        cy.get("#load-container").should("not.be.visible");
+        cy.get("#errorText").should("not.be.visible");
+        cy.get("#canvas").should("be.visible");
     });
 });

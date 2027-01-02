@@ -1,0 +1,18 @@
+[
+    [0, ["start", { "collapsed": false, "xcor": 0, "ycor": 0, "heading": 0, "color": 0, "shade": 50, "pensize": 5, "grey": 100 }], 100, 100, [null, 1, null]],
+    [1, "settemperament", 0, 0, [0, 2, 3, 4, 5]],
+    [2, ["temperamentname", { "value": "custom" }], 0, 0, [1]],
+    [3, ["notename", { "value": "C" }], 0, 0, [1]],
+    [4, ["number", { "value": 4 }], 0, 0, [1]],
+    [5, "newnote", 0, 0, [1, 6, 9, null]],
+    [6, "divide", 0, 0, [5, 7, 8]],
+    [7, ["number", { "value": 1 }], 0, 0, [6]],
+    [8, ["number", { "value": 4 }], 0, 0, [6]],
+    [9, "pitch", 0, 0, [5, 10, 11, 12]],
+    [10, ["notename", { "value": "E" }], 0, 0, [9]],
+    [11, ["number", { "value": 4 }], 0, 0, [9]],
+    [12, "hidden", 0, 0, [9, null]],
+    [13, ["temperament1", { "collapsed": true, "customName": "custom", "customTemperamentNotes": {"0": [1, "C", 4], "1": [1.122462048309373, "D", 4], "2": [1.2599210498948732, "E", 4], "3": [1.4142135623730951, "G♭", 4], "4": [1.5874010519681994, "A♭", 4], "5": [1.7817974362806785, "B♭", 4], "pitchNumber": 6, "octaveRatio": 2}, "startingPitch": "C4", "octaveSpace": 2 }], 400, 100, [null, 14, 15, null]],
+    [14, ["text", { "value": "custom" }], 0, 0, [13]],
+    [15, "hidden", 0, 0, [13, null]]
+]

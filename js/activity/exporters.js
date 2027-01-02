@@ -12,7 +12,7 @@
 
 /* global DOMParser, XMLSerializer, _, EXPANDBUTTON, COLLAPSEBUTTON, TURTLESVG, FILLCOLORS, STROKECOLORS */
 
-const extractSVGInner = svgString => {
+const extractSVGInner = (svgString, label) => {
     const parser = new DOMParser();
     const doc = parser.parseFromString(svgString, "image/svg+xml");
     const svgEl = doc.querySelector("svg");
@@ -22,6 +22,25 @@ const extractSVGInner = svgString => {
     svgEl.querySelectorAll("[filter]").forEach(el => {
         el.removeAttribute("filter");
     });
+
+    if (typeof label === "string") {
+        const span = svgEl.querySelector("text tspan");
+        if (span) {
+            // SVG collapses newlines inside a tspan. Keep the label's original
+            // anchor and advance one font size per line, as SVG.text() does.
+            const [first, ...rest] = label.split(/\r\n?|\n/);
+            const text = span.parentNode;
+            span.textContent = first;
+            text.replaceChildren(span);
+            for (const line of rest) {
+                const next = span.cloneNode(false);
+                next.removeAttribute("y");
+                next.setAttribute("dy", "1em");
+                next.textContent = line;
+                text.appendChild(next);
+            }
+        }
+    }
 
     return svgEl.innerHTML;
 };
@@ -33,20 +52,32 @@ const extractSVGInner = svgString => {
 const printBlockSVG = activity => {
     let startCounter = 0;
     const svgParts = [];
-    let xMax = 0;
-    let yMax = 0;
+    let minX = Infinity;
+    let minY = Infinity;
+    let xMax = -Infinity;
+    let yMax = -Infinity;
     let parts;
     for (let i = 0; i < activity.blocks.blockList.length; i++) {
         if (!activity.blocks.blockList[i] || activity.blocks.blockList[i].ignore()) {
             continue;
         }
-
-        if (activity.blocks.blockList[i].container.x + activity.blocks.blockList[i].width > xMax) {
-            xMax = activity.blocks.blockList[i].container.x + activity.blocks.blockList[i].width;
-        }
-
-        if (activity.blocks.blockList[i].container.y + activity.blocks.blockList[i].height > yMax) {
-            yMax = activity.blocks.blockList[i].container.y + activity.blocks.blockList[i].height;
+        const block = activity.blocks.blockList[i];
+        if (block.container.x < minX) minX = block.container.x;
+        if (block.container.y < minY) minY = block.container.y;
+        if (block.container.x + block.width > xMax) xMax = block.container.x + block.width;
+        if (block.container.y + block.height > yMax) yMax = block.container.y + block.height;
+    }
+    if (minX === Infinity) {
+        minX = 0;
+        minY = 0;
+        xMax = 0;
+        yMax = 0;
+    }
+    const offsetX = minX < 0 ? -minX : 0;
+    const offsetY = minY < 0 ? -minY : 0;
+    for (let i = 0; i < activity.blocks.blockList.length; i++) {
+        if (!activity.blocks.blockList[i] || activity.blocks.blockList[i].ignore()) {
+            continue;
         }
 
         const rawSVG = activity.blocks.blockList[i].collapsed
@@ -63,14 +94,19 @@ const printBlockSVG = activity => {
 
         svgParts.push(
             '<g transform="translate(' +
-                activity.blocks.blockList[i].container.x +
+                (activity.blocks.blockList[i].container.x + offsetX) +
                 ", " +
-                activity.blocks.blockList[i].container.y +
+                (activity.blocks.blockList[i].container.y + offsetY) +
                 ')">'
         );
 
-        if (!activity.blocks.blockList[i].hasValueDrivenLabel()) {
-            svgParts.push(extractSVGInner(rawSVG));
+        const block = activity.blocks.blockList[i];
+        if (!block.hasValueDrivenLabel()) {
+            const label =
+                block.collapsed && block.isInlineCollapsible()
+                    ? block.collapseText?.text
+                    : undefined;
+            svgParts.push(extractSVGInner(rawSVG, label));
         } else {
             // Safer SVG manipulation using DOM instead of string splitting
             const parser = new DOMParser();
@@ -102,7 +138,6 @@ const printBlockSVG = activity => {
             }
 
             if (target) {
-                const block = activity.blocks.blockList[i];
                 // Use the label shown on the canvas, which is shortened
                 // with "..." to fit the block, so a long value doesn't run
                 // past the edge of the block in the artwork.
@@ -135,9 +170,9 @@ const printBlockSVG = activity => {
 
             svgParts.push(
                 '<g transform="translate(' +
-                    activity.blocks.blockList[i].container.x +
+                    (activity.blocks.blockList[i].container.x + offsetX) +
                     ", " +
-                    y +
+                    (y + offsetY) +
                     ') scale(0.5 0.5)">'
             );
             if (activity.blocks.blockList[i].collapsed) {
@@ -154,8 +189,8 @@ const printBlockSVG = activity => {
         }
 
         if (activity.blocks.blockList[i].name === "start") {
-            const x = activity.blocks.blockList[i].container.x + 110;
-            const y = activity.blocks.blockList[i].container.y + 12;
+            const x = activity.blocks.blockList[i].container.x + 110 + offsetX;
+            const y = activity.blocks.blockList[i].container.y + 12 + offsetY;
             svgParts.push('<g transform="translate(' + x + ", " + y + ') scale(0.4 0.4)">');
 
             parts = TURTLESVG.replace(/fill_color/g, FILLCOLORS[startCounter])
@@ -181,11 +216,13 @@ const printBlockSVG = activity => {
 
     svgParts.push("</svg>");
 
+    const width = xMax + offsetX;
+    const height = yMax + offsetY;
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" width="' +
-        xMax +
+        width +
         '" height="' +
-        yMax +
+        height +
         '">' +
         encodeURIComponent(svgParts.join(""))
     );

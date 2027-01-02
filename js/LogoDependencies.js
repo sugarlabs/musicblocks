@@ -281,7 +281,7 @@ class LogoDependencies {
             blocks: activity.blocks,
             turtles: activity.turtles,
             stage: activity.stage,
-            errorHandler: (msg, blk) => activity.errorMsg(msg, blk),
+            errorHandler: (msg, blk, ...rest) => activity.errorMsg(msg, blk, ...rest),
             messageHandler: {
                 hide: () => activity.hideMsgs()
             },

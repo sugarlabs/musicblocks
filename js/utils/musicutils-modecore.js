@@ -14,7 +14,7 @@
 
    _b64Cache, wholeNoteImg, halfNoteImg, quarterNoteImg, eighthNoteImg,
    sixteenthNoteImg, thirtysecondNoteImg, sixtyfourthNoteImg, CHORDVALUES,
-   setCustomChord, MUSICALMODES, getModeNumbers,
+   setCustomChord, MUSICALMODES, isBuiltInMode, getModeNumbers,
    getNonEDOModeSteps, getArticulation, modeMapper, getCustomNote,
    GetNotesForInterval, base64Encode, MOVABLE_TONIC_DEGREE, scalePatternToEDO,
    PITCH_COLLECTIONS_EDO_OVERRIDES, getModePattern, MusicUtilsModeCore
@@ -228,6 +228,11 @@ for (const alias in PITCH_COLLECTION_ALIASES) {
     MUSICALMODES[alias] = MUSICALMODES[PITCH_COLLECTION_ALIASES[alias]];
 }
 
+var isBuiltInMode = (() => {
+    const builtinModeNames = new Set(Object.keys(MUSICALMODES).map(mode => mode.toLowerCase()));
+    return mode => typeof mode === "string" && builtinModeNames.has(mode.toLowerCase());
+})();
+
 // User definition overrides this constant.
 MUSICALMODES["custom"] = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
 
@@ -262,7 +267,11 @@ var getModeNumbers = name => {
 
     const lowercaseName = name.toLowerCase();
     for (const mode in MUSICALMODES) {
-        if (mode.toLowerCase() === lowercaseName) {
+        if (
+            Object.prototype.hasOwnProperty.call(MUSICALMODES, mode) &&
+            Array.isArray(MUSICALMODES[mode]) &&
+            mode.toLowerCase() === lowercaseName
+        ) {
             return __convert(MUSICALMODES[mode]);
         }
     }
@@ -283,7 +292,12 @@ var getModeNumbers = name => {
  * @returns {Array|null} step counts, or null when impossible
  */
 var getNonEDOModeSteps = (mode, temperament) => {
-    const pattern = MUSICALMODES[mode];
+    const pattern =
+        typeof mode === "string" &&
+        Object.prototype.hasOwnProperty.call(MUSICALMODES, mode) &&
+        Array.isArray(MUSICALMODES[mode])
+            ? MUSICALMODES[mode]
+            : null;
     const t = getTemperament(temperament);
     if (!pattern || !t || !Array.isArray(t.ratios) || t.ratios.length === 0) {
         return null;
@@ -677,8 +691,7 @@ var modeMapper = (key, mode) => {
                     mode = "minor";
                     break;
                 case "b" + FLAT:
-                    key = "d" + FLAT;
-                    mode = "minor";
+                    key = "c" + FLAT;
                     break;
             }
             break;
@@ -686,6 +699,12 @@ var modeMapper = (key, mode) => {
             mode = "minor";
             break;
         case "natural minor":
+            mode = "minor";
+            break;
+        // Harmonic and melodic minor are written with the key signature of the
+        // natural minor on the same tonic; only the raised notes get accidentals.
+        case "harmonic minor":
+        case "melodic minor":
             mode = "minor";
             break;
         case "major pentatonic":
@@ -982,7 +1001,19 @@ var getModePattern = (mode, edo = 12) => {
         }
         return new Array(edo).fill(1);
     }
-    if (mode in MUSICALMODES) {
+    if (
+        Object.prototype.hasOwnProperty.call(MUSICALMODES, mode) &&
+        Array.isArray(MUSICALMODES[mode])
+    ) {
+        if (!isBuiltInMode(mode)) {
+            const userMode = MUSICALMODES[mode];
+            if (
+                userMode.every(step => Number.isInteger(step) && step > 0) &&
+                userMode.reduce((sum, step) => sum + step, 0) === edo
+            ) {
+                return userMode.slice();
+            }
+        }
         return scalePatternToEDO(MUSICALMODES[mode], edo);
     }
     return scalePatternToEDO(MUSICALMODES.major, edo);
@@ -1000,6 +1031,7 @@ var MusicUtilsModeCore = {
     CHORDVALUES,
     setCustomChord,
     MUSICALMODES,
+    isBuiltInMode,
     getModeNumbers,
     getNonEDOModeSteps,
     getArticulation,
