@@ -17,6 +17,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 const { setupIntervalsActions } = require("../IntervalsActions");
+const { Logo } = require("../../logo");
 
 describe("setupIntervalsActions", () => {
     let activity;
@@ -116,6 +117,10 @@ describe("setupIntervalsActions", () => {
                 notationKey: jest.fn()
             },
             temperamentSelected: [],
+            turtles: { ithTurtle: () => turtle },
+            setClampListener: Logo.prototype.setClampListener,
+            // The real one appends a counter; the old fixed name keeps these lookups readable.
+            constructListenerName: (prefix, blk, turtle) => `_${prefix}_${turtle}_${blk}`,
             setDispatchBlock: jest.fn(),
             setTurtleListener: jest.fn()
         };
@@ -131,6 +136,7 @@ describe("setupIntervalsActions", () => {
             logo,
             errorMsg: jest.fn()
         };
+        logo.blockList = activity.blocks.blockList;
 
         setupIntervalsActions(activity);
     });
@@ -1146,10 +1152,45 @@ describe("setupIntervalsActions", () => {
         expect(mockMouse.MB.listeners).toContain("_interval_0_undefined");
     });
 
+    test("a scalar interval that runs inside itself ends each run once", () => {
+        // An action that calls itself runs the same block again before the first run ends.
+        let count = 0;
+        logo.constructListenerName = (prefix, blk, turtle) =>
+            `_${prefix}_${turtle}_${blk}_${++count}`;
+        const listeners = {};
+        logo.setTurtleListener.mockImplementation((_, name, fn) => (listeners[name] = fn));
+        Singer.IntervalsActions.setScalarInterval(2, 0, "blk");
+        Singer.IntervalsActions.setScalarInterval(4, 0, "blk");
+        expect(turtle.singer.intervals).toEqual([2, 4]);
+        // Logo ends one run per visit by the block the listeners belong to.
+        expect(Object.values(listeners).map(fn => fn.clampBlock)).toEqual(["blk", "blk"]);
+
+        listeners["_interval_0_blk_2"]();
+        listeners["_interval_0_blk_2"]();
+        expect(turtle.singer.intervals).toEqual([2]);
+        listeners["_interval_0_blk_1"]();
+        expect(turtle.singer.intervals).toEqual([]);
+    });
+
+    test("one listener ends all the intervals of a chord", () => {
+        // Logo ends one listener of a block per visit to its end, so a second one would stay.
+        const triad = [
+            [4, 0],
+            [7, 0]
+        ];
+        turtle.singer.chordIntervals = [[3, 0]];
+        Singer.IntervalsActions.setChordInterval(triad, 0, "blk");
+        expect(turtle.singer.chordIntervals).toEqual([[3, 0], ...triad]);
+        expect(logo.setTurtleListener).toHaveBeenCalledTimes(1);
+
+        logo.setTurtleListener.mock.calls[0][2]();
+        expect(turtle.singer.chordIntervals).toEqual([[3, 0]]);
+    });
+
     test("setChordInterval push + pop", () => {
         let listener;
         logo.setTurtleListener.mockImplementation((_, __, fn) => (listener = fn));
-        Singer.IntervalsActions.setChordInterval([1, 0], 0, "blk");
+        Singer.IntervalsActions.setChordInterval([[1, 0]], 0, "blk");
         expect(activity.errorMsg).not.toHaveBeenCalled();
         expect(turtle.singer.chordIntervals.length).toBe(1);
         listener();
@@ -1157,25 +1198,29 @@ describe("setupIntervalsActions", () => {
     });
 
     test("setChordInterval does not dispatch when blk is not registered", () => {
-        Singer.IntervalsActions.setChordInterval([1, 0], 0, "unregistered_blk");
+        Singer.IntervalsActions.setChordInterval([[1, 0]], 0, "unregistered_blk");
         expect(logo.setDispatchBlock).not.toHaveBeenCalled();
     });
 
     test("setChordInterval does not dispatch when blk is undefined even if 'undefined' is a stray blockList key", () => {
         activity.blocks.blockList["undefined"] = {};
-        Singer.IntervalsActions.setChordInterval([1, 0], 0, undefined);
+        Singer.IntervalsActions.setChordInterval([[1, 0]], 0, undefined);
         expect(logo.setDispatchBlock).not.toHaveBeenCalled();
     });
 
     test("setChordInterval does not throw when MusicBlocks is entirely undefined", () => {
         delete global.MusicBlocks;
-        expect(() => Singer.IntervalsActions.setChordInterval([1, 0], 0, undefined)).not.toThrow();
+        expect(() =>
+            Singer.IntervalsActions.setChordInterval([[1, 0]], 0, undefined)
+        ).not.toThrow();
     });
 
     test("setChordInterval does not push a mouse listener when no mouse is found", () => {
         global.MusicBlocks.isRun = true;
         global.Mouse.getMouseFromTurtle = jest.fn(() => null);
-        expect(() => Singer.IntervalsActions.setChordInterval([1, 0], 0, undefined)).not.toThrow();
+        expect(() =>
+            Singer.IntervalsActions.setChordInterval([[1, 0]], 0, undefined)
+        ).not.toThrow();
     });
 
     test("setChordInterval error on null", () => {
@@ -1186,7 +1231,7 @@ describe("setupIntervalsActions", () => {
 
     test("setChordInterval dispatches to setDispatchBlock when blk is registered", () => {
         activity.blocks.blockList.blk = {};
-        Singer.IntervalsActions.setChordInterval([1, 0], 0, "blk");
+        Singer.IntervalsActions.setChordInterval([[1, 0]], 0, "blk");
         expect(logo.setDispatchBlock).toHaveBeenCalledWith("blk", 0, "_chord_interval_0_blk");
     });
 
@@ -1195,7 +1240,7 @@ describe("setupIntervalsActions", () => {
         global.MusicBlocks.isRun = true;
         global.Mouse.getMouseFromTurtle = jest.fn(() => mockMouse);
 
-        Singer.IntervalsActions.setChordInterval([2, 1], 0, undefined);
+        Singer.IntervalsActions.setChordInterval([[2, 1]], 0, undefined);
 
         expect(mockMouse.MB.listeners).toContain("_chord_interval_0_undefined");
     });
@@ -1823,8 +1868,8 @@ describe("setupIntervalsActions", () => {
         });
 
         test("nested setChordInterval blocks have isolated listeners and pop in order", () => {
-            Singer.IntervalsActions.setChordInterval([3, 0], 0, 1);
-            Singer.IntervalsActions.setChordInterval([5, 1], 0, 2);
+            Singer.IntervalsActions.setChordInterval([[3, 0]], 0, 1);
+            Singer.IntervalsActions.setChordInterval([[5, 1]], 0, 2);
             expect(turtle.singer.chordIntervals).toEqual([
                 [3, 0],
                 [5, 1]

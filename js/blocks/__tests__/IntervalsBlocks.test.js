@@ -526,7 +526,7 @@ describe("setupIntervalsBlocks", () => {
             );
             expect(Singer.IntervalsActions.setChordInterval).toHaveBeenCalledTimes(1);
             expect(Singer.IntervalsActions.setChordInterval).toHaveBeenCalledWith(
-                [0, 7],
+                [[0, 7]],
                 turtleIndex,
                 "blk"
             );
@@ -542,7 +542,14 @@ describe("setupIntervalsBlocks", () => {
                 ]
             ];
             createdBlocks.chordinterval.flow(["unknown", "childBlk"], logo, turtleIndex, "blk");
-            expect(Singer.IntervalsActions.setChordInterval).toHaveBeenCalledTimes(2);
+            expect(Singer.IntervalsActions.setChordInterval).toHaveBeenCalledWith(
+                [
+                    [0, 4],
+                    [0, 7]
+                ],
+                turtleIndex,
+                "blk"
+            );
         });
     });
 

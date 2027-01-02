@@ -1082,15 +1082,10 @@ function setupIntervalsBlocks(activity) {
             if (i === -1) {
                 i = CHORDNAMES.indexOf(DEFAULTCHORD);
             }
-            for (let ii = 0; ii < CHORDVALUES[i].length; ii++) {
-                if (isNaN(CHORDVALUES[i][ii][0])) {
-                    continue;
-                }
-                if (CHORDVALUES[i][ii][0] === 0 && CHORDVALUES[i][ii][1] === 0) {
-                    continue;
-                }
-                Singer.IntervalsActions.setChordInterval(CHORDVALUES[i][ii], turtle, blk);
-            }
+            const intervals = CHORDVALUES[i].filter(
+                ([scalar, semitone]) => !isNaN(scalar) && !(scalar === 0 && semitone === 0)
+            );
+            Singer.IntervalsActions.setChordInterval(intervals, turtle, blk);
             return [args[1], 1];
         }
     }

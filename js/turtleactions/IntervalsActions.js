@@ -20,8 +20,8 @@
  */
 
 /*
-   global _, NOINPUTERRORMSG, NANERRORMSG, Singer, MUSICALMODES, MusicBlocks, Mouse, getNote,
-   getModeLength, isCustomTemperament, TEMPERAMENT, getCurrentEDO, EDOBOUNDEXCEEDED,
+   global _, NOINPUTERRORMSG, NANERRORMSG, Singer, MUSICALMODES, getNote, getModeLength,
+   isCustomTemperament, TEMPERAMENT, getCurrentEDO, EDOBOUNDEXCEEDED,
    pitchToNumber, isUnsafeObjectKey, buildScale
 */
 
@@ -37,8 +37,6 @@
          isCustomTemperament, TEMPERAMENT, getCurrentEDO, pitchToNumber
     js/turtle-singer.js
         Singer
-    js/js-export/export.js
-        MusicBlocks, Mouse
     js/utils/utils-logic.js
         isUnsafeObjectKey
  */
@@ -448,15 +446,7 @@ function setupIntervalsActions(activity) {
             tur.singer.inDefineMode = true;
             tur.singer.defineMode = [];
 
-            const listenerName = "_definemode_" + turtle + "_" + blk;
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            const __listener = () => {
+            activity.logo.setClampListener("definemode", blk, turtle, () => {
                 MUSICALMODES[modeName] = [];
                 if (!tur.singer.defineMode.includes(0)) {
                     tur.singer.defineMode.push(0);
@@ -520,9 +510,7 @@ function setupIntervalsActions(activity) {
                 }
 
                 tur.singer.inDefineMode = false;
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
         }
 
         /**
@@ -551,51 +539,36 @@ function setupIntervalsActions(activity) {
             const i = arg > 0 ? Math.floor(arg) : Math.ceil(arg);
             tur.singer.intervals.push(i);
 
-            const listenerName = "_interval_" + turtle + "_" + blk;
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            const __listener = () => tur.singer.intervals.pop();
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            activity.logo.setClampListener("interval", blk, turtle, () =>
+                tur.singer.intervals.pop()
+            );
         }
 
         /**
          * "chord interval" block.
-         * Calculates a scalar interval modified by a semitone interval
+         * Calculates scalar intervals, each modified by a semitone interval. All the intervals of
+         * one chord end together.
          *
          * @static
-         * @param {Object} value - interval array: [scalar, semitone]
+         * @param {Array} intervals - interval arrays: [[scalar, semitone], ...]
          * @param {Number} turtle - Turtle index in turtles.turtleList
          * @param {Number|String} [blk] - corresponding Block index in blocks.blockList
          * @returns {void}
          */
-        static setChordInterval(obj, turtle, blk) {
-            let arg = obj;
-            if (arg === null) {
+        static setChordInterval(intervals, turtle, blk) {
+            let args = intervals;
+            if (args === null) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
-                arg = [1, 0];
+                args = [[1, 0]];
             }
 
             const tur = activity.turtles.ithTurtle(turtle);
 
-            tur.singer.chordIntervals.push(arg);
+            tur.singer.chordIntervals.push(...args);
 
-            const listenerName = "_chord_interval_" + turtle + "_" + blk;
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            const __listener = () => tur.singer.chordIntervals.pop();
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            activity.logo.setClampListener("chord_interval", blk, turtle, () => {
+                tur.singer.chordIntervals.length -= args.length;
+            });
         }
 
         /**
@@ -631,17 +604,9 @@ function setupIntervalsActions(activity) {
                 tur.singer.semitoneIntervals.push([i, tur.singer.noteDirection]);
                 tur.singer.noteDirection = 0;
 
-                const listenerName = "_semitone_interval_" + turtle + "_" + blk;
-                if (blk !== undefined && blk in activity.blocks.blockList) {
-                    activity.logo.setDispatchBlock(blk, turtle, listenerName);
-                } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                    const mouse = Mouse.getMouseFromTurtle(tur);
-                    if (mouse !== null) mouse.MB.listeners.push(listenerName);
-                }
-
-                const __listener = () => tur.singer.semitoneIntervals.pop();
-
-                activity.logo.setTurtleListener(turtle, listenerName, __listener);
+                activity.logo.setClampListener("semitone_interval", blk, turtle, () =>
+                    tur.singer.semitoneIntervals.pop()
+                );
             }
         }
 
@@ -670,17 +635,9 @@ function setupIntervalsActions(activity) {
 
             const tur = activity.turtles.ithTurtle(turtle);
             tur.singer.ratioIntervals.push(arg);
-            const listenerName = "_ratio_interval_" + turtle + "_" + blk;
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            const __listener = () => tur.singer.ratioIntervals.pop();
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            activity.logo.setClampListener("ratio_interval", blk, turtle, () =>
+                tur.singer.ratioIntervals.pop()
+            );
         }
 
         /**
