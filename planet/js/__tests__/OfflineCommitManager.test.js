@@ -168,6 +168,62 @@ describe("OfflineCommitManager", () => {
             expect(res.reason).toBe("cap");
             expect(storage.data.Projects.p1.commitDrafts.length).toBe(5);
         });
+
+        test("saveDraft does not report cap when the project is missing", async () => {
+            const res = await manager.saveDraft("missing-project", { note: "E4" }, "orphan draft");
+
+            expect(res.saved).toBe(false);
+            expect(res.reason).toBe("missing");
+            expect(res.reason).not.toBe("cap");
+        });
+
+        test("saveDraft reports missing rather than cap when the project is deleted remotely before write", async () => {
+            const store = {};
+            const sharedStore = {
+                setItem: jest.fn(async (key, val) => {
+                    store[key] = val;
+                }),
+                getItem: jest.fn(async key => (key in store ? store[key] : null)),
+                removeItem: jest.fn(async key => {
+                    delete store[key];
+                })
+            };
+            const seed = {
+                Projects: {
+                    p1: {
+                        ProjectName: "Shared Song",
+                        ProjectData: "blocks",
+                        commitDrafts: []
+                    }
+                },
+                CurrentProject: "p1",
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "anonymous"
+            };
+            const storageA = new ProjectStorage({});
+            const storageB = new ProjectStorage({});
+            storageA.LocalStorage = sharedStore;
+            storageB.LocalStorage = sharedStore;
+            storageA.data = JSON.parse(JSON.stringify(seed));
+            storageB.data = JSON.parse(JSON.stringify(seed));
+            storageA.baseData = JSON.parse(JSON.stringify(seed));
+            storageB.baseData = JSON.parse(JSON.stringify(seed));
+
+            await storageA.save();
+            await storageA.deleteProject("p1");
+
+            const tabBManager = new OfflineCommitManager(storageB, server);
+            try {
+                const res = await tabBManager.saveDraft("p1", { note: "F4" }, "stale tab draft");
+
+                expect(res.saved).toBe(false);
+                expect(res.reason).toBe("missing");
+                expect(res.reason).not.toBe("cap");
+            } finally {
+                tabBManager.destroy();
+            }
+        });
     });
 
     describe("Reconnect handling", () => {

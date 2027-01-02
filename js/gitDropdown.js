@@ -2032,6 +2032,32 @@ class GitDropdownUI {
                 _('Traveled back to: "%s"').replace(/%s/g, () => displayLabel) + " ✔",
                 "success"
             );
+
+            if (typeof this.activity?.saveLocally === "function") {
+                Promise.resolve(this.activity.saveLocally({ forceProjectData: true }))
+                    .then(result => {
+                        if (result === false) {
+                            console.warn(
+                                "[GitDropdownUI] Could not persist restored project locally."
+                            );
+                            this._showToast(
+                                _(
+                                    "Restored on canvas, but could not save locally. Please try saving again."
+                                ),
+                                "error"
+                            );
+                        }
+                    })
+                    .catch(err => {
+                        console.error("[GitDropdownUI] Failed to persist restored project:", err);
+                        this._showToast(
+                            _(
+                                "Restored on canvas, but could not save locally. Please try saving again."
+                            ),
+                            "error"
+                        );
+                    });
+            }
         };
         const failRestore = err => {
             if (!isCurrentRestore()) return;

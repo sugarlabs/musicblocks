@@ -33,6 +33,12 @@ class PlanetInterface {
         this.activity = activity;
         // Last generated thumbnail, so it can be reused for the same project.
         this._thumbnailCache = { projectId: undefined, url: null, revision: -1 };
+        this._pendingSaveOptions = null;
+        this._deferredSaveLocally = () => {
+            const pendingOptions = this._pendingSaveOptions || {};
+            this._pendingSaveOptions = null;
+            return this.saveLocally(pendingOptions);
+        };
         this._getProjectStorage = () => {
             if (!this.planet || !this.planet.ProjectStorage) {
                 return null;
@@ -221,6 +227,17 @@ class PlanetInterface {
                 console.error("[PlanetInterface] could not close Planet:", error);
             }
             if (!merge) {
+                const projectStorage = this._getProjectStorage();
+                const projectId =
+                    typeof projectStorage?.getCurrentProjectID === "function"
+                        ? projectStorage.getCurrentProjectID()
+                        : undefined;
+                if (
+                    projectId !== undefined &&
+                    typeof projectStorage?.clearSnapshotTracking === "function"
+                ) {
+                    projectStorage.clearSnapshotTracking(projectId);
+                }
                 this.activity.sendAllToTrash(false, true);
             }
             this.activity.textMsg(this.getCurrentProjectName());
@@ -318,11 +335,13 @@ class PlanetInterface {
          * @param {Object} [options] - Save behavior options.
          * @param {boolean} [options.rejectOnProjectSaveError=false] - Reject when project data cannot be saved.
          * @param {boolean} [options.forceThumbnail=false] - Rebuild the thumbnail even if it is still fresh.
+         * @param {boolean} [options.forceProjectData=false] - Write ProjectData even if it matches the last submitted snapshot.
          * @returns {Promise|boolean} False if project data could not be saved.
          */
         this.saveLocally = (options = {}) => {
             const rejectOnProjectSaveError = options.rejectOnProjectSaveError === true;
             const forceThumbnail = options.forceThumbnail === true;
+            const forceProjectData = options.forceProjectData === true;
             if (!this.planet || !this.planet.ProjectStorage) {
                 const error = new Error(
                     "[PlanetInterface] saveLocally called before Planet storage is ready."
@@ -342,7 +361,20 @@ class PlanetInterface {
             // now would overwrite its stored copy with the blocks loaded so
             // far. Its stored copy is still complete, so save once it is done.
             if (this.activity.blocks.isLoading()) {
-                this.activity.blocks.runAfterLoad(this.saveLocally);
+                if (rejectOnProjectSaveError || forceThumbnail || forceProjectData) {
+                    this._pendingSaveOptions = {
+                        rejectOnProjectSaveError:
+                            Boolean(this._pendingSaveOptions?.rejectOnProjectSaveError) ||
+                            rejectOnProjectSaveError,
+                        forceThumbnail:
+                            Boolean(this._pendingSaveOptions?.forceThumbnail) || forceThumbnail,
+                        forceProjectData:
+                            Boolean(this._pendingSaveOptions?.forceProjectData) || forceProjectData
+                    };
+                    this.activity.blocks.runAfterLoad(this._deferredSaveLocally);
+                } else {
+                    this.activity.blocks.runAfterLoad(this.saveLocally);
+                }
                 return Promise.resolve(null);
             }
 
@@ -400,9 +432,17 @@ class PlanetInterface {
                         : undefined;
                 const saveProject = image => {
                     if (projectId !== undefined) {
-                        return projectStorage.saveLocally(data, image, projectId);
+                        return forceProjectData
+                            ? projectStorage.saveLocally(data, image, projectId, {
+                                  forceProjectData: true
+                              })
+                            : projectStorage.saveLocally(data, image, projectId);
                     }
-                    const result = projectStorage.saveLocally(data, image);
+                    const result = forceProjectData
+                        ? projectStorage.saveLocally(data, image, undefined, {
+                              forceProjectData: true
+                          })
+                        : projectStorage.saveLocally(data, image);
                     if (typeof projectStorage.getCurrentProjectID === "function") {
                         projectId = projectStorage.getCurrentProjectID();
                     }
