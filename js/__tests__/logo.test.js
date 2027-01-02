@@ -4112,6 +4112,45 @@ describe("Logo runFromBlockNow", () => {
             expect(logo.parseArg(logo, 0, 1, 0)).toBe(72);
         });
 
+        test("a graphics block in a Note keeps the one-of value it chose", () => {
+            const graphics = [];
+            let picks = 0;
+            turtle0.singer.inNoteBlock = [9];
+            turtle0.singer.embeddedGraphics = { 9: graphics };
+            logo.blockList = [
+                {
+                    name: "forward",
+                    protoblock: {
+                        args: 1,
+                        dockTypes: ["out", "numberin", "in"],
+                        flow: () => void graphics.push(0)
+                    },
+                    connections: [null, 1, null],
+                    isValueBlock: () => false,
+                    isArgBlock: () => false
+                },
+                {
+                    name: "oneOf",
+                    protoblock: {
+                        args: 2,
+                        dockTypes: ["anyout", "anyin", "anyin"],
+                        arg: () => ++picks
+                    },
+                    connections: [0, null, null],
+                    isValueBlock: () => false
+                }
+            ];
+
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+
+            const { EmbeddedGraphicsScheduler } = require("../embedded-graphics-scheduler");
+            const scheduler = new EmbeddedGraphicsScheduler(logo);
+            // Playback uses the recorded choice instead of picking again,
+            // so a side-effecting choice cannot run a second time.
+            expect(scheduler._parseArg(0, graphics[0], 1)).toBe(1);
+            expect(picks).toBe(1);
+        });
+
         test("a graphics block in a Note keeps action arguments, heap entries and Calculate's arguments", () => {
             const { EmbeddedGraphicsScheduler } = require("../embedded-graphics-scheduler");
             const scheduler = new EmbeddedGraphicsScheduler(logo);

@@ -246,7 +246,10 @@ const KEPT_VALUE_BLOCKS = new Set([
     "pop",
     "indexHeap",
     "heapLength",
-    "heapEmpty"
+    "heapEmpty",
+    // One-of picks a choice when it runs; keeping its value stops playback
+    // picking again and running the other choice.
+    "oneOf"
 ]);
 
 /**

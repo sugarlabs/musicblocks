@@ -925,6 +925,39 @@ describe("setupNumberBlocks", () => {
             const result = oneOfBlock.arg(logo, 0, 210, null);
             expect(result).toEqual(0);
         });
+
+        it("should evaluate only the first choice when it is chosen", () => {
+            activity.blocks.blockList[210] = { connections: [null, "c1", "c2"] };
+            logo.parseArg = jest.fn((l, t, c) => (c === "c1" ? 100 : 200));
+            const randomSpy = jest.spyOn(Math, "random").mockReturnValue(0.25);
+            try {
+                const oneOfBlock = createdBlocks["oneOf"];
+                const result = oneOfBlock.arg(logo, 0, 210, null);
+                expect(result).toEqual(100);
+                // The unchosen choice must not be evaluated: it may have
+                // side effects (for example pop or input) that should not
+                // happen for a discarded value.
+                expect(logo.parseArg).toHaveBeenCalledTimes(1);
+                expect(logo.parseArg).toHaveBeenCalledWith(logo, 0, "c1", 210, null);
+            } finally {
+                randomSpy.mockRestore();
+            }
+        });
+
+        it("should evaluate only the second choice when it is chosen", () => {
+            activity.blocks.blockList[210] = { connections: [null, "c1", "c2"] };
+            logo.parseArg = jest.fn((l, t, c) => (c === "c1" ? 100 : 200));
+            const randomSpy = jest.spyOn(Math, "random").mockReturnValue(0.75);
+            try {
+                const oneOfBlock = createdBlocks["oneOf"];
+                const result = oneOfBlock.arg(logo, 0, 210, null);
+                expect(result).toEqual(200);
+                expect(logo.parseArg).toHaveBeenCalledTimes(1);
+                expect(logo.parseArg).toHaveBeenCalledWith(logo, 0, "c2", 210, null);
+            } finally {
+                randomSpy.mockRestore();
+            }
+        });
     });
 
     describe("RandomBlock - extra branches", () => {
