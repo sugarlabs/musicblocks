@@ -253,6 +253,7 @@ describe("setupEnsembleBlocks", () => {
             doBreak: jest.fn(),
             stopTurtleRun: jest.fn(),
             initTurtle: jest.fn(),
+            firstNoteTime: null,
             synth: {
                 inTemperament: "equal"
             }
@@ -586,6 +587,90 @@ describe("setupEnsembleBlocks", () => {
             tur.startBlock = { name: "other" };
             startTurtleBlock.flow(["Yertle"], logo, 0, 10, null, [], false);
             expect(activity.errorMsg).toHaveBeenCalledWith("Cannot find start block Yertle", 10);
+        });
+    });
+
+    describe("music clock of a turtle that starts to play again", () => {
+        const NOW = 1000000;
+        let target;
+        let caller;
+        let timeAtRun;
+
+        // Turtle1 runs the block and Yertle starts to play.
+        const run = name => {
+            const arg = name === "startTurtle" ? [] : [100];
+            createdBlocks[name].flow(["Yertle", ...arg], logo, 1, 10, null, [], false);
+        };
+
+        beforeEach(() => {
+            jest.spyOn(Date, "now").mockReturnValue(NOW);
+            target = turtles.ithTurtle(0);
+            caller = turtles.ithTurtle(1);
+            caller.running = true;
+            activity.blocks.blockList = [target.startBlock];
+            timeAtRun = null;
+            logo.runFromBlock.mockImplementation(() => {
+                timeAtRun = target.singer.turtleTime;
+            });
+            // The first note was 9 seconds ago.
+            logo.firstNoteTime = NOW - 9000;
+            caller.singer.turtleTime = 2;
+        });
+
+        afterEach(() => {
+            Date.now.mockRestore();
+        });
+
+        it.each(["startTurtle", "setturtle"])("%s moves an old clock to the present", name => {
+            target.singer.turtleTime = 5;
+            run(name);
+            expect(timeAtRun).toBe(9);
+            expect(caller.singer.turtleTime).toBe(2);
+        });
+
+        it.each(["startTurtle", "setturtle"])(
+            "%s uses the clock of the turtle that runs it when that is ahead",
+            name => {
+                target.singer.turtleTime = 5;
+                caller.singer.turtleTime = 9.05;
+                run(name);
+                expect(timeAtRun).toBe(9.05);
+            }
+        );
+
+        it("startTurtle moves back the clock of a turtle that was stopped during a note", () => {
+            target.singer.turtleTime = 12;
+            run("startTurtle");
+            expect(timeAtRun).toBe(9);
+        });
+
+        it("startTurtle starts from 0 before the first note", () => {
+            logo.firstNoteTime = null;
+            target.singer.turtleTime = 5;
+            run("startTurtle");
+            expect(timeAtRun).toBe(0);
+        });
+
+        it("setturtle never moves the clock back", () => {
+            target.singer.turtleTime = 12;
+            run("setturtle");
+            expect(timeAtRun).toBe(12);
+        });
+
+        it("setturtle leaves the clock of a running turtle alone", () => {
+            target.running = true;
+            target.singer.turtleTime = 5;
+            run("setturtle");
+            expect(timeAtRun).toBe(5);
+        });
+
+        it.each(["startTurtle", "setturtle"])("%s uses the export time in an export", name => {
+            logo._exportingNotation = true;
+            logo._exportTime = 7;
+            logo._exportClock = {};
+            target.singer.turtleTime = 5;
+            run(name);
+            expect(timeAtRun).toBe(7);
         });
     });
 

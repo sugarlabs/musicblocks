@@ -112,6 +112,7 @@ function createTurtle(name) {
             backward: [],
             suppressOutput: false,
             justCounting: [],
+            turtleTime: 0,
             volumeClamps: [],
             killAllVoices: jest.fn(),
             dropPendingNotes: jest.fn()
@@ -282,6 +283,26 @@ describe("Stop mouse between two mice", () => {
         expect(activity.errorMsg).not.toHaveBeenCalled();
         expect(played.filter(n => n === "a1")).toHaveLength(2);
         expect(played.filter(n => n === "a2")).toHaveLength(1);
+    });
+
+    test("an export starts a mouse again right after it is stopped during a long note", () => {
+        logo.runningAbc = true;
+        play(
+            load([
+                ["a1:4", "a2:1"],
+                [
+                    "b1:1",
+                    ["stopTurtle", "drone"],
+                    ["startTurtle", "drone"],
+                    "b2:1",
+                    ["stopTurtle", "drone"],
+                    "b3:1"
+                ]
+            ])
+        );
+
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(played).toEqual(["a1", "b1", "a1", "b2", "b3"]);
     });
 
     test("a mouse started by an event gets its volume back and leaves the other mouse alone", () => {

@@ -67,6 +67,25 @@ function _blockFindTurtle(activity, turtle, blk, receivedArg) {
     return activity.turtles.getTurtle(targetTurtleId);
 }
 
+/**
+ * Returns the present time on the music clock, in seconds. A turtle that starts to play again
+ * needs it: with its old time it would play too fast to catch up, or its sound would be late.
+ * @param   activity instance
+ * @param   {number|string} turtle - the turtle that runs the block
+ * @returns {number}
+ */
+function _presentTime(activity, turtle) {
+    const { logo } = activity;
+    if (logo._exportingNotation) return logo._exportTime;
+    if (logo.firstNoteTime === null) return 0;
+
+    // A block can run slightly early. Then the turtle's own clock keeps the two in step.
+    return Math.max(
+        activity.turtles.ithTurtle(turtle).singer.turtleTime,
+        (Date.now() - logo.firstNoteTime) / 1000
+    );
+}
+
 function setupEnsembleBlocks(activity) {
     // Extract common block setup logic
     function setupBlock(blockClass) {
@@ -324,6 +343,11 @@ function setupEnsembleBlocks(activity) {
                     }
                 }
                 if (foundStartBlock) {
+                    tur.singer.turtleTime = _presentTime(activity, turtle);
+                    if (logo._exportingNotation) {
+                        // It may still be at the end of the note the turtle was stopped in.
+                        logo._exportClock[targetTurtle] = logo._exportTime;
+                    }
                     logo.runFromBlock(logo, targetTurtle, startBlk, isflow, receivedArg);
                 } else {
                     activity.errorMsg(_("Cannot find start block") + " " + args[0], blk);
@@ -535,6 +559,14 @@ function setupEnsembleBlocks(activity) {
 
             const targetTurtle = getTargetTurtle(activity.turtles, args[0]);
             if (targetTurtle !== null) {
+                const tur = activity.turtles.ithTurtle(targetTurtle);
+                if (!tur.running) {
+                    // Never go back: notes from another Set mouse block may still be playing.
+                    tur.singer.turtleTime = Math.max(
+                        tur.singer.turtleTime,
+                        _presentTime(activity, turtle)
+                    );
+                }
                 logo.runFromBlock(logo, targetTurtle, args[1], isflow, receivedArg);
             } else {
                 if (_THIS_IS_MUSIC_BLOCKS_) {
