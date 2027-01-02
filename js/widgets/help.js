@@ -81,11 +81,13 @@ class HelpWidget {
             }
             announceToScreenReader(_("Help closed"), { interrupt: true, source: "help-tour" });
             widgetWindow.destroy();
-            // Trigger the hint only if they were on the first page of the tour
+            // Trigger the hint only if they were on the first page of the tour.
+            // Play-only mode has no block palette to drag from, so skip it there.
             if (
                 !this._usesCustomCard &&
                 !this._useActiveBlock &&
                 this.index === 0 &&
+                !document.body.classList.contains("play-only") &&
                 typeof this.activity.textMsg === "function"
             ) {
                 this.activity.textMsg(
