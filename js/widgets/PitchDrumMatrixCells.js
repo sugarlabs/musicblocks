@@ -17,7 +17,7 @@
 /*
    global
 
-   platformColor, getNote, getDrumSynthName, Singer, normalizeNoteAccidentals
+   platformColor, getNote, getDrumSynthName, Singer, normalizeNoteAccidentals, DEFAULTVOICE
 */
 /*
     Globals location
@@ -25,6 +25,8 @@
         platformColor
     - js/utils/musicutils.js
         getNote, getDrumSynthName, normalizeNoteAccidentals
+    - js/utils/musicutils-constants.js
+        DEFAULTVOICE
     - js/turtle-singer.js
         Singer
 */
@@ -212,7 +214,7 @@ class PitchDrumMatrixCells {
                 0,
                 normalizeNoteAccidentals(note),
                 0.125,
-                "default",
+                DEFAULTVOICE,
                 null,
                 null
             );

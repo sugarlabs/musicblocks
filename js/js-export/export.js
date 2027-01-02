@@ -18,7 +18,7 @@
  * Internal functions' names are in PascalCase.
  */
 
-/* global JSEditor, last, importMembers, Singer, JSInterface, globalActivity, CAMERAVALUE, ManagedTimer, isUnsafeObjectKey */
+/* global JSEditor, last, importMembers, Singer, JSInterface, globalActivity, CAMERAVALUE, ManagedTimer, isUnsafeObjectKey, normalizeBoxName */
 
 /**
  * @class
@@ -465,6 +465,7 @@ class MusicBlocks {
     // ============================== BOXES ==================================
 
     getBox(name) {
+        name = normalizeBoxName(name);
         if (Object.prototype.hasOwnProperty.call(globalActivity.logo.boxes, name)) {
             return globalActivity.logo.boxes[name];
         }
@@ -473,6 +474,7 @@ class MusicBlocks {
     }
 
     setBox(name, value) {
+        name = normalizeBoxName(name);
         if (isUnsafeObjectKey(name)) {
             JSEditor.logConsole("The box name is reserved.", "maroon");
             return;
@@ -481,6 +483,7 @@ class MusicBlocks {
     }
 
     incrementBox(name, delta) {
+        name = normalizeBoxName(name);
         if (isUnsafeObjectKey(name)) {
             JSEditor.logConsole("The box name is reserved.", "maroon");
             return;
@@ -566,6 +569,13 @@ class MusicBlocks {
         }
 
         let idx = Math.floor(index);
+        // Reject NaN / non-finite indices before < 1 and > 1000 checks,
+        // which both evaluate to false for NaN and would write heap["NaN"].
+        if (!Number.isFinite(idx)) {
+            JSEditor.logConsole("Index must be a finite number.", "maroon");
+            return;
+        }
+
         if (idx < 1) {
             JSEditor.logConsole("Index must be > 0.", "maroon");
             idx = 1;

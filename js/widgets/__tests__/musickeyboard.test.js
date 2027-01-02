@@ -20,6 +20,8 @@ global.MusicKeyboardEditing = require("../MusicKeyboardEditing.js");
 global.MusicKeyboardRendering = require("../MusicKeyboardRendering.js");
 global.MusicKeyboardPlayback = require("../MusicKeyboardPlayback.js");
 global.MusicKeyboardInput = require("../MusicKeyboardInput.js");
+global.MusicKeyboardLayout = require("../MusicKeyboardLayout.js");
+global.MusicKeyboardSave = require("../MusicKeyboardSave.js");
 const MusicKeyboard = require("../musickeyboard.js");
 
 // Shared across instances. reset between tests.
@@ -1167,8 +1169,10 @@ describe("MusicKeyboard widgetWindow.onclose & event cleanup", () => {
         keyboard._keysLayout = jest.fn().mockReturnValue([]);
 
         keyboard.init();
+        keyboard._createTable = jest.fn();
+        keyboard._updateWidgetWindowSize = jest.fn();
 
-        // Mock the activeKey by using pointerdown on an element
+        // Hold a note using a pointerdown event
         keyboard.displayLayout = [{ noteName: "C", noteOctave: 4, voice: "electronic synth" }];
         const mockElement = {
             id: "whiteRow0",
@@ -1192,8 +1196,9 @@ describe("MusicKeyboard widgetWindow.onclose & event cleanup", () => {
         expect(keyboard.playingNow).toBe(false);
 
         // 2. Active key released
-        expect(mockElement.dispatchEvent).toHaveBeenCalledWith(expect.any(Event));
-        expect(mockElement.dispatchEvent.mock.calls[0][0].type).toBe("pointerup");
+        expect(keyboard._notesPlayed).toHaveLength(1);
+        expect(keyboard._notesPlayed[0].objId).toBe("whiteRow0");
+        expect(mockElement.style.backgroundColor).toBe("white");
 
         // 3. Stopped all voices
         expect(mockActivity.logo.synth.stopSound).toHaveBeenCalledWith(0, "electronic synth");
@@ -1304,8 +1309,10 @@ describe("MusicKeyboard widgetWindow.onclose & event cleanup", () => {
         expect(keyboard._notesPlayed).toHaveLength(1);
     });
 
-    test("pointerup forwards event to activeKey when released on a different key", () => {
+    test("pointerup finishes the original note when released on a different key", () => {
         const keyboard = new MusicKeyboard(mockActivity);
+        keyboard._createTable = jest.fn();
+        keyboard._updateWidgetWindowSize = jest.fn();
         keyboard.displayLayout = [
             { noteName: "C", noteOctave: 4, voice: "electronic synth" },
             { noteName: "D", noteOctave: 4, voice: "electronic synth" }
@@ -1340,15 +1347,17 @@ describe("MusicKeyboard widgetWindow.onclose & event cleanup", () => {
         pointerDown1({ preventDefault: jest.fn(), pointerId: 1 });
 
         // Release on Key 2
-        pointerUp2();
+        pointerUp2({ pointerId: 1 });
 
-        // Key 1 should receive the pointerup event forwarded from Key 2
-        expect(mockElement1.dispatchEvent).toHaveBeenCalled();
-        expect(mockElement1.dispatchEvent.mock.calls[0][0].type).toBe("pointerup");
+        expect(keyboard._notesPlayed).toHaveLength(1);
+        expect(keyboard._notesPlayed[0].objId).toBe("whiteRow0");
+        expect(mockElement1.style.backgroundColor).toBe("white");
     });
 
-    test("pointercancel forwards event to activeKey when canceled on a different key", () => {
+    test("pointercancel finishes the original note when canceled on a different key", () => {
         const keyboard = new MusicKeyboard(mockActivity);
+        keyboard._createTable = jest.fn();
+        keyboard._updateWidgetWindowSize = jest.fn();
         keyboard.displayLayout = [
             { noteName: "C", noteOctave: 4, voice: "electronic synth" },
             { noteName: "D", noteOctave: 4, voice: "electronic synth" }
@@ -1383,11 +1392,165 @@ describe("MusicKeyboard widgetWindow.onclose & event cleanup", () => {
         pointerDown1({ preventDefault: jest.fn(), pointerId: 1 });
 
         // Cancel on Key 2
-        pointerCancel2();
+        pointerCancel2({ pointerId: 1 });
 
-        // Key 1 should receive the pointerup event forwarded from Key 2's cancel
-        expect(mockElement1.dispatchEvent).toHaveBeenCalled();
-        expect(mockElement1.dispatchEvent.mock.calls[0][0].type).toBe("pointerup");
+        expect(keyboard._notesPlayed).toHaveLength(1);
+        expect(keyboard._notesPlayed[0].objId).toBe("whiteRow0");
+        expect(mockElement1.style.backgroundColor).toBe("white");
+    });
+
+    describe("independent pointer inputs", () => {
+        const setupPointers = () => {
+            const keyboard = new MusicKeyboard(mockActivity);
+            keyboard._keysLayout = jest.fn().mockReturnValue([]);
+            keyboard.init();
+            keyboard._createTable = jest.fn();
+            keyboard._updateWidgetWindowSize = jest.fn();
+
+            keyboard.displayLayout = ["C", "D", "E"].map(noteName => ({
+                noteName,
+                noteOctave: 4,
+                voice: "electronic synth"
+            }));
+
+            const keys = keyboard.displayLayout.map((_, i) => {
+                const element = {
+                    id: `whiteRow${i}`,
+                    style: {},
+                    addEventListener: jest.fn(),
+                    setPointerCapture: jest.fn()
+                };
+                keyboard.loadHandler(element, i, 100 + i);
+                return element;
+            });
+
+            const fire = (index, type, pointerId) => {
+                const handler = keys[index].addEventListener.mock.calls.find(
+                    call => call[0] === type
+                )[1];
+                handler({ pointerId, preventDefault: jest.fn() });
+            };
+
+            return { keyboard, keys, fire };
+        };
+
+        test.each([
+            [0, 1],
+            [1, 0]
+        ])("records both notes when released in order %i, %i", (first, second) => {
+            const { keyboard, keys, fire } = setupPointers();
+
+            fire(0, "pointerdown", 1);
+            fire(1, "pointerdown", 2);
+
+            const synth = mockActivity.logo.synth;
+            synth.stopSound.mockClear();
+
+            fire(first, "pointerup", first + 1);
+
+            expect(synth.stopSound).toHaveBeenCalledTimes(1);
+            expect(synth.stopSound).toHaveBeenCalledWith(
+                0,
+                "electronic synth",
+                keyboard.noteMapper[keys[first].id]
+            );
+            expect(keyboard._notesPlayed).toHaveLength(1);
+            expect(keyboard._notesPlayed[0].objId).toBe(keys[first].id);
+            expect(keys[first].style.backgroundColor).toBe("white");
+            expect(keys[second].style.backgroundColor).toBe(platformColor.orange);
+
+            fire(second, "pointerup", second + 1);
+
+            expect(keyboard._notesPlayed).toHaveLength(2);
+            expect(keyboard._notesPlayed[1].objId).toBe(keys[second].id);
+            expect(keys[second].style.backgroundColor).toBe("white");
+        });
+
+        test("records three independently held notes", () => {
+            const { keyboard, fire } = setupPointers();
+
+            fire(0, "pointerdown", 1);
+            fire(1, "pointerdown", 2);
+            fire(2, "pointerdown", 3);
+
+            fire(1, "pointerup", 2);
+            fire(2, "pointerup", 3);
+            fire(0, "pointerup", 1);
+
+            expect(keyboard._notesPlayed.map(note => note.objId)).toEqual([
+                "whiteRow1",
+                "whiteRow2",
+                "whiteRow0"
+            ]);
+        });
+
+        test("keeps a key held until its last pointer is released", () => {
+            const { keyboard, keys, fire } = setupPointers();
+
+            fire(0, "pointerdown", 1);
+            fire(0, "pointerdown", 2);
+
+            fire(0, "pointerup", 1);
+
+            expect(keyboard._notesPlayed).toHaveLength(0);
+            expect(keys[0].style.backgroundColor).toBe(platformColor.orange);
+
+            fire(0, "pointerup", 2);
+
+            expect(keyboard._notesPlayed).toHaveLength(1);
+            expect(keys[0].style.backgroundColor).toBe("white");
+        });
+
+        test.each(["pointercancel", "lostpointercapture"])(
+            "%s releases only its own note",
+            event => {
+                const { keyboard, keys, fire } = setupPointers();
+
+                fire(0, "pointerdown", 1);
+                fire(1, "pointerdown", 2);
+
+                fire(0, event, 1);
+
+                expect(keyboard._notesPlayed).toHaveLength(1);
+                expect(keyboard._notesPlayed[0].objId).toBe("whiteRow0");
+                expect(keys[1].style.backgroundColor).toBe(platformColor.orange);
+
+                fire(1, "pointerup", 2);
+                expect(keyboard._notesPlayed).toHaveLength(2);
+            }
+        );
+
+        test("ignores unknown and repeated pointer releases", () => {
+            const { keyboard, fire } = setupPointers();
+
+            fire(0, "pointerdown", 1);
+            fire(1, "pointerup", 99);
+
+            expect(keyboard._notesPlayed).toHaveLength(0);
+
+            fire(0, "pointerup", 1);
+            fire(0, "pointerup", 1);
+
+            expect(keyboard._notesPlayed).toHaveLength(1);
+        });
+
+        test("closing the widget records all held pointer notes once", () => {
+            const { keyboard, keys, fire } = setupPointers();
+
+            fire(0, "pointerdown", 1);
+            fire(1, "pointerdown", 2);
+
+            keyboard.widgetWindow.onclose();
+
+            expect(keyboard._notesPlayed).toHaveLength(2);
+            expect(keys[0].style.backgroundColor).toBe("white");
+            expect(keys[1].style.backgroundColor).toBe("white");
+
+            fire(0, "pointerup", 1);
+            fire(1, "pointerup", 2);
+
+            expect(keyboard._notesPlayed).toHaveLength(2);
+        });
     });
 
     test("__pitchPreview triggers synth with normalized note", () => {
@@ -2709,11 +2872,18 @@ describe("MusicKeyboard core logic", () => {
         test("removes MIDI listeners this keyboard added when widgetWindow.onclose is called", async () => {
             const mockInput1 = { addEventListener: jest.fn(), removeEventListener: jest.fn() };
             const mockInput2 = { addEventListener: jest.fn(), removeEventListener: jest.fn() };
+            const stateListeners = new Set();
             const mockMidiAccess = {
                 inputs: new Map([
                     ["1", mockInput1],
                     ["2", mockInput2]
-                ])
+                ]),
+                addEventListener: (type, fn) => {
+                    if (type === "statechange") stateListeners.add(fn);
+                },
+                removeEventListener: (type, fn) => {
+                    if (type === "statechange") stateListeners.delete(fn);
+                }
             };
             const origRequestMIDIAccess = global.navigator.requestMIDIAccess;
             global.navigator.requestMIDIAccess = jest.fn().mockResolvedValue(mockMidiAccess);
@@ -2768,8 +2938,78 @@ describe("MusicKeyboard core logic", () => {
 
                 expect(mockInput1.removeEventListener).toHaveBeenCalledWith("midimessage", handler);
                 expect(mockInput2.removeEventListener).toHaveBeenCalledWith("midimessage", handler);
+                expect(stateListeners.size).toBe(0);
+                expect(keyboard._midiStateChangeHandler).toBeNull();
                 expect(keyboard.midiON).toBe(false);
                 expect(mockWidgetWindow.destroy).toHaveBeenCalled();
+            } finally {
+                global.window.widgetWindows = origWidgetWindows;
+                global.navigator.requestMIDIAccess = origRequestMIDIAccess;
+            }
+        });
+
+        test("removes the installed handler on close after repeated MIDI init with no inputs", async () => {
+            const hotpluggedInput = {
+                addEventListener: jest.fn(),
+                removeEventListener: jest.fn()
+            };
+            const stateListeners = new Set();
+            const midiAccess = {
+                inputs: new Map(),
+                addEventListener: (type, fn) => {
+                    if (type === "statechange") stateListeners.add(fn);
+                },
+                removeEventListener: (type, fn) => {
+                    if (type === "statechange") stateListeners.delete(fn);
+                }
+            };
+            const origRequestMIDIAccess = global.navigator.requestMIDIAccess;
+            global.navigator.requestMIDIAccess = jest.fn().mockResolvedValue(midiAccess);
+            const origWidgetWindows = global.window.widgetWindows;
+            global.window.widgetWindows = {
+                windowFor: jest.fn().mockReturnValue({
+                    clear: jest.fn(),
+                    show: jest.fn(),
+                    destroy: jest.fn(),
+                    addButton: jest
+                        .fn()
+                        .mockReturnValue({ onclick: null, setAttribute: jest.fn() }),
+                    addInputButton: jest.fn().mockReturnValue({
+                        addEventListener: jest.fn(),
+                        classList: { add: jest.fn() }
+                    }),
+                    getWidgetBody: jest.fn().mockReturnValue({ append: jest.fn(), style: {} })
+                })
+            };
+
+            try {
+                const keyboard = new MusicKeyboard({
+                    turtles: { ithTurtle: jest.fn().mockReturnValue({ singer: { bpm: [90] } }) },
+                    logo: { synth: { stopSound: jest.fn() } },
+                    textMsg: jest.fn()
+                });
+                keyboard._createWidgetWindow();
+                keyboard.midiButton = { style: {} };
+
+                keyboard.doMIDI();
+                await Promise.resolve();
+                await Promise.resolve();
+                keyboard.doMIDI();
+                await Promise.resolve();
+                await Promise.resolve();
+
+                midiAccess.inputs.set("hot", hotpluggedInput);
+                stateListeners.forEach(fn => fn());
+
+                const handler = hotpluggedInput.addEventListener.mock.calls[0][1];
+                keyboard.widgetWindow.onclose();
+
+                expect(hotpluggedInput.removeEventListener).toHaveBeenCalledWith(
+                    "midimessage",
+                    handler
+                );
+                expect(keyboard._midiActiveNotes).toBeNull();
+                expect(keyboard._midiInputHandlers).toBeNull();
             } finally {
                 global.window.widgetWindows = origWidgetWindows;
                 global.navigator.requestMIDIAccess = origRequestMIDIAccess;
@@ -2787,7 +3027,16 @@ describe("MusicKeyboard core logic", () => {
                     if (type === "midimessage") handlers.delete(handler);
                 }
             };
-            const midiAccess = { inputs: new Map([["1", input]]) };
+            const stateListeners = new Set();
+            const midiAccess = {
+                inputs: new Map([["1", input]]),
+                addEventListener: (type, fn) => {
+                    if (type === "statechange") stateListeners.add(fn);
+                },
+                removeEventListener: (type, fn) => {
+                    if (type === "statechange") stateListeners.delete(fn);
+                }
+            };
             const origRequestMIDIAccess = global.navigator.requestMIDIAccess;
             global.navigator.requestMIDIAccess = jest.fn().mockResolvedValue(midiAccess);
 
@@ -2830,14 +3079,277 @@ describe("MusicKeyboard core logic", () => {
                 await Promise.resolve();
 
                 expect(handlers.size).toBe(2);
+                expect(stateListeners.size).toBe(2);
 
                 first.widgetWindow.onclose();
 
                 expect(handlers.size).toBe(1);
                 expect(handlers.has(second._midiHandler)).toBe(true);
+                expect(stateListeners.size).toBe(1);
+                expect(stateListeners.has(second._midiStateChangeHandler)).toBe(true);
             } finally {
                 global.window.widgetWindows = origWidgetWindows;
                 global.navigator.requestMIDIAccess = origRequestMIDIAccess;
+            }
+        });
+
+        const makeLifecycleWidgetWindow = () => ({
+            clear: jest.fn(),
+            show: jest.fn(),
+            destroy: jest.fn(),
+            takeFocus: jest.fn(),
+            addButton: jest.fn().mockReturnValue({ onclick: null, setAttribute: jest.fn() }),
+            addInputButton: jest.fn().mockReturnValue({
+                addEventListener: jest.fn(),
+                classList: { add: jest.fn() }
+            }),
+            getWidgetBody: jest.fn().mockReturnValue({ append: jest.fn(), style: {} })
+        });
+
+        const makeLifecycleActivity = () => ({
+            turtles: { ithTurtle: jest.fn().mockReturnValue({ singer: { bpm: [90] } }) },
+            logo: { synth: { trigger: jest.fn(), stopSound: jest.fn(), inTemperament: "equal" } },
+            textMsg: jest.fn(),
+            errorMsg: jest.fn()
+        });
+
+        const deferred = () => {
+            let resolve;
+            let reject;
+            const promise = new Promise((res, rej) => {
+                resolve = res;
+                reject = rej;
+            });
+            return { promise, resolve, reject };
+        };
+
+        test("ignores a MIDI request that resolves after close and reopen", async () => {
+            const oldRequest = deferred();
+            const firstAccess = {
+                inputs: new Map(),
+                addEventListener: jest.fn(),
+                removeEventListener: jest.fn()
+            };
+            const newAccess = {
+                inputs: new Map(),
+                addEventListener: jest.fn(),
+                removeEventListener: jest.fn()
+            };
+            const origRequestMIDIAccess = global.navigator.requestMIDIAccess;
+            navigator.requestMIDIAccess = jest
+                .fn()
+                .mockReturnValueOnce(oldRequest.promise)
+                .mockReturnValueOnce(Promise.resolve(newAccess));
+            const origWidgetWindows = global.window.widgetWindows;
+            global.window.widgetWindows = {
+                windowFor: jest.fn(() => makeLifecycleWidgetWindow())
+            };
+
+            try {
+                const activity = makeLifecycleActivity();
+                const keyboard = new MusicKeyboard(activity);
+                keyboard._createWidgetWindow();
+                keyboard.midiButton = { style: {} };
+                keyboard.doMIDI();
+
+                keyboard.widgetWindow.onclose();
+                keyboard._createWidgetWindow();
+                keyboard.midiButton = { style: {} };
+
+                // Old request resolves with no inputs in the reopened window.
+                oldRequest.resolve(firstAccess);
+                await Promise.resolve();
+                await Promise.resolve();
+
+                expect(keyboard.midiAccess).not.toBe(firstAccess);
+                expect(firstAccess.addEventListener).not.toHaveBeenCalled();
+                expect(keyboard._midiStateChangeHandler).toBeNull();
+
+                // Pressing MIDI in the new window still initializes normally.
+                keyboard.doMIDI();
+                await Promise.resolve();
+                await Promise.resolve();
+                expect(keyboard.midiAccess).toBe(newAccess);
+                expect(keyboard._midiStateChangeHandler).toBeInstanceOf(Function);
+                expect(newAccess.addEventListener).toHaveBeenCalledWith(
+                    "statechange",
+                    keyboard._midiStateChangeHandler
+                );
+            } finally {
+                global.window.widgetWindows = origWidgetWindows;
+                global.navigator.requestMIDIAccess = origRequestMIDIAccess;
+            }
+        });
+
+        test("ignores a MIDI request that rejects after close and reopen", async () => {
+            const oldRequest = deferred();
+            const origRequestMIDIAccess = global.navigator.requestMIDIAccess;
+            navigator.requestMIDIAccess = jest.fn().mockReturnValueOnce(oldRequest.promise);
+            const origWidgetWindows = global.window.widgetWindows;
+            global.window.widgetWindows = {
+                windowFor: jest.fn(() => makeLifecycleWidgetWindow())
+            };
+
+            try {
+                const activity = makeLifecycleActivity();
+                const keyboard = new MusicKeyboard(activity);
+                keyboard._createWidgetWindow();
+                keyboard.midiButton = { style: {} };
+                keyboard.doMIDI();
+
+                keyboard.widgetWindow.onclose();
+                keyboard._createWidgetWindow();
+
+                oldRequest.reject(new Error("denied"));
+                await Promise.resolve();
+                await Promise.resolve();
+
+                expect(activity.errorMsg).not.toHaveBeenCalled();
+            } finally {
+                global.window.widgetWindows = origWidgetWindows;
+                global.navigator.requestMIDIAccess = origRequestMIDIAccess;
+            }
+        });
+
+        test("widget close releases held MIDI notes and sound without recording them", async () => {
+            const input = { addEventListener: jest.fn(), removeEventListener: jest.fn() };
+            const midiAccess = {
+                inputs: new Map([["1", input]]),
+                addEventListener: jest.fn(),
+                removeEventListener: jest.fn()
+            };
+            const origRequestMIDIAccess = global.navigator.requestMIDIAccess;
+            const origPlatformColor = global.platformColor;
+            global.platformColor = { orange: "orange" };
+            global.navigator.requestMIDIAccess = jest.fn().mockResolvedValue(midiAccess);
+            const origWidgetWindows = global.window.widgetWindows;
+            const mockWidgetWindow = makeLifecycleWidgetWindow();
+            global.window.widgetWindows = {
+                windowFor: jest.fn().mockReturnValue(mockWidgetWindow)
+            };
+
+            try {
+                const activity = makeLifecycleActivity();
+                const keyboard = new MusicKeyboard(activity);
+                keyboard._createWidgetWindow();
+                keyboard.midiButton = { style: {} };
+                const keyEl = { id: "whiteRow0", style: {} };
+                keyboard.noteToKeyMap = { C4: "whiteRow0" };
+                keyboard._refreshNoteToKeyMap = jest.fn();
+                keyboard.noteMapper = { whiteRow0: "C4" };
+                keyboard.instrumentMapper = { whiteRow0: "piano" };
+                keyboard.blockNumberMapper = { whiteRow0: 1 };
+                keyboard._mkbEl = id => (id === "whiteRow0" ? keyEl : null);
+
+                keyboard.doMIDI();
+                await Promise.resolve();
+                await Promise.resolve();
+
+                const handler = input.addEventListener.mock.calls[0][1];
+                handler({ data: [144, 60, 100], currentTarget: input });
+                expect(activity.logo.synth.trigger).toHaveBeenCalledWith(
+                    0,
+                    "C4",
+                    1,
+                    "piano",
+                    null,
+                    null
+                );
+                expect(keyEl.style.backgroundColor).not.toBe("white");
+
+                // Simulate the user clearing the recording before closing.
+                keyboard._notesPlayed = [];
+                mockWidgetWindow.onclose();
+
+                expect(activity.logo.synth.stopSound).toHaveBeenCalledWith(0, "piano", "C4");
+                expect(keyEl.style.backgroundColor).toBe("white");
+                expect(keyboard._notesPlayed).toEqual([]);
+                expect(keyboard._midiSession).toBeNull();
+            } finally {
+                global.window.widgetWindows = origWidgetWindows;
+                global.navigator.requestMIDIAccess = origRequestMIDIAccess;
+                global.platformColor = origPlatformColor;
+            }
+        });
+
+        test("keeps MIDI disconnect cleanup working after re-running init on an open widget", async () => {
+            const handlers = new Set();
+            const input = {
+                state: "connected",
+                addEventListener: jest.fn((type, fn) => {
+                    if (type === "midimessage") handlers.add(fn);
+                }),
+                removeEventListener: jest.fn((type, fn) => {
+                    if (type === "midimessage") handlers.delete(fn);
+                })
+            };
+            const stateListeners = new Set();
+            const midiAccess = {
+                inputs: new Map([["1", input]]),
+                addEventListener: (type, fn) => {
+                    if (type === "statechange") stateListeners.add(fn);
+                },
+                removeEventListener: (type, fn) => {
+                    if (type === "statechange") stateListeners.delete(fn);
+                }
+            };
+            const origRequestMIDIAccess = global.navigator.requestMIDIAccess;
+            const origPlatformColor = global.platformColor;
+            global.platformColor = { orange: "orange" };
+            global.navigator.requestMIDIAccess = jest.fn().mockResolvedValue(midiAccess);
+            const origWidgetWindows = global.window.widgetWindows;
+            const mockWidgetWindow = Object.assign(makeLifecycleWidgetWindow(), {
+                sendToCenter: jest.fn()
+            });
+            global.window.widgetWindows = {
+                windowFor: jest.fn().mockReturnValue(mockWidgetWindow)
+            };
+
+            try {
+                const activity = makeLifecycleActivity();
+                const keyboard = new MusicKeyboard(activity);
+                keyboard._keysLayout = jest.fn().mockReturnValue([]);
+                keyboard._createTable = jest.fn();
+                keyboard._updateWidgetWindowSize = jest.fn();
+                keyboard._createToolbarButtons = jest.fn(() => {
+                    keyboard.midiButton = { style: {} };
+                });
+                keyboard._createKeyboardContainers = jest.fn();
+                const keyEl = { id: "whiteRow0", style: {} };
+                keyboard._mkbEl = id => (id === "whiteRow0" ? keyEl : null);
+                keyboard.noteToKeyMap = { C4: "whiteRow0" };
+                keyboard._refreshNoteToKeyMap = jest.fn();
+                keyboard.noteMapper = { whiteRow0: "C4" };
+                keyboard.instrumentMapper = { whiteRow0: "piano" };
+                keyboard.blockNumberMapper = { whiteRow0: 1 };
+
+                keyboard.init();
+                keyboard.doMIDI();
+                await Promise.resolve();
+                await Promise.resolve();
+
+                const tokenAfterFirstInit = keyboard._midiWindowToken;
+                handlers.forEach(fn => fn({ data: [144, 60, 100], currentTarget: input }));
+                expect(keyEl.style.backgroundColor).toBe("orange");
+                expect(keyboard._notesPlayed).toEqual([]);
+
+                // Running the Music Keyboard block again calls init() on the
+                // cached keyboard without closing the window.
+                keyboard.init();
+                expect(keyboard._midiWindowToken).toBe(tokenAfterFirstInit);
+                expect(keyboard._midiClosed).toBe(false);
+
+                input.state = "disconnected";
+                midiAccess.inputs.delete("1");
+                stateListeners.forEach(fn => fn());
+
+                expect(handlers.size).toBe(0);
+                expect(activity.logo.synth.stopSound).toHaveBeenCalledWith(0, "piano", "C4");
+                expect(keyEl.style.backgroundColor).toBe("white");
+            } finally {
+                global.window.widgetWindows = origWidgetWindows;
+                global.navigator.requestMIDIAccess = origRequestMIDIAccess;
+                global.platformColor = origPlatformColor;
             }
         });
 
@@ -3232,6 +3744,44 @@ describe("MusicKeyboard note duration rounding and key handlers", () => {
         expect(keyboard._timerManager.activeTimeoutCount).toBe(0);
     });
 
+    test("Stop cancels the pending highlight resets of an unequal chord", () => {
+        jest.useFakeTimers();
+        const originalPlatformColor = global.platformColor;
+        global.platformColor = {};
+        try {
+            const keyboard = new MusicKeyboard({ logo: { synth: { trigger: jest.fn() } } });
+            const keys = {
+                whiteRow0: document.createElement("td"),
+                whiteRow1: document.createElement("td")
+            };
+            keyboard._mkbEl = id => keys[id] ?? null;
+            keyboard._createKeyboard = jest.fn();
+            keyboard.playButton = document.createElement("div");
+            keyboard.keyboardShown = true;
+            keyboard.bpm = 120;
+            keyboard._notesPlayed = [
+                { noteOctave: "C4", objId: "whiteRow0", duration: 1 / 4 },
+                { noteOctave: "E4", objId: "whiteRow1", duration: 1 / 2 }
+            ].map(note => ({ ...note, startTime: 0, voice: "piano", blockNumber: 1 }));
+            keyboard.processSelected();
+
+            keyboard.playAll();
+            // Two tones, one early highlight reset, and the playOne timer.
+            expect(keyboard._timerManager.activeTimeoutCount).toBe(4);
+
+            keyboard.playAll();
+            expect(keyboard._timerManager.activeTimeoutCount).toBe(0);
+
+            // A key pressed after Stop must not be recolored by the old playback.
+            keys.whiteRow0.style.backgroundColor = "orange";
+            jest.advanceTimersByTime(2000);
+            expect(keys.whiteRow0.style.backgroundColor).toBe("orange");
+        } finally {
+            global.platformColor = originalPlatformColor;
+            jest.useRealTimers();
+        }
+    });
+
     test("shiftOctave shifts octaves up and down within bounds", () => {
         const keyboard = new MusicKeyboard({});
         keyboard.octaves = [4, 4, 4, 5];
@@ -3586,7 +4136,7 @@ describe("MusicKeyboard sequencer matrix, note tracking, and chord grouping", ()
             keyboard._setNoteCell(0, 0, "400", true);
 
             expect(keyboard._notesPlayed).toHaveLength(1);
-            expect(keyboard._notesPlayed[0].noteOctave).toBe("c2");
+            expect(keyboard._notesPlayed[0].noteOctave).toBe("drumnull");
             expect(activity.logo.synth.trigger).toHaveBeenCalledWith(
                 0,
                 "c2",
@@ -3595,6 +4145,82 @@ describe("MusicKeyboard sequencer matrix, note tracking, and chord grouping", ()
                 null,
                 null
             );
+        });
+
+        test("saves a drum cell picked in the grid as a Play Drum block", () => {
+            global.DEFAULTVOICE = "electronic synth";
+            global.SOLFEGECONVERSIONTABLE =
+                require("../../utils/musicutils-i18n.js").SOLFEGECONVERSIONTABLE;
+            const loadNewBlocks = jest.fn();
+            const drumKeyboard = new MusicKeyboard({
+                blocks: { blockList: [], loadNewBlocks },
+                logo: { synth: { trigger: jest.fn() } },
+                textMsg: jest.fn()
+            });
+            drumKeyboard.layout = [{ noteName: "drum", noteOctave: null, blockNumber: 20 }];
+            drumKeyboard.displayLayout = [{ objId: "drumObj", voice: "snare drum" }];
+
+            const mockCellElem = {
+                getAttribute: jest.fn(attr => (attr === "alt" ? "0.25" : null))
+            };
+            global.docById = jest.fn(id => (id === "0:0" ? mockCellElem : null));
+            drumKeyboard._notesPlayed = [];
+
+            drumKeyboard._setNoteCell(0, 0, "400", false);
+            drumKeyboard._save();
+
+            expect(loadNewBlocks).toHaveBeenCalledTimes(1);
+            const stack = loadNewBlocks.mock.calls[0][0];
+            const drum = stack.find(block => block[1] === "playdrum");
+            expect(drum).toBeDefined();
+            expect(stack[drum[4][1]][1]).toEqual(["drumname", { value: "snare drum" }]);
+            expect(stack.some(block => block[1] === "pitch")).toBe(false);
+        });
+
+        test.each([
+            ["drum first", ["drumnull", "G4"]],
+            ["pitch first", ["G4", "drumnull"]]
+        ])("saves both the drum and the pitch of a mixed column (%s)", (_label, notes) => {
+            global.DEFAULTVOICE = "electronic synth";
+            global.SOLFEGECONVERSIONTABLE =
+                require("../../utils/musicutils-i18n.js").SOLFEGECONVERSIONTABLE;
+            const loadNewBlocks = jest.fn();
+            const mixedKeyboard = new MusicKeyboard({
+                blocks: { blockList: [], loadNewBlocks },
+                textMsg: jest.fn()
+            });
+            mixedKeyboard._notesPlayed = notes.map((noteOctave, index) => ({
+                startTime: 400,
+                noteOctave,
+                objId: null,
+                duration: 0.25,
+                voice: noteOctave === "drumnull" ? "snare drum" : "piano",
+                blockNumber: index
+            }));
+
+            mixedKeyboard._save();
+
+            const stack = loadNewBlocks.mock.calls[0][0];
+            const valueOf = (block, slot) => stack[block[4][slot]][1];
+            const drums = stack.filter(block => block[1] === "playdrum");
+            const pitches = stack.filter(block => block[1] === "pitch");
+            expect(drums.map(block => valueOf(block, 1))).toEqual([
+                ["drumname", { value: "snare drum" }]
+            ]);
+            expect(pitches.map(block => [valueOf(block, 1), valueOf(block, 2)])).toEqual([
+                [
+                    ["solfege", { value: "sol" }],
+                    ["number", { value: "4" }]
+                ]
+            ]);
+            expect(
+                stack.find(block => Array.isArray(block[1]) && block[1][0] === "voicename")[1]
+            ).toEqual(["voicename", { value: "piano" }]);
+            for (const block of stack) {
+                for (const connection of block[4]) {
+                    if (connection !== null) expect(stack[connection][4]).toContain(block[0]);
+                }
+            }
         });
     });
 
@@ -3710,7 +4336,7 @@ describe("MusicKeyboard rest key pointer handler", () => {
 
         // Half a second is one quarter note at 120 bpm.
         jest.advanceTimersByTime(500);
-        listener("pointerup")();
+        listener("pointerup")({ pointerId: 1 });
 
         expect(keyboard._notesPlayed).toEqual([
             { startTime: start, noteOctave: "R", objId: null, duration: 0.25 }
@@ -3722,14 +4348,14 @@ describe("MusicKeyboard rest key pointer handler", () => {
 
     test("records the rest when the pointer is cancelled mid-press", () => {
         listener("pointerdown")({ preventDefault: jest.fn(), pointerId: 1 });
-        listener("pointercancel")();
+        listener("pointercancel")({ pointerId: 1 });
 
         expect(keyboard._notesPlayed).toHaveLength(1);
         expect(keyboard._notesPlayed[0].noteOctave).toBe("R");
     });
 
     test("ignores a release that was not preceded by a press", () => {
-        listener("pointerup")();
+        listener("pointerup")({ pointerId: 1 });
 
         expect(keyboard._notesPlayed).toEqual([]);
     });
@@ -3783,7 +4409,7 @@ describe("MusicKeyboard recorded note values follow the tempo", () => {
         listener("pointerdown")({ preventDefault: jest.fn(), pointerId: 1 });
         // One beat at 90 bpm.
         jest.advanceTimersByTime(60000 / 90);
-        listener("pointerup")();
+        listener("pointerup")({ pointerId: 1 });
 
         expect(keyboard._notesPlayed).toHaveLength(1);
         expect(keyboard._notesPlayed[0]).toMatchObject({ noteOctave: "C4", duration: 0.25 });

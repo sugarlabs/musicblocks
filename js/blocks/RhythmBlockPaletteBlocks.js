@@ -72,7 +72,12 @@ function setupRhythmBlockPaletteBlocks(activity) {
         // A notation export runs on its own clock, not in real time, so a timer would fire
         // after the blocks that follow. Each note advances the turtle's time, so staging the
         // notes now still puts them in order.
-        if (logo._exportingNotation) {
+        // A counting run (Note counter, Sum note values, Glide) reads its result as soon as it
+        // returns, so a timer would fire too late to be counted and would then play the note.
+        if (
+            logo._exportingNotation ||
+            activity.turtles.ithTurtle(turtle).singer.justCounting.length > 0
+        ) {
             processNote();
             return;
         }
@@ -88,6 +93,9 @@ function setupRhythmBlockPaletteBlocks(activity) {
     const cleanupRhythmNoteBlock = (tur, blk) => {
         if (tur.singer.noteDrums) {
             delete tur.singer.noteDrums[blk];
+        }
+        if (tur.singer.noteValue) {
+            delete tur.singer.noteValue[blk];
         }
         const idx = tur.singer.inNoteBlock.indexOf(blk);
         if (idx !== -1) {
@@ -283,13 +291,12 @@ function setupRhythmBlockPaletteBlocks(activity) {
                 // Set noteValue for the rhythm block so getNoteValue() returns the correct
                 // beat value (fraction of whole note) instead of falling back to lastNotePlayed
                 // which stores different units for different block types.
+                // noteBeatValue is already normalized to reciprocal-beat units above
+                // (e.g. 4 for a quarter note) for both rhythm and rhythm2.
                 if (tur.singer.noteValue === undefined) {
                     tur.singer.noteValue = {};
                 }
-                const isRhythm2 = activity.blocks.blockList[blk].name === "rhythm2";
-                const storedNoteValue = isRhythm2
-                    ? noteBeatValue / tur.singer.beatFactor
-                    : 1 / (noteBeatValue * tur.singer.beatFactor);
+                const storedNoteValue = 1 / (noteBeatValue * tur.singer.beatFactor);
                 tur.singer.noteValue[last(tur.singer.inNoteBlock)] = storedNoteValue;
 
                 const bpmFactor =
@@ -317,7 +324,9 @@ function setupRhythmBlockPaletteBlocks(activity) {
                     );
                 }
 
-                tur.doWait((arg0 - 1) * beatValue);
+                if (!tur.singer.suppressOutput) {
+                    tur.doWait((arg0 - 1) * beatValue);
+                }
             }
         }
     }
@@ -996,7 +1005,9 @@ function setupRhythmBlockPaletteBlocks(activity) {
                             totalBeats += beatValue;
                         }
 
-                        tur.doWait(totalBeats - beatValue);
+                        if (!tur.singer.suppressOutput) {
+                            tur.doWait(totalBeats - beatValue);
+                        }
                     } else {
                         tur.doWait(0);
                     }
@@ -1266,7 +1277,9 @@ function setupRhythmBlockPaletteBlocks(activity) {
                     );
                 }
 
-                tur.doWait((arg0 - 1) * beatValue);
+                if (!tur.singer.suppressOutput) {
+                    tur.doWait((arg0 - 1) * beatValue);
+                }
             }
         }
     }

@@ -29,6 +29,10 @@ const MusicKeyboardInput = require("../MusicKeyboardInput.js");
 
 const INPUT_METHODS = ["addKeyboardShortcuts", "_refreshNoteToKeyMap", "doMIDI", "shiftOctave"];
 
+// Track created keyboards so afterEach can unregister any live MIDI sessions
+// from the module-level session registry.
+const createdKeyboards = [];
+
 // A keyboard with C4 (whiteRow0), D4 (whiteRow1) and E4 (whiteRow2) keys.
 const makeKeyboard = () => {
     const keyboard = {
@@ -69,6 +73,7 @@ const makeKeyboard = () => {
         unit: 16,
         resolveSynthNoteName: (name, octave) => name + octave
     });
+    createdKeyboards.push(keyboard);
     return keyboard;
 };
 
@@ -93,6 +98,9 @@ describe("MusicKeyboardInput", () => {
     });
 
     afterEach(() => {
+        while (createdKeyboards.length) {
+            MusicKeyboardInput.closeSession(createdKeyboards.pop());
+        }
         jest.useRealTimers();
         navigator.requestMIDIAccess = originalRequestMIDIAccess;
         document.body.replaceChildren();
@@ -139,6 +147,51 @@ describe("MusicKeyboardInput", () => {
 
         const connect = async keyboard => (await connectInputs(keyboard, 1))[0];
 
+        // A MIDI access whose input list can change after access is granted,
+        // simulating Web MIDI's statechange event.
+        const makeHotplugAccess = () => {
+            const inputs = new Map();
+            const stateListeners = [];
+            const access = {
+                inputs,
+                addEventListener: jest.fn((type, fn) => {
+                    if (type === "statechange") stateListeners.push(fn);
+                }),
+                removeEventListener: jest.fn((type, fn) => {
+                    if (type !== "statechange") return;
+                    const i = stateListeners.indexOf(fn);
+                    if (i !== -1) stateListeners.splice(i, 1);
+                })
+            };
+            return {
+                access,
+                inputs,
+                stateChange: () => stateListeners.slice().forEach(fn => fn())
+            };
+        };
+
+        // An input that records its listeners so tests can send messages and
+        // verify listener attachment/removal across connection state changes.
+        const makeInput = id => {
+            const listeners = {};
+            const input = {
+                id,
+                state: "connected",
+                addEventListener: jest.fn((type, fn) => {
+                    listeners[type] = listeners[type] || [];
+                    listeners[type].push(fn);
+                }),
+                removeEventListener: jest.fn((type, fn) => {
+                    listeners[type] = (listeners[type] || []).filter(listener => listener !== fn);
+                }),
+                send: bytes =>
+                    (listeners.midimessage || []).forEach(fn =>
+                        fn({ data: bytes, currentTarget: input })
+                    )
+            };
+            return input;
+        };
+
         const NOTE_ON = 0x90;
         const NOTE_OFF = 0x80;
         const C4 = 60;
@@ -166,6 +219,29 @@ describe("MusicKeyboardInput", () => {
                     blockNumber: 10
                 }
             ]);
+        });
+
+        // Middle C is MIDI 60 in every temperament, and each MIDI key is one
+        // step of the temperament, so in 19-EDO the D and E keys above it
+        // are 63 and 66, and in 7-EDO they are 61 and 62.
+        test.each([
+            ["equal19", 63, 66],
+            ["equal7", 61, 62]
+        ])("middle C stays C4 in %s", async (temperament, d4, e4) => {
+            const keyboard = makeKeyboard();
+            keyboard.activity.logo.synth.inTemperament = temperament;
+            const send = await connect(keyboard);
+
+            send([NOTE_ON, C4, 100]);
+            send([NOTE_OFF, C4, 0]);
+            send([NOTE_ON, d4, 100]);
+            send([NOTE_OFF, d4, 0]);
+            send([NOTE_ON, e4, 100]);
+            send([NOTE_OFF, e4, 0]);
+
+            const { synth } = keyboard.activity.logo;
+            expect(synth.trigger.mock.calls.map(call => call[1])).toEqual(["C4", "D4", "E4"]);
+            expect(keyboard._notesPlayed.map(note => note.noteOctave)).toEqual(["C4", "D4", "E4"]);
         });
 
         test.each([
@@ -338,7 +414,8 @@ describe("MusicKeyboardInput", () => {
                 [start, 0.5],
                 [start + 500, 0.5]
             ]);
-            expect(keyboard.activity.logo.synth.stopSound).toHaveBeenCalledTimes(2);
+            // The shared key and sound stay active until the last holder releases.
+            expect(keyboard.activity.logo.synth.stopSound).toHaveBeenCalledTimes(1);
         });
 
         test("the same note held on two inputs is two notes", async () => {
@@ -358,7 +435,347 @@ describe("MusicKeyboardInput", () => {
                 [start, 0.5],
                 [start + 500, 0.5]
             ]);
-            expect(keyboard.activity.logo.synth.stopSound).toHaveBeenCalledTimes(2);
+            expect(keyboard.activity.logo.synth.stopSound).toHaveBeenCalledTimes(1);
+        });
+
+        test("a repeated note-on for the same channel and pitch keeps both onsets", async () => {
+            const keyboard = makeKeyboard();
+            const send = await connect(keyboard);
+            const start = Date.now();
+
+            send([NOTE_ON, C4, 100]);
+            jest.advanceTimersByTime(500);
+            send([NOTE_ON, C4, 100]);
+            jest.advanceTimersByTime(500);
+            send([NOTE_OFF, C4, 0]);
+            expect(keyboard.activity.logo.synth.stopSound).not.toHaveBeenCalled();
+            expect(document.getElementById("whiteRow0").style.backgroundColor).toBe("orange");
+            jest.advanceTimersByTime(1500);
+            send([NOTE_OFF, C4, 0]);
+
+            expect(keyboard.activity.logo.synth.trigger).toHaveBeenCalledTimes(2);
+            expect(keyboard._notesPlayed.map(note => [note.startTime, note.duration])).toEqual([
+                [start, 0.5],
+                [start + 500, 1]
+            ]);
+            expect(keyboard.activity.logo.synth.stopSound).toHaveBeenCalledTimes(1);
+            expect(document.getElementById("whiteRow0").style.backgroundColor).toBe("white");
+        });
+
+        test("a velocity-zero note-on ends only one retriggered note", async () => {
+            const keyboard = makeKeyboard();
+            const send = await connect(keyboard);
+            const start = Date.now();
+
+            send([NOTE_ON, C4, 100]);
+            jest.advanceTimersByTime(500);
+            send([NOTE_ON, C4, 100]);
+            jest.advanceTimersByTime(500);
+            send([NOTE_ON, C4, 0]);
+            expect(keyboard.activity.logo.synth.stopSound).not.toHaveBeenCalled();
+            jest.advanceTimersByTime(500);
+            send([NOTE_OFF, C4, 0]);
+            // A note-off with no remaining onset is ignored.
+            send([NOTE_OFF, C4, 0]);
+
+            expect(keyboard._notesPlayed.map(note => [note.startTime, note.duration])).toEqual([
+                [start, 0.5],
+                [start + 500, 0.5]
+            ]);
+            expect(keyboard.activity.logo.synth.stopSound).toHaveBeenCalledTimes(1);
+        });
+
+        test("starts a new chord when the same pitch repeats within the chord window", async () => {
+            const keyboard = makeKeyboard();
+            const send = await connect(keyboard);
+            const start = Date.now();
+
+            send([NOTE_ON, C4, 100]);
+            jest.advanceTimersByTime(50);
+            send([NOTE_ON, C4, 100]);
+            jest.advanceTimersByTime(500);
+            send([NOTE_OFF, C4, 0]);
+            jest.advanceTimersByTime(500);
+            send([NOTE_OFF, C4, 0]);
+
+            expect(keyboard._notesPlayed.map(note => [note.startTime, note.noteOctave])).toEqual([
+                [start, "C4"],
+                [start + 50, "C4"]
+            ]);
+        });
+
+        test("starts a new chord for a quick release and re-press within the window", async () => {
+            const keyboard = makeKeyboard();
+            const send = await connect(keyboard);
+            const start = Date.now();
+
+            send([NOTE_ON, C4, 100]);
+            jest.advanceTimersByTime(25);
+            send([NOTE_OFF, C4, 0]);
+            jest.advanceTimersByTime(25);
+            send([NOTE_ON, C4, 100]);
+            jest.advanceTimersByTime(500);
+            send([NOTE_OFF, C4, 0]);
+
+            expect(keyboard._notesPlayed.map(note => [note.startTime, note.noteOctave])).toEqual([
+                [start, "C4"],
+                [start + 50, "C4"]
+            ]);
+        });
+
+        test("groups different pitches within the window but not a repeated identity", async () => {
+            const keyboard = makeKeyboard();
+            const send = await connect(keyboard);
+            const start = Date.now();
+
+            send([NOTE_ON, C4, 100]);
+            jest.advanceTimersByTime(50);
+            send([NOTE_ON, E4, 100]);
+            jest.advanceTimersByTime(40);
+            send([NOTE_ON + 1, C4, 100]);
+            jest.advanceTimersByTime(40);
+            send([NOTE_ON + 1, C4, 100]);
+            jest.advanceTimersByTime(500);
+            send([NOTE_OFF + 1, C4, 0]);
+            send([NOTE_OFF + 1, C4, 0]);
+            send([NOTE_OFF, E4, 0]);
+            send([NOTE_OFF, C4, 0]);
+
+            expect(keyboard._notesPlayed.map(note => [note.startTime, note.noteOctave])).toEqual([
+                [start, "C4"],
+                [start + 130, "C4"],
+                [start, "E4"],
+                [start, "C4"]
+            ]);
+        });
+
+        test("groups the same pitch across inputs within the window but splits at 100 ms", async () => {
+            const keyboard = makeKeyboard();
+            const { access, inputs } = makeHotplugAccess();
+            const first = makeInput("in0");
+            const second = makeInput("in1");
+            inputs.set("in0", first);
+            inputs.set("in1", second);
+            navigator.requestMIDIAccess = jest.fn().mockResolvedValue(access);
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            const start = Date.now();
+            first.send([NOTE_ON, C4, 100]);
+            jest.advanceTimersByTime(50);
+            second.send([NOTE_ON, C4, 100]);
+            jest.advanceTimersByTime(50);
+            // A new channel at 100 ms tests the boundary without a repeated
+            // identity splitting the chord on its own.
+            second.send([NOTE_ON + 1, C4, 100]);
+            jest.advanceTimersByTime(500);
+            first.send([NOTE_OFF, C4, 0]);
+            second.send([NOTE_OFF, C4, 0]);
+            second.send([NOTE_OFF + 1, C4, 0]);
+
+            expect(keyboard._notesPlayed.map(note => [note.startTime, note.noteOctave])).toEqual([
+                [start, "C4"],
+                [start, "C4"],
+                [start + 100, "C4"]
+            ]);
+        });
+
+        test("clears a disconnected input's queued onsets without affecting another input", async () => {
+            const keyboard = makeKeyboard();
+            const { access, inputs, stateChange } = makeHotplugAccess();
+            const first = makeInput("in0");
+            const second = makeInput("in1");
+            inputs.set("in0", first);
+            inputs.set("in1", second);
+            navigator.requestMIDIAccess = jest.fn().mockResolvedValue(access);
+
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            const start = Date.now();
+            first.send([NOTE_ON, C4, 100]);
+            second.send([NOTE_ON, E4, 100]);
+            jest.advanceTimersByTime(200);
+
+            first.state = "disconnected";
+            stateChange();
+            expect(first.removeEventListener).toHaveBeenCalledWith(
+                "midimessage",
+                keyboard._midiHandler
+            );
+            expect(keyboard.activity.logo.synth.stopSound).toHaveBeenCalledWith(0, "piano", "C4");
+            expect(document.getElementById("whiteRow0").style.backgroundColor).toBe("white");
+            // Disconnect releases the sound without writing pre-disconnect notes
+            // into the current recording, and leaves E4 on the other input alone.
+            expect(keyboard._notesPlayed).toEqual([]);
+            expect(
+                keyboard.activity.logo.synth.stopSound.mock.calls.filter(call => call[2] === "E4")
+            ).toHaveLength(0);
+
+            // The same input object reconnects later.
+            first.state = "connected";
+            stateChange();
+            expect(first.addEventListener).toHaveBeenCalledTimes(2);
+
+            jest.advanceTimersByTime(800);
+            first.send([NOTE_ON, C4, 100]);
+            jest.advanceTimersByTime(500);
+            first.send([NOTE_OFF, C4, 0]);
+            second.send([NOTE_OFF, E4, 0]);
+
+            expect(keyboard._notesPlayed.map(note => [note.startTime, note.noteOctave])).toEqual([
+                [start + 1000, "C4"],
+                [start, "E4"]
+            ]);
+        });
+
+        test("gives same-millisecond retriggers distinct start times", async () => {
+            const keyboard = makeKeyboard();
+            const send = await connect(keyboard);
+            const start = Date.now();
+
+            send([NOTE_ON, C4, 100]);
+            send([NOTE_ON, C4, 100]);
+            send([NOTE_OFF, C4, 0]);
+            send([NOTE_OFF, C4, 0]);
+
+            // Playback and export group notes by equal startTime, so the two
+            // retriggers need distinct starts to remain separate onsets.
+            expect(keyboard._notesPlayed.map(note => note.startTime)).toEqual([start, start + 1]);
+        });
+
+        test("keeps later chord pitches with the separated same-millisecond onset", async () => {
+            const keyboard = makeKeyboard();
+            const send = await connect(keyboard);
+            const start = Date.now();
+
+            send([NOTE_ON, C4, 100]);
+            send([NOTE_ON, C4, 100]);
+            send([NOTE_ON, E4, 100]);
+            send([NOTE_OFF, C4, 0]);
+            send([NOTE_OFF, C4, 0]);
+            send([NOTE_OFF, E4, 0]);
+
+            expect(keyboard._notesPlayed.map(note => [note.startTime, note.noteOctave])).toEqual([
+                [start, "C4"],
+                [start + 1, "C4"],
+                [start + 1, "E4"]
+            ]);
+        });
+
+        test("recovers from a lost note-off followed by normal presses", async () => {
+            const keyboard = makeKeyboard();
+            const send = await connect(keyboard);
+            const start = Date.now();
+
+            send([NOTE_ON, C4, 100]);
+            jest.advanceTimersByTime(4000);
+            send([NOTE_ON, C4, 100]);
+            jest.advanceTimersByTime(500);
+            send([NOTE_OFF, C4, 0]);
+            expect(keyboard.activity.logo.synth.stopSound).toHaveBeenCalledWith(0, "piano", "C4");
+            expect(document.getElementById("whiteRow0").style.backgroundColor).toBe("white");
+
+            jest.advanceTimersByTime(1500);
+            send([NOTE_ON, C4, 100]);
+            jest.advanceTimersByTime(500);
+            send([NOTE_OFF, C4, 0]);
+
+            expect(keyboard._notesPlayed.map(note => [note.startTime, note.duration])).toEqual([
+                [start, 2],
+                [start + 4000, 0.25],
+                [start + 6000, 0.25]
+            ]);
+            expect(keyboard.activity.logo.synth.stopSound).toHaveBeenCalledTimes(3);
+            expect(document.getElementById("whiteRow0").style.backgroundColor).toBe("white");
+        });
+
+        test("recovers a lost note-off on a connected input after the onset cap", async () => {
+            const keyboard = makeKeyboard();
+            const send = await connect(keyboard);
+            const start = Date.now();
+
+            // A dropped note-off at 0 ms leaves a stale onset; the first four
+            // presses stay queued without eviction, and the fifth press evicts
+            // exactly the oldest onset. Presses are 500 ms apart (below the idle
+            // gap and above the chord window, so startTime === pressTime).
+            send([NOTE_ON, C4, 100]);
+            expect(keyboard._notesPlayed).toHaveLength(0);
+            for (let i = 1; i <= 3; i++) {
+                jest.advanceTimersByTime(500);
+                send([NOTE_ON, C4, 100]);
+                expect(keyboard._notesPlayed).toHaveLength(0);
+            }
+
+            // Fifth press at t=2000 evicts only the first onset (held 2000 ms).
+            jest.advanceTimersByTime(500);
+            send([NOTE_ON, C4, 100]);
+            expect(keyboard._notesPlayed.map(note => [note.startTime, note.duration])).toEqual([
+                [start, 1]
+            ]);
+
+            // Four onsets remain (pressTimes 500, 1000, 1500, 2000); release them
+            // FIFO with staggered note-offs and check each recorded duration.
+            const releases = [
+                { at: 2500, advance: 500, duration: 1 },
+                { at: 3500, advance: 1000, duration: 1.25 },
+                { at: 5000, advance: 1500, duration: 1.75 },
+                { at: 7000, advance: 2000, duration: 2.5 }
+            ];
+            releases.forEach(release => {
+                jest.advanceTimersByTime(release.advance);
+                send([NOTE_OFF, C4, 0]);
+            });
+
+            expect(keyboard._notesPlayed.map(note => [note.startTime, note.duration])).toEqual([
+                [start, 1],
+                [start + 500, 1],
+                [start + 1000, 1.25],
+                [start + 1500, 1.75],
+                [start + 2000, 2.5]
+            ]);
+            expect(keyboard._notesPlayed).toHaveLength(5);
+        });
+
+        test("pairs disconnect cleanup with the active handler after repeated empty MIDI init", async () => {
+            const keyboard = makeKeyboard();
+            const { access, inputs, stateChange } = makeHotplugAccess();
+            navigator.requestMIDIAccess = jest.fn().mockResolvedValue(access);
+
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            const first = makeInput("in0");
+            inputs.set("in0", first);
+            stateChange();
+            const handler = first.addEventListener.mock.calls[0][1];
+
+            const start = Date.now();
+            first.send([NOTE_ON, C4, 100]);
+            jest.advanceTimersByTime(300);
+            first.state = "disconnected";
+            stateChange();
+
+            expect(keyboard._notesPlayed).toEqual([]);
+            expect(keyboard.activity.logo.synth.stopSound).toHaveBeenCalledWith(0, "piano", "C4");
+            expect(first.removeEventListener).toHaveBeenCalledWith("midimessage", handler);
+
+            first.state = "connected";
+            stateChange();
+            jest.advanceTimersByTime(200);
+            first.send([NOTE_ON, C4, 100]);
+            jest.advanceTimersByTime(500);
+            first.send([NOTE_OFF, C4, 0]);
+
+            expect(keyboard._notesPlayed.map(note => [note.startTime, note.noteOctave])).toEqual([
+                [start + 500, "C4"]
+            ]);
         });
 
         test("uses the same clock as the mouse and computer keyboard", async () => {
@@ -410,6 +827,84 @@ describe("MusicKeyboardInput", () => {
                 3000
             );
             expect(keyboard.midiON).toBe(false);
+        });
+
+        test("measures the idle gap from the last press, not a shared chord start", async () => {
+            const keyboard = makeKeyboard();
+            const send = await connect(keyboard);
+            const start = Date.now();
+
+            // E4 joins C4's chord (startTime = start) but is pressed 90 ms later.
+            send([NOTE_ON, C4, 100]);
+            jest.advanceTimersByTime(90);
+            send([NOTE_ON, E4, 100]);
+            // 1960 ms after E4's own press (< 2000 ms gap), 2050 ms after chord start.
+            jest.advanceTimersByTime(1960);
+            send([NOTE_ON, E4, 100]);
+            jest.advanceTimersByTime(100);
+            send([NOTE_OFF, E4, 0]);
+            jest.advanceTimersByTime(100);
+            send([NOTE_OFF, E4, 0]);
+
+            // Neither press was finalized as stale, so note-offs pair FIFO and
+            // each duration is measured from its own press time.
+            expect(keyboard._notesPlayed.map(note => [note.startTime, note.duration])).toEqual([
+                [start, 1.03],
+                [start + 2050, 0.1]
+            ]);
+        });
+
+        test("measures a late chord member's duration from its own press time", async () => {
+            const keyboard = makeKeyboard();
+            const send = await connect(keyboard);
+            const start = Date.now();
+
+            send([NOTE_ON, C4, 100]);
+            jest.advanceTimersByTime(50);
+            send([NOTE_ON, E4, 100]);
+            jest.advanceTimersByTime(500);
+            send([NOTE_OFF, E4, 0]);
+
+            expect(keyboard._notesPlayed).toHaveLength(1);
+            expect(keyboard._notesPlayed[0].startTime).toBe(start);
+            expect(keyboard._notesPlayed[0].duration).toBe(0.25);
+        });
+
+        test("disconnect cleanup does not stop a sound held by another keyboard", async () => {
+            const first = makeKeyboard();
+            const second = makeKeyboard();
+            const a = makeHotplugAccess();
+            const b = makeHotplugAccess();
+            const inputA = makeInput("inA");
+            const inputB = makeInput("inB");
+            a.inputs.set("inA", inputA);
+            b.inputs.set("inB", inputB);
+            navigator.requestMIDIAccess = jest.fn().mockResolvedValueOnce(a.access);
+            first.doMIDI();
+            navigator.requestMIDIAccess = jest.fn().mockResolvedValueOnce(b.access);
+            second.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            inputA.send([NOTE_ON, C4, 100]);
+            inputB.send([NOTE_ON, C4, 100]);
+            expect(document.getElementById("whiteRow0").style.backgroundColor).toBe(
+                platformColor.orange
+            );
+
+            inputA.state = "disconnected";
+            a.stateChange();
+
+            // Keyboard B still holds C4 on the shared synth, so A must not cut it.
+            expect(first.activity.logo.synth.stopSound).not.toHaveBeenCalled();
+            expect(second.activity.logo.synth.stopSound).not.toHaveBeenCalled();
+
+            // Once B releases it too, nothing holds the pitch and B stops it.
+            inputB.send([NOTE_OFF, C4, 0]);
+            expect(second.activity.logo.synth.stopSound).toHaveBeenCalledTimes(1);
+            expect(second.activity.logo.synth.stopSound).toHaveBeenCalledWith(0, "piano", "C4");
+            expect(first._notesPlayed).toHaveLength(0);
+            expect(second._notesPlayed).toHaveLength(1);
         });
     });
 

@@ -27,6 +27,7 @@ global.TimbreWidget = require("../timbre.js");
 const TimbreBlocks = global.TimbreBlocks;
 const METHODS = [
     "_update",
+    "_convertVibratoRate",
     "_save",
     "_undo",
     "_recordUndo",

@@ -248,6 +248,7 @@ var SELECTORSTRINGS = [
     _("square"),
     _("triangle"),
     _("sawtooth"),
+    _("pluck"),
     //.TRANS: even numbers
     _("even"),
     //.TRANS: odd numbers
@@ -308,6 +309,14 @@ var SELECTORSTRINGS = [
     _("triangle bell"),
     _("chime"),
     _("gong"),
+    _("electronic soft kick"),
+    _("electronic hollow kick"),
+    _("electronic snare"),
+    _("electronic hi snare"),
+    _("electronic cymbal"),
+    _("electronic triangle"),
+    _("electronic blip"),
+    _("electronic tick"),
     _("clang"),
     _("crash"),
     _("bottle"),

@@ -18,6 +18,7 @@
  */
 
 const setupToneActions = require("../ToneActions");
+const { Logo } = require("../../logo");
 
 describe("setupToneActions", () => {
     let activity;
@@ -74,7 +75,14 @@ describe("setupToneActions", () => {
                 blockList: { 1: {}, 2: {} }
             },
             logo: {
+                turtles: { ithTurtle: () => targetTurtle },
+                blockList: { 1: {}, 2: {} },
+                setClampListener: Logo.prototype.setClampListener,
                 setDispatchBlock: jest.fn(_name => {}),
+                // The real one appends a counter; the old fixed name keeps these lookups readable.
+                constructListenerName: jest.fn(
+                    (prefix, blk, turtle) => `_${prefix}_${turtle}_${blk}`
+                ),
                 setTurtleListener: jest.fn((_, _name, callback) => {
                     listenerCallbacks[_name] = callback;
                 }),
@@ -216,6 +224,28 @@ describe("setupToneActions", () => {
             expect(mouse.MB.listeners).not.toContain("_settimbre_0_999");
             MusicBlocks.isRun = true;
         });
+
+        it.each([
+            ["Piano", "grand-piano"],
+            ["PIANO", "grand-piano"],
+            ["  piano  ", "grand-piano"],
+            ["Grand-Piano", "grand-piano"],
+            ["acoustic-VIOLIN", "acoustic-violin"],
+            ["Violin", "acoustic-violin"]
+        ])("should match the typed name %j regardless of case and spaces", (typed, expected) => {
+            Singer.ToneActions.setTimbre(typed, 0, 1);
+            expect(targetTurtle.singer.instrumentNames).toEqual([expected]);
+            expect(activity.logo.synth.loadSynth).toHaveBeenCalledWith(0, expected);
+        });
+
+        it.each(["not-a-voice", "  Not-A-Voice  ", "", "   "])(
+            "should keep the unknown or blank name %j as typed",
+            typed => {
+                Singer.ToneActions.setTimbre(typed, 0, 1);
+                expect(targetTurtle.singer.instrumentNames).toEqual([typed]);
+                expect(activity.logo.synth.loadSynth).toHaveBeenCalledWith(0, typed);
+            }
+        );
 
         it("should handle direct synth name", () => {
             Singer.ToneActions.setTimbre("grand-piano", 0, 1);
@@ -455,6 +485,36 @@ describe("setupToneActions", () => {
                 expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
             });
 
+            it("plays a newly loaded instrument at the enclosing setRelativeVolume level", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                Singer.VolumeActions.setRelativeVolume(-80, 0, 30);
+                global.Singer.setSynthVolume.mockClear();
+
+                Singer.ToneActions.setTimbre("piano", 0, 31);
+
+                expect(global.Singer.setSynthVolume).toHaveBeenCalledWith(
+                    activity.logo,
+                    0,
+                    synthName,
+                    10
+                );
+            });
+
+            it("does not set the volume of a newly loaded instrument during a silent run", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                Singer.VolumeActions.setRelativeVolume(-80, 0, 32);
+                targetTurtle.singer.suppressOutput = true;
+
+                Singer.ToneActions.setTimbre("piano", 0, 33);
+
+                expect(global.Singer.setSynthVolume).not.toHaveBeenCalledWith(
+                    activity.logo,
+                    0,
+                    synthName,
+                    expect.anything()
+                );
+            });
+
             it("preserves an explicit default-voice baseline pushed before setRelativeVolume", () => {
                 const synthName = global.VOICENAMES.Piano[1];
                 targetTurtle.singer.synthVolume["default-voice"] = [50, 80];
@@ -527,6 +587,32 @@ describe("setupToneActions", () => {
                 listenerCallbacks["_articulation_0_32"]();
                 expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
             });
+        });
+
+        it("should unwind a Set Instrument block that runs inside itself", () => {
+            // An action that calls itself runs the same block again before the first run ends.
+            let count = 0;
+            activity.logo.constructListenerName.mockImplementation(
+                (prefix, blk, turtle) => `_${prefix}_${turtle}_${blk}_${++count}`
+            );
+            Singer.ToneActions.setTimbre("violin", 0, 1);
+            // Violin is already last, so the inner run pushes nothing and must pop nothing.
+            Singer.ToneActions.setTimbre("violin", 0, 1);
+            expect(targetTurtle.singer.instrumentNames).toEqual(["acoustic-violin"]);
+
+            // setTurtleListener keeps one listener per name, as the map does.
+            const outerEnd = listenerCallbacks["_settimbre_0_1_1"];
+            const innerEnd = listenerCallbacks["_settimbre_0_1_2"];
+            expect(Object.keys(listenerCallbacks)).toHaveLength(2);
+            expect(typeof outerEnd).toBe("function");
+            expect(typeof innerEnd).toBe("function");
+            // Logo ends one run per visit by the block the listeners belong to.
+            expect([outerEnd.clampBlock, innerEnd.clampBlock]).toEqual([1, 1]);
+            innerEnd();
+            expect(targetTurtle.singer.instrumentNames).toEqual(["acoustic-violin"]);
+            outerEnd();
+            expect(targetTurtle.singer.instrumentNames).toEqual([]);
+            expect(targetTurtle.inSetTimbre).toBe(false);
         });
     });
 

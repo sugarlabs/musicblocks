@@ -212,6 +212,14 @@ const INLINE_TUPLET_MARKERS = new Set([
 
 const getTupletTime = count => 2 ** Math.floor(Math.log2(Math.max(2, count)));
 
+// A tuplet note is written as the value it rounds down to but sounds shorter, in the ratio its
+// (n:t header states.
+const tupletSixteenthsOf = note => {
+    const count = note[NOTATIONTUPLETVALUE][0];
+    const written = sixteenthsOf(note[NOTATIONROUNDDOWN], note[NOTATIONDOTCOUNT] || 0);
+    return (written * getTupletTime(count)) / count;
+};
+
 // A note's length in sixteenths, the unit the header's L:1/16 counts in. The same
 // arithmetic convertDuration() reduces to a fraction, kept as a number so that
 // measures can be counted off.
@@ -240,6 +248,12 @@ const convertDuration = function (duration, dotCount = 0) {
 const lilypondDurationToWholeNotes = duration => {
     let wholeNotes = 0;
     for (const token of String(duration).trim().split(/\s+/)) {
+        // A pickup with no note value of its own is staged as a fraction of a whole note.
+        const fraction = /^1\*(\d+)\/(\d+)$/.exec(token);
+        if (fraction !== null) {
+            wholeNotes += Number(fraction[1]) / Number(fraction[2]);
+            continue;
+        }
         const match = /^(\d+)(\.*)$/.exec(token);
         if (match === null || Number(match[1]) === 0) return NaN;
         wholeNotes += (1 / Number(match[1])) * (2 - 1 / Math.pow(2, match[2].length));
@@ -253,10 +267,33 @@ class AbcExporter {
         this.turtle = turtle;
         this.keySignature = keySignature;
         this.voiceId = voiceId;
-        this.staging = plainUnwritableTuplets(
-            logo.notation.notationStaging[turtle] || [],
-            ABC_MAX_TUPLET
-        );
+        const staged = (logo.notation.notationStaging[turtle] || []).map(row => {
+            const tuplet = Array.isArray(row) ? row[NOTATIONTUPLETVALUE] : null;
+            if (!Array.isArray(tuplet)) return row;
+            // durationToNoteValue caps the rounded-down value at 128, so a note
+            // shorter than a 128th would sound too long under its tuplet header.
+            // Keep the header and write the shorter value it needs. A tuplet
+            // ABC cannot write goes plain at its exact length instead, since
+            // plainUnwritableTuplets would cap it at a 128th the same way.
+            const exactDuration = tuplet[0] * tuplet[1];
+            if (!Number.isFinite(exactDuration) || exactDuration <= 0) return row;
+            const unwritable =
+                !Number.isInteger(tuplet[0]) || tuplet[0] <= 1 || tuplet[0] > ABC_MAX_TUPLET;
+            if (!unwritable) {
+                const written = tuplet[1] * getTupletTime(tuplet[0]);
+                if (written <= 128 || written <= row[NOTATIONROUNDDOWN]) return row;
+                const shorter = row.slice();
+                shorter[NOTATIONROUNDDOWN] = written;
+                return shorter;
+            }
+            if (exactDuration <= 128) return row;
+            const plainNote = row.slice();
+            plainNote[NOTATIONDURATION] = exactDuration;
+            plainNote[NOTATIONDOTCOUNT] = 0;
+            plainNote[NOTATIONTUPLETVALUE] = null;
+            return plainNote;
+        });
+        this.staging = plainUnwritableTuplets(staged, ABC_MAX_TUPLET);
         // With nested forevers, only the innermost one ever repeats, and a
         // forever with no notes after it has nothing to repeat.
         let repeatStart = -1;
@@ -434,17 +471,17 @@ class AbcExporter {
         }
     }
 
-    // Whether the music so far ends exactly on a barline. Counted from the last meter
-    // rather than note to note, so a note that runs over a barline costs that one
-    // barline and leaves every later one where it belongs.
-    __onBarline() {
-        if (this.measureSixteenths <= 0 || this.sixteenths <= 0) return false;
+    // Whether the music so far, or up to the given point, ends exactly on a barline.
+    // Counted from the last meter rather than note to note, so a note that runs over a
+    // barline costs that one barline and leaves every later one where it belongs.
+    __onBarline(sixteenths = this.sixteenths) {
+        if (this.measureSixteenths <= 0 || sixteenths <= 0) return false;
         if (this.pickupDuration !== null && this.pickupDuration > 0) {
-            if (this.sixteenths < this.pickupDuration) return false;
-            const into = (this.sixteenths - this.pickupDuration) % this.measureSixteenths;
+            if (this.pickupDuration - sixteenths > 1e-6) return false;
+            const into = (sixteenths - this.pickupDuration) % this.measureSixteenths;
             return into < 1e-6 || this.measureSixteenths - into < 1e-6;
         }
-        const into = this.sixteenths % this.measureSixteenths;
+        const into = sixteenths % this.measureSixteenths;
         return into < 1e-6 || this.measureSixteenths - into < 1e-6;
     }
 
@@ -510,6 +547,51 @@ class AbcExporter {
             (this.harmonicsDepth > 0 ? "!open!" : "") +
             (staccato ? "." : "")
         );
+    }
+
+    /**
+     * Whether the tie staged at index i is next to a rest. A tie joins two notes, so such a
+     * tie isn't written.
+     * @param {number} i - index of the tie in the staging
+     * @returns {boolean}
+     */
+    __tieTouchesRest(i) {
+        const isRest = entry =>
+            Array.isArray(entry) && !entry[NOTATIONNOTE].some(pitch => pitch !== "R");
+        let before = i - 1;
+        while (before >= 0 && !Array.isArray(this.staging[before])) before--;
+        let after = i + 1;
+        while (after < this.staging.length && !Array.isArray(this.staging[after])) after++;
+        return isRest(this.staging[before]) || isRest(this.staging[after]);
+    }
+
+    __chordHasPitch(i, chordId) {
+        const hasPitch = entry => {
+            const note = entry[NOTATIONNOTE];
+            if (typeof note === "string") {
+                return note !== "" && note !== "R" && note !== "r";
+            }
+            return Array.isArray(note) && note.some(pitch => pitch !== "R" && pitch !== "r");
+        };
+        for (
+            let j = i;
+            j >= 0 &&
+            Array.isArray(this.staging[j]) &&
+            this.staging[j][NOTATIONINSIDECHORD] === chordId;
+            j--
+        ) {
+            if (hasPitch(this.staging[j])) return true;
+        }
+        for (
+            let j = i + 1;
+            j < this.staging.length &&
+            Array.isArray(this.staging[j]) &&
+            this.staging[j][NOTATIONINSIDECHORD] === chordId;
+            j++
+        ) {
+            if (hasPitch(this.staging[j])) return true;
+        }
+        return false;
     }
 
     processStringMarker(obj, i) {
@@ -589,6 +671,9 @@ class AbcExporter {
                 }
                 break;
             case "tie":
+                if (this.__tieTouchesRest(i)) {
+                    break;
+                }
                 if (this.parts.length > 0 && this.parts[this.parts.length - 1] === "| ") {
                     if (this.parts.length > 1 && this.parts[this.parts.length - 2].endsWith(" ")) {
                         const last = this.parts[this.parts.length - 2];
@@ -761,14 +846,8 @@ class AbcExporter {
             this.parts.push(
                 convertDuration(entry[NOTATIONROUNDDOWN], entry[NOTATIONDOTCOUNT] || 0)
             );
-            // A tuplet note is written as the value it rounds down to but sounds
-            // shorter, in the ratio its (n:t header states.
             if (Array.isArray(entry[NOTATIONTUPLETVALUE])) {
-                const inTuplet = entry[NOTATIONTUPLETVALUE][0];
-                this.sixteenths +=
-                    (sixteenthsOf(entry[NOTATIONROUNDDOWN], entry[NOTATIONDOTCOUNT] || 0) *
-                        getTupletTime(inTuplet)) /
-                    inTuplet;
+                this.sixteenths += tupletSixteenthsOf(entry);
             }
         };
 
@@ -794,9 +873,17 @@ class AbcExporter {
                 // A staged note with no pitches is silence for its duration, the same as
                 // one staged as ["R"]. Without this the note is left out and its duration
                 // runs on from the note before it, as in "G44".
-                const pitches = noteList.length > 0 ? noteList : ["R"];
+                let pitches = noteList.length > 0 ? noteList : ["R"];
+                if (pitches.length > 1) {
+                    const pitched = pitches.filter(pitch => pitch !== "R" && pitch !== "r");
+                    pitches = pitched.length > 0 ? pitched : ["R"];
+                }
                 const chordId = tupletNotes[NOTATIONINSIDECHORD];
                 const inChord = chordId > 0;
+                const restInChord =
+                    inChord &&
+                    pitches.every(pitch => pitch === "R" || pitch === "r") &&
+                    this.__chordHasPitch(i + j, chordId);
 
                 if (!inChord || activeChordId !== chordId) {
                     if (k > 0) {
@@ -818,8 +905,10 @@ class AbcExporter {
                     activeChordId = inChord ? chordId : 0;
                 }
 
-                for (let ii = 0; ii < pitches.length; ii++) {
-                    this.parts.push(this.__toABCnote(pitches[ii]));
+                if (!restInChord) {
+                    for (let ii = 0; ii < pitches.length; ii++) {
+                        this.parts.push(this.__toABCnote(pitches[ii]));
+                    }
                 }
 
                 const closesChord =
@@ -880,12 +969,18 @@ class AbcExporter {
         if (notes.length === 0) {
             notes = ["R"];
         }
+        if (notes.length > 1) {
+            const pitched = notes.filter(pitch => pitch !== "R" && pitch !== "r");
+            notes = pitched.length > 0 ? pitched : ["R"];
+        }
 
         let incompleteTuplet = 0;
+        let skipSpace = false;
 
         if (obj[NOTATIONTUPLETVALUE] !== null) {
             let j = 1;
             let k = 1;
+            let end = this.sixteenths + tupletSixteenthsOf(obj);
             let prevChordId = obj[NOTATIONINSIDECHORD];
             while (k < obj[NOTATIONTUPLETVALUE][0]) {
                 if (i + j >= this.staging.length) {
@@ -916,7 +1011,12 @@ class AbcExporter {
                     nextEntry[NOTATIONINSIDECHORD] === prevChordId
                 ) {
                     j++;
+                } else if (this.__onBarline(end)) {
+                    // The barline goes between two groups, not inside one.
+                    incompleteTuplet = k;
+                    break;
                 } else {
+                    end += tupletSixteenthsOf(nextEntry);
                     prevChordId = nextEntry[NOTATIONINSIDECHORD];
                     j++;
                     k++;
@@ -966,24 +1066,35 @@ class AbcExporter {
                     this.parts.push("[");
                 }
 
-                if (!((rawObjNote === null || rawObjNote === undefined) && inChordContinuation)) {
-                    this.parts.push(this.__toABCnote(notes[0]));
-                }
-
-                if (
+                const closesChord =
                     i === this.staging.length - 1 ||
                     !Array.isArray(this.staging[i + 1]) ||
                     this.staging[i + 1][NOTATIONTUPLETVALUE] !== null ||
-                    this.staging[i + 1][NOTATIONINSIDECHORD] !== obj[NOTATIONINSIDECHORD]
+                    this.staging[i + 1][NOTATIONINSIDECHORD] !== obj[NOTATIONINSIDECHORD];
+                const restInChord =
+                    (notes[0] === "R" || notes[0] === "r") &&
+                    this.__chordHasPitch(i, obj[NOTATIONINSIDECHORD]);
+
+                if (
+                    !restInChord &&
+                    !((rawObjNote === null || rawObjNote === undefined) && inChordContinuation)
                 ) {
+                    this.parts.push(this.__toABCnote(notes[0]));
+                }
+
+                if (closesChord) {
                     this.parts.push("]");
                     this.parts.push(convertDuration(obj[NOTATIONDURATION], obj[NOTATIONDOTCOUNT]));
                     this.sixteenths += sixteenthsOf(obj[NOTATIONDURATION], obj[NOTATIONDOTCOUNT]);
+                } else if (restInChord) {
+                    skipSpace = true;
                 }
             }
         }
 
-        this.parts.push(" ");
+        if (!skipSpace) {
+            this.parts.push(" ");
+        }
 
         return i;
     }
@@ -1043,6 +1154,7 @@ const processABCNotes = function (
  * @returns {string} The generated ABC notation output.
  */
 const saveAbcOutput = function (activity) {
+    activity.logo.notation?.collapseForeverLoops?.();
     const outputParts = [getABCHeader(activity.planet?.getCurrentProjectName?.())];
     const roundedFrequencyWarnings = [];
     let atLineStart = true;

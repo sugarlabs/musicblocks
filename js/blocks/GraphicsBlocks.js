@@ -1176,18 +1176,6 @@ function setupGraphicsBlocks(activity) {
             // Set the block as hidden
             this.hidden = true;
         }
-
-        /**
-         * Retrieves the current wrap state of the turtle.
-         * @param {object} logo - The logo object.
-         * @param {number} turtle - The turtle number.
-         * @param {number} blk - The block number.
-         * @returns {boolean|null} - The current wrap state.
-         */
-        arg(logo, turtle, blk) {
-            return activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle)).painter
-                .wrap;
-        }
     }
 
     /**
@@ -1249,8 +1237,15 @@ function setupGraphicsBlocks(activity) {
             if (!Array.isArray(tur.painter._wrapStack)) {
                 tur.painter._wrapStack = [];
             }
+            const setWrap = wrap => {
+                tur.painter.wrap = wrap;
+                // A Note draws its graphics when it plays, so it needs the change then too.
+                if (tur.singer.inNoteBlock.length > 0) {
+                    tur.singer.embeddedGraphics[last(tur.singer.inNoteBlock)].push({ blk, wrap });
+                }
+            };
             tur.painter._wrapStack.push(tur.painter.wrap);
-            tur.painter.wrap = arg0 === "on";
+            setWrap(arg0 === "on");
 
             const listenerName = "_wrap_" + turtle + (blk !== undefined ? "_" + blk : "");
 
@@ -1263,7 +1258,7 @@ function setupGraphicsBlocks(activity) {
 
             const __listener = () => {
                 if (Array.isArray(tur.painter._wrapStack) && tur.painter._wrapStack.length > 0) {
-                    tur.painter.wrap = tur.painter._wrapStack.pop();
+                    setWrap(tur.painter._wrapStack.pop());
                 }
             };
             logo.setTurtleListener(turtle, listenerName, __listener);
