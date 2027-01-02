@@ -93,6 +93,149 @@ test("imports an in-score key change before the next note", async () => {
     expect(findPositionMismatches(blocks)).toEqual([]);
 });
 
+test.each([false, true])(
+    "imports keys by staff across voices, measures, and parts (reversed declarations: %s)",
+    async reversed => {
+        const upperKey = '<key number="1"><fifths>1</fifths></key>';
+        const lowerKey = '<key number="2"><fifths>-1</fifths><mode>minor</mode></key>';
+        const initialKeys = reversed ? lowerKey + upperKey : upperKey + lowerKey;
+        const note = (voice, staff) =>
+            `<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>${voice}</voice><type>quarter</type><staff>${staff}</staff></note>`;
+        const backup = "<backup><duration>1</duration></backup>";
+        const voices = [note(8, 1), note(3, "02"), note(5, 2)].join(backup);
+        const measure = (number, attributes, notes = voices) =>
+            `<measure number="${number}">${attributes ? `<attributes>${attributes}</attributes>` : ""}${notes}</measure>`;
+
+        const xml = `<score-partwise version="4.0">
+        <part-list>
+            <score-part id="P1"><part-name>Piano</part-name></score-part>
+            <score-part id="P2"><part-name>Second part</part-name></score-part>
+        </part-list>
+        <part id="P1">
+            ${measure(1, `<divisions>1</divisions>${initialKeys}<staves>2</staves>`)}
+            ${measure(2, '<key number="+02"><fifths>2</fifths></key>')}
+            ${measure(3, "")}
+            ${measure(4, "<key><fifths>-1</fifths></key>")}
+        </part>
+        <part id="P2">
+            ${measure(1, '<divisions>1</divisions><key number="1"><fifths>-2</fifths></key><staves>2</staves>', note(1, 2))}
+            ${measure(2, "<key><fifths>1</fifths></key>", note(1, 2))}
+        </part>
+    </score-partwise>`;
+
+        const { blocks } = await parseAndCapture(xml);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const keysByVoice = [];
+        let noteIndex = 0;
+        for (const block of blocks) {
+            const name = blockName(block);
+            if (name === "start") {
+                keysByVoice.push([]);
+                noteIndex = 0;
+            } else if (name === "newnote") {
+                noteIndex++;
+            } else if (name === "setkey2") {
+                const [root, mode] = block[4].slice(1, 3).map(id => byId.get(id)[1][1].value);
+                keysByVoice.at(-1).push([noteIndex, root, mode]);
+            }
+        }
+        expect(keysByVoice).toEqual([
+            [
+                [0, "G", "major"],
+                [3, "F", "major"]
+            ],
+            [
+                [0, "D", "minor"],
+                [1, "D", "major"],
+                [3, "F", "major"]
+            ],
+            [
+                [0, "D", "minor"],
+                [1, "D", "major"],
+                [3, "F", "major"]
+            ],
+            [
+                [0, "C", "major"],
+                [1, "G", "major"]
+            ]
+        ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    }
+);
+
+test("tracks staff-specific keys when a voice changes staff mid-part", async () => {
+    const note = (step, staff) =>
+        `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>${staff}</staff></note>`;
+    const xml = `<score-partwise version="4.0">
+        <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1">
+            <measure number="1">
+                <attributes>
+                    <divisions>1</divisions>
+                    <key number="1"><fifths>1</fifths></key>
+                    <key number="2"><fifths>-1</fifths></key>
+                    <staves>2</staves>
+                </attributes>
+                ${note("G", 1)}
+            </measure>
+            <measure number="2">
+                <attributes><key number="2"><fifths>2</fifths></key></attributes>
+                ${note("D", 2)}
+            </measure>
+            <measure number="3">
+                ${note("G", 1)}
+            </measure>
+        </part>
+    </score-partwise>`;
+
+    const { blocks } = await parseAndCapture(xml);
+    const keys = blocks.filter(block => blockName(block) === "setkey2");
+    expect(keys.map(key => blocks[key[4][1]][1][1].value)).toEqual(["G", "D", "G"]);
+    expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+});
+
+test("applies an earlier other-staff key when a voice switches staff without a new declaration", async () => {
+    const note = (step, staff) =>
+        `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>${staff}</staff></note>`;
+    const xml = `<score-partwise version="4.0">
+        <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1">
+            <measure number="1">
+                <attributes>
+                    <divisions>1</divisions>
+                    <key number="1"><fifths>1</fifths></key>
+                    <key number="2"><fifths>-1</fifths></key>
+                    <staves>2</staves>
+                </attributes>
+                ${note("G", 1)}
+            </measure>
+            <measure number="2">
+                ${note("F", 2)}
+            </measure>
+        </part>
+    </score-partwise>`;
+
+    const { blocks } = await parseAndCapture(xml);
+    const keys = blocks.filter(block => blockName(block) === "setkey2");
+    expect(keys.map(key => blocks[key[4][1]][1][1].value)).toEqual(["G", "F"]);
+    expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+});
+
+test.each([
+    ['<attributes><key number="+01"><fifths>1</fifths></key></attributes>', "", ["G"]],
+    ["", "<attributes><key><fifths>1</fifths></key></attributes>", ["C", "G"]]
+])(
+    "reads the opening key without moving later changes into the preamble (%#)",
+    async (opening, later, expected) => {
+        const note =
+            "<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>";
+        const xml = `<score-partwise><part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes>${opening}${note}${later}${note}</measure></part></score-partwise>`;
+        const { blocks } = await parseAndCapture(xml);
+        const keys = blocks.filter(block => blockName(block) === "setkey2");
+        expect(keys.map(key => blocks[key[4][1]][1][1].value)).toEqual(expected);
+    }
+);
+
 test.each([
     ["no key", "<divisions>1</divisions>"],
     ["blank fifths", "<key><fifths> </fifths></key>"],
