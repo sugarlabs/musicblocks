@@ -12,9 +12,11 @@ const isDev = process.env.NODE_ENV !== "production";
 // Baseline HTTP security headers for every response (including /env.js, /healthz,
 // static assets, and 400/403 error responses). HSTS is only emitted on direct
 // HTTPS requests outside development so plain HTTP local servers keep working.
+// Because `trust proxy` is not enabled, `req.secure` stays false behind a
+// reverse proxy terminating TLS; set HSTS at the proxy layer (see server.md).
 // Content-Security-Policy is intentionally omitted until inline event handlers in
 // index.html are removed and plugin Blob URLs are verified (see #7046).
-app.use((req, res, next) => {
+function securityHeadersMiddleware(req, res, next) {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("X-Frame-Options", "SAMEORIGIN");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
@@ -22,7 +24,9 @@ app.use((req, res, next) => {
         res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
     }
     next();
-});
+}
+
+app.use(securityHeadersMiddleware);
 
 // runtime environment for browser
 app.get("/env.js", (req, res) => {

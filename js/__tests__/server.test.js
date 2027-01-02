@@ -3,6 +3,7 @@
  */
 
 const http = require("http");
+const { PassThrough } = require("stream");
 const app = require("../../index");
 
 describe("Express server static file access control (SEC-04)", () => {
@@ -187,39 +188,44 @@ describe("Express server static file access control (SEC-04)", () => {
             expect(res.headers["strict-transport-security"]).toBeUndefined();
         });
 
-        test("emits HSTS only for direct HTTPS requests in production mode", () => {
+        test("emits HSTS only for direct HTTPS requests in production mode", async () => {
             const originalEnv = process.env.NODE_ENV;
-            const invokeHeaderMiddleware = (nodeEnv, secure) => {
-                process.env.NODE_ENV = nodeEnv;
-                let isolatedApp;
-                jest.isolateModules(() => {
-                    isolatedApp = require("../../index");
+            const requestHealthz = (nodeEnv, encrypted) =>
+                new Promise((resolve, reject) => {
+                    process.env.NODE_ENV = nodeEnv;
+                    let isolatedApp;
+                    jest.isolateModules(() => {
+                        isolatedApp = require("../../index");
+                    });
+                    const socket = new PassThrough();
+                    socket.encrypted = encrypted;
+                    socket.remoteAddress = "127.0.0.1";
+                    const req = new http.IncomingMessage(socket);
+                    req.method = "GET";
+                    req.url = "/healthz";
+                    req.headers = { host: "127.0.0.1" };
+                    const res = new http.ServerResponse(req);
+                    res.assignSocket(socket);
+                    res.on("finish", () => {
+                        const headers = res.getHeaders();
+                        socket.destroy();
+                        resolve(headers);
+                    });
+                    res.on("error", reject);
+                    isolatedApp(req, res, reject);
                 });
-                const headers = {};
-                const res = {
-                    setHeader: (k, v) => {
-                        headers[k.toLowerCase()] = v;
-                    },
-                    removeHeader: () => {}
-                };
-                const middleware = isolatedApp.router.stack.find(
-                    layer => !layer.route && layer.name === "<anonymous>"
-                ).handle;
-                middleware({ secure }, res, () => {});
-                return headers;
-            };
 
             try {
                 expect(
-                    invokeHeaderMiddleware("development", true)["strict-transport-security"]
+                    (await requestHealthz("development", true))["strict-transport-security"]
                 ).toBeUndefined();
 
                 expect(
-                    invokeHeaderMiddleware("production", false)["strict-transport-security"]
+                    (await requestHealthz("production", false))["strict-transport-security"]
                 ).toBeUndefined();
 
                 expect(
-                    invokeHeaderMiddleware("production", true)["strict-transport-security"]
+                    (await requestHealthz("production", true))["strict-transport-security"]
                 ).toBe("max-age=31536000; includeSubDomains");
             } finally {
                 process.env.NODE_ENV = originalEnv;
