@@ -6553,7 +6553,8 @@ class Blocks {
             // A failed load leaves only part of the project behind, which is
             // exactly what the waiting callbacks were held back from seeing.
             // Drop them now, since a queued load clears _lastLoadFailed.
-            if (this._lastLoadFailed && !this._callbacksClearedOnAbort) {
+            const threwWithoutAbort = this._lastLoadFailed && !this._callbacksClearedOnAbort;
+            if (threwWithoutAbort) {
                 this._failAfterLoadCallbacks(loadError);
             }
             this._callbacksClearedOnAbort = false;
@@ -6563,6 +6564,17 @@ class Blocks {
                 this._loadInProgress = true;
                 this._loadNewBlocksNow(next.blockObjs, next.loadToken, next.merge, true);
                 return;
+            }
+
+            if (threwWithoutAbort) {
+                document.body.style.cursor = "default";
+                const loadContainer = document.getElementById("load-container");
+                if (loadContainer) {
+                    loadContainer.style.display = "none";
+                }
+                if (this.activity && typeof this.activity.stopLoadAnimation === "function") {
+                    this.activity.stopLoadAnimation();
+                }
             }
 
             const callbacks = [...this._afterLoadCallbacks];
@@ -6666,13 +6678,18 @@ class Blocks {
                      * loading animation, so put the UI back the way the
                      * successful path leaves it.
                      */
-                    document.body.style.cursor = "default";
-                    const loadContainer = document.getElementById("load-container");
-                    if (loadContainer) {
-                        loadContainer.style.display = "none";
-                    }
-                    if (this.activity && typeof this.activity.stopLoadAnimation === "function") {
-                        this.activity.stopLoadAnimation();
+                    if (this._loadQueue.length === 0) {
+                        document.body.style.cursor = "default";
+                        const loadContainer = document.getElementById("load-container");
+                        if (loadContainer) {
+                            loadContainer.style.display = "none";
+                        }
+                        if (
+                            this.activity &&
+                            typeof this.activity.stopLoadAnimation === "function"
+                        ) {
+                            this.activity.stopLoadAnimation();
+                        }
                     }
                     // Nothing was loaded, so a waiting save would only store
                     // the cleared workspace over the project.
@@ -8822,11 +8839,13 @@ class Blocks {
                     this.activity.palettes.updatePalettes("boxes");
                 }
 
-                document.body.style.cursor = "default";
-                document.getElementById("load-container").style.display = "none";
-                // Stop the loading animation interval to prevent CPU waste
-                if (this.activity.stopLoadAnimation) {
-                    this.activity.stopLoadAnimation();
+                if (this._loadQueue.length === 0) {
+                    document.body.style.cursor = "default";
+                    document.getElementById("load-container").style.display = "none";
+                    // Stop the loading animation interval to prevent CPU waste
+                    if (this.activity.stopLoadAnimation) {
+                        this.activity.stopLoadAnimation();
+                    }
                 }
                 if (
                     this._unsupportedBlocksInCurrentLoad &&

@@ -7954,6 +7954,82 @@ describe("Blocks Foundation", () => {
             // invoked prematurely or at all.
             expect(prematureCallback).not.toHaveBeenCalled();
         });
+
+        it("keeps loading overlay visible until the final queued load finishes", async () => {
+            const loadContainer = document.getElementById("load-container");
+            loadContainer.style.display = "block";
+            document.body.style.cursor = "wait";
+            mockActivity.stopLoadAnimation.mockClear();
+
+            const firstDone = nextLoadEvent("finishedLoading");
+            blocks.loadNewBlocks(makeBatch(25));
+            blocks.loadNewBlocks(makeBatch(3));
+            expect(blocks._loadQueue).toHaveLength(1);
+
+            await firstDone;
+            expect(loadContainer.style.display).toBe("block");
+            expect(document.body.style.cursor).toBe("wait");
+            expect(mockActivity.stopLoadAnimation).not.toHaveBeenCalled();
+
+            await nextLoadEvent("finishedLoading");
+            expect(loadContainer.style.display).toBe("none");
+            expect(document.body.style.cursor).toBe("default");
+            expect(mockActivity.stopLoadAnimation).toHaveBeenCalledTimes(1);
+        });
+
+        it("keeps loading overlay visible when a queued load aborts with another pending", async () => {
+            const loadContainer = document.getElementById("load-container");
+            loadContainer.style.display = "block";
+            document.body.style.cursor = "wait";
+            mockActivity.stopLoadAnimation.mockClear();
+
+            const firstDone = nextLoadEvent("finishedLoading");
+            blocks.loadNewBlocks(makeBatch(25));
+            blocks.loadNewBlocks([null]);
+            blocks.loadNewBlocks(makeBatch(3));
+            expect(blocks._loadQueue).toHaveLength(2);
+
+            await firstDone;
+            await nextLoadEvent("loadFailed");
+            expect(loadContainer.style.display).toBe("block");
+            expect(document.body.style.cursor).toBe("wait");
+            expect(mockActivity.stopLoadAnimation).not.toHaveBeenCalled();
+
+            await nextLoadEvent("finishedLoading");
+            expect(loadContainer.style.display).toBe("none");
+            expect(document.body.style.cursor).toBe("default");
+            expect(mockActivity.stopLoadAnimation).toHaveBeenCalledTimes(1);
+        });
+
+        it("resets loading overlay when the final queued load throws", async () => {
+            const loadContainer = document.getElementById("load-container");
+            loadContainer.style.display = "block";
+            document.body.style.cursor = "wait";
+            mockActivity.stopLoadAnimation.mockClear();
+
+            const originalProcess = blocks._processOneBlock;
+            let processed = 0;
+            blocks._processOneBlock = (...args) => {
+                processed += 1;
+                if (processed > 25) {
+                    blocks._processOneBlock = originalProcess;
+                    throw new Error("queued load failure");
+                }
+                return originalProcess(...args);
+            };
+
+            const firstDone = nextLoadEvent("finishedLoading");
+            const secondFailed = nextLoadEvent("loadFailed");
+            blocks.loadNewBlocks(makeBatch(25));
+            blocks.loadNewBlocks(makeBatch(1));
+            expect(blocks._loadQueue).toHaveLength(1);
+
+            await firstDone;
+            await secondFailed;
+            expect(loadContainer.style.display).toBe("none");
+            expect(document.body.style.cursor).toBe("default");
+            expect(mockActivity.stopLoadAnimation).toHaveBeenCalledTimes(1);
+        });
     });
 
     describe("ProjectManager recovery keeps _loadInProgress correct end to end (#8855)", () => {
