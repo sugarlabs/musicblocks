@@ -229,6 +229,7 @@ class CacheManager {
 
                 transaction.oncomplete = () => resolve();
                 transaction.onerror = () => reject(transaction.error);
+                transaction.onabort = () => reject(transaction.error);
             });
 
             return true;
@@ -469,11 +470,20 @@ class CacheManager {
      */
     async _updateLastAccessed(storeName, key) {
         try {
-            const data = await this._getFromStore(storeName, key);
-            if (data) {
-                data.lastAccessed = Date.now();
-                await this._putToStore(storeName, data);
-            }
+            // One transaction, so an entry deleted meanwhile is not written back.
+            await new Promise((resolve, reject) => {
+                const transaction = this.db.transaction([storeName], "readwrite");
+                const store = transaction.objectStore(storeName);
+                const request = store.get(key);
+
+                request.onsuccess = () => {
+                    const data = request.result;
+                    if (data) store.put({ ...data, lastAccessed: Date.now() });
+                };
+
+                transaction.oncomplete = () => resolve();
+                transaction.onabort = () => reject(transaction.error);
+            });
         } catch (error) {
             // Silently fail - this is not critical
         }

@@ -723,6 +723,38 @@ describe("IndexedDB CacheManager integration", () => {
             jest.useRealTimers();
         });
 
+        test("does not restore metadata deleted while its access time is updated", async () => {
+            await cacheManager.cacheMetadata("m-del", { visible: 1 });
+            const reading = cacheManager._updateLastAccessed("projectMetadata", "m-del");
+            const deleting = cacheManager.deleteMetadata("m-del");
+            await Promise.all([reading, deleting]);
+
+            expect(await deleting).toBe(true);
+            expect(await cacheManager._getFromStore("projectMetadata", "m-del")).toBeUndefined();
+        });
+
+        test("ignores an access-time update the browser aborts", async () => {
+            const open = cacheManager.db.transaction.bind(cacheManager.db);
+            jest.spyOn(cacheManager.db, "transaction").mockImplementationOnce((...args) => {
+                const transaction = open(...args);
+                Promise.resolve().then(() => transaction.abort());
+                return transaction;
+            });
+            await expect(
+                cacheManager._updateLastAccessed("projectMetadata", "m-abort")
+            ).resolves.toBeUndefined();
+        });
+
+        test("reports a failed delete when the browser aborts it", async () => {
+            const open = cacheManager.db.transaction.bind(cacheManager.db);
+            jest.spyOn(cacheManager.db, "transaction").mockImplementationOnce((...args) => {
+                const transaction = open(...args);
+                Promise.resolve().then(() => transaction.abort());
+                return transaction;
+            });
+            expect(await cacheManager.deleteMetadata("m-abort")).toBe(false);
+        });
+
         test("does not throw for non-existent key", async () => {
             await expect(
                 cacheManager._updateLastAccessed("projectMetadata", "nonexistent")

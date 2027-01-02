@@ -29,9 +29,12 @@ global.ClipboardJS = jest.fn().mockImplementation(() => ({
     destroy: jest.fn()
 }));
 global.jQuery = jest.fn(() => ({
+    modal: jest.fn(),
     tooltip: jest.fn()
 }));
 
+const fs = require("fs");
+const path = require("path");
 const { GlobalCard } = require("../GlobalCard");
 
 describe("GlobalCard", () => {
@@ -944,6 +947,297 @@ describe("GlobalCard", () => {
             expect(global.jQuery).toHaveBeenLastCalledWith(button);
             card.setLike(false);
             expect(button.getAttribute("data-tooltip")).toBe("Like project");
+        });
+    });
+
+    describe("unpublish", () => {
+        beforeEach(() => {
+            document.body.innerHTML = `
+                <div id="global-projects"></div>
+                <div id="unpublisher-title"></div>
+                <button id="unpublisher-button"></button>
+            `;
+            mockPlanet.GlobalPlanet.searchMode = "USER_PROJECTS";
+            mockPlanet.GlobalPlanet.refreshProjects = jest.fn();
+            mockPlanet.LocalPlanet = {
+                ProjectTable: {
+                    local1: {
+                        PublishedData: {
+                            repoName: "test-id-1",
+                            ProjectDescription: "Description",
+                            ProjectTags: []
+                        },
+                        GitRepoData: {
+                            repoName: "test-id-1",
+                            hashedKey: "key"
+                        }
+                    }
+                },
+                updateProjects: jest.fn()
+            };
+            mockPlanet.ProjectStorage.addPublishedData = jest.fn().mockResolvedValue();
+            mockPlanet.ProjectStorage.addGitRepoData = jest.fn().mockResolvedValue();
+            mockPlanet.ServerInterface.ownsRepo = jest.fn().mockReturnValue(true);
+            mockPlanet.ServerInterface.toggleProjectVisibility = jest.fn();
+        });
+
+        it("shows the unpublish button on My Projects cards owned by this browser", () => {
+            card.init("test-id-1");
+            card.render();
+
+            const button = document.getElementById("global-project-unpublish-test-id-1");
+            expect(button.style.display).toBe("");
+            expect(button.dataset.tooltip).toBe("Unpublish project");
+            expect(button.tagName).toBe("BUTTON");
+            expect(button.type).toBe("button");
+            expect(button.getAttribute("aria-label")).toBe("Unpublish project");
+            expect(button.querySelector("i").textContent).toBe("cloud_off");
+        });
+
+        it("keeps the confirmation modal outside the tab containers", () => {
+            const html = fs.readFileSync(path.join(__dirname, "../../index.html"), "utf8");
+            const page = new DOMParser().parseFromString(html, "text/html");
+            const modal = page.getElementById("unpublisher");
+
+            expect(modal).not.toBeNull();
+            expect(modal.closest("#local, #global")).toBeNull();
+        });
+
+        it("hides the unpublish button outside My Projects", () => {
+            mockPlanet.GlobalPlanet.searchMode = "ALL_PROJECTS";
+            card.init("test-id-1");
+            card.render();
+
+            const button = document.getElementById("global-project-unpublish-test-id-1");
+            expect(button.style.display).toBe("none");
+        });
+
+        function confirmUnpublish(result) {
+            card.init("test-id-1");
+            card.unpublish();
+            document.getElementById("unpublisher-button").click();
+            return mockPlanet.ServerInterface.toggleProjectVisibility.mock.calls[0][2](result);
+        }
+
+        it("leaves publication state intact when the server rejects the request", async () => {
+            const server = mockPlanet.ServerInterface;
+            const cached = mockPlanet.GlobalPlanet.cache["test-id-1"];
+            cached.visible = 1;
+            await confirmUnpublish({ success: false });
+
+            expect(cached.visible).toBe(1);
+            expect(mockPlanet.ProjectStorage.addGitRepoData).not.toHaveBeenCalled();
+            expect(mockPlanet.ProjectStorage.addPublishedData).not.toHaveBeenCalled();
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "Could not unpublish project. Please try again.",
+                true
+            );
+        });
+
+        it.each(["local storage", "metadata cache"])(
+            "attempts both saves and warns when %s fails",
+            async failure => {
+                const storage = mockPlanet.ProjectStorage;
+                const result = { success: true, cacheCleared: true };
+                if (failure === "local storage") {
+                    storage.addPublishedData.mockRejectedValueOnce(new Error("Save failed"));
+                } else {
+                    result.cacheCleared = false;
+                }
+
+                const log = jest.spyOn(console, "error").mockImplementation(() => {});
+                try {
+                    await confirmUnpublish(result);
+                } finally {
+                    log.mockRestore();
+                }
+
+                expect(storage.addPublishedData).toHaveBeenCalledWith("local1", null);
+                expect(mockPlanet.GlobalPlanet.refreshProjects).toHaveBeenCalledTimes(1);
+                expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledTimes(1);
+                expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                    "Project unpublished, but the change could not be saved on this device.",
+                    true
+                );
+            }
+        );
+
+        it("preserves an unrelated Git repository when clearing publication state", async () => {
+            mockPlanet.LocalPlanet.ProjectTable.local1.GitRepoData.repoName = "other-repo";
+            await confirmUnpublish({ success: true });
+
+            expect(mockPlanet.ProjectStorage.addGitRepoData).not.toHaveBeenCalled();
+            expect(mockPlanet.ProjectStorage.addPublishedData).toHaveBeenCalledWith("local1", null);
+        });
+
+        it("unpublishes after confirmation and clears matching local publication state", async () => {
+            const originalJQuery = global.jQuery;
+            global.jQuery = jest.fn(() => ({ modal: jest.fn(), tooltip: jest.fn() }));
+
+            try {
+                card.init("test-id-1");
+                card.render();
+                document.getElementById("global-project-unpublish-test-id-1").click();
+                expect(document.getElementById("unpublisher-title").textContent).toBe(
+                    "Test Project"
+                );
+                document.getElementById("unpublisher-button").click();
+                expect(mockPlanet.ServerInterface.toggleProjectVisibility).toHaveBeenCalledWith(
+                    "test-id-1",
+                    false,
+                    expect.any(Function)
+                );
+
+                await mockPlanet.ServerInterface.toggleProjectVisibility.mock.calls[0][2]({
+                    success: true
+                });
+
+                expect(mockPlanet.ProjectStorage.addGitRepoData).toHaveBeenCalledWith(
+                    "local1",
+                    "test-id-1",
+                    "Description",
+                    [],
+                    "key"
+                );
+                expect(mockPlanet.ProjectStorage.addPublishedData).toHaveBeenCalledWith(
+                    "local1",
+                    null
+                );
+                expect(mockPlanet.LocalPlanet.updateProjects).toHaveBeenCalled();
+                expect(mockPlanet.GlobalPlanet.refreshProjects).toHaveBeenCalled();
+                expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                    "Project unpublished."
+                );
+            } finally {
+                global.jQuery = originalJQuery;
+            }
+        });
+
+        it("clears local publication state even if the card is cleaned up during the Git update", async () => {
+            const originalJQuery = global.jQuery;
+            global.jQuery = jest.fn(() => ({ modal: jest.fn(), tooltip: jest.fn() }));
+            mockPlanet.ProjectStorage.addGitRepoData.mockImplementation(async () => {
+                card.cleanup();
+            });
+
+            try {
+                card.init("test-id-1");
+                card.render();
+                document.getElementById("global-project-unpublish-test-id-1").click();
+                document.getElementById("unpublisher-button").click();
+                await mockPlanet.ServerInterface.toggleProjectVisibility.mock.calls[0][2]({
+                    success: true
+                });
+
+                expect(mockPlanet.ProjectStorage.addPublishedData).toHaveBeenCalledWith(
+                    "local1",
+                    null
+                );
+                expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                    "Project unpublished."
+                );
+            } finally {
+                global.jQuery = originalJQuery;
+            }
+        });
+
+        it.each(["deleted", "replaced", "republished"])(
+            "skips clearing a project %s during the Git update",
+            async change => {
+                const projects = mockPlanet.LocalPlanet.ProjectTable;
+                mockPlanet.ProjectStorage.addGitRepoData.mockImplementation(async () => {
+                    if (change === "deleted") {
+                        delete projects.local1;
+                    } else if (change === "replaced") {
+                        projects.local1 = { ...projects.local1 };
+                    } else {
+                        projects.local1.PublishedData = { ...projects.local1.PublishedData };
+                    }
+                });
+
+                await card._clearLocalPublishedState(mockPlanet, "test-id-1");
+
+                expect(mockPlanet.ProjectStorage.addGitRepoData).toHaveBeenCalledTimes(1);
+                expect(mockPlanet.ProjectStorage.addPublishedData).not.toHaveBeenCalled();
+            }
+        );
+
+        it.each([
+            [false, 1],
+            [true, 0]
+        ])(
+            "matches the server when republished during the request (visible=%s)",
+            async (visible, cleared) => {
+                card.init("test-id-1");
+                card.unpublish();
+                document.getElementById("unpublisher-button").click();
+                const project = mockPlanet.LocalPlanet.ProjectTable.local1;
+                project.PublishedData = { ...project.PublishedData };
+                await mockPlanet.ServerInterface.toggleProjectVisibility.mock.calls[0][2]({
+                    success: true,
+                    visible
+                });
+
+                expect(mockPlanet.ProjectStorage.addPublishedData).toHaveBeenCalledTimes(cleared);
+                expect(mockPlanet.SaveInterface.showToast.mock.calls).toEqual([
+                    visible
+                        ? ["Could not unpublish project. Please try again.", true]
+                        : ["Project unpublished."]
+                ]);
+                expect(mockPlanet.GlobalPlanet.refreshProjects).toHaveBeenCalledTimes(1);
+            }
+        );
+
+        it("skips a local copy deleted while another one is saved", async () => {
+            const projects = mockPlanet.LocalPlanet.ProjectTable;
+            projects.local2 = { PublishedData: { repoName: "test-id-1" } };
+            mockPlanet.ProjectStorage.addGitRepoData.mockImplementation(async () => {
+                delete projects.local2;
+            });
+            await confirmUnpublish({ success: true });
+
+            expect(mockPlanet.ProjectStorage.addPublishedData.mock.calls).toEqual([
+                ["local1", null]
+            ]);
+        });
+
+        it("clears the other local copies when saving one of them fails", async () => {
+            const projects = mockPlanet.LocalPlanet.ProjectTable;
+            projects.local2 = {
+                PublishedData: { ...projects.local1.PublishedData },
+                GitRepoData: { ...projects.local1.GitRepoData }
+            };
+            mockPlanet.ProjectStorage.addGitRepoData.mockRejectedValueOnce(
+                new Error("Save failed")
+            );
+            const log = jest.spyOn(console, "error").mockImplementation(() => {});
+            try {
+                await confirmUnpublish({ success: true });
+            } finally {
+                log.mockRestore();
+            }
+
+            expect(mockPlanet.ProjectStorage.addPublishedData).toHaveBeenCalledTimes(1);
+            expect(mockPlanet.ProjectStorage.addPublishedData).toHaveBeenCalledWith("local2", null);
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "Project unpublished, but the change could not be saved on this device.",
+                true
+            );
+        });
+
+        it("shows an error when the browser lacks the ownership key", () => {
+            mockPlanet.ServerInterface.ownsRepo.mockReturnValue(false);
+            card.init("test-id-1");
+            card.render();
+            const button = document.getElementById("global-project-unpublish-test-id-1");
+            expect(button.style.display).toBe("none");
+            card.unpublish();
+
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "You do not have permission to unpublish this project from this browser.",
+                true
+            );
+            expect(mockPlanet.ServerInterface.toggleProjectVisibility).not.toHaveBeenCalled();
         });
     });
 });

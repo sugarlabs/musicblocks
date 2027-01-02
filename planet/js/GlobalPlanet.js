@@ -349,6 +349,14 @@ class GlobalPlanet {
     }
 
     addProjectToCache(id, data, callback) {
+        this._updateCacheEntry(id, data);
+        if (!data.success && data.error !== "PROJECT_NOT_FOUND") this.batchHasOfflineError = true;
+
+        this.loadCount -= 1;
+        if (this.loadCount <= 0) callback();
+    }
+
+    _updateCacheEntry(id, data) {
         if (data.success) {
             this.cache[id] = data.data;
             this.cache[id].ProjectData = null;
@@ -360,19 +368,22 @@ class GlobalPlanet {
             }
         } else if (data.error === "PROJECT_NOT_FOUND") {
             delete this.cache[id];
-        } else {
-            this.batchHasOfflineError = true;
         }
-
-        this.loadCount -= 1;
-        if (this.loadCount <= 0) callback();
     }
 
+    // Separate from the gallery's batch, so neither can complete the other.
+    // The callback receives whether the project was loaded.
     forceAddToCache(id, callback) {
         this.Planet.ServerInterface.getProjectDetails(
             id,
             function (d) {
-                this.addProjectToCache(id, d, callback);
+                // The project changed while loading, so this response was discarded.
+                if (d.superseded) {
+                    this.forceAddToCache(id, callback);
+                    return;
+                }
+                this._updateCacheEntry(id, d);
+                callback(d.success);
             }.bind(this),
             true
         );

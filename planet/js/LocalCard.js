@@ -128,11 +128,7 @@ class LocalCard {
 
     unpublish() {
         const Planet = this.Planet;
-        const published = this.ProjectData.PublishedData;
-        const isCurrentProject = () =>
-            Planet.LocalPlanet.ProjectTable[this.id] === this.ProjectData &&
-            this.ProjectData.PublishedData === published;
-        const repoName = published && published.repoName;
+        const repoName = this.ProjectData.PublishedData?.repoName;
         if (!repoName || !Planet.ServerInterface.ownsRepo(repoName)) {
             Planet.SaveInterface.showToast(
                 _("You do not have permission to unpublish this project from this browser."),
@@ -144,20 +140,26 @@ class LocalCard {
         document.getElementById("unpublisher-title").textContent = this.ProjectData.ProjectName;
         document.getElementById("unpublisher-button").onclick = () => {
             Planet.ServerInterface.toggleProjectVisibility(repoName, false, async result => {
-                if (!result.success) {
+                // Still visible means a publish that overlapped this request won.
+                if (!result.success || result.visible) {
                     Planet.SaveInterface.showToast(
                         _("Could not unpublish project. Please try again."),
                         true
                     );
+                    if (result.success) Planet.GlobalPlanet.refreshProjects();
                     return;
                 }
 
-                const cached = Planet.GlobalPlanet.cache[repoName];
-                if (cached) cached.visible = 0;
+                // Read now, so a publication recorded during the request is cleared too.
+                const project = Planet.LocalPlanet.ProjectTable[this.id];
+                const published = project?.PublishedData;
+                const isCurrentProject = () =>
+                    Planet.LocalPlanet.ProjectTable[this.id] === project &&
+                    project.PublishedData === published;
 
                 try {
-                    if (isCurrentProject()) {
-                        const gitRepo = this.ProjectData.GitRepoData;
+                    if (published?.repoName === repoName) {
+                        const gitRepo = project.GitRepoData;
                         if (!gitRepo?.repoName || gitRepo.repoName === repoName) {
                             await Planet.ProjectStorage.addGitRepoData(
                                 this.id,
@@ -171,11 +173,8 @@ class LocalCard {
                             await Planet.ProjectStorage.addPublishedData(this.id, null);
                         }
                     }
-                    if (
-                        cached &&
-                        !(await Planet.ServerInterface.cacheManager.cacheMetadata(repoName, cached))
-                    ) {
-                        throw new Error("Could not cache project visibility.");
+                    if (result.cacheCleared === false) {
+                        throw new Error("Could not clear the saved project metadata.");
                     }
                     Planet.SaveInterface.showToast(_("Project unpublished."));
                 } catch (error) {
@@ -299,7 +298,16 @@ class LocalCard {
             cloudBadge.addEventListener("click", evt => {
                 const publishedId = this.ProjectData.PublishedData.repoName || this.id;
                 document.getElementById("global-tab").click();
-                Planet.GlobalPlanet.forceAddToCache(publishedId, () => {
+                Planet.GlobalPlanet.forceAddToCache(publishedId, loaded => {
+                    if (!loaded) {
+                        Planet.SaveInterface.showToast(
+                            _(
+                                "Could not load project. Please check your connection and try again."
+                            ),
+                            true
+                        );
+                        return;
+                    }
                     Planet.GlobalPlanet.ProjectViewer.open(publishedId);
                 });
             });

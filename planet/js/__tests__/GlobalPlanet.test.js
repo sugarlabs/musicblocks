@@ -1548,6 +1548,55 @@ describe("GlobalPlanet", () => {
             );
         });
 
+        it("forceAddToCache should retry when the project changed while loading", () => {
+            const getProjectDetails = mockPlanet.ServerInterface.getProjectDetails;
+            const cb = jest.fn();
+            gp.forceAddToCache("repo-1", cb);
+            getProjectDetails.mock.calls[0][1]({ success: false, superseded: true });
+            expect(cb).not.toHaveBeenCalled();
+            expect(getProjectDetails).toHaveBeenCalledTimes(2);
+
+            getProjectDetails.mock.calls[1][1]({ success: true, data: { visible: 0 } });
+            expect(cb).toHaveBeenCalledTimes(1);
+            expect(cb).toHaveBeenCalledWith(true);
+            expect(gp.cache["repo-1"].visible).toBe(0);
+        });
+
+        it.each([true, false])(
+            "forceAddToCache does not affect a gallery batch in progress (loaded=%s)",
+            success => {
+                const getProjectDetails = mockPlanet.ServerInterface.getProjectDetails;
+                const batchDone = jest.fn();
+                const forcedDone = jest.fn();
+                gp.downloadProjectsToCache([["a"], ["b"]], batchDone);
+                gp.forceAddToCache("repo-1", forcedDone);
+                const [a, b, forced] = getProjectDetails.mock.calls.map(call => call[1]);
+
+                forced(success ? { success, data: { visible: 1 } } : { success });
+                expect(forcedDone).toHaveBeenCalledTimes(1);
+                expect(forcedDone).toHaveBeenCalledWith(success);
+                expect(gp.batchHasOfflineError).toBe(false);
+
+                a({ success: true, data: { visible: 1 } });
+                expect(batchDone).not.toHaveBeenCalled();
+                b({ success: true, data: { visible: 1 } });
+                expect(batchDone).toHaveBeenCalledTimes(1);
+                expect(forcedDone).toHaveBeenCalledTimes(1);
+            }
+        );
+
+        it("forceAddToCache reports a missing project and drops its entry", () => {
+            gp.cache["repo-1"] = { visible: 1 };
+            const cb = jest.fn();
+            gp.forceAddToCache("repo-1", cb);
+            mockPlanet.ServerInterface.getProjectDetails.mock.calls[0][1]({
+                success: false,
+                error: "PROJECT_NOT_FOUND"
+            });
+            expect(cb).toHaveBeenCalledWith(false);
+            expect(gp.cache["repo-1"]).toBeUndefined();
+        });
+
         it("downloadDataToCache should pass expectedUpdatedAt from cache to downloadProject", () => {
             gp.cache["repo-1"] = {
                 ProjectLastUpdated: "2026-10-01T12:00:00Z"
