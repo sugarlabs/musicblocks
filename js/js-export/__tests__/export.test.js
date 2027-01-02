@@ -105,6 +105,7 @@ global.Turtle = {
 
 const { isUnsafeObjectKey } = jest.requireActual("../../utils/utils-logic");
 global.isUnsafeObjectKey = isUnsafeObjectKey;
+global.normalizeBoxName = require("../../blocks/BoxesBlocks").normalizeBoxName;
 
 describe("Mouse Class", () => {
     let mouse;
@@ -222,6 +223,35 @@ describe("MusicBlocks box methods", () => {
         expect(Object.prototype.hasOwnProperty.call(boxes, "constructor")).toBe(false);
         expect(Object.prototype.hasOwnProperty.call(boxes, "prototype")).toBe(false);
         expect(boxes.constructor).toBe(Object);
+    });
+
+    test.each([" __proto__ ", "\tconstructor", "prototype\n"])(
+        "setBox and incrementBox refuse the reserved name in %p",
+        name => {
+            musicBlocks.setBox(name, { polluted: true });
+            musicBlocks.incrementBox(name, 1);
+            const boxes = globalActivity.logo.boxes;
+            expect(Object.getOwnPropertyNames(boxes)).toEqual([]);
+            expect(Object.getPrototypeOf(boxes)).toBe(Object.prototype);
+            expect(JSEditor.logConsole.mock.calls).toEqual([
+                ["The box name is reserved.", "maroon"],
+                ["The box name is reserved.", "maroon"]
+            ]);
+        }
+    );
+
+    test("the box methods ignore spaces around a name", () => {
+        musicBlocks.setBox(" my box ", 1);
+        musicBlocks.incrementBox("my box  ", 2);
+        expect(globalActivity.logo.boxes).toEqual({ "my box": 3 });
+        expect(musicBlocks.getBox("  my box")).toBe(3);
+    });
+
+    test.each([4, 0, false, null, undefined])("the box methods accept the name %p", name => {
+        musicBlocks.setBox(name, 1);
+        musicBlocks.incrementBox(name, 2);
+        expect(globalActivity.logo.boxes).toEqual({ [String(name)]: 3 });
+        expect(musicBlocks.getBox(name)).toBe(3);
     });
 
     test("incrementBox still increments ordinary and inherited names from zero", () => {

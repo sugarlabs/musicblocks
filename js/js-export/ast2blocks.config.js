@@ -26,6 +26,7 @@ window.ast2blocklist_config = {
                 "==": "equal",
                 "===": "equal",
                 "!=": "not_equal_to",
+                "!==": "not_equal_to",
                 "<": "less",
                 ">": "greater",
                 "<=": "less_than_or_equal_to",
@@ -1098,7 +1099,7 @@ window.ast2blocklist_config = {
         {
             name: "accidental",
             comment: "Set accidental block",
-            arguments: [{ type: "text" }],
+            arguments: [{ type: "accidentalname" }],
             ast: {
                 identifiers: [
                     { property: "type", value: "ExpressionStatement" },
@@ -1154,7 +1155,7 @@ window.ast2blocklist_config = {
             arguments: [
                 { type: "note_or_solfege" },
                 { type: "NumberExpression" },
-                { type: "text" }
+                { type: "invertmode" }
             ],
             ast: {
                 identifiers: [

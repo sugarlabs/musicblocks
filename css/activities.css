@@ -1466,6 +1466,19 @@ body.highcontrast #themedropdown li > a:hover {
         max-height: min(380px, calc(100vh - 120px)) !important;
         overflow-y: auto !important;
     }
+
+    /* Allow the theme dropdown to escape toolbar overflow clipping. It is then
+       placed against #aux-toolbar, so anchor it to the right edge, where the
+       theme button sits. */
+    #aux-toolbar .aux-group > li:has(> [data-activates="themedropdown"]) {
+        position: static !important;
+    }
+    #themedropdown[style*="display: block"] {
+        left: auto !important;
+        right: 8px !important;
+        transform: none !important;
+    }
+
     #aux-toolbar .aux-nav-container::-webkit-scrollbar {
         display: none;
     }
@@ -3275,6 +3288,11 @@ input.timbreName {
     -webkit-transition: ease 1s;
     transition: ease 1s;
     z-index: 10000;
+}
+
+/* Apply the fitted pie menu bounds immediately, including on the first frame. */
+#wheelDiv {
+    transition-property: opacity;
 }
 
 .wheelNav > svg {

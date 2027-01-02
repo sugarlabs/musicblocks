@@ -42,6 +42,7 @@
                 "==": "equal",
                 "===": "equal",
                 "!=": "not_equal_to",
+                "!==": "not_equal_to",
                 "<": "less",
                 ">": "greater",
                 "<=": "less_than_or_equal_to",
@@ -2249,7 +2250,7 @@
             "comment": "Set accidental block",
             "arguments": [
                 {
-                    "type": "text"
+                    "type": "accidentalname"
                 }
             ],
             "ast": {
@@ -2380,7 +2381,7 @@
                     "type": "NumberExpression"
                 },
                 {
-                    "type": "text"
+                    "type": "invertmode"
                 }
             ],
             "ast": {

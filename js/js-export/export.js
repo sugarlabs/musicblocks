@@ -18,7 +18,7 @@
  * Internal functions' names are in PascalCase.
  */
 
-/* global JSEditor, last, importMembers, Singer, JSInterface, globalActivity, CAMERAVALUE, ManagedTimer, isUnsafeObjectKey */
+/* global JSEditor, last, importMembers, Singer, JSInterface, globalActivity, CAMERAVALUE, ManagedTimer, isUnsafeObjectKey, normalizeBoxName */
 
 /**
  * @class
@@ -465,6 +465,7 @@ class MusicBlocks {
     // ============================== BOXES ==================================
 
     getBox(name) {
+        name = normalizeBoxName(name);
         if (Object.prototype.hasOwnProperty.call(globalActivity.logo.boxes, name)) {
             return globalActivity.logo.boxes[name];
         }
@@ -473,6 +474,7 @@ class MusicBlocks {
     }
 
     setBox(name, value) {
+        name = normalizeBoxName(name);
         if (isUnsafeObjectKey(name)) {
             JSEditor.logConsole("The box name is reserved.", "maroon");
             return;
@@ -481,6 +483,7 @@ class MusicBlocks {
     }
 
     incrementBox(name, delta) {
+        name = normalizeBoxName(name);
         if (isUnsafeObjectKey(name)) {
             JSEditor.logConsole("The box name is reserved.", "maroon");
             return;
