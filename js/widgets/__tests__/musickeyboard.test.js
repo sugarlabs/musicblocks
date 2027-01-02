@@ -2648,6 +2648,68 @@ describe("MusicKeyboard core logic", () => {
     });
 
     describe("saving notes in bounded action groups", () => {
+        test.each([
+            ["C4", "D4", 0.125],
+            ["D4", "C4", 0.125],
+            ["C4", "D4", 0.25]
+        ])(
+            "keeps the instruments when %s is released before %s (second duration %p)",
+            (first, second, duration) => {
+                global.DEFAULTVOICE = "electronic synth";
+                global.SOLFEGECONVERSIONTABLE =
+                    require("../../utils/musicutils-i18n.js").SOLFEGECONVERSIONTABLE;
+                const loadNewBlocks = jest.fn();
+                const keyboard = new MusicKeyboard({
+                    blocks: { blockList: [], loadNewBlocks },
+                    textMsg: jest.fn()
+                });
+                keyboard._notesPlayed = [first, second].map(noteOctave => ({
+                    startTime: 1000,
+                    noteOctave,
+                    duration: noteOctave === first ? 0.125 : duration,
+                    voice: noteOctave === "C4" ? "piano" : "violin"
+                }));
+                keyboard._notesPlayed.push({
+                    startTime: 2000,
+                    noteOctave: 440,
+                    duration: 0.25,
+                    voice: "guitar"
+                });
+
+                keyboard._save();
+
+                const stack = loadNewBlocks.mock.calls[0][0];
+                const link = (block, slot) => stack[block[4][slot]];
+                const value = block => link(block, 1)[1][1].value;
+                const outer = stack.find(block => block[1] === "settimbre");
+                const note = link(outer, 2);
+                const inner = link(link(note, 2), 1);
+                expect(inner[1]).toBe("settimbre");
+                const nestedNote = link(inner, 2);
+                const outerPitch = link(link(inner, 3), 1);
+                const innerPitch = link(link(nestedNote, 2), 1);
+                expect({
+                    [value(outerPitch)]: value(outer),
+                    [value(innerPitch)]: value(inner)
+                }).toEqual({ do: "piano", re: "violin" });
+                const noteValue = block => {
+                    expect(block[1]).toBe("newnote");
+                    const divide = link(block, 1);
+                    return value(divide) / link(divide, 2)[1][1].value;
+                };
+                expect(noteValue(note)).toBe(duration);
+                expect(noteValue(nestedNote)).toBe(0.125);
+                if (duration > 0.125) expect(value(outer)).toBe("violin");
+                const following = link(link(outer, 3), 1);
+                expect(value(following)).toBe("guitar");
+                for (const block of stack) {
+                    for (const connection of block[4]) {
+                        if (connection !== null) expect(stack[connection][4]).toContain(block[0]);
+                    }
+                }
+            }
+        );
+
         test("keeps instrument transitions connected after an unequal chord", () => {
             global.DEFAULTVOICE = "electronic synth";
             const loadNewBlocks = jest.fn();

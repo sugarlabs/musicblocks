@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global _, last, DEFAULTVOICE */
+/* global _, DEFAULTVOICE, SOLFEGECONVERSIONTABLE, toFraction */
 /* exported MusicKeyboardSave */
 
 const MusicKeyboardSave = {
@@ -19,12 +19,27 @@ const MusicKeyboardSave = {
             this.processSelected();
             const selectedNotes = deps.getSelectedNotes();
 
-            // A column can hold drums and pitches together. Drums are saved as Play
-            // Drum blocks, so only the pitches decide the Set Timbre voice.
-            const pitchVoice = note => {
-                const k = note.noteOctave.findIndex(pitch => pitch !== "drumnull");
-                return k === -1 ? null : note.voice[k];
+            // Each nested Note plays one duration on one instrument. Play Drum
+            // carries its own instrument, so it can share any Note of that length.
+            const groupChord = note => {
+                const groups = [];
+                note.noteOctave.forEach((pitch, index) => {
+                    const duration = note.duration[index];
+                    const voice = pitch === "drumnull" ? null : note.voice[index] || DEFAULTVOICE;
+                    let group = groups.find(
+                        g => g.duration === duration && (!voice || !g.voice || g.voice === voice)
+                    );
+                    if (!group) {
+                        group = { duration, voice, indices: [] };
+                        groups.push(group);
+                    }
+                    group.voice ??= voice;
+                    group.indices.push(index);
+                });
+                // The outermost Note sets the start time of the next column.
+                return groups.sort((a, b) => b.duration - a.duration);
             };
+            const pitchVoice = note => note.groups.find(group => group.voice)?.voice ?? null;
             // A pitch block uses 3 blocks; hertz and Play Drum use 2.
             const blockCount = pitch => (typeof pitch === "string" && pitch !== "drumnull" ? 3 : 2);
 
@@ -71,31 +86,6 @@ const MusicKeyboardSave = {
                 return newNotes;
             };
 
-            // Find the position of next setTimbre block
-            /**
-             * Calculate the required length of the next "setTimbre" block based on selected notes.
-             * This function computes the length of the next "setTimbre" block by considering the types and properties of the selected notes.
-             *
-             * @param {Array<Array<number>>} selectedNotesGrp - Groups of selected notes (indices) organized by voice similarity.
-             * @param {Array<Object>} selectedNotes - Array of selected notes.
-             * @returns {number} - Required length for the next "setTimbre" block.
-             */
-            this.findLen = (selectedNotesGrp, selectedNotes) => {
-                let ans = 0;
-                for (let i = 0; i < selectedNotesGrp.length; i++) {
-                    const note = selectedNotes[selectedNotesGrp[i]];
-                    if (note.noteOctave[0] === "R") {
-                        ans += 6; // rest note uses 6
-                    } else {
-                        ans +=
-                            5 +
-                            note.noteOctave.reduce((count, pitch) => count + blockCount(pitch), 0);
-                        ans += 5 * (new Set(note.duration).size - 1);
-                    }
-                }
-                return ans;
-            };
-
             const actionGroupInterval = 50;
             const actionGroups = Math.ceil(selectedNotes.length / actionGroupInterval);
 
@@ -105,10 +95,12 @@ const MusicKeyboardSave = {
             }
 
             for (let actionGroup = 0; actionGroup < actionGroups; actionGroup++) {
-                const currentSelectedNotes = selectedNotes.slice(
-                    actionGroup * actionGroupInterval,
-                    (actionGroup + 1) * actionGroupInterval
-                );
+                const currentSelectedNotes = selectedNotes
+                    .slice(
+                        actionGroup * actionGroupInterval,
+                        (actionGroup + 1) * actionGroupInterval
+                    )
+                    .map(note => ({ ...note, groups: groupChord(note) }));
 
                 const newNotes = this._clusterNotes(currentSelectedNotes);
                 const newStack = [
@@ -127,28 +119,26 @@ const MusicKeyboardSave = {
                     [8, "vspace", 0, 0, [3, 9]]
                 );
 
-                let prevId = 8;
-                let endOfStackIdx, id;
-
-                for (let noteGrp = 0; noteGrp < newNotes.length; noteGrp++) {
-                    const selectedNotesGrp = newNotes[noteGrp];
-                    const isLast = noteGrp === newNotes.length - 1;
-                    id = newStack.length;
-                    // Don't use a drum name with set timbre.
-                    const voice =
-                        pitchVoice(currentSelectedNotes[selectedNotesGrp[0]]) || DEFAULTVOICE;
-                    const next = isLast
-                        ? null
-                        : id + 3 + this.findLen(selectedNotesGrp, currentSelectedNotes);
-
+                // Link the clamp as it is emitted. Its contents can include any
+                // number of nested Notes and instrument changes.
+                const addTimbre = (parent, voice, next = null) => {
+                    const id = newStack.length;
                     newStack.push(
-                        [id, "settimbre", 0, 0, [prevId, id + 1, id + 3, id + 2]],
+                        [id, "settimbre", 0, 0, [parent, id + 1, id + 3, id + 2]],
                         [id + 1, ["voicename", { value: voice }], 0, 0, [id]],
                         [id + 2, "hidden", 0, 0, [id, next]]
                     );
+                    newStack[parent][4][1] = id;
+                    if (next !== null) newStack[next][4][0] = id + 2;
+                    return id;
+                };
 
-                    prevId = id + 2;
-                    endOfStackIdx = id;
+                let prevId = 8;
+                for (const selectedNotesGrp of newNotes) {
+                    const voice =
+                        pitchVoice(currentSelectedNotes[selectedNotesGrp[0]]) || DEFAULTVOICE;
+                    let endOfStackIdx = addTimbre(prevId, voice);
+                    prevId = endOfStackIdx + 2;
 
                     for (let i = 0; i < selectedNotesGrp.length; i++) {
                         const note = currentSelectedNotes[selectedNotesGrp[i]];
@@ -180,9 +170,7 @@ const MusicKeyboardSave = {
 
                         // note value is saved as a fraction
                         newStack.push([idx + 2, "divide", 0, 0, [idx, idx + 3, idx + 4]]);
-                        const maxWidth = Math.max.apply(Math, note.duration);
-
-                        const obj = toFraction(maxWidth);
+                        const obj = toFraction(note.groups[0].duration);
                         newStack.push([idx + 3, ["number", { value: obj[0] }], 0, 0, [idx + 2]]);
                         newStack.push([idx + 4, ["number", { value: obj[1] }], 0, 0, [idx + 2]]);
 
@@ -317,32 +305,29 @@ const MusicKeyboardSave = {
                                 }
                                 previousBlock = thisBlock;
                             }
-                            const durations = [...new Set(note.duration)].sort((a, b) => b - a);
-                            // Nested notes share an onset; the longest outer note advances time.
+                            // Nest each additional voice so all tones start together.
                             let space = idx + 1;
-                            for (const duration of durations) {
-                                const heads = pitchHeads.filter(
-                                    (head, j) => note.duration[j] === duration
-                                );
+                            let activeVoice = voice;
+                            for (const [index, group] of note.groups.entries()) {
+                                const heads = group.indices.map(j => pitchHeads[j]);
                                 for (let j = 0; j < heads.length; j++) {
                                     const pitch = newStack[heads[j]];
                                     pitch[4][0] = j === 0 ? space : heads[j - 1];
                                     pitch[4][pitch[4].length - 1] = heads[j + 1] ?? null;
                                 }
                                 newStack[space][4][1] = heads[0];
-                                if (duration === durations[durations.length - 1]) break;
+                                const next = note.groups[index + 1];
+                                if (!next) break;
+                                const changeVoice = next.voice && next.voice !== activeVoice;
+                                const parent = changeVoice
+                                    ? addTimbre(space, next.voice, heads[0])
+                                    : space;
+                                const after = changeVoice ? null : heads[0];
+                                activeVoice = next.voice ?? activeVoice;
                                 const child = newStack.length;
-                                const fraction = toFraction(
-                                    durations[durations.indexOf(duration) + 1]
-                                );
+                                const fraction = toFraction(next.duration);
                                 newStack.push(
-                                    [
-                                        child,
-                                        "newnote",
-                                        0,
-                                        0,
-                                        [space, child + 2, child + 1, heads[0]]
-                                    ],
+                                    [child, "newnote", 0, 0, [parent, child + 2, child + 1, after]],
                                     [child + 1, "vspace", 0, 0, [child, null]],
                                     [child + 2, "divide", 0, 0, [child, child + 3, child + 4]],
                                     [
@@ -360,8 +345,10 @@ const MusicKeyboardSave = {
                                         [child + 2]
                                     ]
                                 );
-                                newStack[heads[0]][4][0] = child;
-                                newStack[space][4][1] = child;
+                                if (!changeVoice) {
+                                    newStack[heads[0]][4][0] = child;
+                                    newStack[space][4][1] = child;
+                                }
                                 space = child + 1;
                             }
                         }
