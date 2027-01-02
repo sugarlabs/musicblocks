@@ -1,9 +1,10 @@
 const { app, BrowserWindow } = require("electron");
-const path = require("path");
 
-require("./index.js");
+const serverApp = require("./index.js");
 
-function createWindow() {
+let serverUrl = null;
+
+function createWindow(url = serverUrl) {
     const win = new BrowserWindow({
         width: 1200,
         height: 800,
@@ -17,19 +18,43 @@ function createWindow() {
         }
     });
 
-    setTimeout(() => {
-        win.loadURL("http://127.0.0.1:3000");
-    }, 1000);
+    win.loadURL(url);
+    return win;
 }
 
-app.whenReady().then(() => {
-    createWindow();
+app.whenReady()
+    .then(() => serverApp.startServer())
+    .then(info => {
+        serverUrl = info.url;
+        createWindow(serverUrl);
 
-    app.on("activate", () => {
-        if (BrowserWindow.getAllWindows().length === 0) {
-            createWindow();
-        }
+        app.on("activate", () => {
+            if (BrowserWindow.getAllWindows().length === 0 && serverUrl) {
+                createWindow(serverUrl);
+            }
+        });
+    })
+    .catch(error => {
+        console.error("Failed to start Music Blocks server:", error);
+        app.quit();
     });
+
+let isQuittingAfterServerStop = false;
+
+app.on("will-quit", event => {
+    if (isQuittingAfterServerStop) {
+        return;
+    }
+    event.preventDefault();
+    serverApp
+        .stopServer()
+        .catch(error => {
+            console.error("Failed to stop Music Blocks server:", error);
+        })
+        .finally(() => {
+            isQuittingAfterServerStop = true;
+            app.quit();
+        });
 });
 
 app.on("window-all-closed", () => {
