@@ -20,7 +20,7 @@ const _paletteIconCache = new Map();
    STANDARDBLOCKHEIGHT, CLOSEICON, BUILTINPALETTES, base64Encode,
    safeSVG, blockIsMacro, getMacroExpansion, StatusMatrix, Blocks,
    activity, cameraPALETTE, mediaPALETTE, videoPALETTE, makeKeyboardAccessible,
-   announceToScreenReader, ErrorHandler, pubsub
+   announceToScreenReader, ErrorHandler
 */
 
 /* exported Palettes, initPalettes */
@@ -2575,20 +2575,7 @@ class Palette {
                 run(rootNow());
                 return;
             }
-            const stopWaiting = () => {
-                pubsub.off("finishedLoading", onFinished);
-                pubsub.off("loadFailed", onFailed);
-            };
-            const onFinished = data => {
-                if (!data || data.token !== loadToken) return;
-                stopWaiting();
-                run(rootNow(data.firstBlock));
-            };
-            const onFailed = data => {
-                if (data && data.token === loadToken) stopWaiting();
-            };
-            pubsub.on("finishedLoading", onFinished);
-            pubsub.on("loadFailed", onFailed);
+            Blocks.whenLoaded(loadToken, firstBlock => run(rootNow(firstBlock)));
         };
         const initializeStatusMatrix = topBlk => {
             if (blkname !== "status") {

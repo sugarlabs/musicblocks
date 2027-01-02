@@ -575,6 +575,30 @@ class Blocks {
         return false;
     }
 
+    /**
+     * Run a callback once the load with the given token finishes. If that load
+     * fails, the callback is dropped without being run.
+     * @param {number} loadToken - token returned by loadNewBlocks()
+     * @param {Function} run - called with the index of the first block the load added
+     * @returns {void}
+     */
+    static whenLoaded(loadToken, run) {
+        const stopWaiting = () => {
+            pubsub.off("finishedLoading", onFinished);
+            pubsub.off("loadFailed", onFailed);
+        };
+        const onFinished = data => {
+            if (!data || data.token !== loadToken) return;
+            stopWaiting();
+            run(data.firstBlock);
+        };
+        const onFailed = data => {
+            if (data && data.token === loadToken) stopWaiting();
+        };
+        pubsub.on("finishedLoading", onFinished);
+        pubsub.on("loadFailed", onFailed);
+    }
+
     constructor(activityOrDeps) {
         // Build dependencies container
         const isExplicitDeps =
@@ -6057,21 +6081,10 @@ class Blocks {
                     this.pasteDy += 21;
                 }
                 const loadToken = this.loadNewBlocks(this.selectedBlocksObj);
-                const stopWaiting = () => {
-                    pubsub.off("finishedLoading", onFinished);
-                    pubsub.off("loadFailed", onFailed);
-                };
-                const onFinished = data => {
-                    if (!data || data.token !== loadToken) return;
-                    stopWaiting();
-                    this.actionHistory.push({ type: "restore", blockId: data.firstBlock });
+                Blocks.whenLoaded(loadToken, firstBlock => {
+                    this.actionHistory.push({ type: "restore", blockId: firstBlock });
                     this.redoActionHistory = [];
-                };
-                const onFailed = data => {
-                    if (data && data.token === loadToken) stopWaiting();
-                };
-                pubsub.on("finishedLoading", onFinished);
-                pubsub.on("loadFailed", onFailed);
+                });
                 this.activity.__tick();
             }
         };
