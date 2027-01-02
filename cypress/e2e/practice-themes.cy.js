@@ -11,7 +11,14 @@
 
 /* global cy, describe, beforeEach, it, expect */
 
-const parseColor = color => color.match(/[\d.]+/g).map(Number);
+const parseColor = color => {
+    const channels = color.match(/[\d.]+/g).map(Number);
+    // Computed color-mix() results use fractional sRGB channels.
+    if (color.startsWith("color(srgb ")) {
+        return channels.map((value, index) => (index < 3 ? value * 255 : value));
+    }
+    return channels;
+};
 
 const luminance = channels => {
     const linear = channels.slice(0, 3).map(channel => {
@@ -71,10 +78,12 @@ describe("Practice panel themes", () => {
             assertReadable("#close-practice, .practice-panel-collapse-toggle", 3);
 
             cy.get('.level-btn[data-level="1"]').click();
+            assertReadable("#back-to-levels");
             assertReadable(".practice-description p, .practice-description h4, .reward-card li");
             cy.window().then(win => win.openExplorerJournal());
             cy.get("#explorer-journal-panel").should("be.visible");
             assertReadable(".practice-menu-header h3", 3);
+            assertReadable(".journal-section-title, .journal-fab-add");
             assertReadable("#close-explorer-journal, .practice-panel-collapse-toggle", 3);
         });
     });
