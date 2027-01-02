@@ -173,4 +173,124 @@ describe("ToneBlocksAPI", () => {
         expect(mockFlow).toHaveBeenCalled();
         expect(result).toBe(toneBlocksAPI.ENDFLOWCOMMAND);
     });
+
+    test("evaluates ENDFLOWCOMMAND in finally when nested flow rejects after a null placeholder", async () => {
+        const listeners = [];
+        const dispatched = [];
+        JSInterface.validateArgs.mockImplementation((_name, args) => args);
+        toneBlocksAPI.runCommand = jest.fn(async command => {
+            if (command === "doDistortion") {
+                listeners.push("_distortion_outer");
+            } else if (command === "doVibrato") {
+                // Simulate ToneActions.doVibrato pushing a null placeholder on validation exit.
+                listeners.push(null);
+            }
+        });
+        Object.defineProperty(toneBlocksAPI, "ENDFLOWCOMMAND", {
+            get() {
+                return Promise.resolve().then(() => {
+                    const signal = listeners.pop();
+                    if (signal !== null && signal !== undefined) {
+                        dispatched.push(signal);
+                    }
+                });
+            },
+            configurable: true
+        });
+
+        await toneBlocksAPI.doDistortion(0.5, async () => {
+            await expect(
+                toneBlocksAPI.doVibrato(0, 5, async () => {
+                    throw new Error("callback failure");
+                })
+            ).rejects.toThrow("callback failure");
+        });
+
+        expect(listeners).toEqual([]);
+        expect(dispatched).toEqual(["_distortion_outer"]);
+        JSInterface.validateArgs.mockReset();
+    });
+
+    test("each clamp method still runs ENDFLOWCOMMAND when its callback rejects", async () => {
+        const invocations = [
+            ["setInstrument", ["piano"]],
+            ["doVibrato", [0.5, 2]],
+            ["doChorus", [1.2, 0.3, 0.7]],
+            ["doPhaser", [0.8, 2, 440]],
+            ["doTremolo", [4, 0.5]],
+            ["doDistortion", [0.8]],
+            ["doHarmonic", [3]]
+        ];
+        JSInterface.validateArgs.mockImplementation((_name, args) => args);
+
+        for (const [method, args] of invocations) {
+            const endFlowGetter = jest.fn(() => Promise.resolve("end"));
+            Object.defineProperty(toneBlocksAPI, "ENDFLOWCOMMAND", {
+                get: endFlowGetter,
+                configurable: true
+            });
+            await expect(
+                toneBlocksAPI[method](...args, async () => {
+                    throw new Error("boom");
+                })
+            ).rejects.toThrow("boom");
+            expect(endFlowGetter).toHaveBeenCalledTimes(1);
+        }
+
+        JSInterface.validateArgs.mockReset();
+    });
+
+    test("rejection cleanup pops and dispatches listener without cancelling a pending command timer", async () => {
+        const prevActivity = global.globalActivity;
+        const dispatched = [];
+        global.globalActivity = { stage: { dispatchEvent: sig => dispatched.push(sig) } };
+        JSInterface.validateArgs.mockImplementation((_name, args) => args);
+
+        let endFlowCalls = 0;
+        let timerCancelled = false;
+        let resolvePending;
+        const pendingCommand = new Promise(resolve => {
+            resolvePending = resolve;
+        });
+
+        toneBlocksAPI.listeners = ["_distortion_outer"];
+        toneBlocksAPI.runCommand = jest.fn(async command => {
+            if (command === "doVibrato") {
+                toneBlocksAPI.listeners.push("_vibrato_inner");
+            }
+        });
+        Object.defineProperty(toneBlocksAPI, "ENDFLOWCOMMAND", {
+            get() {
+                endFlowCalls++;
+                // Normal ENDFLOWCOMMAND cancels any pending shared timer before starting a new one.
+                timerCancelled = true;
+                return Promise.resolve().then(() => {
+                    const sig = toneBlocksAPI.listeners.pop();
+                    if (sig) dispatched.push(sig);
+                });
+            },
+            configurable: true
+        });
+
+        try {
+            await toneBlocksAPI.doDistortion(0.5, async () => {
+                await expect(
+                    toneBlocksAPI.doVibrato(10, 5, async () => {
+                        await Promise.all([pendingCommand, Promise.reject(new Error("boom"))]);
+                    })
+                ).rejects.toThrow("boom");
+                expect(endFlowCalls).toBe(0);
+                expect(timerCancelled).toBe(false);
+                resolvePending("done");
+                await expect(pendingCommand).resolves.toBe("done");
+            });
+
+            expect(endFlowCalls).toBe(1);
+            expect(toneBlocksAPI.listeners).toEqual([]);
+            expect(dispatched).toEqual(["_vibrato_inner", "_distortion_outer"]);
+        } finally {
+            global.globalActivity = prevActivity;
+            JSInterface.validateArgs.mockReset();
+        }
+    });
 });

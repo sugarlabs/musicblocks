@@ -207,6 +207,7 @@ function setupToneActions(activity) {
             if (isInvalidInput(intensity) || isInvalidInput(rate)) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 activity.logo.stopTurtle = true;
+                this._pushNullListenerIfApiRun(turtle, blk);
                 return;
             }
 
@@ -216,12 +217,14 @@ function setupToneActions(activity) {
             if (intensity < 1 || intensity > 100) {
                 activity.errorMsg(_("Vibrato intensity must be between 1 and 100."), blk);
                 activity.logo.stopTurtle = true;
+                this._pushNullListenerIfApiRun(turtle, blk);
                 return;
             }
 
             if (rate <= 0) {
                 activity.errorMsg(_("Vibrato rate must be greater than 0."), blk);
                 activity.logo.stopTurtle = true;
+                this._pushNullListenerIfApiRun(turtle, blk);
                 return;
             }
 
@@ -456,6 +459,7 @@ function setupToneActions(activity) {
             if (isInvalidInput(distortion)) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 activity.logo.stopTurtle = true;
+                this._pushNullListenerIfApiRun(turtle, blk);
                 return;
             }
 
@@ -466,6 +470,7 @@ function setupToneActions(activity) {
             if (distortion < 0 || distortion > 1) {
                 activity.errorMsg(_("Distortion must be from 0 to 100."), blk);
                 activity.logo.stopTurtle = true;
+                this._pushNullListenerIfApiRun(turtle, blk);
                 return;
             }
 
@@ -490,6 +495,7 @@ function setupToneActions(activity) {
                 //.TRANS: partials components in a harmonic series
                 activity.errorMsg(_("Partial must be greater than or equal to 0."));
                 activity.logo.stopTurtle = true;
+                this._pushNullListenerIfApiRun(turtle, blk);
                 return;
             }
 
@@ -499,12 +505,14 @@ function setupToneActions(activity) {
                     blk
                 );
                 activity.logo.stopTurtle = true;
+                this._pushNullListenerIfApiRun(turtle, blk);
                 return;
             }
 
             if (!Number.isInteger(harmonic)) {
                 activity.errorMsg(_("Partial must be a whole number."), blk);
                 activity.logo.stopTurtle = true;
+                this._pushNullListenerIfApiRun(turtle, blk);
                 return;
             }
 

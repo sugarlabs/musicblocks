@@ -781,6 +781,32 @@ describe("setupToneActions", () => {
             expect(targetTurtle.singer.vibratoIntensity).toEqual([]);
             expect(targetTurtle.singer.vibratoRate).toEqual([]);
         });
+
+        it("should keep JS API listener stack balanced when vibrato rejects", () => {
+            const mouse = Mouse.getMouseFromTurtle(targetTurtle);
+            mouse.MB.listeners = [];
+
+            Singer.ToneActions.doTremolo(5, 50, 0);
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+
+            // Missing/non-finite input, out-of-range intensity, and non-positive rate
+            for (const [intensity, rate] of [
+                [NaN, 5],
+                [50, Infinity],
+                [0, 5],
+                [101, 5],
+                [50, 0],
+                [50, -2]
+            ]) {
+                Singer.ToneActions.doVibrato(intensity, rate, 0);
+                expect(mouse.MB.listeners.pop()).toBeNull();
+                expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+            }
+
+            // Block-mode calls (blk in blockList) do not push onto mouse.MB.listeners
+            Singer.ToneActions.doVibrato(0, 5, 0, 1);
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+        });
     });
 
     describe("doChorus", () => {
@@ -1226,6 +1252,23 @@ describe("setupToneActions", () => {
             listenerCallbacks["_distortion_0_1"]();
             expect(targetTurtle.singer.distortionAmount).toEqual([]);
         });
+
+        it("should keep JS API listener stack balanced when distortion rejects", () => {
+            const mouse = Mouse.getMouseFromTurtle(targetTurtle);
+            mouse.MB.listeners = [];
+
+            Singer.ToneActions.doTremolo(5, 50, 0);
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+
+            for (const distortion of [NaN, undefined, "", -10, 150]) {
+                Singer.ToneActions.doDistortion(distortion, 0);
+                expect(mouse.MB.listeners.pop()).toBeNull();
+                expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+            }
+
+            Singer.ToneActions.doDistortion(150, 0, 1);
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+        });
     });
 
     describe("doHarmonic", () => {
@@ -1327,6 +1370,25 @@ describe("setupToneActions", () => {
             expect(activity.errorMsg).toHaveBeenCalledWith("Partial must be a whole number.", 1);
             expect(activity.logo.stopTurtle).toBe(true);
             expect(targetTurtle.singer.partials).toHaveLength(0);
+        });
+
+        it("should keep JS API listener stack balanced when harmonic rejects", () => {
+            const mouse = Mouse.getMouseFromTurtle(targetTurtle);
+            mouse.MB.listeners = [];
+
+            Singer.ToneActions.doTremolo(5, 50, 0);
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+
+            // ToneBlocksAPI.doHarmonic forwards a symbolic MusicBlocks.BLK id ("B0"),
+            // which is not in activity.blocks.blockList.
+            for (const harmonic of [NaN, -1, "bad", 1223, Infinity, 1.5]) {
+                Singer.ToneActions.doHarmonic(harmonic, 0, "B0");
+                expect(mouse.MB.listeners.pop()).toBeNull();
+                expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+            }
+
+            Singer.ToneActions.doHarmonic(-1, 0, 1);
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
         });
     });
 
