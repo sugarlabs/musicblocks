@@ -1117,10 +1117,12 @@ class Palettes {
             }
         };
 
-        // Update keyboard nav state when clicked
+        // Update selection, palettes, and keyboard nav state when clicked or tapped
         td.onclick = () => {
             this._navSection = "type";
             this._navTypeIndex = i;
+            this.showSelection(i, tr);
+            this.makePalettes(i);
         };
     }
 
@@ -2131,7 +2133,11 @@ class Palette {
             }
             const itemRow = document.createElement("tr");
             itemRow.setAttribute("role", "button");
-            itemRow.setAttribute("aria-label", _(b.name || b.blkname));
+            const blockLabel = typeof b.label === "string" ? b.label.trim() : "";
+            const accessibleLabel = b.name
+                ? _(b.name)
+                : blockLabel || _(b.modname || b.blkname || blk);
+            itemRow.setAttribute("aria-label", accessibleLabel);
             itemRow.tabIndex = -1;
 
             const itemCell = document.createElement("td");
