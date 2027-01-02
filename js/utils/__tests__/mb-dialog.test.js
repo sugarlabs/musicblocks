@@ -272,6 +272,15 @@ describe("MBDialog", () => {
             expect(document.body.classList.contains("light")).toBe(true);
         });
 
+        test("does not add a stored theme on top of high contrast", () => {
+            document.body.classList.add("highcontrast");
+            window.localStorage.getItem.mockReturnValueOnce("light");
+            window.MBDialog.alert("Theme test");
+
+            expect(document.body.classList.contains("highcontrast")).toBe(true);
+            expect(document.body.classList.contains("light")).toBe(false);
+        });
+
         test("does not override existing theme on body", () => {
             document.body.classList.add("dark");
             window.localStorage.getItem.mockReturnValue("light"); // Should ignore this

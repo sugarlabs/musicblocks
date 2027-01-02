@@ -56,7 +56,8 @@
 
     const ensureThemeClass = () => {
         if (!document.body) return;
-        if (document.body.classList.contains("dark") || document.body.classList.contains("light")) {
+        const themes = ["light", "dark", "highcontrast"];
+        if (themes.some(theme => document.body.classList.contains(theme))) {
             return;
         }
         const theme = getPreferredTheme();
