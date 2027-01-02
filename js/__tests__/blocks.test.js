@@ -7239,6 +7239,26 @@ describe("Blocks Foundation", () => {
             onSpy.mockRestore();
         });
 
+        it("puts the custom chord back on undo and sets it again on redo", async () => {
+            const first = [[0, 0]];
+            const second = [[2, 1]];
+            const original = global.setCustomChord;
+            global.setCustomChord = jest.fn();
+            blocks.sendStackToTrash = jest.fn();
+            blocks.activity._restoreTrashById = jest.fn();
+            blocks.blockList = [{ name: "arpeggio", trash: false }];
+
+            blocks.recordLoadUndo(13, { before: first, after: second });
+            global.pubsub.emit("finishedLoading", { token: 13, firstBlock: 0 });
+
+            await blocks.undoAction();
+            expect(global.setCustomChord).toHaveBeenLastCalledWith(first);
+
+            await blocks.redoAction();
+            expect(global.setCustomChord).toHaveBeenLastCalledWith(second);
+            global.setCustomChord = original;
+        });
+
         it("records two saves as two undo steps and leaves an earlier edit until both are undone", async () => {
             const edit = {
                 type: "value_change",

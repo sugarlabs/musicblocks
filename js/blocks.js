@@ -6513,9 +6513,11 @@ class Blocks {
          * and other callers outside the undo history.
          *
          * @param {number} loadToken - Token returned by loadNewBlocks().
+         * @param {{before: Array, after: Array}} [customChord] - The custom chord
+         *     the save replaced and the one it set.
          * @returns {void}
          */
-        this.recordLoadUndo = loadToken => {
+        this.recordLoadUndo = (loadToken, customChord) => {
             if (loadToken === null || loadToken === undefined) {
                 return;
             }
@@ -6534,7 +6536,9 @@ class Blocks {
                     this.blockList &&
                     this.blockList[data.firstBlock]
                 ) {
-                    this.actionHistory.push({ type: "restore", blockId: data.firstBlock });
+                    const action = { type: "restore", blockId: data.firstBlock };
+                    if (customChord) action.customChord = customChord;
+                    this.actionHistory.push(action);
                     this.redoActionHistory = [];
                 }
             };
@@ -9733,6 +9737,7 @@ class Blocks {
             } else if (action.type === "restore") {
                 const block = this.blockList[action.blockId];
                 if (block) this.sendStackToTrash(block);
+                if (action.customChord) setCustomChord(action.customChord.before);
             } else if (action.type === "value_change") {
                 applyValueChange(
                     action.blockId,
@@ -9783,6 +9788,7 @@ class Blocks {
                 const dock = this.trashPositions[action.blockId]?.dock;
                 this.activity._restoreTrashById(action.blockId);
                 if (dock) await this.reconnectFromTrash(action.blockId, dock);
+                if (action.customChord) setCustomChord(action.customChord.after);
             } else if (action.type === "value_change") {
                 applyValueChange(
                     action.blockId,

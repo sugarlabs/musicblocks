@@ -15,14 +15,14 @@
 /*
    global
 
-   _, docById, getNote, setCustomChord, keySignatureToMode,
+   _, docById, getNote, setCustomChord, CHORDVALUES, keySignatureToMode,
    getModeNumbers, getTemperament, normalizeNoteAccidentals, DEFAULTVOICE,
    ManagedTimer, parseNoteString, announceToScreenReader
 */
 /*
    Global locations
    js/utils/musicutils.js
-       getNote, setCustomChord, parseNoteString
+       getNote, setCustomChord, CHORDVALUES, parseNoteString
    js/utils/utils.js
         _, docById
    js/utils/ManagedTimer.js
@@ -1054,6 +1054,10 @@ class Arpeggio {
             }
         }
 
+        // Every "custom" chord block plays this one chord, so undo has to
+        // put the earlier one back.
+        const previousChord =
+            typeof CHORDVALUES !== "undefined" ? CHORDVALUES[CHORDVALUES.length - 1] : null;
         setCustomChord(chordValues);
 
         // Also, save as an arpeggio block.
@@ -1072,7 +1076,10 @@ class Arpeggio {
             [11, "hidden", 0, 0, [0, null]]
         ];
         const loadToken = this._activity.blocks.loadNewBlocks(newStack);
-        this._activity.blocks.recordLoadUndo?.(loadToken);
+        this._activity.blocks.recordLoadUndo?.(
+            loadToken,
+            previousChord && { before: previousChord, after: chordValues }
+        );
     }
 }
 if (typeof module !== "undefined") {
