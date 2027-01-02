@@ -112,6 +112,7 @@
 }
 
 .play-only #keyboardHolder2 {
+    overflow-x: auto;
     display: block !important;
     position: fixed !important;
     bottom: 0 !important;

@@ -432,7 +432,7 @@ function MusicKeyboard(activity) {
      */
     const activePointers = new Map();
 
-    const releasePointer = pointerId => {
+    const releasePointer = (pointerId, cancelled = false) => {
         const active = activePointers.get(pointerId);
         if (!active) return;
 
@@ -443,7 +443,7 @@ function MusicKeyboard(activity) {
             if (pointer.element === active.element) return;
         }
 
-        active.onEnd(active.element);
+        active.onEnd(active.element, cancelled && active.panning);
     };
 
     /**
@@ -571,7 +571,7 @@ function MusicKeyboard(activity) {
         /**
          * End a musical note when the element is released.
          */
-        const __endNote = element => {
+        const __endNote = (element, panning) => {
             const id = element.id;
             if (id.includes("blackRow")) {
                 element.style.backgroundColor = "black";
@@ -587,6 +587,7 @@ function MusicKeyboard(activity) {
                 this.instrumentMapper[element.id],
                 this.noteMapper[element.id]
             );
+            if (panning) return;
             duration = this._roundNoteDuration(this._secondsToNoteValue(duration));
 
             this._notesPlayed.push({
@@ -617,8 +618,9 @@ function MusicKeyboard(activity) {
             element.style.backgroundColor = platformColor.orange;
         };
 
-        const __endRest = element => {
+        const __endRest = (element, panning) => {
             element.style.backgroundColor = "white";
+            if (panning) return;
             const duration = this._roundNoteDuration(
                 this._secondsToNoteValue((new Date().getTime() - startTime) / 1000)
             );
@@ -644,11 +646,7 @@ function MusicKeyboard(activity) {
      * @param {Function} onEnd - Called with the element when it is released.
      */
     this._addKeyPointerHandlers = function (element, onStart, onEnd) {
-        // Prevent the browser from scrolling or showing a context menu when the
-        // user presses a key on a touch device.
-        // Use pan-x instead of none so that the 700 px-wide keyboard can
-        // still be scrolled horizontally on narrow mobile viewports by
-        // dragging on a key; pinch-zoom is still suppressed.
+        // Let the browser scroll the keyboard horizontally when a swipe starts on a key.
         element.style.touchAction = "pan-x";
 
         element.addEventListener("pointerdown", function (e) {
@@ -662,7 +660,13 @@ function MusicKeyboard(activity) {
                 pointer => pointer.element === element
             );
 
-            activePointers.set(e.pointerId, { element, onEnd });
+            activePointers.set(e.pointerId, {
+                element,
+                onEnd,
+                startX: e.clientX,
+                startY: e.clientY,
+                panning: false
+            });
 
             if (!alreadyHeld) onStart(element);
         });
@@ -672,8 +676,17 @@ function MusicKeyboard(activity) {
         };
 
         element.addEventListener("pointerup", finishPointer);
-        // Clean up note state if the pointer is cancelled mid-press.
-        element.addEventListener("pointercancel", finishPointer);
+        // A browser taking over a horizontal swipe sends pointercancel. Release
+        // the sound and highlight without adding the scroll gesture to the score.
+        element.addEventListener("pointermove", e => {
+            if (e.pointerType !== "touch") return;
+            const pointer = activePointers.get(e.pointerId);
+            if (!pointer) return;
+            const dx = Math.abs(e.clientX - pointer.startX);
+            const dy = Math.abs(e.clientY - pointer.startY);
+            pointer.panning = dx > dy && dx > 8;
+        });
+        element.addEventListener("pointercancel", e => releasePointer(e.pointerId, true));
         element.addEventListener("lostpointercapture", finishPointer);
     };
 
