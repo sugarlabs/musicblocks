@@ -150,6 +150,144 @@ function setupMeterActions(activity) {
         }
     }
 
+    // Inserting a batch below entries already waiting shifts those
+    // entries up, so the queue depths Logo saved against them must
+    // shift with them: a return boundary left at its old depth would
+    // unwind past the caller's continuation and discard it, and loop
+    // floors and backward-clamp boundaries would fire at the wrong
+    // depth. A depth only moves when it points above the insertion,
+    // since entries at or below it keep their positions.
+    function _shiftSavedQueueDepths(tur, insertAt) {
+        if (Array.isArray(tur.actionBoundaries)) {
+            tur.actionBoundaries = tur.actionBoundaries.map(boundary =>
+                boundary > insertAt ? boundary + 1 : boundary
+            );
+        }
+        if (Array.isArray(tur._backwardClampBoundaries)) {
+            for (const entry of tur._backwardClampBoundaries) {
+                if (entry.boundary > insertAt) {
+                    entry.boundary++;
+                }
+            }
+        }
+        if (Array.isArray(tur.loopFrames)) {
+            for (const frame of tur.loopFrames) {
+                if (frame.floor >= insertAt) {
+                    frame.floor++;
+                }
+                if (frame.ownerQueueStart > insertAt) {
+                    frame.ownerQueueStart++;
+                }
+            }
+        }
+    }
+
+    // Queue a beat action as an event run of its own: Logo keeps
+    // fromEvent entries when an earlier action returns, instead of
+    // flushing them with that action's queue. An action name that does
+    // not resolve to a block is skipped, so it cannot strand the valid
+    // actions queued behind it. While a batch is being queued, the
+    // composite listener sets beatQueueInsertAt below the event entries
+    // already waiting, so a later batch cannot overtake an earlier one.
+    function _queueBeatAction(tur, action, blk) {
+        const actionBlk = activity.logo.actions[action];
+        if (actionBlk === undefined || actionBlk === null) {
+            return;
+        }
+        const queueBlock = new Queue(actionBlk, 1, blk);
+        queueBlock.fromEvent = true;
+        tur.parentFlowQueue.push(blk);
+        if (typeof tur.beatQueueInsertAt === "number") {
+            _shiftSavedQueueDepths(tur, tur.beatQueueInsertAt);
+            tur.queue.splice(tur.beatQueueInsertAt, 0, queueBlock);
+            tur.beatQueueInsertAt++;
+        } else {
+            tur.queue.push(queueBlock);
+        }
+    }
+
+    /**
+     * Registers a beat listener without dropping listeners from other blocks.
+     *
+     * Beat event names are keyed only by beat and turtle, and
+     * Logo.setTurtleListener replaces any same-name listener, so a second
+     * on-strong-beat (or weak-beat / every-note / every-beat) block for the
+     * same beat silently replaced the first block's action. Chain the
+     * listeners instead, keyed by block so re-running the same block (for
+     * example inside a repeat) replaces its own entry rather than stacking
+     * a duplicate.
+     *
+     * @param {Number} turtle - Turtle index in turtles.turtleList
+     * @param {Object} tur - Turtle object the listener is stored on
+     * @param {String} eventName - Beat event name
+     * @param {Number|String} key - Block index registering the listener, or
+     *     the action name for JS API calls, which pass no block
+     * @param {Function} listener - Listener for this block
+     * @param {Boolean} startsWhenIdle - Listener starts the turtle itself
+     *     when it is not running (on every beat), instead of only queueing
+     * @param {String} action - Action name the listener runs, used to skip
+     *     registrations whose action does not resolve to a block
+     */
+    function _addBeatListener(
+        turtle,
+        tur,
+        eventName,
+        key,
+        listener,
+        startsWhenIdle = false,
+        action = null
+    ) {
+        const existing = tur.listeners ? tur.listeners[eventName] : undefined;
+        const entries =
+            existing && Array.isArray(existing.beatListeners)
+                ? existing.beatListeners.filter(entry => entry.key !== key)
+                : [];
+        entries.push({ key, listener, action });
+
+        const composite = () => {
+            // Actions run in registration order. Logo pops tur.queue
+            // from the end, so a batch queues in reverse for the first
+            // registered action to run first, and the batch is inserted
+            // below the event entries already waiting: when an action
+            // outlasts a beat, the next batch must not run ahead of the
+            // earlier batch's remaining actions. When an on-every-beat
+            // batch finds the companion idle, queue every action after
+            // the first and start only the first: one interpreter run
+            // then consumes the whole batch in order, so multi-block
+            // actions finish one at a time instead of overlapping. The
+            // queued entries are marked fromEvent, so a return in an
+            // earlier action does not drop the rest of the batch.
+            const runnable = entries.filter(
+                entry =>
+                    entry.action === null ||
+                    (activity.logo.actions[entry.action] !== undefined &&
+                        activity.logo.actions[entry.action] !== null)
+            );
+            if (runnable.length === 0) {
+                return;
+            }
+            const firstEventIndex = tur.queue.findIndex(entry => entry?.fromEvent);
+            tur.beatQueueInsertAt = firstEventIndex === -1 ? tur.queue.length : firstEventIndex;
+            try {
+                if (startsWhenIdle && !tur.running) {
+                    for (const entry of runnable.slice(1).reverse()) {
+                        entry.listener(true);
+                    }
+                    delete tur.beatQueueInsertAt;
+                    runnable[0].listener();
+                    return;
+                }
+                for (const entry of [...runnable].reverse()) {
+                    entry.listener();
+                }
+            } finally {
+                delete tur.beatQueueInsertAt;
+            }
+        };
+        composite.beatListeners = entries;
+        activity.logo.setTurtleListener(turtle, eventName, composite);
+    }
+
     function _scheduleBeatInterval(turOrg, companionTurtle, eventName, options = {}) {
         const durationMs = _getBeatDurationMs(turOrg);
         if (!_isValidBeatDelay(durationMs)) {
@@ -445,16 +583,16 @@ function setupMeterActions(activity) {
             const tur = activity.turtles.ithTurtle(turtle);
 
             const __listener = () => {
-                const queueBlock = new Queue(activity.logo.actions[action], 1, blk);
-                tur.parentFlowQueue.push(blk);
-                tur.queue.push(queueBlock);
+                _queueBeatAction(tur, action, blk);
             };
 
             const turtleID = tur.id;
             const eventName = "__everybeat_" + turtleID + "__";
-            activity.logo.setTurtleListener(turtle, eventName, __listener);
+            _addBeatListener(turtle, tur, eventName, blk ?? action, __listener, false, action);
 
-            tur.singer.beatList.push("everybeat");
+            if (!tur.singer.beatList.includes("everybeat")) {
+                tur.singer.beatList.push("everybeat");
+            }
         }
 
         static onEveryBeatDo(action, isflow, receivedArg, turtle, blk) {
@@ -475,18 +613,29 @@ function setupMeterActions(activity) {
             const tur = activity.turtles.ithTurtle(turtle);
             const turOrg = activity.turtles.ithTurtle(orgTurtle);
 
-            const __listener = () => {
+            const __listener = (queueOnly = false) => {
                 _followOwnerSettings(turOrg, tur);
-                if (tur.running) {
-                    const queueBlock = new Queue(activity.logo.actions[action], 1, blk);
-                    tur.parentFlowQueue.push(blk);
-                    tur.queue.push(queueBlock);
+                if (tur.running || queueOnly) {
+                    _queueBeatAction(tur, action, blk);
                 } else {
-                    // Run the stack if the turtle has stopped running
+                    // Run the stack if the turtle has stopped running.
+                    // runFromBlockNow does not mark the turtle as running,
+                    // so do it here: while this batch is still waiting
+                    // (for example on a note), the next beat must queue
+                    // behind it instead of starting a second interpreter
+                    // run that consumes the same queue. Logo clears the
+                    // flag when the flow ends and on stop.
+                    const actionBlk = activity.logo.actions[action];
+                    if (actionBlk === undefined || actionBlk === null) {
+                        return;
+                    }
+                    if (!activity.logo.stopTurtle) {
+                        tur.running = true;
+                    }
                     activity.logo.runFromBlockNow(
                         activity.logo,
                         turtle,
-                        activity.logo.actions[action],
+                        actionBlk,
                         isflow,
                         receivedArg
                     );
@@ -495,15 +644,48 @@ function setupMeterActions(activity) {
 
             // Set up the event listener for every beat
             const eventName = "__everybeat_" + turtle + "__";
-            tur.queue = [];
-            tur.parentFlowQueue = [];
-            tur.unhighlightQueue = [];
-            tur.parameterQueue = [];
-            activity.logo.initTurtle(turtle);
-            activity.logo.setTurtleListener(turtle, eventName, __listener);
+            // A different block registering while the companion is
+            // still running its opening action must not reset that
+            // run: both blocks stay registered now, so clearing the
+            // queue would cut off the first block's remaining blocks.
+            // Only re-registering the same block replaces its run.
+            const existingEntries = tur.listeners?.[eventName]?.beatListeners;
+            const preserveRun =
+                tur.running &&
+                Array.isArray(existingEntries) &&
+                existingEntries.length > 0 &&
+                !existingEntries.some(entry => entry.key === (blk ?? action));
+            if (!preserveRun) {
+                tur.queue = [];
+                // Re-registering invalidates any run still in flight
+                // (the queues above are reset and initTurtle cancels
+                // its timers), so a stale running flag must not queue
+                // the replacement action behind a run that will never
+                // consume it.
+                tur.running = false;
+                tur.parentFlowQueue = [];
+                tur.unhighlightQueue = [];
+                tur.parameterQueue = [];
+                activity.logo.initTurtle(turtle);
+            }
+            _addBeatListener(turtle, tur, eventName, blk ?? action, __listener, true, action);
+
+            if (preserveRun && tur.everyBeatActive) {
+                // The beat interval is already running; keep its phase
+                // and queue this block's opening action below everything
+                // already waiting, so it runs after the active action's
+                // remaining blocks instead of in the middle of them.
+                tur.beatQueueInsertAt = 0;
+                try {
+                    __listener();
+                } finally {
+                    delete tur.beatQueueInsertAt;
+                }
+                return;
+            }
 
             // Clear any existing beat timers and stale phase/duration metadata
-            // before enabling synchronization and dispatching the initial beat.
+            // before enabling synchronization and running the initial beat.
             _clearBeatTimers(tur);
             tur.everyBeatDurationMs = undefined;
             tur.everyBeatLastTickAt = undefined;
@@ -512,7 +694,18 @@ function setupMeterActions(activity) {
             tur.everyBeatOwnerSettings = undefined;
             tur.everyBeatActive = true;
             tur.everyBeatEventName = eventName;
-            activity.stage.dispatchEvent(eventName);
+            // Only the new block's action runs on this first beat;
+            // dispatching the event would run every registered block again.
+            if (preserveRun) {
+                tur.beatQueueInsertAt = 0;
+                try {
+                    __listener();
+                } finally {
+                    delete tur.beatQueueInsertAt;
+                }
+            } else {
+                __listener();
+            }
             _scheduleBeatInterval(turOrg, tur, eventName);
         }
 
@@ -521,21 +714,21 @@ function setupMeterActions(activity) {
 
             // Set up a listener for this turtle/onbeat combo.
             const __listener = () => {
-                const queueBlock = new Queue(activity.logo.actions[action], 1, blk);
-                tur.parentFlowQueue.push(blk);
-                tur.queue.push(queueBlock);
+                _queueBeatAction(tur, action, blk);
             };
 
             const turtleID = tur.id;
             const eventName = "__beat_" + beat + "_" + turtleID + "__";
-            activity.logo.setTurtleListener(turtle, eventName, __listener);
+            _addBeatListener(turtle, tur, eventName, blk ?? action, __listener, false, action);
 
             //remove any default strong beats other than "everybeat" or "offbeat"
             _clearDefaultStrongBeats(tur.singer);
 
             if (beat > tur.singer.beatsPerMeasure) {
-                tur.singer.factorList.push(beat);
-            } else {
+                if (!tur.singer.factorList.includes(beat)) {
+                    tur.singer.factorList.push(beat);
+                }
+            } else if (!tur.singer.beatList.includes(beat)) {
                 tur.singer.beatList.push(beat);
             }
         }
@@ -545,16 +738,16 @@ function setupMeterActions(activity) {
 
             // Set up a listener for this turtle/offbeat combo
             const __listener = () => {
-                const queueBlock = new Queue(activity.logo.actions[action], 1, blk);
-                tur.parentFlowQueue.push(blk);
-                tur.queue.push(queueBlock);
+                _queueBeatAction(tur, action, blk);
             };
 
             const turtleID = tur.id;
             const eventName = "__offbeat_" + turtleID + "__";
-            activity.logo.setTurtleListener(turtle, eventName, __listener);
+            _addBeatListener(turtle, tur, eventName, blk ?? action, __listener, false, action);
 
-            activity.turtles.ithTurtle(turtle).singer.beatList.push("offbeat");
+            if (!tur.singer.beatList.includes("offbeat")) {
+                tur.singer.beatList.push("offbeat");
+            }
         }
 
         static setNoClock(turtle, blk) {
