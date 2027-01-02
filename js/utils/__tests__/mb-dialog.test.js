@@ -548,7 +548,7 @@ describe("MBDialog", () => {
             }
         });
 
-        test("windows.css keeps system dialogs compact and excludes them from full-screen mobile widget rules", () => {
+        test("windows.css keeps system dialogs compact and excludes overlays from full-screen mobile widget rules", () => {
             const fs = require("fs");
             const path = require("path");
             const windowsCss = fs.readFileSync(
@@ -560,7 +560,26 @@ describe("MBDialog", () => {
                 "utf8"
             );
 
-            expect(windowsCss).toMatch(
+            const fullScreenRule =
+                /#floatingWindows > \.windowFrame:not\(\.windowOverlay\):where\(:not\(\.mb-system-dialog\)\) \{\s*border-radius: 0;\s*border: none;\s*width: 100vw;\s*height: 100vh;/g;
+            expect(windowsCss.match(fullScreenRule) || []).toHaveLength(3);
+            for (const breakpoint of ["600px", "450px", "320px"]) {
+                const mediaStart = windowsCss.indexOf(`@media (max-width: ${breakpoint})`);
+                expect(mediaStart).toBeGreaterThan(-1);
+                const nextMedia = windowsCss.indexOf("@media ", mediaStart + 1);
+                const mediaBlock = windowsCss.slice(
+                    mediaStart,
+                    nextMedia === -1 ? undefined : nextMedia
+                );
+                expect(mediaBlock).toMatch(
+                    /#floatingWindows > \.windowFrame:not\(\.windowOverlay\):where\(:not\(\.mb-system-dialog\)\) \{\s*border-radius: 0;\s*border: none;\s*width: 100vw;\s*height: 100vh;/
+                );
+            }
+            // No full-screen widget rule may match system dialogs.
+            expect(windowsCss).not.toMatch(
+                /#floatingWindows > \.windowFrame:not\(\.windowOverlay\) \{/
+            );
+            expect(windowsCss).not.toMatch(
                 /#floatingWindows > \.windowFrame:not\(\.mb-system-dialog\)/
             );
             expect(windowsCss).toMatch(
@@ -579,11 +598,32 @@ describe("MBDialog", () => {
                 /#floatingWindows > \.windowFrame\.mb-system-dialog > \.wfWinBody\s*\{[^}]*overflow-y:\s*auto/
             );
             expect(playOnlyCss).toMatch(
-                /\.play-only #floatingWindows > \.windowFrame:not\(\.mb-system-dialog\)/
+                /\.play-only #floatingWindows > \.windowFrame:not\(\.windowOverlay\):where\(:not\(\.mb-system-dialog\)\) \{\s*top: 0 !important;/
             );
             expect(playOnlyCss).toMatch(
-                /\.play-only #floatingWindows > \.windowFrame:not\(\.mb-system-dialog\) > \.wfTopBar/
+                /\.play-only #floatingWindows > \.windowOverlay \{\s*pointer-events: none !important;\s*\}/
             );
+            expect(playOnlyCss).toMatch(
+                /\.play-only\s+#floatingWindows\s+>\s+\.windowFrame:not\(\.windowOverlay\):where\(:not\(\.mb-system-dialog\)\)\s+>\s+\.wfTopBar\s*\{\s*position: sticky !important;/
+            );
+            // Every play-only sizing rule on a widget frame must exclude system
+            // dialogs (and overlays), so alerts and prompts stay compact.
+            const frameRules =
+                playOnlyCss.match(
+                    /\.play-only\s+#floatingWindows\s+>\s+\.windowFrame[^{]*\{[^}]*\}/g
+                ) || [];
+            const sizingRules = frameRules.filter(rule =>
+                /\b(top|left|width|max-width|height|max-height):[^;]*!important/.test(rule)
+            );
+            expect(sizingRules.length).toBeGreaterThan(0);
+            for (const rule of sizingRules) {
+                const selector = rule.slice(0, rule.indexOf("{")).trim();
+                expect(selector).toContain(":not(.windowOverlay)");
+                // Use :where() so the dialog exclusion adds no specificity; a
+                // plain :not(.mb-system-dialog) would tie with the themes.css
+                // rule that keeps a rolled-up shortcuts frame short.
+                expect(selector).toContain(":where(:not(.mb-system-dialog))");
+            }
         });
     });
 

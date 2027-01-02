@@ -32,6 +32,16 @@
 
 /* exported PitchStaircaseSteps */
 
+// Playback holds row indices and must release the original frequencies before a splice.
+const stopStairPlaybackBeforeEdit = widget => {
+    if (widget._isPlayingScale) {
+        widget._stopScale();
+    }
+    if (widget._isPlayingAll) {
+        widget._stopChord();
+    }
+};
+
 const _bigGcd = (a, b) => {
     let x = a < 0n ? -a : a;
     let y = b < 0n ? -b : b;
@@ -177,13 +187,7 @@ class PitchStaircaseSteps {
             return false;
         }
 
-        // Playback holds row indices, so stop it before removing a stair.
-        if (this._isPlayingScale) {
-            this._stopScale();
-        }
-        if (this._isPlayingAll) {
-            this._stopChord();
-        }
+        stopStairPlaybackBeforeEdit(this);
 
         // Remove the last entry...
         const i = this._history.pop();
@@ -259,6 +263,7 @@ class PitchStaircaseSteps {
         }
 
         const obj = frequencyToPitch(newFrequency);
+        stopStairPlaybackBeforeEdit(this);
         let foundStep = false;
         let repeatStep = false;
         let isStepDeleted = true;

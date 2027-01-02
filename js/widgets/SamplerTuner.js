@@ -244,8 +244,8 @@ const SamplerTuner = {
                             pitchElement.textContent = pitch.toFixed(2);
                             noteElement.textContent =
                                 cents === 0
-                                    ? ` ${note} (Perfect)`
-                                    : ` ${note}, off by ${cents} cents`;
+                                    ? ` ${note} (${_("Perfect")})`
+                                    : ` ${note}, ` + _("off by %s cents").replace(/%s/g, cents);
                         } else {
                             pitchElement.textContent = "---";
                             noteElement.textContent = "---";
