@@ -177,7 +177,7 @@ const MusicKeyboardInput = {
                     ele.style.backgroundColor = platformColor.orange;
                     temp1[id] = ele.getAttribute("alt").split("__")[0];
                     if (temp1[id] === "hertz") {
-                        temp2[id] = parseInt(ele.getAttribute("alt").split("__")[1], 10);
+                        temp2[id] = Number(ele.getAttribute("alt").split("__")[1]);
                     } else {
                         temp2[id] = resolveSynthNoteName(
                             temp1[id],
@@ -293,7 +293,7 @@ const MusicKeyboardInput = {
                         this.activity.logo.synth.stopSound(0, this.instrumentMapper[id], temp2[id]);
                         this._notesPlayed.push({
                             startTime: chordStartTimes[id],
-                            noteOctave: temp2[id],
+                            noteOctave: temp1[id] === "drum" ? "drumnull" : temp2[id],
                             objId: id,
                             duration: processedDuration,
                             voice: this.instrumentMapper[id],
