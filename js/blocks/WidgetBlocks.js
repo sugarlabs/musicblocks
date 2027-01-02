@@ -19,13 +19,16 @@
    RhythmRuler, FILTERTYPES, instrumentsFilters, DEFAULTFILTERTYPE,
    TemperamentWidget, TimbreWidget, ModeWidget, PitchSlider,
    MusicKeyboard, PitchStaircase, SampleWidget, _THIS_IS_MUSIC_BLOCKS_,
-   AIWidget, AIDebuggerWidget, Arpeggio, LegoWidget, ChordBuilderWidget, requirejs
+   AIWidget, AIDebuggerWidget, Arpeggio, LegoWidget, ChordBuilderWidget, requirejs,
+   clampNumber
  */
 
 /*
    Global locations
    - js/utils/utils.js
         _
+   - js/utils/utils-logic.js
+        clampNumber
    - js/logo.js
     NOINPUTERRORMSG
    - js/widgets/meterwidget.js
@@ -329,11 +332,16 @@ function setupWidgetBlocks(activity) {
                     activity.errorMsg(_("Release value should be from 0-100."));
                 }
 
+                // The synth throws on values out of range, which leaves the program stuck.
+                const [attack, decay, sustain, release] = args.map(
+                    arg => clampNumber(Number(arg), 0, 100) / 100
+                );
+
                 // Push envelope values to corresponding arrays
-                tur.singer.attack.push(args[0] / 100);
-                tur.singer.decay.push(args[1] / 100);
-                tur.singer.sustain.push(args[2] / 100);
-                tur.singer.release.push(args[3] / 100);
+                tur.singer.attack.push(attack);
+                tur.singer.decay.push(decay);
+                tur.singer.sustain.push(sustain);
+                tur.singer.release.push(release);
             }
 
             if (logo.inTimbre) {

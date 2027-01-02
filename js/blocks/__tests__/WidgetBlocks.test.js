@@ -21,6 +21,7 @@
  */
 
 global._ = s => s;
+global.clampNumber = require("../../utils/utils-logic").clampNumber;
 global.NOINPUTERRORMSG = "No input error";
 global.DEFAULTVOICE = "defaultVoice";
 global.DEFAULTMODE = "major";
@@ -436,6 +437,25 @@ describe("setupWidgetBlocks", () => {
             const envelope = getBlock("envelope");
             envelope.flow([50, 50, 50, -5], logo, 0, "envBlk");
             expect(activity.errorMsg).toHaveBeenCalledWith("Release value should be from 0-100.");
+        });
+
+        it("limits out-of-range values to 0-100", () => {
+            const envelope = getBlock("envelope");
+            const singer = activity.turtles.ithTurtle(0).singer;
+            envelope.flow([150, -10, 150, -5], logo, 0, "envBlk");
+            expect(singer.attack.at(-1)).toBe(1);
+            expect(singer.decay.at(-1)).toBe(0);
+            expect(singer.sustain.at(-1)).toBe(1);
+            expect(singer.release.at(-1)).toBe(0);
+        });
+
+        it("still reads numbers given as text", () => {
+            const envelope = getBlock("envelope");
+            const singer = activity.turtles.ithTurtle(0).singer;
+            envelope.flow([50, "60", "70", "80"], logo, 0, "envBlk");
+            expect(singer.decay.at(-1)).toBe(0.6);
+            expect(singer.sustain.at(-1)).toBe(0.7);
+            expect(singer.release.at(-1)).toBe(0.8);
         });
     });
 
