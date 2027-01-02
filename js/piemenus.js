@@ -2533,6 +2533,9 @@ const piemenuNumber = (block, wheelValues, selectedValue) => {
     const that = block;
 
     const __selectionChanged = () => {
+        if (that._numberWheel.selectedNavItemIndex >= wheelValues.length) {
+            return;
+        }
         that.value = wheelValues[that._numberWheel.selectedNavItemIndex];
         that.text.text = wheelLabels[that._numberWheel.selectedNavItemIndex];
 
@@ -2632,7 +2635,7 @@ const piemenuNumber = (block, wheelValues, selectedValue) => {
         block.label.focus();
     }
     // Hide the widget when the selection is made.
-    for (let i = 0; i < wheelLabels.length; i++) {
+    for (let i = 0; i < wheelValues.length; i++) {
         block._numberWheel.navItems[i].navigateFunction = () => {
             __selectionChanged();
             __exitMenu();
@@ -2902,6 +2905,9 @@ const piemenuColor = (block, wheelValues, selectedValue, mode) => {
     const that = block;
 
     const __selectionChanged = () => {
+        if (that._numberWheel.selectedNavItemIndex >= wheelValues.length) {
+            return;
+        }
         that.value = wheelValues[that._numberWheel.selectedNavItemIndex];
         that.text.text = wheelLabels[that._numberWheel.selectedNavItemIndex];
 
@@ -2988,7 +2994,7 @@ const piemenuColor = (block, wheelValues, selectedValue, mode) => {
     }
 
     // Hide the widget when the selection is made.
-    for (let i = 0; i < wheelLabels.length; i++) {
+    for (let i = 0; i < wheelValues.length; i++) {
         block._numberWheel.navItems[i].navigateFunction = () => {
             __selectionChanged();
             __exitMenu();
