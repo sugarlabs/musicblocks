@@ -686,17 +686,38 @@ var _getStepSize = (keySignature, pitch, direction, transposition, temperament, 
         return false;
     };
 
+    /**
+     * The interval of one scalar step from the degree at the given index.
+     *
+     * An EDO with fewer steps than the mode has degrees puts two degrees on one
+     * pitch, so the interval between them is 0. A step that returned 0 would leave
+     * the walker on the same pitch for every further step, so a scalar step means
+     * "the next degree that sounds different": the zero intervals are walked over
+     * and the step is the sum of the intervals up to that degree. A degree that
+     * shares a pitch with the one before it is therefore not a separate step, which
+     * is what the walker, the transposition and the distance measure all assume.
+     * @param {number} index - Index of the degree in the scale.
+     * @param {string} dir - "up" or "down".
+     * @returns {number} The interval in EDO steps, never 0 unless the whole mode is.
+     */
+    const degreeStep = (index, dir) => {
+        const count = halfSteps.length;
+        let step = 0;
+        if (dir === "up") {
+            for (let n = 0; n < count && step === 0; n++) {
+                step += halfSteps[(index + n) % count];
+            }
+            return step;
+        }
+        for (let n = 1; n <= count && step === 0; n++) {
+            step -= halfSteps[(((index - n) % count) + count) % count];
+        }
+        return step;
+    };
+
     let ii = scale.findIndex(scale => logicalEquals(scale, pitch));
     if (ii !== -1) {
-        if (direction === "up") {
-            return halfSteps[ii];
-        } else {
-            if (ii > 0) {
-                return -halfSteps[ii - 1];
-            } else {
-                return -last(halfSteps);
-            }
-        }
+        return degreeStep(ii, direction);
     }
 
     if (currentEDO === 12 && ii === -1) {
@@ -718,15 +739,7 @@ var _getStepSize = (keySignature, pitch, direction, transposition, temperament, 
     }
 
     if (ii !== -1) {
-        if (direction === "up") {
-            return halfSteps[ii];
-        } else {
-            if (ii > 0) {
-                return -halfSteps[ii - 1];
-            } else {
-                return -last(halfSteps);
-            }
-        }
+        return degreeStep(ii, direction);
     }
 
     // Pitch is not in the consonant scale of this key, so we need to

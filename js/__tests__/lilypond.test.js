@@ -2336,17 +2336,32 @@ describe("processLilypondNotes - custom modes in any key", () => {
         expect(modes).toBe("");
     });
 
-    it.each([
+    it("leaves out the key of a seven-note mode with a step two semitones from its letter", () => {
         // C D♭ D E♭ E F G: E would be D, two semitones from its letter.
-        ["a step two semitones from its letter", [1, 1, 1, 1, 1, 2, 5]],
-        // A 24-EDO mode whose last note lands on the octave in 12-EDO.
-        ["its last note on the octave", [4, 4, 2, 4, 4, 5, 1]]
-    ])("leaves out the key of a seven-note mode with %s", (_, pattern) => {
         const { MUSICALMODES } = jest.requireActual("../utils/musicutils-modecore");
-        MUSICALMODES["seven steps"] = pattern;
+        MUSICALMODES["seven steps"] = [1, 1, 1, 1, 1, 2, 5];
         try {
             const { notes, modes } = exportKey("C", "seven steps");
             expect(notes).not.toContain("\\key");
+            expect(modes).toBe("");
+        } finally {
+            delete MUSICALMODES["seven steps"];
+        }
+    });
+
+    it("writes the key a mode lands on once its steps are rescaled to 12-EDO", () => {
+        // A mode stored in 24-EDO steps is rescaled into the project's 12-EDO
+        // before it plays, and the rescaled scale closes on the octave, so the
+        // notes played are a 12-EDO scale and the export writes their key.
+        // Before the rescaling kept the octave, this pattern overshot it and no
+        // key was written, because no key could have matched the notes.
+        const { MUSICALMODES } = jest.requireActual("../utils/musicutils-modecore");
+        MUSICALMODES["seven steps"] = [4, 4, 2, 4, 4, 5, 1];
+        try {
+            const { notes, modes } = exportKey("C", "seven steps");
+            expect(notes).toContain(
+                "\\key c #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,NATURAL) (3 . ,NATURAL) (4 . ,NATURAL) (5 . ,NATURAL) (6 . ,NATURAL) )"
+            );
             expect(modes).toBe("");
         } finally {
             delete MUSICALMODES["seven steps"];

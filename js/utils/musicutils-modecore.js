@@ -910,10 +910,16 @@ var MOVABLE_TONIC_DEGREE = {
 /**
  * Convert a step pattern from its native EDO to steps in the given EDO.
  *
- * Uses cumulative positions (not per-interval rounding) so the total interval
- * sum is preserved as closely as possible. Each step is at least 1 so stepping
- * never gets stuck on a repeated note. When the pattern's steps already sum to
- * the requested EDO this is the identity.
+ * Each degree's position in the source scale is mapped onto the target EDO by
+ * cumulative rounding, and the steps are read off those positions. When a
+ * mode has more degrees than the EDO has steps (a seven-degree mode in 5 EDO
+ * cannot step seven times inside five), two degrees land on the same pitch and
+ * the interval between them is 0. That is the only answer that keeps the
+ * pattern inside one octave: widening a collapsed interval to 1, as this used
+ * to do, adds a step the octave does not have, so the pattern overshot by one
+ * step per collapsed degree and the scale never closed on the tonic. Where no
+ * interval collapses the result is unchanged, and a pattern that already sums
+ * to the EDO is returned as it is.
  * @function
  * @param {Array} pattern - The source step pattern (e.g. major [2, 2, 1, 2, 2, 2, 1]).
  * @param {number} edo - Number of steps per octave.
@@ -924,21 +930,23 @@ var scalePatternToEDO = (pattern, edo) => {
     if (srcSum === edo) {
         return pattern.slice();
     }
-    const result = [];
+    // Cumulative positions, so the total interval is preserved as closely as
+    // the rounding allows: the last position is exactly one octave.
+    const positions = [0];
     let cumSrc = 0;
-    let cumDst = 0;
     for (let i = 0; i < pattern.length; i++) {
         cumSrc += pattern[i];
-        const newCumPos = Math.round((cumSrc * edo) / srcSum);
-        let step = newCumPos - cumDst;
-        // When EDO < scale degrees (e.g. 5-EDO major), cumulative rounding
-        // can produce 0-length intervals. Ensure minimum step of 1 so that
-        // stepping never gets stuck on a repeated note.
-        if (step < 1) {
-            step = 1;
-        }
-        result.push(step);
-        cumDst += step;
+        positions.push(Math.round((cumSrc * edo) / srcSum));
+    }
+    // Every degree stays below the octave, so the final interval closes on it.
+    // Without this a mode that runs out of steps before it runs out of degrees
+    // (C major in 5 EDO) put its leading tone on the octave itself.
+    for (let i = 1; i < positions.length - 1; i++) {
+        positions[i] = Math.min(positions[i], edo - 1);
+    }
+    const result = [];
+    for (let i = 0; i < pattern.length; i++) {
+        result.push(positions[i + 1] - positions[i]);
     }
     return result;
 };

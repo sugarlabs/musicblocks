@@ -131,6 +131,24 @@ describe("musicutils-buildscale", () => {
         expect(buildscale.getInterval(-2, "C major", "C")).toBe(-3);
     });
 
+    it("steps over a degree that shares its pitch in a small EDO", () => {
+        // 5-EDO C major puts E and F on one pitch, and A and B on another. A
+        // scalar step is the next degree that sounds different, so E steps to G
+        // rather than back onto E, and five steps from C close the octave.
+        expect(buildscale.buildScale("C major", 5)).toEqual([
+            ["C", "D", "E", "E", "G", "A", "A", "C"],
+            [1, 1, 0, 1, 1, 0, 1]
+        ]);
+        expect(buildscale._getStepSize("C major", "E", "up", 0, "equal", 5)).toBe(1);
+        expect(buildscale._getStepSize("C major", "E", "down", 0, "equal", 5)).toBe(-1);
+        expect(buildscale._getStepSize("C major", "B", "up", 0, "equal", 5)).toBe(1);
+        const octave = ["C", "D", "E", "G", "A"].reduce(
+            (sum, pitch) => sum + buildscale._getStepSize("C major", pitch, "up", 0, "equal", 5),
+            0
+        );
+        expect(octave).toBe(5);
+    });
+
     it("preserves seven-note spellings in 21-note meantone", () => {
         expect(buildscale.buildScale("C major", 21)).toEqual([
             ["C", "D", "E", "F", "G", "A", "B", "C"],
