@@ -54,6 +54,14 @@ const showMsg = function (data) {
 //* arg-globals *//
 const nutritionBlock = globalActivity.blocks.blockList[blk];
 const conns = nutritionBlock.connections;
+const getFoodData = function (index) {
+    const blockFoodData = globalActivity.logo.pluginVars['nutrition']['foodData'][globalActivity.blocks.blockList[conns[1]]?.name];
+    if (blockFoodData === undefined) {
+        globalActivity.errorMsg(NOINPUTERRORMSG, blk);
+        return 0;
+    }
+    return blockFoodData[index];
+};
 
 //* block-globals *//
 const get_eatme = function (name, label) {
@@ -311,27 +319,27 @@ nutritionBlock.value = globalActivity.logo.pluginVars['nutrition']['carbohydrate
 nutritionBlock.value = globalActivity.logo.pluginVars['nutrition']['fat'];
 
 //* arg:get_calories *//
-const blockFoodData = globalActivity.logo.pluginVars['nutrition']['foodData'][globalActivity.blocks.blockList[conns[1]].name];
-nutritionBlock.value = blockFoodData[0];
+nutritionBlock.value = getFoodData(0);
 
 //* arg:get_protein *//
-const blockFoodData = globalActivity.logo.pluginVars['nutrition']['foodData'][globalActivity.blocks.blockList[conns[1]].name];
-nutritionBlock.value = blockFoodData[1];
+nutritionBlock.value = getFoodData(1);
 
 //* arg:get_carbohydrates *//
-const blockFoodData = globalActivity.logo.pluginVars['nutrition']['foodData'][globalActivity.blocks.blockList[conns[1]].name];
-nutritionBlock.value = blockFoodData[2];
+nutritionBlock.value = getFoodData(2);
 
 //* arg:get_fiber *//
-const blockFoodData = globalActivity.logo.pluginVars['nutrition']['foodData'][globalActivity.blocks.blockList[conns[1]].name];
-nutritionBlock.value = blockFoodData[3];
+nutritionBlock.value = getFoodData(3);
 
 //* arg:get_fat *//
-const blockFoodData = globalActivity.logo.pluginVars['nutrition']['foodData'][globalActivity.blocks.blockList[conns[1]].name];
-nutritionBlock.value = blockFoodData[4];
+nutritionBlock.value = getFoodData(4);
 
 //* arg:get_name *//
-nutritionBlock.value = globalActivity.blocks.blockList[conns[1]].name;
+if (!globalActivity.blocks.blockList[conns[1]]) {
+    globalActivity.errorMsg(NOINPUTERRORMSG, blk);
+    nutritionBlock.value = 0;
+} else {
+    nutritionBlock.value = globalActivity.blocks.blockList[conns[1]].name;
+}
 
 //* palette-icon:food *//
 <svg xmlns="http://www.w3.org/2000/svg" width="55" height="55" viewBox="0 0 55 55"><g transform="matrix(.17664 0 0 .17664 5.327 2.929)" fill="none" stroke="#808080" stroke-linecap="round" stroke-width="8.492"><path d="m4.109 146.44c-4.866-30.845 7.585-67.26 30.909-88.02 19.819-17.643 53.962-15.281 80.15-21.569 14.601-3.506 41.696-9.16 56.36-5.944 26.19 5.742 40.579 17.94 58.801 41.645 10.05 13.07 15.215 35.519 17.245 51.883 5.296 42.693-41.793 122.62-51.33 130.73-12.287 10.457-41.758 13.398-59.729 21.539-9.744 4.414-45.527-2.479-55.56-6.178-19.01-7.01-68.21-69.33-76.845-124.08z"/><path d="m77.16 62.47c0 0 22.54 8.764 34.35 8.96 17.02.283 48.784-11.947 48.784-11.947"/><path d="m113 70.43c0 0 10.1-56.838 28.872-68.2 4.192-2.537 10.515 2.713 12.943 6.969 2.057 3.606 2.857 9.999-.498 12.445-2.505 1.826-6.954-4.852-8.96-2.489-6.242 7.355-18.418 47.788-18.418 47.788"/></g></svg>
