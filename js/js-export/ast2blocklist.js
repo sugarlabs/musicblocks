@@ -234,6 +234,191 @@ class AST2BlockList {
     }
 
     /**
+     * Calls visit for every identifier in a node that can name a variable, with the node that
+     * holds it. Names of properties, as in `mouse.i` or `{ i: 1 }`, are left out. When visit
+     * returns false for a node, what is inside it is skipped.
+     *
+     * @param {Object} node - Acorn-generated AST (or part of one)
+     * @param {Function} visit - called with each node and the node around it
+     * @param {Object} [parent] - node around this one
+     * @returns {void}
+     */
+    static _walkVariables(node, visit, parent = null) {
+        if (Array.isArray(node)) {
+            node.forEach(child => AST2BlockList._walkVariables(child, visit, parent));
+            return;
+        }
+        if (node === null || typeof node !== "object") return;
+        if (visit(node, parent) === false) return;
+        for (const [key, value] of Object.entries(node)) {
+            if ((key === "property" || key === "key") && !node.computed) continue;
+            AST2BlockList._walkVariables(value, visit, node);
+        }
+    }
+
+    /**
+     * Returns the counter of a for loop.
+     *
+     * @param {Object} node - Acorn-generated AST node
+     * @returns {Object|null} identifier the loop declares first, or null
+     */
+    static _loopCounter(node) {
+        if (node.type !== "ForStatement" || node.init?.type !== "VariableDeclaration") return null;
+        const { id } = node.init.declarations[0];
+        return id.type === "Identifier" ? id : null;
+    }
+
+    /**
+     * Whether a function has a variable of its own with a name, so that the name can't mean a
+     * variable from outside it.
+     *
+     * @param {Object} node - Acorn-generated AST of a function
+     * @param {String} name - name of the variable
+     * @returns {Boolean}
+     */
+    static _declaresVariable(node, name) {
+        let declared = node.params.some(
+            param => param.type === "Identifier" && param.name === name
+        );
+        AST2BlockList._walkVariables(node.body, child => {
+            if (/Function/.test(child.type)) return false;
+            // `let` and `const` count only at the top of the function, `var` also in a block
+            if (
+                child.type === "VariableDeclaration" &&
+                (child.kind === "var" || (node.body.body || []).includes(child)) &&
+                child.declarations.some(({ id }) => id.type === "Identifier" && id.name === name)
+            ) {
+                declared = true;
+            }
+            return !declared;
+        });
+        return declared;
+    }
+
+    /**
+     * Returns the places where a loop reads its counter, in its body or to set how often it
+     * runs. A loop inside it that declares a counter of the same name has its own, so it is
+     * skipped. A Repeat block sets how often it runs beforehand, so a body that changes its
+     * counter is rejected.
+     *
+     * @param {Object} loop - for loop with a counter
+     * @returns {Object[]} identifiers that are the counter
+     */
+    static _loopCounterUses(loop) {
+        const { name } = AST2BlockList._loopCounter(loop);
+        const uses = [];
+        const inFunction = new Set();
+        let changed = false;
+        const parts = [...loop.init.declarations.slice(1), loop.body];
+        AST2BlockList._walkVariables(parts, (node, parent) => {
+            if (AST2BlockList._loopCounter(node)?.name === name) {
+                // `var` declares the same counter again, unless the loop is in a function
+                if (node.init.kind === "var" && !inFunction.has(node)) changed = true;
+                return false;
+            }
+            if (/Function/.test(node.type)) {
+                // The name means another variable in a function that declares it
+                if (AST2BlockList._declaresVariable(node, name)) return false;
+                AST2BlockList._walkVariables(node, child => {
+                    inFunction.add(child);
+                    return true;
+                });
+            }
+            if (node.type !== "Identifier" || node.name !== name) return true;
+            uses.push(node);
+            if (
+                (parent.type === "AssignmentExpression" && parent.left === node) ||
+                parent.type === "UpdateExpression" ||
+                (parent.type === "VariableDeclarator" && parent.id === node) ||
+                (parent.params || []).includes(node)
+            ) {
+                changed = true;
+            }
+            return true;
+        });
+        if (changed) {
+            throw { prefix: "Unsupported statement: ", start: loop.start, end: loop.end };
+        }
+        return uses;
+    }
+
+    /**
+     * A Repeat block has no counter, so a counter that is used becomes a box. Boxes are shared by
+     * the whole project, unlike a counter, so gives every such counter a name of its own:
+     * otherwise the loop would overwrite a variable, or a counter in an action or another
+     * mouse, that has the same name. Renames in place.
+     *
+     * @param {Object} AST - Acorn-generated AST of the program
+     * @returns {void}
+     */
+    static _nameLoopCounters(AST) {
+        const loops = [];
+        const inLoops = new Set();
+        const original = new Set();
+        const find = (node, scope) => {
+            AST2BlockList._walkVariables(node, child => {
+                if (child !== node && /Function/.test(child.type)) {
+                    find(child, child);
+                    return false;
+                }
+                const counter = AST2BlockList._loopCounter(child);
+                if (counter) {
+                    const uses = AST2BlockList._loopCounterUses(child);
+                    const own = [counter, child.test?.left, child.update?.argument, ...uses].filter(
+                        id => id?.type === "Identifier" && id.name === counter.name
+                    );
+                    own.forEach(id => inLoops.add(id));
+                    original.add(counter.name);
+                    if (uses.length > 0) loops.push({ loop: child, own, scope });
+                }
+                return true;
+            });
+        };
+        find(AST, AST);
+        if (loops.length === 0) return;
+
+        // Names of everything else, including boxes named by a string
+        const taken = new Set();
+        AST2BlockList._walkVariables(AST, node => {
+            if (node.type === "Identifier" && !inLoops.has(node)) taken.add(node.name);
+            if (node.type === "Literal" && typeof node.value === "string") taken.add(node.value);
+            return true;
+        });
+
+        for (const { loop, own, scope } of loops) {
+            const { name } = own[0];
+            if (loop.init.kind === "var") {
+                // Unlike `let`, `var` can be read outside the loop, where it is not renamed
+                AST2BlockList._walkVariables(scope, node => {
+                    if (
+                        node !== scope &&
+                        /Function/.test(node.type) &&
+                        AST2BlockList._declaresVariable(node, name)
+                    ) {
+                        return false;
+                    }
+                    if (node.type === "Identifier" && node.name === name && !inLoops.has(node)) {
+                        throw {
+                            prefix: "Unsupported statement: ",
+                            start: loop.start,
+                            end: loop.end
+                        };
+                    }
+                    return true;
+                });
+            }
+            let unique = name;
+            for (let n = 2; taken.has(unique) || (n > 2 && original.has(unique)); n++) {
+                unique = `${name}${n}`;
+            }
+            taken.add(unique);
+            own.forEach(id => {
+                id.name = unique;
+            });
+        }
+    }
+
+    /**
      * Rewrites, in place, the code JSGenerate writes for Stop blocks back to
      * plain `break` statements, which the config maps to the Stop block:
      * - `{ let f = false; loop { ...; f = true; ...; if (f) break; } }` becomes
@@ -612,6 +797,7 @@ class AST2BlockList {
         // A rejected conversion throws before its functions pop their Stop flags.
         AST2BlockList._declaredStopFlags = [];
         AST2BlockList._normalizeStops(AST);
+        AST2BlockList._nameLoopCounters(AST);
         let trees = _astToTree(AST, config);
         return _treeToBlockList(trees, config);
 
@@ -822,6 +1008,43 @@ class AST2BlockList {
                 }
                 if (!("name" in pair)) {
                     return;
+                }
+
+                // Keep a counter that the loop body reads in a box: set it to 0 before the
+                // Repeat block and add 1 to it at the end of the body.
+                if (pair.name === "repeat" && AST2BlockList._loopCounterUses(bodyAST).length > 0) {
+                    const { start, end } = bodyAST;
+                    const counter = bodyAST.init.declarations[0];
+                    _createNodeAndAddToTree(
+                        {
+                            type: "VariableDeclaration",
+                            kind: "var",
+                            declarations: [counter],
+                            start,
+                            end
+                        },
+                        parent
+                    );
+                    const addOne = {
+                        type: "ExpressionStatement",
+                        expression: {
+                            type: "AssignmentExpression",
+                            operator: "=",
+                            left: counter.id,
+                            right: {
+                                type: "BinaryExpression",
+                                operator: "+",
+                                left: counter.id,
+                                right: { type: "Literal", value: 1, raw: "1" }
+                            }
+                        },
+                        start,
+                        end
+                    };
+                    bodyAST = {
+                        ...bodyAST,
+                        body: { ...bodyAST.body, body: [...bodyAST.body.body, addOne] }
+                    };
                 }
 
                 let node = {};
