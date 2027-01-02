@@ -2061,6 +2061,73 @@ describe("Test 12: Tempo", () => {
         changes.forEach((change, i) => expect(notes[4 * i + 3][4][0]).toBe(change[0] + 5));
     });
 
+    it.each(["0", "-2", "NaN", "Infinity", "", " ", null])(
+        "keeps valid divisions after %p",
+        async value => {
+            const divisions = value === null ? "" : `<divisions>${value}</divisions>`;
+            const xml = scorePartwise(
+                SIMPLE_NOTE("C", 4, "quarter") +
+                    `<attributes>${divisions}</attributes>` +
+                    "<forward><duration>4</duration></forward>" +
+                    "<note><pitch><step>D</step><octave>4</octave></pitch><duration>4</duration></note>"
+            );
+            const { blocks } = await parseAndCapture(xml);
+
+            expect(noteValues(blocks).map(([n, d]) => n / d)).toEqual([1 / 4, 1 / 8, 1 / 8]);
+            expect(blocks.filter(block => blockName(block) === "rest2")).toHaveLength(1);
+        }
+    );
+
+    it("uses the preceding divisions when a backup starts at a divisions change", async () => {
+        const note = (step, duration, voice = 1) =>
+            `<note><pitch><step>${step}</step><octave>4</octave></pitch>` +
+            `<duration>${duration}</duration><voice>${voice}</voice></note>`;
+        const xml =
+            '<score-partwise><part id="P1"><measure number="1">' +
+            "<attributes><divisions>4</divisions></attributes>" +
+            note("C", 4) +
+            "<attributes><divisions>8</divisions></attributes>" +
+            note("D", 8) +
+            "<backup><duration>8</duration></backup><backup><duration>4</duration></backup>" +
+            note("G", 4, 2) +
+            "<forward><duration>4</duration></forward>" +
+            note("A", 4, 2) +
+            '</measure><measure number="2">' +
+            note("E", 8) +
+            "</measure></part></score-partwise>";
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(blocks.filter(block => blockName(block) === "start")).toHaveLength(2);
+        expect(noteValues(blocks).map(([n, d]) => n / d)).toEqual([
+            1 / 4,
+            1 / 4,
+            1 / 4,
+            1 / 4,
+            1 / 8,
+            1 / 8,
+            1 / 4
+        ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it("keeps a tempo change after backing up across a divisions change", async () => {
+        const xml = scorePartwise(
+            "<note><rest/><duration>4</duration></note>".repeat(2) +
+                "<attributes><divisions>8</divisions></attributes>" +
+                "<note><rest/><duration>8</duration></note>" +
+                "<backup><duration>8</duration></backup><backup><duration>4</duration></backup>" +
+                '<sound tempo="90"/>',
+            "<divisions>4</divisions>"
+        );
+        const { blocks } = await parseAndCapture(xml);
+        const notes = blocks.filter(b => blockName(b) === "newnote");
+        const tempo = blocks.find(b => blockName(b) === "setbpm3");
+
+        expect(tempos(blocks)).toEqual([90]);
+        expect(tempo[4][0]).toBe(notes[0][4][3]);
+        expect(notes[1][4][0]).toBe(tempo[0] + 5);
+    });
+
     it("applies divisions from their position in the measure and carries them forward", async () => {
         const pitch = (step, duration) =>
             `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>${duration}</duration></note>`;
