@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global _, MBDialog, MB_GIT_BACKEND_URL, pubsub */
+/* global _, MBDialog, MB_GIT_BACKEND_URL, pubsub, $j */
 /* exported GitDropdownUI */
 
 const gitStorage = {
@@ -436,6 +436,38 @@ class GitDropdownUI {
         }, 0);
     }
 
+    _positionMenu() {
+        const trigger = document.getElementById("gitProjectBtn");
+        const menu = document.getElementById("gitdropdown");
+        if (!trigger?.getBoundingClientRect || !menu?.getBoundingClientRect) return;
+
+        const triggerRect = trigger.getBoundingClientRect();
+        const availableWidth = Math.max(0, window.innerWidth - 16);
+        menu.style.maxWidth = `${availableWidth}px`;
+        if (availableWidth < 200) {
+            menu.style.setProperty("min-width", `${availableWidth}px`, "important");
+        } else {
+            menu.style.removeProperty("min-width");
+        }
+        const menuRect = menu.getBoundingClientRect();
+        const left = Math.max(
+            8,
+            Math.min(triggerRect.right - menuRect.width, window.innerWidth - menuRect.width - 8)
+        );
+        const top = Math.max(8, Math.min(triggerRect.bottom, window.innerHeight - 80));
+        // Escape the toolbar scroll container clipping on small screens.
+        menu.style.position = "fixed";
+        menu.style.left = `${left}px`;
+        menu.style.top = `${top}px`;
+        // Override the shared dropdown rule's !important height cap.
+        menu.style.setProperty(
+            "max-height",
+            `${Math.max(0, window.innerHeight - top - 8)}px`,
+            "important"
+        );
+        menu.style.overflowY = "auto";
+    }
+
     _bindButtons() {
         const btn = document.getElementById("gitProjectBtn");
         if (btn) {
@@ -444,8 +476,35 @@ class GitDropdownUI {
             btn.addEventListener("focus", sync);
             // Dismiss the hover tooltip after the dropdown opens.
             // Deferred so it runs after toolbar-ui's own click → _syncMenuState.
-            btn.addEventListener("click", () => this._dismissAllTooltips());
+            const onOpen = () => {
+                this._dismissAllTooltips();
+                setTimeout(() => {
+                    const menu = document.getElementById("gitdropdown");
+                    if (menu?.classList?.contains("active") && typeof $j !== "undefined") {
+                        $j(menu).stop(true, true).show().css("opacity", 1);
+                    }
+                    this._positionMenu();
+                }, 0);
+                clearTimeout(this._menuReopenTimer);
+                // Materialize clears max-height after its 225 ms close animation.
+                this._menuReopenTimer = setTimeout(() => {
+                    const menu = document.getElementById("gitdropdown");
+                    if (menu && menu.style.display !== "none") this._positionMenu();
+                }, 225);
+            };
+            if (typeof $j !== "undefined") {
+                $j(btn).off("click.gitViewport").on("click.gitViewport", onOpen);
+            } else {
+                btn.addEventListener("click", onOpen);
+            }
         }
+
+        if (this._onMenuResize) window.removeEventListener("resize", this._onMenuResize);
+        this._onMenuResize = () => {
+            const menu = document.getElementById("gitdropdown");
+            if (menu && menu.style.display !== "none") this._positionMenu();
+        };
+        window.addEventListener("resize", this._onMenuResize);
 
         const bind = (id, fn) => {
             const el = document.getElementById(id);

@@ -143,6 +143,115 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
         gitDropdown.init(mockActivity);
     });
 
+    test("keeps the project menu inside a narrow viewport and below its trigger", () => {
+        const menu = {
+            style: Object.assign(document.createElement("div").style, {
+                left: "300px",
+                top: "64px"
+            }),
+            getBoundingClientRect: () => ({ left: 300, top: 64, width: 240, height: 300 })
+        };
+        const originalGet = document.getElementById;
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        mockBtn.getBoundingClientRect = () => ({ right: 312, bottom: 64 });
+        document.getElementById = jest.fn(id => (id === "gitdropdown" ? menu : originalGet(id)));
+        try {
+            window.innerWidth = 320;
+            window.innerHeight = 240;
+            gitDropdown._positionMenu();
+            expect(menu.style.left).toBe("72px");
+            expect(menu.style.top).toBe("64px");
+            expect(menu.style.maxWidth).toBe("304px");
+            expect(menu.style.maxHeight).toBe("168px");
+            expect(menu.style.getPropertyPriority("max-height")).toBe("important");
+            expect(menu.style.overflowY).toBe("auto");
+            window.innerWidth = 200;
+            gitDropdown._positionMenu();
+            expect(menu.style.minWidth).toBe("184px");
+            expect(menu.style.getPropertyPriority("min-width")).toBe("important");
+            window.innerWidth = 320;
+            gitDropdown._positionMenu();
+            expect(menu.style.minWidth).toBe("");
+        } finally {
+            document.getElementById = originalGet;
+            window.innerWidth = width;
+            window.innerHeight = height;
+        }
+    });
+
+    test("positions the menu after opening and repositions only visible menus on resize", () => {
+        jest.useFakeTimers();
+        const originalGet = document.getElementById;
+        const menu = { style: { display: "block" } };
+        const position = jest.spyOn(gitDropdown, "_positionMenu").mockImplementation(() => {});
+        const dismiss = jest.spyOn(gitDropdown, "_dismissAllTooltips").mockImplementation(() => {});
+        const remove = jest.spyOn(window, "removeEventListener");
+        const previousResize = gitDropdown._onMenuResize;
+        try {
+            gitDropdown._bindButtons();
+            expect(remove).toHaveBeenCalledWith("resize", previousResize);
+            const click = mockBtn.addEventListener.mock.calls.find(([type]) => type === "click")[1];
+            click();
+            expect(dismiss).toHaveBeenCalled();
+            expect(position).not.toHaveBeenCalled();
+            jest.runOnlyPendingTimers();
+            expect(position).toHaveBeenCalledTimes(1);
+            document.getElementById = jest.fn(id =>
+                id === "gitdropdown" ? menu : originalGet(id)
+            );
+            gitDropdown._onMenuResize();
+            expect(position).toHaveBeenCalledTimes(2);
+            menu.style.display = "none";
+            gitDropdown._onMenuResize();
+            expect(position).toHaveBeenCalledTimes(2);
+        } finally {
+            document.getElementById = originalGet;
+            remove.mockRestore();
+            dismiss.mockRestore();
+            position.mockRestore();
+            jest.useRealTimers();
+        }
+    });
+
+    test("positions jQuery opens and restores the cap after rapid reopening", () => {
+        jest.useFakeTimers();
+        const originalGet = document.getElementById;
+        const originalJ = global.$j;
+        const menu = { style: { display: "block", maxHeight: "" } };
+        const on = jest.fn();
+        global.$j = jest.fn(() => ({ off: () => ({ on }) }));
+        const position = jest.spyOn(gitDropdown, "_positionMenu").mockImplementation(() => {
+            menu.style.maxHeight = "168px";
+        });
+        document.getElementById = jest.fn(id => (id === "gitdropdown" ? menu : originalGet(id)));
+        try {
+            gitDropdown._bindButtons();
+            const open = on.mock.calls[0][1];
+            setTimeout(() => {
+                menu.style.maxHeight = "";
+            }, 225);
+            jest.advanceTimersByTime(100);
+            open();
+            jest.advanceTimersByTime(0);
+            expect(menu.style.maxHeight).toBe("168px");
+            jest.advanceTimersByTime(225);
+            expect(menu.style.maxHeight).toBe("168px");
+            expect(position).toHaveBeenCalledTimes(2);
+            open();
+            jest.advanceTimersByTime(0);
+            menu.style.display = "none";
+            position.mockClear();
+            jest.advanceTimersByTime(225);
+            expect(position).not.toHaveBeenCalled();
+        } finally {
+            global.$j = originalJ;
+            document.getElementById = originalGet;
+            position.mockRestore();
+            jest.useRealTimers();
+        }
+    });
+
     // ── 1. Toolbar State & Dynamic Tooltips ──────────────────────────────────
     describe("Toolbar Button & Tooltip Sync", () => {
         test("displays 'Start tracking my project' and create item when project is untracked", () => {
