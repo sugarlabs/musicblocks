@@ -140,6 +140,40 @@ describe("ManagedTimer", () => {
     });
 
     describe("clearAll", () => {
+        it("cancels the old run without cancelling a restart inside a timeout", () => {
+            const oldTick = jest.fn();
+            const oldTimeout = jest.fn();
+            const restarted = jest.fn();
+            timer.setInterval(oldTick, 10);
+            timer.setTimeout(oldTimeout, 30);
+            timer.setTimeout(() => {
+                expect(timer.clearAll()).toBe(2);
+                expect(timer.clearAll()).toBe(0);
+                timer.setTimeout(restarted, 5);
+            }, 15);
+
+            jest.advanceTimersByTime(50);
+
+            expect(oldTick).toHaveBeenCalledTimes(1);
+            expect(oldTimeout).not.toHaveBeenCalled();
+            expect(restarted).toHaveBeenCalledTimes(1);
+            expect(timer.getStats()).toMatchObject({ active: 0, cancelled: 2, fired: 3 });
+        });
+
+        it("ignores stale handles after a stop without counting them twice", () => {
+            const callback = jest.fn();
+            const timeout = timer.setGuardedTimeout(callback, 10, () => false);
+            const interval = timer.setGuardedInterval(callback, 10, () => false);
+
+            expect(timer.clearAll()).toBe(2);
+            expect(timer.clearTimeout(timeout)).toBe(false);
+            expect(timer.clearInterval(interval)).toBe(false);
+            jest.advanceTimersByTime(30);
+
+            expect(callback).not.toHaveBeenCalled();
+            expect(timer.getStats()).toMatchObject({ active: 0, cancelled: 2, suppressed: 0 });
+        });
+
         it("should clear all pending timers and intervals", () => {
             const cb1 = jest.fn();
             const cb2 = jest.fn();
