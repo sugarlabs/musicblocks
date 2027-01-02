@@ -83,6 +83,18 @@ describe("Utility Logic Functions", () => {
             expect(fileExt("archive.tar.gz")).toBe("gz");
         });
 
+        it.each([
+            ["https://example.org/song.MID?download=cover.png", "mid"],
+            ["https://example.org/song.tb#section", "tb"],
+            ["https://example.org", ""],
+            ["http://example.org/v1.2/project", ""],
+            ["https://example.org/.hidden", ""],
+            ["https://", ""],
+            ["song#1.MID", "mid"]
+        ])("reads the extension from the filename in %s", (file, expected) => {
+            expect(fileExt(file)).toBe(expected);
+        });
+
         it("returns empty string if no extension", () => {
             expect(fileExt("filename")).toBe("");
             expect(fileExt(null)).toBe("");
