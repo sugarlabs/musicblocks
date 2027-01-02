@@ -335,10 +335,9 @@ class Activity {
             "nomicrophone"
         ];
 
-        /* Global bridge functions for inline HTML event handlers.
-         * Inline onclick attributes require functions to exist on the global
-         * window object. These wrappers safely delegate the calls to the
-         * active Activity instance, keeping UI logic within Activity.
+        /* Global bridge functions kept for compatibility with any external callers
+         * that previously relied on the inline onclick attributes in index.html.
+         * Close buttons are wired via addEventListener below for CSP compliance.
          */
         window.hidePrintText = () => {
             if (globalActivity) {
@@ -351,6 +350,18 @@ class Activity {
                 globalActivity.hideErrorText();
             }
         };
+
+        const printCloseBtn = document.querySelector("#printText .msgCloseIcon");
+        if (printCloseBtn && !printCloseBtn.dataset.closeBound) {
+            printCloseBtn.dataset.closeBound = "true";
+            printCloseBtn.addEventListener("click", () => window.hidePrintText());
+        }
+
+        const errorCloseBtn = document.querySelector("#errorText .msgCloseIcon");
+        if (errorCloseBtn && !errorCloseBtn.dataset.closeBound) {
+            errorCloseBtn.dataset.closeBound = "true";
+            errorCloseBtn.addEventListener("click", () => window.hideErrorText());
+        }
 
         this.saveLocally = null;
         this.scrollBlockContainer = false;

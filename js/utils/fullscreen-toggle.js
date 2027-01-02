@@ -39,10 +39,8 @@ function closeFullscreen() {
     }
 }
 
-// Called from the inline onclick="setIcon()" on the fullscreen toolbar
-// button (index.html). Assigned to window explicitly (rather than relying on
-// top-level function declarations becoming window properties) so it stays
-// reachable the same way in both a classic <script> and under CommonJS tests.
+// Bound to #FullScreen click events below (without an inline onclick attribute)
+// and also exposed on window for compatibility with existing callers/tests.
 window.setIcon = setIcon;
 function setIcon() {
     var iconCode = document.querySelector("#FullScrIcon");
@@ -85,6 +83,11 @@ function handleFullscreenChange() {
             });
         }
     }
+}
+
+var fullScreenButton = document.querySelector("#FullScreen");
+if (fullScreenButton) {
+    fullScreenButton.addEventListener("click", setIcon);
 }
 
 document.addEventListener("fullscreenchange", handleFullscreenChange);

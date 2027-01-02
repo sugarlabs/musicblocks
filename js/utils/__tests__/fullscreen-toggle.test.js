@@ -85,9 +85,14 @@ describe("fullscreen-toggle", () => {
         expect(document.getElementById("FullScrIcon").textContent).toBe("");
     });
 
-    test("is reachable as window.setIcon for the inline onclick handler", () => {
+    test("is reachable as window.setIcon and binds click on #FullScreen", () => {
+        document.documentElement.requestFullscreen = jest.fn();
         require("../fullscreen-toggle");
         expect(typeof window.setIcon).toBe("function");
+
+        document.getElementById("FullScreen").click();
+        expect(document.documentElement.requestFullscreen).toHaveBeenCalled();
+        expect(document.getElementById("FullScrIcon").textContent).toBe("");
     });
 
     test.each(["webkitRequestFullscreen", "msRequestFullscreen", "mozRequestFullscreen"])(
