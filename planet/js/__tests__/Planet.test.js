@@ -895,8 +895,66 @@ describe("Planet", () => {
             }
         );
 
+        it.each([
+            ["deleted", {}, false],
+            ["null", { previous: null }, false],
+            ["inherited", Object.create({ previous: { ProjectName: "old" } }), false],
+            ["deleted during rename", Object.create({ previous: { ProjectName: "old" } }), true]
+        ])(
+            "ignores a delayed repo creation message for a project that is %s",
+            async (_, projects, deleteDuringRename) => {
+                const ProjectStorage = require("../ProjectStorage.js");
+                const storage = new ProjectStorage(planet);
+                const original = projects.previous;
+                storage.data = { Projects: projects };
+                storage.save = jest.fn().mockResolvedValue();
+                storage.init = jest.fn().mockResolvedValue();
+                if (deleteDuringRename) {
+                    projects.previous = { ProjectName: "original" };
+                    jest.spyOn(storage, "renameProject").mockImplementation(async () => {
+                        await Promise.resolve();
+                        delete projects.previous;
+                    });
+                }
+                const addGitRepoData = jest.spyOn(storage, "addGitRepoData");
+                global.ProjectStorage.mockReturnValue(storage);
+                planet._postGitState = jest.fn();
+                planet.LocalPlanet = { updateProjects: jest.fn() };
+                const addListener = jest.spyOn(window, "addEventListener");
+                let onMessage;
+                try {
+                    await planet.init();
+                    onMessage = addListener.mock.calls.find(call => call[0] === "message")[1];
+                    await onMessage({
+                        origin: window.location.origin,
+                        data: {
+                            type: "MB_GIT_CREATED",
+                            projectId: "previous",
+                            repoName: "old-song",
+                            displayName: "New Name"
+                        }
+                    });
+                    expect(projects.previous).toBe(original);
+                    if (original) {
+                        expect(original).toEqual({ ProjectName: "old" });
+                        expect(Object.prototype.hasOwnProperty.call(projects, "previous")).toBe(
+                            false
+                        );
+                    }
+                    expect(storage.save).not.toHaveBeenCalled();
+                    expect(addGitRepoData).not.toHaveBeenCalled();
+                    expect(planet._postGitState).not.toHaveBeenCalled();
+                    expect(planet.LocalPlanet.updateProjects).not.toHaveBeenCalled();
+                } finally {
+                    if (onMessage) window.removeEventListener("message", onMessage);
+                    addListener.mockRestore();
+                }
+            }
+        );
+
         it("links a created repo to the project tracking started in", async () => {
             const addListener = jest.spyOn(window, "addEventListener");
+            mockProjectStorage.hasProject = jest.fn().mockReturnValue(true);
             mockProjectStorage.getCurrentProjectID = jest.fn(() => "copy");
             mockProjectStorage.renameProject = jest.fn().mockResolvedValue();
             mockProjectStorage.addGitRepoData = jest.fn().mockResolvedValue();
@@ -918,6 +976,7 @@ describe("Planet", () => {
             });
 
             expect(mockProjectStorage.renameProject).toHaveBeenCalledWith("guitar", "Guitar Song");
+            expect(mockProjectStorage.hasProject).toHaveBeenCalledWith("guitar");
             expect(mockProjectStorage.addGitRepoData).toHaveBeenCalledWith(
                 "guitar",
                 "guitar-song",

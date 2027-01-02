@@ -176,7 +176,16 @@ class ProjectStorage {
         return c;
     }
 
+    hasProject(id) {
+        const projects = this.data?.Projects;
+        if (!projects || !Object.prototype.hasOwnProperty.call(projects, id)) return false;
+        const project = projects[id];
+        return project !== null && project !== undefined;
+    }
+
     async renameProject(id, name) {
+        if (!this.hasProject(id)) return;
+
         this.data.Projects[id].ProjectName = name;
         await this.save();
         if (this.Planet && typeof this.Planet._postGitState === "function") {
@@ -185,6 +194,8 @@ class ProjectStorage {
     }
 
     async addPublishedData(id, data) {
+        if (!this.hasProject(id)) return;
+
         this.data.Projects[id].PublishedData = data;
         await this.save();
     }
