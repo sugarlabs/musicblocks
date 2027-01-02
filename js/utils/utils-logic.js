@@ -393,6 +393,12 @@ var mixedNumber = d => {
     const magnitude = Math.abs(d);
     const floor = Math.floor(magnitude);
 
+    // Float error can leave a sliver above a whole number: (0.1 + 0.2) * 10 is
+    // 3.0000000000000004. Read it as that whole number, not as "3.00".
+    if (magnitude > floor && magnitude - floor < 1e-9) {
+        return floor === 0 ? "0/1" : sign + floor;
+    }
+
     if (magnitude > floor) {
         const obj = rationalToFraction(magnitude - floor);
         if (floor === 0) {
