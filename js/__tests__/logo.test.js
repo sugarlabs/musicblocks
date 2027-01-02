@@ -190,6 +190,10 @@ function createMockTurtle(overrides = {}) {
     const defaults = {
         singer: {
             synthVolume: {},
+            crescendoInitialVolume: {},
+            volumeClamps: [],
+            inCrescendo: [],
+            crescendoDelta: [],
             backward: [],
             notesPlayed: [5, 1],
             pickup: 0,
@@ -6632,6 +6636,94 @@ describe("Logo runWithoutNotation", () => {
         logo.runWithoutNotation(0, () => logo._invalidateTurtleRun(logo.turtles.ithTurtle(0)));
 
         expect(logo.notation.notationStaging[0]).toEqual(["tie"]);
+    });
+
+    describe("what a note changes for the notes after it", () => {
+        const before = () => ({
+            tie: true,
+            tieCarryOver: 4,
+            tieNotePitches: [["C", 4]],
+            tieNoteExtras: ["held"],
+            tieFirstDrums: ["kick drum"],
+            swingCarryOver: 24,
+            skipIndex: 1,
+            currentOctave: 4,
+            currentCalculatedOctave: 4,
+            multipleVoices: false,
+            noteGroupTiming: null,
+            synthVolume: { piano: [50, 60] },
+            crescendoInitialVolume: { piano: [50, 50] },
+            inCrescendo: [true],
+            crescendoDelta: [10]
+        });
+        const after = () => ({
+            tieCarryOver: 0,
+            tieNotePitches: [],
+            tieNoteExtras: [],
+            tieFirstDrums: [],
+            swingCarryOver: 0,
+            skipIndex: 2,
+            currentOctave: 5,
+            currentCalculatedOctave: 5,
+            multipleVoices: true,
+            noteGroupTiming: { root: 1, audioStart: null },
+            synthVolume: { piano: [50, 70], flute: [50, 70] },
+            crescendoInitialVolume: { piano: [50, 50], flute: [50, 50] }
+        });
+        let singer;
+        let clamp;
+
+        beforeEach(() => {
+            singer = logo.turtles.ithTurtle(0).singer;
+            clamp = { change: 0, synths: ["piano"] };
+            Object.assign(singer, before(), { volumeClamps: [clamp] });
+        });
+
+        const changeAll = () => {
+            singer.synthVolume.piano[1] = 70;
+            clamp.synths.push("flute");
+            // A Crescendo that hasn't ended.
+            singer.volumeClamps.push({ change: 0, synths: ["piano", "flute"] });
+            singer.inCrescendo.push(true);
+            singer.crescendoDelta.push(5);
+            Object.assign(singer, after());
+        };
+        const expectPutBack = () => {
+            expect(singer).toMatchObject(before());
+            expect(singer.synthVolume).toEqual(before().synthVolume);
+            expect(singer.volumeClamps).toHaveLength(1);
+            expect(singer.volumeClamps[0]).toBe(clamp);
+            expect(clamp.synths).toEqual(["piano"]);
+        };
+
+        test("is put back after the stack, which has no part in a Tie around it", () => {
+            logo.runWithoutNotation(0, () => {
+                expect(singer.tie).toBe(false);
+                changeAll();
+            });
+
+            expectPutBack();
+        });
+
+        test("is put back when the stack throws", () => {
+            expect(() =>
+                logo.runWithoutNotation(0, () => {
+                    changeAll();
+                    throw new Error("stack failed");
+                })
+            ).toThrow("stack failed");
+
+            expectPutBack();
+        });
+
+        test("stays as it is when the stack restarts the turtle", () => {
+            logo.runWithoutNotation(0, () => {
+                logo.initTurtle(0);
+                Object.assign(singer, after());
+            });
+
+            expect(singer).toMatchObject(after());
+        });
     });
 
     test("puts the notation back for nested runs and for a stack that throws", () => {

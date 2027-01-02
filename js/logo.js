@@ -82,6 +82,50 @@ const MAX_NOTATION_BARLINES = 1000;
 const LOOP_BLOCK_NAMES = ["forever", "repeat", "while", "until"];
 
 /**
+ * What a note changes for the notes after it: the note a Tie holds, the half of the pair
+ * that Swing is at, the place in Skip notes, the current octave, and, for notes inside a
+ * note, that there are some and when they started.
+ */
+const NOTE_TO_NOTE_STATE = [
+    "tie",
+    "tieCarryOver",
+    "tieNotePitches",
+    "tieNoteExtras",
+    "tieFirstDrums",
+    "swingCarryOver",
+    "skipIndex",
+    "currentOctave",
+    "currentCalculatedOctave",
+    "multipleVoices",
+    "noteGroupTiming"
+];
+
+/**
+ * Saves what a note changes for the notes after it. That includes the volumes: each note in
+ * a Crescendo changes them, and an instrument gets one when it is first used.
+ *
+ * @param {Object} singer - A turtle's singer.
+ * @returns {Function} puts everything back.
+ */
+const saveNoteToNoteState = singer => {
+    const copy = volumes =>
+        Object.fromEntries(Object.entries(volumes).map(([synth, list]) => [synth, [...list]]));
+    const state = Object.fromEntries(NOTE_TO_NOTE_STATE.map(key => [key, singer[key]]));
+    state.synthVolume = copy(singer.synthVolume);
+    state.crescendoInitialVolume = copy(singer.crescendoInitialVolume);
+    // When the stack throws, a Crescendo in it never ends and would stay in these lists.
+    state.volumeClamps = [...singer.volumeClamps];
+    state.inCrescendo = [...singer.inCrescendo];
+    state.crescendoDelta = [...singer.crescendoDelta];
+    const clamps = singer.volumeClamps.map(clamp => [clamp, [...clamp.synths]]);
+
+    return () => {
+        Object.assign(singer, state);
+        for (const [clamp, synths] of clamps) clamp.synths = synths;
+    };
+};
+
+/**
  * How far apart two lengths in notation can be and still count as equal, so
  * float error doesn't move a barline split.
  */
@@ -1807,13 +1851,20 @@ class Logo {
 
     /**
      * Runs a stack without writing it to the notation or the MIDI buffer, for
-     * blocks that only count or measure the notes in it.
+     * blocks that only count or measure the notes in it. The notes after it play
+     * as if it had not run.
      *
      * @param {number} turtle - Index of the active turtle.
      * @param {Function} run - Runs the stack.
      * @returns {void}
      */
     runWithoutNotation(turtle, run) {
+        const tur = this.turtles.ithTurtle(turtle);
+        const { runGeneration } = tur;
+        const restoreNoteToNoteState = saveNoteToNoteState(tur.singer);
+        // The notes in the stack have no part in a Tie around it.
+        tur.singer.tie = false;
+
         const staging = this.notation.setStagingAside(turtle);
         const midi = this._midiData[turtle];
         // The stack can run while a graphics block's arguments are read.
@@ -1825,6 +1876,8 @@ class Logo {
         try {
             run();
         } finally {
+            // A turtle restarted in between starts over.
+            if (tur.runGeneration === runGeneration) restoreNoteToNoteState();
             this._keptValues = keptValues;
             this._argValues = argValues;
             this.notation.restoreStaging(turtle, staging);
