@@ -423,6 +423,11 @@ class ThemeBox {
                     }
                 }
             });
+
+            // The sharps and flats of a staff's key signature
+            if (this.activity.gridRenderer) {
+                this.activity.gridRenderer.refreshAccidentals();
+            }
         }
 
         // Update planet iframe theme via postMessage instead of directly
