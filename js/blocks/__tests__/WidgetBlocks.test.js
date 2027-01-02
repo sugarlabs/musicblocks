@@ -86,6 +86,7 @@ class DummyValueBlock extends DummyFlowBlock {
 }
 
 global.FlowBlock = DummyFlowBlock;
+global.FlowClampBlock = DummyFlowBlock;
 global.StackClampBlock = DummyStackClampBlock;
 global.ValueBlock = DummyValueBlock;
 
@@ -333,6 +334,7 @@ const createMockLogo = () => {
     };
 };
 
+const { setupGraphicsBlocks } = require("../GraphicsBlocks");
 const { setupWidgetBlocks } = require("../WidgetBlocks");
 
 describe("setupWidgetBlocks", () => {
@@ -542,6 +544,137 @@ describe("setupWidgetBlocks", () => {
             expect(logo.tempo.init).toHaveBeenCalledWith(activity);
             // A BPM block after the Tempo block must not add a row to the widget.
             expect(logo.inTempo).toBe(false);
+        });
+    });
+
+    describe("MatrixBlock", () => {
+        beforeEach(() => {
+            logo.phraseMaker = {
+                clearBlocks: jest.fn(),
+                addRowBlock: jest.fn(),
+                init: jest.fn(),
+                addNotes: jest.fn(),
+                makeClickable: jest.fn()
+            };
+        });
+
+        const startMatrix = (turtle = 0, blk = 42) => {
+            getBlock("matrix").flow(["childBlk"], logo, turtle, blk);
+            return logo.setTurtleListener.mock.lastCall[2];
+        };
+
+        const collectPhrase = () => {
+            logo.phraseMaker.rowLabels.push("do");
+            logo.tupletRhythms.push(["individual", 1, 4]);
+        };
+
+        const setupForward = () => {
+            setupGraphicsBlocks(activity);
+            activity.turtles.companionTurtle = t => t;
+            const other = activity.turtles.ithTurtle(1);
+            other.painter = { doForward: jest.fn() };
+            other.singer.inNoteBlock = [];
+            activity.blocks.blockList[7] = { name: "forward" };
+            logo.pitchBlocks = [];
+            return other.painter.doForward;
+        };
+
+        it("lets Forward move another turtle after the phrase is collected", () => {
+            const doForward = setupForward();
+            const complete = startMatrix();
+            expect(logo.inMatrix).toBe(true);
+            collectPhrase();
+            complete();
+
+            expect(logo.phraseMaker.init).toHaveBeenCalledWith(activity, 0);
+            expect(logo.phraseMaker.addNotes).toHaveBeenCalledWith(1, 4);
+            expect(logo.phraseMaker.makeClickable).toHaveBeenCalled();
+            getBlock("forward").flow([50], logo, 1, 7);
+            expect(doForward).toHaveBeenCalledWith(50);
+            expect(logo.phraseMaker.rowLabels).toEqual(["do"]);
+            expect(logo.inMatrix).toBe(false);
+        });
+
+        it.each(["empty", "pitch only", "rhythm only"])(
+            "stops collecting after a matrix error (%s)",
+            contents => {
+                const complete = startMatrix();
+                if (contents === "pitch only") logo.phraseMaker.rowLabels.push("do");
+                if (contents === "rhythm only") logo.tupletRhythms.push(["individual", 1, 4]);
+                complete();
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    "You must have at least one pitch block and one rhythm block in the matrix.",
+                    42
+                );
+                expect(logo.phraseMaker.init).not.toHaveBeenCalled();
+                expect(logo.inMatrix).toBe(false);
+            }
+        );
+
+        it("stops collecting even if opening Phrase Maker throws", () => {
+            const complete = startMatrix();
+            collectPhrase();
+            logo.phraseMaker.init.mockImplementation(() => {
+                throw new Error("Init failure");
+            });
+
+            expect(complete).toThrow("Init failure");
+            expect(logo.inMatrix).toBe(false);
+        });
+
+        it.each([42, 43])("keeps collecting for block %i when the older run ends first", blk => {
+            const older = startMatrix(0, 42);
+            const newer = startMatrix(1, blk);
+            collectPhrase();
+            older();
+
+            expect(logo.inMatrix).toBe(true);
+            expect(logo.phraseMaker.blockNo).toBe(blk);
+            expect(logo.phraseMaker.init).not.toHaveBeenCalled();
+            newer();
+            expect(logo.phraseMaker.init).toHaveBeenCalledWith(activity, 1);
+            expect(logo.inMatrix).toBe(false);
+        });
+
+        it.each([42, 43])("opens block %i only once when the newer run ends first", blk => {
+            const older = startMatrix(0, 42);
+            const newer = startMatrix(1, blk);
+            collectPhrase();
+            newer();
+            older();
+
+            expect(logo.phraseMaker.init).toHaveBeenCalledTimes(1);
+            expect(logo.phraseMaker.init).toHaveBeenCalledWith(activity, 1);
+            expect(logo.phraseMaker.blockNo).toBe(blk);
+            expect(logo.inMatrix).toBe(false);
+        });
+
+        it("records Forward until the newer run of the same matrix finishes", () => {
+            const doForward = setupForward();
+            const older = startMatrix(0, 42);
+            const newer = startMatrix(1, 42);
+            collectPhrase();
+            older();
+
+            getBlock("forward").flow([50], logo, 1, 7);
+            expect(doForward).not.toHaveBeenCalled();
+            expect(logo.phraseMaker.rowLabels).toEqual(["do", "forward"]);
+            newer();
+            getBlock("forward").flow([25], logo, 1, 7);
+            expect(doForward).toHaveBeenCalledWith(25);
+        });
+
+        it("reports an empty matrix only once when two turtles run the same block", () => {
+            const older = startMatrix(0, 42);
+            const newer = startMatrix(1, 42);
+            older();
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+
+            newer();
+            expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+            expect(logo.phraseMaker.init).not.toHaveBeenCalled();
+            expect(logo.inMatrix).toBe(false);
         });
     });
 

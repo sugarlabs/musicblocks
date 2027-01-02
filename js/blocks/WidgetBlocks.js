@@ -2076,6 +2076,9 @@ function setupWidgetBlocks(activity) {
             // see the note-collection branches in turtle-singer.js.
             logo.inMatrix = true;
 
+            // Two turtles can collect from the same matrix block at the same time.
+            const collectionToken = Symbol("matrix");
+            logo.phraseMaker._collectionToken = collectionToken;
             logo.phraseMaker.blockNo = blk;
 
             logo.phraseMaker._instrumentName = DEFAULTVOICE;
@@ -2094,6 +2097,9 @@ function setupWidgetBlocks(activity) {
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = () => {
+                if (logo.phraseMaker._collectionToken !== collectionToken) return;
+
+                logo.inMatrix = false;
                 if (logo.tupletRhythms.length === 0 || logo.phraseMaker.rowLabels.length === 0) {
                     activity.errorMsg(
                         _(
@@ -2103,7 +2109,6 @@ function setupWidgetBlocks(activity) {
                     );
                 } else {
                     // Process queued up rhythms.
-                    logo.phraseMaker.blockNo = blk;
                     logo.phraseMaker.sorted = false;
                     logo.phraseMaker.init(activity, turtle);
 
