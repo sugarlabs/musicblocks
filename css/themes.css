@@ -136,6 +136,7 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
 .dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #bottomRow td.pm-note-playing,
 .dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget .pm-matrix-table td.active,
 .dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #pdmTable td.headcol,
+.dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #arpeggioTable td.headcol,
 .dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget table[id^="rulerCellTable"] td,
 .dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #editOctave .editMenus,
 .dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #userEdit,
@@ -728,6 +729,7 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
 .highcontrast #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #bottomRow td.pm-note-playing,
 .highcontrast #floatingWindows > .windowFrame > .wfWinBody .wfbWidget .pm-matrix-table td.active,
 .highcontrast #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #pdmTable td.headcol,
+.highcontrast #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #arpeggioTable td.headcol,
 .highcontrast
     #floatingWindows
     > .windowFrame

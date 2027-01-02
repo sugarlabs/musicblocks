@@ -541,6 +541,7 @@ describe("widget light-surface contrast in dark and highcontrast (#11075)", () =
         "#bottomRow td.pm-note-playing",
         "td.active",
         "#pdmTable td.headcol",
+        "#arpeggioTable td.headcol",
         'table[id^="rulerCellTable"] td',
         "#editOctave .editMenus",
         "#userEdit",
@@ -641,6 +642,9 @@ describe("widget light-surface contrast in dark and highcontrast (#11075)", () =
                                 <table id="pdmTable">
                                     <tbody><tr><td id="pdmHeadcol" class="headcol">sol4</td></tr></tbody>
                                 </table>
+                                <table id="arpeggioTable">
+                                    <tbody><tr><td id="arpeggioHeadcol" class="mb-bg-label headcol">12</td></tr></tbody>
+                                </table>
                                 <table id="rulerCellTable0">
                                     <tbody><tr><td id="rulerSubCell">1/2</td></tr></tbody>
                                 </table>
@@ -705,6 +709,7 @@ describe("widget light-surface contrast in dark and highcontrast (#11075)", () =
                 for (const id of [
                     "noteValueLabel",
                     "pdmHeadcol",
+                    "arpeggioHeadcol",
                     "rulerSubCell",
                     "editMenuTab",
                     "preview",
@@ -721,6 +726,42 @@ describe("widget light-surface contrast in dark and highcontrast (#11075)", () =
                 expect(
                     window.getComputedStyle(document.getElementById("plainWidgetText")).color
                 ).toBe(exp.widgetBody);
+            }
+        );
+
+        it.each(["dark", "highcontrast"])(
+            "keeps Arpeggio row and column numbers readable on their own backgrounds in %s",
+            theme => {
+                const arpeggioSource = fs.readFileSync(
+                    path.join(__dirname, "..", "widgets", "arpeggio.js"),
+                    "utf8"
+                );
+                const columnBackground = /headerCell\.style\.backgroundColor = "([^"]+)"/.exec(
+                    arpeggioSource
+                )[1];
+
+                document.body.className = theme;
+                buildRenderedWidgetsDom();
+                const columnCell = document.getElementById("arpeggioHeadcol").cloneNode(true);
+                columnCell.id = "arpeggioColumnHeadcol";
+                columnCell.className = "headcol";
+                columnCell.style.backgroundColor = resolveColor(columnBackground, THEMES[theme]);
+                document.getElementById("arpeggioHeadcol").after(columnCell);
+                mountStyles(theme);
+
+                const toHex = rgb =>
+                    "#" +
+                    rgb
+                        .match(/\d+/g)
+                        .map(n => Number(n).toString(16).padStart(2, "0"))
+                        .join("");
+                for (const id of ["arpeggioHeadcol", "arpeggioColumnHeadcol"]) {
+                    const style = window.getComputedStyle(document.getElementById(id));
+                    expect(style.backgroundColor).toMatch(/^rgb\(/);
+                    expect(
+                        contrastRatio(toHex(style.color), toHex(style.backgroundColor))
+                    ).toBeGreaterThanOrEqual(4.5);
+                }
             }
         );
 
