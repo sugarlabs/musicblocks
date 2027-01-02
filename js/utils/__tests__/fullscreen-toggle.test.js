@@ -96,6 +96,7 @@ describe("fullscreen-toggle", () => {
     });
 
     test("initializes without throwing when #FullScreen is absent", () => {
+        delete window.setIcon;
         document.body.innerHTML = "";
         expect(() => require("../fullscreen-toggle")).not.toThrow();
         expect(typeof window.setIcon).toBe("function");
