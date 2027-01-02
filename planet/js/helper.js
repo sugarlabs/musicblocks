@@ -46,17 +46,24 @@ function debounce(func, wait, immediate) {
 }
 
 function getCookie(cname) {
-    // from W3Schools
     const name = `${cname}=`;
-    const decodedCookie = decodeURIComponent(document.cookie);
-    const ca = decodedCookie.split(";");
+    const cookies = document.cookie.split(";");
 
-    for (let i = 0; i < ca.length; i++) {
-        let c = ca[i];
+    for (const cookie of cookies) {
+        const entry = cookie.trimStart();
 
-        while (c.charAt(0) === " ") c = c.substring(1);
+        if (entry.startsWith(name)) {
+            const value = entry.substring(name.length);
 
-        if (c.indexOf(name) === 0) return c.substring(name.length, c.length);
+            try {
+                return decodeURIComponent(value);
+            } catch (error) {
+                if (!(error instanceof URIError)) {
+                    throw error;
+                }
+                return value;
+            }
+        }
     }
     return "";
 }
