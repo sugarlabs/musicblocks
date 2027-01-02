@@ -1219,14 +1219,27 @@ class Logo {
     }
 
     static dispatchClampSignals(signals, stage, listeners) {
-        // Recursive Duplicate calls share an end block. Each visit ends one call.
-        let finishedDuplicate = false;
+        // Recursive clamp calls share an end block. Each visit ends at most one
+        // active invocation per clamp scope so an inner exit cannot finish an
+        // outer invocation that is still running.
+        const dispatchedScopes = new Set();
         let visitedClamps;
         while (signals.length > 0) {
             const signal = signals[signals.length - 1];
-            if (typeof signal === "string" && signal.startsWith("_duplicate_")) {
-                if (finishedDuplicate) break;
-                finishedDuplicate = true;
+            let scopeKey = null;
+            if (typeof signal === "string") {
+                if (signal.startsWith("_duplicate_")) {
+                    scopeKey = "_duplicate_";
+                } else {
+                    const match = signal.match(/^(_(?:synthvolume|volume)_[^_]+_.+)_\d+$/);
+                    if (match) {
+                        scopeKey = match[1];
+                    }
+                }
+            }
+            if (scopeKey !== null) {
+                if (dispatchedScopes.has(scopeKey)) break;
+                dispatchedScopes.add(scopeKey);
             }
             // Unique names distinguish callbacks. A shared exit visits each block once.
             const clamp = listeners?.[signal]?.clampBlock;
@@ -1236,7 +1249,7 @@ class Logo {
                 visitedClamps.add(clamp);
             }
             signals.pop();
-            if (signal !== null && signal !== undefined) stage.dispatchEvent(signal);
+            if (signal !== null && signal !== undefined && stage) stage.dispatchEvent(signal);
         }
     }
 
