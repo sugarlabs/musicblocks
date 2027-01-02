@@ -6467,6 +6467,46 @@ describe("processNote — drum mode parent block traversal null and cycle safety
         ).toBe(false);
     });
 
+    describe("lastSoundEndAt", () => {
+        const play = (blk, noteValue) => {
+            singer.inNoteBlock = [blk];
+            singer.notePitches[blk] = ["C"];
+            singer.noteOctaves[blk] = [4];
+            singer.noteCents[blk] = [0];
+            singer.noteHertz[blk] = [0];
+            singer.oscList[blk] = false;
+            singer.noteBeat[blk] = noteValue;
+            singer.noteBeatValues[blk] = 1;
+            singer.noteDrums[blk] = [];
+            singer.embeddedGraphics[blk] = [];
+            activityMock.blocks.blockList = { [blk]: { name: "note", connections: [null] } };
+            Singer.processNote(activityMock, noteValue, false, blk, 0, jest.fn());
+        };
+
+        beforeEach(() => {
+            singer.bpm = [60];
+            jest.spyOn(Date, "now").mockReturnValue(5000);
+        });
+
+        it("keeps the end of a long note when a short one starts during it", () => {
+            play("long", 1);
+            play("short", 4);
+            expect(singer.lastSoundEndAt).toBe(6000);
+        });
+
+        it("includes the extra length of a slur", () => {
+            singer.staccato = [-1];
+            play("slurred", 1);
+            expect(singer.lastSoundEndAt).toBe(7000);
+        });
+
+        it("ignores notes that make no sound", () => {
+            singer.suppressOutput = true;
+            play("silent", 1);
+            expect(singer.lastSoundEndAt).toBe(0);
+        });
+    });
+
     describe("pitchStatus - active note duration and drum filtering", () => {
         it("records sounding duration using beatValue for staccato notes", () => {
             const blk = "staccatoNoteBlk";

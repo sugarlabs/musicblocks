@@ -2120,12 +2120,15 @@ describe("saveWAV & saveABC methods", () => {
         expect(mockTextMsg).toHaveBeenCalledWith("Your recording is in progress.");
     });
 
-    it("should finish a run still playing its last note before recording again", () => {
+    it.each([
+        ["playing its last note", "_lastNoteTimeout"],
+        ["waiting for its completion check", "_completionCheckTimeout"]
+    ])("should finish a run still %s before recording again", (_state, timeout) => {
         const calls = [];
         const activity = {
             logo: {
                 recording: true,
-                _lastNoteTimeout: 42,
+                [timeout]: 42,
                 doStopTurtles: jest.fn(() => {
                     calls.push("stop");
                     activity.logo.recording = false;
