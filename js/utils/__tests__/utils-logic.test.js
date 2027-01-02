@@ -398,6 +398,40 @@ describe("Utility Logic Functions", () => {
             expect(res4).toEqual([0, 1]);
             expect(err4).not.toBeNull();
         });
+
+        it("falls back to English messages when global _ is undefined", () => {
+            const originalTranslate = global._;
+            delete global._;
+            try {
+                expect(rationalSum(null, null)).toEqual([
+                    [0, 1],
+                    "Invalid input passed to rational sum"
+                ]);
+                expect(rationalSum([1, 0], [1, 2])).toEqual([
+                    [0, 1],
+                    "Note calculation failed: zero denominator"
+                ]);
+            } finally {
+                global._ = originalTranslate;
+            }
+        });
+
+        it("uses global _ to translate error messages when available", () => {
+            const originalTranslate = global._;
+            global._ = msg => `[tx] ${msg}`;
+            try {
+                expect(rationalSum(null, null)).toEqual([
+                    [0, 1],
+                    "[tx] Invalid input passed to rational sum"
+                ]);
+                expect(rationalSum([1, 0], [1, 2])).toEqual([
+                    [0, 1],
+                    "[tx] Note calculation failed: zero denominator"
+                ]);
+            } finally {
+                global._ = originalTranslate;
+            }
+        });
     });
 
     describe("clampNumber()", () => {
