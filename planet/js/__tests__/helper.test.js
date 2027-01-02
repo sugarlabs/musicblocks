@@ -166,6 +166,29 @@ describe("helper.js", () => {
             // (depends on exact match behavior)
             expect(getCookie("testCookie")).toBe("");
         });
+
+        it("should retrieve valid cookies even when unrelated cookies have malformed percent escapes", () => {
+            document.cookie = "broken=%E0%A4%A";
+            document.cookie = "UserID=user-123";
+            expect(getCookie("UserID")).toBe("user-123");
+        });
+
+        it("should preserve encoded semicolons inside cookie values", () => {
+            document.cookie = "semi=part1%3Bpart2";
+            expect(getCookie("semi")).toBe("part1;part2");
+        });
+
+        it("should not throw when the requested cookie itself has malformed percent encoding", () => {
+            document.cookie = "malformed=bad%ZZvalue";
+            expect(() => getCookie("malformed")).not.toThrow();
+            expect(getCookie("malformed")).toBe("bad%ZZvalue");
+        });
+
+        it("should return empty string for empty or nullish cookie names", () => {
+            document.cookie = "UserID=user-123";
+            expect(getCookie("")).toBe("");
+            expect(getCookie(null)).toBe("");
+        });
     });
 
     describe("setCookie", () => {
