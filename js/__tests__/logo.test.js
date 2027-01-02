@@ -293,6 +293,7 @@ function createMockActivity(turtle) {
             getTurtle: jest.fn(() => mockTurtle),
             getTurtleCount: jest.fn(() => 1),
             turtleCount: jest.fn(() => 1),
+            companionTurtle: jest.fn(i => i),
             turtleX2screenX: jest.fn(x => x),
             turtleY2screenY: jest.fn(y => y),
             add: jest.fn(),

@@ -1806,8 +1806,70 @@ class Logo {
     }
 
     /**
+     * Makes a stand-in for a canvas context that draws nothing and keeps its settings to itself.
+     * It still has the real canvas and its pixels, which wrapping and scrolling need.
+     *
+     * @param {Object} ctx - The canvas context to stand in for.
+     * @returns {Object} The stand-in.
+     */
+    _createCountingContext(ctx) {
+        const settings = {};
+        return new Proxy(ctx, {
+            get: (target, key) => {
+                const value = key in settings ? settings[key] : target[key];
+                if (typeof value !== "function") return value;
+                return /^(get|put)ImageData$/.test(key) ? value.bind(target) : () => {};
+            },
+            set: (target, key, value) => {
+                settings[key] = value;
+                return true;
+            }
+        });
+    }
+
+    /**
+     * Saves how the turtle that an "on every beat" action belongs to looks and where it is, and
+     * lifts its pen. The action runs on a hidden companion turtle, but its Set value blocks change
+     * that turtle, and a line drawn while counting could not be taken back.
+     *
+     * @param {number} turtle - Index of the active turtle.
+     * @returns {Function} Puts the saved state back.
+     */
+    _saveBeatOwner(turtle) {
+        const index = this.turtles.companionTurtle(Number(turtle));
+        if (index === Number(turtle)) return () => {};
+
+        const owner = this.turtles.ithTurtle(index);
+        const { painter, x, y, orientation } = owner;
+        const { color, value, chroma, canvasColor, canvasAlpha, stroke, font, penState } = painter;
+        const { _svgOutput, _svgPath } = painter;
+
+        // All turtles draw with one canvas context. Counting gets a stand-in for it, so that it
+        // can't change the path or the line width of a fill that is open.
+        const companion = this.turtles.ithTurtle(turtle);
+        const { ctx } = owner;
+        owner.ctx = companion.ctx = this._createCountingContext(ctx);
+
+        // Unlike doPenUp(), this doesn't end the line that the turtle is drawing.
+        painter.penState = false;
+
+        return () => {
+            painter.penState = false;
+            painter.doSetXY(x, y);
+            painter.penState = penState;
+            painter.doSetHeading(orientation);
+            Object.assign(painter, { color, value, chroma, canvasColor, canvasAlpha, stroke });
+            // Setting the pen size or a color ends the open line or fill in the SVG output.
+            Object.assign(painter, { _svgOutput, _svgPath });
+            if (painter.font !== font) painter.doSetFont(font);
+            owner.ctx = companion.ctx = ctx;
+        };
+    }
+
+    /**
      * Runs a stack without writing it to the notation or the MIDI buffer, for
-     * blocks that only count or measure the notes in it.
+     * blocks that only count or measure the notes in it. The caller puts back
+     * the turtle itself.
      *
      * @param {number} turtle - Index of the active turtle.
      * @param {Function} run - Runs the stack.
@@ -1816,6 +1878,7 @@ class Logo {
     runWithoutNotation(turtle, run) {
         const staging = this.notation.setStagingAside(turtle);
         const midi = this._midiData[turtle];
+        const restoreBeatOwner = this._saveBeatOwner(turtle);
         // The stack can run while a graphics block's arguments are read.
         const { _keptValues: keptValues, _argValues: argValues } = this;
         this._midiData[turtle] = [];
@@ -1828,6 +1891,7 @@ class Logo {
             this._keptValues = keptValues;
             this._argValues = argValues;
             this.notation.restoreStaging(turtle, staging);
+            restoreBeatOwner();
             if (midi === undefined) {
                 delete this._midiData[turtle];
             } else {

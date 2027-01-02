@@ -1093,6 +1093,10 @@ class Painter {
             return;
         }
 
+        // Counting notes puts the turtle back where it was, often without it having moved. All
+        // turtles share the canvas path, so starting a new one here would break an open fill.
+        if (!this._penDown && x === this.turtle.x && y === this.turtle.y) return;
+
         this._processColor();
 
         if (!this._fillState) {

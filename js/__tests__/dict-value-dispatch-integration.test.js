@@ -98,6 +98,13 @@ global.FlowBlock = StubProtoBlock;
 global.LeftBlock = StubProtoBlock;
 global.ValueBlock = StubProtoBlock;
 const { setupDictBlocks } = require("../blocks/DictBlocks");
+const { TurtlesModel } = require("../turtles");
+
+// Counting notes runs for real too.
+Object.assign(global, require("../utils/utils-logic"), require("../utils/musicutils-rhythm"));
+const RealSinger = require("../turtle-singer");
+Object.assign(global, require("../utils/munsell"));
+const Painter = require("../turtle-painter");
 
 function createTurtle() {
     return {
@@ -127,6 +134,7 @@ function createActivity(turtle) {
             turtleList: [turtle],
             ithTurtle: jest.fn(() => turtle),
             getTurtle: jest.fn(() => turtle),
+            companionTurtle: jest.fn(i => i),
             running: jest.fn(() => false)
         },
         stage: {
@@ -317,5 +325,237 @@ describe("Logo dispatch drives the real Turtle.DictActions.setValue/getValue", (
         }
 
         expect(readBackValue).toBe(5);
+    });
+
+    describe("when every mouse still has the default name", () => {
+        let mice;
+        const sizes = () => mice.map(mouse => mouse.painter.stroke);
+        const look = ({ orientation, painter }) => {
+            const { color, value, chroma, canvasColor, stroke, font } = painter;
+            return { orientation, color, value, chroma, canvasColor, stroke, font };
+        };
+
+        // A canvas context that keeps the path, and the path and line widths of what it drew.
+        const createContext = () => {
+            let path = [];
+            const drawn = [];
+            return {
+                drawn,
+                canvas: { width: 1000, height: 800 },
+                lineWidth: 5,
+                beginPath: () => (path = []),
+                moveTo: (x, y) => path.push(["move", x, y]),
+                lineTo: (x, y) => path.push(["line", x, y]),
+                stroke: function () {
+                    drawn.push(["stroke", this.lineWidth]);
+                },
+                fill: () => drawn.push(["fill", ...path]),
+                closePath: () => {}
+            };
+        };
+
+        beforeEach(() => {
+            setupDictBlocks(activity);
+            mice = [createTurtle(), createTurtle(), createTurtle()];
+            Object.assign(activity.turtles, {
+                screenX2turtleX: x => x,
+                screenY2turtleY: y => y,
+                turtleX2screenX: x => x,
+                turtleY2screenY: y => y
+            });
+            activity.refreshCanvas = jest.fn();
+            for (const mouse of mice) {
+                Object.assign(mouse, {
+                    name: "start",
+                    activity,
+                    turtles: activity.turtles,
+                    x: 0,
+                    y: 0,
+                    orientation: 0,
+                    container: { x: 0, y: 0 },
+                    ctx: createContext(),
+                    penstrokes: {},
+                    updateCache: jest.fn(),
+                    butNotThese: {}
+                });
+                mouse.painter = new Painter(mouse);
+            }
+            // A mouse and its hidden companion draw with the same context.
+            mice[2].ctx = mice[1].ctx;
+            activity.turtles.turtleList = mice;
+            activity.turtles.getTurtleCount = () => mice.length;
+            activity.turtles.getTurtle = i => mice[i];
+            activity.turtles.ithTurtle = i => mice[i];
+            activity.turtles.companionTurtle = TurtlesModel.prototype.companionTurtle;
+        });
+
+        test("set value and get value use the mouse they run in", () => {
+            logo.parseArg = () => "pen size";
+            activity.blocks.blockList[5].connections = [null, 6];
+
+            dictBlocks.setDict2.flow(["pen size", 20], logo, 1, 0);
+
+            expect(sizes()).toEqual([5, 20, 5]);
+            expect(dictBlocks.getDict2.arg(logo, 1, 5)).toBe(20);
+            expect(dictBlocks.getDict2.arg(logo, 0, 5)).toBe(5);
+        });
+
+        test("a mouse asked for by name is still the first one with that name", () => {
+            Turtle.DictActions.setValue("start", "pen size", 20, 1);
+
+            expect(sizes()).toEqual([20, 5, 5]);
+            expect(Turtle.DictActions.getValue("start", "pen size", 1)).toBe(20);
+        });
+
+        describe("in an on every beat action", () => {
+            beforeEach(() => {
+                // Mouse 2 is the hidden companion that runs mouse 1's "on every beat" action.
+                mice[1].companionTurtle = 2;
+            });
+
+            // The index is a string when the project runs step by step.
+            test.each([
+                ["start", 2],
+                ["start", "2"],
+                ["piano", 2]
+            ])("set value sets the mouse the action belongs to (%s, %p)", (name, self) => {
+                mice[1].name = name;
+
+                dictBlocks.setDict2.flow(["pen size", 20], logo, self, 0);
+
+                expect(sizes()).toEqual([5, 20, 5]);
+            });
+
+            // Mouse 1 can run the block itself too, or its companion runs it.
+            test.each([1, 2, "2"])("set value leaves a mouse in the trash alone (%p)", self => {
+                mice[1].inTrash = mice[2].inTrash = true;
+
+                dictBlocks.setDict2.flow(["pen size", 20], logo, self, 0);
+                dictBlocks.setDict2.flow(["x", 100], logo, self, 0);
+
+                expect(sizes()).toEqual([5, 5, 5]);
+                expect(mice.map(mouse => mouse.container.x)).toEqual([0, 0, 0]);
+                expect(mice[1].ctx.drawn).toEqual([]);
+            });
+
+            describe("that counts notes", () => {
+                let run;
+
+                beforeEach(() => {
+                    logo._notation = { setStagingAside: jest.fn(), restoreStaging: jest.fn() };
+                    logo.boxes = {};
+                    logo.turtleHeaps = {};
+                    Object.assign(mice[2].singer, {
+                        notesPlayed: [0, 1],
+                        tallyNotes: 0,
+                        nestedNoteTime: [],
+                        beatList: [],
+                        whichNoteToCount: 1
+                    });
+                    run = settings => {
+                        logo.runFromBlockNow = () =>
+                            settings.forEach(args => dictBlocks.setDict2.flow(args, logo, 2, 0));
+                    };
+                });
+
+                test.each(["noteCounter", "numberOfNotes"])(
+                    "%s leaves the mouse the action belongs to as it was",
+                    counter => {
+                        const before = look(mice[1]);
+                        jest.spyOn(mice[1].painter, "doPenUp");
+                        run([
+                            ["color", 30],
+                            ["shade", 80],
+                            ["grey", 20],
+                            ["pen size", 20],
+                            ["font", "serif"],
+                            ["heading", 90]
+                        ]);
+
+                        RealSinger[counter](logo, 2, 0);
+
+                        expect(look(mice[1])).toEqual(before);
+                        // The line the mouse is drawing goes on.
+                        expect(mice[1].painter.doPenUp).not.toHaveBeenCalled();
+                    }
+                );
+
+                test.each(["noteCounter", "numberOfNotes"])(
+                    "%s moves the mouse the action belongs to back without drawing",
+                    counter => {
+                        const { container, ctx, painter } = mice[1];
+                        // The mouse is in the middle of drawing a line.
+                        painter.doSetXY(50, 0);
+                        const { svgOutput } = painter;
+                        const drawn = [...ctx.drawn];
+                        run([
+                            ["x", 100],
+                            ["y", 100]
+                        ]);
+
+                        RealSinger[counter](logo, 2, 0);
+
+                        expect(container).toMatchObject({ x: 50, y: 0 });
+                        expect(ctx.drawn).toEqual(drawn);
+                        expect(painter.svgOutput).toBe(svgOutput);
+                        expect(painter.penState).toBe(true);
+                    }
+                );
+
+                test.each(["noteCounter", "numberOfNotes"])(
+                    "%s in the middle of a fill keeps it one shape",
+                    counter => {
+                        run([
+                            ["pen size", 20],
+                            ["color", 30],
+                            ["x", 100]
+                        ]);
+                        // Mouse 0 draws the same square with nothing counted.
+                        const [plain, counted] = [0, 1].map(i => {
+                            const { painter } = mice[i];
+                            painter.doStartFill();
+                            painter.doSetXY(50, 0);
+                            painter.doSetXY(50, 50);
+                            if (i === 1) RealSinger[counter](logo, 2, 0);
+                            painter.doSetXY(0, 50);
+                            painter.doEndFill();
+                            return { svg: painter.svgOutput, canvas: mice[i].ctx.drawn };
+                        });
+
+                        expect(counted.svg.match(/<path/g)).toHaveLength(1);
+                        expect(counted).toEqual(plain);
+                    }
+                );
+
+                test("a mouse moves as usual while counting", () => {
+                    const { container, painter } = mice[1];
+                    painter.wrap = true;
+                    let counted;
+
+                    logo.runWithoutNotation(2, () => {
+                        painter.doForward(450);
+                        counted = container.y;
+                    });
+                    painter.doForward(450);
+
+                    expect(counted).toBe(container.y);
+                });
+
+                test("an error while counting puts the pen back down", () => {
+                    const { painter } = mice[1];
+                    let penState;
+
+                    expect(() =>
+                        logo.runWithoutNotation(2, () => {
+                            penState = painter.penState;
+                            throw new Error("stopped");
+                        })
+                    ).toThrow("stopped");
+
+                    expect(penState).toBe(false);
+                    expect(painter.penState).toBe(true);
+                });
+            });
+        });
     });
 });

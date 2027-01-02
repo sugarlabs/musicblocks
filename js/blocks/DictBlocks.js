@@ -18,6 +18,11 @@
 /* exported setupDictBlocks */
 
 function setupDictBlocks(activity) {
+    // The short Set value and Get value blocks mean the turtle that runs them. Its name can't tell
+    // which one that is, because every turtle is called "start" until it is renamed. The hidden
+    // turtle that runs an "on every beat" action stands for the turtle it belongs to.
+    const ownTurtle = turtle => activity.turtles.companionTurtle(Number(turtle));
+
     /**
      * Represents a block used to display the contents of a dictionary at the top of the screen.
      * @extends {FlowBlock}
@@ -375,6 +380,9 @@ function setupDictBlocks(activity) {
 
             const a = activity.turtles.ithTurtle(turtle).name;
             const k = logo.parseArg(logo, turtle, cblk1, blk, receivedArg);
+            if (Turtle.DictActions.IsTurtleKey(String(k))) {
+                return Turtle.DictActions._GetDict(ownTurtle(turtle), turtle, String(k), blk);
+            }
 
             return Turtle.DictActions.getValue(a, k, turtle, blk);
         }
@@ -442,6 +450,16 @@ function setupDictBlocks(activity) {
         flow(args, logo, turtle, blk) {
             if (args[0] === null || args[1] === null) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
+                return;
+            }
+
+            const key = String(args[0]);
+            if (Turtle.DictActions.IsTurtleKey(key)) {
+                const own = ownTurtle(turtle);
+                // A beat action that is already running goes on after its turtle is trashed.
+                if (!activity.turtles.ithTurtle(own).inTrash) {
+                    Turtle.DictActions.SetDictValue(own, turtle, key, args[1]);
+                }
                 return;
             }
 

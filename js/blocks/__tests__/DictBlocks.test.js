@@ -76,7 +76,8 @@ global.Turtle = {
         showDict: jest.fn(),
         getDict: jest.fn().mockReturnValue({ key: "value" }),
         getValue: jest.fn().mockReturnValue("value"),
-        setValue: jest.fn()
+        setValue: jest.fn(),
+        IsTurtleKey: jest.fn().mockReturnValue(false)
     }
 };
 
