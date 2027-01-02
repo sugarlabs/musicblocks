@@ -547,10 +547,16 @@ function setupMediaBlocks(activity) {
          * @param {Array} args - The arguments for the block.
          * @param {Logo} logo - The logo object.
          * @param {number} turtle - The turtle identifier.
+         * @param {string} blk - The block identifier.
          */
-        flow(args, logo, turtle) {
+        flow(args, logo, turtle, blk) {
             const tur = activity.turtles.ithTurtle(turtle);
-            tur.painter.doClearMedia();
+
+            if (tur.singer.inNoteBlock.length > 0) {
+                tur.singer.embeddedGraphics[last(tur.singer.inNoteBlock)].push(blk);
+            } else {
+                tur.painter.doClearMedia();
+            }
         }
     }
 

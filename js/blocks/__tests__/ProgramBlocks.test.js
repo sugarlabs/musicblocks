@@ -378,6 +378,16 @@ describe("ProgramBlocks", () => {
                 expect(Object.getPrototypeOf(logo.turtleHeaps)).toBe(initialProto);
             }
         );
+
+        test("rejects unsafe URL", () => {
+            global.fetch = jest.fn();
+
+            const block = getBlock("loadHeapFromApp");
+            block.flow(["testHeap", "javascript:alert(1)"], logo, 0, 1);
+
+            expect(activity.errorMsg).toHaveBeenCalledWith("Invalid URL", 1);
+            expect(global.fetch).not.toHaveBeenCalled();
+        });
     });
 
     describe("SaveHeapToAppBlock", () => {
@@ -438,6 +448,17 @@ describe("ProgramBlocks", () => {
                 "Cannot find a valid heap for toString",
                 1
             );
+        });
+
+        test("rejects unsafe URL", () => {
+            const block = getBlock("saveHeapToApp");
+            logo.turtleHeaps.testHeap = [1, 2, 3];
+            global.XMLHttpRequest.mockClear();
+
+            block.flow(["testHeap", "javascript:alert(1)"], logo, 0, 1);
+
+            expect(activity.errorMsg).toHaveBeenCalledWith("Invalid URL", 1);
+            expect(global.XMLHttpRequest).not.toHaveBeenCalled();
         });
     });
 
@@ -584,7 +605,7 @@ describe("ProgramBlocks", () => {
 
             expect(activity.save.download).toHaveBeenCalledWith(
                 "json",
-                "data:text/json;charset-utf-8," + encodeURIComponent('["data1","data2"]'),
+                "data:application/json;charset=utf-8," + encodeURIComponent('["data1","data2"]'),
                 "test.json"
             );
         });
@@ -990,7 +1011,7 @@ describe("ProgramBlocks", () => {
 
             expect(activity.save.download).toHaveBeenCalledWith(
                 "json",
-                "data:text/json;charset-utf-8," + encodeURIComponent('{"key":"value"}'),
+                "data:application/json;charset=utf-8," + encodeURIComponent('{"key":"value"}'),
                 "dict.json"
             );
         });
@@ -1005,7 +1026,7 @@ describe("ProgramBlocks", () => {
 
             expect(activity.save.download).toHaveBeenCalledWith(
                 "json",
-                "data:text/json;charset-utf-8," + encodeURIComponent("{}"),
+                "data:application/json;charset=utf-8," + encodeURIComponent("{}"),
                 "dict.json"
             );
         });
@@ -1020,7 +1041,7 @@ describe("ProgramBlocks", () => {
 
             expect(activity.save.download).toHaveBeenCalledWith(
                 "json",
-                "data:text/json;charset-utf-8," + encodeURIComponent("{}"),
+                "data:application/json;charset=utf-8," + encodeURIComponent("{}"),
                 "dict.json"
             );
         });
@@ -1043,7 +1064,7 @@ describe("ProgramBlocks", () => {
 
             expect(activity.save.download).toHaveBeenCalledWith(
                 "json",
-                "data:text/json;charset-utf-8," + encodeURIComponent('{"turtle":"dict"}'),
+                "data:application/json;charset=utf-8," + encodeURIComponent('{"turtle":"dict"}'),
                 "dict.json"
             );
         });
@@ -1788,6 +1809,17 @@ describe("ProgramBlocks", () => {
             expect(activity.blocks.loadNewBlocks).toHaveBeenCalled();
         });
 
+        test("creates 'note' block with 4 or more args using the first three", () => {
+            setupArg("note", ["do", 5, 8, 16]);
+            getBlock("makeblock").arg(logo, 0, 0, null);
+            expect(activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+            const created = activity.blocks.loadNewBlocks.mock.calls[0][0];
+            expect(created[0][1]).toBe("newnote");
+            expect(created[3][1]).toEqual(["number", { value: 8 }]);
+            expect(created[6][1]).toEqual(["solfege", { value: "do" }]);
+            expect(created[7][1]).toEqual(["number", { value: 5 }]);
+        });
+
         test("creates 'tempo' block with 1 arg", () => {
             setupArg("tempo", [90]);
             getBlock("makeblock").arg(logo, 0, 0, null);
@@ -1866,6 +1898,22 @@ describe("ProgramBlocks", () => {
             activity.blocks.protoBlockDict["proto1"] = { dockTypes: [null, "numberin"] };
             getBlock("makeblock").arg(logo, 0, 0, null);
             expect(activity.errorMsg).toHaveBeenCalledWith(expect.stringContaining("Warning"), 0);
+        });
+
+        test("handles string arg with matching textin dock type", () => {
+            setupArg("customblock", ["hello"]);
+            activity.blocks.palettes.getProtoNameAndPalette.mockReturnValue([
+                "proto1",
+                "program",
+                "customblock"
+            ]);
+            activity.blocks.protoBlockDict["proto1"] = { dockTypes: [null, "textin"] };
+            getBlock("makeblock").arg(logo, 0, 0, null);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+            const created = activity.blocks.loadNewBlocks.mock.calls[0][0];
+            expect(created[0][4][1]).toBe(1);
+            expect(created[1][1]).toEqual(["string", { value: "hello" }]);
         });
 
         test("handles boolean arg with dock type mismatch", () => {

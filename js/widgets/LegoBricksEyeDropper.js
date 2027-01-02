@@ -169,23 +169,10 @@ function LegoBricksEyeDropper() {
             return null;
         }
 
-        // Create a temporary canvas to sample pixel data
-        const tempCanvas = document.createElement("canvas");
-        const ctx = tempCanvas.getContext("2d");
+        if (!this._refreshOffscreenCanvas(mediaElement)) return null;
 
-        // Set canvas size to match the media element's natural size
-        tempCanvas.width =
-            mediaElement.naturalWidth || mediaElement.videoWidth || mediaElement.width;
-        tempCanvas.height =
-            mediaElement.naturalHeight || mediaElement.videoHeight || mediaElement.height;
-
-        // Draw the media element to the canvas
-        try {
-            ctx.drawImage(mediaElement, 0, 0, tempCanvas.width, tempCanvas.height);
-        } catch (e) {
-            console.warn("Could not draw media element to canvas for color sampling:", e);
-            return null;
-        }
+        const tempCanvas = this._offscreenCanvas;
+        const ctx = this._offscreenCtx;
 
         // Convert screen coordinates to image coordinates
         const mediaRect = mediaElement.getBoundingClientRect();
@@ -198,7 +185,7 @@ function LegoBricksEyeDropper() {
         }
 
         // Sample the pixel. A cross-origin media element taints the canvas
-        // silently: drawImage above succeeds and the SecurityError is raised
+        // silently: drawing it succeeds and the SecurityError is raised
         // here, on the first read, so this call needs its own guard.
         let pixelData;
         try {

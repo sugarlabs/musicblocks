@@ -554,6 +554,214 @@ class Notation {
     }
 
     /**
+     * Marks the start of a forever loop whose passes are written out. Export
+     * keeps the loop as a repeat when every pass is the same, and wraps the
+     * written passes in a repeat when they change. The drum staff is built
+     * from the drum staging, so the marker goes there too.
+     *
+     * @param turtle
+     * @returns {void}
+     */
+    notationBeginForever(turtle) {
+        this._notationStaging[turtle].push("begin forever");
+        this._notationDrumStaging[turtle].push("begin forever");
+        this._pickupPoint[turtle] = null;
+    }
+
+    /**
+     * Collapses forever loops whose written passes are all the same into a
+     * repeat, leaving changing loops written out inside a repeat. A loop whose
+     * drum staff changes is left written out too, so both staves keep the same
+     * structure.
+     *
+     * @returns {void}
+     */
+    collapseForeverLoops() {
+        const FOREVER_PASSES = 20;
+        const ARGUMENTS = {
+            key: 2,
+            tempo: 2,
+            meter: 2,
+            pickup: 1,
+            markup: 1,
+            markdown: 1
+        };
+        const findMarkers = staging => {
+            const markers = [];
+            if (!Array.isArray(staging)) return markers;
+            for (let i = 0; i < staging.length; i++) {
+                const entry = staging[i];
+                if (entry === "begin forever") markers.push(i);
+                if (typeof entry === "string" && Object.hasOwn(ARGUMENTS, entry)) {
+                    i += ARGUMENTS[entry];
+                }
+            }
+            return markers;
+        };
+        const findLoopEnd = (staging, marker) => {
+            const stack = [];
+            const isSpan = entry => entry.startsWith("begin ") || entry.startsWith("end ");
+            const readSpans = (start, end, beforeMarker) => {
+                for (let i = start; i < end; i++) {
+                    const entry = staging[i];
+                    if (typeof entry !== "string") continue;
+                    if (Object.hasOwn(ARGUMENTS, entry)) {
+                        i += ARGUMENTS[entry];
+                        continue;
+                    }
+                    if (!isSpan(entry)) continue;
+                    const [edge, kind] = entry.split(" ");
+                    if (edge === "begin") {
+                        stack.push({ kind, beforeMarker });
+                    } else {
+                        const top = stack[stack.length - 1];
+                        if (top && top.kind === kind) {
+                            const popped = stack.pop();
+                            if (popped.beforeMarker) return i;
+                        }
+                    }
+                }
+                return null;
+            };
+            readSpans(0, marker, true);
+            const cleanup = readSpans(marker + 1, staging.length, false);
+            return cleanup === null ? staging.length : cleanup;
+        };
+        const noteDuration = row => {
+            const tuplet = row[3];
+            if (Array.isArray(tuplet) && Number.isFinite(tuplet[0]) && Number.isFinite(tuplet[1])) {
+                const denominator = tuplet[0] * tuplet[1];
+                if (denominator > 0) return 1 / denominator;
+            }
+            const noteValue = row[1];
+            if (!Number.isFinite(noteValue) || noteValue <= 0) return 0;
+            const dotCount = Number.isFinite(row[2]) && row[2] >= 0 ? row[2] : 0;
+            return (1 / noteValue) * (2 - 1 / Math.pow(2, dotCount));
+        };
+        const noteUnit = (row, start, end) => ({
+            kind: "note",
+            start,
+            end,
+            note: JSON.stringify(row[0]),
+            duration: noteDuration(row),
+            insideChord: row[5],
+            staccato: row[6],
+            extra: JSON.stringify(row.slice(7))
+        });
+        const unitKey = unit =>
+            unit.kind === "note"
+                ? JSON.stringify([
+                      unit.note,
+                      Math.round(unit.duration * 1e9) / 1e9,
+                      unit.insideChord,
+                      unit.staccato,
+                      unit.extra
+                  ])
+                : unit.key;
+        const normalize = (staging, marker, loopEnd) => {
+            const units = [];
+            let i = marker + 1;
+            while (i < loopEnd) {
+                const entry = staging[i];
+                if (Array.isArray(entry)) {
+                    units.push(noteUnit(entry, i, i + 1));
+                    i++;
+                    continue;
+                }
+                if (entry === "tie" && i + 1 < loopEnd && Array.isArray(staging[i + 1])) {
+                    const previous = units[units.length - 1];
+                    const next = staging[i + 1];
+                    if (
+                        previous &&
+                        previous.kind === "note" &&
+                        previous.note === JSON.stringify(next[0]) &&
+                        previous.insideChord === next[5] &&
+                        previous.extra === JSON.stringify(next.slice(7))
+                    ) {
+                        previous.duration += noteDuration(next);
+                        previous.staccato = next[6];
+                        previous.end = i + 2;
+                        i += 2;
+                        continue;
+                    }
+                }
+                const argCount =
+                    typeof entry === "string" && Object.hasOwn(ARGUMENTS, entry)
+                        ? ARGUMENTS[entry]
+                        : 0;
+                const end = Math.min(loopEnd, i + 1 + argCount);
+                units.push({
+                    kind: "marker",
+                    start: i,
+                    end,
+                    key: JSON.stringify(staging.slice(i, end))
+                });
+                i = end;
+            }
+            return units;
+        };
+        const analyze = (staging, marker) => {
+            const loopEnd = findLoopEnd(staging, marker);
+            const units = normalize(staging, marker, loopEnd);
+            const length = units.length / FOREVER_PASSES;
+            let same = units.length % FOREVER_PASSES === 0;
+            if (same) {
+                const first = JSON.stringify(units.slice(0, length).map(unitKey));
+                for (let pass = 1; pass < FOREVER_PASSES; pass++) {
+                    const start = pass * length;
+                    if (JSON.stringify(units.slice(start, start + length).map(unitKey)) !== first) {
+                        same = false;
+                        break;
+                    }
+                }
+            }
+            return {
+                same,
+                loopEnd,
+                firstPassEnd: same && length > 0 ? units[length].start : loopEnd
+            };
+        };
+        const prepare = staging => {
+            if (!Array.isArray(staging)) return null;
+            const markers = findMarkers(staging);
+            if (markers.length === 0) return null;
+            for (let m = markers.length - 2; m >= 0; m--) staging.splice(markers[m], 1);
+            const marker = markers[markers.length - 1] - (markers.length - 1);
+            return { marker, ...analyze(staging, marker) };
+        };
+        const normalizeStaging = (staging, info, collapse) => {
+            if (!info) return;
+            staging[info.marker] = "begin repeat";
+            if (collapse && info.firstPassEnd < info.loopEnd) {
+                staging.splice(info.firstPassEnd, info.loopEnd - info.firstPassEnd);
+            }
+        };
+
+        const turtles = new Set([
+            ...Object.keys(this._notationStaging || {}),
+            ...Object.keys(this._notationDrumStaging || {})
+        ]);
+        const entries = [];
+        let collapse = true;
+        for (const turtle of turtles) {
+            const melody = this._notationStaging?.[turtle];
+            const drums = this._notationDrumStaging?.[turtle];
+            const melodyInfo = prepare(melody);
+            const drumInfo = prepare(drums);
+            if (!melodyInfo && !drumInfo) continue;
+            if ((melodyInfo && !melodyInfo.same) || (drumInfo && !drumInfo.same)) {
+                collapse = false;
+            }
+            entries.push({ melody, drums, melodyInfo, drumInfo });
+        }
+        if (entries.length === 0) return;
+        for (const { melody, drums, melodyInfo, drumInfo } of entries) {
+            normalizeStaging(melody, melodyInfo, collapse);
+            normalizeStaging(drums, drumInfo, collapse);
+        }
+    }
+
+    /**
      * Adds a tie.
      *
      * @param turtle
