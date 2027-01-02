@@ -714,40 +714,7 @@ const MusicKeyboardRendering = {
             let newel, newel2, nname;
 
             for (let p = 0; p < this.displayLayout.length; p++) {
-                // If the blockNumber is null, don't add a label.
-                if (this.displayLayout[p].noteName > FAKEBLOCKNUMBER) {
-                    newel2 = document.createElement("td");
-                    newel2.setAttribute("id", "blackRow" + myrow2Id.toString());
-                    if (BLACKKEY_SPACER_INDICES.includes(myrow2Id)) {
-                        appendSpacerKey(parenttbl2, newel2);
-                        p--;
-                        myrow2Id++;
-                        continue;
-                    }
-
-                    newel2.setAttribute(
-                        "alt",
-                        this.displayLayout[p].noteName +
-                            "__" +
-                            this.displayLayout[p].noteOctave +
-                            "__" +
-                            this.displayLayout[p].blockNumber
-                    );
-                    this.idContainer.push([
-                        "blackRow" + myrow2Id.toString(),
-                        this.displayLayout[p].blockNumber
-                    ]);
-
-                    this.displayLayout[p].objId = "blackRow" + myrow2Id.toString();
-                    if (this.layout[p]) {
-                        this.layout[p].objId = "blackRow" + myrow2Id.toString();
-                    }
-
-                    myrow2Id++;
-                    newel2.textContent = "";
-                    newel2.style.visibility = "hidden";
-                    parenttbl2.appendChild(newel2);
-                } else if (this.displayLayout[p].noteName === "drum") {
+                if (this.displayLayout[p].noteName === "drum") {
                     newel = document.createElement("td");
                     newel.classList.add("mb-text-center");
                     newel.setAttribute("id", "whiteRow" + myrowId.toString());
@@ -904,7 +871,7 @@ const MusicKeyboardRendering = {
                         this.displayLayout[p].blockNumber
                     ]);
                     nname = this.displayLayout[p].noteName.replace(FLAT, "").replace("b", "");
-                    if (this.displayLayout[p].blockNumber <= FAKEBLOCKNUMBER) {
+                    if (this.displayLayout[p].blockNumber < FAKEBLOCKNUMBER) {
                         if (SOLFEGENAMES.includes(nname)) {
                             setKeyboardCellLabel(
                                 newel2,
