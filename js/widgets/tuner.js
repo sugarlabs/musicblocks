@@ -11,6 +11,9 @@ function TunerDisplay(canvas, width, height) {
     this.ctx = canvas.getContext("2d");
     this.note = "A";
     this.cents = 0;
+    this.smoothedCents = null;
+    this._smoothedNote = null;
+    this._inTune = false;
     this.frequency = 440;
     this._cachedTheme = null;
     this._selectorBg = null;
@@ -58,6 +61,7 @@ TunerDisplay.IN_TUNE_CENTS = 5;
 
 /**
  * Needle color for the current cents offset. Green when in tune, red otherwise.
+ * Uses hysteresis so the color stays green until the needle drifts past 7 cents.
  *
  * @param {number} cents
  * @param {{ successColor: string, errorColor: string }} [colors]
@@ -65,9 +69,15 @@ TunerDisplay.IN_TUNE_CENTS = 5;
  */
 TunerDisplay.prototype._indicatorColor = function (cents, colors) {
     const palette = colors || this._getCanvasColors();
-    return Math.abs(cents) <= TunerDisplay.IN_TUNE_CENTS
-        ? palette.successColor
-        : palette.errorColor;
+    const absCents = Math.abs(cents);
+    if (this._inTune) {
+        if (absCents > 7) {
+            this._inTune = false;
+        }
+    } else if (absCents <= TunerDisplay.IN_TUNE_CENTS) {
+        this._inTune = true;
+    }
+    return this._inTune ? palette.successColor : palette.errorColor;
 };
 
 /**
@@ -80,6 +90,26 @@ TunerDisplay.prototype.update = function (note, cents, frequency) {
     this.note = note;
     this.cents = cents;
     this.frequency = frequency;
+
+    // Exponential smoothing (damping) for the needle rendering position, so
+    // ambient noise and micro-pitch fluctuations no longer make it jitter.
+    // Snap immediately when the note changes or the pitch shifts drastically,
+    // so there is no perceptible latency for large movements.
+    const previous = this.smoothedCents === null ? cents : this.smoothedCents;
+    const noteChanged = this._smoothedNote !== null && this._smoothedNote !== note;
+    const delta = cents - previous;
+    if (noteChanged || Math.abs(delta) > 15) {
+        this.smoothedCents = cents;
+        if (noteChanged) {
+            this._inTune = false;
+        }
+    } else if (Math.abs(delta) <= 0.001) {
+        this.smoothedCents = cents;
+    } else {
+        this.smoothedCents = previous + 0.35 * delta;
+    }
+    this._smoothedNote = note;
+
     this.draw();
 };
 
@@ -109,9 +139,14 @@ TunerDisplay.prototype.draw = function () {
     ctx.fillStyle = textColor;
     ctx.fillRect(meterX + meterWidth / 2 - 1, meterY, 2, meterHeight);
 
+    // The needle follows the smoothed (damped) cents value rather than the raw
+    // reading, which removes micro-jitter. Fall back to the raw value before
+    // the first update.
+    const needleCents = this.smoothedCents === null ? this.cents : this.smoothedCents;
+
     // Draw the indicator
-    const indicatorX = meterX + meterWidth / 2 + (this.cents / 50) * (meterWidth / 2);
-    ctx.fillStyle = this._indicatorColor(this.cents, { successColor, errorColor });
+    const indicatorX = meterX + meterWidth / 2 + (needleCents / 50) * (meterWidth / 2);
+    ctx.fillStyle = this._indicatorColor(needleCents, { successColor, errorColor });
     ctx.fillRect(indicatorX - 2, meterY - 5, 4, meterHeight + 10);
 
     // Position text much lower in the canvas
