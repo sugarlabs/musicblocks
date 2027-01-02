@@ -60,6 +60,7 @@ global.FlowClampBlock = class extends global.FlowBlock {
 };
 
 const { setupGraphicsBlocks } = require("../GraphicsBlocks");
+const { Logo } = require("../../logo");
 
 describe("GraphicsBlocks", () => {
     let activity, logo, turtle, turtleObj;
@@ -119,6 +120,12 @@ describe("GraphicsBlocks", () => {
                 rowArgs: []
             },
             pitchBlocks: [],
+            turtles: activity.turtles,
+            blockList: activity.blocks.blockList,
+            setClampListener: Logo.prototype.setClampListener,
+            // The real one appends a counter; the old fixed name keeps these lookups readable.
+            constructListenerName: (prefix, blk, idx) =>
+                `_${prefix}_${idx}` + (blk !== undefined ? `_${blk}` : ""),
             setDispatchBlock: jest.fn(),
             setTurtleListener: jest.fn()
         };
@@ -1099,48 +1106,66 @@ describe("GraphicsBlocks", () => {
             attachRealListenerSystem({ 0: realTurtle });
         });
 
+        // An action that calls itself runs the same Wrap block again before the first run
+        // ends. Both runs end at the same block (11), where Logo ends one run per visit.
+        const useCountedListenerNames = () => {
+            let count = 0;
+            logo.constructListenerName = (prefix, blk, idx) =>
+                `_${prefix}_${idx}_${blk}_${++count}`;
+        };
+        const reachEndBlock = () =>
+            Logo.dispatchClampSignals(
+                realTurtle.endOfClampSignals[11],
+                stage,
+                realTurtle.listeners
+            );
+
         test("same WrapBlock recursively executing itself unwinds _wrapStack back to baseline", () => {
             activity.blocks.blockList[10] = { name: "wrap", connections: [null, null, 2, 11] };
             const block = new activity.blocks.wrap();
+            useCountedListenerNames();
 
             for (const baseline of [null, false, true]) {
                 realTurtle.painter.wrap = baseline;
                 realTurtle.painter._wrapStack = [];
+                realTurtle.endOfClampSignals = {};
 
-                // Outer activation of blk 10 ("on")
+                // Outer run of blk 10 ("on")
                 block.flow(["on", 2], logo, 0, 10);
                 expect(realTurtle.painter.wrap).toBe(true);
-                expect(Object.keys(realTurtle.listeners)).toEqual(["_wrap_0_10"]);
 
-                // Recursive activation of the same blk 10 ("off") before outer completes
+                // The same blk 10 runs again ("off") before the outer run ends
                 block.flow(["off", 2], logo, 0, 10);
                 expect(realTurtle.painter.wrap).toBe(false);
-                expect(Object.keys(realTurtle.listeners)).toEqual(["_wrap_0_10"]);
+                expect(Object.keys(realTurtle.listeners)).toHaveLength(2);
 
-                // Inner completion pops outer's active "on" state
-                stage.dispatchEvent("_wrap_0_10");
+                // The inner run ends: only its own setting is undone
+                reachEndBlock();
                 expect(realTurtle.painter.wrap).toBe(true);
+                expect(Object.keys(realTurtle.listeners)).toHaveLength(1);
 
-                // Outer completion pops the original baseline
-                stage.dispatchEvent("_wrap_0_10");
+                // The outer run ends: back to the baseline
+                reachEndBlock();
                 expect(realTurtle.painter.wrap).toBe(baseline);
                 expect(realTurtle.painter._wrapStack).toEqual([]);
+                expect(realTurtle.listeners).toEqual({});
             }
         });
 
         test("recursive activation of same WrapBlock with both modes 'on' restores baseline", () => {
             activity.blocks.blockList[10] = { name: "wrap", connections: [null, null, 2, 11] };
             const block = new activity.blocks.wrap();
+            useCountedListenerNames();
 
             realTurtle.painter.wrap = false;
             block.flow(["on", 2], logo, 0, 10);
             block.flow(["on", 2], logo, 0, 10);
             expect(realTurtle.painter.wrap).toBe(true);
 
-            stage.dispatchEvent("_wrap_0_10");
+            reachEndBlock();
             expect(realTurtle.painter.wrap).toBe(true);
 
-            stage.dispatchEvent("_wrap_0_10");
+            reachEndBlock();
             expect(realTurtle.painter.wrap).toBe(false);
             expect(realTurtle.painter._wrapStack).toEqual([]);
         });
@@ -1322,7 +1347,7 @@ describe("GraphicsBlocks", () => {
                 wrapBlock.flow(["off", 31], realLogo, 0, 30);
                 expect(tur0.painter.wrap).toBe(false);
                 // Exit Wrap "off" clamp -> must restore pre-Run-1 baseline (null), NOT true
-                stage.dispatchEvent("_wrap_0_30");
+                Logo.dispatchClampSignals(tur0.endOfClampSignals[35], stage, tur0.listeners);
                 expect(tur0.painter.wrap).toBeNull();
 
                 // Subsequent unclamped Forward(6000) is still rejected

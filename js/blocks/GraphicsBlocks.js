@@ -12,7 +12,7 @@
 /*
    global
 
-   last, _, ValueBlock, FlowClampBlock, FlowBlock, MusicBlocks, Mouse,
+   last, _, ValueBlock, FlowClampBlock, FlowBlock,
    NOINPUTERRORMSG, NANERRORMSG, toFixed2, _THIS_IS_MUSIC_BLOCKS_
  */
 
@@ -22,8 +22,6 @@
         _
    - js/protoblocks.js 
     ValueBlock, FlowClampBlock
-   - js/js-export/export.js
-    MusicBlocks, Mouse
    - js/logo.js
     NOINPUTERRORMSG, NANERRORMSG
    - js/utils/utils.js
@@ -1247,21 +1245,13 @@ function setupGraphicsBlocks(activity) {
             tur.painter._wrapStack.push(tur.painter.wrap);
             setWrap(arg0 === "on");
 
-            const listenerName = "_wrap_" + turtle + (blk !== undefined ? "_" + blk : "");
-
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            const __listener = () => {
+            // Each run gets its own listener, so a Wrap inside an action that calls itself
+            // restores its own setting when that run ends, not the outer run's too.
+            logo.setClampListener("wrap", blk, turtle, () => {
                 if (Array.isArray(tur.painter._wrapStack) && tur.painter._wrapStack.length > 0) {
                     setWrap(tur.painter._wrapStack.pop());
                 }
-            };
-            logo.setTurtleListener(turtle, listenerName, __listener);
+            });
             return [args[1], 1];
         }
     }
