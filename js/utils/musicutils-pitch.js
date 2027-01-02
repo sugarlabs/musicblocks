@@ -227,7 +227,9 @@ var frequencyToPitch = (hz, temperament) => {
     if (currentEDO !== 12) {
         const tableIndex = (stepIndex + aIndex) % currentEDO;
         const pitchName = names[tableIndex];
-        const octaveNumber = Math.floor((roundedSteps + aIndex) / currentEDO);
+        // C♭ sits one step below C but takes that C's octave, as in numberToPitch.
+        const octaveNumber =
+            Math.floor((roundedSteps + aIndex) / currentEDO) + (pitchName === "C" + FLAT ? 1 : 0);
         return [pitchName, octaveNumber, cents];
     }
 
