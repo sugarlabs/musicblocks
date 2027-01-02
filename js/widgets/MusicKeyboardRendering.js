@@ -665,6 +665,7 @@ const MusicKeyboardRendering = {
             mkbKeyboardDiv.replaceChildren();
             const keyboardHolder2 = document.createElement("div");
             keyboardHolder2.id = "keyboardHolder2";
+            keyboardHolder2.setAttribute("dir", "ltr");
             const whiteTable = document.createElement("table");
             whiteTable.className = "white";
             const whiteRow = document.createElement("tr");
