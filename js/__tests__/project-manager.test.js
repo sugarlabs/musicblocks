@@ -736,6 +736,169 @@ describe("_loadStart", () => {
         expect(activity.keyboardEnableFlag).toBe(0);
     });
 
+    it("initializes missing git baseline when _loadStart finishes loading", async () => {
+        const initSpy = jest.fn();
+        const activity = makeActivity({
+            gitDropdownUI: { initializeBaselineIfMissing: initSpy }
+        });
+        const pm = new ProjectManager(activity);
+        await pm._loadStart(activity);
+
+        global.pubsub.emit("finishedLoading");
+
+        expect(initSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("initializes missing git baseline only when finishedLoading matches _loadStart token", async () => {
+        const initSpy = jest.fn();
+        const activity = makeActivity({
+            gitDropdownUI: { initializeBaselineIfMissing: initSpy }
+        });
+        activity.justLoadStart.mockReturnValueOnce(2);
+        const pm = new ProjectManager(activity);
+        await pm._loadStart(activity);
+
+        global.pubsub.emit("finishedLoading", { token: 1 });
+        global.pubsub.emit("finishedLoading");
+        expect(initSpy).not.toHaveBeenCalled();
+
+        global.pubsub.emit("finishedLoading", { token: 2 });
+        expect(initSpy).toHaveBeenCalledTimes(1);
+
+        initSpy.mockClear();
+        const storage = {
+            currentProject: "Test",
+            SESSIONTest: '[{"name":"start"}]',
+            removeItem: jest.fn()
+        };
+        const sessionActivity = makeActivity({
+            storage,
+            gitDropdownUI: { initializeBaselineIfMissing: initSpy }
+        });
+        sessionActivity.blocks.loadNewBlocks.mockReturnValueOnce(12);
+        const pm2 = new ProjectManager(sessionActivity);
+        await pm2._loadStart(sessionActivity);
+
+        global.pubsub.emit("finishedLoading", { token: 1 });
+        expect(initSpy).not.toHaveBeenCalled();
+
+        global.pubsub.emit("finishedLoading", { token: 12 });
+        expect(initSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("ignores earlier finishedLoading when empty session routes through justLoadStart", async () => {
+        const initSpy = jest.fn();
+        const storage = {
+            currentProject: "Test",
+            SESSIONTest: "[]",
+            removeItem: jest.fn()
+        };
+        const activity = makeActivity({
+            storage,
+            gitDropdownUI: { initializeBaselineIfMissing: initSpy }
+        });
+        activity.justLoadStart.mockReturnValueOnce(22);
+        const pm = new ProjectManager(activity);
+        await pm._loadStart(activity);
+
+        global.pubsub.emit("finishedLoading", { token: 1 });
+        expect(initSpy).not.toHaveBeenCalled();
+
+        global.pubsub.emit("finishedLoading", { token: 22 });
+        expect(initSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("handles synchronous fallback finishedLoading after an async loadFailed", async () => {
+        const initSpy = jest.fn();
+        const offSpy = jest.spyOn(global.pubsub, "off");
+        const fallbackData = JSON.stringify([[0, "_saved_font_scale", 1, 1, 1]]);
+        const primaryData = JSON.stringify([[0, "start", 0, 0, [null, null]]]);
+        const storage = {
+            currentProject: "Test",
+            SESSIONTest: fallbackData,
+            removeItem: jest.fn()
+        };
+        const activity = makeActivity({
+            storage,
+            sessionStorageManager: {
+                loadSession: jest.fn().mockResolvedValue({ data: primaryData, timestamp: 10 }),
+                deleteSession: jest.fn().mockResolvedValue(undefined)
+            },
+            gitDropdownUI: { initializeBaselineIfMissing: initSpy }
+        });
+        activity.blocks.loadNewBlocks
+            .mockImplementationOnce(() => 1)
+            .mockImplementationOnce(() => {
+                global.pubsub.emit("finishedLoading", { token: 99 });
+                global.pubsub.emit("finishedLoading", { token: 2 });
+                return 2;
+            });
+
+        const pm = new ProjectManager(activity);
+        await pm._loadStart(activity);
+        expect(activity.keyboardEnableFlag).toBe(0);
+
+        global.pubsub.emit("loadFailed", { token: 1, error: new Error("chunk failed") });
+        await new Promise(resolve => setTimeout(resolve, 20));
+
+        expect(activity.keyboardEnableFlag).toBe(1);
+        expect(initSpy).toHaveBeenCalledTimes(1);
+        expect(offSpy).toHaveBeenCalledWith("finishedLoading", expect.any(Function));
+        offSpy.mockRestore();
+    });
+
+    it("does not replay synchronous finishedLoading when loadNewBlocks throws", async () => {
+        const initSpy = jest.fn();
+        const storage = {
+            currentProject: "Test",
+            SESSIONTest: JSON.stringify([[0, "start", 0, 0, [null, null]]]),
+            removeItem: jest.fn()
+        };
+        const activity = makeActivity({
+            storage,
+            gitDropdownUI: { initializeBaselineIfMissing: initSpy }
+        });
+        activity.blocks.loadNewBlocks.mockImplementationOnce(() => {
+            global.pubsub.emit("finishedLoading", { token: 99 });
+            throw new Error("sync failure");
+        });
+        activity.justLoadStart.mockReturnValueOnce(5);
+
+        const pm = new ProjectManager(activity);
+        await pm._loadStart(activity);
+        await new Promise(resolve => setTimeout(resolve, 20));
+
+        expect(initSpy).not.toHaveBeenCalled();
+        expect(activity.keyboardEnableFlag).toBe(0);
+
+        global.pubsub.emit("finishedLoading", { token: 5 });
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(initSpy).toHaveBeenCalledTimes(1);
+        expect(activity.keyboardEnableFlag).toBe(1);
+    });
+
+    it("passes the project ID captured when the load started to initializeBaselineIfMissing", async () => {
+        const initSpy = jest.fn();
+        let activeProject = { projectId: "proj-a" };
+        const activity = makeActivity({
+            planet: {
+                openCurrentProject: jest.fn().mockResolvedValue(null),
+                getCurrentGitRepoData: jest.fn(() => activeProject)
+            },
+            gitDropdownUI: { initializeBaselineIfMissing: initSpy }
+        });
+        activity.justLoadStart.mockReturnValueOnce(7);
+
+        const pm = new ProjectManager(activity);
+        await pm._loadStart(activity);
+
+        activeProject = { projectId: "proj-b" };
+        global.pubsub.emit("finishedLoading", { token: 7 });
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(initSpy).toHaveBeenCalledWith("proj-a");
+    });
+
     it("defaults to this.activity when that is falsy", async () => {
         const activity = makeActivity();
         const pm = new ProjectManager(activity);
