@@ -873,7 +873,7 @@ function setupPitchBlocks(activity) {
                 // Calculate the offset relative to the current key.
                 const idx = NOTENAMES.indexOf(obj[0][0]);
                 lc -= idx;
-                if (lc < 0) {
+                while (modeLength > 0 && lc < 0) {
                     lc += modeLength;
                 }
 
@@ -966,7 +966,7 @@ function setupPitchBlocks(activity) {
 
                 // Calculate the offset relative to the current key.
                 let lc = noteIdx - NOTENAMES.indexOf(obj[0][0]);
-                if (lc < 0) {
+                while (modeLength > 0 && lc < 0) {
                     lc += modeLength;
                 }
                 const note = thisScale[lc];
