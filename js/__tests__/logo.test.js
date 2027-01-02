@@ -4676,23 +4676,30 @@ describe("Logo runFromBlockNow", () => {
             expect(logo.stopTurtle).toBe(true);
         });
 
-        test("evalFlowDict plugin executes when block name matches", () => {
-            const effects = [];
-            logo.evalFlowDict = { widgetblock: () => effects.push("ran") };
-            logo.pluginReturnValue = null;
+        test("an evalFlowDict plugin without flow() receives its computed input once", () => {
+            const inputs = [];
+            const input = makeNumArgBlock("y");
+            input.connections = [0];
+            input.protoblock.arg = jest.fn(() => 100);
+            logo.evalFlowDict = {
+                widgetblock: (_logo, _turtle, _blk, _receivedArg, _actionArgs, args) =>
+                    inputs.push(args)
+            };
             logo.blockList = [
                 {
                     name: "widgetblock",
-                    protoblock: { args: 0, dockTypes: ["flow"] },
-                    connections: [null],
+                    protoblock: { args: 1, dockTypes: ["out", "numberin", "in"] },
+                    connections: [null, 1, null],
                     isValueBlock: () => false,
                     isArgBlock: () => false
-                }
+                },
+                input
             ];
 
             logo.runFromBlockNow(logo, 0, 0, 0, null);
 
-            expect(effects).toContain("ran");
+            expect(input.protoblock.arg).toHaveBeenCalledTimes(1);
+            expect(inputs).toEqual([[100]]);
         });
     });
 

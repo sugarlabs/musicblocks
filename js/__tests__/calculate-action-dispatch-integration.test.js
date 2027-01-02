@@ -27,6 +27,7 @@ global.Notation = jest.fn().mockImplementation(() => ({ notationLineBreak: jest.
 global.Synth = jest.fn().mockImplementation(() => ({}));
 global.Singer = {};
 global.last = arr => arr[arr.length - 1];
+global.MathUtility = require("../utils/mathutils");
 
 jest.mock("tone", () => ({
     UserMedia: jest.fn().mockImplementation(() => ({
@@ -56,11 +57,18 @@ StubBlock.created = {};
 global.FlowBlock = StubBlock;
 global.FlowClampBlock = StubBlock;
 global.StackClampBlock = StubBlock;
-global.LeftBlock = StubBlock;
+global.LeftBlock = class extends StubBlock {
+    // Keep the input docks so the interpreter sees the expression's actual arguments.
+    formBlock({ args = 0, outType = "numberout", argTypes = Array(args).fill("numberin") }) {
+        this.args = args;
+        this.dockTypes = [outType, ...argTypes];
+    }
+};
 global.ValueBlock = StubBlock;
 
 const { Logo } = require("../logo");
 const { setupActionBlocks } = require("../blocks/ActionBlocks");
+const { setupNumberBlocks } = require("../blocks/NumberBlocks");
 
 function createTurtle() {
     return {
@@ -106,15 +114,17 @@ const valueBlock = (value, parent) => ({
 const actionBlock = (name, connections) =>
     flowBlock(name, connections, (...a) => StubBlock.created[name].flow(...a), 1);
 
-const calcBlock = (parent, arg) => ({
-    name: "calc",
-    connections: [parent, arg],
-    protoblock: StubBlock.created.calc,
+const argBlock = (name, connections) => ({
+    name,
+    connections,
+    protoblock: StubBlock.created[name],
     isValueBlock: () => false,
     isArgBlock: () => true
 });
 
-describe("Calculate block inside a running flow", () => {
+const calcBlock = (parent, arg) => argBlock("calc", [parent, arg]);
+
+describe("Calculate block execution", () => {
     let logo;
     let activity;
     let turtle;
@@ -141,11 +151,11 @@ describe("Calculate block inside a running flow", () => {
             return [child, 1];
         });
 
-    const run = (blocks, actions) => {
+    const run = (blocks, actions, isflow = 1) => {
         logo.blockList = blocks;
         activity.blocks.blockList = blocks;
         logo.actions = actions;
-        logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
+        logo.runFromBlockNow(logo, 0, 0, isflow, null, 0);
     };
 
     const notes = () => played.map(([value]) => value);
@@ -168,12 +178,111 @@ describe("Calculate block inside a running flow", () => {
                 dispatchEvent: jest.fn(name => turtle.listeners[name]?.())
             },
             errorMsg: jest.fn(),
+            textMsg: jest.fn(),
             onStopTurtle: jest.fn()
         };
         logo = new Logo(activity);
         activity.logo = logo;
         logo.returns = { 0: [] };
         setupActionBlocks(activity);
+    });
+
+    describe("clicking an expression containing Calculate", () => {
+        let forward;
+
+        beforeEach(() => {
+            jest.useFakeTimers();
+            setupNumberBlocks(activity);
+            turtle.y = 0;
+            forward = jest.fn(([distance]) => {
+                turtle.y += distance;
+                return null;
+            });
+        });
+
+        afterEach(() => jest.useRealTimers());
+
+        // The step action moves forward 100 and returns the new y-coordinate.
+        const click = blocks => {
+            const step = blocks.length;
+            run(
+                [
+                    ...blocks,
+                    flowBlock("forward", [null, step + 1, step + 2], forward, 1),
+                    valueBlock(100, step),
+                    actionBlock("return", [step, step + 3, null]),
+                    {
+                        name: "y",
+                        connections: [step + 2],
+                        protoblock: { arg: () => turtle.y }
+                    }
+                ],
+                { step },
+                0
+            );
+        };
+
+        test("a standalone sum runs the action once per click", () => {
+            click([
+                argBlock("plus", [null, 1, 3]),
+                calcBlock(0, 2),
+                valueBlock("step", 1),
+                valueBlock(1, 0)
+            ]);
+
+            expect(activity.textMsg.mock.calls).toEqual([["101"]]);
+            expect(forward).toHaveBeenCalledTimes(1);
+            expect(turtle.y).toBe(100);
+            expect(turtle.queue).toHaveLength(0);
+
+            logo.stopTurtle = false;
+            turtle.running = true;
+            logo.runFromBlockNow(logo, 0, 0, 0, null, 0);
+
+            expect(activity.textMsg.mock.calls).toEqual([["101"], ["201"]]);
+            expect(forward).toHaveBeenCalledTimes(2);
+            expect(turtle.y).toBe(200);
+            expect(turtle.queue).toHaveLength(0);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        test("a nested standalone expression runs the action once", () => {
+            click([
+                argBlock("abs", [null, 1]),
+                argBlock("plus", [0, 2, 4]),
+                calcBlock(1, 3),
+                valueBlock("step", 2),
+                valueBlock(1, 1)
+            ]);
+
+            expect(activity.textMsg.mock.calls).toEqual([["101"]]);
+            expect(forward).toHaveBeenCalledTimes(1);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        test("a flow block receives the computed sum once", () => {
+            const print = jest.fn(() => null);
+            click([
+                flowBlock("print", [null, 1, null], print, 1),
+                argBlock("plus", [0, 2, 4]),
+                calcBlock(1, 3),
+                valueBlock("step", 2),
+                valueBlock(1, 1)
+            ]);
+
+            expect(print).toHaveBeenCalledTimes(1);
+            expect(print.mock.calls[0][0]).toEqual([101]);
+            expect(forward).toHaveBeenCalledTimes(1);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        test("a missing input reports one error and displays the remaining operand", () => {
+            click([argBlock("plus", [null, 1, null]), calcBlock(0, 2), valueBlock("step", 1)]);
+
+            expect(activity.errorMsg.mock.calls).toEqual([[global.NOINPUTERRORMSG, 0]]);
+            expect(activity.textMsg.mock.calls).toEqual([["100"]]);
+            expect(forward).toHaveBeenCalledTimes(1);
+        });
     });
 
     test("a Return in the calculated action does not cut the caller's repeat short", () => {
