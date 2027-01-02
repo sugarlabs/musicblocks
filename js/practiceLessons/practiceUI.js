@@ -898,6 +898,7 @@ const ExplorerJournalUI = {
         const existingPanel = document.getElementById("explorer-journal-panel");
         if (existingPanel) {
             PracticeUI.restorePanel(existingPanel, PracticeUI.getJournalDefaultRight());
+            this.updateExportVisibility();
             return;
         }
 
@@ -923,6 +924,29 @@ const ExplorerJournalUI = {
         if (panel) panel.style.display = "none";
         PracticeUI.refreshCollapsedLane();
         this.closeCompletionPrompt();
+    },
+
+    updateExportVisibility() {
+        const indexActions = document.querySelector(
+            "#explorer-journal-content .journal-index-actions"
+        );
+        if (!indexActions) return;
+
+        const hasNotes =
+            PracticeManager.getJournalPages().some(page => page.artifacts.notes.length) ||
+            PracticeManager.getGeneralNotes().some(page => page.artifacts.notes.length);
+        const button = indexActions.querySelector("#journal-export-all");
+
+        if (hasNotes && !button) {
+            const exportButton = document.createElement("button");
+            exportButton.id = "journal-export-all";
+            exportButton.className = "journal-export-all";
+            exportButton.textContent = _("Export all notes");
+            exportButton.onclick = () => this.exportAllNotesAsTxt();
+            indexActions.insertBefore(exportButton, indexActions.firstChild);
+        } else if (!hasNotes && button) {
+            button.remove();
+        }
     },
 
     renderIndex() {
@@ -961,9 +985,11 @@ const ExplorerJournalUI = {
         }
       </section>
 
-      <button id="journal-add-general-note" class="journal-fab-add" aria-label="${_("Add new note")}">
-        ${_("+ New Note")}
-      </button>
+      <div class="journal-index-actions">
+        <button id="journal-add-general-note" class="journal-fab-add" aria-label="${_("Add new note")}">
+          ${_("+ New Note")}
+        </button>
+      </div>
     `;
 
         container.querySelectorAll(".journal-open-page").forEach(button => {
@@ -976,6 +1002,7 @@ const ExplorerJournalUI = {
 
         document.getElementById("journal-add-general-note").onclick = () =>
             this.renderNewGeneralNoteForm();
+        this.updateExportVisibility();
     },
 
     renderPageButton(page, index) {
@@ -1394,12 +1421,12 @@ const ExplorerJournalUI = {
             this.skipCompletionPrompt(problem);
         document.getElementById("save-journal-prompt").onclick = () => {
             const note = document.getElementById("journal-prompt-note").value;
-            if (
-                note.trim() &&
-                !PracticeManager.saveJournalNote(problem, note, "What surprised you today?")
-            ) {
-                this.showJournalSaveError();
-                return;
+            if (note.trim()) {
+                if (!PracticeManager.saveJournalNote(problem, note, "What surprised you today?")) {
+                    this.showJournalSaveError();
+                    return;
+                }
+                this.updateExportVisibility();
             }
             this.closeCompletionPrompt();
             PracticeUI.showQuestNotice(
@@ -1425,6 +1452,46 @@ const ExplorerJournalUI = {
     closeCompletionPrompt() {
         const prompt = document.getElementById("explorer-journal-prompt");
         if (prompt) prompt.remove();
+    },
+
+    sanitizeFilename(title) {
+        const fallbackTitle = _("Untitled Note");
+        const safeTitle = String(title || "")
+            .trim()
+            .replace(/[\\/:*?"<>|]+/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+        return safeTitle || fallbackTitle;
+    },
+
+    downloadTextFile(filename, content) {
+        const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+
+        a.href = url;
+        a.download = `${this.sanitizeFilename(filename)}.txt`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    },
+
+    exportAllNotesAsTxt() {
+        const pages = [...PracticeManager.getJournalPages(), ...PracticeManager.getGeneralNotes()];
+        const sections = [];
+
+        pages.forEach(page => {
+            const title = String(page.title || "").trim() || _("Untitled Note");
+            const entries = page.artifacts.notes
+                .map(note => String(note.text || "").trim())
+                .filter(Boolean);
+            if (entries.length) {
+                sections.push([title, ...entries].join("\n\n"));
+            }
+        });
+
+        this.downloadTextFile(_("Explorer Journal"), sections.join("\n\n---\n\n"));
     },
 
     protectTextFields(root) {
