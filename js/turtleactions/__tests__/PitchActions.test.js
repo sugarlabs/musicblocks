@@ -1431,6 +1431,35 @@ describe("Tests for Singer.PitchActions setup", () => {
             dsp.mockRestore();
             Mouse.getMouseFromTurtle = originalGetMouse;
         });
+        describe.each([
+            ["setScalarTranspose", "scalarTransposition"],
+            ["setSemitoneTranspose", "transposition"]
+        ])("%s with fractional values", (method, total) => {
+            const start = values => {
+                const ends = [];
+                activity.logo.setTurtleListener = (_t, _n, cb) => ends.push(cb);
+                turtle.singer[total] = 0;
+                values.forEach(value => Singer.PitchActions[method](value, 0, blkId));
+                return ends.reverse();
+            };
+
+            test.each([[[0.1, 0.2]], [[1 / 3, 1 / 3, 1 / 3]], [[1 / 3, 1 / 3, 0]]])(
+                "leaves nothing behind after %j",
+                values => {
+                    start(values).forEach(end => end());
+                    expect(turtle.singer[total]).toBe(0);
+                }
+            );
+            test("keeps the fraction of the clamps still open", () => {
+                const [endInner] = start([0.1, 0.2]);
+                endInner();
+                expect(turtle.singer[total]).toBeCloseTo(0.1, 10);
+            });
+            test("reaches a whole number exactly", () => {
+                start([0.2, 0.4, 0.3, 0.1]); // 1.0000000000000002 when added up plainly
+                expect(turtle.singer[total]).toBe(1);
+            });
+        });
         test("setScalarTranspose: invertList non-empty flips the applied sign, and the undo listener flips it back", () => {
             turtle.singer.invertList = [["C", 4, "even"]];
             const callbacks = [];

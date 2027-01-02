@@ -32,6 +32,7 @@ const METHODS = [
     "_stopWebcam",
     "_cleanupDragListeners",
     "_buildOffscreenCanvas",
+    "_refreshOffscreenCanvas",
     "_activateMediaDisplay",
     "_makeImageDraggable"
 ];
@@ -148,6 +149,17 @@ describe("LegoBricksMedia", () => {
             expect(widget.imageWrapper.querySelector("button").textContent).toBe(" Capture");
             expect(widget._activateMediaDisplay).toHaveBeenCalledTimes(1);
             expect(widget.activity.textMsg).toHaveBeenCalledWith("Webcam started");
+        });
+
+        test("translates the capture button", async () => {
+            global._ = text => (text === "Capture" ? "Capturar" : text);
+            const { stream } = makeStream();
+            navigator.mediaDevices = { getUserMedia: jest.fn().mockResolvedValue(stream) };
+
+            widget._startWebcam();
+            await flushPromises();
+
+            expect(widget.imageWrapper.querySelector("button").textContent).toBe(" Capturar");
         });
 
         test("reports a denied camera and brings the placeholder back", async () => {

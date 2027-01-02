@@ -182,6 +182,29 @@ describe("TempoMetronome", () => {
         });
     });
 
+    test.each([
+        [200, 225],
+        [50, 900]
+    ])(
+        "changing to %i BPM mid-beat preserves the ball's position and retimes the click",
+        (bpm, remaining) => {
+            makeRows(1);
+            tempo.BPMInputs = [{ value: String(bpm) }];
+            tempo.resume();
+            jest.advanceTimersByTime(150);
+
+            // A quarter of the 600 ms beat has elapsed, so three quarters of the new beat remain.
+            tempo._useBPM(0);
+            tempo._draw();
+            expect(tempo.tempoCanvases[0].ctx.ellipse.mock.lastCall[0]).toBe(225);
+
+            jest.advanceTimersByTime(remaining - 1);
+            expect(trigger).not.toHaveBeenCalled();
+            jest.advanceTimersByTime(Tempo.TEMPOINTERVAL + 1);
+            expect(trigger).toHaveBeenCalledTimes(1);
+        }
+    );
+
     describe("_draw", () => {
         test("clicks the drum on a row's beat and moves its next beat on", () => {
             makeRows(1, -1);

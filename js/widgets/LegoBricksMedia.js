@@ -126,7 +126,7 @@ function LegoBricksMedia() {
                 this.webcamVideo.srcObject = stream;
 
                 const captureBtn = document.createElement("button");
-                captureBtn.textContent = " Capture";
+                captureBtn.textContent = " " + _("Capture");
                 captureBtn.style.cssText =
                     "position:absolute;bottom:10px;left:50%;transform:translateX(-50%);" +
                     "padding:8px 16px;font-size:14px;cursor:pointer;z-index:30;" +
@@ -275,6 +275,51 @@ function LegoBricksMedia() {
         this._offscreenCtx = ctx;
         this._offscreenIsVideo = isVideo;
         this._offscreenMediaElement = mediaElement;
+    };
+
+    /**
+     * Makes sure the shared off-screen canvas holds the current pixels of the media element.
+     * @private
+     * @param {HTMLElement} mediaElement - The displayed <img> or <video>
+     * @returns {boolean} True if the canvas is ready to be sampled
+     */
+    this._refreshOffscreenCanvas = function (mediaElement) {
+        // The canvas is pre-built in _activateMediaDisplay / img.onload. Rebuild lazily
+        // if it was cleared, if the media element changed, or if video dimensions
+        // updated once metadata loaded.
+        const needsRebuild =
+            !this._offscreenCanvas ||
+            this._offscreenMediaElement !== mediaElement ||
+            (this._offscreenIsVideo &&
+                mediaElement.videoWidth > 0 &&
+                (this._offscreenCanvas.width !== mediaElement.videoWidth ||
+                    this._offscreenCanvas.height !== mediaElement.videoHeight));
+        if (needsRebuild) {
+            this._buildOffscreenCanvas();
+        }
+        if (!this._offscreenCanvas) {
+            console.warn("No off-screen canvas available for color sampling");
+            return false;
+        }
+
+        // For live video, capture the current webcam frame into the shared canvas.
+        // Static <img> pixels do not change between frames — no redraw needed.
+        if (this._offscreenIsVideo) {
+            try {
+                this._offscreenCtx.drawImage(
+                    mediaElement,
+                    0,
+                    0,
+                    this._offscreenCanvas.width,
+                    this._offscreenCanvas.height
+                );
+            } catch (e) {
+                console.error("Error updating off-screen canvas for video frame:", e);
+                return false;
+            }
+        }
+
+        return true;
     };
 
     /**

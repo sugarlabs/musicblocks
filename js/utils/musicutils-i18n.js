@@ -248,6 +248,7 @@ var SELECTORSTRINGS = [
     _("square"),
     _("triangle"),
     _("sawtooth"),
+    _("pluck"),
     //.TRANS: even numbers
     _("even"),
     //.TRANS: odd numbers

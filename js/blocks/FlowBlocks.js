@@ -1154,7 +1154,8 @@ function setupFlowBlocks(activity) {
 
             const tur = activity.turtles.ithTurtle(turtle);
 
-            // Notate one pass as a repeat rather than unrolling the loop. Nothing
+            // Write out the passes during notation export and let the exporter
+            // collapse them to a repeat only when every pass is the same. Nothing
             // queued after a forever ever runs, so drop it and end the voice here.
             // A forever that can reach a Stop is unrolled as before.
             if (
@@ -1162,9 +1163,9 @@ function setupFlowBlocks(activity) {
                 tur.singer.justCounting.length === 0 &&
                 !canReachStop(args[0], logo)
             ) {
-                logo.notation.notationBeginRepeat(turtle);
+                logo.notation.notationBeginForever(turtle);
                 tur.queue = [];
-                return [args[0], 1];
+                return [args[0], 20];
             }
 
             return [args[0], tur.singer.suppressOutput ? 20 : -1];

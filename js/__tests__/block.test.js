@@ -3535,6 +3535,41 @@ describe("Block Foundation", () => {
             expect(global.piemenuVoices.mock.calls[0][1]).toEqual(["voice1..."]);
         });
 
+        it("_changeLabel includes pluck in voicename pie menu for normal and beginner mode", () => {
+            const origVoices = global.VOICENAMES;
+            const origPie = global.piemenuVoices;
+            try {
+                global.VOICENAMES = require("../utils/synthutils").VOICENAMES;
+                global.piemenuVoices = jest.fn();
+                global.getTextWidth.mockReturnValue(20);
+                block.name = "voicename";
+                block.value = "guitar";
+                block.activity = {
+                    beginnerMode: true,
+                    canvas: { offsetLeft: 0, offsetTop: 0 },
+                    blocksContainer: { y: 0 }
+                };
+                block.blocks = { blockScale: 1 };
+                block.container = { x: 0, y: 0 };
+                block.piemenuOKtoLaunch = jest.fn().mockReturnValue(true);
+                block._usePiemenu = jest.fn().mockReturnValue(true);
+
+                block._changeLabel();
+
+                expect(global.piemenuVoices).toHaveBeenCalled();
+                const [, voiceLabels, voiceValues, categories] = global.piemenuVoices.mock.calls[0];
+                const pluckIdx = voiceValues.indexOf("pluck");
+                const sineIdx = voiceValues.indexOf("sine");
+                expect(pluckIdx).toBeGreaterThan(-1);
+                expect(voiceLabels[pluckIdx]).toBe("pluck");
+                expect(categories[pluckIdx]).toBe(categories[sineIdx]);
+                expect(voiceValues).not.toContain("custom");
+            } finally {
+                global.VOICENAMES = origVoices;
+                global.piemenuVoices = origPie;
+            }
+        });
+
         it("_changeLabel noiseLabels truncation", () => {
             global.getTextWidth.mockReturnValue(700); // Forces > 600
             global.piemenuVoices = jest.fn(); // It uses piemenuVoices under the hood
