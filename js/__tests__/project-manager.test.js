@@ -127,7 +127,9 @@ const makeActivity = (overrides = {}) => ({
     stage: {
         update: jest.fn(),
         dispatchEvent: jest.fn(),
-        addEventListener: jest.fn(),
+        addEventListener: jest.fn(function (type, listener) {
+            if (type === "trashsignal") this.onTrash = listener;
+        }),
         removeAllEventListeners: jest.fn()
     },
     storage: {
@@ -147,7 +149,11 @@ const makeActivity = (overrides = {}) => ({
     justLoadStart: jest.fn(),
     showContents: jest.fn(),
     loadStartWrapper: jest.fn(),
-    sendAllToTrash: jest.fn(),
+    // As in the app, "trashsignal" follows the clearing, not the registration.
+    sendAllToTrash: jest.fn(function () {
+        const { stage } = this;
+        Promise.resolve().then(() => stage.onTrash?.());
+    }),
     _doHardStopButton: jest.fn(),
     _cancelPendingRun: jest.fn(),
     _allClear: jest.fn(),
@@ -4263,7 +4269,9 @@ describe("_setupFileHandlers inner callbacks", () => {
                 dataTransfer: { files: activity.fileChooser.files }
             });
 
-        expect(pm._midiImportBlocks).toHaveBeenCalledWith(expect.any(global.Midi), source);
+        expect(pm._midiImportBlocks).toHaveBeenCalledWith(expect.any(global.Midi), source, {
+            load: expect.any(Function)
+        });
     });
 
     it("change handler handles midi reader error", () => {
@@ -4393,6 +4401,8 @@ describe("_setupFileHandlers inner callbacks", () => {
             const activity = makeActivity();
             activity.blocks = {
                 loadNewBlocks: jest.fn(blocks => captured.push(blocks)),
+                isLoading: jest.fn(() => false),
+                runAfterLoad: jest.fn(),
                 clear: jest.fn()
             };
             setupActivityAbcParser(activity);
@@ -4646,7 +4656,10 @@ describe("_setupFileHandlers inner callbacks", () => {
         handlers.change();
         await readers[3].promise;
 
-        expect(activity.parseMXML).toHaveBeenCalledWith("<score-partwise></score-partwise>");
+        expect(activity.parseMXML).toHaveBeenCalledWith(
+            "<score-partwise></score-partwise>",
+            expect.any(Function)
+        );
         expect(activity.loading).toBe(false);
         expect(document.body.style.cursor).toBe("default");
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
@@ -4686,7 +4699,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         await readers[3].promise;
 
         expect(readers[3].readAsArrayBuffer).toHaveBeenCalledWith(activity.fileChooser.files[0]);
-        expect(activity.parseMXML).toHaveBeenCalledWith(score);
+        expect(activity.parseMXML).toHaveBeenCalledWith(score, expect.any(Function));
         expect(global.ErrorHandler.capture).not.toHaveBeenCalled();
         expect(activity.errorMsg).not.toHaveBeenCalled();
         expect(activity.loading).toBe(false);
@@ -4777,7 +4790,10 @@ describe("_setupFileHandlers inner callbacks", () => {
         global.FileReader = MockFR;
 
         const activity = makeActivity();
-        activity.parseMXML.mockResolvedValueOnce(42);
+        // The real parser calls beforeLoad just before it loads the blocks.
+        activity.parseMXML.mockImplementationOnce(async (data, beforeLoad) => {
+            return beforeLoad ? beforeLoad(() => 42) : 42;
+        });
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();
@@ -4816,7 +4832,10 @@ describe("_setupFileHandlers inner callbacks", () => {
         global.FileReader = MockFR;
 
         const activity = makeActivity();
-        activity.parseMXML.mockResolvedValueOnce(42);
+        // The real parser calls beforeLoad just before it loads the blocks.
+        activity.parseMXML.mockImplementationOnce(async (data, beforeLoad) => {
+            return beforeLoad ? beforeLoad(() => 42) : 42;
+        });
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();
@@ -4859,7 +4878,10 @@ describe("_setupFileHandlers inner callbacks", () => {
         global.FileReader = MockFR;
 
         const activity = makeActivity();
-        activity.parseMXML.mockResolvedValueOnce(42);
+        // The real parser calls beforeLoad just before it loads the blocks.
+        activity.parseMXML.mockImplementationOnce(async (data, beforeLoad) => {
+            return beforeLoad ? beforeLoad(() => 42) : 42;
+        });
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();
@@ -5418,7 +5440,10 @@ describe("_setupFileHandlers inner callbacks", () => {
         });
         await readers[3].promise;
 
-        expect(activity.parseMXML).toHaveBeenCalledWith("<score-partwise></score-partwise>");
+        expect(activity.parseMXML).toHaveBeenCalledWith(
+            "<score-partwise></score-partwise>",
+            expect.any(Function)
+        );
         expect(activity.loading).toBe(false);
         expect(document.body.style.cursor).toBe("default");
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
@@ -5463,7 +5488,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         await readers[3].promise;
 
         expect(readers[3].readAsArrayBuffer).toHaveBeenCalledWith(file);
-        expect(activity.parseMXML).toHaveBeenCalledWith(score);
+        expect(activity.parseMXML).toHaveBeenCalledWith(score, expect.any(Function));
         expect(global.ErrorHandler.capture).not.toHaveBeenCalled();
         expect(activity.errorMsg).not.toHaveBeenCalled();
         expect(activity.loading).toBe(false);
@@ -5532,7 +5557,10 @@ describe("_setupFileHandlers inner callbacks", () => {
         jest.spyOn(window, "scroll").mockImplementation(() => {});
 
         const activity = makeActivity();
-        activity.parseMXML.mockResolvedValueOnce(42);
+        // The real parser calls beforeLoad just before it loads the blocks.
+        activity.parseMXML.mockImplementationOnce(async (data, beforeLoad) => {
+            return beforeLoad ? beforeLoad(() => 42) : 42;
+        });
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();
@@ -5573,7 +5601,10 @@ describe("_setupFileHandlers inner callbacks", () => {
         jest.spyOn(window, "scroll").mockImplementation(() => {});
 
         const activity = makeActivity();
-        activity.parseMXML.mockResolvedValueOnce(42);
+        // The real parser calls beforeLoad just before it loads the blocks.
+        activity.parseMXML.mockImplementationOnce(async (data, beforeLoad) => {
+            return beforeLoad ? beforeLoad(() => 42) : 42;
+        });
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();
@@ -5615,5 +5646,297 @@ describe("_finishLoading", () => {
         expect(activity.loading).toBe(false);
         expect(document.body.style.cursor).toBe("default");
         expect(activity.update).toBe(true);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Notation imports replace the open project
+// ---------------------------------------------------------------------------
+
+describe("ABC and MusicXML import replace the open project", () => {
+    let OriginalFileReader;
+
+    beforeEach(() => {
+        OriginalFileReader = global.FileReader;
+        global.FileReader = class {
+            readAsText() {
+                this.done = this.onload({ target: { result: "data" } });
+                global.FileReader.last = this;
+            }
+        };
+    });
+
+    afterEach(() => {
+        global.FileReader = OriginalFileReader;
+    });
+
+    const load = async (name, activity) => {
+        const listeners = {};
+        activity.fileChooser.addEventListener = jest.fn((type, fn) => (listeners[type] = fn));
+        jest.spyOn(document, "getElementById").mockReturnValue({ addEventListener: jest.fn() });
+        new ProjectManager(activity)._setupFileHandlers();
+        activity.fileChooser.files = [{ name }];
+        listeners.change();
+        await global.FileReader.last.done;
+        document.getElementById.mockRestore();
+    };
+    const tune = { lines: [{ staff: [{ voices: [[{ el_type: "note", pitches: [{}] }]] }] }] };
+
+    it("clears the workspace before parsing an ABC file", async () => {
+        global.ABCJS.parseOnly.mockReturnValueOnce([tune]);
+        const activity = makeActivity();
+        await load("song.abc", activity);
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+        expect(activity.sendAllToTrash.mock.invocationCallOrder[0]).toBeLessThan(
+            activity.parseABC.mock.invocationCallOrder[0]
+        );
+        expect(activity.blocks.runAfterLoad).toHaveBeenCalled();
+    });
+
+    it("does not parse until the workspace reports it is empty", async () => {
+        global.ABCJS.parseOnly.mockReturnValueOnce([tune]);
+        // Clearing that never signals on its own.
+        const activity = makeActivity({ sendAllToTrash: jest.fn(() => {}) });
+        const loading = load("song.abc", activity);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(activity.parseABC).not.toHaveBeenCalled();
+
+        const [, onTrash] = activity.stage.addEventListener.mock.calls.find(
+            ([type]) => type === "trashsignal"
+        );
+        onTrash();
+        await loading;
+        expect(activity.parseABC).toHaveBeenCalledWith(tune);
+    });
+
+    it("ignores another load finishing while a MusicXML import is preparing", async () => {
+        const activity = makeActivity({
+            parseMXML: jest.fn(async (data, beforeLoad) => {
+                global.pubsub.emit("finishedLoading");
+                await beforeLoad(() => 1);
+                global.pubsub.emit("loadFailed", { token: 1, error: new Error("chunk") });
+                return 1;
+            })
+        });
+        await load("song.musicxml", activity);
+        expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+    });
+
+    it("submits the first import's blocks before a second one clears them", async () => {
+        const order = [];
+        const activity = makeActivity({
+            parseMXML: jest.fn(async (data, beforeLoad) => beforeLoad(() => order.push("load")))
+        });
+        // A second import checks for a running load as it starts preparing.
+        activity.blocks.isLoading = jest.fn(() => {
+            order.push("check");
+            return false;
+        });
+        const listeners = {};
+        activity.fileChooser.addEventListener = jest.fn((type, fn) => (listeners[type] = fn));
+        jest.spyOn(document, "getElementById").mockReturnValue({ addEventListener: jest.fn() });
+        new ProjectManager(activity)._setupFileHandlers();
+        activity.fileChooser.files = [{ name: "song.musicxml" }];
+
+        listeners.change();
+        const first = global.FileReader.last.done;
+        listeners.change();
+        await Promise.all([first, global.FileReader.last.done]);
+        document.getElementById.mockRestore();
+
+        expect(order).toEqual(["check", "load", "check", "load"]);
+    });
+
+    it("does not clear the workspace while a merge is still being parsed", async () => {
+        const order = [];
+        let finishMerge;
+        global.ABCJS.parseOnly.mockReturnValueOnce([tune]).mockReturnValueOnce([tune]);
+        const activity = makeActivity({
+            merging: true,
+            parseABC: jest
+                .fn(async () => order.push("import"))
+                .mockImplementationOnce(() =>
+                    new Promise(resolve => (finishMerge = resolve)).then(() => order.push("merge"))
+                )
+        });
+        activity.blocks.isLoading = jest.fn(() => {
+            order.push("replacement starts");
+            return false;
+        });
+        const listeners = {};
+        activity.fileChooser.addEventListener = jest.fn((type, fn) => (listeners[type] = fn));
+        jest.spyOn(document, "getElementById").mockReturnValue({ addEventListener: jest.fn() });
+        new ProjectManager(activity)._setupFileHandlers();
+        activity.fileChooser.files = [{ name: "song.abc" }];
+
+        listeners.change();
+        const merge = global.FileReader.last.done;
+        listeners.change();
+        const replacement = global.FileReader.last.done;
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(order).toEqual([]);
+
+        finishMerge();
+        await Promise.all([merge, replacement]);
+        document.getElementById.mockRestore();
+        expect(order).toEqual(["merge", "replacement starts", "import"]);
+    });
+
+    it("tells the user when the open project cannot be saved", async () => {
+        global.ABCJS.parseOnly.mockReturnValueOnce([tune]);
+        // Without Planet, the project is saved to IndexedDB.
+        const activity = makeActivity({
+            saveSessionAsync: jest.fn().mockRejectedValue(new Error("quota")),
+            sessionStorageManager: { loadSession: jest.fn() }
+        });
+        await load("song.abc", activity);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Could not save your project. Please try again."
+        );
+        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(activity.parseABC).not.toHaveBeenCalled();
+    });
+
+    it.each(["song.abc", "song.musicxml"])(
+        "still merges %s when Load is opened before the file has been read",
+        async name => {
+            let finishRead;
+            global.FileReader = class {
+                readAsText() {
+                    finishRead = () => this.onload({ target: { result: "data" } });
+                }
+            };
+            if (name.endsWith(".abc")) global.ABCJS.parseOnly.mockReturnValueOnce([tune]);
+            const submit = jest.fn(() => 1);
+            const activity = makeActivity({
+                merging: true,
+                parseMXML: jest.fn(async (data, beforeLoad) => beforeLoad(submit))
+            });
+            const listeners = {};
+            activity.fileChooser.addEventListener = jest.fn((type, fn) => (listeners[type] = fn));
+            jest.spyOn(document, "getElementById").mockReturnValue({
+                addEventListener: jest.fn()
+            });
+            new ProjectManager(activity)._setupFileHandlers();
+            activity.fileChooser.files = [{ name }];
+
+            listeners.change();
+            activity.merging = false; // what opening the Load chooser does
+            await finishRead();
+            document.getElementById.mockRestore();
+
+            expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+            // The merge must also add the file, not just skip the clearing.
+            const added = name.endsWith(".abc") ? activity.parseABC : submit;
+            expect(added).toHaveBeenCalledTimes(1);
+        }
+    );
+
+    it("still merges a .tb file when another chooser is opened before it is read", async () => {
+        let finishRead;
+        global.FileReader = class {
+            readAsText() {
+                this.result = '[[0,"start",0,0,[]]]';
+                finishRead = () => this.onload({ target: { result: this.result } });
+            }
+        };
+        const activity = makeActivity({ merging: true });
+        const listeners = {};
+        activity.fileChooser.addEventListener = jest.fn((type, fn) => (listeners[type] = fn));
+        jest.spyOn(document, "getElementById").mockReturnValue({ addEventListener: jest.fn() });
+        new ProjectManager(activity)._setupFileHandlers();
+        activity.fileChooser.files = [{ name: "song.tb" }];
+
+        listeners.change();
+        activity.merging = false; // what opening the Load chooser does
+        finishRead();
+        await new Promise(resolve => setTimeout(resolve, 300));
+        document.getElementById.mockRestore();
+
+        expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith(expect.any(Array), true);
+        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+    });
+
+    it("keeps the workspace when merging an ABC file", async () => {
+        global.ABCJS.parseOnly.mockReturnValueOnce([tune]);
+        const activity = makeActivity({ merging: true });
+        await load("song.abc", activity);
+        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(activity.parseABC).toHaveBeenCalledWith(tune);
+        expect(activity.merging).toBe(false);
+    });
+
+    it("keeps the workspace for an ABC file with no notes", async () => {
+        global.ABCJS.parseOnly.mockReturnValueOnce([{ lines: [] }]);
+        const activity = makeActivity();
+        await load("empty.abc", activity);
+        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+    });
+
+    it("gives the MusicXML parser a way to clear the workspace", async () => {
+        const activity = makeActivity({
+            parseMXML: jest.fn(async (data, beforeLoad) => beforeLoad(() => 1))
+        });
+        await load("song.musicxml", activity);
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+    });
+
+    it("does not let a merged MusicXML file clear the workspace", async () => {
+        const activity = makeActivity({ merging: true });
+        activity.parseMXML.mockImplementationOnce(async (data, beforeLoad) => beforeLoad(() => 1));
+        await load("song.musicxml", activity);
+        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+    });
+});
+
+describe("_midiImportBlocks with a replacement", () => {
+    let originalRequire;
+
+    beforeEach(() => {
+        originalRequire = global.require;
+    });
+
+    afterEach(() => {
+        global.require = originalRequire;
+        document.body.innerHTML = "";
+    });
+
+    const confirm = async (ready, notes = [{}]) => {
+        const replacement = { load: jest.fn(async load => (ready ? load() : null)) };
+        const browser = {
+            module: { exports: {} },
+            document,
+            window,
+            require: (deps, callback) => callback(),
+            _: global._,
+            platformColor: global.platformColor,
+            transcribeMidi: jest.fn(),
+            ErrorHandler: global.ErrorHandler
+        };
+        require("vm").runInNewContext(
+            require("fs").readFileSync(path.resolve(__dirname, "../project-manager.js"), "utf8"),
+            browser
+        );
+        const pm = new browser.module.exports.ProjectManager(makeActivity());
+        pm._midiImportBlocks({ tracks: [{ notes }] }, null, replacement);
+        document.body.querySelector(".confirm-button").click();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return { replacement, transcribe: browser.transcribeMidi };
+    };
+
+    it("imports after the project is replaced", async () => {
+        const { replacement, transcribe } = await confirm(true);
+        expect(transcribe).toHaveBeenCalled();
+    });
+
+    it("imports nothing when the open project could not be saved", async () => {
+        const { replacement, transcribe } = await confirm(false);
+        expect(transcribe).not.toHaveBeenCalled();
+    });
+
+    it("keeps the open project for a MIDI file with no notes", async () => {
+        const { replacement, transcribe } = await confirm(true, []);
+        expect(replacement.load).not.toHaveBeenCalled();
+        expect(transcribe).not.toHaveBeenCalled();
     });
 });

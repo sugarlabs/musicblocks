@@ -3002,7 +3002,7 @@ function _scoreParts(doc) {
  * @param {object} activityInstance - The activity instance.
  */
 const setupActivityMxmlParser = activityInstance => {
-    activityInstance.parseMXML = async function (xmlText) {
+    activityInstance.parseMXML = async function (xmlText, beforeLoad) {
         const doc = new DOMParser().parseFromString(xmlText, "application/xml");
         const parserError = doc.querySelector("parsererror");
         if (parserError) {
@@ -3073,7 +3073,10 @@ const setupActivityMxmlParser = activityInstance => {
         // in-flight load -- loadNewBlocks() finishes asynchronously, so a
         // null return (the early-exit paths above) is the only way to tell
         // "never started a load" apart from "started one".
-        return this.blocks.loadNewBlocks(allBlocks);
+        // Lets the caller clear the workspace, but only for a file that imports,
+        // and submit the blocks itself once the workspace is ready.
+        const load = () => this.blocks.loadNewBlocks(allBlocks);
+        return beforeLoad ? beforeLoad(load) : load();
     };
 };
 

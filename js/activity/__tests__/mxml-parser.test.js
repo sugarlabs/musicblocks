@@ -1208,6 +1208,41 @@ describe("Test 9: Degenerate input guards", () => {
         global._.mockClear();
     });
 
+    const score =
+        '<score-partwise><part id="P1"><measure number="1"><attributes><divisions>1</divisions>' +
+        "</attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration>" +
+        "<type>quarter</type></note></measure></part></score-partwise>";
+
+    it("loads no blocks until the caller submits them", async () => {
+        let submit;
+        const activity = makeActivity();
+        await activity.parseMXML(score, load => (submit = load));
+        expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+
+        submit();
+        expect(activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+    });
+
+    it("returns null when the workspace could not be prepared", async () => {
+        const activity = makeActivity();
+        await expect(activity.parseMXML(score, async () => null)).resolves.toBeNull();
+        expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+    });
+
+    it("passes on a preparation error without loading blocks", async () => {
+        const activity = makeActivity();
+        const beforeLoad = () => Promise.reject(new Error("save failed"));
+        await expect(activity.parseMXML(score, beforeLoad)).rejects.toThrow("save failed");
+        expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+    });
+
+    it("leaves the workspace alone when the file cannot be imported", async () => {
+        const beforeLoad = jest.fn();
+        const activity = makeActivity();
+        await activity.parseMXML("not xml at all <<<", beforeLoad);
+        expect(beforeLoad).not.toHaveBeenCalled();
+    });
+
     it("reports an error and does not throw for unparseable XML", async () => {
         const badXml = "not xml at all <<<";
         const expectedDetail = new DOMParser()
