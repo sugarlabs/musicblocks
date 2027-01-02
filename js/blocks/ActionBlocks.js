@@ -24,6 +24,16 @@ Queue, NOACTIONERRORMSG, NOINPUTERRORMSG, isSafeUrl
  * @param {string} activity - The activity associated with the action blocks.
  */
 function setupActionBlocks(activity) {
+    const cleanupTurtleListener = (logo, tur, listenerName, listener) => {
+        if (logo?.stage && typeof logo.stage.removeEventListener === "function") {
+            logo.stage.removeEventListener(listenerName, listener, false);
+        }
+
+        if (tur?.listeners && tur.listeners[listenerName] === listener) {
+            delete tur.listeners[listenerName];
+        }
+    };
+
     /**
      * Represents a Return block that returns a value from an action.
      *
@@ -453,7 +463,7 @@ function setupActionBlocks(activity) {
                     const actionBlk = activity.blocks.findTopBlock(logo.actions[name]);
                     tur.singer.backward.push(actionBlk);
 
-                    const listenerName = "_backward_action_" + turtle + "_" + blk;
+                    const listenerName = logo.constructListenerName("backward_action", blk, turtle);
                     logo.setDispatchBlock(blk, turtle, listenerName);
 
                     const nextBlock = activity.blocks.blockList[actionBlk].connections[2];
@@ -468,7 +478,14 @@ function setupActionBlocks(activity) {
                         }
                     }
 
-                    const __listener = event => tur.singer.backward.pop();
+                    let cleanedUp = false;
+                    const __listener = event => {
+                        if (cleanedUp) return;
+                        cleanedUp = true;
+                        cleanupTurtleListener(logo, tur, listenerName, __listener);
+                        tur.singer.backward.pop();
+                    };
+                    __listener.clampBlock = actionBlk;
 
                     logo.setTurtleListener(turtle, listenerName, __listener);
                 } else {
@@ -1461,7 +1478,7 @@ function setupActionBlocks(activity) {
                 const actionBlk = activity.blocks.findTopBlock(logo.actions[name]);
                 tur.singer.backward.push(actionBlk);
 
-                const listenerName = "_backward_action_" + turtle + "_" + blk;
+                const listenerName = logo.constructListenerName("backward_action", blk, turtle);
                 logo.setDispatchBlock(blk, turtle, listenerName);
 
                 const nextBlock = activity.blocks.blockList[actionBlk].connections[2];
@@ -1476,7 +1493,14 @@ function setupActionBlocks(activity) {
                     }
                 }
 
-                const __listener = event => tur.singer.backward.pop();
+                let cleanedUp = false;
+                const __listener = event => {
+                    if (cleanedUp) return;
+                    cleanedUp = true;
+                    cleanupTurtleListener(logo, tur, listenerName, __listener);
+                    tur.singer.backward.pop();
+                };
+                __listener.clampBlock = actionBlk;
 
                 logo.setTurtleListener(turtle, listenerName, __listener);
             } else {
