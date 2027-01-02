@@ -106,6 +106,9 @@ function setupProgramBlocks(activity) {
                 return;
             }
 
+            // A response that arrives after a stop or a restart is stale.
+            const generation = logo.runGeneration;
+
             fetch(url)
                 .then(response => {
                     if (!response.ok) {
@@ -115,12 +118,16 @@ function setupProgramBlocks(activity) {
                     return response.text();
                 })
                 .then(responseText => {
+                    if (logo.runGeneration !== generation) return;
                     try {
                         const data = JSON.parse(responseText);
                         if (!Array.isArray(data)) {
                             throw new Error("is not array");
                         }
                         logo.turtleHeaps[name] = data;
+                        // The Heap blocks read the heap of the turtle, not the named one.
+                        // Copy it, as the name may be the index of another turtle.
+                        logo.turtleHeaps[turtle] = name === String(turtle) ? data : data.slice();
                     } catch (e) {
                         activity.errorMsg(`${_("Error parsing JSON data:")} ${e}`, blk);
                         ensureHeap();
@@ -128,7 +135,7 @@ function setupProgramBlocks(activity) {
                 })
                 .catch(error => {
                     console.error("Fetch error:", error);
-                    ensureHeap();
+                    if (logo.runGeneration === generation) ensureHeap();
                 });
         }
     }
@@ -198,8 +205,12 @@ function setupProgramBlocks(activity) {
                 return;
             }
 
-            if (Object.prototype.hasOwnProperty.call(logo.turtleHeaps, name)) {
-                const data = JSON.stringify(logo.turtleHeaps[name]);
+            // Prefer the heap the Heap blocks of this turtle work on.
+            const key = Object.prototype.hasOwnProperty.call(logo.turtleHeaps, turtle)
+                ? turtle
+                : name;
+            if (Object.prototype.hasOwnProperty.call(logo.turtleHeaps, key)) {
+                const data = JSON.stringify(logo.turtleHeaps[key]);
                 if (!isSafeUrl(url)) {
                     activity.errorMsg(_("Invalid URL"), blk);
                     return;

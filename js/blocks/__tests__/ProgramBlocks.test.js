@@ -390,6 +390,72 @@ describe("ProgramBlocks", () => {
         });
     });
 
+    describe("heap to and from App", () => {
+        test("saves the values held in the turtle's heap", () => {
+            const mockHttp = { open: jest.fn(), send: jest.fn(), setRequestHeader: jest.fn() };
+            global.XMLHttpRequest.mockImplementation(() => mockHttp);
+            logo.turtleHeaps[0] = [1, 2, 3];
+
+            getBlock("saveHeapToApp").flow(["appName", "http://test.com"], logo, 0, 1);
+
+            expect(mockHttp.send).toHaveBeenCalledWith("[1,2,3]");
+        });
+
+        test("loads into the turtle's heap", async () => {
+            global.fetch = jest.fn(() =>
+                Promise.resolve({ ok: true, text: () => Promise.resolve("[4,5]") })
+            );
+
+            getBlock("loadHeapFromApp").flow(["appName", "http://test.com"], logo, 0, 1);
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            expect(logo.turtleHeaps[0]).toEqual([4, 5]);
+        });
+
+        test.each([
+            ["populated", [1, 2], "[1,2]"],
+            ["empty", [], "[]"]
+        ])("prefers a %s turtle heap over the named heap", (description, heap, sent) => {
+            const mockHttp = { open: jest.fn(), send: jest.fn(), setRequestHeader: jest.fn() };
+            global.XMLHttpRequest.mockImplementation(() => mockHttp);
+            logo.turtleHeaps[0] = heap;
+            logo.turtleHeaps.appName = [4, 5];
+
+            getBlock("saveHeapToApp").flow(["appName", "http://test.com"], logo, 0, 1);
+
+            expect(mockHttp.send).toHaveBeenCalledWith(sent);
+        });
+
+        test("keeps the turtle heap separate from another turtle's heap", async () => {
+            global.fetch = jest.fn(() =>
+                Promise.resolve({ ok: true, text: () => Promise.resolve("[4,5]") })
+            );
+
+            getBlock("loadHeapFromApp").flow(["1", "http://test.com"], logo, 0, 1);
+            await new Promise(resolve => setTimeout(resolve, 0));
+            logo.turtleHeaps[0].push(6);
+
+            expect(logo.turtleHeaps[0]).toEqual([4, 5, 6]);
+            expect(logo.turtleHeaps[1]).toEqual([4, 5]);
+        });
+
+        test.each([
+            ["a response", () => Promise.resolve({ ok: true, text: () => "[4,5]" })],
+            ["a failure", () => Promise.reject(new Error("offline"))]
+        ])("ignores %s from an earlier run", async (description, request) => {
+            global.fetch = jest.fn(request);
+            logo.runGeneration = 1;
+            logo.turtleHeaps[0] = [7];
+
+            getBlock("loadHeapFromApp").flow(["appName", "http://test.com"], logo, 0, 1);
+            logo.runGeneration = 2;
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            expect(logo.turtleHeaps[0]).toEqual([7]);
+            expect(logo.turtleHeaps).not.toHaveProperty("appName");
+        });
+    });
+
     describe("SaveHeapToAppBlock", () => {
         test("handles null arguments", () => {
             const block = getBlock("saveHeapToApp");
