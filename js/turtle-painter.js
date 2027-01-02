@@ -1590,6 +1590,14 @@ class Painter {
         // it a second time, which yields black for every stroke after a clear.
         this._canvasColor = getMunsellColor(this.color, this.value, this.chroma);
 
+        // All mice draw on the same canvas, so their saved drawings go too.
+        for (let i = 0; i < turtles.getTurtleCount(); i++) {
+            const painter = turtles.getTurtle(i)?.painter;
+            if (painter) {
+                painter._svgOutput = "";
+                painter._svgPath = false;
+            }
+        }
         this._svgOutput = "";
         this._svgPath = false;
         this.turtle.penstrokes.image = null;

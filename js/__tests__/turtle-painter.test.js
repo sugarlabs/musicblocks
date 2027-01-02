@@ -1662,6 +1662,27 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
         jest.clearAllMocks();
     });
 
+    test("doClear also drops what other mice drew from the saved SVG", () => {
+        const other = createMockTurtle();
+        other.painter = new Painter(other);
+        mockTurtle.painter = painter;
+        const mice = [other, mockTurtle, null];
+        mockTurtle.turtles.getTurtleCount = jest.fn(() => mice.length);
+        mockTurtle.turtles.getTurtle = jest.fn(i => mice[i]);
+        other.painter.doForward(50);
+        painter.doForward(50);
+        expect(other.painter.svgOutput).toContain("<path");
+
+        painter.doClear(true, true, true);
+
+        expect(other.painter.svgOutput).toBe("");
+        expect(painter.svgOutput).toBe("");
+
+        // The other mouse starts a new path when it draws again.
+        other.painter.doForward(50);
+        expect(other.painter.svgOutput).toMatch(/^<path d="M /);
+    });
+
     test("doBezier with penDown and hollowState", () => {
         painter.doStartHollowLine();
         painter.cp1x = -10;
