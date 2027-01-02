@@ -95,6 +95,12 @@ describe("fullscreen-toggle", () => {
         expect(document.getElementById("FullScrIcon").textContent).toBe("");
     });
 
+    test("initializes without throwing when #FullScreen is absent", () => {
+        document.body.innerHTML = "";
+        expect(() => require("../fullscreen-toggle")).not.toThrow();
+        expect(typeof window.setIcon).toBe("function");
+    });
+
     test.each(["webkitRequestFullscreen", "msRequestFullscreen", "mozRequestFullscreen"])(
         "openFullscreen falls back to %s when requestFullscreen is unavailable",
         methodName => {

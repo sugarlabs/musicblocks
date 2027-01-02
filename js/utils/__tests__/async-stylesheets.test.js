@@ -91,8 +91,14 @@ describe("async-stylesheets", () => {
         const html = fs.readFileSync(path.resolve(__dirname, "../../../index.html"), "utf8");
         expect(html).not.toMatch(/\bon[a-z]+\s*=/i);
 
-        const asyncStyleLinks = html.match(/<link[^>]*data-async-stylesheet[^>]*>/g) || [];
-        expect(asyncStyleLinks.length).toBe(10);
+        const parsed = new DOMParser().parseFromString(html, "text/html");
+        const preloadedStyles = Array.from(
+            parsed.querySelectorAll('link[rel="preload"][as="style"]')
+        );
+        expect(preloadedStyles.length).toBe(10);
+        for (const link of preloadedStyles) {
+            expect(link.hasAttribute("data-async-stylesheet")).toBe(true);
+        }
         expect(html).toContain('<script src="js/utils/async-stylesheets.js"></script>');
     });
 });
