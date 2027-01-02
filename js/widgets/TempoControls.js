@@ -134,7 +134,17 @@ class TempoControls {
      * @returns {void}
      */
     _updateBPM(i) {
+        const previousInterval = this._intervals[i];
         this._intervals[i] = (60 / this.BPMs[i]) * 1000;
+
+        // Keep the ball and click at the same point in the beat when its length changes.
+        if (this.isMoving && previousInterval > 0) {
+            const now = Date.now();
+            const fractionLeft = (this._widgetNextTimes[i] - now) / previousInterval;
+            if (fractionLeft > 0) {
+                this._widgetNextTimes[i] = now + fractionLeft * this._intervals[i];
+            }
+        }
 
         if (!this.BPMBlocks || this.BPMBlocks[i] === null || this.BPMBlocks[i] === undefined) {
             return;
@@ -181,9 +191,10 @@ class TempoControls {
     /**
      * @private
      * @param {number} i
-     * @returns {void}
+     * @param {boolean} [validateOnly=false] - Only validate the input without mutating state.
+     * @returns {boolean} Whether the input is valid (and applied when not validateOnly).
      */
-    _useBPM(i) {
+    _useBPM(i, validateOnly = false) {
         const input = this.BPMInputs[i].value;
 
         // isNaN("") is false and Number("") is 0, so an empty input would set the slowest tempo.
@@ -195,7 +206,11 @@ class TempoControls {
                     ? _("Please enter a number between 30 and 1000")
                     : this._bpmLimitMessage(i, false) + "; " + this._bpmLimitMessage(i, true);
             this.activity.errorMsg(msg, null, null, 3000);
-            return;
+            return false;
+        }
+
+        if (validateOnly) {
+            return true;
         }
 
         this.BPMs[i] = Number(this.BPMInputs[i].value);
@@ -210,6 +225,7 @@ class TempoControls {
 
         this._updateBPM(i);
         this.BPMInputs[i].value = this.BPMs[i];
+        return true;
     }
 
     /**

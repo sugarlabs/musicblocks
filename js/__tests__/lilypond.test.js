@@ -67,6 +67,7 @@ describe("getLilypondHeader", () => {
         expect(result).toContain('\\version "2.18.2"');
         expect(result).toContain("Made with LilyPond and Music Blocks");
         expect(result).toContain("Creative Commons Attribution ShareAlike 3.0");
+        expect(result).toContain("(https://frescobaldi.org/download.html)");
     });
 });
 
@@ -154,6 +155,13 @@ describe("processLilypondNotes", () => {
         logo.notation.notationStaging[turtle] = ["tempo", 120, "4"];
         processLilypondNotes(lilypond, logo, turtle);
         expect(logo.notationNotes[turtle]).toContain("\\tempo 4 = 120");
+    });
+
+    test("should quote the swing tempo text", () => {
+        logo.notation.notationStaging[turtle] = ["swing"];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toContain('\\tempo "swing"\n');
+        expect(logo.notationNotes[turtle]).not.toContain("\\tempo swing");
     });
 
     test.each([
@@ -529,6 +537,67 @@ describe("processLilypondNotes", () => {
         logo.notation.notationStaging[turtle] = [[["G4"], 4, 0, null, 0, -1, false]];
         processLilypondNotes(lilypond, logo, turtle);
         expect(logo.notationNotes[turtle]).not.toContain("\\bar");
+    });
+
+    test("should not treat markdown text reading 'begin repeat' as a repeat marker", () => {
+        logo.notation.notationStaging[turtle] = [
+            [["C4"], 4, 0, null, 0, -1, false],
+            "markdown",
+            "begin repeat",
+            [["D4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toBe("\\meter\nc'4 _\\markup { \"begin repeat\" } d'4 ");
+    });
+
+    test("should not treat markup text reading 'begin repeat' as a repeat marker", () => {
+        logo.notation.notationStaging[turtle] = [
+            [["C4"], 4, 0, null, 0, -1, false],
+            "markup",
+            "begin repeat",
+            [["D4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).not.toContain("\\bar");
+    });
+
+    test("should keep a real opening repeat bar when later markdown text reads 'begin repeat'", () => {
+        logo.notation.notationStaging[turtle] = [
+            "begin repeat",
+            [["C4"], 4, 0, null, 0, -1, false],
+            "markdown",
+            "begin repeat",
+            [["D4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toBe(
+            '\\meter\n\\bar ".|:" c\'4 _\\markup { "begin repeat" } d\'4 \\bar ":|." '
+        );
+    });
+
+    test("should skip key and mode arguments when scanning for 'begin repeat'", () => {
+        logo.notation.notationStaging[turtle] = [
+            "key",
+            "C",
+            "begin repeat",
+            [["C4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).not.toContain("\\bar");
+    });
+
+    test("should not let markdown text reading 'key' swallow a following 'begin repeat'", () => {
+        logo.notation.notationStaging[turtle] = [
+            [["C4"], 4, 0, null, 0, -1, false],
+            "markdown",
+            "key",
+            "begin repeat",
+            [["D4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toBe(
+            '\\meter\nc\'4 _\\markup { "key" } \\bar ".|:" d\'4 \\bar ":|." '
+        );
     });
 
     test("should keep a crescendo that spans a tuplet inside the tuplet", () => {
@@ -967,6 +1036,63 @@ describe("saveLilypondOutput", () => {
         };
     });
 
+    test("should collapse a forever loop whose written passes are all the same", () => {
+        const notation = new Notation(activity);
+        const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+        notation._notationStaging = {
+            0: ["begin forever", ...Array.from({ length: 20 }, () => note("G4"))]
+        };
+        notation._notationDrumStaging = {};
+        activity.logo.notation = notation;
+
+        const result = saveLilypondOutput(activity);
+
+        expect(result).toContain('\\bar ".|:" g\'4 \\bar ":|." ');
+        expect(result.split("g'4").length - 1).toBe(1);
+    });
+
+    test("should write out a forever loop whose passes change", () => {
+        const notation = new Notation(activity);
+        const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+        notation._notationStaging = {
+            0: ["begin forever", ...Array.from({ length: 20 }, (_, i) => note(i % 2 ? "G4" : "E4"))]
+        };
+        notation._notationDrumStaging = {};
+        activity.logo.notation = notation;
+
+        const result = saveLilypondOutput(activity);
+        const openingRepeat = result.indexOf('\\bar ".|:"');
+        const closingRepeat = result.indexOf('\\bar ":|."');
+        const firstNote = Math.min(result.indexOf("g'4"), result.indexOf("e'4"));
+        const lastNote = Math.max(result.lastIndexOf("g'4"), result.lastIndexOf("e'4"));
+
+        expect(openingRepeat).toBeGreaterThanOrEqual(0);
+        expect(openingRepeat).toBeLessThan(firstNote);
+        expect(closingRepeat).toBeGreaterThan(lastNote);
+        expect(result.split("g'4").length - 1).toBe(10);
+        expect(result.split("e'4").length - 1).toBe(10);
+    });
+
+    test("ignores print text that looks like a repeat marker", () => {
+        const notation = new Notation(activity);
+        const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+        notation._notationStaging = {
+            0: [
+                "begin forever",
+                "markup",
+                "begin repeat",
+                ...Array.from({ length: 20 }, (_, i) => note(i % 2 ? "G4" : "E4"))
+            ]
+        };
+        notation._notationDrumStaging = {};
+        activity.logo.notation = notation;
+
+        const result = saveLilypondOutput(activity);
+
+        expect(result).toContain('\\bar ".|:"');
+        expect(result).toContain('\\bar ":|."');
+    });
+
     test("should generate LilyPond output correctly", () => {
         const result = saveLilypondOutput(activity);
         expect(result).toContain(
@@ -1057,6 +1183,188 @@ describe("saveLilypondOutput", () => {
         );
     });
 
+    describe("notes inside a note", () => {
+        const { toFraction: exactFraction } = require("../utils/utils-logic");
+        const row = (pitch, duration, dots = 0, tuplet = null, roundDown = null) => [
+            [pitch],
+            duration,
+            dots,
+            tuplet,
+            roundDown,
+            -1,
+            false
+        ];
+        const triplet = pitch => row(pitch, 1, 0, [3, 4], 8);
+        const save = staging => {
+            activity.logo.notation.notationStaging = { 0: staging };
+            return saveLilypondOutput(activity).replace(/\s+/g, " ");
+        };
+
+        beforeEach(() => {
+            global.toFraction = jest.fn(exactFraction);
+        });
+
+        afterEach(() => {
+            global.toFraction = toFraction;
+        });
+
+        test("should follow each other in one voice", () => {
+            const inner = ["voice two", row("C4", 8), "voice two", row("D4", 8)];
+            expect(
+                save([
+                    ...inner,
+                    "voice one",
+                    row("G4", 4),
+                    "one voice",
+                    ...inner,
+                    ...inner,
+                    "voice one",
+                    row("G4", 2),
+                    "one voice"
+                ])
+            ).toContain(
+                "<< { \\voiceTwo c'8 d'8 } \\new Voice { \\voiceOne g'4 } >> \\oneVoice " +
+                    "<< { \\voiceTwo c'8 d'8 c'8 d'8 } \\new Voice { \\voiceOne g'2 } >> \\oneVoice"
+            );
+        });
+
+        test("should follow each other in the drum staff too", () => {
+            activity.logo.notation.notationDrumStaging = {
+                0: [
+                    "voice two",
+                    row("sn", 4),
+                    "voice two",
+                    row("hh", 4),
+                    "voice one",
+                    row("bd", 2),
+                    "one voice"
+                ]
+            };
+            expect(saveLilypondOutput(activity).replace(/\s+/g, " ")).toContain(
+                "<< { \\voiceTwo sn4 hh4 } \\new DrumVoice { \\voiceOne bd2 } >> \\oneVoice"
+            );
+        });
+
+        test("should start with the note they are in at every depth", () => {
+            // E4 is in C4, and F4 is in D4, which starts a quarter note later.
+            expect(
+                save([
+                    "voice three",
+                    row("E4", 8),
+                    "voice two",
+                    row("C4", 4),
+                    "voice three",
+                    row("F4", 8),
+                    "voice two",
+                    row("D4", 4),
+                    "voice one",
+                    row("G4", 2),
+                    "one voice"
+                ])
+            ).toContain(
+                "<< { \\voiceThree e'8 s1*1/8 f'8 } \\new Voice { \\voiceTwo c'4 d'4 } " +
+                    "\\new Voice { \\voiceOne g'2 } >> \\oneVoice"
+            );
+        });
+
+        test("should start after a dotted note and a tuplet note", () => {
+            expect(
+                save([
+                    "voice two",
+                    row("C4", 8, 1),
+                    "voice two",
+                    triplet("D4"),
+                    "voice three",
+                    row("F4", 16),
+                    "voice two",
+                    row("E4", 16),
+                    "voice one",
+                    row("G4", 2),
+                    "one voice"
+                ])
+            ).toContain("\\new Voice { \\voiceThree s1*13/48 f'16 }");
+        });
+
+        test("should share the tuplet, slur and tie between them", () => {
+            expect(
+                save([
+                    "voice two",
+                    triplet("C4"),
+                    "voice two",
+                    triplet("D4"),
+                    "voice two",
+                    triplet("E4"),
+                    "voice one",
+                    row("G4", 4),
+                    "one voice"
+                ])
+            ).toContain("<< { \\voiceTwo \\tuplet 3/2 { c' 8d' 8e' 8} } \\new Voice");
+            const fifth = ["voice two", row("C4", 1, 0, [5, 1], 4)];
+            expect(
+                save([
+                    ...fifth,
+                    ...fifth,
+                    ...fifth,
+                    ...fifth,
+                    ...fifth,
+                    "voice one",
+                    row("G4", 1),
+                    "one voice"
+                ])
+            ).toContain("<< { \\voiceTwo \\tuplet 5/4 { c' 4c' 4c' 4c' 4c' 4} } \\new Voice");
+            expect(
+                save([
+                    "begin slur",
+                    "voice two",
+                    row("C4", 8),
+                    "voice two",
+                    row("D4", 8),
+                    "end slur",
+                    "voice one",
+                    row("G4", 4),
+                    "one voice"
+                ])
+            ).toContain("<< { \\voiceTwo c'8 ( d'8 ) } \\new Voice");
+            expect(
+                save([
+                    "voice two",
+                    row("C4", 8),
+                    "tie",
+                    "voice two",
+                    row("C4", 8),
+                    "voice one",
+                    row("G4", 4),
+                    "one voice"
+                ])
+            ).toContain("<< { \\voiceTwo c'8 ~c'8 } \\new Voice");
+        });
+
+        test("should not delay the next notes when they play for longer", () => {
+            expect(
+                save([
+                    "voice two",
+                    row("C4", 2),
+                    "voice one",
+                    row("G4", 4),
+                    "one voice",
+                    "voice two",
+                    row("E4", 8),
+                    "voice one",
+                    row("A4", 4),
+                    "one voice",
+                    row("B4", 4)
+                ])
+            ).toContain(
+                "<< { \\voiceTwo c'2 } \\new Voice { \\voiceOne g'4 a'4 } " +
+                    "\\new Voice { \\voiceTwo s1*1/4 e'8 } >> \\oneVoice b'4"
+            );
+            // The last note ends before the one inside it, so nothing comes after them.
+            expect(
+                save(["voice two", row("C4", 2), "voice one", row("G4", 4), "one voice"])
+            ).toContain("<< { \\voiceTwo c'2 } \\new Voice { \\voiceOne g'4 } >> \\oneVoice");
+        });
+    });
+
     test.each([4, 5, 6])("should close the voices of notes nested %d deep once", depth => {
         const notation = new Notation(activity);
         notation._notationStaging[0] = [];
@@ -1139,7 +1447,7 @@ describe("saveLilypondOutput", () => {
         const result = saveLilypondOutput(activity);
         const expected =
             "% You can change the MIDI instruments below to anything on this list:\n" +
-            "% (http://lilypond.org/doc/v2.18/documentation/notation/midi-instruments)\n\n" +
+            "% (https://lilypond.org/doc/v2.18/Documentation/notation/midi-instruments)\n\n" +
             "\\score {\n" +
             " <<\n\n" +
             " >>" +
@@ -1156,7 +1464,8 @@ describe("saveLilypondOutput", () => {
         activity.logo.notationOutput = "";
         const result = saveLilypondOutput(activity);
         expect(result).toContain(
-            "% You can change the MIDI instruments below to anything on this list:"
+            "% You can change the MIDI instruments below to anything on this list:\n" +
+                "% (https://lilypond.org/doc/v2.18/Documentation/notation/midi-instruments)\n"
         );
     });
 
@@ -2373,5 +2682,34 @@ describe("processLilypondNotes - mixed-duration and equal-duration tuplets", () 
     test("handles empty staging array without throwing or emitting tuplets", () => {
         const output = exportStaged([]);
         expect(output).toBe("\\meter\n");
+    });
+});
+
+describe("global scope compatibility", () => {
+    test("loads alongside musicutils-modecore.js without redeclaring isBuiltInMode", () => {
+        const fs = require("fs");
+        const path = require("path");
+        const vm = require("vm");
+
+        const modeCoreSource = fs.readFileSync(
+            path.join(__dirname, "..", "utils", "musicutils-modecore.js"),
+            "utf8"
+        );
+        const lilypondSource = fs.readFileSync(path.join(__dirname, "..", "lilypond.js"), "utf8");
+
+        const context = vm.createContext({
+            console,
+            setTimeout,
+            clearTimeout,
+            TextEncoder,
+            document: { createElement: () => ({}) },
+            btoa: str => Buffer.from(str, "binary").toString("base64")
+        });
+        context.window = context;
+
+        expect(() => {
+            vm.runInContext(modeCoreSource, context, { filename: "musicutils-modecore.js" });
+            vm.runInContext(lilypondSource, context, { filename: "lilypond.js" });
+        }).not.toThrow();
     });
 });

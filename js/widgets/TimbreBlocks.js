@@ -21,7 +21,7 @@
 
    DEFAULTOSCILLATORTYPE, DEFAULTFILTERTYPE, instrumentsEffects:writeable,
    instrumentsFilters:writeable, docById, docByName, delayExecution, _,
-   rationalToFraction
+   rationalToFraction, pubsub
  */
 
 /* exported TimbreBlocks */
@@ -126,54 +126,6 @@ class TimbreBlocks {
             }
         }
 
-        if (this.isActive["vibrato"] === true && this.vibratoEffect[i] !== null) {
-            updateParams[0] = this.activity.blocks.blockList[this.vibratoEffect[i]].connections[1];
-            // The rate arg of the vibrato block must be in the form: a / b
-            const divBlock = this.activity.blocks.blockList[this.vibratoEffect[i]].connections[2];
-            if (
-                this.activity.blocks.blockList[divBlock].name === "divide" &&
-                this.activity.blocks.blockList[divBlock].connections[1] !== null &&
-                this.activity.blocks.blockList[
-                    this.activity.blocks.blockList[divBlock].connections[1]
-                ].name === "number" &&
-                this.activity.blocks.blockList[divBlock].connections[2] !== null &&
-                this.activity.blocks.blockList[
-                    this.activity.blocks.blockList[divBlock].connections[2]
-                ].name === "number"
-            ) {
-                const numBlock = this.activity.blocks.blockList[divBlock].connections[1];
-                const denomBlock = this.activity.blocks.blockList[divBlock].connections[2];
-                updateParams[1] = denomBlock;
-                updateParams[2] = numBlock;
-            } else {
-                // Convert to a / b format
-                const obj = rationalToFraction(
-                    this.activity.logo.parseArg(this.activity.logo, 0, divBlock, null, null)
-                );
-                const n = this.activity.blocks.blockList.length;
-                this.activity.blocks.loadNewBlocks([
-                    [0, ["divide", {}], 0, 0, [null, 1, 2]],
-                    [1, ["number", { value: obj[0] }], 0, 0, [0]],
-                    [2, ["number", { value: obj[1] }], 0, 0, [0]]
-                ]);
-
-                updateParams[1] = n + 2; // Denom block
-                updateParams[2] = n + 1; // Numerator block
-
-                const __blockRefresher = () => {
-                    this.activity.blocks.blockList[this.vibratoEffect[i]].connections[2] = n;
-                    this.activity.blocks.blockList[n].connections[0] = this.vibratoEffect[i];
-                    this.activity.blocks.blockList[divBlock].connections[0] = null;
-                    this.activity.blocks.clampBlocksToCheck.push([n, 0]);
-                    this.activity.blocks.clampBlocksToCheck.push([this.blockNo, 0]);
-                    this.activity.blocks.adjustDocks(this.blockNo, true);
-                };
-
-                await delayExecution(500);
-                __blockRefresher();
-            }
-        }
-
         if (this.isActive["chorus"] === true && this.chorusEffect[i] !== null) {
             for (let j = 0; j < 3; j++) {
                 updateParams[j] =
@@ -193,6 +145,30 @@ class TimbreBlocks {
                 this.activity.blocks.blockList[this.distortionEffect[i]].connections[1];
         }
 
+        // Kept last: converting the rate waits, and another panel may be active by then.
+        if (this.isActive["vibrato"] === true && this.vibratoEffect[i] !== null) {
+            const blockList = this.activity.blocks.blockList;
+            const vibratoBlock = this.vibratoEffect[i];
+            updateParams[0] = blockList[vibratoBlock].connections[1];
+            // To edit the rate (k > 0), the rate arg must be in the form: a / b
+            if (k > 0) {
+                const isNumber = blk => blk !== null && blockList[blk].name === "number";
+                const rate = blockList[blockList[vibratoBlock].connections[2]];
+                if (
+                    rate.name !== "divide" ||
+                    !isNumber(rate.connections[1]) ||
+                    !isNumber(rate.connections[2])
+                ) {
+                    if (!(await this._convertVibratoRate(vibratoBlock))) {
+                        return;
+                    }
+                }
+                const divide = blockList[blockList[vibratoBlock].connections[2]];
+                updateParams[1] = divide.connections[2]; // Denom block
+                updateParams[2] = divide.connections[1]; // Numerator block
+            }
+        }
+
         if (updateParams[0] !== null) {
             if (typeof value === "string") {
                 this.activity.blocks.blockList[updateParams[k]].value = value;
@@ -205,6 +181,82 @@ class TimbreBlocks {
             this.activity.refreshCanvas();
             this.activity.saveLocally();
         }
+    }
+
+    /**
+     * @private
+     * Replaces a vibrato block's rate arg with an equivalent a / b. The numerator and
+     * denominator are updated by separate calls, so calls made while a conversion is
+     * under way share it instead of each adding a divide block.
+     * @param {number} vibratoBlock - Index of the vibrato block
+     * @returns {Promise<boolean>} Whether the rate arg is now an a / b
+     */
+    _convertVibratoRate(vibratoBlock) {
+        if (!this._vibratoRateConversions) {
+            this._vibratoRateConversions = new Map();
+        }
+        const pending = this._vibratoRateConversions.get(vibratoBlock);
+        if (pending) {
+            return pending;
+        }
+
+        const convert = async () => {
+            const blocks = this.activity.blocks;
+            const rateBlock = blocks.blockList[vibratoBlock].connections[2];
+            const obj = rationalToFraction(
+                this.activity.logo.parseArg(this.activity.logo, 0, rateBlock, null, null)
+            );
+
+            // The loader may be busy, so wait for this load's own event. It says where the
+            // blocks were added, and other loads can neither move them nor fail this one.
+            const { firstBlock: divide, error } = await new Promise(resolve => {
+                let token = null;
+                const settle = load => {
+                    if (token !== null && load.token !== token) {
+                        return;
+                    }
+                    pubsub.off("finishedLoading", settle);
+                    pubsub.off("loadFailed", settle);
+                    resolve(load);
+                };
+                pubsub.on("finishedLoading", settle);
+                pubsub.on("loadFailed", settle);
+                try {
+                    token = blocks.loadNewBlocks([
+                        [0, ["divide", {}], 0, 0, [null, 1, 2]],
+                        [1, ["number", { value: obj[0] }], 0, 0, [0]],
+                        [2, ["number", { value: obj[1] }], 0, 0, [0]]
+                    ]);
+                } catch (e) {
+                    settle({ error: e });
+                }
+            });
+            if (error) {
+                console.error(error);
+                return false;
+            }
+
+            // The vibrato block may have been deleted or given another rate meanwhile.
+            const vibrato = blocks.blockList[vibratoBlock];
+            if (!vibrato || vibrato.trash || vibrato.connections[2] !== rateBlock) {
+                blocks.sendStackToTrash(blocks.blockList[divide], false);
+                return false;
+            }
+
+            vibrato.connections[2] = divide;
+            blocks.blockList[divide].connections[0] = vibratoBlock;
+            blocks.blockList[rateBlock].connections[0] = null;
+            blocks.clampBlocksToCheck.push([divide, 0]);
+            blocks.clampBlocksToCheck.push([this.blockNo, 0]);
+            blocks.adjustDocks(this.blockNo, true);
+            return true;
+        };
+
+        const conversion = convert().finally(() => {
+            this._vibratoRateConversions.delete(vibratoBlock);
+        });
+        this._vibratoRateConversions.set(vibratoBlock, conversion);
+        return conversion;
     }
 
     /**

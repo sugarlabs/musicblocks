@@ -126,6 +126,7 @@ global.slicePath = jest.fn().mockReturnValue({
     DonutSliceCustomization: jest.fn().mockReturnValue({ minRadiusPercent: 0, maxRadiusPercent: 0 })
 });
 global.platformColor = {
+    piemenuVoicesColors: ["#aa0000", "#00aa00"],
     pitchWheelcolors: ["#ff0000"],
     exitWheelcolors: ["#00ff00"],
     accidentalsWheelcolors: ["#0000ff"],
@@ -1101,6 +1102,7 @@ describe("piemenuKey behavioral tests", () => {
             storage: {},
             textMsg: jest.fn(),
             refreshCanvas: jest.fn(),
+            _refreshStaff: jest.fn(),
             turtles: { ithTurtle: jest.fn().mockReturnValue({ singer: { instrumentNames: [] } }) }
         };
         global.event = { clientX: 100, clientY: 100 };
@@ -1128,6 +1130,16 @@ describe("piemenuKey behavioral tests", () => {
 
         // Verify that blocks were created
         expect(mockActivity.blocks._makeNewBlockWithConnections).toHaveBeenCalled();
+    });
+
+    test("refreshes the staff on screen when exiting", () => {
+        piemenuKey(mockActivity);
+        expect(mockActivity._refreshStaff).not.toHaveBeenCalled();
+
+        const exitWheel = global.wheelnav.mock.instances.find(w => w.id === "exitWheel");
+        exitWheel.navItems[0].navigateFunction();
+
+        expect(mockActivity._refreshStaff).toHaveBeenCalledTimes(1);
     });
 
     test("mode ring is built from MODE_PIE_MENUS, not just the 7 church modes", () => {
@@ -1593,6 +1605,102 @@ describe("piemenuVoices teardown on close", () => {
             jest.advanceTimersByTime(1000);
 
             expect(synth.trigger).toHaveBeenCalled();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test("selection and preview use selectedNavItemIndex directly to handle duplicate or truncated labels", () => {
+        jest.useFakeTimers();
+
+        try {
+            getDrumName.mockImplementation(name =>
+                name && name.startsWith("electronic") ? name : null
+            );
+
+            const { piemenuVoices } = require("../piemenus");
+            piemenuVoices(
+                mockBlock,
+                ["electron...", "electron..."],
+                ["electronic soft kick", "electronic hollow kick"],
+                [0, 0],
+                "electronic soft kick",
+                undefined
+            );
+
+            // Test navigation and selection at index 0
+            mockBlock._voiceWheel.selectedNavItemIndex = 0;
+            mockBlock._voiceWheel.navItems[0].navigateFunction();
+
+            expect(getDrumName).toHaveBeenCalledWith("electronic soft kick");
+            expect(getDrumSynthName).toHaveBeenCalledWith("electronic soft kick");
+            expect(synth.loadSynth).toHaveBeenCalledWith(0, "electronic soft kick");
+
+            jest.advanceTimersByTime(1000);
+
+            expect(synth.trigger).toHaveBeenCalledWith(
+                0,
+                "G4",
+                1 / 4,
+                "electronic soft kick",
+                null,
+                null,
+                false
+            );
+            expect(mockBlock.value).toBe("electronic soft kick");
+            expect(mockBlock.text.text).toBe("electron...");
+
+            // Test navigation and selection at index 1
+            mockBlock._voiceWheel.selectedNavItemIndex = 1;
+            mockBlock._voiceWheel.navItems[1].navigateFunction();
+
+            expect(getDrumName).toHaveBeenCalledWith("electronic hollow kick");
+            expect(getDrumSynthName).toHaveBeenCalledWith("electronic hollow kick");
+            expect(synth.loadSynth).toHaveBeenCalledWith(0, "electronic hollow kick");
+
+            jest.advanceTimersByTime(1000);
+
+            expect(synth.trigger).toHaveBeenCalledWith(
+                0,
+                "G4",
+                1 / 4,
+                "electronic hollow kick",
+                null,
+                null,
+                false
+            );
+            expect(mockBlock.value).toBe("electronic hollow kick");
+            expect(mockBlock.text.text).toBe("electron...");
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test("switching drums replaces the pending preview and closing cancels it", () => {
+        jest.useFakeTimers();
+
+        try {
+            const { piemenuVoices } = require("../piemenus");
+            const drums = ["electronic soft kick", "electronic hollow kick"];
+            getDrumName.mockImplementation(name => (drums.includes(name) ? name : null));
+            piemenuVoices(mockBlock, drums, drums, [0, 0], drums[0], undefined);
+
+            const wheel = mockBlock._voiceWheel;
+            wheel.selectedNavItemIndex = 0;
+            wheel.navItems[0].navigateFunction();
+            wheel.selectedNavItemIndex = 1;
+            wheel.navItems[1].navigateFunction();
+            jest.advanceTimersByTime(500);
+
+            expect(mockBlock.value).toBe(drums[1]);
+            expect(synth.trigger).toHaveBeenCalledTimes(1);
+            expect(synth.trigger.mock.calls[0][3]).toBe(drums[1]);
+
+            wheel.navItems[1].navigateFunction();
+            mockBlock._exitWheel.navItems[0].navigateFunction();
+            jest.runOnlyPendingTimers();
+
+            expect(synth.trigger).toHaveBeenCalledTimes(1);
         } finally {
             jest.useRealTimers();
         }
@@ -2409,6 +2517,71 @@ describe("shared wheel safe positioning", () => {
         const br = positionWheelDiv(block, 400, 2000, 2000);
         expect(br.left).toBe(maxLeft);
         expect(br.top).toBe(maxTop);
+    });
+
+    test("the instrument wheel fits below the toolbar on a short landscape screen", () => {
+        window.innerWidth = 844;
+        window.innerHeight = 390;
+        toolbarsMock.getBoundingClientRect.mockReturnValue({ bottom: 64 });
+        const block = makeBlock(630, 150);
+        block.name = "voice";
+        piemenuVoices(block, ["piano", "guitar"], ["piano", "guitar"], [0, 1], "guitar", 0);
+
+        expect(wheelDivMock.style.width).toBe("310px");
+        expect(wheelDivMock.style.height).toBe("310px");
+        expectInsideSafeRect(block);
+    });
+
+    test("an open instrument wheel fits beside the palette and regains its size on resize", () => {
+        const block = makeBlock(400, 300);
+        block.name = "voice";
+        piemenuVoices(block, ["piano", "guitar"], ["piano", "guitar"], [0, 1], "guitar", 0);
+        const original = placedBox();
+        expect(original.size).toBe(400);
+
+        window.innerWidth = 390;
+        handleWheelResize();
+        expect(wheelDivMock.style.width).toBe("194px");
+        expect(wheelDivMock.style.height).toBe("194px");
+        expectInsideSafeRect(block);
+
+        window.innerWidth = 1400;
+        handleWheelResize();
+        expect(placedBox()).toEqual(original);
+    });
+
+    test("the wheel uses the viewport only on the axis exhausted by the palette or toolbar", () => {
+        const block = makeBlock(400, 300);
+        window.innerWidth = 192;
+        window.innerHeight = 320;
+        expect(positionWheelDiv(block, 400, 400, 0)).toMatchObject({
+            size: 176,
+            left: 8,
+            top: 78
+        });
+
+        window.innerWidth = 480;
+        window.innerHeight = 144;
+        toolbarsMock.getBoundingClientRect.mockReturnValue({ bottom: 128 });
+        handleWheelResize();
+        expect(placedBox()).toEqual({ size: 128, left: 344, top: 8 });
+
+        window.innerHeight = 480;
+        handleWheelResize();
+        expectInsideSafeRect(block);
+        expect(placedBox().size).toBe(284);
+    });
+
+    test("an invalid canvas width still respects the available viewport and toolbar", () => {
+        window.innerWidth = 390;
+        const block = makeBlock(400, 300);
+        const bounds = getWheelSafeBounds(block);
+        bounds.rightBound = NaN;
+        expect(positionWheelDiv(block, 400, 400, 0, bounds)).toMatchObject({
+            size: 194,
+            left: 188,
+            top: 78
+        });
     });
 
     test("positionWheelDiv uses the width setWheelSize applied on a narrower screen", () => {
