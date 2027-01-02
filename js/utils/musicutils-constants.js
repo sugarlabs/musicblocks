@@ -1232,30 +1232,59 @@ var DRUM_MIDI_MAP = {
     "splash": 55, // Splash Cymbal
     "clap": 39,
     "slap": 40,
-    "raindrop": 88 // Custom mapping (not in GM), can use melodic notes
+    "raindrop": 88, // Custom mapping (not in GM), can use melodic notes
+    // Electronic kit, on the nearest General MIDI sound: the kicks share Bass Drum 1,
+    // the hi snare Acoustic Snare, the snare Electric Snare, the cymbal Crash Cymbal 1,
+    // the triangle Open Triangle and the blip the shaker.
+    "electronic soft kick": 36, // Bass Drum 1
+    "electronic hollow kick": 36, // Bass Drum 1
+    "electronic snare": 40, // Electric Snare
+    "electronic hi snare": 38, // Acoustic Snare
+    "electronic cymbal": 49, // Crash Cymbal 1
+    "electronic triangle": 81, // Open Triangle
+    "electronic blip": 82, // Shaker
+    "electronic tick": 75, // Claves
+    // Sound effects, on the nearest percussion key General MIDI has for them.
+    "bottle": 76, // Hi Wood Block
+    "bubbles": 73, // Short Guiro
+    "cat": 78, // Mute Cuica
+    "cricket": 70, // Maracas
+    "dog": 77, // Low Wood Block
+    "duck": 71 // Short Whistle
 };
 
 // Import uses the first drum listed for a key. Where drums share a key, the one the
 // General MIDI key is named after comes first, then the drums it only stands in for.
 var REVERSE_DRUM_MIDI_MAP = {
-    38: ["snare drum"],
-    36: ["kick drum"],
+    35: ["heavy kick"],
+    38: ["snare drum", "electronic hi snare"],
+    36: ["kick drum", "electronic soft kick", "electronic hollow kick"],
     41: ["tom tom"],
     43: ["floor tom"],
+    44: ["cymbal pedal"],
+    45: ["tom lo"],
+    46: ["cymbal open"],
     47: ["tom mid", "cup drum"],
     50: ["tom hi", "darbuka drum"],
     56: ["cow bell", "japanese drum"],
     42: ["hi hat"],
     53: ["ride bell"],
-    81: ["triangle bell"],
+    81: ["triangle bell", "electronic triangle"],
     69: ["finger cymbals"],
-    82: ["chime"],
+    82: ["chime", "electronic blip"],
     52: ["gong"],
     55: ["splash", "clang"],
-    49: ["crash"],
+    49: ["crash", "electronic cymbal"],
     39: ["clap"],
-    40: ["snare hard", "slap"],
-    88: ["raindrop"]
+    40: ["snare hard", "slap", "electronic snare"],
+    88: ["raindrop"],
+    75: ["electronic tick"],
+    76: ["bottle"],
+    73: ["bubbles"],
+    78: ["cat"],
+    70: ["cricket"],
+    77: ["dog"],
+    71: ["duck"]
 };
 
 // Sharps in the key signature of each major key, flats as negative numbers. The last four are
