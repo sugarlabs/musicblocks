@@ -3166,6 +3166,34 @@ describe("Block Foundation", () => {
             expect(mockBlocksObj.redoActionHistory).toEqual([{ type: "move", blockId: 0 }]);
         });
 
+        it("starts a new edit after a value is typed while the wheel is open", () => {
+            const mockBlocksObj = {
+                ...mockBlocks,
+                actionHistory: [],
+                redoActionHistory: [],
+                isUndoingOrRedoing: false
+            };
+            const block = new Block(
+                { ...mockProtoBlock, name: "number", capabilities: Object.create(null) },
+                mockBlocksObj
+            );
+            block.blockIndex = 2;
+            block.value = 4;
+            block._capturedInitialValue = 4;
+            block._capturedInitialText = "4";
+            block.label = { value: "16", style: { display: "" } };
+            block.text = { text: "4" };
+            block.connections = [null];
+            block.container = { setChildIndex: jest.fn(), children: [] };
+            block.updateCache = jest.fn();
+
+            block._labelChanged(false, false);
+
+            expect(mockBlocksObj.actionHistory).toHaveLength(1);
+            expect(block._capturedInitialValue).toBe(16);
+            expect(block._capturedInitialText).toBe("16");
+        });
+
         it("records one change for input followed by blur", () => {
             const mockBlocksObj = {
                 ...mockBlocks,

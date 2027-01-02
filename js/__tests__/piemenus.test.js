@@ -322,6 +322,42 @@ describe("piemenus behavioral tests", () => {
         expect(labelDiv.classList.remove).toHaveBeenCalledWith("hasKeyboard");
     });
 
+    test("closing the pitch wheel records the note and octave as one undo step", async () => {
+        const notes = ["C", "D", "E", "F", "G", "A", "B"];
+        mockBlock.blocks.blockList["mock-id"].name = "pitch";
+        const action = {};
+        mockBlock._recordValueChange = jest.fn(() => action);
+        mockBlock.manualAccidental = "♮";
+        mockBlock.value = "C";
+        mockBlock.text.text = "C";
+        mockBlock._capturedInitialValue = "C";
+        mockBlock._capturedInitialText = "C";
+        piemenuPitches(mockBlock, notes, notes, ["♯", "♭"], "C", "");
+
+        mockBlock._pitchWheel.selectedNavItemIndex = 2;
+        mockBlock._pitchWheel.navItems[2].title = "E";
+        mockBlock._accidentalsWheel.selectedNavItemIndex = 0;
+        mockBlock._accidentalsWheel.navItems[0].title = "♮";
+        mockBlock.blocks.findPitchOctave.mockReturnValue(6);
+        mockBlock.manualAccidental = null;
+        mockBlock._exitWheel.navItems[0].navigateFunction();
+
+        expect(mockBlock._recordValueChange).toHaveBeenCalledTimes(1);
+        expect(mockBlock._recordValueChange).toHaveBeenCalledWith(
+            "C",
+            "E",
+            "C",
+            "E",
+            undefined,
+            undefined,
+            4,
+            6
+        );
+        expect(action).toEqual({ oldAccidental: "♮", newAccidental: null });
+        expect(mockBlock._capturedInitialValue).toBeUndefined();
+        mockBlock.blocks.findPitchOctave.mockReturnValue(4);
+    });
+
     test("pitch wrapping logic generic application (7 notes)", async () => {
         const noteLabels = ["C", "D", "E", "F", "G", "A", "B"];
         const noteValues = ["C", "D", "E", "F", "G", "A", "B"];
@@ -339,11 +375,12 @@ describe("piemenus behavioral tests", () => {
         mockBlock._pitchWheel.selectedNavItemIndex = 0;
         mockBlock._pitchWheel.navItems[0].title = "C";
 
-        await navigateFunc();
+        const preview = navigateFunc();
 
-        // Verify octave adjustment was called
+        // Verify octave adjustment was called, without waiting for the audio to start
         // Since B(6) -> C(0) is +1 wrapped, prev+delta = 7 > 6. deltaOctave = -1
         expect(mockBlock.blocks.setPitchOctave).toHaveBeenCalledWith("mock-id", 3);
+        await preview;
     });
 
     test("pitch wrapping logic handles different note counts (e.g. 5 notes)", async () => {
@@ -1560,6 +1597,25 @@ describe("piemenuVoices teardown on close", () => {
 
     afterEach(() => {
         document.body.innerHTML = "";
+    });
+
+    test("closing the wheel records the new instrument for undo", () => {
+        mockBlock._recordValueChange = jest.fn();
+        mockBlock.text.text = "guitar";
+        mockBlock._capturedInitialValue = "guitar";
+        mockBlock._capturedInitialText = "guitar";
+        openVoiceMenu();
+        mockBlock.value = "piano";
+        mockBlock.text.text = "piano";
+
+        mockBlock._exitWheel.navItems[0].navigateFunction();
+
+        expect(mockBlock._recordValueChange.mock.calls[0].slice(0, 4)).toEqual([
+            "guitar",
+            "piano",
+            "guitar",
+            "piano"
+        ]);
     });
 
     test("the exit button removes both wheels and clears the active block", () => {

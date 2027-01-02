@@ -2460,6 +2460,43 @@ describe("Blocks Foundation", () => {
             expect(blocks.isUndoingOrRedoing).toBe(false);
         });
 
+        it("restores the accidental the pitch wheel opens on", async () => {
+            const blocks = new Blocks(mockActivity);
+            blocks.activity.refreshCanvas = jest.fn();
+            const refreshRowForBlock = jest.fn();
+            blocks.activity.logo.phraseMaker = { refreshRowForBlock };
+            blocks.blockList[1] = { name: "pitch", connections: [null, 0, null] };
+            blocks.blockList[0] = {
+                name: "notename",
+                value: "G♯",
+                manualAccidental: null,
+                connections: [1],
+                text: { text: "G♯" },
+                updateCache: jest.fn(),
+                _labelChanged: jest.fn()
+            };
+            blocks.actionHistory.push({
+                type: "value_change",
+                blockId: 0,
+                oldValue: "F",
+                newValue: "G♯",
+                oldText: "F",
+                newText: "G♯",
+                oldAccidental: "♮",
+                newAccidental: null
+            });
+
+            await blocks.undoAction();
+            expect(blocks.blockList[0].value).toBe("F");
+            expect(blocks.blockList[0].manualAccidental).toBe("♮");
+            // An open Phrase Maker follows the block.
+            expect(refreshRowForBlock).toHaveBeenLastCalledWith(1, "F", "", 4);
+
+            await blocks.redoAction();
+            expect(blocks.blockList[0].manualAccidental).toBe(null);
+            expect(refreshRowForBlock).toHaveBeenLastCalledWith(1, "G", "♯", 4);
+        });
+
         it("should handle value_change undo when block has no label", async () => {
             const blocks = new Blocks(mockActivity);
             blocks.activity.refreshCanvas = jest.fn();
@@ -10757,6 +10794,55 @@ describe("meter_block_changed", () => {
         blocks.meter_block_changed(0);
 
         expect(tempo()).toEqual({ bpm: 60, beat: [3, 8] });
+    });
+
+    it("undoes and redoes the tempo change together with the meter edit", async () => {
+        buildMeterAndTempo([1, 8], "setbpm3", 90, [1, 4]);
+        const meterBeat = blocks.blockList[4];
+        meterBeat._labelChanged = jest.fn();
+        meterBeat.updateCache = jest.fn();
+        blocks.actionHistory.push({
+            type: "value_change",
+            blockId: 4,
+            oldValue: 4,
+            newValue: 8,
+            oldText: "4",
+            newText: "8"
+        });
+
+        blocks.meter_block_changed(0);
+        expect(tempo()).toEqual({ bpm: 180, beat: [1, 8] });
+
+        await blocks.undoAction();
+        expect(meterBeat.value).toBe(4);
+        expect(tempo()).toEqual({ bpm: 90, beat: [1, 4] });
+
+        await blocks.redoAction();
+        expect(tempo()).toEqual({ bpm: 180, beat: [1, 8] });
+    });
+
+    it("keeps the first tempo for undo when the menu is reopened without an edit", async () => {
+        buildMeterAndTempo([5, 4], "setbpm3", 90.1, [5, 3]);
+        const meterBeat = blocks.blockList[4];
+        meterBeat._labelChanged = jest.fn();
+        meterBeat.updateCache = jest.fn();
+        blocks.actionHistory.push({
+            type: "value_change",
+            blockId: 4,
+            oldValue: 3,
+            newValue: 4,
+            oldText: "3",
+            newText: "4"
+        });
+
+        blocks.meter_block_changed(0);
+        const { bpm } = tempo();
+        blocks.meter_block_changed(0);
+        // Rounding moves the tempo a little on the second close.
+        expect(tempo().bpm).not.toBe(bpm);
+
+        await blocks.undoAction();
+        expect(tempo()).toEqual({ bpm: 90.1, beat: [5, 3] });
     });
 
     it("leaves the tempo alone when the meter beat is not a pair of numbers", () => {
