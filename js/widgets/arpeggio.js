@@ -17,7 +17,7 @@
 
    _, docById, getNote, setCustomChord, keySignatureToMode,
    getModeNumbers, getTemperament, normalizeNoteAccidentals, DEFAULTVOICE,
-   ManagedTimer, parseNoteString, announceToScreenReader
+   ManagedTimer, parseNoteString, rationalToFraction, announceToScreenReader
 */
 /*
    Global locations
@@ -25,6 +25,8 @@
        getNote, setCustomChord, parseNoteString
    js/utils/utils.js
         _, docById
+   js/utils/utils-logic.js
+        rationalToFraction
    js/utils/ManagedTimer.js
         ManagedTimer
 */
@@ -1056,21 +1058,38 @@ class Arpeggio {
 
         setCustomChord(chordValues);
 
-        // Also, save as an arpeggio block.
+        // Also, save as an arpeggio block around the notes the widget plays.
+        const notesToPlay = this.notesToPlay.length > 0 ? this.notesToPlay : [["C4", 1 / 16]];
         const newStack = [
-            [0, "arpeggio", 100, 100, [null, 1, 2, 11]],
+            [0, "arpeggio", 100, 100, [null, 1, 3, 2]],
             [1, ["chordname", { value: "custom" }], 0, 0, [0]],
-            [2, ["newnote", { collapsed: false }], 0, 0, [0, 3, 6, 10]],
-            [3, "divide", 0, 0, [2, 4, 5]],
-            [4, ["number", { value: 1 }], 0, 0, [3]],
-            [5, ["number", { value: 12 }], 0, 0, [3]],
-            [6, "vspace", 0, 0, [2, 7]],
-            [7, "pitch", 0, 0, [6, 8, 9, null]],
-            [8, ["solfege", { value: "do" }], 0, 0, [7]],
-            [9, ["number", { value: 4 }], 0, 0, [7]],
-            [10, "hidden", 0, 0, [2, null]],
-            [11, "hidden", 0, 0, [0, null]]
+            [2, "hidden", 0, 0, [0, null]]
         ];
+        let parent = 0;
+        notesToPlay.forEach(([note, noteValue], n) => {
+            const [letter, octave] = parseNoteString(note);
+            const [numerator, denominator] = rationalToFraction(noteValue);
+            const i = newStack.length;
+            // A silence has no octave.
+            const pitchBlocks = isNaN(octave)
+                ? [[i + 6, "rest2", 0, 0, [i + 4, null]]]
+                : [
+                      [i + 6, "pitch", 0, 0, [i + 4, i + 7, i + 8, null]],
+                      [i + 7, ["notename", { value: letter }], 0, 0, [i + 6]],
+                      [i + 8, ["number", { value: octave }], 0, 0, [i + 6]]
+                  ];
+            newStack.push(
+                [i, ["newnote", { collapsed: false }], 0, 0, [parent, i + 1, i + 4, i + 5]],
+                [i + 1, "divide", 0, 0, [i, i + 2, i + 3]],
+                [i + 2, ["number", { value: numerator }], 0, 0, [i + 1]],
+                [i + 3, ["number", { value: denominator }], 0, 0, [i + 1]],
+                [i + 4, "vspace", 0, 0, [i, i + 6]],
+                [i + 5, "hidden", 0, 0, [i, null]],
+                ...pitchBlocks
+            );
+            if (n > 0) newStack[parent][4][1] = i;
+            parent = i + 5;
+        });
         this._activity.blocks.loadNewBlocks(newStack);
     }
 }
