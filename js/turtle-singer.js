@@ -1330,6 +1330,35 @@ class Singer {
     // ========= Action =======================================================
 
     /**
+     * A Tie replays its held first note when the tie ends or the next note does not match.
+     * That note is already in the MIDI data, so the replay writes it a second time. Keeps the
+     * replayed copy, since only it has the note's drums, and drops the first one when it is
+     * the same note, the replay has drums, or only the replay sounds. Otherwise drops the
+     * replay.
+     * @param {Object} logo
+     * @param {number} turtle
+     * @param {number} countBefore - how many MIDI entries the turtle had before the replay
+     * @returns {void}
+     */
+    static dropReplayedTieNote(logo, turtle, countBefore) {
+        const midiNotes = logo._midiData?.[turtle];
+        if (!midiNotes || midiNotes.length <= countBefore) return;
+        const first = midiNotes[countBefore - 1];
+        const replay = midiNotes[countBefore];
+        const sameNote = JSON.stringify(first?.note) === JSON.stringify(replay.note);
+        const isRest = entry => Array.isArray(entry?.note) && entry.note.every(n => n === "R");
+        // Inside Set Drum the replay is written as a rest with the drum, so its notes never
+        // match the first copy. It is what plays, so keep it. The same goes for a replay of a
+        // note that Skip Notes silenced the first time.
+        const onlyReplaySounds = isRest(first) && !isRest(replay);
+        if (countBefore > 0 && (sameNote || replay.drum?.length > 0 || onlyReplaySounds)) {
+            midiNotes.splice(countBefore - 1, 1);
+        } else {
+            midiNotes.length = countBefore;
+        }
+    }
+
+    /**
      * Resolves the arpeggio interval for the current execution visit.
      * Advances tur.singer.arpeggioIndex and wraps around at the end of the chord.
      *
@@ -2357,6 +2386,8 @@ class Singer {
             tur.singer.bpm.length > 0 ? last(tur.singer.bpm) : Singer.masterBPM
         );
         let bpmFactor = savedBpmFactor ?? TONEBPM / bpmValue;
+        // A note replayed by a Tie plays at the tempo it was held at, so MIDI writes that one.
+        const playedBpm = savedBpmFactor ? TONEBPM / savedBpmFactor : bpmValue;
 
         let noteBeatValue = isOsc
             ? noteValue === 0
@@ -2783,6 +2814,7 @@ class Singer {
                         tieDelay = 0;
 
                         const pendingBpmFactor = tur.singer.tieNoteExtras[8] ?? bpmFactor;
+                        const saveMidiCount = activity.logo._midiData?.[turtle]?.length ?? 0;
                         const nested = tur.singer.nestedNoteTime;
                         const innerDepth = tur.singer.inNoteBlock.length - 1;
                         const innerTime = nested[innerDepth] ?? 0;
@@ -2795,6 +2827,7 @@ class Singer {
                             undefined,
                             pendingBpmFactor
                         );
+                        Singer.dropReplayedTieNote(activity.logo, turtle, saveMidiCount);
                         // It was played inside the current note, but it comes before it.
                         nested[innerDepth - 1] =
                             (nested[innerDepth - 1] ?? 0) +
@@ -3428,13 +3461,13 @@ class Singer {
                                         }
                                         return nearestMidiNote(note);
                                     };
-                                    const writeMIDI = (pitches, drums, noteValue) =>
+                                    const writeMIDI = (pitches, drums, noteValue, tied = false) =>
                                         activity.logo.notationMIDI(
                                             pitches,
                                             drums,
                                             noteValue,
                                             turtle,
-                                            bpmValue || 90,
+                                            playedBpm || 90,
                                             last(tur.singer.instrumentNames),
                                             [
                                                 tur.singer.beatsPerMeasure,
@@ -3446,7 +3479,8 @@ class Singer {
                                                     drums.map(drum => [drum, volumeOf(drum)])
                                                 )
                                             },
-                                            tur.singer.keySignature
+                                            tur.singer.keySignature,
+                                            tied
                                         );
                                     const midiNotes = playedBySetDrum
                                         ? ["R"]
@@ -3482,7 +3516,7 @@ class Singer {
                                         );
                                         writeMIDI(midiNotes, [], neighborLastNoteValue);
                                     } else {
-                                        writeMIDI(midiNotes, playedDrums, d);
+                                        writeMIDI(midiNotes, playedDrums, d, carry > 0);
                                     }
                                 }
                                 if (exporting || tur.singer.recordingNotation) {

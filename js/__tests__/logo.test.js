@@ -6518,7 +6518,8 @@ describe("Logo notationMIDI", () => {
                 drum: ["kick", "snare drum"],
                 meter: [3, 4],
                 volume: undefined,
-                key: undefined
+                key: undefined,
+                tied: false
             },
             {
                 depth: 0,
@@ -6529,7 +6530,8 @@ describe("Logo notationMIDI", () => {
                 drum: null,
                 meter: [6, 8],
                 volume: { note: 30, drums: {} },
-                key: "B♭ minor"
+                key: "B♭ minor",
+                tied: false
             }
         ]);
     });
