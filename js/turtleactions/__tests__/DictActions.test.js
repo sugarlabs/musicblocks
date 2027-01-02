@@ -770,6 +770,18 @@ describe("setupDictActions", () => {
         });
     });
 
+    describe("ReadsTurtle", () => {
+        it.each([
+            ["target", "heading", true],
+            ["target", "level", false],
+            ["target", undefined, true],
+            ["scores", "heading", false],
+            ["scores", undefined, false]
+        ])("for dictionary %s and key %s is %s", (dict, key, expected) => {
+            expect(Turtle.DictActions.ReadsTurtle(dict, key)).toBe(expected);
+        });
+    });
+
     describe("TurtleKeys", () => {
         it("should list every key _GetDict handles, in English", () => {
             const keys = Turtle.DictActions.TurtleKeys();
