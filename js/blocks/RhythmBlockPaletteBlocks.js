@@ -184,6 +184,29 @@ function setupRhythmBlockPaletteBlocks(activity) {
                 noteBeatValue = arg1;
             }
 
+            // Multiply note value and dot act through beatFactor, which processNote
+            // leaves to the caller for rhythm blocks.
+            const tur = activity.turtles.ithTurtle(turtle);
+            const scaledNoteBeatValue = noteBeatValue * tur.singer.beatFactor;
+            const storedNoteValue = 1 / scaledNoteBeatValue;
+            const reportTooLong = () =>
+                activity.errorMsg(
+                    _(
+                        "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
+                    ),
+                    blk
+                );
+
+            // The same check as RhythmActions.playNote.
+            if (
+                !Number.isFinite(scaledNoteBeatValue) ||
+                !Number.isFinite(storedNoteValue) ||
+                !Number.isFinite(1 / storedNoteValue)
+            ) {
+                reportTooLong();
+                return;
+            }
+
             const isTuplet =
                 typeof logo.tuplet === "object" &&
                 logo.tuplet !== null &&
@@ -227,7 +250,7 @@ function setupRhythmBlockPaletteBlocks(activity) {
                                 logo.addingNotesToTuplet = true;
                             }
                         }
-                        last(tRhythms).push(noteBeatValue);
+                        last(tRhythms).push(scaledNoteBeatValue);
                     }
                 } else {
                     const tRhythms =
@@ -237,12 +260,12 @@ function setupRhythmBlockPaletteBlocks(activity) {
                             ? (logo.tupletRhythms[turtle] = logo.tupletRhythms[turtle] || [])
                             : logo.tupletRhythms;
                     for (let i = 0; i < arg0; i++) {
-                        tRhythms.push(["individual", 1, noteBeatValue]);
+                        tRhythms.push(["individual", 1, scaledNoteBeatValue]);
                     }
                 }
 
                 for (let i = 0; i < arg0; i++) {
-                    Singer.processNote(activity, noteBeatValue, false, blk, turtle);
+                    Singer.processNote(activity, scaledNoteBeatValue, false, blk, turtle);
                 }
             } else if (logo.inRhythmRuler) {
                 // We don't check for balance since we want to support
@@ -273,7 +296,16 @@ function setupRhythmBlockPaletteBlocks(activity) {
                     }
                 }
             } else {
-                const tur = activity.turtles.ithTurtle(turtle);
+                const bpmFactor =
+                    TONEBPM / (tur.singer.bpm.length > 0 ? last(tur.singer.bpm) : Singer.masterBPM);
+
+                const beatValue = bpmFactor === null ? 1 : bpmFactor / scaledNoteBeatValue;
+
+                // The last delay is the longest. Check it before any note state is set.
+                if (!Number.isFinite((arg0 - 1) * beatValue * 1000)) {
+                    reportTooLong();
+                    return;
+                }
 
                 if (tur.singer.drumStyle.length > 0) {
                     // Play rhythm block as if it were a drum
@@ -291,18 +323,12 @@ function setupRhythmBlockPaletteBlocks(activity) {
                 // Set noteValue for the rhythm block so getNoteValue() returns the correct
                 // beat value (fraction of whole note) instead of falling back to lastNotePlayed
                 // which stores different units for different block types.
-                // noteBeatValue is already normalized to reciprocal-beat units above
-                // (e.g. 4 for a quarter note) for both rhythm and rhythm2.
+                // scaledNoteBeatValue is in reciprocal-beat units (e.g. 4 for a quarter
+                // note) for both rhythm and rhythm2.
                 if (tur.singer.noteValue === undefined) {
                     tur.singer.noteValue = {};
                 }
-                const storedNoteValue = 1 / (noteBeatValue * tur.singer.beatFactor);
                 tur.singer.noteValue[last(tur.singer.inNoteBlock)] = storedNoteValue;
-
-                const bpmFactor =
-                    TONEBPM / (tur.singer.bpm.length > 0 ? last(tur.singer.bpm) : Singer.masterBPM);
-
-                const beatValue = bpmFactor === null ? 1 : bpmFactor / noteBeatValue;
 
                 let __callback;
 
@@ -316,7 +342,7 @@ function setupRhythmBlockPaletteBlocks(activity) {
                     scheduleNote(
                         logo,
                         activity,
-                        noteBeatValue,
+                        scaledNoteBeatValue,
                         blk,
                         turtle,
                         __callback,

@@ -513,6 +513,68 @@ describe("setupRhythmBlockPaletteBlocks", () => {
         });
 
         it.each([
+            [1e305, 1 / 2000],
+            [0, 1 / 2000],
+            [1e-310, 0.25],
+            // The note value is finite here, but the delay in milliseconds is not.
+            [1e-307, 0.25]
+        ])(
+            "reports an error and sets up no note when the beat factor is %s",
+            (beatFactor, noteValue) => {
+                const rhythm2Block = DummyFlowBlock.createdBlocks["rhythm2"];
+                activity.blocks.blockList["blkRhythm2"] = { name: "rhythm2", connections: [] };
+                const turtle = activity.turtles.ithTurtle(turtleIndex);
+                turtle.singer.beatFactor = beatFactor;
+
+                rhythm2Block.flow([2, noteValue], logo, turtleIndex, "blkRhythm2");
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    expect.stringContaining("too long to play"),
+                    "blkRhythm2"
+                );
+                expect(Singer.processNote).not.toHaveBeenCalled();
+                expect(turtle.singer.inNoteBlock).toEqual([]);
+                expect(turtle.doWait).not.toHaveBeenCalled();
+            }
+        );
+
+        it.each([
+            ["on its own", false, [["individual", 1, 2]]],
+            ["in a tuplet", true, [["notes", 0, 2]]]
+        ])("applies the beat factor in the Phrase Maker %s", (_name, tuplet, expected) => {
+            const rhythm2Block = DummyFlowBlock.createdBlocks["rhythm2"];
+            activity.blocks.blockList["blkRhythm2"] = { name: "rhythm2", connections: [] };
+            logo.inMatrix = true;
+            logo.tuplet = tuplet;
+            logo.tupletParams = [[1, 4]];
+            logo.tupletRhythms = [];
+            activity.turtles.ithTurtle(turtleIndex).singer.beatFactor = 0.5;
+
+            rhythm2Block.flow([1, 0.25], logo, turtleIndex, "blkRhythm2");
+
+            // A quarter note (4) doubled in length is a half note (2).
+            expect(logo.tupletRhythms).toEqual(expected);
+            expect(Singer.processNote.mock.calls.map(call => call[1])).toEqual([2]);
+        });
+
+        it("applies the beat factor of Multiply note value and Dot to each note", () => {
+            jest.useFakeTimers();
+            const rhythm2Block = DummyFlowBlock.createdBlocks["rhythm2"];
+            activity.blocks.blockList["blkRhythm2"] = { name: "rhythm2", connections: [] };
+            const turtle = activity.turtles.ithTurtle(turtleIndex);
+            turtle.singer.beatFactor = 0.5;
+
+            rhythm2Block.flow([2, 0.25], logo, turtleIndex, "blkRhythm2");
+            jest.runAllTimers();
+
+            // A quarter note (4) doubled in length is a half note (2).
+            expect(Singer.processNote.mock.calls.map(call => call[1])).toEqual([2, 2]);
+            // At 100 bpm a half note lasts 0.6 s * 2, so the block waits one note.
+            expect(turtle.doWait).toHaveBeenCalledWith(0.6);
+            jest.useRealTimers();
+        });
+
+        it.each([
             [0.5, 1, 0.5],
             [0.25, 1, 0.25],
             [0.125, 1, 0.125],
