@@ -505,6 +505,12 @@ describe("JSGenerate Class", () => {
             "\n   %c ACTION ",
             "background: green; color: white; font-weight: bold"
         );
+        expect(console.log).toHaveBeenCalledWith(
+            expect.stringContaining("forward : %c(100)"),
+            "background: mediumslateblue",
+            "background; none",
+            "color: dodgerblue"
+        );
     });
 
     test("should log no action trees when only startTrees is non-empty", () => {
