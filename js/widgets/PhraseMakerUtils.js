@@ -51,7 +51,7 @@ const PhraseMakerUtils = {
      * @returns {string} The data URI representing the file content.
      */
     generateDataURI(file) {
-        const data = "data: text/html;charset=utf-8, " + encodeURIComponent(file);
+        const data = "data:text/html;charset=utf-8," + encodeURIComponent(file);
         return data;
     },
 
