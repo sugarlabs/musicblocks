@@ -1878,12 +1878,29 @@ class Singer {
                         tur.singer.keySignature,
                         activity.logo.synth
                     );
-                const moved = frequency(noteObj[0], noteObj[1], (noteObj[2] || 0) + cents);
+                // Keep the part of a fractional transposition lost to rounding.
+                const transformCents = Singer.fractionalTranspositionCents(
+                    activity,
+                    tur,
+                    anote,
+                    octave,
+                    transposition + arpeggioSemitones,
+                    arpeggioSteps,
+                    noteObj,
+                    null
+                );
+                const moved = frequency(
+                    noteObj[0],
+                    noteObj[1],
+                    (noteObj[2] || 0) + transformCents + cents
+                );
                 const original = frequency(hertzNote, hertzOctave, hertzCents);
                 activity.logo.legoWidget.rowLabels.push("hertz");
                 // Drop the floating-point noise, which Save would write into the block.
                 activity.logo.legoWidget.rowArgs.push(
-                    Number((requested * (moved / original)).toFixed(6))
+                    moved === original
+                        ? requested
+                        : Number((requested * (moved / original)).toFixed(6))
                 );
             } else {
                 // Don't bother with the name conversions.

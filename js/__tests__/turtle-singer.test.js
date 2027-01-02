@@ -6408,17 +6408,19 @@ describe("Issue #9379 — Arpeggio Transposition and Widget Pitch Capture", () =
     });
 
     describe("Hertz rows in the LEGO widget", () => {
-        const savedPitchToFrequency = global.pitchToFrequency;
+        const { pitchToFrequency, getCurrentEDO, getTemperament } = global;
 
         beforeEach(() => {
             global.pitchToFrequency = musicUtils.pitchToFrequency;
+            global.getCurrentEDO = musicUtils.getCurrentEDO;
+            global.getTemperament = musicUtils.getTemperament;
             activityMock.logo.inLegoWidget = true;
             activityMock.logo.synth.inTemperament = "equal";
             turtleMock.singer.keySignature = "C major";
         });
 
         afterEach(() => {
-            global.pitchToFrequency = savedPitchToFrequency;
+            Object.assign(global, { pitchToFrequency, getCurrentEDO, getTemperament });
         });
 
         const addHertzRow = hertz => {
@@ -6427,13 +6429,16 @@ describe("Issue #9379 — Arpeggio Transposition and Widget Pitch Capture", () =
             return activityMock.logo.legoWidget;
         };
 
-        test.each([55.5, 155.5, 261.63, 450])("keeps %s Hz exact when nothing moves it", hertz => {
-            const widget = addHertzRow(hertz);
+        test.each([55.5, 155.5, 440.123456789, 450])(
+            "keeps %s Hz exact when nothing moves it",
+            hertz => {
+                const widget = addHertzRow(hertz);
 
-            expect(widget.addRowBlock).toHaveBeenCalledWith(10);
-            expect(widget.rowLabels).toEqual(["hertz"]);
-            expect(widget.rowArgs).toEqual([hertz]);
-        });
+                expect(widget.addRowBlock).toHaveBeenCalledWith(10);
+                expect(widget.rowLabels).toEqual(["hertz"]);
+                expect(widget.rowArgs).toEqual([hertz]);
+            }
+        );
 
         test.each([
             [440, 12, 880],
@@ -6446,6 +6451,18 @@ describe("Issue #9379 — Arpeggio Transposition and Widget Pitch Capture", () =
 
             expect(widget.rowLabels).toEqual(["hertz"]);
             expect(widget.rowArgs).toEqual([expected]);
+        });
+
+        test.each([
+            [0.5, 50],
+            [-0.5, -50],
+            [12, 1200]
+        ])("moves a row by %s semitones in 19 EDO", (semitones, cents) => {
+            activityMock.logo.synth.inTemperament = "equal19";
+            turtleMock.singer.transposition = semitones;
+            const widget = addHertzRow(440);
+
+            expect(1200 * Math.log2(widget.rowArgs[0] / 440)).toBeCloseTo(cents, 3);
         });
 
         test("adds a drum row inside Set Drum", () => {
