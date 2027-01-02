@@ -548,6 +548,21 @@ describe("EmbeddedGraphicsScheduler", () => {
         }
     );
 
+    test("a line drawn in one step keeps both round ends", async () => {
+        mockLogo.blockList = [null, { name: "forward", connections: [null, 7, 7] }];
+        mockLogo.parseArg = jest.fn(() => 90);
+        turtle0.singer.embeddedGraphics = { 3: [1] };
+        const parts = () => turtle0.painter.doForward.mock.calls.map(call => call[1]);
+
+        await scheduler.schedule(0, 0.5, 3, 0);
+        expect(parts()[0]).toBe("first");
+        expect(parts().at(-1)).toBe("last");
+
+        turtle0.painter.doForward.mockClear();
+        await scheduler.schedule(0, 0.05, 3, 0);
+        expect(parts()).toEqual([undefined]);
+    });
+
     test("schedule adjusts dispatchFactor for large stepTime", async () => {
         mockLogo.deps.utils.delayExecution = jest.fn(() => Promise.resolve());
         turtle0.singer.suppressOutput = false;

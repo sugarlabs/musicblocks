@@ -480,7 +480,10 @@ class EmbeddedGraphicsScheduler {
                 const deltaTime = waitTime + t * stepTime * tur.singer.dispatchFactor;
                 const steps = NOTEDIV / tur.singer.dispatchFactor;
                 let phase = "middle";
-                if (t === 0) {
+                if (steps === 1) {
+                    // Short notes draw the whole line at once, so both ends are round.
+                    phase = undefined;
+                } else if (t === 0) {
                     phase = "first";
                 } else if (t === Math.ceil(NOTEDIV / tur.singer.dispatchFactor) - 1) {
                     phase = "last";
