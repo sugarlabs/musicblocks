@@ -76,6 +76,7 @@ describe("ensureABCJS", () => {
         injectedScript.onerror(mockError);
 
         await expect(promise).rejects.toBe(mockError);
+        expect(injectedScript.getAttribute("data-error")).toBe("true");
 
         appendChildSpy.mockRestore();
     });
@@ -119,9 +120,100 @@ describe("ensureABCJS", () => {
         onloadCallback();
 
         await expect(promise).resolves.toBeUndefined();
+        expect(existingScript.getAttribute("data-loaded")).toBe("true");
 
         appendChildSpy.mockRestore();
         addEventListenerSpy.mockRestore();
+    });
+
+    it("should reject and clean up listeners when an existing script tag errors", async () => {
+        const existingScript = document.createElement("script");
+        existingScript.src = "lib/abc.min.js";
+        document.head.appendChild(existingScript);
+
+        const addEventListenerSpy = jest.spyOn(existingScript, "addEventListener");
+        const removeEventListenerSpy = jest.spyOn(existingScript, "removeEventListener");
+        const promise = ensureABCJS();
+        const onLoad = addEventListenerSpy.mock.calls.find(call => call[0] === "load")[1];
+        const onError = addEventListenerSpy.mock.calls.find(call => call[0] === "error")[1];
+        const errorEvent = new Event("error");
+
+        existingScript.dispatchEvent(errorEvent);
+
+        await expect(promise).rejects.toBe(errorEvent);
+        expect(existingScript.getAttribute("data-error")).toBe("true");
+        expect(document.querySelector('script[src="lib/abc.min.js"]')).toBeNull();
+        expect(removeEventListenerSpy).toHaveBeenCalledWith("load", onLoad);
+        expect(removeEventListenerSpy).toHaveBeenCalledWith("error", onError);
+
+        addEventListenerSpy.mockRestore();
+        removeEventListenerSpy.mockRestore();
+    });
+
+    it("should reject immediately for an existing script tag already marked data-error", async () => {
+        const existingScript = document.createElement("script");
+        existingScript.src = "lib/abc.min.js";
+        existingScript.setAttribute("data-error", "true");
+        document.head.appendChild(existingScript);
+
+        const appendChildSpy = jest.spyOn(document.head, "appendChild");
+        const addEventListenerSpy = jest.spyOn(existingScript, "addEventListener");
+
+        await expect(ensureABCJS()).rejects.toThrow("Failed to load lib/abc.min.js");
+        expect(appendChildSpy).not.toHaveBeenCalled();
+        expect(addEventListenerSpy).not.toHaveBeenCalled();
+
+        appendChildSpy.mockRestore();
+        addEventListenerSpy.mockRestore();
+    });
+
+    it("should reject concurrent callers on error, remove the failed script, and allow retry", async () => {
+        const firstPromise = ensureABCJS();
+        const secondPromise = ensureABCJS();
+
+        const scripts = document.querySelectorAll('script[src="lib/abc.min.js"]');
+        expect(scripts).toHaveLength(1);
+
+        const failedScript = scripts[0];
+        const errorEvent = new Event("error");
+        failedScript.dispatchEvent(errorEvent);
+
+        await expect(firstPromise).rejects.toBe(errorEvent);
+        await expect(secondPromise).rejects.toBe(errorEvent);
+        expect(failedScript.getAttribute("data-error")).toBe("true");
+        expect(document.querySelector('script[src="lib/abc.min.js"]')).toBeNull();
+
+        // A third call creates a fresh script tag and resolves on load.
+        const retryPromise = ensureABCJS();
+        const replacementScript = document.querySelector('script[src="lib/abc.min.js"]');
+        expect(replacementScript).not.toBeNull();
+        expect(replacementScript).not.toBe(failedScript);
+
+        replacementScript.dispatchEvent(new Event("load"));
+        await expect(retryPromise).resolves.toBeUndefined();
+        expect(replacementScript.getAttribute("data-loaded")).toBe("true");
+    });
+
+    it("should clean up error listener when an existing script tag loads", async () => {
+        const existingScript = document.createElement("script");
+        existingScript.src = "lib/abc.min.js";
+        document.head.appendChild(existingScript);
+
+        const addEventListenerSpy = jest.spyOn(existingScript, "addEventListener");
+        const removeEventListenerSpy = jest.spyOn(existingScript, "removeEventListener");
+        const promise = ensureABCJS();
+        const onLoad = addEventListenerSpy.mock.calls.find(call => call[0] === "load")[1];
+        const onError = addEventListenerSpy.mock.calls.find(call => call[0] === "error")[1];
+
+        existingScript.dispatchEvent(new Event("load"));
+
+        await expect(promise).resolves.toBeUndefined();
+        expect(existingScript.getAttribute("data-loaded")).toBe("true");
+        expect(removeEventListenerSpy).toHaveBeenCalledWith("load", onLoad);
+        expect(removeEventListenerSpy).toHaveBeenCalledWith("error", onError);
+
+        addEventListenerSpy.mockRestore();
+        removeEventListenerSpy.mockRestore();
     });
 
     describe("when RequireJS is present", () => {

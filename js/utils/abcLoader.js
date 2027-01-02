@@ -52,8 +52,26 @@ function loadABCJSViaScriptTag() {
         if (existing) {
             if (existing.hasAttribute("data-loaded")) {
                 resolve();
+            } else if (existing.hasAttribute("data-error")) {
+                reject(new Error("Failed to load lib/abc.min.js"));
             } else {
-                existing.addEventListener("load", resolve);
+                const cleanup = () => {
+                    existing.removeEventListener("load", onLoad);
+                    existing.removeEventListener("error", onError);
+                };
+                const onLoad = () => {
+                    cleanup();
+                    existing.setAttribute("data-loaded", "true");
+                    resolve();
+                };
+                const onError = err => {
+                    cleanup();
+                    existing.setAttribute("data-error", "true");
+                    existing.remove();
+                    reject(err);
+                };
+                existing.addEventListener("load", onLoad);
+                existing.addEventListener("error", onError);
             }
             return;
         }
@@ -66,7 +84,11 @@ function loadABCJSViaScriptTag() {
             resolve();
         };
 
-        script.onerror = reject;
+        script.onerror = err => {
+            script.setAttribute("data-error", "true");
+            script.remove();
+            reject(err);
+        };
 
         document.head.appendChild(script);
     });
