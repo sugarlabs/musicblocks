@@ -119,6 +119,21 @@ class HelpWidget {
         setTimeout(() => {
             this.widgetWindow.sendToCenter();
             this._syncMobileFrameBounds();
+            if (
+                window.innerWidth > 900 &&
+                this.widgetWindow &&
+                typeof this.widgetWindow.setPosition === "function"
+            ) {
+                const frame =
+                    this.widgetWindow.getWidgetFrame && this.widgetWindow.getWidgetFrame();
+                const paletteBody = document.getElementById("PaletteBody");
+                const paletteRight = paletteBody ? paletteBody.getBoundingClientRect().right : 0;
+                const targetX = Math.max(
+                    paletteRight > 0 ? Math.ceil(paletteRight) + 12 : 420,
+                    420
+                );
+                this.widgetWindow.setPosition(targetX, (frame && frame.offsetTop) || 80);
+            }
         }, 50);
     }
 
