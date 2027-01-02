@@ -46,18 +46,7 @@ global._ = jest.fn(str => str);
 global._THIS_IS_TURTLE_BLOCKS_ = true;
 global.TITLESTRING = "Music Blocks";
 global.GUIDEURL = "Docs/guide/guide.html";
-global.fileExt = jest.fn(file => {
-    if (!file) {
-        // This covers both null & undefined
-        return "";
-    }
-    const parts = file.split(".");
-    if (parts.length === 1 || (parts[0] === "" && parts.length === 2)) {
-        return "";
-    }
-    // Matches the real fileExt (js/utils/utils-logic.js): extensions compare lowercase.
-    return parts.pop().toLowerCase();
-});
+global.fileExt = require("../utils/utils-logic").fileExt;
 global.window = {
     isElectron: false,
     prompt: jest.fn()
@@ -185,6 +174,27 @@ describe("download", () => {
     it("should not append an extension when its case differs", () => {
         instance.download("html", "data", "lesson.HTML");
         expect(mockDownloadURL).toHaveBeenCalledWith("lesson.HTML", "data");
+    });
+
+    it("appends .svg to a URL-shaped name entered in the save prompt", () => {
+        const name = "https://example.org/song.svg?cover=pic.png";
+        window.prompt.mockReturnValue(name);
+        instance.download("svg", "data", null);
+        expect(mockDownloadURL).toHaveBeenCalledWith(name + ".svg", "data");
+    });
+
+    it("keeps an existing literal suffix even when the URL path has another extension", () => {
+        const name = "https://example.org/song.png#cover.SVG";
+        instance.download("svg", "data", name);
+        expect(mockDownloadURL).toHaveBeenCalledWith(name, "data");
+    });
+
+    it("suggests a literal suffix for a URL-shaped project name", () => {
+        const name = "https://example.org/song.svg#cover";
+        const other = new SaveInterface({ PlanetInterface: { getCurrentProjectName: () => name } });
+        window.prompt.mockReturnValue(null);
+        other.download("svg", "data", null);
+        expect(window.prompt).toHaveBeenCalledWith("Filename:", name + ".svg");
     });
 
     it("should handle null data safely in download", () => {
@@ -2699,6 +2709,15 @@ describe("saveLilypond Methods", () => {
         expect(docById("title").value).toBe("Planet Score");
     });
 
+    it("suggests a literal .ly suffix for a URL-shaped Lilypond project name", () => {
+        const name = "https://example.org/song.ly?cover=pic.png";
+        instance.saveLilypond({
+            ...mockActivity,
+            PlanetInterface: { getCurrentProjectName: () => name }
+        });
+        expect(docById("fileName").value).toBe(name + ".ly");
+    });
+
     it("should close the modal when close button is clicked", () => {
         instance.saveLilypond(activity);
 
@@ -2803,7 +2822,7 @@ describe("saveLilypond Methods", () => {
 
     it("should save a Lilypond file with default settings", () => {
         saveInterface.saveLYFile();
-        expect(global.docById).toHaveBeenCalledWith("fileName");
+        expect(mockActivity.logo.runLogoCommands).toHaveBeenCalledTimes(1);
     });
 
     it("should escape quotes and backslashes in the Lilypond title and author", () => {

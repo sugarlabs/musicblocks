@@ -13,7 +13,7 @@
    globals
 
    TITLESTRING, GUIDEURL, docById, doSVG, makeKeyboardAccessible,
-   fileExt, ABCHEADER, LILYPONDHEADER, platform, saveAbcOutput,
+   ABCHEADER, LILYPONDHEADER, platform, saveAbcOutput,
    saveLilypondOutput, escapeLilypondString, saveMxmlOutput, getMidiInstrument, getMidiDrum,
    Midi, activity, normalizeNoteAccidentals, debugLog, MIDI_MAJOR_KEY_SHARPS,
    MIDI_MODE_SHARPS, MIDI_MINOR_MODES, LETTER_SEMITONES
@@ -26,6 +26,13 @@
 const STR_MY_PROJECT = _("My Project");
 const STR_SHOW = _("Show");
 const STR_HIDE = _("Hide");
+
+// A download name is literal, even when it looks like a URL with a query or fragment.
+const withDownloadExtension = (name, extension) => {
+    if (!extension) return name;
+    const suffix = "." + extension;
+    return String(name).toLowerCase().endsWith(suffix.toLowerCase()) ? name : name + suffix;
+};
 
 // The MIDI and guitar tablature sections of a Lilypond file, commented out.
 const LY_MIDI_OFF =
@@ -437,13 +444,7 @@ class SaveInterface {
                 }
                 return;
             }
-            name = trimmedName;
-
-            if (fileExt(name) !== extension) {
-                name += "." + extension;
-            }
-
-            this.downloadURL(name, dataurl);
+            this.downloadURL(withDownloadExtension(trimmedName, extension), dataurl);
             if (extension === "webm") {
                 message = _("Recording saved! Check Downloads.");
             } else if (extension === "html") {
@@ -468,9 +469,7 @@ class SaveInterface {
                     ? currentProjectName.trim()
                     : STR_MY_PROJECT;
 
-            if (fileExt(defaultfilename) !== extension) {
-                defaultfilename += "." + extension;
-            }
+            defaultfilename = withDownloadExtension(defaultfilename, extension);
 
             if (window.isElectron === true) {
                 filename = defaultfilename;
@@ -1217,15 +1216,10 @@ class SaveInterface {
             this.restoreRecordedNotation(activity);
         }
 
-        const lyext = "ly";
         let filename = STR_MY_PROJECT;
         const planet = this.getPlanetInterface(activity);
         if (planet && typeof planet.getCurrentProjectName === "function") {
             filename = planet.getCurrentProjectName();
-        }
-
-        if (fileExt(filename) !== lyext) {
-            filename += "." + lyext;
         }
 
         docById("lilypondModal").style.display = "block";
@@ -1242,7 +1236,7 @@ class SaveInterface {
         docById("guitarText").textContent = _("Include guitar tablature output?");
         //.TRANS: Lilypond is a scripting language for generating sheet music
         docById("submitLilypond").textContent = _("Save as Lilypond");
-        docById("fileName").value = filename;
+        docById("fileName").value = withDownloadExtension(filename, "ly");
         if (planet && typeof planet.getCurrentProjectName === "function") {
             docById("title").value = planet.getCurrentProjectName();
         } else {
@@ -1297,7 +1291,6 @@ class SaveInterface {
         if (isPDF === undefined) {
             isPDF = false;
         }
-        let filename = docById("fileName").value;
         const projectTitle = docById("title").value;
         const projectAuthor = docById("author").value;
 
@@ -1306,12 +1299,6 @@ class SaveInterface {
 
         const MIDICheck = docById("MIDICheck").checked;
         const guitarCheck = docById("guitarCheck").checked;
-
-        if (filename !== null) {
-            if (fileExt(filename) !== "ly") {
-                filename += ".ly";
-            }
-        }
 
         // Lazy-load lilypond module before using LILYPONDHEADER
 
