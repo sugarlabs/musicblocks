@@ -3361,6 +3361,355 @@ describe("Test 17: Repeats", () => {
             .join("") +
         "</part></score-partwise>";
 
+    const dynamic = marking =>
+        `<direction><direction-type><dynamics><${marking}/></dynamics></direction-type></direction>`;
+
+    // Each note in playback order with the synth volume it plays at.
+    const playbackVolumes = blocks => {
+        const result = [];
+        let volume = null;
+        let steps = 0;
+        const walk = id => {
+            for (let next = id; next !== null;) {
+                if (++steps > 10000) throw new Error("Cycle in imported flow");
+                const block = blocks[next];
+                const connections = block[4];
+                if (blockName(block) === "repeat") {
+                    const count = blocks[connections[1]][1][1].value;
+                    for (let pass = 0; pass < count; pass++) walk(connections[2]);
+                } else if (blockName(block) === "setsynthvolume") {
+                    volume = blocks[connections[2]][1][1].value;
+                } else if (blockName(block) === "newnote") {
+                    const pitch = blocks[blocks[connections[2]][4][1]];
+                    result.push(`${blocks[pitch[4][1]][1][1].value}${volume}`);
+                }
+                next = connections.at(-1);
+            }
+        };
+        walk(blocks.find(block => blockName(block) === "settimbre")[4][2]);
+        return result;
+    };
+
+    it("restores the dynamic in effect before a repeat on each later pass", async () => {
+        const xml = repeatedScore([
+            [dynamic("p"), "A", ""],
+            [BARLINE_FORWARD, "C", ""],
+            [dynamic("f"), "D", barlineBackward()],
+            ["", "E", ""]
+        ]);
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(playbackVolumes(blocks)).toEqual(["A35", "C35", "D80", "C35", "D80", "E80"]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("restores the default volume when a repeat starts before any dynamic", async () => {
+        const xml = repeatedScore([
+            [BARLINE_FORWARD, "C", ""],
+            [dynamic("f"), "D", barlineBackward(3)]
+        ]);
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(playbackVolumes(blocks)).toEqual(["C50", "D80", "C50", "D80", "C50", "D80"]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it("restores the dynamic before a repeat on every pass through alternate endings", async () => {
+        const xml = repeatedScore([
+            [dynamic("p"), "A", ""],
+            [BARLINE_FORWARD, "C", ""],
+            [dynamic("f"), "D", ""],
+            [firstEnding, "E", endFirstEnding],
+            [secondEnding, "F", `<barline location="right">${endSecondEnding}</barline>`]
+        ]);
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(playbackVolumes(blocks)).toEqual(["A35", "C35", "D80", "E80", "C35", "D80", "F80"]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it.each([
+        [
+            "a repeat",
+            () => [["", "E", barlineBackward()]],
+            ["A35", "C35", "D80", "E80", "C35", "D80", "E80"]
+        ],
+        [
+            "alternate endings",
+            () => [
+                [firstEnding, "E", endFirstEnding],
+                [secondEnding, "F", `<barline location="right">${endSecondEnding}</barline>`]
+            ],
+            ["A35", "C35", "D80", "E80", "C35", "D80", "F80"]
+        ]
+    ])("links the volume reset after key and tempo resets in %s", async (_, ending, volumes) => {
+        const xml = repeatedScore([
+            ['<direction><sound tempo="60"/></direction>' + dynamic("p"), "A", ""],
+            [BARLINE_FORWARD, "C", ""],
+            [keyAttr(2) + '<direction><sound tempo="90"/></direction>' + dynamic("f"), "D", ""],
+            ...ending()
+        ]);
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(playbackVolumes(blocks)).toEqual(volumes);
+        expect(blocks.filter(block => blockName(block) === "setkey2").length).toBeGreaterThan(1);
+        expect(blocks.filter(block => blockName(block) === "setbpm3").length).toBeGreaterThan(2);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("leaves the volume to a repeat whose first note has its own dynamic", async () => {
+        const xml = repeatedScore([
+            [dynamic("p"), "A", ""],
+            [BARLINE_FORWARD + dynamic("f"), "C", ""],
+            ["", "D", barlineBackward()],
+            ["", "E", ""]
+        ]);
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(blocks.filter(block => blockName(block) === "setsynthvolume")).toHaveLength(2);
+        expect(playbackVolumes(blocks)).toEqual(["A35", "C80", "D80", "C80", "D80", "E80"]);
+    });
+
+    it("adds no volume block to a repeat whose first note repeats the dynamic before it", async () => {
+        const xml = repeatedScore([
+            [dynamic("p"), "A", ""],
+            [BARLINE_FORWARD + dynamic("p"), "C", ""],
+            [dynamic("f"), "D", barlineBackward()],
+            ["", "E", ""]
+        ]);
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(blocks.filter(block => blockName(block) === "setsynthvolume")).toHaveLength(3);
+        expect(playbackVolumes(blocks)).toEqual(["A35", "C35", "D80", "C35", "D80", "E80"]);
+    });
+
+    it("restores the volume around an inner repeat whose second ending keeps its body's dynamic", async () => {
+        const xml = repeatedScore([
+            [dynamic("p"), "A", ""],
+            [BARLINE_FORWARD, "B", ""],
+            [dynamic("f"), "C", ""],
+            [BARLINE_FORWARD, "D", ""],
+            [firstEnding + dynamic("p"), "E", endFirstEnding],
+            [
+                secondEnding,
+                "F",
+                `<barline location="right">${endSecondEnding}<repeat direction="backward"/></barline>`
+            ],
+            ["", "G", ""]
+        ]);
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(playbackVolumes(blocks)).toEqual(
+            ["A35", "B35", "C80", "D80", "E35", "D80", "F80"].concat([
+                "B35",
+                "C80",
+                "D80",
+                "E35",
+                "D80",
+                "F80",
+                "G80"
+            ])
+        );
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("does not carry a second ending's volume into a later repeat's endings", async () => {
+        const xml = repeatedScore([
+            [dynamic("p"), "A", ""],
+            [BARLINE_FORWARD, "B", ""],
+            [firstEnding + dynamic("f"), "C", endFirstEnding],
+            [secondEnding, "D", `<barline location="right">${endSecondEnding}</barline>`],
+            [BARLINE_FORWARD, "E", ""],
+            [dynamic("f"), "F", ""],
+            [
+                '<barline location="left"><ending number="1, 2" type="start"/></barline>',
+                "G",
+                '<barline location="right"><ending number="1, 2" type="stop"/><repeat direction="backward" times="3"/></barline>'
+            ],
+            [
+                '<barline location="left"><ending number="3" type="start"/></barline>',
+                "H",
+                '<barline location="right"><ending number="3" type="stop"/></barline>'
+            ]
+        ]);
+        const { blocks } = await parseAndCapture(xml);
+
+        // Only the start of each pass matters here; ending 1, 2 is imported as body (#11891).
+        const volumes = playbackVolumes(blocks);
+        expect(volumes.filter(volume => volume.startsWith("E"))).toEqual(["E35", "E35", "E35"]);
+    });
+
+    it.each([
+        [
+            "an inner repeat's endings closed by an outer repeat",
+            () => [
+                [dynamic("p"), "A", ""],
+                [BARLINE_FORWARD, "B", ""],
+                [dynamic("f"), "C", ""],
+                [BARLINE_FORWARD, "D", ""],
+                [firstEnding + dynamic("p"), "E", endFirstEnding],
+                [
+                    secondEnding,
+                    "F",
+                    `<barline location="right">${endSecondEnding}<repeat direction="backward"/></barline>`
+                ]
+            ]
+        ],
+        [
+            "endings of a repeat from the start of the piece",
+            () => [
+                [dynamic("f"), "A", ""],
+                [firstEnding + dynamic("p"), "B", endFirstEnding],
+                [secondEnding, "C", `<barline location="right">${endSecondEnding}</barline>`],
+                ["", "D", barlineBackward()]
+            ]
+        ]
+    ])("does not carry the volume of %s into a later repeat", async (name, before) => {
+        const xml = repeatedScore([
+            ...before(),
+            [BARLINE_FORWARD, "H", ""],
+            [dynamic("p"), "I", ""],
+            [
+                '<barline location="left"><ending number="1, 2" type="start"/></barline>',
+                "J",
+                '<barline location="right"><ending number="1, 2" type="stop"/><repeat direction="backward" times="3"/></barline>'
+            ],
+            [
+                '<barline location="left"><ending number="3" type="start"/></barline>',
+                "K",
+                '<barline location="right"><ending number="3" type="stop"/></barline>'
+            ]
+        ]);
+        const { blocks } = await parseAndCapture(xml);
+
+        const volumes = playbackVolumes(blocks);
+        expect(volumes.filter(volume => volume.startsWith("H"))).toEqual(["H80", "H80", "H80"]);
+    });
+
+    it.each([16, 17])(
+        "restores the outer repeat's volume after an inner repeat played %i times",
+        async times => {
+            const xml = repeatedScore([
+                [dynamic("p"), "A", ""],
+                [BARLINE_FORWARD, "B", ""],
+                [BARLINE_FORWARD, "C", ""],
+                [
+                    firstEnding + dynamic("f"),
+                    "E",
+                    `<barline location="right"><ending number="1" type="stop"/><repeat direction="backward" times="${times}"/></barline>`
+                ],
+                [
+                    '<barline location="left"><ending number="2" type="start"/></barline>',
+                    "F",
+                    '<barline location="right"><ending number="2" type="stop"/><repeat direction="backward"/></barline>'
+                ]
+            ]);
+            const { blocks } = await parseAndCapture(xml);
+
+            const volumes = playbackVolumes(blocks);
+            expect(volumes.filter(volume => volume.startsWith("B"))).toEqual(["B35", "B35"]);
+        }
+    );
+
+    it("restores the outer repeat's volume after an inner first ending with no later ending", async () => {
+        const xml = repeatedScore([
+            [dynamic("p"), "A", ""],
+            [BARLINE_FORWARD, "B", ""],
+            [dynamic("mf"), "C", ""],
+            [BARLINE_FORWARD, "D", ""],
+            [firstEnding + dynamic("p"), "E", endFirstEnding],
+            ["", "F", barlineBackward()]
+        ]);
+        const { blocks } = await parseAndCapture(xml);
+
+        const volumes = playbackVolumes(blocks);
+        expect(volumes.filter(volume => volume.startsWith("B"))).toEqual(["B35", "B35"]);
+    });
+
+    it("starts a second ending at the first ending's volume when the repeat body is empty", async () => {
+        const xml = repeatedScore([
+            [dynamic("p"), "A", ""],
+            [BARLINE_FORWARD + firstEnding, "C", ""],
+            [dynamic("f"), "D", endFirstEnding],
+            [secondEnding, "E", `<barline location="right">${endSecondEnding}</barline>`],
+            [BARLINE_FORWARD, "F", ""],
+            [dynamic("mf"), "G", barlineBackward()]
+        ]);
+        const { blocks } = await parseAndCapture(xml);
+
+        const volumes = playbackVolumes(blocks);
+        expect(volumes.filter(volume => /^[EF]/.test(volume))).toEqual(["E80", "F80", "F80"]);
+    });
+
+    it("starts a second ending at the default volume when the repeat body has no dynamic", async () => {
+        const xml = repeatedScore([
+            [BARLINE_FORWARD, "A", ""],
+            [firstEnding + dynamic("f"), "B", endFirstEnding],
+            [secondEnding, "C", `<barline location="right">${endSecondEnding}</barline>`],
+            [BARLINE_FORWARD, "D", ""],
+            [dynamic("mp"), "E", barlineBackward()]
+        ]);
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(playbackVolumes(blocks).filter(volume => volume.startsWith("D"))).toEqual([
+            "D50",
+            "D50"
+        ]);
+    });
+
+    it("starts a second ending at the dynamic of a note tied into the first ending", async () => {
+        const tiedD = type =>
+            `<note><pitch><step>D</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type><tie type="${type}"/></note>`;
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                dynamic("p") +
+                    SIMPLE_NOTE("A", 4, "quarter") +
+                    BARLINE_FORWARD +
+                    SIMPLE_NOTE("B", 4, "quarter") +
+                    BARLINE_FORWARD +
+                    SIMPLE_NOTE("C", 4, "quarter") +
+                    dynamic("f") +
+                    tiedD("start") +
+                    firstEnding +
+                    tiedD("stop") +
+                    endFirstEnding +
+                    secondEnding +
+                    SIMPLE_NOTE("E", 4, "quarter") +
+                    `<barline location="right">${endSecondEnding}<repeat direction="backward"/></barline>` +
+                    SIMPLE_NOTE("G", 4, "quarter")
+            )
+        );
+
+        expect(playbackVolumes(blocks)).toEqual(
+            ["A35", "B35", "C35", "D80", "C35", "D80", "E80"].concat([
+                "B35",
+                "C35",
+                "D80",
+                "C35",
+                "D80",
+                "E80",
+                "G80"
+            ])
+        );
+    });
+
+    it("adds no volume block to a repeat whose dynamics end where they started", async () => {
+        const xml = repeatedScore([
+            [dynamic("p"), "A", ""],
+            [BARLINE_FORWARD, "C", ""],
+            [dynamic("f"), "D", ""],
+            [dynamic("p"), "E", barlineBackward()]
+        ]);
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(blocks.filter(block => blockName(block) === "setsynthvolume")).toHaveLength(3);
+        expect(playbackVolumes(blocks)).toEqual(["A35", "C35", "D80", "E35", "C35", "D80", "E35"]);
+    });
+
     it("replays an inner repeat on each pass of an outer repeat", async () => {
         const xml = repeatedScore([
             [BARLINE_FORWARD, "C", ""],
