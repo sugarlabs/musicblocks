@@ -1260,6 +1260,8 @@ class Painter {
         const turtlesScale = turtles.scale;
 
         if (this._penDown && this._hollowState) {
+            this._processColor();
+
             fx = turtles.turtleX2screenX(x2);
             fy = turtles.turtleY2screenY(y2);
             const ix = turtles.turtleX2screenX(this.turtle.x);

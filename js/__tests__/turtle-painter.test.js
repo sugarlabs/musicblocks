@@ -1681,6 +1681,21 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
         expect(painter.svgOutput).toContain("stroke-width:");
     });
 
+    test("doBezier in a hollow line uses its own color, not the last one on the canvas", () => {
+        const ctx = mockTurtle.ctx;
+        let strokedWith;
+        ctx.stroke.mockImplementation(() => (strokedWith = ctx.strokeStyle));
+
+        painter.doBezier(100, 100);
+        const ownColor = strokedWith;
+
+        strokedWith = null;
+        ctx.strokeStyle = "#0000ff"; // another mouse drew in blue
+        painter.doStartHollowLine();
+        painter.doBezier(200, 50);
+        expect(strokedWith).toBe(ownColor);
+    });
+
     test("doBezier with penDown and standard line", () => {
         painter._penDown = true;
         painter._hollowState = false;
