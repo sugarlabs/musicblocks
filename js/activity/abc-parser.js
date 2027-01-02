@@ -393,6 +393,50 @@ function _endSlurBlock(slur, blockId, actionBlock) {
     actionBlock.push([blockId, "hidden", 0, 0, [slur[0], blockId + 1]]);
 }
 
+const _ABC_DEFAULT_HAIRPIN_STEP = 5;
+const _ABC_HAIRPIN_START = {
+    "crescendo(": "crescendo",
+    "diminuendo(": "decrescendo"
+};
+const _ABC_HAIRPIN_END = {
+    "crescendo)": "crescendo",
+    "diminuendo)": "decrescendo"
+};
+
+// Closing a crescendo restores the synth's entry volume. Scope the accumulated
+// change to the continuation so its last note also restores that entry volume.
+function _resumeHairpinVolume(id, instrument, offset, blocks) {
+    const volume = [id, "setsynthvolume2", 0, 0, [id - 1, id + 1, id + 2, id + 6, null]];
+    blocks.push(
+        volume,
+        [id + 1, ["voicename", { value: instrument }], 0, 0, [id]],
+        [id + 2, "plus", 0, 0, [id, id + 3, id + 5]],
+        [id + 3, "synthvolumefactor", 0, 0, [id + 2, id + 4]],
+        [id + 4, ["voicename", { value: instrument }], 0, 0, [id + 3]],
+        [id + 5, ["number", { value: offset }], 0, 0, [id + 2]]
+    );
+    return volume;
+}
+
+function _createHairpinBlocks(type, blockId, actionBlock) {
+    const clamp = [blockId, type, 0, 0, [blockId - 1, blockId + 1, blockId + 2, null]];
+    actionBlock.push(clamp, [
+        blockId + 1,
+        ["number", { value: _ABC_DEFAULT_HAIRPIN_STEP }],
+        0,
+        0,
+        [blockId]
+    ]);
+    return clamp;
+}
+
+function _endHairpinBlock(hairpin, blockId, actionBlock) {
+    actionBlock[hairpin.bodyStartIdx][4][0] = hairpin.clamp[0];
+    actionBlock[actionBlock.length - 1][4][1] = null;
+    hairpin.clamp[4][3] = blockId;
+    actionBlock.push([blockId, "hidden", 0, 0, [hairpin.clamp[0], blockId + 1]]);
+}
+
 /**
  * Links blocks into one stack hanging from a connection slot of parent:
  * each block's first connection is its previous block and its last
@@ -881,6 +925,46 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
     }
     let actionBlock = [];
     let slur = null;
+    let logicalHairpin = staffRecord.openHairpin ?? null;
+    let activeHairpin = null;
+    const closeHairpin = () => {
+        if (!activeHairpin) return;
+        _endHairpinBlock(activeHairpin, blockId, actionBlock);
+        blockId += 1;
+        if (activeHairpin.volume) {
+            actionBlock[actionBlock.length - 1][4][1] = null;
+            const volume = activeHairpin.volume;
+            volume[4][4] = blockId;
+            actionBlock.push([blockId, "hidden", 0, 0, [volume[0], blockId + 1]]);
+            blockId++;
+        }
+        activeHairpin = null;
+    };
+    const closeHairpinAcrossSlur = () => {
+        if (!activeHairpin) return;
+        if (slur && activeHairpin.slurRef === null) {
+            _endSlurBlock(slur, blockId, actionBlock);
+            blockId += 1;
+            closeHairpin();
+            slur = _createSlurBlocks(blockId, actionBlock);
+            blockId += 5;
+        } else {
+            closeHairpin();
+        }
+    };
+    const handleHairpins = element => {
+        for (const decoration of element.decoration || []) {
+            if (logicalHairpin && logicalHairpin.type === _ABC_HAIRPIN_END[decoration]) {
+                closeHairpinAcrossSlur();
+                logicalHairpin = null;
+            }
+            if (Object.prototype.hasOwnProperty.call(_ABC_HAIRPIN_START, decoration)) {
+                closeHairpinAcrossSlur();
+                logicalHairpin = { type: _ABC_HAIRPIN_START[decoration], offset: 0 };
+            }
+        }
+    };
+
     // abcjs gives each line the key it starts in, and a [K:] inside the line
     // as a key element that holds from there on. A K: line inside one voice's
     // music changes the line's key without a key element, so compare it here.
@@ -902,8 +986,14 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 };
             }
 
+            handleHairpins(element);
+
             for (const decoration of element.decoration || []) {
                 if (Object.prototype.hasOwnProperty.call(_ABC_DYNAMIC_VOLUMES, decoration)) {
+                    // End the temporary ramp before setting the new absolute volume.
+                    // Keep the logical hairpin open, but restart it from that new level.
+                    closeHairpinAcrossSlur();
+                    if (logicalHairpin) logicalHairpin.offset = 0;
                     blockId += _createAbcVolumeBlocks(
                         blockId,
                         _ABC_DYNAMIC_VOLUMES[decoration],
@@ -918,6 +1008,28 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
             if (staffRecord.slurEdges.starts.has(element)) {
                 slur = _createSlurBlocks(blockId, actionBlock);
                 blockId += 5;
+            }
+
+            if (logicalHairpin && !activeHairpin) {
+                let volume = null;
+                if (logicalHairpin.offset !== 0) {
+                    volume = _resumeHairpinVolume(
+                        blockId,
+                        staffRecord.instrument,
+                        logicalHairpin.offset,
+                        actionBlock
+                    );
+                    blockId += 6;
+                }
+                const clamp = _createHairpinBlocks(logicalHairpin.type, blockId, actionBlock);
+                if (volume) clamp[4][0] = volume[0];
+                blockId += 2;
+                activeHairpin = {
+                    volume,
+                    clamp,
+                    bodyStartIdx: actionBlock.length,
+                    slurRef: slur
+                };
             }
 
             // Every note of a chord ([CEG]) is played, each with its own
@@ -998,6 +1110,13 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 ? _createAccentBlocks(blockId, actionBlock, addArticulated)
                 : addArticulated(blockId);
 
+            if (logicalHairpin) {
+                logicalHairpin.offset +=
+                    logicalHairpin.type === "crescendo"
+                        ? _ABC_DEFAULT_HAIRPIN_STEP
+                        : -_ABC_DEFAULT_HAIRPIN_STEP;
+            }
+
             if (tuplets[voiceIdx]) {
                 // abcjs can omit endTriplet when the group crosses a staff line.
                 tuplets[voiceIdx].remaining--;
@@ -1007,16 +1126,24 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
             }
 
             if (staffRecord.slurEdges.ends.has(element)) {
+                if (activeHairpin && activeHairpin.slurRef === slur) {
+                    closeHairpin();
+                }
                 _endSlurBlock(slur, blockId, actionBlock);
                 blockId += 1;
+                slur = null;
             }
         } else if (element.el_type === "bar") {
             barAccidentals[voiceIdx] = {};
             if (_ABC_REPEAT_BARS.includes(element.type)) {
+                closeHairpin();
+                logicalHairpin = null;
                 blockId = _closeSegment(actionBlock, blockId, voiceNumber, staffRecord);
                 actionBlock = [];
                 _handleRepeatBar(element.type, staffRecord);
             }
+            // A start attached to the bar belongs to the following segment.
+            handleHairpins(element);
         } else if (element.el_type === "clef") {
             octaveShift = clefShift(element);
         } else if (element.el_type === "key") {
@@ -1034,6 +1161,8 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
         }
     });
 
+    closeHairpin();
+    staffRecord.openHairpin = logicalHairpin;
     return _closeSegment(actionBlock, blockId, voiceNumber, staffRecord);
 }
 
