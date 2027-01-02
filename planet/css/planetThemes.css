@@ -366,7 +366,7 @@
 .highcontrast .chipselect.selected,
 .highcontrast .chipselect.selected-special {
     background-color: #ffff00;
-    color: #000000;
+    color: #000000 !important;
     border: 2px solid #ffff00;
 }
 
