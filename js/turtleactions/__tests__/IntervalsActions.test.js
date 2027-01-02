@@ -1055,6 +1055,15 @@ describe("setupIntervalsActions", () => {
         expect(turtle.singer.intervals).toEqual([1]);
     });
 
+    test.each([NaN, Infinity, -Infinity])(
+        "setScalarInterval rejects non-finite value %s with NANERRORMSG and falls back to 1",
+        badValue => {
+            Singer.IntervalsActions.setScalarInterval(badValue, 0, "blk");
+            expect(activity.errorMsg).toHaveBeenCalledWith("Not a number.", "blk");
+            expect(turtle.singer.intervals).toEqual([1]);
+        }
+    );
+
     test("setScalarInterval rounds a negative value up with Math.ceil", () => {
         Singer.IntervalsActions.setScalarInterval(-2.5, 0, "blk");
         expect(turtle.singer.intervals).toEqual([-2]);
