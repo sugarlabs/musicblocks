@@ -88,21 +88,51 @@ describe("TempoWindow", () => {
     });
 
     describe("_addToolbar", () => {
-        test("adds the pause, save tempo and tap tempo buttons", () => {
+        test("adds the pause, save tempo, tap tempo and count-in buttons", () => {
             tempo._addToolbar(widgetWindow);
 
             expect(widgetWindow.buttons.map(button => button.dataset.icon)).toEqual([
                 "pause-button.svg",
                 "export-chunk.svg",
-                "tap-button.svg"
+                "tap-button.svg",
+                "metronome.svg"
             ]);
             expect(widgetWindow.buttons.map(button => button.dataset.label)).toEqual([
                 "Pause",
                 "Save tempo",
-                "Tap tempo"
+                "Tap tempo",
+                "Count-in"
             ]);
             expect(tempo.pauseBtn).toBe(widgetWindow.buttons[0]);
             expect(tempo.tapBtn).toBe(widgetWindow.buttons[2]);
+            expect(tempo.countInBtn).toBe(widgetWindow.buttons[3]);
+            expect(tempo.countInBtn.getAttribute("aria-pressed")).toBe("false");
+        });
+
+        test("the count-in button toggles countInEnabled and aria-pressed", () => {
+            tempo.activity = { textMsg: jest.fn() };
+            tempo._addToolbar(widgetWindow);
+            const countInBtn = tempo.countInBtn;
+
+            expect(tempo.countInEnabled).toBe(false);
+            expect(countInBtn.getAttribute("aria-pressed")).toBe("false");
+            expect(countInBtn.title).toBe("Count-in disabled");
+
+            countInBtn.onclick();
+            expect(tempo.countInEnabled).toBe(true);
+            expect(countInBtn.getAttribute("aria-pressed")).toBe("true");
+            expect(countInBtn.title).toBe("Count-in enabled");
+            expect(countInBtn.classList.contains("active")).toBe(true);
+            expect(tempo.activity.textMsg).toHaveBeenCalledWith("Count-in enabled", 2000);
+            expect(global.announceToScreenReader).toHaveBeenCalledWith("Count-in enabled");
+
+            countInBtn.onclick();
+            expect(tempo.countInEnabled).toBe(false);
+            expect(countInBtn.getAttribute("aria-pressed")).toBe("false");
+            expect(countInBtn.title).toBe("Count-in disabled");
+            expect(countInBtn.classList.contains("active")).toBe(false);
+            expect(tempo.activity.textMsg).toHaveBeenCalledWith("Count-in disabled", 2000);
+            expect(global.announceToScreenReader).toHaveBeenCalledWith("Count-in disabled");
         });
 
         test("the pause button pauses, shows Play, and resumes on the next click", () => {
