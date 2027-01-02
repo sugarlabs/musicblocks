@@ -206,8 +206,11 @@ const ZipHelper = (() => {
         let eocdOffset = -1;
         for (let i = bytes.length - 22; i >= minOffset; i--) {
             if (view.getUint32(i, true) === END_OF_CENTRAL_DIR_SIG) {
-                eocdOffset = i;
-                break;
+                const eocdCommentLen = view.getUint16(i + 20, true);
+                if (i + 22 + eocdCommentLen === bytes.length) {
+                    eocdOffset = i;
+                    break;
+                }
             }
         }
         if (eocdOffset === -1) {
@@ -230,16 +233,18 @@ const ZipHelper = (() => {
             const method = view.getUint16(pos + 10, true);
             const expectedCrc = view.getUint32(pos + 16, true);
             const compressedSize = view.getUint32(pos + 20, true);
+            const uncompressedSize = view.getUint32(pos + 24, true);
             const nameLen = view.getUint16(pos + 28, true);
             const extraLen = view.getUint16(pos + 30, true);
             const commentLen = view.getUint16(pos + 32, true);
             const localHeaderOffset = view.getUint32(pos + 42, true);
 
-            if (pos + 46 + nameLen > eocdOffset) {
+            const entryEnd = pos + 46 + nameLen + extraLen + commentLen;
+            if (entryEnd > eocdOffset) {
                 throw new Error("Invalid ZIP central directory");
             }
             const name = decodeUtf8(bytes.subarray(pos + 46, pos + 46 + nameLen));
-            pos += 46 + nameLen + extraLen + commentLen;
+            pos = entryEnd;
 
             if (flags & 0x0001) {
                 throw new Error("Encrypted ZIP entries are not supported");
@@ -262,6 +267,9 @@ const ZipHelper = (() => {
                 throw new Error("Invalid ZIP entry bounds");
             }
 
+            if (method === METHOD_STORE && compressedSize !== uncompressedSize) {
+                throw new Error("Invalid ZIP entry bounds");
+            }
             const rawSlice = bytes.subarray(dataStart, dataEnd);
             let data;
             if (method === METHOD_STORE) {
