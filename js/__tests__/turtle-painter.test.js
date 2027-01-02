@@ -1258,6 +1258,92 @@ describe("Fill and hollow state", () => {
         painter.doEndHollowLine();
         expect(painter._hollowState).toBe(false);
     });
+
+    describe("while another mouse draws on the same canvas", () => {
+        let other;
+        let path;
+        let filled;
+
+        beforeEach(() => {
+            const otherTurtle = createMockTurtle();
+            otherTurtle.turtles = mockTurtle.turtles;
+            other = new Painter(otherTurtle);
+
+            const ctx = createMockTurtle().ctx;
+            mockTurtle.ctx = ctx;
+            otherTurtle.ctx = ctx;
+            path = [];
+            filled = null;
+            ctx.beginPath.mockImplementation(() => (path = []));
+            ctx.moveTo.mockImplementation((x, y) => path.push(["moveTo", x, y]));
+            ctx.lineTo.mockImplementation((x, y) => path.push(["lineTo", x, y]));
+            ctx.fill.mockImplementation(() => (filled = path.slice()));
+        });
+
+        const drawTriangle = between => {
+            painter.doStartFill();
+            painter.doSetXY(10, 0);
+            between();
+            painter.doSetXY(10, 10);
+            between();
+            painter.doSetXY(0, 0);
+            between();
+            painter.doEndFill();
+        };
+
+        test.each([
+            ["draws a line", () => other.doSetXY(300, 200)],
+            ["draws an arc", () => other.doArc(90, 50)],
+            ["draws a curve", () => other.doBezier(200, 100)],
+            ["clears the canvas", () => other.doClear(false, false, false)]
+        ])("fills the whole shape when it %s", (_action, between) => {
+            drawTriangle(() => {});
+            const alone = filled;
+            expect(alone).toHaveLength(3);
+
+            painter.turtle.container.x = 0;
+            painter.turtle.container.y = 0;
+            drawTriangle(between);
+            expect(filled).toEqual(alone);
+        });
+
+        test("keeps both shapes apart when both mice are filling", () => {
+            painter.doStartFill();
+            other.doStartFill();
+            painter.doSetXY(10, 0);
+            other.doSetXY(300, 0);
+            painter.doSetXY(10, 10);
+            other.doSetXY(300, 300);
+            painter.doEndFill();
+            expect(filled).toEqual([
+                ["lineTo", 10, 0],
+                ["lineTo", 10, 10]
+            ]);
+            other.doEndFill();
+            expect(filled).toEqual([
+                ["lineTo", 300, 0],
+                ["lineTo", 300, 300]
+            ]);
+        });
+
+        test("goes on with its own pen size", () => {
+            painter.stroke = 7;
+            painter.doStartFill();
+            other.stroke = 30;
+            other.doSetXY(300, 200);
+            painter.doSetXY(10, 0);
+            expect(mockTurtle.ctx.lineWidth).toBe(7);
+        });
+
+        test("goes on with its own pen size when the other mouse only sets its pen size", () => {
+            painter.doSetPensize(7);
+            painter.doStartFill();
+            painter.doSetXY(10, 0);
+            other.doSetPensize(30);
+            painter.doSetXY(10, 10);
+            expect(mockTurtle.ctx.lineWidth).toBe(7);
+        });
+    });
 });
 
 describe("Bezier control points", () => {
@@ -1719,7 +1805,8 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
     });
 
     test("doBezier inside a fill keeps adding to the fill path", () => {
-        painter._fillState = true;
+        painter.doStartFill();
+        mockTurtle.ctx.beginPath.mockClear();
         painter.doBezier(100, 100);
         expect(mockTurtle.ctx.beginPath).not.toHaveBeenCalled();
         expect(mockTurtle.ctx.closePath).not.toHaveBeenCalled();
