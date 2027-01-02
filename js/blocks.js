@@ -9557,9 +9557,11 @@ class Blocks {
          * belongs to the current project and must never be displaced.
          * @param {number} blk - Restored stack root.
          * @param {object} dock - Original parent and socket.
+         * @param {number|null} [below] - The block that was below the stack before
+         *     Undo took it out. It may hold the socket, and goes back under the stack.
          * @returns {Promise<boolean>} Whether the stack was reconnected.
          */
-        this.reconnectFromTrash = async (blk, { parent, slot, owner, slots }) => {
+        this.reconnectFromTrash = async (blk, { parent, slot, owner, slots }, below = null) => {
             const root = this.blockList[blk];
             const target = this.blockList[parent];
             if (!root?.container || root.trash || root.connections[0] !== null) return false;
@@ -9580,7 +9582,7 @@ class Blocks {
 
             this.findDragGroup(blk);
             if (this.dragGroup.includes(parent)) return false;
-            if (target.connections[slot] !== null) {
+            if (target.connections[slot] !== null && target.connections[slot] !== below) {
                 const other = target.connections[slot];
                 if (this.blockList[other]?.container) this._separateRestoredStack(blk, other);
                 return false;
@@ -9756,14 +9758,8 @@ class Blocks {
             } else if (action.type === "restore") {
                 const dock = this.trashPositions[action.blockId]?.dock;
                 this.activity._restoreTrashById(action.blockId);
-                const slotHolds = dock && this.blockList[dock.parent]?.connections[dock.slot];
-                if (action.below !== undefined && slotHolds === action.below) {
-                    // Undo left the blocks that were below it in its place. Put it back
-                    // above them.
-                    await this._dockStack(action.blockId, dock);
-                } else if (dock) {
-                    await this.reconnectFromTrash(action.blockId, dock);
-                }
+                // Undo may have left the blocks that were below it in its place.
+                if (dock) await this.reconnectFromTrash(action.blockId, dock, action.below);
             } else if (action.type === "value_change") {
                 applyValueChange(
                     action.blockId,

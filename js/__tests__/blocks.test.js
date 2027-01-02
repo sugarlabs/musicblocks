@@ -1736,6 +1736,21 @@ describe("Blocks Foundation", () => {
                         expect(replacement.connections[0]).toBe(0);
                         expect(root.connections[0]).toBeNull();
                     });
+
+                    it("leaves it loose on redo when its old place is collapsed", async () => {
+                        await blocks.undoAction();
+                        parent.collapsed = true;
+                        const other = flow(100, 100, [null, null]);
+                        blocks.blockList.push(other);
+                        blocks._getNearbyBlocks = () => [3];
+
+                        await blocks.redoAction();
+
+                        expect(root.trash).toBe(false);
+                        expect(root.connections[0]).toBeNull();
+                        expect(other.connections[1]).toBeNull();
+                        expect(parent.connections[1]).toBe(2);
+                    });
                 });
             });
 
