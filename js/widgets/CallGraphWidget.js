@@ -500,6 +500,13 @@ class CallGraphWidget {
         }
 
         const analysis = Analyzer.analyze(blocks);
+        // Translate before layout, which sizes each card by its label.
+        for (const node of analysis.nodes) {
+            if (node.rootLabel) {
+                const label = _t(node.rootLabel);
+                node.label = label.charAt(0).toUpperCase() + label.slice(1);
+            }
+        }
         const layout = Layout.compute(analysis);
 
         this.currentAnalysis = analysis;
@@ -658,12 +665,7 @@ class CallGraphWidget {
      */
     _getNodeTypeLabel(node) {
         if (node.type === "start") {
-            const rootMap = {
-                drum: "Drum",
-                status: "Status",
-                oscilloscope: "Oscilloscope"
-            };
-            return _t(rootMap[node.rootType] || "Start");
+            return _t(node.rootLabel || "Start");
         }
         if (node.type === "action") {
             const base = _t("Action");
@@ -732,10 +734,14 @@ class CallGraphWidget {
                 node.type === "start" && node.rootType
                     ? `codemap-node-root-${String(node.rootType).replace(/[^a-z0-9_-]/gi, "")}`
                     : "";
+            // "arpeggio" is the block from the Intervals palette, not the Arpeggio widget.
+            const isWidgetRoot =
+                rootClass && !["start", "drum", "arpeggio"].includes(node.rootType);
             const nodeClasses = [
                 "codemap-node",
                 `codemap-node-${node.type}`,
                 rootClass,
+                isWidgetRoot ? "codemap-node-root-widget" : "",
                 node.isRecursive ? "codemap-node-recursive" : "",
                 node.isIncomplete ? "codemap-node-incomplete" : "",
                 node.isDuplicate ? "codemap-node-duplicate" : ""

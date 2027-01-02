@@ -11,7 +11,33 @@
 
 /* exported CallGraphAnalyzer */
 
-const ROOT_BLOCK_NAMES = new Set(["start", "drum", "status", "oscilloscope"]);
+// Blocks that run the blocks inside them when clicked: block name -> name to show, spelled
+// as in the locale files so that it can be translated. Temperament is left out because it
+// reads its pitch block directly and does not run its contents.
+const ROOT_BLOCK_NAMES = new Map([
+    ["start", "start"],
+    ["drum", "drum"],
+    ["status", "status"],
+    ["oscilloscope", "oscilloscope"],
+    ["matrix", "phrase maker"],
+    ["rhythmruler2", "rhythm maker"],
+    ["pitchdrummatrix", "pitch drum"],
+    ["pitchslider", "pitch slider"],
+    ["musickeyboard", "music keyboard"],
+    ["pitchstaircase", "pitch staircase"],
+    ["tempo", "tempo"],
+    ["modewidget", "custom mode"],
+    ["meterwidget", "meter"],
+    ["timbre", "timbre"],
+    ["sampler", "sampler"],
+    ["chordbuilder", "chord progression"],
+    ["arpeggiomatrix", "arpeggio"],
+    ["legobricks", "LEGO Bricks"],
+    ["reflection", "reflection"],
+    ["aimusic", "AI Music"],
+    ["aidebugger", "debugger"],
+    ["arpeggio", "arpeggio"]
+]);
 const NAMED_CALL_TYPES = new Set(["nameddo", "namedcalc", "nameddoArg", "namedcalcArg"]);
 const ORDINARY_CALL_TYPES = new Set(["do", "calc", "doArg", "calcArg"]);
 // Blocks that run an action named in one of their arguments when an event or a beat
@@ -129,15 +155,14 @@ class CallGraphAnalyzer {
         if (this.options.includeRoots) {
             for (const root of roots) {
                 const nodeId = `start:${root.id}`;
+                const rootLabel = ROOT_BLOCK_NAMES.get(root.name);
                 nodesMap.set(nodeId, {
                     id: nodeId,
                     type: "start",
                     blockId: root.id,
-                    label:
-                        root.name === "start"
-                            ? "Start"
-                            : root.name.charAt(0).toUpperCase() + root.name.slice(1),
+                    label: rootLabel.charAt(0).toUpperCase() + rootLabel.slice(1),
                     rootType: root.name,
+                    rootLabel,
                     isRecursive: false,
                     callCount: 0,
                     calledByCount: 0

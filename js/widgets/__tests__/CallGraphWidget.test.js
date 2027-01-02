@@ -106,6 +106,73 @@ describe("CallGraphWidget", () => {
         jest.useRealTimers();
     });
 
+    test("shows a widget block that calls an action by the name on the block", () => {
+        activity.blocks.blockList[0].name = "matrix";
+        const widget = new CallGraphWidget(activity);
+
+        const node = widget.graphRoot.querySelector('[data-node-id="start:0"]');
+        expect(node.getAttribute("class")).toContain("codemap-node-root-widget");
+        expect(node.getAttribute("aria-label")).toBe("phrase maker: Phrase maker");
+    });
+
+    test.each([
+        ["arpeggiomatrix", true],
+        ["arpeggio", false]
+    ])("colors a %s block as a widget: %s", (name, isWidget) => {
+        activity.blocks.blockList[0].name = name;
+        const widget = new CallGraphWidget(activity);
+
+        const node = widget.graphRoot.querySelector('[data-node-id="start:0"]');
+        expect(node.classList.contains("codemap-node-start")).toBe(true);
+        expect(node.classList.contains("codemap-node-root-widget")).toBe(isWidget);
+    });
+
+    test("shows and filters a widget block by its translated name", () => {
+        const translated = "matriz de tono y tiempo";
+        const identity = global._;
+        global._ = msg => (msg === "phrase maker" ? translated : msg);
+        try {
+            activity.blocks.blockList[0].name = "matrix";
+            const widget = new CallGraphWidget(activity);
+
+            const node = widget.graphRoot.querySelector('[data-node-id="start:0"]');
+            expect(node.querySelector("title").textContent).toContain("Matriz de tono y tiempo");
+            expect(node.querySelector(".codemap-node-text").textContent).toContain("Matriz");
+            // The card is as wide as the translated name needs, not the English one.
+            expect(Number(node.querySelector("rect").getAttribute("width"))).toBe(220);
+
+            widget.currentFilter = "matriz";
+            widget._applyFilter();
+            expect(node.classList.contains("codemap-node-dimmed")).toBe(false);
+            widget.currentFilter = "phrase";
+            widget._applyFilter();
+            expect(node.classList.contains("codemap-node-dimmed")).toBe(true);
+        } finally {
+            global._ = identity;
+        }
+    });
+
+    test.each([
+        ["start", "iniciar", "Iniciar"],
+        ["drum", "tambor", "Tambor"],
+        ["status", "estatus", "Estatus"],
+        ["oscilloscope", "osciloscopio", "Osciloscopio"]
+    ])("shows a %s block by its translated name", (name, translated, label) => {
+        const identity = global._;
+        // The locale files have these names in lowercase only.
+        global._ = msg => (msg === name ? translated : msg);
+        try {
+            activity.blocks.blockList[0].name = name;
+            const widget = new CallGraphWidget(activity);
+
+            const node = widget.graphRoot.querySelector('[data-node-id="start:0"]');
+            expect(node.getAttribute("aria-label")).toBe(`${translated}: ${label}`);
+            expect(node.querySelector(".codemap-node-text").textContent).toBe(`▶ ${label}`);
+        } finally {
+            global._ = identity;
+        }
+    });
+
     test("initializes window, toolbar controls, and renders nodes", () => {
         const widget = new CallGraphWidget(activity);
         expect(widget.isOpen).toBe(true);

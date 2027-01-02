@@ -974,6 +974,73 @@ describe("CallGraphAnalyzer", () => {
         );
     });
 
+    test.each([
+        ["matrix", "Phrase maker"],
+        ["rhythmruler2", "Rhythm maker"],
+        ["pitchdrummatrix", "Pitch drum"],
+        ["pitchslider", "Pitch slider"],
+        ["musickeyboard", "Music keyboard"],
+        ["pitchstaircase", "Pitch staircase"],
+        ["tempo", "Tempo"],
+        ["modewidget", "Custom mode"],
+        ["meterwidget", "Meter"],
+        ["timbre", "Timbre"],
+        ["sampler", "Sampler"],
+        ["chordbuilder", "Chord progression"],
+        ["arpeggiomatrix", "Arpeggio"],
+        ["legobricks", "LEGO Bricks"],
+        ["reflection", "Reflection"],
+        ["aimusic", "AI Music"],
+        ["aidebugger", "Debugger"],
+        ["arpeggio", "Arpeggio"]
+    ])("counts an action called from inside a %s block", (name, label) => {
+        const result = CallGraphAnalyzer.analyze([
+            { id: 0, name, connections: [null, 1, null], trash: false },
+            { id: 1, name: "nameddo", privateData: "chunk", connections: [0, null], trash: false },
+            { id: 10, name: "action", connections: [null, 11, null], trash: false },
+            { id: 11, name: "text", value: "chunk", connections: [10], trash: false }
+        ]);
+
+        expect(result.nodes.find(n => n.id === "start:0")).toMatchObject({ rootType: name, label });
+        expect(result.edges).toEqual([
+            expect.objectContaining({ source: "start:0", target: "action:chunk" })
+        ]);
+    });
+
+    test("shows a widget block that calls no action", () => {
+        const result = CallGraphAnalyzer.analyze([
+            { id: 0, name: "matrix", connections: [null, null, null], trash: false }
+        ]);
+
+        expect(result.nodes).toEqual([
+            expect.objectContaining({ id: "start:0", type: "start", rootType: "matrix" })
+        ]);
+        expect(result.edges).toEqual([]);
+    });
+
+    test("does not count a widget block inside a Start stack as its own caller", () => {
+        const result = CallGraphAnalyzer.analyze([
+            { id: 0, name: "start", connections: [null, 1, null], trash: false },
+            { id: 1, name: "matrix", connections: [0, 2, null], trash: false },
+            { id: 2, name: "nameddo", privateData: "chunk", connections: [1, null], trash: false },
+            { id: 10, name: "action", connections: [null, 11, null], trash: false },
+            { id: 11, name: "text", value: "chunk", connections: [10], trash: false }
+        ]);
+
+        expect(result.edges.map(e => e.source)).toEqual(["start:0"]);
+        expect(result.summary.totalStarts).toBe(1);
+    });
+
+    test("does not follow a temperament block, which does not run its contents", () => {
+        const result = CallGraphAnalyzer.analyze([
+            { id: 0, name: "temperament", connections: [null, null, 1, null], trash: false },
+            { id: 1, name: "nameddo", privateData: "chunk", connections: [0, null], trash: false }
+        ]);
+
+        expect(result.nodes).toEqual([]);
+        expect(result.edges).toEqual([]);
+    });
+
     test("preserves whitespace-distinct action names, isolates unnamed placeholders, and avoids missing/cycle collisions", () => {
         // Whitespace-distinct Action definitions and call lookup match playback semantics
         const wsBlocks = [
