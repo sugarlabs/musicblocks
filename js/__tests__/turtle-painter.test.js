@@ -1775,6 +1775,40 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
         expect(painter.turtle.y).toBe(15);
     });
 
+    test("Erase Media removes all Show text from the SVG and keeps the drawing", () => {
+        mockTurtle.turtles.stage = { removeChild: jest.fn() };
+        mockTurtle.media = [{ text: "A & B" }, { text: "second line" }];
+        painter.svgOutput = '<text x="0" y="0">A &amp; B</text>';
+        painter.doForward(40);
+        painter.closeSVG();
+        painter.svgOutput += '<text transform="rotate(90, 0, 40)">second line</text>';
+        const revision = painter.activity.artworkRevision;
+
+        painter.doClearMedia();
+
+        const svg = new DOMParser().parseFromString(
+            '<svg xmlns="http://www.w3.org/2000/svg">' + painter.svgOutput + "</svg>",
+            "image/svg+xml"
+        );
+        expect(svg.querySelector("parsererror")).toBeNull();
+        expect(svg.querySelector("text")).toBeNull();
+        expect(svg.querySelector("path").getAttribute("d").trim()).toBe("M 0,0 0,40");
+        expect(painter.activity.artworkRevision).toBeGreaterThan(revision);
+    });
+
+    test("Erase Media lets an open pen path continue without splitting it", () => {
+        mockTurtle.turtles.stage = { removeChild: jest.fn() };
+        mockTurtle.media = [{ text: "erase me" }];
+        painter.svgOutput = '<text x="0" y="0">erase me</text>';
+        painter.doForward(10);
+        painter.doClearMedia();
+        painter.doForward(20);
+        painter.closeSVG();
+
+        expect(painter.svgOutput).not.toContain("<text");
+        expect(painter.svgOutput).toContain('d="M 0,0 0,10 0,30 ');
+    });
+
     test("doClearMedia invalidates pending image loads even when no media is registered", () => {
         mockTurtle._imageRequestId = 4;
         mockTurtle.media = [];

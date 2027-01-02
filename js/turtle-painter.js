@@ -1502,6 +1502,14 @@ class Painter {
 
         this.turtle.media = [];
         this.turtle._activeGifId = null;
+
+        // Show writes one escaped <text> element per line. Remove just those
+        // elements so an unfinished pen path can continue after Erase Media.
+        const drawing = this._svgOutput.replace(/<text\b[^>]*>[^<]*<\/text>/g, "");
+        if (drawing !== this._svgOutput) {
+            this._svgOutput = drawing;
+            this.activity.artworkRevision = (this.activity.artworkRevision || 0) + 1;
+        }
         this.activity.refreshCanvas();
     }
 
