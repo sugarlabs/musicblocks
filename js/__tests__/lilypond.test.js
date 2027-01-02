@@ -2501,9 +2501,11 @@ describe("processLilypondNotes - mixed-duration and equal-duration tuplets", () 
         expect(output).toBe("\\meter\n\\tuplet 5/4 { c' 4d' 4e' 4f' 8g' 8} ");
     });
 
-    test("writes complete mixed-duration septuplet [1/7, 1/7, 1/14, 1/14, 1/14, 1/14, 1/7] with \\tuplet 7/4", () => {
+    test("writes mixed-duration septuplet [1/7, 1/7, 1/14, 1/14, 1/14, 1/14, 1/7] with \\tuplet 7/4", () => {
         const output = exportStaged(stageDurations([7, 7, 14, 14, 14, 14, 7]));
-        expect(output).toBe("\\meter\n\\tuplet 7/4 { c' 4d' 4e' 8f' 8g' 8a' 8b' 4} ");
+        expect(output).toBe(
+            "\\meter\n\\tuplet 7/4 { c' 4d' 4e' 8f' 8g' 8} \\tuplet 7/4 { a' 8b' 4} "
+        );
     });
 
     test.each([
@@ -2517,6 +2519,30 @@ describe("processLilypondNotes - mixed-duration and equal-duration tuplets", () 
             "\\tuplet 7/4 { c' 8d' 8e' 8f' 8g' 8a' 8b' 8} "
         ]
     ])("preserves equal-duration tuplet %s", (_label, durations, expected) => {
+        const output = exportStaged(stageDurations(durations));
+        expect(output).toBe("\\meter\n" + expected);
+    });
+
+    test.each([
+        [
+            "two consecutive 1/14 septuplets",
+            Array(14).fill(14),
+            "\\tuplet 7/4 { c' 8d' 8e' 8f' 8g' 8a' 8b' 8} " +
+                "\\tuplet 7/4 { c' 8d' 8e' 8f' 8g' 8a' 8b' 8} "
+        ],
+        [
+            "1/14 septuplet followed by 1/28 septuplet",
+            [...Array(7).fill(14), ...Array(7).fill(28)],
+            "\\tuplet 7/4 { c' 8d' 8e' 8f' 8g' 8a' 8b' 8} " +
+                "\\tuplet 7/4 { c' 16d' 16e' 16f' 16g' 16a' 16b' 16} "
+        ],
+        [
+            "two consecutive 1/18 nonuplets",
+            Array(18).fill(18),
+            "\\tuplet 9/8 { c' 16d' 16e' 16f' 16g' 16a' 16b' 16c' 16d' 16} " +
+                "\\tuplet 9/8 { e' 16f' 16g' 16a' 16b' 16c' 16d' 16e' 16f' 16} "
+        ]
+    ])("splits %s despite floating-point drift", (_label, durations, expected) => {
         const output = exportStaged(stageDurations(durations));
         expect(output).toBe("\\meter\n" + expected);
     });
