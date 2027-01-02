@@ -45,7 +45,7 @@ try {
    createHelpContent, createjs, DATAOBJS, DEFAULTBLOCKSCALE,
    DEFAULTDELAY, define, doBrowserCheck, docByClass,
    doSVG, EMPTYHEAPERRORMSG, EXPANDBUTTON, FILLCOLORS,
-   getMacroExpansion, getOctaveRatio, getTemperament, transcribeMidi,
+   getMacroExpansion, getOctaveRatio, getTemperament, transcribeMidi, MidiUtils,
    GOHOMEBUTTON, GOHOMEFADEDBUTTON, GRAND, HelpWidget, HIDEBLOCKSFADEDBUTTON,
    hideDOMLabel, initBasicProtoBlocks, initPalettes,
    JSEditor, LanguageBox, ThemeBox, MSGBLOCK,
@@ -177,6 +177,7 @@ let MYDEFINES = [
     "utils/musicutils-buildscale",
     "utils/musicutils-pitchinfo",
     "utils/musicutils",
+    "utils/midiutils",
     "utils/synthutils",
     "utils/mathutils",
     "utils/tuningformats",
@@ -192,6 +193,7 @@ let MYDEFINES = [
     "activity/turtleactions/VolumeActions",
     "activity/turtleactions/DrumActions",
     "activity/turtleactions/DictActions",
+    "activity/turtleactions/MidiActions",
     "activity/blocks/RhythmBlocks",
     "activity/blocks/MeterBlocks",
     "activity/blocks/PitchBlocks",
@@ -216,6 +218,7 @@ let MYDEFINES = [
     "activity/blocks/MediaBlocks",
     "activity/blocks/SensorsBlocks",
     "activity/blocks/EnsembleBlocks",
+    "activity/blocks/MidiBlocks",
     "widgets/widgetWindows"
 ];
 
@@ -558,6 +561,9 @@ class Activity {
             if (this.toolbar && typeof this.toolbar.dispose === "function") {
                 this.toolbar.dispose();
             }
+            if (this.midi && typeof this.midi.dispose === "function") {
+                this.midi.dispose();
+            }
             createDefaultStack();
             createHelpContent(this);
             window.scroll(0, 0);
@@ -588,6 +594,7 @@ class Activity {
             this.palettes = null;
             this.blocks = null;
             this.logo = null;
+            this.midi = null;
             this.gif = null;
             this.pasteBox = null;
             this.languageBox = null;
@@ -2196,8 +2203,9 @@ class Activity {
                 if (!myBlock) continue;
 
                 if (
-                    this.blocks.blockList[blk].name === "start" ||
-                    this.blocks.blockList[blk].name === "drum"
+                    ["start", "drum", "when_midi_note", "when_midi_cc"].includes(
+                        this.blocks.blockList[blk].name
+                    )
                 ) {
                     const turtle = this.blocks.blockList[blk].value;
 
@@ -3044,6 +3052,11 @@ class Activity {
             }
 
             initBasicProtoBlocks(this);
+
+            if (typeof MidiUtils !== "undefined") {
+                this.midi = new MidiUtils(this);
+                this.midi.init();
+            }
 
             // Load any macros saved in local storage.
             // this.storage.macros = null;

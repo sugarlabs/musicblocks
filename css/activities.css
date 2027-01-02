@@ -601,6 +601,37 @@ body:not(.dark):not(.highcontrast) #helpfulSearchDiv {
     position: relative;
 }
 
+#midi-indicator {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+}
+
+.midi-indicator-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background-color: rgba(255, 255, 255, 0.45);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25);
+    transition:
+        background-color 0.2s ease,
+        box-shadow 0.2s ease;
+}
+
+#midi-indicator.connected .midi-indicator-dot,
+#midi-indicator.midi-connected .midi-indicator-dot {
+    background-color: #4caf50;
+    box-shadow: 0 0 6px rgba(76, 175, 80, 0.85);
+}
+
+#midi-indicator.capturing .midi-indicator-dot {
+    background-color: #ff9800;
+    box-shadow: 0 0 7px rgba(255, 152, 0, 0.9);
+    animation: blink-animation 1.2s infinite;
+}
+
 #record .dot {
     position: absolute;
     top: 50%;

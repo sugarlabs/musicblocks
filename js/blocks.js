@@ -4117,7 +4117,7 @@ class Blocks {
 
             let postProcessArg = null;
             let thisBlock = this.blockList.length;
-            if (name === "start") {
+            if (["start", "when_midi_note", "when_midi_cc"].includes(name)) {
                 postProcess = thisBlock => {
                     that.blockList[thisBlock].value = that.turtles.getTurtleCount();
                     that.turtles.addTurtle(that.blockList[thisBlock]);
@@ -7792,8 +7792,10 @@ class Blocks {
                 /** A few special cases. */
                 switch (name) {
                     case "start":
+                    case "when_midi_note":
+                    case "when_midi_cc":
                         blkData[4][0] = null;
-                        blkData[4][2] = null;
+                        blkData[4][blkData[4].length - 1] = null;
                         postProcess = args => {
                             const thisBlock = args[0];
                             const blkInfo = args[1];
@@ -9821,7 +9823,7 @@ class Blocks {
                 this.addDefaultBlock(parentExpandableBlk, thisBlock);
             }
 
-            if (myBlock.name === "start" || myBlock.name === "drum") {
+            if (["start", "drum", "when_midi_note", "when_midi_cc"].includes(myBlock.name)) {
                 const turtle = myBlock.value;
                 if (turtle !== null) {
                     console.debug("putting turtle " + turtle + " in the trash");

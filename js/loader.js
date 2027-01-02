@@ -117,6 +117,9 @@ requirejs.config({
         "utils/camera-utils": {
             exports: "CameraUtils"
         },
+        "utils/midiutils": {
+            exports: "MidiUtils"
+        },
         "utils/retryWithBackoff": {
             deps: ["utils/utils"],
             exports: "retryWithBackoff"

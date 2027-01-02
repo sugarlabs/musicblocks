@@ -55,7 +55,8 @@ const setupFunctions = [
     "setupPenBlocks",
     "setupMediaBlocks",
     "setupSensorsBlocks",
-    "setupEnsembleBlocks"
+    "setupEnsembleBlocks",
+    "setupMidiBlocks"
 ];
 
 setupFunctions.forEach(fnName => {

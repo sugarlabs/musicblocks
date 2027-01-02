@@ -152,7 +152,7 @@ class TrashController {
         activity.blocks.raiseStackToTop(blockId);
         const restoredBlock = activity.blocks.blockList[blockId];
 
-        if (restoredBlock.name === "start" || restoredBlock.name === "drum") {
+        if (["start", "drum", "when_midi_note", "when_midi_cc"].includes(restoredBlock.name)) {
             const turtle = restoredBlock.value;
             const primaryTurtle = activity.turtles.getTurtle(turtle);
             primaryTurtle.inTrash = false;
