@@ -83,6 +83,9 @@ function setupIntervalsActions(activity) {
             }
             const lowercaseMode = mode.toLowerCase();
             for (const _mode in MUSICALMODES) {
+                if (!Object.prototype.hasOwnProperty.call(MUSICALMODES, _mode)) {
+                    continue;
+                }
                 if (
                     _mode.toLowerCase() === lowercaseMode ||
                     _(_mode).toLowerCase() === lowercaseMode
