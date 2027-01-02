@@ -209,7 +209,7 @@ msgstr "చెల్లని పిచ్ పేరు కాదు"
 
 #: js/logoconstants.js:44
 msgid "Pitch index exceeds EDO range"
-msgstr ""
+msgstr "పిచ్ సూచిక EDO పరిధిని మించిపోయింది"
 
 #: js/macros.js:171
 #: js/macros.js:290
@@ -271,7 +271,7 @@ msgstr "డక్"
 
 #: js/svgAssetSelector.js:63
 msgid "Choose an image"
-msgstr ""
+msgstr "చిత్రాన్ని ఎంచుకోండి"
 
 #: js/svgAssetSelector.js:66
 #: js/piemenu-block-context.js:138
@@ -289,19 +289,19 @@ msgstr "మూసివేయి"
 
 #: js/svgAssetSelector.js:83
 msgid " Built-in images"
-msgstr ""
+msgstr " అంతర్నిర్మిత చిత్రాలు"
 
 #: js/svgAssetSelector.js:92
 msgid " Upload from device"
-msgstr ""
+msgstr " పరికరం నుండి అప్‌లోడ్ చేయండి"
 
 #: js/svgAssetSelector.js:156
 msgid " Choose file"
-msgstr ""
+msgstr " ఫైల్‌ను ఎంచుకోండి"
 
 #: js/svgAssetSelector.js:160
 msgid "Supports PNG, JPG, SVG, GIF, and other image formats"
-msgstr ""
+msgstr "PNG, JPG, SVG, GIF మరియు ఇతర చిత్ర ఫార్మాట్‌లకు మద్దతు ఇస్తుంది"
 
 #: js/svgAssetSelector.js:172
 #: js/gitDropdown.js:463
@@ -329,11 +329,11 @@ msgstr "రద్దు చేయి"
 
 #: js/svgAssetSelector.js:176
 msgid "Apply"
-msgstr ""
+msgstr "వర్తింపజేయి"
 
 #: js/trash.js:413
 msgid "Release to delete the block."
-msgstr ""
+msgstr "బ్లాక్‌ను తొలగించడానికి వదలండి."
 
 #: js/piemenu-block-context.js:135
 #: js/blocks/FlowBlocks.js:142
@@ -366,20 +366,20 @@ msgstr "సహాయం"
 #: js/piemenu-block-context.js:166
 #. TRANS: play this mouse silently, or hear it again
 msgid "Unmute"
-msgstr ""
+msgstr "మ్యూట్ తీసివేయి"
 
 #: js/piemenu-block-context.js:166
 msgid "Mute"
-msgstr ""
+msgstr "మ్యూట్"
 
 #: js/piemenu-block-context.js:170
 #. TRANS: hear only this mouse, or hear all the mice again
 msgid "Unsolo"
-msgstr ""
+msgstr "సోలో తీసివేయి"
 
 #: js/piemenu-block-context.js:170
 msgid "Solo"
-msgstr ""
+msgstr "సోలో"
 
 #: js/piemenu-block-context.js:205
 msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
@@ -424,7 +424,7 @@ msgstr "శ్రుతి"
 #: js/turtledefs.js:131
 #: js/turtledefs.js:229
 msgid "tone"
-msgstr " టోన్"
+msgstr "టోన్"
 
 #: js/rubrics.js:530
 #: js/lilypond.js:844
@@ -482,48 +482,48 @@ msgstr "బ్లాక్‌లను శోధించండి"
 
 #: js/search-ui.js:212
 msgid "No results found for %s"
-msgstr ""
+msgstr "%s కోసం ఫలితాలు ఏవీ కనుగొనబడలేదు"
 
 #: js/gitDropdown.js:157
 msgid "1 offline save synced to GitHub"
-msgstr ""
+msgstr "1 ఆఫ్‌లైన్ సేవ్ GitHub తో సింక్ చేయబడింది"
 
 #: js/gitDropdown.js:158
 msgid "%s offline saves synced to GitHub"
-msgstr ""
+msgstr "%s ఆఫ్‌లైన్ సేవ్‌లు GitHub తో సింక్ చేయబడ్డాయి"
 
 #: js/gitDropdown.js:240
 msgid "Remixed from %s"
-msgstr ""
+msgstr "%s నుండి రీమిక్స్ చేయబడింది"
 
 #: js/gitDropdown.js:339
 #: js/gitDropdown.js:981
 msgid "Saved moment"
-msgstr ""
+msgstr "సేవ్ చేసిన క్షణం"
 
 #: js/gitDropdown.js:362
 msgid "My project: %s"
-msgstr ""
+msgstr "నా ప్రాజెక్ట్: %s"
 
 #: js/gitDropdown.js:363
 msgid "Start tracking my project"
-msgstr ""
+msgstr "నా ప్రాజెక్ట్‌ను ట్రాక్ చేయడం ప్రారంభించు"
 
 #: js/gitDropdown.js:450
 msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
-msgstr ""
+msgstr "మీరు ఇప్పటికే \"%s\" అనే ప్రాజెక్ట్‌ను ట్రాక్ చేస్తున్నారు.\n\nకొత్త ప్రాజెక్ట్‌ను ట్రాక్ చేయడానికి, ముందుగా కొత్త ప్రాజెక్ట్ (+ చిహ్నం) ఉపయోగించి కొత్తగా ప్రారంభించండి, ఆపై మళ్లీ ప్రయత్నించండి."
 
 #: js/gitDropdown.js:453
 msgid "Your Project is Tracked"
-msgstr ""
+msgstr "మీ ప్రాజెక్ట్ ట్రాక్ చేయబడుతోంది"
 
 #: js/gitDropdown.js:459
 msgid "Track My Project"
-msgstr ""
+msgstr "నా ప్రాజెక్ట్‌ను ట్రాక్ చేయండి"
 
 #: js/gitDropdown.js:460
 msgid "Give your project a name so you can find it later!"
-msgstr ""
+msgstr "తర్వాత సులభంగా కనుగొనేందుకు మీ ప్రాజెక్ట్‌కు ఒక పేరు ఇవ్వండి!"
 
 #: js/gitDropdown.js:462
 #: js/gitTutorial.js:383
@@ -540,356 +540,356 @@ msgstr "తదుపరి"
 
 #: js/gitDropdown.js:468
 msgid "About Your Project"
-msgstr ""
+msgstr "మీ ప్రాజెక్ట్ గురించి"
 
 #: js/gitDropdown.js:469
 msgid "Write a short description of your project"
-msgstr ""
+msgstr "మీ ప్రాజెక్ట్ గురించి చిన్న వివరణ రాయండి"
 
 #: js/gitDropdown.js:471
 msgid "Start Tracking"
-msgstr ""
+msgstr "ట్రాకింగ్ ప్రారంభించండి"
 
 #: js/gitDropdown.js:492
 #: js/gitDropdown.js:496
 msgid "Could not save your project. Please try again."
-msgstr ""
+msgstr "మీ ప్రాజెక్ట్‌ను సేవ్ చేయలేకపోయాము. దయచేసి మళ్లీ ప్రయత్నించండి."
 
 #: js/gitDropdown.js:506
 #: js/gitDropdown.js:664
 msgid "You are offline. Your project will start tracking when you reconnect…"
-msgstr ""
+msgstr "మీరు ఆఫ్‌లైన్‌లో ఉన్నారు. మీరు మళ్లీ కనెక్ట్ అయినప్పుడు మీ ప్రాజెక్ట్ ట్రాకింగ్ ప్రారంభమవుతుంది…"
 
 #: js/gitDropdown.js:511
 #: js/gitDropdown.js:670
 msgid "Could not start tracking — planet frame unavailable."
-msgstr ""
+msgstr "ట్రాకింగ్ ప్రారంభించలేకపోయాము — Planet ఫ్రేమ్ అందుబాటులో లేదు."
 
 #: js/gitDropdown.js:539
 #: js/gitDropdown.js:697
 msgid "Got it! We will set up tracking when you are back online."
-msgstr ""
+msgstr "అర్థమైంది! మీరు తిరిగి ఆన్‌లైన్‌లోకి వచ్చినప్పుడు ట్రాకింగ్ సెట్ చేస్తాము."
 
 #: js/gitDropdown.js:544
 #: js/gitDropdown.js:702
 msgid "Could not start tracking — %s"
-msgstr ""
+msgstr "ట్రాకింగ్ ప్రారంభించలేకపోయాము — %s"
 
 #: js/gitDropdown.js:546
 #: js/gitDropdown.js:704
 #: js/gitDropdown.js:902
 msgid "unknown error"
-msgstr ""
+msgstr "తెలియని లోపం"
 
 #: js/gitDropdown.js:553
 #: js/gitDropdown.js:710
 msgid "Offline setup timed out — please try again."
-msgstr ""
+msgstr "ఆఫ్‌లైన్ సెటప్ సమయం ముగిసింది — దయచేసి మళ్లీ ప్రయత్నించండి."
 
 #: js/gitDropdown.js:585
 msgid "Setting up tracking…"
-msgstr ""
+msgstr "ట్రాకింగ్ సెట్ చేస్తోంది…"
 
 #: js/gitDropdown.js:604
 msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
-msgstr ""
+msgstr "ఆ పేరు ఇప్పటికే ఉపయోగంలో ఉంది. ప్రత్యేకంగా ఉండటానికి ఒక పదం లేదా సంఖ్యను జోడించి ప్రయత్నించండి (ఉదా. \"%s 2\")."
 
 #: js/gitDropdown.js:607
 msgid "Name Already Taken"
-msgstr ""
+msgstr "పేరు ఇప్పటికే ఉపయోగంలో ఉంది"
 
 #: js/gitDropdown.js:651
 msgid "Tracking started! Every moment you save will be remembered."
-msgstr ""
+msgstr "ట్రాకింగ్ ప్రారంభమైంది! మీరు సేవ్ చేసే ప్రతి క్షణం గుర్తుంచుకోబడుతుంది."
 
 #: js/gitDropdown.js:716
 msgid "Could not start tracking — the server returned an error."
-msgstr ""
+msgstr "ట్రాకింగ్ ప్రారంభించలేకపోయాము — సర్వర్ లోపాన్ని చూపింది."
 
 #: js/gitDropdown.js:727
 #: js/gitDropdown.js:918
 msgid "Start tracking your project first by clicking \"Track my project\"."
-msgstr ""
+msgstr "ముందుగా \"నా ప్రాజెక్ట్‌ను ట్రాక్ చేయండి\" పై క్లిక్ చేసి మీ ప్రాజెక్ట్‌ను ట్రాక్ చేయడం ప్రారంభించండి."
 
 #: js/gitDropdown.js:728
 #: js/gitDropdown.js:919
 msgid "Not Tracking Yet"
-msgstr ""
+msgstr "ఇంకా ట్రాక్ చేయడం లేదు"
 
 #: js/gitDropdown.js:735
 #: js/gitDropdown.js:738
 #: js/gitDropdown.js:1651
 #: js/gitDropdown.js:1716
 msgid "Mark This Moment"
-msgstr ""
+msgstr "ఈ క్షణాన్ని గుర్తుంచుకోండి"
 
 #: js/gitDropdown.js:736
 msgid "What did you change or add?"
-msgstr ""
+msgstr "మీరు ఏమి మార్చారు లేదా జోడించారు?"
 
 #: js/gitDropdown.js:779
 msgid "Saving this moment…"
-msgstr ""
+msgstr "ఈ క్షణాన్ని సేవ్ చేస్తోంది…"
 
 #: js/gitDropdown.js:793
 msgid "You don't have permission to save this project."
-msgstr ""
+msgstr "ఈ ప్రాజెక్ట్‌ను సేవ్ చేయడానికి మీకు అనుమతి లేదు."
 
 #: js/gitDropdown.js:809
 msgid "Moment saved!"
-msgstr ""
+msgstr "క్షణం సేవ్ చేయబడింది!"
 
 #: js/gitDropdown.js:837
 msgid "Could not save this moment — the server returned an error."
-msgstr ""
+msgstr "ఈ క్షణాన్ని సేవ్ చేయలేకపోయాము — సర్వర్ లోపాన్ని చూపింది."
 
 #: js/gitDropdown.js:857
 msgid "Saving offline draft…"
-msgstr ""
+msgstr "ఆఫ్‌లైన్ డ్రాఫ్ట్ సేవ్ చేస్తోంది…"
 
 #: js/gitDropdown.js:861
 msgid "Could not save offline — planet frame unavailable."
-msgstr ""
+msgstr "ఆఫ్‌లైన్‌లో సేవ్ చేయలేకపోయాము — Planet ఫ్రేమ్ అందుబాటులో లేదు."
 
 #: js/gitDropdown.js:884
 msgid "Saved offline ✔ — will sync when you reconnect."
-msgstr ""
+msgstr "ఆఫ్‌లైన్‌లో సేవ్ చేయబడింది ✔ — మీరు మళ్లీ కనెక్ట్ అయినప్పుడు సింక్ అవుతుంది."
 
 #: js/gitDropdown.js:888
 msgid "You've reached 5 offline saves. Connect to the internet to sync first."
-msgstr ""
+msgstr "మీరు 5 ఆఫ్‌లైన్ సేవ్‌లకు చేరుకున్నారు. ముందుగా సింక్ చేయడానికి ఇంటర్నెట్‌కు కనెక్ట్ చేయండి."
 
 #: js/gitDropdown.js:893
 msgid "Start tracking your project first (while online), then you can save offline."
-msgstr ""
+msgstr "ముందుగా ఆన్‌లైన్‌లో ఉన్నప్పుడు మీ ప్రాజెక్ట్ ట్రాకింగ్‌ను ప్రారంభించండి, ఆ తర్వాత ఆఫ్‌లైన్‌లో సేవ్ చేయవచ్చు."
 
 #: js/gitDropdown.js:900
 msgid "Offline save failed — %s"
-msgstr ""
+msgstr "ఆఫ్‌లైన్ సేవ్ విఫలమైంది — %s"
 
 #: js/gitDropdown.js:909
 msgid "Offline save timed out — please try again."
-msgstr ""
+msgstr "ఆఫ్‌లైన్ సేవ్ సమయం ముగిసింది — దయచేసి మళ్లీ ప్రయత్నించండి."
 
 #: js/gitDropdown.js:959
 msgid "Offline save"
-msgstr ""
+msgstr "ఆఫ్‌లైన్ సేవ్"
 
 #: js/gitDropdown.js:999
 msgid "You're offline. Connect to the network to view commits for this project."
-msgstr ""
+msgstr "మీరు ఆఫ్‌లైన్‌లో ఉన్నారు. ఈ ప్రాజెక్ట్ కమిట్‌లను చూడటానికి నెట్‌వర్క్‌కు కనెక్ట్ చేయండి."
 
 #: js/gitDropdown.js:1000
 msgid "Network Connection Required"
-msgstr ""
+msgstr "నెట్‌వర్క్ కనెక్షన్ అవసరం"
 
 #: js/gitDropdown.js:1013
 msgid "No moments marked yet. Click \"Mark this moment\" to save your first one!"
-msgstr ""
+msgstr "ఇంకా ఏ క్షణాలు గుర్తుంచబడలేదు. మీ మొదటి దాన్ని సేవ్ చేయడానికి \"ఈ క్షణాన్ని గుర్తుంచుకోండి\" పై క్లిక్ చేయండి!"
 
 #: js/gitDropdown.js:1014
 msgid "No Saved Moments Yet"
-msgstr ""
+msgstr "ఇంకా సేవ్ చేసిన క్షణాలు లేవు"
 
 #: js/gitDropdown.js:1045
 #: js/gitDropdown.js:1077
 msgid "Time Travel"
-msgstr ""
+msgstr "టైమ్ ట్రావెల్"
 
 #: js/gitDropdown.js:1080
 msgid "Every save, forever yours"
-msgstr ""
+msgstr "ప్రతి సేవ్, ఎప్పటికీ మీ సొంతం"
 
 #: js/gitDropdown.js:1217
 #: js/gitDropdown.js:1355
 msgid "YOU ARE HERE"
-msgstr ""
+msgstr "మీరు ఇక్కడ ఉన్నారు"
 
 #: js/gitDropdown.js:1259
 msgid "Sync Pending"
-msgstr ""
+msgstr "సింక్ పెండింగ్‌లో ఉంది"
 
 #: js/gitDropdown.js:1265
 msgid "Latest"
-msgstr ""
+msgstr "తాజాది"
 
 #: js/gitDropdown.js:1282
 #: js/gitDropdown.js:1399
 msgid "Undo my changes"
-msgstr ""
+msgstr "నా మార్పులను రద్దు చేయి"
 
 #: js/gitDropdown.js:1296
 #: js/gitDropdown.js:1413
 #: js/gitTutorial.js:204
 msgid "Go back to this version"
-msgstr ""
+msgstr "ఈ వెర్షన్‌కు తిరిగి వెళ్ళు"
 
 #: js/gitDropdown.js:1373
 msgid "The very beginning"
-msgstr ""
+msgstr "మొట్టమొదటి ప్రారంభం"
 
 #: js/gitDropdown.js:1377
 msgid "Where your project started"
-msgstr ""
+msgstr "మీ ప్రాజెక్ట్ ప్రారంభమైన చోట"
 
 #: js/gitDropdown.js:1384
 msgid "Setting Up Tracking"
-msgstr ""
+msgstr "ట్రాకింగ్ సెట్ చేయబడుతోంది"
 
 #: js/gitDropdown.js:1402
 #: js/gitDropdown.js:1416
 #: js/gitDropdown.js:1685
 #: js/gitDropdown.js:1956
 msgid "Start point"
-msgstr ""
+msgstr "ప్రారంభ బిందువు"
 
 #: js/gitDropdown.js:1440
 msgid "no more offline commits can be made"
-msgstr ""
+msgstr "ఇంకా ఆఫ్‌లైన్ కమిట్‌లు చేయలేరు"
 
 #: js/gitDropdown.js:1442
 msgid "1 more commit can be made"
-msgstr ""
+msgstr "ఇంకా 1 కమిట్ చేయవచ్చు"
 
 #: js/gitDropdown.js:1443
 msgid "%s more commits can be made"
-msgstr ""
+msgstr "ఇంకా %s కమిట్‌లు చేయవచ్చు"
 
 #: js/gitDropdown.js:1458
 msgid "Showing locally saved drafts"
-msgstr ""
+msgstr "స్థానికంగా సేవ్ చేసిన డ్రాఫ్ట్‌లను చూపుతోంది"
 
 #: js/gitDropdown.js:1652
 msgid "What did you change or add? Saving a moment before you time travel."
-msgstr ""
+msgstr "మీరు ఏమి మార్చారు లేదా జోడించారు? టైమ్ ట్రావెల్ చేసే ముందు ఈ క్షణాన్ని సేవ్ చేస్తోంది."
 
 #: js/gitDropdown.js:1656
 #: js/gitDropdown.js:1719
 msgid "Mark & Go Back"
-msgstr ""
+msgstr "గుర్తించి వెనక్కి వెళ్ళు"
 
 #: js/gitDropdown.js:1676
 msgid "Undo Your Changes"
-msgstr ""
+msgstr "మీ మార్పులను రద్దు చేయండి"
 
 #: js/gitDropdown.js:1687
 msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
-msgstr ""
+msgstr "ఇది మీ ఇటీవలి మార్పులను రద్దు చేసి మిమ్మల్ని \"%s\" కు తిరిగి తీసుకువెళ్తుంది. ముందుగా ఈ క్షణాన్ని గుర్తుంచుకోవాలనుకుంటున్నారా?"
 
 #: js/gitDropdown.js:1701
 #: js/gitDropdown.js:1988
 msgid "Mark a moment first, then go back"
-msgstr ""
+msgstr "ముందుగా ఒక క్షణాన్ని గుర్తుంచుకుని, ఆపై వెనక్కి వెళ్ళండి"
 
 #: js/gitDropdown.js:1704
 msgid "Discard changes — I don't need them"
-msgstr ""
+msgstr "మార్పులను వదిలేయి — నాకు అవి అవసరం లేదు"
 
 #: js/gitDropdown.js:1706
 #: js/gitDropdown.js:1993
 msgid "Keep editing"
-msgstr ""
+msgstr "సవరణ కొనసాగించు"
 
 #: js/gitDropdown.js:1717
 msgid "Describe your changes before going back:"
-msgstr ""
+msgstr "వెనక్కి వెళ్లే ముందు మీ మార్పులను వివరించండి:"
 
 #: js/gitDropdown.js:1889
 msgid "Travelling back in time…"
-msgstr ""
+msgstr "గతంలోకి ప్రయాణిస్తోంది…"
 
 #: js/gitDropdown.js:1959
 msgid "Traveled back to: \"%s\""
-msgstr ""
+msgstr "తిరిగి వెళ్ళిన వెర్షన్: \"%s\""
 
 #: js/gitDropdown.js:1964
 msgid "Could not travel back to that version. Try again."
-msgstr ""
+msgstr "ఆ వెర్షన్‌కు తిరిగి వెళ్ళలేకపోయాము. మళ్లీ ప్రయత్నించండి."
 
 #: js/gitDropdown.js:1969
 msgid "You Have Unsaved Changes"
-msgstr ""
+msgstr "మీ వద్ద సేవ్ చేయని మార్పులు ఉన్నాయి"
 
 #: js/gitDropdown.js:1974
 msgid "Going back will replace what you are working on right now. What would you like to do?"
-msgstr ""
+msgstr "వెనక్కి వెళితే మీరు ప్రస్తుతం చేస్తున్న పని మారిపోతుంది. మీరు ఏమి చేయాలనుకుంటున్నారు?"
 
 #: js/gitDropdown.js:1991
 msgid "Go back without saving changes"
-msgstr ""
+msgstr "మార్పులను సేవ్ చేయకుండా వెనక్కి వెళ్ళండి"
 
 #: js/gitDropdown.js:2210
 msgid "+1 block"
-msgstr ""
+msgstr "+1 బ్లాక్"
 
 #: js/gitDropdown.js:2211
 msgid "+%s blocks"
-msgstr ""
+msgstr "+%s బ్లాక్‌లు"
 
 #: js/gitDropdown.js:2212
 msgid "-1 block"
-msgstr ""
+msgstr "-1 బ్లాక్"
 
 #: js/gitDropdown.js:2213
 msgid "-%s blocks"
-msgstr ""
+msgstr "-%s బ్లాక్‌లు"
 
 #: js/gitDropdown.js:2214
 msgid "new action: %s"
-msgstr ""
+msgstr "కొత్త చర్య: %s"
 
 #: js/gitDropdown.js:2215
 msgid "removed action: %s"
-msgstr ""
+msgstr "తొలగించిన చర్య: %s"
 
 #: js/gitDropdown.js:2216
 msgid "changed some blocks"
-msgstr ""
+msgstr "కొన్ని బ్లాక్‌లు మార్చబడ్డాయి"
 
 #: js/gitDropdown.js:2271
 msgid "My Music Project"
-msgstr ""
+msgstr "నా సంగీత ప్రాజెక్ట్"
 
 #: js/gitDropdown.js:2314
 #. TRANS: default name for a saved moment, e.g. "Saved at 03:11 PM on Dec 20, 2026". %1 is the time, %2 is the date; they can be reordered.
 msgid "Saved at %1 on %2"
-msgstr ""
+msgstr "%1 వద్ద %2 న సేవ్ చేయబడింది"
 
 #: js/gitDropdown.js:2323
 msgid "Just now"
-msgstr ""
+msgstr "ఇప్పుడే"
 
 #: js/gitDropdown.js:2324
 msgid "1 minute ago"
-msgstr ""
+msgstr "1 నిమిషం క్రితం"
 
 #: js/gitDropdown.js:2324
 msgid "%s minutes ago"
-msgstr ""
+msgstr "%s నిమిషాల క్రితం"
 
 #: js/gitDropdown.js:2326
 msgid "1 hour ago"
-msgstr ""
+msgstr "1 గంట క్రితం"
 
 #: js/gitDropdown.js:2326
 msgid "%s hours ago"
-msgstr ""
+msgstr "%s గంటల క్రితం"
 
 #: js/gitDropdown.js:2328
 msgid "1 day ago"
-msgstr ""
+msgstr "1 రోజు క్రితం"
 
 #: js/gitDropdown.js:2328
 msgid "%s days ago"
-msgstr ""
+msgstr "%s రోజుల క్రితం"
 
 #: js/gitDropdown.js:2330
 msgid "1 month ago"
-msgstr ""
+msgstr "1 నెల క్రితం"
 
 #: js/gitDropdown.js:2330
 msgid "%s months ago"
-msgstr ""
+msgstr "%s నెలల క్రితం"
 
 #: js/languagebox.js:340
 msgid "Refresh your browser to change your language preference."
@@ -901,7 +901,7 @@ msgstr "మ్యూజిక్ బ్లాక్స్ ఇప్పటిక�
 
 #: js/languagebox.js:391
 msgid "Could not save language preference."
-msgstr ""
+msgstr "భాష ప్రాధాన్యతను సేవ్ చేయలేకపోయాము."
 
 #: js/lilypond.js:845
 msgid "brown rat"
@@ -1038,7 +1038,7 @@ msgstr "రెండు అలవు తగించు"
 #: js/piemenus.js:1079
 #: js/piemenus.js:1846
 msgid "played"
-msgstr ""
+msgstr "వాయించబడింది"
 
 #: js/piemenus.js:1562
 #: js/piemenus.js:1569
@@ -1070,7 +1070,7 @@ msgstr "లోపం: మీ స్థానిక నిల్వ అయిప�
 
 #: js/planetInterface.js:377
 msgid "Could not save your project."
-msgstr ""
+msgstr "మీ ప్రాజెక్ట్‌ను సేవ్ చేయలేకపోయాము."
 
 #: js/project-manager.js:492
 msgid "Catching mice"
@@ -1114,7 +1114,7 @@ msgstr "లోడ్ అవుతోంది!"
 
 #: js/project-manager.js:881
 msgid "Your saved project could not be loaded. Starting a new project."
-msgstr ""
+msgstr "మీరు సేవ్ చేసిన ప్రాజెక్ట్‌ను లోడ్ చేయలేకపోయాము. కొత్త ప్రాజెక్ట్‌ను ప్రారంభిస్తున్నాము."
 
 #: js/project-manager.js:937
 #: js/project-manager.js:941
@@ -1175,12 +1175,12 @@ msgstr "ఫైలు నుండి ప్రాజెక్ట్‌ను ల
 #: js/project-manager.js:1803
 #: js/project-manager.js:2010
 msgid "Cannot find project data in this file."
-msgstr ""
+msgstr "ఈ ఫైల్‌లో ప్రాజెక్ట్ డేటా కనుగొనబడలేదు."
 
 #: js/project-manager.js:1869
 #: js/project-manager.js:2060
 msgid "Choose an ABC file containing at least one note."
-msgstr ""
+msgstr "కనీసం ఒక స్వరం ఉన్న ABC ఫైల్‌ను ఎంచుకోండి."
 
 #: js/project-manager.js:2189
 #: js/project-manager.js:2246
@@ -1316,7 +1316,7 @@ msgstr "రికార్డ్"
 #: js/toolbar-ui.js:131
 #: js/toolbar-ui.js:215
 msgid "Record options"
-msgstr ""
+msgstr "రికార్డ్ ఎంపికలు"
 
 #: js/toolbar-ui.js:132
 #: js/toolbar-ui.js:133
@@ -1378,7 +1378,7 @@ msgstr ""
 #: js/toolbar-ui.js:140
 #: js/toolbar-ui.js:224
 msgid "Offline. Git Planet is unavailable"
-msgstr ""
+msgstr "ఆఫ్‌లైన్‌లో ఉన్నారు. Git Planet అందుబాటులో లేదు"
 
 #: js/toolbar-ui.js:142
 #: js/toolbar-ui.js:226
@@ -1400,13 +1400,13 @@ msgstr "కీబోర్డ్ శార్ట్‌కట్లు"
 #: js/toolbar-ui.js:146
 #: js/toolbar-ui.js:230
 msgid "Practice levels"
-msgstr ""
+msgstr "సాధన స్థాయిలు"
 
 #: js/toolbar-ui.js:147
 #: js/toolbar-ui.js:231
 #: js/practiceLessons/practiceUI.js:908
 msgid "Explorer Journal"
-msgstr ""
+msgstr "అన్వేషకుడి దినచర్య"
 
 #: js/toolbar-ui.js:148
 #: js/toolbar-ui.js:232
@@ -1502,7 +1502,7 @@ msgstr "జావాస్క్రిప్ట్ ఎడిటర్"
 #: js/toolbar-ui.js:162
 #: js/toolbar-ui.js:245
 msgid "Code Map"
-msgstr ""
+msgstr "కోడ్ మ్యాప్"
 
 #: js/toolbar-ui.js:163
 #: js/toolbar-ui.js:246
@@ -1579,21 +1579,21 @@ msgstr "బ్లాక్ కళాకృతిని PNG గా సేవ్ �
 #: js/gitTutorial.js:143
 #: js/gitTutorial.js:507
 msgid "Track my project"
-msgstr ""
+msgstr "నా ప్రాజెక్ట్‌ను ట్రాక్ చేయండి"
 
 #: js/toolbar-ui.js:180
 #: js/toolbar-ui.js:258
 #: js/gitTutorial.js:166
 #: js/gitTutorial.js:174
 msgid "Mark this moment"
-msgstr ""
+msgstr "ఈ క్షణాన్ని గుర్తుంచుకోండి"
 
 #: js/toolbar-ui.js:181
 #: js/toolbar-ui.js:259
 #: js/gitTutorial.js:188
 #: js/gitTutorial.js:196
 msgid "Time travel"
-msgstr ""
+msgstr "టైమ్ ట్రావెల్"
 
 #: js/toolbar-ui.js:211
 msgid "About Turtle Blocks"
@@ -1626,7 +1626,7 @@ msgstr "మీరు తప్పకుండా కొత్త ప్రాజ
 
 #: js/toolbar-ui.js:604
 msgid "New project confirmation"
-msgstr ""
+msgstr "కొత్త ప్రాజెక్ట్ నిర్ధారణ"
 
 #: js/toolbar-ui.js:796
 #: js/toolbar-ui.js:808
@@ -2249,7 +2249,7 @@ msgstr "ఫ్రేస్ మేకర్"
 
 #: js/block.js:1907
 msgid "chords"
-msgstr ""
+msgstr "కార్డ్స్"
 
 #: js/block.js:1914
 #: js/blocks/WidgetBlocks.js:2160
@@ -2378,7 +2378,7 @@ msgstr "సైలెన్స్ బ్లాక్‌ను తీసివే�
 
 #: js/block.js:3887
 msgid "picked up"
-msgstr ""
+msgstr "ఎంచుకోబడింది"
 
 #: js/block.js:4877
 #: js/blocks.js:3018
@@ -2488,11 +2488,11 @@ msgstr "ఆఫ్"
 
 #: js/block.js:5403
 msgid "Renaming"
-msgstr ""
+msgstr "పేరు మారుస్తోంది"
 
 #: js/block.js:5403
 msgid "to avoid name collision"
-msgstr ""
+msgstr "పేరు ఘర్షణను నివారించడానికి"
 
 #: js/block.js:5481
 msgid "Not a number"
@@ -2504,203 +2504,203 @@ msgstr "సంఖ్యలు గరిష్టంగా 10 అంకెలు 
 
 #: js/block.js:5698
 msgid "Workspace Blocks"
-msgstr ""
+msgstr "వర్క్‌స్పేస్ బ్లాక్‌లు"
 
 #: js/block.js:5791
 msgid "where it is now"
-msgstr ""
+msgstr "ఇప్పుడు ఉన్న చోట"
 
 #: js/block.js:5794
 msgid "on its own, as a new stack"
-msgstr ""
+msgstr "తనంతట తానే, కొత్త స్టాక్‌గా"
 
 #: js/block.js:5845
 #. TRANS: where a moved block will go, e.g., after note block
 msgid "after %s"
-msgstr ""
+msgstr "%s తర్వాత"
 
 #: js/block.js:5861
 #. TRANS: where a moved block will go, e.g., inside if then else block, section 2, at the start
 msgid "inside %s, section %s, at the start"
-msgstr ""
+msgstr "%s లోపల, విభాగం %s, ప్రారంభంలో"
 
 #: js/block.js:5867
 #. TRANS: where a moved block will go, e.g., inside repeat block, at the start
 msgid "inside %s, at the start"
-msgstr ""
+msgstr "%s లోపల, ప్రారంభంలో"
 
 #: js/block.js:5905
 #. TRANS: where a moved block will go, e.g., argument 3 of calculate block, below number 4
 msgid "argument %s of %s, below %s"
-msgstr ""
+msgstr "ఆర్గ్యుమెంట్ %s, %s కు చెందినది, %s క్రింద"
 
 #: js/block.js:5913
 #. TRANS: where a moved block will go, e.g., argument 1 of repeat block, replacing number 4
 msgid "argument %s of %s, replacing %s"
-msgstr ""
+msgstr "ఆర్గ్యుమెంట్ %s, %s కు చెందినది, %s స్థానంలో"
 
 #: js/block.js:5920
 #. TRANS: where a moved block will go, e.g., argument 1 of repeat block
 msgid "argument %s of %s"
-msgstr ""
+msgstr "ఆర్గ్యుమెంట్ %s, %s కు చెందినది"
 
 #: js/block.js:5962
 msgid "Nowhere to move this block."
-msgstr ""
+msgstr "ఈ బ్లాక్‌ను తరలించడానికి ఎక్కడా చోటు లేదు."
 
 #: js/block.js:5980
 #. TRANS: said when a block is picked up to move with the keyboard, e.g., Picked up forward block. ...
 msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-msgstr ""
+msgstr "%s ఎంచుకోబడింది. స్థలాన్ని ఎంచుకోవడానికి బాణం కీలను వాడండి, ఉంచడానికి Enter, రద్దు చేయడానికి Escape నొక్కండి."
 
 #: js/block.js:5988
 #. TRANS: e.g., Picked up forward block and 1 block below. ...
 msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-msgstr ""
+msgstr "%s మరియు దాని క్రింద 1 బ్లాక్ ఎంచుకోబడింది. స్థలాన్ని ఎంచుకోవడానికి బాణం కీలను వాడండి, ఉంచడానికి Enter, రద్దు చేయడానికి Escape నొక్కండి."
 
 #: js/block.js:5996
 #. TRANS: e.g., Picked up forward block and 2 blocks below. ...
 msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-msgstr ""
+msgstr "%s మరియు దాని క్రింద %s బ్లాక్‌లు ఎంచుకోబడ్డాయి. స్థలాన్ని ఎంచుకోవడానికి బాణం కీలను వాడండి, ఉంచడానికి Enter, రద్దు చేయడానికి Escape నొక్కండి."
 
 #: js/block.js:6018
 msgid "Move cancelled."
-msgstr ""
+msgstr "తరలింపు రద్దు చేయబడింది."
 
 #: js/block.js:6045
 msgid "That place is no longer available. Move cancelled."
-msgstr ""
+msgstr "ఆ స్థలం ఇకపై అందుబాటులో లేదు. తరలింపు రద్దు చేయబడింది."
 
 #: js/block.js:6049
 msgid "Left where it was."
-msgstr ""
+msgstr "అది ఉన్న చోటే వదిలివేయబడింది."
 
 #: js/block.js:6051
 msgid "Moved to its own stack."
-msgstr ""
+msgstr "సొంత స్టాక్‌కు తరలించబడింది."
 
 #: js/block.js:6055
 #. TRANS: said after a keyboard move, e.g., Dropped forward block: after right block.
 msgid "Dropped %s: %s."
-msgstr ""
+msgstr "%s ఉంచబడింది: %s."
 
 #: js/block.js:6149
 msgid "Could not move the block."
-msgstr ""
+msgstr "బ్లాక్‌ను తరలించలేకపోయాము."
 
 #: js/focus-cycle-manager.js:458
 msgid "Workspace active"
-msgstr ""
+msgstr "వర్క్‌స్పేస్ సక్రియంగా ఉంది"
 
 #: js/focus-cycle-manager.js:477
 msgid "Toolbar active"
-msgstr ""
+msgstr "టూల్‌బార్ సక్రియంగా ఉంది"
 
 #: js/focus-cycle-manager.js:520
 msgid "Palette active"
-msgstr ""
+msgstr "ప్యాలెట్ సక్రియంగా ఉంది"
 
 #: js/focus-cycle-manager.js:530
 msgid "Canvas controls active"
-msgstr ""
+msgstr "కాన్వాస్ నియంత్రణలు సక్రియంగా ఉన్నాయి"
 
 #: js/gitTutorial.js:138
 msgid "Save your project!"
-msgstr ""
+msgstr "మీ ప్రాజెక్ట్‌ను సేవ్ చేసుకోండి!"
 
 #: js/gitTutorial.js:142
 msgid "Click %s in the Git menu to save your project."
-msgstr ""
+msgstr "మీ ప్రాజెక్ట్‌ను సేవ్ చేయడానికి Git మెనులో %s పై క్లిక్ చేయండి."
 
 #: js/gitTutorial.js:147
 msgid "Think of it like a %s that remembers everything you do."
-msgstr ""
+msgstr "మీరు చేసే ప్రతిదాన్నీ గుర్తుంచుకునే %s లాగా దీన్ని భావించండి."
 
 #: js/gitTutorial.js:148
 msgid "scrapbook"
-msgstr ""
+msgstr "స్క్రాప్‌బుక్"
 
 #: js/gitTutorial.js:152
 msgid "Each time you save a moment, it is kept forever."
-msgstr ""
+msgstr "మీరు ఒక క్షణాన్ని సేవ్ చేసిన ప్రతిసారీ, అది ఎప్పటికీ భద్రంగా ఉంటుంది."
 
 #: js/gitTutorial.js:154
 msgid "When you are ready, you can share your project with others and work on it together!"
-msgstr ""
+msgstr "మీరు సిద్ధంగా ఉన్నప్పుడు, మీ ప్రాజెక్ట్‌ను ఇతరులతో పంచుకుని కలిసి పని చేయవచ్చు!"
 
 #: js/gitTutorial.js:159
 msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
-msgstr ""
+msgstr "ప్రతి ప్రాజెక్ట్‌కు మీరు దీన్ని ఒకసారి మాత్రమే చేయాలి. ఆ తర్వాత, మీరు సేవ్ చేసే ప్రతి క్షణం ఎప్పటికీ ఉంటుంది!"
 
 #: js/gitTutorial.js:167
 msgid "Take a snapshot of your project right now!"
-msgstr ""
+msgstr "ఇప్పుడే మీ ప్రాజెక్ట్ యొక్క స్నాప్‌షాట్ తీసుకోండి!"
 
 #: js/gitTutorial.js:171
 msgid "Made something you like? Click %s to save a copy of your project at this point in time."
-msgstr ""
+msgstr "మీకు నచ్చినదాన్ని తయారు చేశారా? ఈ సమయంలో మీ ప్రాజెక్ట్ కాపీని సేవ్ చేయడానికి %s పై క్లిక్ చేయండి."
 
 #: js/gitTutorial.js:178
 msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
-msgstr ""
+msgstr "మీరు ఏమి చేశారో చిన్న గమనిక రాయండి. ఆ గమనిక మీ మార్పులను గుర్తుంచుకోవడానికి మరియు తర్వాత ఏదైనా తప్పు జరిగితే తెలుసుకోవడానికి సహాయపడుతుంది. ప్రోగ్రామర్లు బగ్‌లను కనుగొని సరిచేసేది ఇలాగే!"
 
 #: js/gitTutorial.js:183
 msgid "Type a short note like \"added drums\" so you remember what you changed!"
-msgstr ""
+msgstr "మీరు ఏమి మార్చారో గుర్తుంచుకోవడానికి \"డ్రమ్స్ జోడించాను\" వంటి చిన్న గమనిక టైప్ చేయండి!"
 
 #: js/gitTutorial.js:189
 msgid "Travel back to any saved moment of your project!"
-msgstr ""
+msgstr "మీ ప్రాజెక్ట్‌లో సేవ్ చేసిన ఏ క్షణానికైనా తిరిగి ప్రయాణించండి!"
 
 #: js/gitTutorial.js:193
 msgid "Click %s to see every moment you have saved, from most recent to oldest."
-msgstr ""
+msgstr "మీరు సేవ్ చేసిన ప్రతి క్షణాన్ని, తాజా దాని నుండి పాత వాటి వరకు చూడటానికి %s పై క్లిక్ చేయండి."
 
 #: js/gitTutorial.js:201
 msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
-msgstr ""
+msgstr "మీరు తిరిగి వెళ్లాలనుకునే వెర్షన్ కనిపించిందా? %s పై క్లిక్ చేస్తే మీ ప్రాజెక్ట్ నేరుగా ఆ క్షణానికి వెళుతుంది."
 
 #: js/gitTutorial.js:207
 msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
-msgstr ""
+msgstr "ప్రోగ్రామర్లు తప్పులను కనుగొని సరిచేసేది ఇలాగే: ఏమి మారిందో చూడటానికి వారు వెనక్కి వెళతారు!"
 
 #: js/gitTutorial.js:212
 msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
-msgstr ""
+msgstr "సేవ్ చేసిన ప్రతి క్షణం భద్రపరచబడుతుంది. వెనక్కి వెళ్ళి, పోల్చి చూసి, ఏమి మారిందో మరియు ఎందుకు మారిందో తెలుసుకోండి!"
 
 #: js/gitTutorial.js:219
 #: js/gitTutorial.js:239
 msgid "Remix from Planet"
-msgstr ""
+msgstr "Planet నుండి రీమిక్స్ చేయండి"
 
 #: js/gitTutorial.js:220
 msgid "Learn from others. Build something new together."
-msgstr ""
+msgstr "ఇతరుల నుండి నేర్చుకోండి. కలిసి కొత్తది నిర్మించండి."
 
 #: js/gitTutorial.js:224
 msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
-msgstr ""
+msgstr "Planet లో మంచి ప్రాజెక్ట్ చూశారా? మీ సొంత కాపీని పొందడానికి ఏదైనా కార్డ్‌పై %s పై క్లిక్ చేయండి."
 
 #: js/gitTutorial.js:227
 #: planet/js/GlobalCard.js:62
 msgid "Remix project"
-msgstr ""
+msgstr "ప్రాజెక్ట్‌ను రీమిక్స్ చేయండి"
 
 #: js/gitTutorial.js:231
 msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
-msgstr ""
+msgstr "వారు దాన్ని ఎలా నిర్మించారో అధ్యయనం చేయండి. మీ సొంత ఆలోచనలతో రీమిక్స్ చేయండి. రాగాన్ని మార్చండి, కొత్త వాయిద్యాలను జోడించండి, కొత్తగా తీర్చిదిద్దండి. ప్రోగ్రామర్లు కలిసి పని చేసేది ఇలాగే: ఒకరి నుండి ఒకరు నేర్చుకుని మరింత మెరుగైనదాన్ని నిర్మిస్తారు!"
 
 #: js/gitTutorial.js:236
 msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
-msgstr ""
+msgstr "అసలు ప్రాజెక్ట్ ఎప్పుడూ సురక్షితంగా ఉంటుంది. ఇతరులు కూడా మీ నుండి నేర్చుకునేలా మీరు చేసినదాన్ని తిరిగి Planet లో పంచుకోండి!"
 
 #: js/gitTutorial.js:252
 msgid "Step %s of %s"
-msgstr ""
+msgstr "దశ %s / %s"
 
 #: js/gitTutorial.js:340
 msgid "Git Tutorial"
-msgstr ""
+msgstr "Git ట్యుటోరియల్"
 
 #: js/gitTutorial.js:377
 #: js/widgets/help.js:289
@@ -2714,23 +2714,23 @@ msgstr "మునుపటి"
 
 #: js/gitTutorial.js:441
 msgid "Play / Pause"
-msgstr ""
+msgstr "ప్లే / పాజ్"
 
 #: js/gitTutorial.js:451
 msgid "Video timeline"
-msgstr ""
+msgstr "వీడియో టైమ్‌లైన్"
 
 #: js/gitTutorial.js:506
 msgid "Ready! Click %s in the Git menu to save your project!"
-msgstr ""
+msgstr "సిద్ధంగా ఉంది! మీ ప్రాజెక్ట్‌ను సేవ్ చేయడానికి Git మెనులో %s పై క్లిక్ చేయండి!"
 
 #: js/gitTutorial.js:787
 msgid "Done"
-msgstr ""
+msgstr "పూర్తయింది"
 
 #: js/turtle-singer.js:2285
 msgid "Invalid duration in Milliseconds block."
-msgstr ""
+msgstr "Milliseconds బ్లాక్‌లో చెల్లని వ్యవధి."
 
 #: js/turtle-singer.js:2334
 #. TRANS: partials are weighted components in a harmonic series
@@ -2760,36 +2760,36 @@ msgstr "క్షితిజసమాంతర స్క్రోలింగ�
 
 #: js/activity.js:1200
 msgid "Please open a plugin palette before clicking delete."
-msgstr ""
+msgstr "తొలగించు బటన్‌ను నొక్కే ముందు దయచేసి ప్లగిన్ ప్యాలెట్‌ను తెరవండి."
 
 #: js/activity.js:1264
 msgid "Plugin deleted successfully."
-msgstr ""
+msgstr "ప్లగిన్ విజయవంతంగా తొలగించబడింది."
 
 #: js/activity.js:1266
 msgid "Plugin could not be deleted or was not found."
-msgstr ""
+msgstr "ప్లగిన్‌ను తొలగించలేకపోయాము లేదా అది కనుగొనబడలేదు."
 
 #: js/activity.js:1852
 msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
-msgstr ""
+msgstr "కాన్వాస్ చాలా పెద్దగా ఉండటం వల్ల Firefox పనితీరు ప్రభావితం కావచ్చు. ఉత్తమ అనుభవం కోసం, బ్రౌజర్ జూమ్‌ను 100% కి రీసెట్ చేయండి."
 
 #: js/activity.js:2362
 msgid "Program stopped."
-msgstr ""
+msgstr "ప్రోగ్రామ్ ఆపబడింది."
 
 #: js/activity.js:2382
 msgid "Program running."
-msgstr ""
+msgstr "ప్రోగ్రామ్ నడుస్తోంది."
 
 #: js/activity.js:2621
 #: js/activity.js:2649
 msgid "Plugin added"
-msgstr ""
+msgstr "ప్లగిన్ జోడించబడింది"
 
 #: js/activity.js:2632
 msgid "Could not load plugin: "
-msgstr ""
+msgstr "ప్లగిన్‌ను లోడ్ చేయలేకపోయాము: "
 
 #: js/activity.js:2699
 msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
@@ -2810,15 +2810,15 @@ msgstr "మ్యూజిక్ బ్లాక్స్ ఇప్పటిక�
 #: js/turtle-painter.js:897
 #: js/turtle-painter.js:940
 msgid "Steps must be within -%s to %s when Wrap Mode is on."
-msgstr ""
+msgstr "Wrap మోడ్ ఆన్‌లో ఉన్నప్పుడు దశలు -%s నుండి %s లోపు ఉండాలి."
 
 #: js/turtle-painter.js:1159
 msgid "Arc angle must be within -45000 to 45000 degrees."
-msgstr ""
+msgstr "ఆర్క్ కోణం -45000 నుండి 45000 డిగ్రీల లోపు ఉండాలి."
 
 #: js/turtle-painter.js:1836
 msgid "Pen size must be greater than 0."
-msgstr ""
+msgstr "పెన్ పరిమాణం 0 కంటే ఎక్కువ ఉండాలి."
 
 #: js/SaveInterface.js:27
 #: js/blocks.js:5932
@@ -2922,7 +2922,7 @@ msgstr "ABC అవుట్‌పుట్‌ను రూపొందించ�
 
 #: js/SaveInterface.js:1169
 msgid "ABC export rounded one or more Hertz pitches to the nearest note."
-msgstr ""
+msgstr "ABC ఎగుమతి ఒకటి లేదా అంతకంటే ఎక్కువ హెర్ట్జ్ పిచ్‌లను దగ్గరి స్వరానికి రౌండ్ చేసింది."
 
 #: js/SaveInterface.js:1227
 #. TRANS: File name prompt for save as Lilypond
@@ -2996,7 +2996,7 @@ msgstr "లిలీపాండ్‌ని PDFకి మార్చడంల�
 #: js/SaveInterface.js:1593
 #: js/logo.js:3696
 msgid "Error generating MusicXML output."
-msgstr ""
+msgstr "MusicXML అవుట్‌పుట్ రూపొందించడంలో లోపం."
 
 #: js/blocks.js:2382
 #: js/blocks.js:4192
@@ -3129,11 +3129,11 @@ msgstr "నమూనా"
 #: js/blocks.js:6223
 #: js/widgets/modewidget.js:648
 msgid "Could not save the custom mode. Local storage is full or unavailable."
-msgstr ""
+msgstr "కస్టమ్ మోడ్‌ను సేవ్ చేయలేకపోయాము. లోకల్ స్టోరేజ్ నిండిపోయింది లేదా అందుబాటులో లేదు."
 
 #: js/blocks.js:6530
 msgid "Cannot load project: invalid project structure."
-msgstr ""
+msgstr "ప్రాజెక్ట్‌ను లోడ్ చేయలేకపోయాము: చెల్లని ప్రాజెక్ట్ నిర్మాణం."
 
 #: js/blocks.js:6540
 #: js/blocks.js:6568
@@ -3141,37 +3141,37 @@ msgstr ""
 #: js/blocks.js:7110
 #: js/blocks.js:7187
 msgid "Cannot load project: malformed block structure detected."
-msgstr ""
+msgstr "ప్రాజెక్ట్‌ను లోడ్ చేయలేకపోయాము: తప్పుడు బ్లాక్ నిర్మాణం గుర్తించబడింది."
 
 #: js/blocks.js:6627
 #: js/blocks.js:7141
 #: js/blocks.js:7383
 msgid "Cannot load project: invalid block connection detected."
-msgstr ""
+msgstr "ప్రాజెక్ట్‌ను లోడ్ చేయలేకపోయాము: చెల్లని బ్లాక్ కనెక్షన్ గుర్తించబడింది."
 
 #: js/blocks.js:6637
 msgid "Cannot load project: circular block connection detected."
-msgstr ""
+msgstr "ప్రాజెక్ట్‌ను లోడ్ చేయలేకపోయాము: వలయాకార బ్లాక్ కనెక్షన్ గుర్తించబడింది."
 
 #: js/blocks.js:8615
 msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
-msgstr ""
+msgstr "ఈ ప్రాజెక్ట్‌లోని కొన్ని బ్లాక్‌లకు మద్దతు లేదు, వాటి స్థానంలో ప్లేస్‌హోల్డర్‌లు ఉంచబడ్డాయి: %s"
 
 #: js/blocks.js:9329
 msgid "Nothing to undo."
-msgstr ""
+msgstr "వెనక్కి మార్చడానికి ఏమీ లేదు."
 
 #: js/blocks.js:9380
 msgid "Nothing to redo."
-msgstr ""
+msgstr "మళ్లీ చేయడానికి ఏమీ లేదు."
 
 #: js/blocks.js:9548
 msgid "block sent to trash"
-msgstr ""
+msgstr "బ్లాక్ చెత్తబుట్టలోకి పంపబడింది"
 
 #: js/logo.js:1001
 msgid "Downloading Kokoro voice: %s"
-msgstr ""
+msgstr "Kokoro స్వరాన్ని డౌన్‌లోడ్ చేస్తోంది: %s"
 
 #: js/logo.js:1149
 #: js/blocks/ProgramBlocks.js:282
@@ -3181,7 +3181,7 @@ msgstr "మీరు ఫైల్ ఎంచుకోవాలి"
 
 #: js/logo.js:2781
 msgid "There is nothing to run. Add a Start block."
-msgstr ""
+msgstr "రన్ చేయడానికి ఏమీ లేదు. ఒక Start బ్లాక్‌ను జోడించండి."
 
 #: js/logo.js:3043
 msgid "Infinite loop detected. Execution stopped to prevent browser freeze."
@@ -3225,11 +3225,11 @@ msgstr "ప్లేబ్యాక్ సిద్ధం"
 
 #: js/palette.js:920
 msgid "Added %s, after %s"
-msgstr ""
+msgstr "%s జోడించబడింది, %s తర్వాత"
 
 #: js/palette.js:921
 msgid "Added %s on its own"
-msgstr ""
+msgstr "%s స్వయంగా జోడించబడింది"
 
 #: js/palette.js:975
 msgid "Block Palettes"
@@ -3280,7 +3280,7 @@ msgstr "మోడు పేరు"
 #: js/palette.js:1734
 #: js/activity/search-controller.js:75
 msgid "voice name"
-msgstr " ధ్వని పేరు"
+msgstr "ధ్వని పేరు"
 
 #: js/palette.js:1737
 #: js/blocks/PitchBlocks.js:1383
@@ -3289,7 +3289,7 @@ msgstr "అనుకూల శ్రుతి"
 
 #: js/palette.js:1745
 msgid "accidental"
-msgstr " అక్కిడెంటల్"
+msgstr "అక్కిడెంటల్"
 
 #: js/palette.js:1751
 #: js/activity/search-controller.js:105
@@ -3299,21 +3299,21 @@ msgstr "వింతనపేరు"
 #: js/palette.js:1769
 #: js/blocks/PitchBlocks.js:460
 msgid "pitch converter"
-msgstr "శ్రుతి రూపకారి "
+msgstr "శ్రుతి రూపకారి"
 
 #: js/utils/dom-helpers.js:193
 msgid "File input not found."
-msgstr ""
+msgstr "ఫైల్ ఇన్‌పుట్ కనుగొనబడలేదు."
 
 #: js/utils/dom-helpers.js:206
 #: js/widgets/aidebugger.js:604
 msgid "File too large. Maximum is 1 MB."
-msgstr ""
+msgstr "ఫైల్ చాలా పెద్దది. గరిష్ట పరిమాణం 1 MB."
 
 #: js/utils/dom-helpers.js:215
 #: js/widgets/aidebugger.js:609
 msgid "Failed to read file."
-msgstr ""
+msgstr "ఫైల్‌ను చదవడంలో విఫలమైంది."
 
 #: js/utils/ai-widget-lifecycle.js:207
 msgid "Before we start"
@@ -3321,15 +3321,15 @@ msgstr "మేము ప్రారంభించడానికి ముం�
 
 #: js/utils/ai-widget-lifecycle.js:220
 msgid "Agreeing counts for all the AI tools until you reload the page."
-msgstr ""
+msgstr "మీరు పేజీని మళ్లీ లోడ్ చేసే వరకు ఈ అంగీకారం అన్ని AI సాధనాలకు వర్తిస్తుంది."
 
 #: js/utils/ai-widget-lifecycle.js:234
 msgid "Agree and continue"
-msgstr ""
+msgstr "అంగీకరించి కొనసాగండి"
 
 #: js/utils/fullscreen-toggle.js:79
 msgid "Exit Fullscreen"
-msgstr ""
+msgstr "ఫుల్‌స్క్రీన్ నుండి బయటకు రండి"
 
 #: js/utils/musicutils-i18n.js:61
 #: js/utils/musicutils-i18n.js:104
@@ -3654,12 +3654,12 @@ msgstr "బిబొప్"
 #: js/utils/musicutils-i18n.js:189
 #. TRANS: major bebop scale for music
 msgid "major bebop"
-msgstr ""
+msgstr "మేజర్ బిబాప్"
 
 #: js/utils/musicutils-i18n.js:191
 #. TRANS: minor bebop scale for music, also known as the bebop dorian scale
 msgid "minor bebop"
-msgstr ""
+msgstr "మైనర్ బిబాప్"
 
 #: js/utils/musicutils-i18n.js:192
 msgid "arabic"
@@ -3722,7 +3722,7 @@ msgstr "హోల్ టోన్"
 #: js/utils/musicutils-i18n.js:214
 #. TRANS: Prometheus scale for music, named after a work by Scriabin
 msgid "prometheus"
-msgstr ""
+msgstr "ప్రోమేతియస్"
 
 #: js/utils/musicutils-i18n.js:216
 #. TRANS: pentatonic is a general term that means "five note scale". This scale is typically known as "minor pentatonic"
@@ -4079,19 +4079,19 @@ msgstr "స్నేర్ డ్రమ్"
 #: js/utils/synthutils.js:161
 #. TRANS: musical instrument
 msgid "snare hard"
-msgstr ""
+msgstr "స్నేర్ హార్డ్"
 
 #: js/utils/musicutils-i18n.js:287
 #: js/utils/synthutils.js:163
 #. TRANS: musical instrument
 msgid "snare soft"
-msgstr ""
+msgstr "స్నేర్ సాఫ్ట్"
 
 #: js/utils/musicutils-i18n.js:288
 #: js/utils/synthutils.js:165
 #. TRANS: musical instrument
 msgid "snare roll"
-msgstr ""
+msgstr "స్నేర్ రోల్"
 
 #: js/utils/musicutils-i18n.js:289
 #: js/utils/synthutils.js:167
@@ -4103,7 +4103,7 @@ msgstr "కిక్ డ్రమ్"
 #: js/utils/synthutils.js:169
 #. TRANS: musical instrument
 msgid "heavy kick"
-msgstr ""
+msgstr "హెవీ కిక్"
 
 #: js/utils/musicutils-i18n.js:291
 #: js/utils/synthutils.js:171
@@ -4121,19 +4121,19 @@ msgstr "టామ్ టామ్"
 #: js/utils/synthutils.js:175
 #. TRANS: musical instrument
 msgid "tom hi"
-msgstr ""
+msgstr "టామ్ హై"
 
 #: js/utils/musicutils-i18n.js:294
 #: js/utils/synthutils.js:177
 #. TRANS: musical instrument
 msgid "tom mid"
-msgstr ""
+msgstr "టామ్ మిడ్"
 
 #: js/utils/musicutils-i18n.js:295
 #: js/utils/synthutils.js:179
 #. TRANS: musical instrument
 msgid "tom lo"
-msgstr ""
+msgstr "టామ్ లో"
 
 #: js/utils/musicutils-i18n.js:296
 #: js/utils/synthutils.js:181
@@ -4167,19 +4167,19 @@ msgstr "హై హ్యాట్"
 #: js/utils/synthutils.js:191
 #. TRANS: musical instrument
 msgid "cymbal closed"
-msgstr ""
+msgstr "సింబల్ క్లోజ్డ్"
 
 #: js/utils/musicutils-i18n.js:302
 #: js/utils/synthutils.js:193
 #. TRANS: musical instrument
 msgid "cymbal open"
-msgstr ""
+msgstr "సింబల్ ఓపెన్"
 
 #: js/utils/musicutils-i18n.js:303
 #: js/utils/synthutils.js:195
 #. TRANS: musical instrument
 msgid "cymbal pedal"
-msgstr ""
+msgstr "సింబల్ పెడల్"
 
 #: js/utils/musicutils-i18n.js:304
 #: js/utils/synthutils.js:197
@@ -4203,7 +4203,7 @@ msgstr "కౌ బెల్"
 #: js/utils/synthutils.js:203
 #. TRANS: musical instrument
 msgid "sonic cowbell"
-msgstr ""
+msgstr "సోనిక్ కౌబెల్"
 
 #: js/utils/musicutils-i18n.js:308
 #: js/utils/synthutils.js:205
@@ -4394,7 +4394,7 @@ msgstr "సమానం (7EDO)"
 #: js/utils/musicutils-temperament.js:292
 #: js/utils/musicutils-temperament.js:309
 msgid "Equal (17EDO)"
-msgstr ""
+msgstr "సమాన (17EDO)"
 
 #: js/utils/musicutils-temperament.js:293
 #: js/utils/musicutils-temperament.js:310
@@ -4418,7 +4418,7 @@ msgstr "పైథాగారియన్ (3-limit JI)"
 
 #: js/utils/play-only-mode.js:32
 msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
-msgstr ""
+msgstr "ప్లే-ఓన్లీ మోడ్ ప్రారంభించబడింది. పూర్తి Music Blocks అనుభవం కోసం, పెద్ద స్క్రీన్‌ను ఉపయోగించండి."
 
 #: js/utils/plugin-utils.js:106
 msgid "Security Warning"
@@ -4484,19 +4484,19 @@ msgstr "⚠️ సౌండ్ డిజేబుల్ చేయబడింద
 
 #: js/utils/utils-logic.js:433
 msgid "Invalid input passed to rational sum"
-msgstr ""
+msgstr "అకరణీయ సంఖ్యల మొత్తానికి చెల్లని ఇన్‌పుట్ పంపబడింది"
 
 #: js/utils/utils-logic.js:440
 msgid "Note calculation failed: zero denominator"
-msgstr ""
+msgstr "స్వర గణన విఫలమైంది: హారం సున్నాగా ఉంది"
 
 #: js/utils/camera-utils.js:207
 msgid "Your browser does not support the webcam"
-msgstr ""
+msgstr "మీ బ్రౌజర్ వెబ్‌క్యామ్‌కు మద్దతు ఇవ్వదు"
 
 #: js/utils/camera-utils.js:235
 msgid "Could not connect to camera"
-msgstr ""
+msgstr "కెమెరాకు కనెక్ట్ చేయలేకపోయాము"
 
 #: js/utils/musicutils-pitch.js:625
 #: js/utils/musicutils-pitch.js:666
@@ -4641,7 +4641,7 @@ msgstr "కొరకు డిక్షనరీలో విలువను స
 
 #: js/blocks/DictBlocks.js:468
 msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
-msgstr ""
+msgstr "Turtle key బ్లాక్ పెన్ పరిమాణం లేదా దిశ వంటి టర్టిల్ డిక్షనరీలోని కీని ఎంచుకుంటుంది."
 
 #: js/blocks/PenBlocks.js:30
 msgid "purple"
@@ -4885,7 +4885,7 @@ msgstr "స్టోర్-ఇన్ బ్లాక్ ఒక బాక్స�
 #: js/blocks/BoxesBlocks.js:570
 #: js/blocks/BoxesBlocks.js:651
 msgid "The box name is reserved."
-msgstr ""
+msgstr "ఈ బాక్స్ పేరు రిజర్వ్ చేయబడింది."
 
 #: js/blocks/BoxesBlocks.js:626
 #: js/blocks/EnsembleBlocks.js:444
@@ -5172,7 +5172,7 @@ msgstr "మౌస్ స్థానాన్ని సెట్ చేయండ
 
 #: js/blocks/EnsembleBlocks.js:433
 msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
-msgstr ""
+msgstr "Set mouse బ్లాక్ పేర్కొన్న మౌస్‌ను నిర్దిష్ట x మరియు y నిరూపకాల వద్ద ఉంచుతుంది."
 
 #: js/blocks/EnsembleBlocks.js:444
 #: js/blocks/EnsembleBlocks.js:461
@@ -5206,7 +5206,7 @@ msgstr "టర్టిల్ స్థానాన్ని సెట్ చే
 
 #: js/blocks/EnsembleBlocks.js:450
 msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
-msgstr ""
+msgstr "Set turtle బ్లాక్ పేర్కొన్న టర్టిల్‌ను నిర్దిష్ట x మరియు y నిరూపకాల వద్ద ఉంచుతుంది."
 
 #: js/blocks/EnsembleBlocks.js:497
 msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
@@ -5521,7 +5521,7 @@ msgstr "బేజియర్"
 
 #: js/blocks/GraphicsBlocks.js:613
 msgid "The Arc block moves the mouse in an arc."
-msgstr ""
+msgstr "Arc బ్లాక్ మౌస్‌ను వక్రమార్గంలో (ఆర్క్‌లో) కదిలిస్తుంది."
 
 #: js/blocks/GraphicsBlocks.js:620
 msgid "The Arc block moves the turtle in an arc."
@@ -5940,13 +5940,13 @@ msgstr "ప్రతిసారి నోటుకు 1/4 నోటుల స�
 #: js/turtleactions/MeterActions.js:167
 #: js/turtleactions/MeterActions.js:193
 msgid "BPM must be a positive number."
-msgstr ""
+msgstr "BPM ధనాత్మక సంఖ్య అయి ఉండాలి."
 
 #: js/blocks/MeterBlocks.js:1261
 #: js/turtleactions/MeterActions.js:172
 #: js/turtleactions/MeterActions.js:198
 msgid "Beat value must be a positive number."
-msgstr ""
+msgstr "బీట్ విలువ ధనాత్మక సంఖ్య అయి ఉండాలి."
 
 #: js/blocks/MeterBlocks.js:1377
 #. TRANS: anacrusis
@@ -5959,7 +5959,7 @@ msgstr "బీట్‌కు ముందు వచ్చే ఏవైనా �
 
 #: js/blocks/MeterBlocks.js:1425
 msgid "Pickup value cannot be negative."
-msgstr ""
+msgstr "పికప్ విలువ రుణాత్మకంగా ఉండకూడదు."
 
 #: js/blocks/MeterBlocks.js:1454
 msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
@@ -6124,7 +6124,7 @@ msgstr "క్రిస్సెండో"
 
 #: js/blocks/WidgetBlocks.js:118
 msgid "The widget could not be loaded. Check your connection and try again."
-msgstr ""
+msgstr "విడ్జెట్‌ను లోడ్ చేయలేకపోయాము. మీ ఇంటర్నెట్ కనెక్షన్ తనిఖీ చేసి మళ్లీ ప్రయత్నించండి."
 
 #: js/blocks/WidgetBlocks.js:288
 #: js/widgets/timbre.js:427
@@ -6247,12 +6247,12 @@ msgstr "కస్టమ్ మోడ్"
 
 #: js/blocks/WidgetBlocks.js:1014
 msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
-msgstr ""
+msgstr "Chord progression బ్లాక్ డయాటోనిక్ కార్డ్స్‌ను అన్వేషించడానికి మరియు సంగీత ప్రోగ్రెషన్‌లను రూపొందించడానికి ఒక సాధనాన్ని తెరుస్తుంది."
 
 #: js/blocks/WidgetBlocks.js:1022
 #. TRANS: musical chord progression builder
 msgid "chord progression"
-msgstr ""
+msgstr "కార్డ్ ప్రోగ్రెషన్"
 
 #: js/blocks/WidgetBlocks.js:1103
 msgid "The Tempo block opens a metronome to visualize the beat."
@@ -6274,7 +6274,7 @@ msgstr "పిచ్ డ్రమ్ మ్యాట్రిక్స్ పి
 #: js/blocks/WidgetBlocks.js:1287
 #. TRANS: makes a mapping between pitches and drum sounds
 msgid "pitch drum"
-msgstr ""
+msgstr "పిచ్ డ్రమ్"
 
 #: js/blocks/WidgetBlocks.js:1357
 msgid "You must have at least one pitch block and one drum block in the matrix."
@@ -6411,7 +6411,7 @@ msgstr "స్వింగ్ విల్యూ"
 
 #: js/blocks/RhythmBlocks.js:420
 msgid "Swing value must be greater than 0."
-msgstr ""
+msgstr "స్వింగ్ విలువ 0 కంటే ఎక్కువ ఉండాలి."
 
 #: js/blocks/RhythmBlocks.js:446
 msgid "The Skip notes block will cause notes to be skipped."
@@ -6424,11 +6424,11 @@ msgstr "స్కిప్ నోట్స్"
 
 #: js/blocks/RhythmBlocks.js:498
 msgid "Skip factor must be a positive number greater than 0."
-msgstr ""
+msgstr "స్కిప్ కారకం 0 కంటే పెద్ద ధనాత్మక సంఖ్య అయి ఉండాలి."
 
 #: js/blocks/RhythmBlocks.js:507
 msgid "Skip factor must be a whole number. Rounded down to %s."
-msgstr ""
+msgstr "స్కిప్ కారకం పూర్ణ సంఖ్య అయి ఉండాలి. %s కు రౌండ్ డౌన్ చేయబడింది."
 
 #: js/blocks/RhythmBlocks.js:550
 msgid "The Multiply note value block changes the duration of notes by changing their note values."
@@ -6441,7 +6441,7 @@ msgstr "నోట్ విల్యూను ఎటువంటిని గట
 
 #: js/blocks/RhythmBlocks.js:591
 msgid "Multiply note value must be greater than 0."
-msgstr ""
+msgstr "గుణకార స్వర విలువ 0 కంటే ఎక్కువ ఉండాలి."
 
 #: js/blocks/RhythmBlocks.js:616
 msgid "The Tie block works on pairs of notes, combining them into one note."
@@ -6531,7 +6531,7 @@ msgstr "ఉదాహరణ యొక్క అవుట్‌పుట్: స�
 
 #: js/blocks/FlowBlocks.js:172
 msgid "Duplicate value must be at least 1."
-msgstr ""
+msgstr "డూప్లికేట్ విలువ కనీసం 1 అయి ఉండాలి."
 
 #: js/blocks/FlowBlocks.js:341
 msgid "The Default block is used inside of a Switch to define the default action."
@@ -6597,7 +6597,7 @@ msgstr "ఈ పరిస్థితి నిజమేనంతలే విర
 
 #: js/blocks/FlowBlocks.js:856
 msgid "while"
-msgstr "రాయు "
+msgstr "అయినంతవరకు"
 
 #: js/blocks/FlowBlocks.js:934
 #: js/blocks/FlowBlocks.js:945
@@ -6731,7 +6731,7 @@ msgstr "మాట్లాడు"
 
 #: js/blocks/MediaBlocks.js:624
 msgid "The Speak block reads its text aloud using the built-in speech synthesizer."
-msgstr ""
+msgstr "Speak బ్లాక్ అంతర్నిర్మిత స్పీచ్ సింథసైజర్ ఉపయోగించి తన టెక్స్ట్‌ను బిగ్గరగా చదువుతుంది."
 
 #: js/blocks/MediaBlocks.js:674
 msgid "camera"
@@ -7115,15 +7115,15 @@ msgstr "ఫ్లోట్ను భాగంగా మార్చు"
 
 #: js/blocks/ExtrasBlocks.js:89
 msgid "record notation"
-msgstr ""
+msgstr "నొటేషన్ రికార్డ్ చేయి"
 
 #: js/blocks/ExtrasBlocks.js:92
 msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
-msgstr ""
+msgstr "Record notation బ్లాక్ సంగీతం వాయిస్తుండగానే దాన్ని నమోదు చేసి, షీట్ మ్యూజిక్‌గా సేవ్ చేసుకునేందుకు సహాయపడుతుంది."
 
 #: js/blocks/ExtrasBlocks.js:125
 msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
-msgstr ""
+msgstr "Save as ABC బ్లాక్ Record notation బ్లాక్‌తో రికార్డ్ చేసిన స్వరాలను ABC ఫైల్‌గా సేవ్ చేస్తుంది."
 
 #: js/blocks/ExtrasBlocks.js:133
 msgid "save as ABC"
@@ -7138,7 +7138,7 @@ msgstr "శీర్షిక"
 
 #: js/blocks/ExtrasBlocks.js:167
 msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
-msgstr ""
+msgstr "Save as Lilypond బ్లాక్ Record notation బ్లాక్‌తో రికార్డ్ చేసిన స్వరాలను Lilypond ఫైల్‌గా సేవ్ చేస్తుంది."
 
 #: js/blocks/ExtrasBlocks.js:175
 msgid "save as Lilypond"
@@ -7146,7 +7146,7 @@ msgstr "లిలీపాండ్ రూపంలో భద్రపరచు"
 
 #: js/blocks/ExtrasBlocks.js:209
 msgid "The Save as SVG block saves the mouse artwork as an SVG file."
-msgstr ""
+msgstr "Save as SVG బ్లాక్ మౌస్ ఆర్ట్‌వర్క్‌ను SVG ఫైల్‌గా సేవ్ చేస్తుంది."
 
 #: js/blocks/ExtrasBlocks.js:215
 msgid "save as SVG"
@@ -7154,11 +7154,11 @@ msgstr "SVG రూపంలో భద్రపరచు"
 
 #: js/blocks/ExtrasBlocks.js:270
 msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
-msgstr ""
+msgstr "Save as MusicXML బ్లాక్ Record notation బ్లాక్‌తో రికార్డ్ చేసిన స్వరాలను MusicXML ఫైల్‌గా సేవ్ చేస్తుంది."
 
 #: js/blocks/ExtrasBlocks.js:278
 msgid "save as MusicXML"
-msgstr ""
+msgstr "MusicXML గా సేవ్ చేయి"
 
 #: js/blocks/ExtrasBlocks.js:309
 msgid "no background"
@@ -7329,11 +7329,11 @@ msgstr "నంబర్ బ్లాక్ ఒక సంఖ్యను ఉం�
 
 #: js/blocks/NumberBlocks.js:966
 msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
-msgstr ""
+msgstr "Clamp బ్లాక్ ఒక సంఖ్యను కనిష్ట మరియు గరిష్ట పరిధిలో ఉండేలా పరిమితం చేస్తుంది."
 
 #: js/blocks/NumberBlocks.js:974
 msgid "clamp"
-msgstr ""
+msgstr "క్లాంప్"
 
 #: js/blocks/ProgramBlocks.js:43
 msgid "The Load-heap-from-app block loads the heap from a web page."
@@ -7347,7 +7347,7 @@ msgstr "అప్‌ను నుండి హీప్ కంటెంట్‌
 #: js/blocks/ProgramBlocks.js:93
 #: js/blocks/ProgramBlocks.js:197
 msgid "The heap name is reserved."
-msgstr ""
+msgstr "ఈ హీప్ పేరు రిజర్వ్ చేయబడింది."
 
 #: js/blocks/ProgramBlocks.js:105
 #: js/blocks/ProgramBlocks.js:204
@@ -7418,7 +7418,7 @@ msgstr "డిక్షనరీను లోడ్ చేయండి"
 #: js/blocks/ProgramBlocks.js:574
 #: js/turtleactions/DictActions.js:363
 msgid "The dictionary name is reserved."
-msgstr ""
+msgstr "ఈ డిక్షనరీ పేరు రిజర్వ్ చేయబడింది."
 
 #: js/blocks/ProgramBlocks.js:492
 msgid "The file you selected does not contain a valid dictionary."
@@ -7522,7 +7522,7 @@ msgstr "కనెక్షన్ సంఖ్య"
 
 #: js/blocks/ProgramBlocks.js:1313
 msgid "Cannot connect a block to its own ancestor."
-msgstr ""
+msgstr "ఒక బ్లాక్‌ను దాని పూర్వీక బ్లాక్‌కు కనెక్ట్ చేయలేము."
 
 #: js/blocks/ProgramBlocks.js:1403
 msgid "The Make block block creates a new block."
@@ -7575,11 +7575,11 @@ msgstr "దయచేసి ఈ సైట్ కోసం పాప్‌అప�
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:44
 msgid "Number of notes must be at least 1."
-msgstr ""
+msgstr "స్వరాల సంఖ్య కనీసం 1 అయి ఉండాలి."
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:50
 msgid "Maximum number of notes is %s."
-msgstr ""
+msgstr "గరిష్ట స్వరాల సంఖ్య %s."
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:119
 #: js/blocks/RhythmBlockPaletteBlocks.js:353
@@ -7694,7 +7694,7 @@ msgstr "ఇన్‌పుట్-విలువ బ్లాక్ ఇన్‌
 
 #: js/blocks/SensorsBlocks.js:200
 msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
-msgstr ""
+msgstr "Pitch బ్లాక్ మైక్రోఫోన్ గుర్తించిన అత్యంత బలమైన పౌనఃపున్యాన్ని హెర్ట్జ్‌లో అందిస్తుంది."
 
 #: js/blocks/SensorsBlocks.js:263
 msgid "loudness"
@@ -7947,7 +7947,7 @@ msgstr "అది చిక్కగా ప్రతిపాదన చేసే
 
 #: js/blocks/ActionBlocks.js:1329
 msgid "You can rename an Action block to give a music chunk a helpful name."
-msgstr ""
+msgstr "సంగీత భాగానికి ఉపయోగకరమైన పేరు ఇవ్వడానికి మీరు Action బ్లాక్ పేరును మార్చవచ్చు."
 
 #: js/blocks/ActionBlocks.js:1519
 msgid "define temperament"
@@ -8056,7 +8056,7 @@ msgstr "రేషియో ఇంటర్వల్"
 #: js/blocks/IntervalsBlocks.js:1115
 #: js/turtleactions/IntervalsActions.js:667
 msgid "Ratio must be a number greater than 0"
-msgstr ""
+msgstr "నిష్పత్తి 0 కంటే పెద్ద సంఖ్య అయి ఉండాలి"
 
 #: js/blocks/IntervalsBlocks.js:1140
 msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
@@ -8168,7 +8168,7 @@ msgstr "ధ్వనిలో స్కాలర్ మారుతోంది"
 
 #: js/blocks/PitchBlocks.js:261
 msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
-msgstr ""
+msgstr "Scalar change in pitch బ్లాక్ ప్రస్తుతం వాయిస్తున్న పిచ్ మరియు మునుపటి పిచ్ మధ్య తేడాను (స్కేల్ దశలలో) చూపుతుంది."
 
 #: js/blocks/PitchBlocks.js:274
 #: js/blocks/PitchBlocks.js:492
@@ -8379,7 +8379,7 @@ msgstr "రేషియో ద్వారా ట్రాన్స్పోజ�
 
 #: js/blocks/PitchBlocks.js:1356
 msgid "Ratio must be greater than 0"
-msgstr ""
+msgstr "నిష్పత్తి 0 కంటే ఎక్కువ ఉండాలి"
 
 #: js/blocks/PitchBlocks.js:1413
 #. TRANS: down sixth means the note is five scale degrees below current note
@@ -8501,15 +8501,15 @@ msgstr "పిచ్ బ్లాక్ నోట్ యొక్క ఫ్ర�
 
 #: js/blocks/PitchBlocks.js:2078
 msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
-msgstr ""
+msgstr "ఆక్టేవ్ సంఖ్యను మార్చడం వల్ల పిచ్ పేరు మారదు కానీ స్వరం పైస్థాయిలో లేదా కిందిస్థాయిలో వినిపిస్తుంది."
 
 #: js/turtleactions/DictActions.js:195
 msgid "Unknown key: %s"
-msgstr ""
+msgstr "తెలియని కీ: %s"
 
 #: js/turtleactions/DictActions.js:241
 msgid "Cannot set read-only key: %s"
-msgstr ""
+msgstr "చదవడానికి మాత్రమే ఉన్న కీని మార్చలేము: %s"
 
 #: js/turtleactions/DictActions.js:276
 msgid "font"
@@ -8517,7 +8517,7 @@ msgstr "ఫాంట్"
 
 #: js/turtleactions/DictActions.js:367
 msgid "The key name is reserved."
-msgstr ""
+msgstr "ఈ కీ పేరు రిజర్వ్ చేయబడింది."
 
 #: js/turtleactions/DictActions.js:407
 #: js/turtleactions/DictActions.js:424
@@ -8546,19 +8546,19 @@ msgstr "నిమిషానికి బీట్స్ తప్పనిస�
 
 #: js/turtleactions/OrnamentActions.js:49
 msgid "Staccato value must be a positive number."
-msgstr ""
+msgstr "స్టాకాటో విలువ ధనాత్మక సంఖ్య అయి ఉండాలి."
 
 #: js/turtleactions/OrnamentActions.js:79
 msgid "Slur value must be a positive number."
-msgstr ""
+msgstr "స్లర్ విలువ ధనాత్మక సంఖ్య అయి ఉండాలి."
 
 #: js/turtleactions/OrnamentActions.js:117
 msgid "Neighbor interval must be a finite number."
-msgstr ""
+msgstr "నెయిబర్ విరామం పరిమిత సంఖ్య అయి ఉండాలి."
 
 #: js/turtleactions/OrnamentActions.js:123
 msgid "Neighbor note value must be a positive number."
-msgstr ""
+msgstr "నెయిబర్ స్వర విలువ ధనాత్మక సంఖ్య అయి ఉండాలి."
 
 #: js/turtleactions/VolumeActions.js:359
 msgid "Synth not found: %s"
@@ -8566,21 +8566,21 @@ msgstr "సింథ్ కనుగొనబడలేదు: %s"
 
 #: js/turtleactions/RhythmActions.js:100
 msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
-msgstr ""
+msgstr "ఈ స్వరం వాయించడానికి చాలా ఎక్కువ వ్యవధి కలిగి ఉంది. తక్కువ మిల్లీసెకన్లను ప్రయత్నించండి, లేదా Multiply note value బ్లాక్‌లో చిన్న సంఖ్యను ఉపయోగించండి."
 
 #: js/turtleactions/RhythmActions.js:103
 msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
-msgstr ""
+msgstr "ఈ స్వరం వాయించడానికి చాలా ఎక్కువ వ్యవధి కలిగి ఉంది. చిన్న స్వరాన్ని ప్రయత్నించండి, లేదా Multiply note value బ్లాక్‌లో పెద్ద సంఖ్యను ఉపయోగించండి."
 
 #: js/turtleactions/RhythmActions.js:195
 msgid "Neighbor note value is too large for the current note duration."
-msgstr ""
+msgstr "ప్రస్తుత స్వర వ్యవధికి నెయిబర్ స్వర విలువ చాలా పెద్దది."
 
 #: js/turtleactions/RhythmActions.js:278
 #: js/turtleactions/RhythmActions.js:296
 #: js/turtleactions/RhythmActions.js:305
 msgid "Dot value must be a finite number."
-msgstr ""
+msgstr "డాట్ విలువ పరిమిత సంఖ్య అయి ఉండాలి."
 
 #: js/turtleactions/RhythmActions.js:286
 msgid "An argument of -1 results in a note value of 0."
@@ -8588,7 +8588,7 @@ msgstr "ఆర్గ్యుమెంట్ -1 యొక్క పరిణా�
 
 #: js/turtleactions/RhythmActions.js:493
 msgid "The number in the Multiply note value block is too small. Try a bigger number."
-msgstr ""
+msgstr "Multiply note value బ్లాక్‌లోని సంఖ్య చాలా చిన్నది. పెద్ద సంఖ్యను ప్రయత్నించండి."
 
 #: js/turtleactions/IntervalsActions.js:257
 msgid "one"
@@ -8637,7 +8637,7 @@ msgstr "పైన"
 
 #: js/turtleactions/IntervalsActions.js:301
 msgid "steps"
-msgstr ""
+msgstr "దశలు"
 
 #: js/turtleactions/IntervalsActions.js:309
 msgid "plus"
@@ -8646,7 +8646,7 @@ msgstr "ప్లస్"
 #: js/turtleactions/IntervalsActions.js:444
 #: js/widgets/modewidget.js:665
 msgid "Invalid mode name."
-msgstr ""
+msgstr "చెల్లని మోడ్ పేరు."
 
 #: js/turtleactions/IntervalsActions.js:463
 msgid "Adding missing pitch number 0."
@@ -8658,11 +8658,11 @@ msgstr "నకిలీవేయబడిన పిచ్ సంఖ్యలన�
 
 #: js/turtleactions/IntervalsActions.js:545
 msgid "Scalar interval must be within -63 to 69."
-msgstr ""
+msgstr "స్కేలార్ విరామం -63 నుండి 69 లోపు ఉండాలి."
 
 #: js/turtleactions/IntervalsActions.js:731
 msgid "The custom mode does not fit the new tuning, so it was reset."
-msgstr ""
+msgstr "కస్టమ్ మోడ్ కొత్త ట్యూనింగ్‌కు సరిపోదు, అందువల్ల అది రీసెట్ చేయబడింది."
 
 #: js/turtleactions/PitchActions.js:368
 msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
@@ -8682,11 +8682,11 @@ msgstr "విబ్రాటో రేట్ 0 కంటే ఎక్కువ 
 
 #: js/turtleactions/ToneActions.js:284
 msgid "Chorus rate must be greater than 0."
-msgstr ""
+msgstr "కోరస్ రేటు 0 కంటే ఎక్కువ ఉండాలి."
 
 #: js/turtleactions/ToneActions.js:291
 msgid "Chorus delay time must be greater than or equal to 0."
-msgstr ""
+msgstr "కోరస్ ఆలస్య సమయం 0 లేదా అంతకంటే ఎక్కువ ఉండాలి."
 
 #: js/turtleactions/ToneActions.js:298
 #: js/turtleactions/ToneActions.js:456
@@ -8696,19 +8696,19 @@ msgstr "డెప్త్ అవుట్ ఆఫ్ రేంజ్ లో ఉ�
 
 #: js/turtleactions/ToneActions.js:377
 msgid "Phaser rate must be greater than 0."
-msgstr ""
+msgstr "ఫేజర్ రేటు 0 కంటే ఎక్కువ ఉండాలి."
 
 #: js/turtleactions/ToneActions.js:384
 msgid "Phaser octaves must be greater than or equal to 0."
-msgstr ""
+msgstr "ఫేజర్ ఆక్టేవ్‌లు 0 లేదా అంతకంటే ఎక్కువ ఉండాలి."
 
 #: js/turtleactions/ToneActions.js:391
 msgid "Phaser base frequency must be greater than 0."
-msgstr ""
+msgstr "ఫేజర్ మూల పౌనఃపున్యం 0 కంటే ఎక్కువ ఉండాలి."
 
 #: js/turtleactions/ToneActions.js:448
 msgid "Tremolo frequency must be greater than 0."
-msgstr ""
+msgstr "ట్రెమోలో పౌనఃపున్యం 0 కంటే ఎక్కువ ఉండాలి."
 
 #: js/turtleactions/ToneActions.js:508
 msgid "Distortion must be from 0 to 100."
@@ -8721,11 +8721,11 @@ msgstr "పార్షియల్ 0 నుండి కనీసం ఎక్�
 
 #: js/turtleactions/ToneActions.js:547
 msgid "Partial must be less than or equal to %s."
-msgstr ""
+msgstr "పార్షియల్ %s లేదా అంతకంటే తక్కువ ఉండాలి."
 
 #: js/turtleactions/ToneActions.js:555
 msgid "Partial must be a whole number."
-msgstr ""
+msgstr "పార్షియల్ పూర్ణ సంఖ్య అయి ఉండాలి."
 
 #: js/turtleactions/ToneActions.js:601
 #: js/turtleactions/ToneActions.js:633
@@ -8772,11 +8772,11 @@ msgstr "కొత్త చర్య బ్లాక్ సృష్టించ
 
 #: js/widgets/PitchStaircaseWindow.js:58
 msgid "Pitch Staircase opened"
-msgstr ""
+msgstr "పిచ్ స్టెయిర్‌కేస్ తెరవబడింది"
 
 #: js/widgets/PitchStaircaseWindow.js:87
 msgid "Pitch Staircase closed"
-msgstr ""
+msgstr "పిచ్ స్టెయిర్‌కేస్ మూసివేయబడింది"
 
 #: js/widgets/PitchStaircaseWindow.js:148
 #: js/widgets/aidebugger.js:900
@@ -8788,7 +8788,7 @@ msgstr "విస్తరించు"
 
 #: js/widgets/ReflectionBackend.js:48
 msgid "Reflection is not available on this host. The backend URL could not be determined."
-msgstr ""
+msgstr "ఈ హోస్ట్‌లో రిఫ్లెక్షన్ అందుబాటులో లేదు. బ్యాకెండ్ URL ను గుర్తించలేకపోయాము."
 
 #: js/widgets/ReflectionReport.js:71
 msgid "No conversation to save."
@@ -8800,11 +8800,11 @@ msgstr "నోట్లపై క్లిక్ చేయడానికి క
 
 #: js/widgets/LegoBricksLayout.js:51
 msgid "LEGO Bricks opened"
-msgstr ""
+msgstr "LEGO Bricks తెరవబడింది"
 
 #: js/widgets/LegoBricksLayout.js:56
 msgid "LEGO Bricks closed"
-msgstr ""
+msgstr "LEGO Bricks మూసివేయబడింది"
 
 #: js/widgets/LegoBricksLayout.js:98
 #: js/widgets/phrasemaker.js:785
@@ -8822,31 +8822,31 @@ msgstr "వెబ్‌క్యామ్"
 
 #: js/widgets/LegoBricksLayout.js:190
 msgid "Click upload button to add an image"
-msgstr ""
+msgstr "చిత్రాన్ని జోడించడానికి అప్‌లోడ్ బటన్‌పై క్లిక్ చేయండి"
 
 #: js/widgets/LegoBricksLayout.js:236
 msgid "Instrument:"
-msgstr ""
+msgstr "వాయిద్యం:"
 
 #: js/widgets/LegoBricksLayout.js:262
 msgid "Zoom:"
-msgstr ""
+msgstr "జూమ్:"
 
 #: js/widgets/LegoBricksLayout.js:297
 msgid "Column Spacing:"
-msgstr ""
+msgstr "నిలువు వరుసల అంతరం:"
 
 #: js/widgets/LegoBricksLayout.js:332
 msgid "Eye Dropper:"
-msgstr ""
+msgstr "ఐ డ్రాపర్:"
 
 #: js/widgets/LegoBricksLayout.js:344
 msgid "Click to activate eye dropper mode"
-msgstr ""
+msgstr "ఐ డ్రాపర్ మోడ్‌ను సక్రియం చేయడానికి క్లిక్ చేయండి"
 
 #: js/widgets/LegoBricksLayout.js:357
 msgid "Background:"
-msgstr ""
+msgstr "నేపథ్యం:"
 
 #: js/widgets/LegoBricksMedia.js:83
 msgid "Image uploaded successfully"
@@ -8854,7 +8854,7 @@ msgstr "చిత్రం విజయవంతంగా అప్‌లోడ�
 
 #: js/widgets/LegoBricksMedia.js:154
 msgid "Photo captured"
-msgstr ""
+msgstr "ఫోటో తీయబడింది"
 
 #: js/widgets/LegoBricksMedia.js:159
 msgid "Webcam started"
@@ -8866,23 +8866,23 @@ msgstr "వెబ్‌క్యామ్ యాక్సెస్ నిరా�
 
 #: js/widgets/LegoBricksVisualization.js:233
 msgid "No colors were detected"
-msgstr ""
+msgstr "ఏ రంగులు గుర్తించబడలేదు"
 
 #: js/widgets/LegoBricksVisualization.js:256
 msgid "Color Detection Visualization"
-msgstr ""
+msgstr "రంగు గుర్తింపు దృశ్యీకరణ"
 
 #: js/widgets/MeterWidgetWindow.js:57
 msgid "Meter closed"
-msgstr ""
+msgstr "మీటర్ మూసివేయబడింది"
 
 #: js/widgets/MeterWidgetWindow.js:166
 msgid "Number of beats"
-msgstr ""
+msgstr "బీట్‌ల సంఖ్య"
 
 #: js/widgets/MeterWidgetWindow.js:180
 msgid "Beat note value"
-msgstr ""
+msgstr "బీట్ స్వర విలువ"
 
 #: js/widgets/PitchDrumMatrixPlayback.js:131
 #: js/widgets/pitchdrummatrix.js:302
@@ -8891,37 +8891,37 @@ msgstr "గ్రిడ్లో క్లిక్ చేసి గానాల
 
 #: js/widgets/PitchDrumMatrixWindow.js:103
 msgid "Pitch Drum Matrix closed"
-msgstr ""
+msgstr "పిచ్ డ్రమ్ మ్యాట్రిక్స్ మూసివేయబడింది"
 
 #: js/widgets/PitchStaircaseLayout.js:383
 msgid "Frequency ratio exceeds displayable range"
-msgstr ""
+msgstr "పౌనఃపున్య నిష్పత్తి చూపగల పరిధిని మించిపోయింది"
 
 #: js/widgets/PitchStaircaseSteps.js:233
 msgid "Frequency is outside supported range (27.5 Hz - 16744.04 Hz)."
-msgstr ""
+msgstr "పౌనఃపున్యం మద్దతు ఉన్న పరిధి వెలుపల ఉంది (27.5 Hz - 16744.04 Hz)."
 
 #: js/widgets/PitchStaircaseSteps.js:256
 msgid "Ratio exceeds maximum supported precision."
-msgstr ""
+msgstr "నిష్పత్తి గరిష్ట మద్దతు ఖచ్చితత్వాన్ని మించిపోయింది."
 
 #: js/widgets/ReflectionChatLog.js:53
 msgid "Thinking"
-msgstr ""
+msgstr "ఆలోచిస్తోంది"
 
 #: js/widgets/ReflectionSession.js:113
 #: js/widgets/ReflectionSession.js:200
 msgid "Reading code"
-msgstr ""
+msgstr "కోడ్ చదువుతోంది"
 
 #: js/widgets/ReflectionSession.js:151
 msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with: "
-msgstr ""
+msgstr "విశ్లేషణ కోసం రిఫ్లెక్షన్ మీ ప్రస్తుత ప్రాజెక్ట్ డేటాను బాహ్య సర్వర్‌కు పంపుతుంది. మీ ప్రాజెక్ట్ బ్లాక్‌లు మరియు నిర్మాణం దీనితో పంచుకోబడతాయి: "
 
 #: js/widgets/ReflectionSession.js:159
 #: js/widgets/aidebugger.js:1156
 msgid "Nothing was sent. Your project stays here until you agree."
-msgstr ""
+msgstr "ఏమీ పంపబడలేదు. మీరు అంగీకరించే వరకు మీ ప్రాజెక్ట్ ఇక్కడే ఉంటుంది."
 
 #: js/widgets/ReflectionSession.js:196
 msgid "No changes were detected in your project."
@@ -8929,11 +8929,11 @@ msgstr "మీ ప్రాజెక్ట్‌లో ఎటువంటి మ
 
 #: js/widgets/ReflectionSession.js:240
 msgid "Chat a little longer first. The summary needs at least 10 messages."
-msgstr ""
+msgstr "ముందుగా కొంచెం ఎక్కువ చాట్ చేయండి. సారాంశానికి కనీసం 10 సందేశాలు అవసరం."
 
 #: js/widgets/ReflectionSession.js:246
 msgid "Analyzing"
-msgstr ""
+msgstr "విశ్లేషిస్తోంది"
 
 #: js/widgets/ReflectionWindow.js:47
 msgid "Summary"
@@ -8959,15 +8959,15 @@ msgstr "రిఫ్రెష్ చేయండి"
 #: js/widgets/ReflectionWindow.js:113
 #: js/widgets/ReflectionWindow.js:114
 msgid "Type a message"
-msgstr ""
+msgstr "సందేశం టైప్ చేయండి"
 
 #: js/widgets/ReflectionWindow.js:135
 msgid "Send"
-msgstr ""
+msgstr "పంపండి"
 
 #: js/widgets/ReflectionWindow.js:176
 msgid "Reflection closed"
-msgstr ""
+msgstr "రిఫ్లెక్షన్ మూసివేయబడింది"
 
 #: js/widgets/RhythmRulerPlayback.js:52
 #: js/widgets/RhythmRulerPlayback.js:53
@@ -9036,19 +9036,19 @@ msgstr "హెచ్చరిక: మీ సాంపిల్ >1MB ఉన్న
 
 #: js/widgets/SamplerFiles.js:210
 msgid "Upload failed: Could not read the sample file."
-msgstr ""
+msgstr "అప్‌లోడ్ విఫలమైంది: శాంపిల్ ఫైల్‌ను చదవలేకపోయాము."
 
 #: js/widgets/SamplerFiles.js:220
 msgid "Upload failed: Reading the sample file was aborted."
-msgstr ""
+msgstr "అప్‌లోడ్ విఫలమైంది: శాంపిల్ ఫైల్ చదవడం నిలిపివేయబడింది."
 
 #: js/widgets/SamplerUI.js:92
 msgid "Sampler opened"
-msgstr ""
+msgstr "శాంప్లర్ తెరవబడింది"
 
 #: js/widgets/SamplerUI.js:249
 msgid "Sampler closed"
-msgstr ""
+msgstr "శాంప్లర్ మూసివేయబడింది"
 
 #: js/widgets/SamplerUI.js:259
 #: js/widgets/SamplerUI.js:853
@@ -9083,11 +9083,11 @@ msgstr "ప్రాంప్ట్"
 
 #: js/widgets/SamplerUI.js:366
 msgid "AI sample generation is not available."
-msgstr ""
+msgstr "AI శాంపిల్ రూపకల్పన అందుబాటులో లేదు."
 
 #: js/widgets/SamplerUI.js:434
 msgid "AI Sample Generation"
-msgstr ""
+msgstr "AI శాంపిల్ రూపకల్పన"
 
 #: js/widgets/SamplerUI.js:499
 msgid "Generating audio... (It may take up to 1 minute)"
@@ -9108,7 +9108,7 @@ msgstr "ఒక లోపం సంభవించింది."
 #: js/widgets/SamplerUI.js:618
 #: js/widgets/SamplerUI.js:836
 msgid "Microphone access denied."
-msgstr ""
+msgstr "మైక్రోఫోన్ అనుమతి నిరాకరించబడింది."
 
 #: js/widgets/SamplerUI.js:734
 #: js/widgets/SamplerTuner.js:292
@@ -9136,11 +9136,11 @@ msgstr "రీసెట్"
 
 #: js/widgets/aidebugger.js:232
 msgid "Debugger opened"
-msgstr ""
+msgstr "డీబగ్గర్ తెరవబడింది"
 
 #: js/widgets/aidebugger.js:242
 msgid "Debugger closed"
-msgstr ""
+msgstr "డీబగ్గర్ మూసివేయబడింది"
 
 #: js/widgets/aidebugger.js:263
 msgid "Reset conversation"
@@ -9153,7 +9153,7 @@ msgstr "చాట్‌ని ఎగుమతి చేయండి"
 #: js/widgets/aidebugger.js:276
 #: js/widgets/aidebugger.js:901
 msgid "Undo the change"
-msgstr ""
+msgstr "మార్పును వెనక్కి మార్చు"
 
 #: js/widgets/aidebugger.js:290
 msgid "Debugger initialized"
@@ -9161,87 +9161,87 @@ msgstr "డీబగ్గర్ ప్రారంభించబడింద�
 
 #: js/widgets/aidebugger.js:378
 msgid "AI Debugger conversation"
-msgstr ""
+msgstr "AI డీబగ్గర్ సంభాషణ"
 
 #: js/widgets/aidebugger.js:418
 msgid "Remove"
-msgstr ""
+msgstr "తొలగించు"
 
 #: js/widgets/aidebugger.js:437
 #: js/widgets/aidebugger.js:440
 msgid "Ask a question, or say what to change or make"
-msgstr ""
+msgstr "ఒక ప్రశ్న అడగండి, లేదా ఏమి మార్చాలో లేదా తయారు చేయాలో చెప్పండి"
 
 #: js/widgets/aidebugger.js:472
 msgid "Ask"
-msgstr ""
+msgstr "అడగండి"
 
 #: js/widgets/aidebugger.js:513
 #: js/widgets/aidebugger.js:514
 msgid "Borrow from another project"
-msgstr ""
+msgstr "మరొక ప్రాజెక్ట్ నుండి తీసుకోండి"
 
 #: js/widgets/aidebugger.js:527
 msgid "Change my project"
-msgstr ""
+msgstr "నా ప్రాజెక్ట్‌ను మార్చు"
 
 #: js/widgets/aidebugger.js:532
 msgid "Make a new project"
-msgstr ""
+msgstr "కొత్త ప్రాజెక్ట్‌ను తయారు చేయి"
 
 #: js/widgets/aidebugger.js:677
 #: js/widgets/aidebugger.js:1582
 msgid "Borrowing from"
-msgstr ""
+msgstr "దీని నుండి తీసుకుంటోంది"
 
 #: js/widgets/aidebugger.js:688
 msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-msgstr ""
+msgstr "Music Blocks డీబగ్గర్‌కు స్వాగతం! మీ ప్రాజెక్ట్ గురించి ఏదైనా అడగండి, లేదా మీకు కావలసింది టైప్ చేసి నా ప్రాజెక్ట్‌ను మార్చు లేదా కొత్త ప్రాజెక్ట్‌ను తయారు చేయి నొక్కండి."
 
 #: js/widgets/aidebugger.js:691
 msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-msgstr ""
+msgstr "Turtle Blocks డీబగ్గర్‌కు స్వాగతం! మీ ప్రాజెక్ట్ గురించి ఏదైనా అడగండి, లేదా మీకు కావలసింది టైప్ చేసి నా ప్రాజెక్ట్‌ను మార్చు లేదా కొత్త ప్రాజెక్ట్‌ను తయారు చేయి నొక్కండి."
 
 #: js/widgets/aidebugger.js:710
 msgid "Why won't my project play?"
-msgstr ""
+msgstr "నా ప్రాజెక్ట్ ఎందుకు ప్లే కావడం లేదు?"
 
 #: js/widgets/aidebugger.js:711
 msgid "Add drums to my song"
-msgstr ""
+msgstr "నా పాటకు డ్రమ్స్ జోడించు"
 
 #: js/widgets/aidebugger.js:712
 msgid "Make a song about rain"
-msgstr ""
+msgstr "వర్షం గురించి ఒక పాట తయారు చేయి"
 
 #: js/widgets/aidebugger.js:712
 msgid "a song about rain"
-msgstr ""
+msgstr "వర్షం గురించి ఒక పాట"
 
 #: js/widgets/aidebugger.js:715
 msgid "Why doesn't my drawing work?"
-msgstr ""
+msgstr "నా డ్రాయింగ్ ఎందుకు పని చేయడం లేదు?"
 
 #: js/widgets/aidebugger.js:716
 msgid "Add a star to my drawing"
-msgstr ""
+msgstr "నా డ్రాయింగ్‌కు ఒక నక్షత్రం జోడించు"
 
 #: js/widgets/aidebugger.js:717
 msgid "Make a colorful spiral"
-msgstr ""
+msgstr "రంగురంగుల స్పైరల్ తయారు చేయి"
 
 #: js/widgets/aidebugger.js:717
 msgid "a colorful spiral"
-msgstr ""
+msgstr "రంగురంగుల స్పైరల్"
 
 #: js/widgets/aidebugger.js:868
 #: js/widgets/aidebugger.js:880
 msgid "Do it for me"
-msgstr ""
+msgstr "నా కోసం చేయి"
 
 #: js/widgets/aidebugger.js:869
 msgid "Change my project the way this reply says"
-msgstr ""
+msgstr "ఈ సమాధానం చెప్పిన విధంగా నా ప్రాజెక్ట్‌ను మార్చు"
 
 #: js/widgets/aidebugger.js:946
 #: js/widgets/aidebugger.js:1635
@@ -9263,19 +9263,19 @@ msgstr "సర్వర్ లోపం: AI బ్యాకెండ్‌కి
 #: js/widgets/aidebugger.js:1029
 #: js/widgets/aidebugger.js:1283
 msgid "Could not reach the AI assistant. Please check your connection and try again."
-msgstr ""
+msgstr "AI సహాయకుడిని చేరుకోలేకపోయాము. దయచేసి మీ కనెక్షన్‌ను తనిఖీ చేసి మళ్లీ ప్రయత్నించండి."
 
 #: js/widgets/aidebugger.js:1070
 msgid "Debugger is typing..."
-msgstr ""
+msgstr "డీబగ్గర్ టైప్ చేస్తోంది..."
 
 #: js/widgets/aidebugger.js:1076
 msgid "Debugger is typing"
-msgstr ""
+msgstr "డీబగ్గర్ టైప్ చేస్తోంది"
 
 #: js/widgets/aidebugger.js:1144
 msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with: "
-msgstr ""
+msgstr "విశ్లేషణ కోసం AI డీబగ్గర్ మీ ప్రస్తుత ప్రాజెక్ట్ డేటాను బాహ్య సర్వర్‌కు పంపుతుంది. మీ ప్రాజెక్ట్ బ్లాక్‌లు మరియు నిర్మాణం దీనితో పంచుకోబడతాయి: "
 
 #: js/widgets/aidebugger.js:1175
 msgid "Debugger error: Invalid project data format."
@@ -9283,7 +9283,7 @@ msgstr "డీబగ్గర్ లోపం: చెల్లని ప్ర�
 
 #: js/widgets/aidebugger.js:1181
 msgid "Loading your current project and initializing AI assistant..."
-msgstr ""
+msgstr "మీ ప్రస్తుత ప్రాజెక్ట్‌ను లోడ్ చేసి AI సహాయకుడిని ప్రారంభిస్తోంది..."
 
 #: js/widgets/aidebugger.js:1192
 msgid "Debugger error: Could not load project data."
@@ -9291,7 +9291,7 @@ msgstr "డీబగ్గర్ లోపం: ప్రాజెక్ట్ �
 
 #: js/widgets/aidebugger.js:1197
 msgid "Could not load project data. Starting with basic assistant..."
-msgstr ""
+msgstr "ప్రాజెక్ట్ డేటాను లోడ్ చేయలేకపోయాము. ప్రాథమిక సహాయకుడితో ప్రారంభిస్తున్నాము..."
 
 #: js/widgets/aidebugger.js:1216
 msgid "AI Debugger is not available on this host. The backend URL could not be determined."
@@ -9307,43 +9307,43 @@ msgstr "సర్వర్ లోపం: AI డీబగ్గర్‌ని �
 
 #: js/widgets/aidebugger.js:1350
 msgid "Hover to see this block in your project"
-msgstr ""
+msgstr "మీ ప్రాజెక్ట్‌లో ఈ బ్లాక్‌ను చూడటానికి దీనిపై కర్సర్ ఉంచండి"
 
 #: js/widgets/aidebugger.js:1515
 msgid "Your project is still loading. Please try again in a moment."
-msgstr ""
+msgstr "మీ ప్రాజెక్ట్ ఇంకా లోడ్ అవుతోంది. దయచేసి కాసేపట్లో మళ్లీ ప్రయత్నించండి."
 
 #: js/widgets/aidebugger.js:1540
 msgid "I'm still working on your last request. Please wait a moment."
-msgstr ""
+msgstr "నేను ఇంకా మీ మునుపటి అభ్యర్థనపై పని చేస్తున్నాను. దయచేసి కాసేపు వేచి ఉండండి."
 
 #: js/widgets/aidebugger.js:1560
 msgid "Tell me what to change first, then I can do it for you."
-msgstr ""
+msgstr "ముందుగా ఏమి మార్చాలో చెప్పండి, అప్పుడు నేను దాన్ని మీ కోసం చేయగలను."
 
 #: js/widgets/aidebugger.js:1583
 msgid "I changed your project. Press Undo to go back."
-msgstr ""
+msgstr "నేను మీ ప్రాజెక్ట్‌ను మార్చాను. వెనక్కి వెళ్లడానికి Undo నొక్కండి."
 
 #: js/widgets/aidebugger.js:1601
 msgid "Tell me what project to make, for example a drum beat or a song."
-msgstr ""
+msgstr "ఏ ప్రాజెక్ట్ తయారు చేయాలో చెప్పండి, ఉదాహరణకు ఒక డ్రమ్ బీట్ లేదా పాట."
 
 #: js/widgets/aidebugger.js:1608
 msgid "Make"
-msgstr ""
+msgstr "తయారు చేయి"
 
 #: js/widgets/aidebugger.js:1609
 msgid "I made a new project. Press Undo to get yours back."
-msgstr ""
+msgstr "నేను కొత్త ప్రాజెక్ట్‌ను తయారు చేశాను. మీ పాత ప్రాజెక్ట్ కోసం Undo నొక్కండి."
 
 #: js/widgets/aidebugger.js:1664
 msgid "Could not change the project. Please try again."
-msgstr ""
+msgstr "ప్రాజెక్ట్‌ను మార్చలేకపోయాము. దయచేసి మళ్లీ ప్రయత్నించండి."
 
 #: js/widgets/aidebugger.js:1741
 msgid "Your project is back to how it was before the change."
-msgstr ""
+msgstr "మీ ప్రాజెక్ట్ మార్పుకు ముందు ఉన్న స్థితికి తిరిగి వచ్చింది."
 
 #: js/widgets/aidebugger.js:1765
 msgid "Conversation reset."
@@ -9367,7 +9367,7 @@ msgstr "చాట్ క్లియర్ చేయబడింది."
 
 #: js/widgets/arpeggio.js:127
 msgid "Arpeggio opened"
-msgstr ""
+msgstr "ఆర్పెజియో తెరవబడింది"
 
 #: js/widgets/arpeggio.js:156
 #: js/widgets/pitchslider.js:303
@@ -9381,7 +9381,7 @@ msgstr "క్రిందకు జరుపు"
 
 #: js/widgets/arpeggio.js:208
 msgid "Arpeggio closed"
-msgstr ""
+msgstr "ఆర్పెజియో మూసివేయబడింది"
 
 #: js/widgets/arpeggio.js:404
 msgid "Click in the grid to add steps to the arpeggio."
@@ -9393,7 +9393,7 @@ msgstr "LEGO బ్రిక్స్ - %s పిచ్ వరుసలతో �
 
 #: js/widgets/meterwidget.js:249
 msgid "Meter opened"
-msgstr ""
+msgstr "మీటర్ తెరవబడింది"
 
 #: js/widgets/meterwidget.js:300
 msgid "Click in the circle to select strong beats for the meter."
@@ -9401,52 +9401,52 @@ msgstr "మీటర్కు బలంగా పడే టక్కరిని
 
 #: js/widgets/pitchdrummatrix.js:214
 msgid "Pitch Drum Matrix opened"
-msgstr ""
+msgstr "పిచ్ డ్రమ్ మ్యాట్రిక్స్ తెరవబడింది"
 
 #: js/widgets/plugin-dialog.js:210
 msgid "Load Plugin"
-msgstr ""
+msgstr "ప్లగిన్‌ను లోడ్ చేయి"
 
 #: js/widgets/plugin-dialog.js:216
 msgid "Select a built-in plugin to load, or upload a local file."
-msgstr ""
+msgstr "లోడ్ చేయడానికి అంతర్నిర్మిత ప్లగిన్‌ను ఎంచుకోండి, లేదా స్థానిక ఫైల్‌ను అప్‌లోడ్ చేయండి."
 
 #: js/widgets/plugin-dialog.js:225
 msgid "Choose built-in plugin..."
-msgstr ""
+msgstr "అంతర్నిర్మిత ప్లగిన్‌ను ఎంచుకోండి..."
 
 #: js/widgets/plugin-dialog.js:236
 msgid "Upload File"
-msgstr ""
+msgstr "ఫైల్ అప్‌లోడ్ చేయి"
 
 #: js/widgets/plugin-dialog.js:250
 msgid "Load"
-msgstr ""
+msgstr "లోడ్ చేయి"
 
 #: js/widgets/plugin-dialog.js:305
 #: js/widgets/plugin-dialog.js:379
 msgid "Delete Plugin"
-msgstr ""
+msgstr "ప్లగిన్‌ను తొలగించు"
 
 #: js/widgets/plugin-dialog.js:311
 msgid "Select the plugin you want to delete:"
-msgstr ""
+msgstr "మీరు తొలగించాలనుకుంటున్న ప్లగిన్‌ను ఎంచుకోండి:"
 
 #: js/widgets/plugin-dialog.js:385
 msgid "No custom plugins are currently loaded."
-msgstr ""
+msgstr "ప్రస్తుతం ఏ కస్టమ్ ప్లగిన్‌లు లోడ్ చేయబడలేదు."
 
 #: js/widgets/plugin-dialog.js:393
 msgid "OK"
-msgstr ""
+msgstr "సరే"
 
 #: js/widgets/reflection.js:334
 msgid "Reflection opened"
-msgstr ""
+msgstr "రిఫ్లెక్షన్ తెరవబడింది"
 
 #: js/widgets/reflection.js:358
 msgid "Reflection conversation"
-msgstr ""
+msgstr "రిఫ్లెక్షన్ సంభాషణ"
 
 #: js/widgets/reflection.js:370
 msgid "Reflect on your project."
@@ -9458,27 +9458,27 @@ msgstr "అదను విభజించడానికి రిడర్న�
 
 #: js/widgets/statistics.js:35
 msgid "Statistics opened"
-msgstr ""
+msgstr "గణాంకాలు తెరవబడ్డాయి"
 
 #: js/widgets/statistics.js:48
 msgid "Statistics closed"
-msgstr ""
+msgstr "గణాంకాలు మూసివేయబడ్డాయి"
 
 #: js/widgets/status.js:56
 msgid "Status opened"
-msgstr ""
+msgstr "స్థితి తెరవబడింది"
 
 #: js/widgets/status.js:66
 msgid "Status closed"
-msgstr ""
+msgstr "స్థితి మూసివేయబడింది"
 
 #: js/widgets/status.js:267
 msgid "harmony"
-msgstr ""
+msgstr "హార్మోనీ"
 
 #: js/widgets/status.js:908
 msgid "notes"
-msgstr ""
+msgstr "స్వరాలు"
 
 #: js/widgets/status.js:909
 msgid "interval"
@@ -9487,61 +9487,61 @@ msgstr "అంతరంవర్తన"
 #: js/widgets/status.js:911
 #. TRANS: the frequency ratio of the interval in just intonation, e.g. 5:4
 msgid "just ratio"
-msgstr ""
+msgstr "జస్ట్ నిష్పత్తి"
 
 #: js/widgets/status.js:913
 #. TRANS: the frequency ratio of the interval as it is actually played
 msgid "played ratio"
-msgstr ""
+msgstr "వాయించిన నిష్పత్తి"
 
 #: js/widgets/status.js:915
 #. TRANS: how far the played interval is from its just-intonation ratio, in cents
 msgid "cents from just"
-msgstr ""
+msgstr "జస్ట్ నుండి సెంట్లు"
 
 #: js/widgets/status.js:917
 #. TRANS: whether an interval above the bass is a perfect or imperfect consonance, or a dissonance
 msgid "consonance"
-msgstr ""
+msgstr "శ్రుతిమధురత"
 
 #: js/widgets/status.js:931
 #. TRANS: an imperfect consonance: a third or a sixth
 msgid "imperfect"
-msgstr ""
+msgstr "అసంపూర్ణం"
 
 #: js/widgets/status.js:933
 #. TRANS: a dissonant interval, e.g. a second, a seventh, or a fourth above the bass
 msgid "dissonant"
-msgstr ""
+msgstr "విరుద్ధ ధ్వని"
 
 #: js/widgets/status.js:961
 #. TRANS: two voices moving in the same direction a perfect fifth apart
 msgid "parallel fifths"
-msgstr ""
+msgstr "సమాంతర పంచమాలు"
 
 #: js/widgets/status.js:963
 #. TRANS: two voices moving in the same direction an octave apart
 msgid "parallel octaves"
-msgstr ""
+msgstr "సమాంతర ఆక్టేవ్‌లు"
 
 #: js/widgets/status.js:965
 #. TRANS: two voices moving in the same direction on the same note
 msgid "parallel unisons"
-msgstr ""
+msgstr "సమాంతర యూనిసన్‌లు"
 
 #: js/widgets/status.js:969
 #. TRANS: the outer voices move the same way into a fifth, the upper one by a leap
 msgid "hidden fifths"
-msgstr ""
+msgstr "దాగిన పంచమాలు"
 
 #: js/widgets/status.js:971
 #. TRANS: the outer voices move the same way into an octave, the upper one by a leap
 msgid "hidden octaves"
-msgstr ""
+msgstr "దాగిన ఆక్టేవ్‌లు"
 
 #: js/widgets/tempo.js:174
 msgid "Tempo opened"
-msgstr ""
+msgstr "టెంపో తెరవబడింది"
 
 #: js/widgets/tempo.js:190
 msgid "Adjust the tempo with the buttons."
@@ -9557,11 +9557,11 @@ msgstr "టార్గెట్ పిచ్"
 
 #: js/widgets/tuner.js:867
 msgid "Chromatic mode"
-msgstr ""
+msgstr "క్రోమాటిక్ మోడ్"
 
 #: js/widgets/tuner.js:875
 msgid "Target pitch mode"
-msgstr ""
+msgstr "లక్ష్య పిచ్ మోడ్"
 
 #: js/widgets/MusicKeyboardInput.js:462
 #: js/widgets/MusicKeyboardInput.js:474
@@ -9588,19 +9588,19 @@ msgstr "256 యొక్క అత్యధిక విలువ మీరి�
 
 #: js/widgets/SamplerTuner.js:299
 msgid "Start"
-msgstr ""
+msgstr "ప్రారంభించు"
 
 #: js/widgets/SamplerTuner.js:311
 msgid "Detected Pitch: "
-msgstr ""
+msgstr "గుర్తించిన పిచ్: "
 
 #: js/widgets/SamplerTuner.js:320
 msgid "Note: "
-msgstr ""
+msgstr "స్వరం: "
 
 #: js/widgets/TempoWindow.js:73
 msgid "Tempo closed"
-msgstr ""
+msgstr "టెంపో మూసివేయబడింది"
 
 #: js/widgets/TempoWindow.js:99
 msgid "Save tempo"
@@ -9613,7 +9613,7 @@ msgstr "టెంపో భద్రపరచండి"
 #: js/widgets/TempoTap.js:71
 #: js/widgets/TempoRows.js:100
 msgid "Tap tempo"
-msgstr ""
+msgstr "ట్యాప్ టెంపో"
 
 #: js/widgets/TimbrePanels.js:168
 #: js/widgets/timbre.js:357
@@ -9635,19 +9635,19 @@ msgstr "విబ్రాటో మొత్తం"
 
 #: js/widgets/TimbrePanels.js:628
 msgid "Attack"
-msgstr ""
+msgstr "అటాక్"
 
 #: js/widgets/TimbrePanels.js:628
 msgid "Decay"
-msgstr ""
+msgstr "డికే"
 
 #: js/widgets/TimbrePanels.js:628
 msgid "Sustain"
-msgstr ""
+msgstr "సస్టెయిన్"
 
 #: js/widgets/TimbrePanels.js:628
 msgid "Release"
-msgstr ""
+msgstr "రిలీజ్"
 
 #: js/widgets/TimbrePanels.js:942
 msgid "Filter already present."
@@ -9666,7 +9666,7 @@ msgstr "విరుప్తి మొత్తం"
 
 #: js/widgets/aiwidget.js:254
 msgid "Enter ABC notation containing at least one note."
-msgstr ""
+msgstr "కనీసం ఒక స్వరం ఉన్న ABC నొటేషన్‌ను నమోదు చేయండి."
 
 #: js/widgets/aiwidget.js:260
 msgid "New start block generated."
@@ -9674,15 +9674,15 @@ msgstr "కొత్త ప్రారంభ బ్లాక్ రూపొం
 
 #: js/widgets/aiwidget.js:270
 msgid "Unable to generate blocks."
-msgstr ""
+msgstr "బ్లాక్‌లను రూపొందించలేకపోయాము."
 
 #: js/widgets/aiwidget.js:312
 msgid "AI opened"
-msgstr ""
+msgstr "AI తెరవబడింది"
 
 #: js/widgets/aiwidget.js:340
 msgid "AI closed"
-msgstr ""
+msgstr "AI మూసివేయబడింది"
 
 #: js/widgets/aiwidget.js:360
 msgid "Generate blocks"
@@ -9697,7 +9697,7 @@ msgstr "API కీని సెట్ చేయండి"
 #: js/widgets/aiwidget.js:380
 #: js/widgets/aiwidget.js:386
 msgid "Enter your Groq API Key:"
-msgstr ""
+msgstr "మీ Groq API కీని నమోదు చేయండి:"
 
 #: js/widgets/aiwidget.js:451
 msgid "Audio not supported in this browser."
@@ -9709,7 +9709,7 @@ msgstr "సింథ్ లోపం: %s"
 
 #: js/widgets/aiwidget.js:680
 msgid "Enter text here"
-msgstr ""
+msgstr "ఇక్కడ టెక్స్ట్ నమోదు చేయండి"
 
 #: js/widgets/aiwidget.js:692
 #: planet/js/StringHelper.js:68
@@ -9723,7 +9723,7 @@ msgstr "దయచేసి ముందుగా సెట్టింగ్‌�
 
 #: js/widgets/oscilloscope.js:77
 msgid "Oscilloscope opened"
-msgstr ""
+msgstr "ఆసిలోస్కోప్ తెరవబడింది"
 
 #: js/widgets/oscilloscope.js:89
 msgid "Zoom In"
@@ -9735,19 +9735,19 @@ msgstr "దూరంగా జూమ్ చేయండి"
 
 #: js/widgets/oscilloscope.js:214
 msgid "Resume"
-msgstr ""
+msgstr "కొనసాగించు"
 
 #: js/widgets/oscilloscope.js:255
 msgid "Oscilloscope closed"
-msgstr ""
+msgstr "ఆసిలోస్కోప్ మూసివేయబడింది"
 
 #: js/widgets/timbre.js:256
 msgid "Timbre Widget opened"
-msgstr ""
+msgstr "టింబర్ విడ్జెట్ తెరవబడింది"
 
 #: js/widgets/timbre.js:322
 msgid "Timbre Widget closed"
-msgstr ""
+msgstr "టింబర్ విడ్జెట్ మూసివేయబడింది"
 
 #: js/widgets/timbre.js:529
 msgid "Add filter"
@@ -9759,7 +9759,7 @@ msgstr "టింబ్రె డిజైన్ సాధనాలను తె
 
 #: js/widgets/widgetWindows.js:591
 msgid "Window controls"
-msgstr ""
+msgstr "విండో నియంత్రణలు"
 
 #: js/widgets/widgetWindows.js:613
 #: js/widgets/widgetWindows.js:624
@@ -9787,19 +9787,19 @@ msgstr "విండోను గరిష్టీకరించండి"
 
 #: js/widgets/widgetWindows.js:728
 msgid "Widget toolbar"
-msgstr ""
+msgstr "విడ్జెట్ టూల్‌బార్"
 
 #: js/widgets/widgetWindows.js:1391
 msgid "Expand window"
-msgstr ""
+msgstr "విండోను విస్తరించు"
 
 #: js/widgets/RhythmRulerLayout.js:69
 msgid "Rhythm Maker opened"
-msgstr ""
+msgstr "రిథమ్ మేకర్ తెరవబడింది"
 
 #: js/widgets/RhythmRulerLayout.js:102
 msgid "Rhythm Maker closed"
-msgstr ""
+msgstr "రిథమ్ మేకర్ మూసివేయబడింది"
 
 #: js/widgets/RhythmRulerLayout.js:144
 msgid "Save rhythms"
@@ -9820,15 +9820,15 @@ msgstr "వృత్తాకార వీక్షణ"
 
 #: js/widgets/TempoTap.js:156
 msgid "Tap again to set tempo"
-msgstr ""
+msgstr "టెంపోను సెట్ చేయడానికి మళ్లీ ట్యాప్ చేయండి"
 
 #: js/widgets/musickeyboard.js:673
 msgid "Music Keyboard opened"
-msgstr ""
+msgstr "మ్యూజిక్ కీబోర్డ్ తెరవబడింది"
 
 #: js/widgets/musickeyboard.js:780
 msgid "Music Keyboard closed"
-msgstr ""
+msgstr "మ్యూజిక్ కీబోర్డ్ మూసివేయబడింది"
 
 #: js/widgets/musickeyboard.js:830
 #: js/widgets/phrasemaker.js:792
@@ -9841,7 +9841,7 @@ msgstr "మెట్రానోమ్"
 
 #: js/widgets/musickeyboard.js:1388
 msgid "No notes to save."
-msgstr ""
+msgstr "సేవ్ చేయడానికి స్వరాలు ఏవీ లేవు."
 
 #: js/widgets/musickeyboard.js:1635
 msgid "New action blocks generated."
@@ -9856,11 +9856,11 @@ msgstr "కొత్త చర్య బ్లాక్‌లు సృష్ట
 #: js/widgets/phrasemaker.js:956
 #: js/widgets/phrasemaker.js:957
 msgid "bell"
-msgstr ""
+msgstr "గంట"
 
 #: js/widgets/phrasemaker.js:710
 msgid "Phrase Maker opened"
-msgstr ""
+msgstr "ఫ్రేజ్ మేకర్ తెరవబడింది"
 
 #: js/widgets/phrasemaker.js:789
 msgid "Sort"
@@ -9868,7 +9868,7 @@ msgstr "వర్గీకరించండి"
 
 #: js/widgets/phrasemaker.js:1179
 msgid "Lyrics"
-msgstr ""
+msgstr "సాహిత్యం"
 
 #: js/widgets/phrasemaker.js:1298
 msgid "Click on the table to add notes."
@@ -9876,16 +9876,16 @@ msgstr "గానాలను జోడించడానికి టేబు�
 
 #: js/widgets/phrasemaker.js:1394
 msgid "Phrase Maker closed"
-msgstr ""
+msgstr "ఫ్రేజ్ మేకర్ మూసివేయబడింది"
 
 #: js/widgets/phrasemaker.js:3028
 msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
-msgstr ""
+msgstr "ఎగుమతి విండోను తెరవలేకపోయాము. ఇది తరచుగా బ్రౌజర్ పాప్-అప్ బ్లాకర్ వల్ల జరుగుతుంది — మీ సెట్టింగ్‌లను తనిఖీ చేసి మళ్లీ ప్రయత్నించండి."
 
 #: js/widgets/phrasemaker.js:3037
 #: js/widgets/phrasemaker.js:3041
 msgid "Music Matrix"
-msgstr ""
+msgstr "మ్యూజిక్ మ్యాట్రిక్స్"
 
 #: js/widgets/phrasemaker.js:3157
 #: js/widgets/phrasemaker.js:3314
@@ -9894,7 +9894,7 @@ msgstr "ట్యూప్లెట్ విలువ"
 
 #: js/widgets/phrasemaker.js:3211
 msgid "Download Matrix"
-msgstr ""
+msgstr "మ్యాట్రిక్స్ డౌన్‌లోడ్ చేయి"
 
 #: js/widgets/TemperamentUI.js:70
 #: js/widgets/TemperamentUI.js:858
@@ -9924,15 +9924,15 @@ msgstr "విభజనల సంఖ్య"
 
 #: js/widgets/TemperamentUI.js:756
 msgid "Maximum 57 divisions"
-msgstr ""
+msgstr "గరిష్టంగా 57 విభాగాలు"
 
 #: js/widgets/TemperamentUI.js:806
 msgid "Please enter pitch numbers between 0 and %s."
-msgstr ""
+msgstr "దయచేసి 0 మరియు %s మధ్య పిచ్ సంఖ్యలను నమోదు చేయండి."
 
 #: js/widgets/TemperamentUI.js:816
 msgid "Please enter a valid number of divisions."
-msgstr ""
+msgstr "దయచేసి చెల్లుబాటు అయ్యే విభాగాల సంఖ్యను నమోదు చేయండి."
 
 #: js/widgets/TemperamentUI.js:895
 msgid "ratio"
@@ -9944,16 +9944,16 @@ msgstr "పునరావృత్తి"
 
 #: js/widgets/TemperamentUI.js:944
 msgid "Please enter a recursion between 1 and 56."
-msgstr ""
+msgstr "దయచేసి 1 మరియు 56 మధ్య రికర్షన్ సంఖ్యను నమోదు చేయండి."
 
 #: js/widgets/TemperamentUI.js:960
 #: js/widgets/TemperamentUI.js:1001
 msgid "Please enter a valid ratio (e.g. 3:2) within the octave space."
-msgstr ""
+msgstr "దయచేసి ఆక్టేవ్ పరిధిలో చెల్లుబాటు అయ్యే నిష్పత్తిని (ఉదా. 3:2) నమోదు చేయండి."
 
 #: js/widgets/TemperamentUI.js:1146
 msgid "Please enter an octave ratio greater than 1 (e.g. 2:1)."
-msgstr ""
+msgstr "దయచేసి 1 కంటే పెద్ద ఆక్టేవ్ నిష్పత్తిని (ఉదా. 2:1) నమోదు చేయండి."
 
 #: js/widgets/TemperamentUI.js:1153
 msgid "The octave ratio has changed. This changes temperament significantly."
@@ -9961,75 +9961,75 @@ msgstr "ఆక్టేవ్ అనుపాతం మారింది. ఇ�
 
 #: js/widgets/temperament.js:91
 msgid "Maximum 57 divisions. For larger, use a dedicated tool."
-msgstr ""
+msgstr "గరిష్టంగా 57 విభాగాలు. అంతకంటే ఎక్కువ కోసం, ప్రత్యేక సాధనాన్ని ఉపయోగించండి."
 
 #: js/widgets/temperament.js:402
 msgid "modified"
-msgstr ""
+msgstr "మార్చబడింది"
 
 #: js/widgets/temperament.js:633
 msgid "active temperament"
-msgstr ""
+msgstr "సక్రియ టెంపరమెంట్"
 
 #: js/widgets/temperament.js:636
 msgid "12-EDO reference"
-msgstr ""
+msgstr "12-EDO సూచన"
 
 #: js/widgets/temperament.js:639
 msgid "no deviation"
-msgstr ""
+msgstr "వ్యత్యాసం లేదు"
 
 #: js/widgets/temperament.js:640
 msgid "sharp (+cents)"
-msgstr ""
+msgstr "షార్ప్ (+సెంట్లు)"
 
 #: js/widgets/temperament.js:641
 msgid "flat (-cents)"
-msgstr ""
+msgstr "ఫ్లాట్ (-సెంట్లు)"
 
 #: js/widgets/temperament.js:649
 msgid "Temperament visualizer circle"
-msgstr ""
+msgstr "టెంపరమెంట్ దృశ్యీకరణ వృత్తం"
 
 #: js/widgets/temperament.js:793
 msgid "Pitch"
-msgstr ""
+msgstr "పిచ్"
 
 #: js/widgets/temperament.js:794
 msgid "Step"
-msgstr ""
+msgstr "దశ"
 
 #: js/widgets/temperament.js:795
 msgid "Frequency (Hz)"
-msgstr ""
+msgstr "పౌనఃపున్యం (Hz)"
 
 #: js/widgets/temperament.js:796
 msgid "Cents dev. from 12-EDO"
-msgstr ""
+msgstr "12-EDO నుండి సెంట్ల వ్యత్యాసం"
 
 #: js/widgets/temperament.js:797
 msgid "Ratio"
-msgstr ""
+msgstr "నిష్పత్తి"
 
 #: js/widgets/temperament.js:1054
 msgid "scroll for all"
-msgstr ""
+msgstr "అన్నీ చూడటానికి స్క్రోల్ చేయండి"
 
 #: js/widgets/temperament.js:1054
 msgid "pitches"
-msgstr ""
+msgstr "పిచ్‌లు"
 
 #: js/widgets/temperament.js:1329
 msgid "Relative cents from 12-EDO (-50 to +50)"
-msgstr ""
+msgstr "12-EDO నుండి సాపేక్ష సెంట్లు (-50 నుండి +50)"
 
 #: js/widgets/temperament.js:1334
 msgid "Set cents"
-msgstr ""
+msgstr "సెంట్లు సెట్ చేయి"
 
 #: js/widgets/temperament.js:1354
 msgid "Reset to 12-EDO"
-msgstr ""
+msgstr "12-EDO కు రీసెట్ చేయి"
 
 #: js/widgets/temperament.js:1564
 msgid "Invalid temperament: %s. Skipping to next temperament."
@@ -10037,71 +10037,71 @@ msgstr "చెల్లని స్వభావం: %s. తదుపరి స�
 
 #: js/widgets/temperament.js:1615
 msgid "No temperament to export."
-msgstr ""
+msgstr "ఎగుమతి చేయడానికి టెంపరమెంట్ లేదు."
 
 #: js/widgets/temperament.js:1689
 #: js/widgets/temperament.js:1768
 msgid "Invalid .scl file: pitches must be strictly ascending above 1/1."
-msgstr ""
+msgstr "చెల్లని .scl ఫైల్: పిచ్‌లు ఖచ్చితంగా 1/1 కంటే ఆరోహణ క్రమంలో ఉండాలి."
 
 #: js/widgets/temperament.js:1729
 #: js/widgets/modewidget.js:1681
 msgid "Error reading JSON file: "
-msgstr ""
+msgstr "JSON ఫైల్ చదవడంలో లోపం: "
 
 #: js/widgets/temperament.js:1760
 #: js/widgets/modewidget.js:1694
 msgid "Error reading .scl file: "
-msgstr ""
+msgstr ".scl ఫైల్ చదవడంలో లోపం: "
 
 #: js/widgets/temperament.js:1775
 #: js/widgets/modewidget.js:1717
 msgid "Unsupported file type. Use .json or .scl."
-msgstr ""
+msgstr "మద్దతు లేని ఫైల్ రకం. .json లేదా .scl ఉపయోగించండి."
 
 #: js/widgets/temperament.js:1800
 msgid "Invalid temperament name."
-msgstr ""
+msgstr "చెల్లని టెంపరమెంట్ పేరు."
 
 #: js/widgets/temperament.js:1816
 msgid "Cannot import: no reference frequency."
-msgstr ""
+msgstr "దిగుమతి చేయలేము: సూచన పౌనఃపున్యం లేదు."
 
 #: js/widgets/temperament.js:1822
 msgid "Invalid temperament: octave ratio out of range."
-msgstr ""
+msgstr "చెల్లని టెంపరమెంట్: ఆక్టేవ్ నిష్పత్తి పరిధి వెలుపల ఉంది."
 
 #: js/widgets/temperament.js:1842
 msgid "Temperament imported: "
-msgstr ""
+msgstr "టెంపరమెంట్ దిగుమతి చేయబడింది: "
 
 #: js/widgets/temperament.js:1856
 #: js/widgets/modewidget.js:1560
 msgid "Export .scl"
-msgstr ""
+msgstr ".scl ఎగుమతి చేయి"
 
 #: js/widgets/temperament.js:1857
 #: js/widgets/modewidget.js:1561
 msgid "Export JSON"
-msgstr ""
+msgstr "JSON ఎగుమతి చేయి"
 
 #: js/widgets/temperament.js:1858
 #: js/widgets/modewidget.js:1562
 #: planet/js/StringHelper.js:43
 msgid "Import"
-msgstr ""
+msgstr "దిగుమతి చేయి"
 
 #: js/widgets/temperament.js:2235
 msgid "Temperament opened"
-msgstr ""
+msgstr "టెంపరమెంట్ తెరవబడింది"
 
 #: js/widgets/temperament.js:2265
 msgid "Temperament closed"
-msgstr ""
+msgstr "టెంపరమెంట్ మూసివేయబడింది"
 
 #: js/widgets/temperament.js:2277
 msgid "Play all pitches"
-msgstr ""
+msgstr "అన్ని పిచ్‌లను ప్లే చేయి"
 
 #: js/widgets/temperament.js:2283
 #: js/widgets/modewidget.js:204
@@ -10111,15 +10111,15 @@ msgstr "షేర్"
 
 #: js/widgets/temperament.js:2291
 msgid "Add pitch after selected (clockwise)"
-msgstr ""
+msgstr "ఎంచుకున్న దాని తర్వాత పిచ్‌ను జోడించు (సవ్యదిశలో)"
 
 #: js/widgets/temperament.js:2296
 msgid "Add pitch before selected (counterclockwise)"
-msgstr ""
+msgstr "ఎంచుకున్న దానికి ముందు పిచ్‌ను జోడించు (అపసవ్యదిశలో)"
 
 #: js/widgets/temperament.js:2301
 msgid "Remove selected pitch"
-msgstr ""
+msgstr "ఎంచుకున్న పిచ్‌ను తొలగించు"
 
 #: js/widgets/temperament.js:2375
 msgid "Invalid temperament interval data. Skipping note %s."
@@ -10127,7 +10127,7 @@ msgstr "చెల్లని స్వభావ విరామ డేటా. %
 
 #: js/widgets/temperament.js:2417
 msgid "Create new temperament"
-msgstr ""
+msgstr "కొత్త టెంపరమెంట్‌ను సృష్టించు"
 
 #: js/widgets/LegoBricksExport.js:46
 msgid "No color data to save. Please scan an image first."
@@ -10165,52 +10165,52 @@ msgstr "నిలువు గీతలతో చిత్రాన్ని స
 
 #: js/widgets/MusicKeyboardEditing.js:611
 msgid "There is no free pitch left to add to the keyboard."
-msgstr ""
+msgstr "కీబోర్డ్‌కు జోడించడానికి ఖాళీ పిచ్ ఏదీ మిగిలి లేదు."
 
 #: js/widgets/MusicKeyboardEditing.js:1071
 msgid "Octave 8 (Shift+↑/↓ to shift octaves)"
-msgstr ""
+msgstr "ఆక్టేవ్ 8 (ఆక్టేవ్‌లు మార్చడానికి Shift+↑/↓)"
 
 #: js/widgets/MusicKeyboardEditing.js:1072
 msgid "Octave 7 (Shift+↑/↓ to shift octaves)"
-msgstr ""
+msgstr "ఆక్టేవ్ 7 (ఆక్టేవ్‌లు మార్చడానికి Shift+↑/↓)"
 
 #: js/widgets/MusicKeyboardEditing.js:1073
 msgid "Octave 6 (Shift+↑/↓ to shift octaves)"
-msgstr ""
+msgstr "ఆక్టేవ్ 6 (ఆక్టేవ్‌లు మార్చడానికి Shift+↑/↓)"
 
 #: js/widgets/MusicKeyboardEditing.js:1074
 msgid "Octave 5 (Shift+↑/↓ to shift octaves)"
-msgstr ""
+msgstr "ఆక్టేవ్ 5 (ఆక్టేవ్‌లు మార్చడానికి Shift+↑/↓)"
 
 #: js/widgets/MusicKeyboardEditing.js:1075
 msgid "Octave 4 (Shift+↑/↓ to shift octaves)"
-msgstr ""
+msgstr "ఆక్టేవ్ 4 (ఆక్టేవ్‌లు మార్చడానికి Shift+↑/↓)"
 
 #: js/widgets/MusicKeyboardEditing.js:1076
 msgid "Octave 3 (Shift+↑/↓ to shift octaves)"
-msgstr ""
+msgstr "ఆక్టేవ్ 3 (ఆక్టేవ్‌లు మార్చడానికి Shift+↑/↓)"
 
 #: js/widgets/MusicKeyboardEditing.js:1077
 msgid "Octave 2 (Shift+↑/↓ to shift octaves)"
-msgstr ""
+msgstr "ఆక్టేవ్ 2 (ఆక్టేవ్‌లు మార్చడానికి Shift+↑/↓)"
 
 #: js/widgets/MusicKeyboardEditing.js:1078
 msgid "Octave 1 (Shift+↑/↓ to shift octaves)"
-msgstr ""
+msgstr "ఆక్టేవ్ 1 (ఆక్టేవ్‌లు మార్చడానికి Shift+↑/↓)"
 
 #: js/widgets/MusicKeyboardRendering.js:227
 msgid "note duration"
-msgstr ""
+msgstr "స్వర వ్యవధి"
 
 #: js/widgets/MusicKeyboardRendering.js:227
 #: js/widgets/MusicKeyboardRendering.js:299
 msgid "column"
-msgstr ""
+msgstr "నిలువు వరుస"
 
 #: js/widgets/MusicKeyboardRendering.js:301
 msgid "duration"
-msgstr ""
+msgstr "వ్యవధి"
 
 #: js/widgets/MusicKeyboardRendering.js:575
 msgid "Note value"
@@ -10218,11 +10218,11 @@ msgstr "నోట్ విలువ"
 
 #: js/widgets/TempoControls.js:109
 msgid "maximum %1 beats per minute is %2"
-msgstr ""
+msgstr "నిమిషానికి గరిష్టంగా %1 బీట్‌లు %2"
 
 #: js/widgets/TempoControls.js:110
 msgid "%1 beats per minute must be greater than %2"
-msgstr ""
+msgstr "నిమిషానికి %1 బీట్‌లు %2 కంటే ఎక్కువ ఉండాలి"
 
 #: js/widgets/TempoControls.js:189
 msgid "Please enter a number between 30 and 1000"
@@ -10245,129 +10245,129 @@ msgstr "ప్రతి నిమిషాలకు ధ్రువాంకా�
 
 #: js/widgets/chordbuilder.js:99
 msgid "Pop"
-msgstr ""
+msgstr "పాప్"
 
 #: js/widgets/chordbuilder.js:105
 msgid "Jazz"
-msgstr ""
+msgstr "జాజ్"
 
 #: js/widgets/chordbuilder.js:111
 msgid "50s Progression"
-msgstr ""
+msgstr "50s ప్రోగ్రెషన్"
 
 #: js/widgets/chordbuilder.js:117
 msgid "Blues Cadence"
-msgstr ""
+msgstr "బ్లూస్ క్యాడెన్స్"
 
 #: js/widgets/chordbuilder.js:123
 msgid "Canon"
-msgstr ""
+msgstr "కానన్"
 
 #: js/widgets/chordbuilder.js:129
 msgid "Modal Cadence"
-msgstr ""
+msgstr "మోడల్ క్యాడెన్స్"
 
 #: js/widgets/chordbuilder.js:370
 #: js/widgets/chordbuilder.js:404
 msgid "Mode not supported by chord progression widget. Defaulting to major."
-msgstr ""
+msgstr "కార్డ్ ప్రోగ్రెషన్ విడ్జెట్ ఈ మోడ్‌కు మద్దతు ఇవ్వదు. మేజర్‌కు డిఫాల్ట్ చేస్తోంది."
 
 #: js/widgets/chordbuilder.js:466
 msgid "The progression is full. Remove a chord before adding another."
-msgstr ""
+msgstr "ప్రోగ్రెషన్ నిండిపోయింది. మరొక కార్డ్ జోడించే ముందు ఒక కార్డ్‌ను తొలగించండి."
 
 #: js/widgets/chordbuilder.js:569
 msgid "Cannot save: blocks engine is unavailable."
-msgstr ""
+msgstr "సేవ్ చేయలేము: బ్లాక్స్ ఇంజిన్ అందుబాటులో లేదు."
 
 #: js/widgets/chordbuilder.js:574
 msgid "Add chords to your progression before saving."
-msgstr ""
+msgstr "సేవ్ చేసే ముందు మీ ప్రోగ్రెషన్‌కు కార్డ్స్ జోడించండి."
 
 #: js/widgets/chordbuilder.js:693
 msgid "New chord progression blocks generated."
-msgstr ""
+msgstr "కొత్త కార్డ్ ప్రోగ్రెషన్ బ్లాక్‌లు రూపొందించబడ్డాయి."
 
 #: js/widgets/chordbuilder.js:739
 msgid "Key"
-msgstr ""
+msgstr "కీ"
 
 #: js/widgets/chordbuilder.js:749
 msgid "Scale"
-msgstr ""
+msgstr "స్కేల్"
 
 #: js/widgets/chordbuilder.js:764
 msgid "Preset"
-msgstr ""
+msgstr "ప్రీసెట్"
 
 #: js/widgets/chordbuilder.js:776
 msgid "Choose Preset"
-msgstr ""
+msgstr "ప్రీసెట్ ఎంచుకోండి"
 
 #: js/widgets/chordbuilder.js:807
 msgid "Diatonic Chords"
-msgstr ""
+msgstr "డయాటోనిక్ కార్డ్స్"
 
 #: js/widgets/chordbuilder.js:812
 msgid "Click card to audition · Click + to add"
-msgstr ""
+msgstr "వినడానికి కార్డ్‌పై క్లిక్ చేయండి · జోడించడానికి + పై క్లిక్ చేయండి"
 
 #: js/widgets/chordbuilder.js:836
 msgid "Progression (bars)"
-msgstr ""
+msgstr "ప్రోగ్రెషన్ (బార్‌లు)"
 
 #: js/widgets/chordbuilder.js:847
 msgid "Bars"
-msgstr ""
+msgstr "బార్‌లు"
 
 #: js/widgets/chordbuilder.js:871
 msgid "Beats"
-msgstr ""
+msgstr "బీట్‌లు"
 
 #: js/widgets/chordbuilder.js:887
 msgid "Remove chords before reducing the number of beats."
-msgstr ""
+msgstr "బీట్‌ల సంఖ్యను తగ్గించే ముందు కార్డ్స్‌ను తొలగించండి."
 
 #: js/widgets/chordbuilder.js:941
 msgid "Save to Canvas"
-msgstr ""
+msgstr "కాన్వాస్‌లో సేవ్ చేయి"
 
 #: js/widgets/chordbuilder.js:982
 #: js/widgets/chordbuilder.js:1138
 msgid "Click to audition"
-msgstr ""
+msgstr "వినడానికి క్లిక్ చేయండి"
 
 #: js/widgets/chordbuilder.js:1003
 msgid "Add to progression"
-msgstr ""
+msgstr "ప్రోగ్రెషన్‌కు జోడించు"
 
 #: js/widgets/chordbuilder.js:1077
 msgid "Bar"
-msgstr ""
+msgstr "బార్"
 
 #: js/widgets/chordbuilder.js:1087
 msgid "Beat"
-msgstr ""
+msgstr "బీట్"
 
 #: js/widgets/chordbuilder.js:1151
 msgid "Remove chord"
-msgstr ""
+msgstr "కార్డ్ తొలగించు"
 
 #: js/widgets/chordbuilder.js:1178
 msgid "Click to add chord"
-msgstr ""
+msgstr "కార్డ్ జోడించడానికి క్లిక్ చేయండి"
 
 #: js/widgets/chordbuilder.js:1193
 msgid "pick"
-msgstr ""
+msgstr "ఎంచుకో"
 
 #: js/widgets/help.js:69
 msgid "Help opened"
-msgstr ""
+msgstr "సహాయం తెరవబడింది"
 
 #: js/widgets/help.js:82
 msgid "Help closed"
-msgstr ""
+msgstr "సహాయం మూసివేయబడింది"
 
 #: js/widgets/help.js:92
 msgid "Start by dragging a block from the left panel and connect it to the Start block."
@@ -10395,19 +10395,19 @@ msgstr "ఈ బ్లాక్ అడ్వాన్స్ మోడ్‌లో
 
 #: js/widgets/help.js:784
 msgid "Try this"
-msgstr ""
+msgstr "దీన్ని ప్రయత్నించండి"
 
 #: js/widgets/help.js:786
 msgid "What does this mean in music?"
-msgstr ""
+msgstr "సంగీతంలో దీని అర్థం ఏమిటి?"
 
 #: js/widgets/help.js:789
 msgid "What it means in music"
-msgstr ""
+msgstr "సంగీతంలో దీని అర్థం"
 
 #: js/widgets/help.js:791
 msgid "How do I do it?"
-msgstr ""
+msgstr "నేను దీన్ని ఎలా చేయాలి?"
 
 #: js/widgets/help.js:1496
 msgid "This block is only available in advance mode."
@@ -10415,15 +10415,15 @@ msgstr "ఈ బ్లాక్ అడ్వాన్స్ మోడ్‌లో
 
 #: js/widgets/jseditor.js:48
 msgid "JavaScript Editor opened"
-msgstr ""
+msgstr "JavaScript ఎడిటర్ తెరవబడింది"
 
 #: js/widgets/jseditor.js:206
 msgid "Syntax Error at position %s:"
-msgstr ""
+msgstr "స్థానం %s వద్ద సింటాక్స్ లోపం:"
 
 #: js/widgets/jseditor.js:367
 msgid "JavaScript Editor closed"
-msgstr ""
+msgstr "JavaScript ఎడిటర్ మూసివేయబడింది"
 
 #: js/widgets/jseditor.js:471
 msgid "Reset Code"
@@ -10435,7 +10435,7 @@ msgstr "జావాస్క్రిప్ట్‌ను బ్లాక్�
 
 #: js/widgets/jseditor.js:619
 msgid "CONSOLE"
-msgstr ""
+msgstr "కన్సోల్"
 
 #: js/widgets/jseditor.js:633
 msgid "Toggle Console"
@@ -10443,19 +10443,19 @@ msgstr "కన్సోల్‌ని టోగుల్ చేయండి"
 
 #: js/widgets/jseditor.js:1131
 msgid "Syntax Error:"
-msgstr ""
+msgstr "సింటాక్స్ లోపం:"
 
 #: js/widgets/jseditor.js:1137
 msgid "Code executed successfully!"
-msgstr ""
+msgstr "కోడ్ విజయవంతంగా అమలు చేయబడింది!"
 
 #: js/widgets/jseditor.js:1144
 msgid "Sandbox Error:"
-msgstr ""
+msgstr "శాండ్‌బాక్స్ లోపం:"
 
 #: js/widgets/jseditor.js:1146
 msgid "Stack trace:"
-msgstr ""
+msgstr "స్టాక్ ట్రేస్:"
 
 #: js/widgets/jseditor.js:1204
 msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
@@ -10467,47 +10467,47 @@ msgstr "JavaScript బ్లాక్ మార్పిడి ఇప్పట�
 
 #: js/widgets/jseditor.js:1214
 msgid "No valid blocks could be generated from the code."
-msgstr ""
+msgstr "కోడ్ నుండి చెల్లుబాటు అయ్యే బ్లాక్‌లను రూపొందించలేకపోయాము."
 
 #: js/widgets/jseditor.js:1224
 msgid "The blocks changed after this code was made. Press Reset Code to make it again."
-msgstr ""
+msgstr "ఈ కోడ్ రూపొందించిన తర్వాత బ్లాక్‌లు మారాయి. దీన్ని మళ్లీ రూపొందించడానికి Reset Code నొక్కండి."
 
 #: js/widgets/jseditor.js:1331
 msgid "Kept as blocks, not in the code:"
-msgstr ""
+msgstr "కోడ్‌లో కాకుండా బ్లాక్‌లుగా ఉంచబడ్డాయి:"
 
 #: js/widgets/jseditor.js:1545
 msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
-msgstr ""
+msgstr "లైన్ %s కు బ్రేక్‌పాయింట్ జోడించలేము. బ్రేక్‌పాయింట్‌లను '{' లేదా ';' తో ముగిసే లైన్ల తర్వాత మాత్రమే జోడించవచ్చు"
 
 #: js/widgets/jseditor.js:1559
 msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
-msgstr ""
+msgstr "పక్క లైన్‌లో ఇప్పటికే బ్రేక్‌పాయింట్ ఉన్నందున లైన్ %s కు బ్రేక్‌పాయింట్ జోడించలేము."
 
 #: js/widgets/jseditor.js:1584
 msgid "Debugger added to line %s"
-msgstr ""
+msgstr "లైన్ %s కు డీబగ్గర్ జోడించబడింది"
 
 #: js/widgets/jseditor.js:1608
 msgid "Debugger removed from line %s"
-msgstr ""
+msgstr "లైన్ %s నుండి డీబగ్గర్ తొలగించబడింది"
 
 #: js/widgets/jseditor.js:1704
 msgid "Status window is already open."
-msgstr ""
+msgstr "స్థితి విండో ఇప్పటికే తెరిచి ఉంది."
 
 #: js/widgets/jseditor.js:1716
 msgid "Status window opened."
-msgstr ""
+msgstr "స్థితి విండో తెరవబడింది."
 
 #: js/widgets/modewidget.js:103
 msgid "Mode opened"
-msgstr ""
+msgstr "మోడ్ తెరవబడింది"
 
 #: js/widgets/modewidget.js:160
 msgid "Mode closed"
-msgstr ""
+msgstr "మోడ్ మూసివేయబడింది"
 
 #: js/widgets/modewidget.js:189
 msgid "Rotate counter clockwise"
@@ -10523,72 +10523,72 @@ msgstr "మోడ్ కోసం నోట్లను ఎంచుకోవడ
 
 #: js/widgets/modewidget.js:236
 msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
-msgstr ""
+msgstr "EDO-కాని టెంపరమెంట్: మోడ్‌లు దాని పిచ్ సంఖ్యను ఉపయోగిస్తాయి; ట్యూనింగ్ మారిస్తే టెంపరమెంట్ భర్తీ చేయబడుతుంది."
 
 #: js/widgets/modewidget.js:440
 msgid "Switching tuning replaces the current non-EDO temperament."
-msgstr ""
+msgstr "ట్యూనింగ్ మార్చడం వల్ల ప్రస్తుత EDO-కాని టెంపరమెంట్ భర్తీ చేయబడుతుంది."
 
 #: js/widgets/modewidget.js:661
 msgid "Invalid EDO for mode."
-msgstr ""
+msgstr "మోడ్ కోసం చెల్లని EDO."
 
 #: js/widgets/modewidget.js:673
 #: js/widgets/modewidget.js:1616
 msgid "A mode needs at least one note in addition to the tonic."
-msgstr ""
+msgstr "మోడ్‌కు టానిక్‌తో పాటు కనీసం ఒక స్వరం అవసరం."
 
 #: js/widgets/modewidget.js:688
 msgid "Cannot overwrite built-in mode: "
-msgstr ""
+msgstr "అంతర్నిర్మిత మోడ్‌ను ఓవర్‌రైట్ చేయలేము: "
 
 #: js/widgets/modewidget.js:835
 msgid "Mode name"
-msgstr ""
+msgstr "మోడ్ పేరు"
 
 #: js/widgets/modewidget.js:844
 msgid "Please enter a mode name."
-msgstr ""
+msgstr "దయచేసి మోడ్ పేరును నమోదు చేయండి."
 
 #: js/widgets/modewidget.js:855
 msgid "Mode saved: "
-msgstr ""
+msgstr "మోడ్ సేవ్ చేయబడింది: "
 
 #: js/widgets/modewidget.js:862
 msgid "No mode selected."
-msgstr ""
+msgstr "ఏ మోడ్ ఎంచుకోబడలేదు."
 
 #: js/widgets/modewidget.js:867
 msgid "Cannot delete a built-in mode."
-msgstr ""
+msgstr "అంతర్నిర్మిత మోడ్‌ను తొలగించలేము."
 
 #: js/widgets/modewidget.js:887
 msgid "Mode deleted: "
-msgstr ""
+msgstr "మోడ్ తొలగించబడింది: "
 
 #: js/widgets/modewidget.js:1610
 msgid "No mode to export."
-msgstr ""
+msgstr "ఎగుమతి చేయడానికి మోడ్ లేదు."
 
 #: js/widgets/modewidget.js:1703
 msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
-msgstr ""
+msgstr "చెల్లని EDO మోడ్. దిగుమతి చేయడానికి ఆక్టేవ్ సమాన విభాగానికి సరిపోయే మోడ్ అవసరం."
 
 #: js/widgets/modewidget.js:1707
 msgid "For a ratio-based tuning, import the file in the temperament widget."
-msgstr ""
+msgstr "నిష్పత్తి ఆధారిత ట్యూనింగ్ కోసం, ఫైల్‌ను టెంపరమెంట్ విడ్జెట్‌లో దిగుమతి చేయండి."
 
 #: js/widgets/modewidget.js:1733
 msgid "Mode imported: "
-msgstr ""
+msgstr "మోడ్ దిగుమతి చేయబడింది: "
 
 #: js/widgets/pitchslider.js:120
 msgid "Pitch Slider opened"
-msgstr ""
+msgstr "పిచ్ స్లైడర్ తెరవబడింది"
 
 #: js/widgets/pitchslider.js:138
 msgid "Pitch Slider closed"
-msgstr ""
+msgstr "పిచ్ స్లైడర్ మూసివేయబడింది"
 
 #: js/widgets/pitchslider.js:352
 msgid "Use the up/down buttons or arrow keys to change pitch."
@@ -10596,12 +10596,12 @@ msgstr "పిచ్‌ని మార్చడానికి అప్/డౌ
 
 #: js/widgets/pitchslider.js:354
 msgid "Click the Save button to create a note block."
-msgstr ""
+msgstr "స్వర బ్లాక్‌ను రూపొందించడానికి Save బటన్‌పై క్లిక్ చేయండి."
 
 #: js/widgets/HarmonyUtils.js:851
 #. TRANS: Roman numeral chord analysis, e.g. "V7 in C major". %1 is the chord, %2 is the key; they can be reordered.
 msgid "%1 in %2"
-msgstr ""
+msgstr "%2 లో %1"
 
 #: js/widgets/TempoRows.js:66
 msgid "speed up"
@@ -10613,7 +10613,7 @@ msgstr "నిధానంగా చేయండి"
 
 #: js/widgets/TempoRows.js:97
 msgid "Click to tap tempo"
-msgstr ""
+msgstr "టెంపోను ట్యాప్ చేయడానికి క్లిక్ చేయండి"
 
 #: js/activity/clear-confirmation.js:78
 msgid "Clear workspace"
@@ -10669,7 +10669,7 @@ msgstr "అంగడి మోడ్"
 
 #: js/activity/search-controller.js:129
 msgid "turtle key"
-msgstr ""
+msgstr "టర్టిల్ కీ"
 
 #: js/activity/search-controller.js:132
 msgid "load file"
@@ -10687,7 +10687,7 @@ msgstr "బ్లాక్ కనిపించడానికి అవసర�
 
 #: js/activity/search-controller.js:567
 msgid "Close search"
-msgstr ""
+msgstr "శోధనను మూసివేయి"
 
 #: js/activity/keyboard-controller.js:246
 msgid "Saving block artwork"
@@ -10744,11 +10744,11 @@ msgstr "హోమ్ స్థానానికి చెల్లిపోస�
 
 #: js/activity/mxml-parser.js:2555
 msgid "Could not parse the MusicXML file:"
-msgstr ""
+msgstr "MusicXML ఫైల్‌ను విశ్లేషించలేకపోయాము:"
 
 #: js/activity/mxml-parser.js:2561
 msgid "Could not find a part to import in this MusicXML file."
-msgstr ""
+msgstr "ఈ MusicXML ఫైల్‌లో దిగుమతి చేయడానికి ఏ భాగం కనుగొనబడలేదు."
 
 #: js/activity/recorder.js:296
 #: js/activity/recorder.js:387
@@ -10770,7 +10770,7 @@ msgstr "రికార్డింగ్ ఆగిపోయింది. ఫై
 
 #: js/activity/recorder.js:366
 msgid "Could not save recording."
-msgstr ""
+msgstr "రికార్డింగ్‌ను సేవ్ చేయలేకపోయాము."
 
 #: js/activity/recorder.js:389
 msgid "recording"
@@ -10949,11 +10949,11 @@ msgstr "ఫోకస్ చేసిన విడ్జెట్ విండో
 #: js/activity/help-controller.js:290
 #: js/activity/help-controller.js:291
 msgid "Shift + Arrow Up / Arrow Down"
-msgstr ""
+msgstr "Shift + Arrow Up / Arrow Down"
 
 #: js/activity/help-controller.js:293
 msgid "Shift keyboard octave up or down in Music Keyboard widget."
-msgstr ""
+msgstr "Music Keyboard విడ్జెట్‌లో కీబోర్డ్ ఆక్టేవ్‌ను పైకి లేదా క్రిందికి మార్చండి."
 
 #: js/activity/help-controller.js:298
 msgid "Help and Pitch Slider"
@@ -10985,7 +10985,7 @@ msgstr "ఈ స్టాక్‌ను భాగాలాగా విభాజ
 
 #: js/activity/block-drag-controller.js:1186
 msgid "connected"
-msgstr ""
+msgstr "కనెక్ట్ చేయబడింది"
 
 #: js/palette/palette-loader.js:123
 msgid "Error regenerating palettes. Please refresh the page."
@@ -10995,371 +10995,371 @@ msgstr "పాలెట్లను పునరుద్ధరించడం�
 #: js/practiceLessons/practiceManager.js:284
 #: js/practiceLessons/practiceManager.js:319
 msgid "Untitled Note"
-msgstr ""
+msgstr "శీర్షిక లేని గమనిక"
 
 #: js/practiceLessons/practiceManager.js:298
 #: js/practiceLessons/practiceManager.js:339
 msgid "My thought"
-msgstr ""
+msgstr "నా ఆలోచన"
 
 #: js/practiceLessons/practiceUI.js:132
 #: js/practiceLessons/practiceUI.js:213
 msgid "Collapse Lesson Plans"
-msgstr ""
+msgstr "పాఠ్య ప్రణాళికలను కుదించు"
 
 #: js/practiceLessons/practiceUI.js:132
 #: js/practiceLessons/practiceUI.js:214
 msgid "Collapse Explorer Journal"
-msgstr ""
+msgstr "అన్వేషకుడి దినచర్యను కుదించు"
 
 #: js/practiceLessons/practiceUI.js:210
 msgid "Expand Lesson Plans"
-msgstr ""
+msgstr "పాఠ్య ప్రణాళికలను విస్తరించు"
 
 #: js/practiceLessons/practiceUI.js:211
 msgid "Expand Explorer Journal"
-msgstr ""
+msgstr "అన్వేషకుడి దినచర్యను విస్తరించు"
 
 #: js/practiceLessons/practiceUI.js:425
 msgid "Practice Lessons Not Ready"
-msgstr ""
+msgstr "సాధన పాఠాలు ఇంకా సిద్ధంగా లేవు"
 
 #: js/practiceLessons/practiceUI.js:426
 msgid "The lesson file could not be loaded. Please check js/practiceLessons/practiceLessons.json."
-msgstr ""
+msgstr "పాఠ్య ఫైల్‌ను లోడ్ చేయలేకపోయాము. దయచేసి js/practiceLessons/practiceLessons.json ను తనిఖీ చేయండి."
 
 #: js/practiceLessons/practiceUI.js:451
 msgid "Practice"
-msgstr ""
+msgstr "సాధన"
 
 #: js/practiceLessons/practiceUI.js:525
 #: js/practiceLessons/practiceUI.js:563
 #: js/practiceLessons/practiceUI.js:574
 #: js/practiceLessons/practiceUI.js:1142
 msgid "Level"
-msgstr ""
+msgstr "స్థాయి"
 
 #: js/practiceLessons/practiceUI.js:539
 msgid "Opening this lesson will clear the blocks on your canvas. Continue?"
-msgstr ""
+msgstr "ఈ పాఠాన్ని తెరిస్తే మీ కాన్వాస్‌లోని బ్లాక్‌లు తొలగిపోతాయి. కొనసాగాలా?"
 
 #: js/practiceLessons/practiceUI.js:561
 msgid "Back"
-msgstr ""
+msgstr "వెనక్కి"
 
 #: js/practiceLessons/practiceUI.js:569
 msgid "Check My Work"
-msgstr ""
+msgstr "నా పనిని తనిఖీ చేయి"
 
 #: js/practiceLessons/practiceUI.js:573
 msgid "Next Lesson"
-msgstr ""
+msgstr "తర్వాతి పాఠం"
 
 #: js/practiceLessons/practiceUI.js:592
 msgid "Starting the next lesson will clear the blocks on your canvas. Continue?"
-msgstr ""
+msgstr "తర్వాతి పాఠాన్ని ప్రారంభిస్తే మీ కాన్వాస్‌లోని బ్లాక్‌లు తొలగిపోతాయి. కొనసాగాలా?"
 
 #: js/practiceLessons/practiceUI.js:724
 msgid "Quest Rewards"
-msgstr ""
+msgstr "అన్వేషణ బహుమతులు"
 
 #: js/practiceLessons/practiceUI.js:739
 msgid "Discoveries"
-msgstr ""
+msgstr "ఆవిష్కరణలు"
 
 #: js/practiceLessons/practiceUI.js:767
 msgid "The lesson song shines, and the island answers."
-msgstr ""
+msgstr "పాఠం గీతం ప్రకాశిస్తుంది, ద్వీపం స్పందిస్తుంది."
 
 #: js/practiceLessons/practiceUI.js:768
 msgid "Melody Fragment restored. Captain's Journal Page found."
-msgstr ""
+msgstr "రాగ శకలం పునరుద్ధరించబడింది. కెప్టెన్ దినచర్య పేజీ కనుగొనబడింది."
 
 #: js/practiceLessons/practiceUI.js:774
 msgid "The bridge song is still shining."
-msgstr ""
+msgstr "వంతెన గీతం ఇంకా ప్రకాశిస్తోంది."
 
 #: js/practiceLessons/practiceUI.js:778
 msgid "Lesson Complete"
-msgstr ""
+msgstr "పాఠం పూర్తయింది"
 
 #: js/practiceLessons/practiceUI.js:787
 msgid "Discovery Already Saved"
-msgstr ""
+msgstr "ఆవిష్కరణ ఇప్పటికే సేవ్ చేయబడింది"
 
 #: js/practiceLessons/practiceUI.js:788
 msgid "Lyra has this mark in her map. Keep exploring the island for another secret."
-msgstr ""
+msgstr "లైరా తన మ్యాప్‌లో ఈ గుర్తును నమోదు చేసుకుంది. మరొక రహస్యం కోసం ద్వీపాన్ని అన్వేషిస్తూ ఉండండి."
 
 #: js/practiceLessons/practiceUI.js:795
 msgid "Hidden Discovery"
-msgstr ""
+msgstr "దాగిన ఆవిష్కరణ"
 
 #: js/practiceLessons/practiceUI.js:803
 msgid "The Bridge Is Still Sleeping"
-msgstr ""
+msgstr "వంతెన ఇంకా నిద్రిస్తోంది"
 
 #: js/practiceLessons/practiceUI.js:805
 msgid "Beat hears a few echoes, but the stone tablet is waiting for A A B A. Try the bridge song again, then press Check My Work."
-msgstr ""
+msgstr "బీట్‌కు కొన్ని ప్రతిధ్వనులు వినిపిస్తున్నాయి, కానీ రాతి పలక A A B A కోసం వేచి ఉంది. వంతెన గీతాన్ని మళ్లీ ప్రయత్నించి, నా పనిని తనిఖీ చేయి నొక్కండి."
 
 #: js/practiceLessons/practiceUI.js:878
 msgid "Discovery badge"
-msgstr ""
+msgstr "ఆవిష్కరణ బ్యాడ్జ్"
 
 #: js/practiceLessons/practiceUI.js:938
 #: js/practiceLessons/practiceUI.js:1012
 #: js/practiceLessons/practiceUI.js:1067
 #: js/practiceLessons/practiceUI.js:1139
 msgid "My Explorer Book"
-msgstr ""
+msgstr "నా అన్వేషణ పుస్తకం"
 
 #: js/practiceLessons/practiceUI.js:939
 msgid "Memories from every island you have helped wake up."
-msgstr ""
+msgstr "మీరు మేల్కొలపడానికి సహాయపడిన ప్రతి ద్వీపం నుండి జ్ఞాపకాలు."
 
 #: js/practiceLessons/practiceUI.js:945
 msgid "Island Pages"
-msgstr ""
+msgstr "ద్వీపం పేజీలు"
 
 #: js/practiceLessons/practiceUI.js:954
 msgid "My Notes"
-msgstr ""
+msgstr "నా గమనికలు"
 
 #: js/practiceLessons/practiceUI.js:960
 msgid "Save your own ideas, drawings-in-words, or music thoughts here."
-msgstr ""
+msgstr "మీ సొంత ఆలోచనలు, మాటల్లోని చిత్రాలు లేదా సంగీత భావాలను ఇక్కడ సేవ్ చేసుకోండి."
 
 #: js/practiceLessons/practiceUI.js:964
 msgid "Add new note"
-msgstr ""
+msgstr "కొత్త గమనికను జోడించు"
 
 #: js/practiceLessons/practiceUI.js:965
 msgid "+ New Note"
-msgstr ""
+msgstr "+ కొత్త గమనిక"
 
 #: js/practiceLessons/practiceUI.js:985
 msgid "Page"
-msgstr ""
+msgstr "పేజీ"
 
 #: js/practiceLessons/practiceUI.js:988
 msgid "Notes"
-msgstr ""
+msgstr "గమనికలు"
 
 #: js/practiceLessons/practiceUI.js:998
 #: js/practiceLessons/practiceUI.js:1070
 msgid "My Note"
-msgstr ""
+msgstr "నా గమనిక"
 
 #: js/practiceLessons/practiceUI.js:1001
 msgid "Entries"
-msgstr ""
+msgstr "నమోదులు"
 
 #: js/practiceLessons/practiceUI.js:1014
 msgid "New Note"
-msgstr ""
+msgstr "కొత్త గమనిక"
 
 #: js/practiceLessons/practiceUI.js:1015
 #: js/practiceLessons/practiceUI.js:1073
 msgid "Title"
-msgstr ""
+msgstr "శీర్షిక"
 
 #: js/practiceLessons/practiceUI.js:1020
 msgid "Give your note a name..."
-msgstr ""
+msgstr "మీ గమనికకు ఒక పేరు ఇవ్వండి..."
 
 #: js/practiceLessons/practiceUI.js:1021
 msgid "First thought"
-msgstr ""
+msgstr "మొదటి ఆలోచన"
 
 #: js/practiceLessons/practiceUI.js:1025
 msgid "Write anything you want to remember..."
-msgstr ""
+msgstr "మీరు గుర్తుంచుకోవాలనుకున్నది ఏదైనా రాయండి..."
 
 #: js/practiceLessons/practiceUI.js:1027
 msgid "Save Note"
-msgstr ""
+msgstr "గమనికను సేవ్ చేయి"
 
 #: js/practiceLessons/practiceUI.js:1041
 #: js/practiceLessons/practiceUI.js:1233
 #: js/practiceLessons/practiceUI.js:1270
 msgid "Blank Page Waiting"
-msgstr ""
+msgstr "ఖాళీ పేజీ వేచి ఉంది"
 
 #: js/practiceLessons/practiceUI.js:1042
 msgid "Add a title or a thought first, or come back when you are ready."
-msgstr ""
+msgstr "ముందుగా శీర్షిక లేదా ఆలోచనను జోడించండి, లేదా మీరు సిద్ధంగా ఉన్నప్పుడు తిరిగి రండి."
 
 #: js/practiceLessons/practiceUI.js:1050
 msgid "Note Saved"
-msgstr ""
+msgstr "గమనిక సేవ్ చేయబడింది"
 
 #: js/practiceLessons/practiceUI.js:1051
 msgid "Your personal note is tucked safely in My Notes."
-msgstr ""
+msgstr "మీ వ్యక్తిగత గమనిక నా గమనికలలో సురక్షితంగా భద్రపరచబడింది."
 
 #: js/practiceLessons/practiceUI.js:1084
 msgid "Add another thought"
-msgstr ""
+msgstr "మరొక ఆలోచనను జోడించు"
 
 #: js/practiceLessons/practiceUI.js:1090
 msgid "Write more here..."
-msgstr ""
+msgstr "ఇక్కడ మరింత రాయండి..."
 
 #: js/practiceLessons/practiceUI.js:1093
 msgid "Add Entry"
-msgstr ""
+msgstr "నమోదును జోడించు"
 
 #: js/practiceLessons/practiceUI.js:1096
 msgid "Delete Note"
-msgstr ""
+msgstr "గమనికను తొలగించు"
 
 #: js/practiceLessons/practiceUI.js:1117
 #: js/practiceLessons/practiceUI.js:1187
 #: js/practiceLessons/practiceUI.js:1257
 msgid "Note Removed"
-msgstr ""
+msgstr "గమనిక తొలగించబడింది"
 
 #: js/practiceLessons/practiceUI.js:1118
 msgid "That personal note has been cleared from your book."
-msgstr ""
+msgstr "ఆ వ్యక్తిగత గమనిక మీ పుస్తకం నుండి తొలగించబడింది."
 
 #: js/practiceLessons/practiceUI.js:1124
 msgid "Entry Added"
-msgstr ""
+msgstr "నమోదు జోడించబడింది"
 
 #: js/practiceLessons/practiceUI.js:1125
 msgid "Another thought has been added to your note."
-msgstr ""
+msgstr "మీ గమనికకు మరొక ఆలోచన జోడించబడింది."
 
 #: js/practiceLessons/practiceUI.js:1126
 msgid "Entry Removed"
-msgstr ""
+msgstr "నమోదు తొలగించబడింది"
 
 #: js/practiceLessons/practiceUI.js:1127
 msgid "That entry has been removed from your note."
-msgstr ""
+msgstr "ఆ నమోదు మీ గమనిక నుండి తొలగించబడింది."
 
 #: js/practiceLessons/practiceUI.js:1147
 msgid "Things I learned"
-msgstr ""
+msgstr "నేను నేర్చుకున్న విషయాలు"
 
 #: js/practiceLessons/practiceUI.js:1157
 msgid "Add a new memory"
-msgstr ""
+msgstr "కొత్త జ్ఞాపకాన్ని జోడించు"
 
 #: js/practiceLessons/practiceUI.js:1163
 msgid "Today I discovered..."
-msgstr ""
+msgstr "ఈరోజు నేను కనుగొన్నది..."
 
 #: js/practiceLessons/practiceUI.js:1164
 msgid "Add Note"
-msgstr ""
+msgstr "గమనికను జోడించు"
 
 #: js/practiceLessons/practiceUI.js:1185
 #: js/practiceLessons/practiceUI.js:1280
 msgid "Note Added"
-msgstr ""
+msgstr "గమనిక జోడించబడింది"
 
 #: js/practiceLessons/practiceUI.js:1186
 #: js/practiceLessons/practiceUI.js:1281
 msgid "A new memory has been tucked into this page."
-msgstr ""
+msgstr "ఈ పేజీలో కొత్త జ్ఞాపకం భద్రపరచబడింది."
 
 #: js/practiceLessons/practiceUI.js:1188
 msgid "That memory has been removed from this page."
-msgstr ""
+msgstr "ఆ జ్ఞాపకం ఈ పేజీ నుండి తొలగించబడింది."
 
 #: js/practiceLessons/practiceUI.js:1189
 #: js/practiceLessons/practiceUI.js:1243
 msgid "Note Updated"
-msgstr ""
+msgstr "గమనిక నవీకరించబడింది"
 
 #: js/practiceLessons/practiceUI.js:1190
 #: js/practiceLessons/practiceUI.js:1244
 msgid "Your Explorer Book remembers the new version."
-msgstr ""
+msgstr "మీ అన్వేషణ పుస్తకం కొత్త వెర్షన్‌ను గుర్తుంచుకుంటుంది."
 
 #: js/practiceLessons/practiceUI.js:1218
 msgid "Title Updated"
-msgstr ""
+msgstr "శీర్షిక నవీకరించబడింది"
 
 #: js/practiceLessons/practiceUI.js:1219
 msgid "Your note title has been saved."
-msgstr ""
+msgstr "మీ గమనిక శీర్షిక సేవ్ చేయబడింది."
 
 #: js/practiceLessons/practiceUI.js:1234
 #: js/practiceLessons/practiceUI.js:1271
 msgid "Write a small memory first, or come back when you are ready."
-msgstr ""
+msgstr "ముందుగా చిన్న జ్ఞాపకాన్ని రాయండి, లేదా మీరు సిద్ధంగా ఉన్నప్పుడు తిరిగి రండి."
 
 #: js/practiceLessons/practiceUI.js:1258
 msgid "That memory has been removed."
-msgstr ""
+msgstr "ఆ జ్ఞాపకం తొలగించబడింది."
 
 #: js/practiceLessons/practiceUI.js:1297
 msgid "No notes yet"
-msgstr ""
+msgstr "ఇంకా గమనికలు లేవు"
 
 #: js/practiceLessons/practiceUI.js:1298
 msgid "This page is ready whenever you want to write."
-msgstr ""
+msgstr "మీరు రాయాలనుకున్నప్పుడు ఈ పేజీ సిద్ధంగా ఉంది."
 
 #: js/practiceLessons/practiceUI.js:1313
 msgid "Save Edit"
-msgstr ""
+msgstr "సవరణను సేవ్ చేయి"
 
 #: js/practiceLessons/practiceUI.js:1328
 msgid "Your book is waiting"
-msgstr ""
+msgstr "మీ పుస్తకం వేచి ఉంది"
 
 #: js/practiceLessons/practiceUI.js:1329
 msgid "Complete a practice level and Captain Cadence will share the first page."
-msgstr ""
+msgstr "ఒక సాధన స్థాయిని పూర్తి చేస్తే కెప్టెన్ క్యాడెన్స్ మొదటి పేజీని పంచుకుంటారు."
 
 #: js/practiceLessons/practiceUI.js:1342
 msgid "Close Explorer Journal prompt"
-msgstr ""
+msgstr "అన్వేషకుడి దినచర్య ప్రాంప్ట్‌ను మూసివేయి"
 
 #: js/practiceLessons/practiceUI.js:1343
 msgid "Captain's Journal"
-msgstr ""
+msgstr "కెప్టెన్ దినచర్య"
 
 #: js/practiceLessons/practiceUI.js:1346
 msgid "Every explorer notices something different. Before you sail onward, save one tiny memory from today."
-msgstr ""
+msgstr "ప్రతి అన్వేషకుడు భిన్నమైనదాన్ని గమనిస్తాడు. ముందుకు సాగే ముందు, ఈరోజు నుండి ఒక చిన్న జ్ఞాపకాన్ని సేవ్ చేసుకోండి."
 
 #: js/practiceLessons/practiceUI.js:1348
 msgid "What surprised you today?"
-msgstr ""
+msgstr "ఈరోజు మిమ్మల్ని ఏమి ఆశ్చర్యపరిచింది?"
 
 #: js/practiceLessons/practiceUI.js:1352
 msgid "I discovered..."
-msgstr ""
+msgstr "నేను కనుగొన్నది..."
 
 #: js/practiceLessons/practiceUI.js:1355
 msgid "Skip"
-msgstr ""
+msgstr "వదిలేయి"
 
 #: js/practiceLessons/practiceUI.js:1373
 msgid "Explorer Book Updated"
-msgstr ""
+msgstr "అన్వేషణ పుస్తకం నవీకరించబడింది"
 
 #: js/practiceLessons/practiceUI.js:1374
 msgid "Captain Cadence saves your page. You can edit it later from Help > Explorer Journal."
-msgstr ""
+msgstr "కెప్టెన్ క్యాడెన్స్ మీ పేజీని సేవ్ చేశారు. మీరు దాన్ని తర్వాత సహాయం > అన్వేషకుడి దినచర్య నుండి సవరించవచ్చు."
 
 #: js/practiceLessons/practiceUI.js:1386
 msgid "Page Saved For Later"
-msgstr ""
+msgstr "పేజీ తర్వాత కోసం సేవ్ చేయబడింది"
 
 #: js/practiceLessons/practiceUI.js:1387
 msgid "The Explorer Book keeps a blank page ready whenever you want to write."
-msgstr ""
+msgstr "మీరు రాయాలనుకున్నప్పుడు అన్వేషణ పుస్తకం ఒక ఖాళీ పేజీని సిద్ధంగా ఉంచుతుంది."
 
 #: js/practiceLessons/practiceUI.js:1410
 msgid "Saved in your journal"
-msgstr ""
+msgstr "మీ దినచర్యలో సేవ్ చేయబడింది"
 
 #: planet/js/GlobalTag.js:26
 #. TRANS: On the Planet, we use labels to tag projects.
@@ -11439,7 +11439,7 @@ msgstr "నివేదన వివరాలు అతిపెద్దవి"
 #: planet/js/LocalCard.js:54
 #: planet/js/GlobalCard.js:43
 msgid "Project thumbnail"
-msgstr ""
+msgstr "ప్రాజెక్ట్ థంబ్‌నెయిల్"
 
 #: planet/js/LocalCard.js:37
 msgid "View published project"
@@ -11447,7 +11447,7 @@ msgstr "ప్రచురించబడిన ప్రాజెక్ట్�
 
 #: planet/js/LocalCard.js:42
 msgid "Being tracked"
-msgstr ""
+msgstr "ట్రాక్ చేయబడుతోంది"
 
 #: planet/js/LocalCard.js:57
 #: planet/js/Publisher.js:255
@@ -11457,7 +11457,7 @@ msgstr "ప్రాజెక్ట్‌ను ప్రచురించం�
 
 #: planet/js/LocalCard.js:63
 msgid "Project name"
-msgstr ""
+msgstr "ప్రాజెక్ట్ పేరు"
 
 #: planet/js/LocalCard.js:70
 msgid "Edit project"
@@ -11477,30 +11477,30 @@ msgstr "ప్రాజెక్ట్‌ను నకలు చేయండి"
 
 #: planet/js/LocalCard.js:138
 msgid "You do not have permission to unpublish this project from this browser."
-msgstr ""
+msgstr "ఈ బ్రౌజర్ నుండి ఈ ప్రాజెక్ట్ ప్రచురణను రద్దు చేయడానికి మీకు అనుమతి లేదు."
 
 #: planet/js/LocalCard.js:149
 msgid "Could not unpublish project. Please try again."
-msgstr ""
+msgstr "ప్రాజెక్ట్ ప్రచురణను రద్దు చేయలేకపోయాము. దయచేసి మళ్లీ ప్రయత్నించండి."
 
 #: planet/js/LocalCard.js:180
 msgid "Project unpublished."
-msgstr ""
+msgstr "ప్రాజెక్ట్ ప్రచురణ రద్దు చేయబడింది."
 
 #: planet/js/LocalCard.js:184
 msgid "Project unpublished, but the change could not be saved on this device."
-msgstr ""
+msgstr "ప్రాజెక్ట్ ప్రచురణ రద్దు చేయబడింది, కానీ ఈ పరికరంలో మార్పును సేవ్ చేయలేకపోయాము."
 
 #: planet/js/LocalCard.js:270
 msgid "Unpublish project"
-msgstr ""
+msgstr "ప్రాజెక్ట్ ప్రచురణను రద్దు చేయి"
 
 #: planet/js/helper.js:226
 #: planet/js/StringHelper.js:82
 #: planet/js/GlobalCard.js:248
 #: planet/js/GlobalCard.js:249
 msgid "Show all tags"
-msgstr ""
+msgstr "అన్ని ట్యాగ్‌లను చూపు"
 
 #: planet/js/helper.js:227
 msgid "Show fewer tags"
@@ -11516,7 +11516,7 @@ msgstr "రీమిక్స్ చేసినది"
 
 #: planet/js/GlobalPlanet.js:430
 msgid "Could not load project. Please check your connection and try again."
-msgstr ""
+msgstr "ప్రాజెక్ట్‌ను లోడ్ చేయలేకపోయాము. దయచేసి మీ కనెక్షన్‌ను తనిఖీ చేసి మళ్లీ ప్రయత్నించండి."
 
 #: planet/js/GlobalPlanet.js:889
 msgid "Cannot connect to server"
@@ -11529,40 +11529,40 @@ msgstr "ప్రాజెక్టులను అన్వేషించం�
 
 #: planet/js/LocalPlanet.js:169
 msgid "Project opened, but the current selection could not be saved."
-msgstr ""
+msgstr "ప్రాజెక్ట్ తెరవబడింది, కానీ ప్రస్తుత ఎంపికను సేవ్ చేయలేకపోయాము."
 
 #: planet/js/LocalPlanet.js:327
 msgid "No local projects to export."
-msgstr ""
+msgstr "ఎగుమతి చేయడానికి స్థానిక ప్రాజెక్ట్‌లు ఏవీ లేవు."
 
 #: planet/js/LocalPlanet.js:379
 msgid "Exported {n} project(s)."
-msgstr ""
+msgstr "{n} ప్రాజెక్ట్(లు) ఎగుమతి చేయబడ్డాయి."
 
 #: planet/js/LocalPlanet.js:384
 msgid "Failed to export backup."
-msgstr ""
+msgstr "బ్యాకప్ ఎగుమతి విఫలమైంది."
 
 #: planet/js/LocalPlanet.js:400
 #: planet/js/LocalPlanet.js:430
 msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
-msgstr ""
+msgstr "బ్యాకప్ ఫైల్ దిగుమతి విఫలమైంది. దయచేసి Music Blocks బ్యాకప్ (.zip లేదా .json) ఫైల్‌ను ఎంచుకోండి."
 
 #: planet/js/LocalPlanet.js:417
 msgid "Imported {n} project(s) ({s} skipped)."
-msgstr ""
+msgstr "{n} ప్రాజెక్ట్(లు) దిగుమతి చేయబడ్డాయి ({s} వదిలివేయబడ్డాయి)."
 
 #: planet/js/LocalPlanet.js:420
 msgid "Imported {n} project(s)."
-msgstr ""
+msgstr "{n} ప్రాజెక్ట్(లు) దిగుమతి చేయబడ్డాయి."
 
 #: planet/js/LocalPlanet.js:423
 msgid "No valid projects found in backup."
-msgstr ""
+msgstr "బ్యాకప్‌లో చెల్లుబాటు అయ్యే ప్రాజెక్ట్‌లు ఏవీ కనుగొనబడలేదు."
 
 #: planet/js/LocalPlanet.js:433
 msgid "Failed to save imported projects. Storage may be full."
-msgstr ""
+msgstr "దిగుమతి చేసిన ప్రాజెక్ట్‌లను సేవ్ చేయలేకపోయాము. స్టోరేజ్ నిండి ఉండవచ్చు."
 
 #: planet/js/Planet.js:202
 msgid "New Project"
@@ -11582,7 +11582,7 @@ msgstr "విశేషము - సర్వర్‌కు కనెక్ట�
 
 #: planet/js/Publisher.js:255
 msgid "Republish project"
-msgstr ""
+msgstr "ప్రాజెక్ట్‌ను మళ్లీ ప్రచురించు"
 
 #: planet/js/Publisher.js:294
 #: planet/js/Publisher.js:311
@@ -11607,7 +11607,7 @@ msgstr "ప్రయాసం చేయండి"
 
 #: planet/js/Publisher.js:620
 msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
-msgstr ""
+msgstr "మీరు ప్రస్తుతం ఆఫ్‌లైన్‌లో ఉన్నారు. మీరు ఇప్పటికీ వివరాలను పూరించవచ్చు — మీరు మళ్లీ కనెక్ట్ అయినప్పుడు మీ ప్రాజెక్ట్ స్వయంచాలకంగా ప్రచురించబడుతుంది."
 
 #: planet/js/StringHelper.js:30
 msgid "Close Planet"
@@ -11630,25 +11630,25 @@ msgstr "గ్లోబల్"
 #: planet/js/StringHelper.js:37
 #: planet/js/StringHelper.js:38
 msgid "Search for projects"
-msgstr ""
+msgstr "ప్రాజెక్ట్‌ల కోసం శోధించండి"
 
 #: planet/js/StringHelper.js:39
 msgid "Clear search"
-msgstr ""
+msgstr "శోధనను క్లియర్ చేయి"
 
 #: planet/js/StringHelper.js:40
 msgid "No projects match your search."
-msgstr ""
+msgstr "మీ శోధనకు సరిపోయే ప్రాజెక్ట్‌లు ఏవీ లేవు."
 
 #: planet/js/StringHelper.js:46
 #: planet/js/StringHelper.js:56
 msgid "Export all local projects as a backup (.zip)"
-msgstr ""
+msgstr "అన్ని స్థానిక ప్రాజెక్ట్‌లను బ్యాకప్ (.zip)గా ఎగుమతి చేయి"
 
 #: planet/js/StringHelper.js:51
 #: planet/js/StringHelper.js:61
 msgid "Import a Music Blocks backup (.zip or .json)"
-msgstr ""
+msgstr "Music Blocks బ్యాకప్ (.zip లేదా .json)ను దిగుమతి చేయి"
 
 #: planet/js/StringHelper.js:66
 msgid "Tags (max 5)"
@@ -11669,23 +11669,23 @@ msgstr "ప్రాజెక్ట్ \"<span id=\"deleter-name\"></span>\"న�
 
 #: planet/js/StringHelper.js:77
 msgid "Unpublish project?"
-msgstr ""
+msgstr "ప్రాజెక్ట్ ప్రచురణను రద్దు చేయాలా?"
 
 #: planet/js/StringHelper.js:78
 msgid "This project will no longer appear in public listings."
-msgstr ""
+msgstr "ఈ ప్రాజెక్ట్ ఇకపై పబ్లిక్ జాబితాలలో కనిపించదు."
 
 #: planet/js/StringHelper.js:79
 msgid "Unpublish"
-msgstr ""
+msgstr "ప్రచురణ రద్దు చేయి"
 
 #: planet/js/StringHelper.js:83
 msgid "Recently updated"
-msgstr ""
+msgstr "ఇటీవల నవీకరించబడినవి"
 
 #: planet/js/StringHelper.js:84
 msgid "Recently created"
-msgstr ""
+msgstr "ఇటీవల సృష్టించబడినవి"
 
 #: planet/js/StringHelper.js:85
 msgid "Most liked"
@@ -11751,7 +11751,7 @@ msgstr "సంగీత బ్లాక్స్‌లో తెరవండి"
 #: planet/js/GlobalCard.js:68
 #: planet/js/GlobalCard.js:581
 msgid "Like project"
-msgstr ""
+msgstr "ప్రాజెక్ట్‌ను ఇష్టపడండి"
 
 #: planet/js/GlobalCard.js:73
 msgid "Share project"
@@ -11791,7 +11791,7 @@ msgstr "లింక్‌ను క్లిప్‌బోర్డ్‌క�
 
 #: planet/js/GlobalCard.js:581
 msgid "Unlike project"
-msgstr ""
+msgstr "ప్రాజెక్ట్ ఇష్టాన్ని తీసివేయండి"
 
 #: planet/js/SaveInterface.js:37
 msgid "Open in Turtle Blocks"
