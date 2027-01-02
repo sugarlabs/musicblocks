@@ -160,6 +160,76 @@ describe("service-worker-register", () => {
         expect(register).toHaveBeenCalledWith("sw.js");
     });
 
+    describe("files loaded before the worker takes control", () => {
+        let reportEntries;
+        let postMessage;
+        let observe;
+
+        beforeEach(() => {
+            reportEntries = undefined;
+            postMessage = jest.fn();
+            observe = jest.fn();
+            window.PerformanceObserver = class {
+                constructor(callback) {
+                    this.callback = callback;
+                }
+                observe(options) {
+                    observe(options);
+                    reportEntries = entries => this.callback({ getEntries: () => entries });
+                }
+            };
+            window.MB_ENV = "production";
+        });
+
+        afterEach(() => {
+            delete window.PerformanceObserver;
+        });
+
+        const start = controller => {
+            setServiceWorker({
+                controller,
+                register: jest.fn().mockResolvedValue({ scope: "/scope/" }),
+                ready: Promise.resolve({ active: { postMessage } })
+            });
+            require("../service-worker-register");
+            domContentLoadedCallback();
+        };
+
+        test("reports them to the worker on the first visit", async () => {
+            start(null);
+
+            // Without buffered, the files that loaded before this script are missed.
+            expect(observe).toHaveBeenCalledWith({ type: "resource", buffered: true });
+
+            reportEntries([
+                { name: "https://example.org/js/before.js", workerStart: 0 },
+                { name: "https://example.org/js/after.js", workerStart: 12.5 }
+            ]);
+            await Promise.resolve();
+
+            expect(postMessage).toHaveBeenCalledTimes(1);
+            expect(postMessage).toHaveBeenCalledWith({
+                type: "CACHE_LOADED_FILES",
+                urls: ["https://example.org/js/before.js"]
+            });
+        });
+
+        test("sends nothing when the worker handled every file", async () => {
+            start(null);
+
+            reportEntries([{ name: "https://example.org/js/after.js", workerStart: 12.5 }]);
+            await Promise.resolve();
+
+            expect(postMessage).not.toHaveBeenCalled();
+        });
+
+        test("does not watch the page when a worker already controls it", () => {
+            start({});
+
+            expect(reportEntries).toBeUndefined();
+        });
+    });
+
     test("logs an error when registration fails", async () => {
         const failure = new Error("network down");
         const register = jest.fn().mockRejectedValue(failure);
