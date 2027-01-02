@@ -86,6 +86,10 @@ describe("PitchDrumMatrixCells", () => {
         return pdm;
     };
     const click = (row, col) => document.getElementById(row + "," + col).click();
+    const press = (key, repeat = false) =>
+        document.activeElement.dispatchEvent(
+            new KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true })
+        );
     const selected = () =>
         pdm._pdmCellTables.map(table =>
             [...table.rows[0].cells]
@@ -109,6 +113,46 @@ describe("PitchDrumMatrixCells", () => {
         for (const name of METHODS) {
             expect(PitchDrumMatrix.prototype[name]).toBe(PitchDrumMatrixCells.prototype[name]);
         }
+    });
+
+    test("arrow keys move the only tab stop within the grid and leave Tab alone", () => {
+        grid([20, 21]);
+        const first = document.getElementById("0,0");
+        const last = document.getElementById("1,1");
+        expect(first.tabIndex).toBe(0);
+        expect(first.getAttribute("role")).toBe("button");
+        expect(first.getAttribute("aria-label")).toBe("C4, kick drum");
+        first.focus();
+        press("ArrowRight");
+        press("ArrowDown");
+        press("ArrowRight");
+        expect(document.activeElement).toBe(last);
+        expect([...document.querySelectorAll('td[tabindex="0"]')]).toEqual([last]);
+        expect(press("Tab")).toBe(true);
+        press("ArrowLeft");
+        press("ArrowUp");
+        expect(document.activeElement).toBe(first);
+        expect(pdm._blockMap).toEqual([]);
+    });
+
+    test("Enter and Space toggle mappings and keep restored and cleared cells in sync", () => {
+        grid([20], [[20, 30, 0]]);
+        const first = document.getElementById("0,0");
+        const second = document.getElementById("0,1");
+        expect(first.getAttribute("aria-pressed")).toBe("true");
+        second.focus();
+        expect(press("Enter")).toBe(false);
+        press("Enter", true);
+        expect(pdm._blockMap).toEqual([[20, 31, 0]]);
+        expect(first.getAttribute("aria-pressed")).toBe("false");
+        expect(second.getAttribute("aria-pressed")).toBe("true");
+        expect(press(" ")).toBe(false);
+        expect(pdm._blockMap).toEqual([]);
+        expect(second.getAttribute("aria-pressed")).toBe("false");
+        click(0, 0);
+        expect(first.getAttribute("aria-pressed")).toBe("true");
+        pdm._clear();
+        expect(first.getAttribute("aria-pressed")).toBe("false");
     });
 
     test("clicking a cell selects it and maps its pitch block to its drum block", () => {

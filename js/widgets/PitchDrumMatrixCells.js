@@ -50,6 +50,7 @@ class PitchDrumMatrixCells {
      */
     makeClickable() {
         const pdmTable = this._pdmTable;
+        let tabStop = this._pdmCellTables[0]?.rows[0].cells[0];
         let table;
         let cellRow;
         let cell;
@@ -59,6 +60,30 @@ class PitchDrumMatrixCells {
 
             for (let j = 0; j < cellRow.cells.length; j++) {
                 cell = cellRow.cells[j];
+
+                cell.onfocus = event => {
+                    tabStop.tabIndex = -1;
+                    tabStop = event.currentTarget;
+                    tabStop.tabIndex = 0;
+                };
+                cell.onkeydown = event => {
+                    let row = i;
+                    let col = j;
+                    if (event.key === "ArrowLeft") col--;
+                    else if (event.key === "ArrowRight") col++;
+                    else if (event.key === "ArrowUp") row--;
+                    else if (event.key === "ArrowDown") row++;
+                    else if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (!event.repeat) event.currentTarget.click();
+                        return;
+                    } else return;
+
+                    event.preventDefault();
+                    event.stopPropagation();
+                    this._pdmCellTables[row]?.rows[0].cells[col]?.focus();
+                };
 
                 cell.onclick = e => {
                     const currCell = e.target;
@@ -107,6 +132,7 @@ class PitchDrumMatrixCells {
 
                 if (cell !== undefined) {
                     cell.style.backgroundColor = "black";
+                    cell.setAttribute("aria-pressed", "true");
                     this._setPairCell(row, col, cell, false);
                 }
             }
@@ -168,7 +194,9 @@ class PitchDrumMatrixCells {
         row = table.rows[0];
         for (let i = 0; i < row.cells.length; i++) {
             cell = row.cells[i];
-            if (cell.style.backgroundColor === "black") {
+            const selected = cell.style.backgroundColor === "black";
+            cell.setAttribute("aria-pressed", String(selected));
+            if (selected) {
                 this._setPairCell(rowi, i, cell, playNote);
             }
         }

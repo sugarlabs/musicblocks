@@ -172,6 +172,9 @@ class PitchDrumMatrixGrid {
      */
     _addDrum(drumIdx) {
         const drumname = this.drums[drumIdx];
+        // Work around i8n bug in Firefox. getDrumName gives null for a drum played from a URL,
+        // so keep the URL; the cells play and save the drum named here.
+        const name = getDrumName(drumname) || drumname;
         const pdmTable = this._pdmTable;
         let table;
         let row;
@@ -180,6 +183,10 @@ class PitchDrumMatrixGrid {
             table = this._pdmCellTables[i];
             row = table.rows[0];
             cell = row.insertCell();
+            cell.tabIndex = i === 0 && drumIdx === 0 ? 0 : -1;
+            cell.setAttribute("role", "button");
+            cell.setAttribute("aria-label", `${pdmTable.rows[i].cells[0].textContent}, ${name}`);
+            cell.setAttribute("aria-pressed", "false");
             cell.style.height = Math.floor(MATRIXSOLFEHEIGHT * this._cellScale) + 1 + "px";
             cell.width = PitchDrumMatrix.DRUMNAMEWIDTH;
             cell.style.width = PitchDrumMatrix.DRUMNAMEWIDTH + "px";
@@ -216,13 +223,6 @@ class PitchDrumMatrixGrid {
         cell.style.fontSize = Math.floor(this._cellScale * 75) + "%";
         cell.style.lineHeight = 100 + "%";
         cell.setAttribute("id", drumIdx); // Column // row.cells.length - 1);
-
-        // Work around i8n bug in Firefox. getDrumName gives null for a drum played from a URL,
-        // so keep the URL; the cells play and save the drum named here.
-        let name = getDrumName(drumname);
-        if (!name) {
-            name = drumname;
-        }
 
         cell.textContent = "\u00A0\u00A0";
         const img = document.createElement("img");
