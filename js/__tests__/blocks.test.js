@@ -1566,6 +1566,8 @@ describe("Blocks Foundation", () => {
 
                 beforeEach(() => {
                     const { setupTrashController } = require("../activity/trash-controller");
+                    const { makeKeyboardAccessible } = require("../utils/dom-helpers");
+                    global.makeKeyboardAccessible = makeKeyboardAccessible;
                     dockForReal();
                     blocks.activity.blocks = blocks;
                     blocks.activity.cellSize = 55;

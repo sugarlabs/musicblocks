@@ -15,7 +15,10 @@ if (typeof global._ !== "function") {
     global._ = s => s;
 }
 
+const { makeKeyboardAccessible } = require("../../utils/dom-helpers");
 const { setupTrashController, TrashController } = require("../trash-controller.js");
+
+global.makeKeyboardAccessible = makeKeyboardAccessible;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -613,6 +616,67 @@ describe("TrashController.renderTrashView", () => {
         expect(spy).toHaveBeenCalledWith("blk1");
     });
 
+    test.each(["Enter", " "])("pressing %p on a focused trash item restores that block", key => {
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock({ name: "pitch" });
+        activity.blocks.blockList.blk2 = makeBlock();
+        activity.blocks.trashStacks = ["blk1", "blk2"];
+        const controller = new TrashController(activity);
+
+        controller.renderTrashView();
+        const item = document.querySelector(".trash-item");
+        expect(item.tabIndex).toBe(0);
+        expect(item.getAttribute("aria-label")).toBe("pitch");
+        item.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true }));
+
+        expect(activity.blocks.trashStacks).toEqual(["blk2"]);
+    });
+
+    test("opens as a dialog and moves keyboard focus into it", () => {
+        jest.useFakeTimers();
+        try {
+            const activity = makeActivity();
+            activity.blocks.blockList.blk1 = makeBlock();
+            activity.blocks.trashStacks = ["blk1"];
+            const controller = new TrashController(activity);
+
+            controller.renderTrashView();
+            jest.runAllTimers();
+
+            // FocusCycleManager only leaves Tab alone inside a role="dialog".
+            expect(document.activeElement.id).toBe("restoreLastIcon");
+            expect(document.activeElement.closest('[role="dialog"]').id).toBe("trashView");
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test.each(["Enter", " "])("keeps %p on a restore control inside the panel", key => {
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock();
+        activity.blocks.trashStacks = ["blk1"];
+        const toolbarKeydown = jest.fn();
+        document.getElementById("trashList").addEventListener("keydown", toolbarKeydown);
+
+        new TrashController(activity).renderTrashView();
+        // Returns false when the button's own activation was cancelled.
+        const press = (key, repeat = false) =>
+            document.getElementById("restoreLastIcon").dispatchEvent(
+                new window.KeyboardEvent("keydown", {
+                    key,
+                    repeat,
+                    bubbles: true,
+                    cancelable: true
+                })
+            );
+        expect(press(key)).toBe(true);
+        expect(press(key, true)).toBe(false);
+        expect(toolbarKeydown).not.toHaveBeenCalled();
+
+        press("ArrowLeft");
+        expect(toolbarKeydown).toHaveBeenCalledTimes(1);
+    });
+
     test("restoreAllIcon restores every trashed block", () => {
         const activity = makeActivity();
         activity.blocks.blockList.blk1 = makeBlock();
@@ -688,6 +752,32 @@ describe("setupTrashController", () => {
         document.getElementById("restoreIcon").dispatchEvent(new window.MouseEvent("click"));
 
         expect(document.getElementById("trashView")).not.toBeNull();
+    });
+
+    test.each(["Enter", " "])("pressing %p on the restoreIcon renders the trash view", key => {
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock();
+        activity.blocks.trashStacks = ["blk1"];
+        setupTrashController(activity);
+        const workspaceKeydown = jest.fn();
+        document.addEventListener("keydown", workspaceKeydown);
+        const press = repeat =>
+            document.getElementById("restoreIcon").dispatchEvent(
+                new window.KeyboardEvent("keydown", {
+                    key,
+                    repeat,
+                    bubbles: true,
+                    cancelable: true
+                })
+            );
+
+        expect(press(true)).toBe(false);
+        expect(document.getElementById("trashView")).toBeNull();
+        expect(press(false)).toBe(false);
+        document.removeEventListener("keydown", workspaceKeydown);
+
+        expect(document.getElementById("trashView")).not.toBeNull();
+        expect(workspaceKeydown).not.toHaveBeenCalled();
     });
 
     test("stubs delegate to the underlying controller", () => {

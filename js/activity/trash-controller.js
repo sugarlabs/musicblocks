@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global _ */
+/* global _, makeKeyboardAccessible */
 
 /* exported setupTrashController, TrashController */
 
@@ -29,6 +29,15 @@ class TrashController {
         if (restoreIcon) {
             restoreIcon.addEventListener("click", () => {
                 this.renderTrashView();
+            });
+            // The toolbar's key handling runs only the icon's onclick, not this listener.
+            restoreIcon.addEventListener("keydown", event => {
+                if (event.key !== "Enter" && event.key !== " ") return;
+                // Opening the panel replaces the toolbar's own handler while this
+                // event is running, so Space would go on to play the project.
+                event.preventDefault();
+                event.stopPropagation();
+                if (!event.repeat) restoreIcon.click();
             });
         }
     }
@@ -362,6 +371,17 @@ class TrashController {
         const trashView = document.createElement("div");
         trashView.id = "trashView";
         trashView.classList.add("trash-view");
+        trashView.setAttribute("role", "dialog");
+        trashView.setAttribute("aria-label", _("Restore"));
+
+        // The toolbar turns Enter into a click on its own focused icon, and the
+        // workspace plays the project on Space.
+        trashView.addEventListener("keydown", event => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.stopPropagation();
+            // The key that opened the panel may still be held down.
+            if (event.repeat) event.preventDefault();
+        });
 
         // Sticky restore controls
         const buttonContainer = document.createElement("div");
@@ -457,6 +477,7 @@ class TrashController {
                 this._hideTrashPreviewPopup();
                 trashView.classList.add("hidden");
             });
+            makeKeyboardAccessible(listItem, block.name);
 
             trashView.appendChild(listItem);
         });
@@ -480,6 +501,9 @@ class TrashController {
                 delay: 100
             });
         }
+
+        // Wait for the toolbar's own click handler, which focuses the restore icon.
+        setTimeout(() => restoreLastIcon.focus(), 0);
     }
 
     /**
