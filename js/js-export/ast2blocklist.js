@@ -1274,7 +1274,8 @@ class AST2BlockList {
                             arg,
                             i + 1,
                             blockList,
-                            parentBlockNumber
+                            parentBlockNumber,
+                            argConfig.type === "IntervalExpression"
                         );
                     } else if (
                         argConfig.type === "note_or_solfege" ||
