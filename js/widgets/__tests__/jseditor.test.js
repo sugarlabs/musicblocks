@@ -1104,7 +1104,12 @@ describe("JSEditor", () => {
 
                 expect(editor.activity.sendAllToTrash).not.toHaveBeenCalled();
                 expect(blocks.sendStackToTrash).toHaveBeenCalledTimes(1);
-                expect(blocks.sendStackToTrash).toHaveBeenCalledWith(blocks.blockList[0], false);
+                expect(blocks.sendStackToTrash).toHaveBeenCalledWith(
+                    blocks.blockList[0],
+                    false,
+                    undefined,
+                    true
+                );
                 expect(blocks.blockList.slice(1, 4).map(block => block.trash)).toEqual([
                     false,
                     false,
@@ -1140,7 +1145,9 @@ describe("JSEditor", () => {
                 await convert(editor);
                 expect(blocks.sendStackToTrash).toHaveBeenLastCalledWith(
                     blocks.blockList[1],
-                    false
+                    false,
+                    undefined,
+                    true
                 );
                 expect(blocks.blockList.filter(block => !block.trash)).toHaveLength(1);
                 expect(keys(editor._codeStacks)).toEqual([2]);

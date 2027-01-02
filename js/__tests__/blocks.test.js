@@ -1615,6 +1615,42 @@ describe("Blocks Foundation", () => {
                     expect(root.connections).toEqual([0, 2]);
                 });
 
+                it("keeps the continuation connected when redoing an extracted middle-block trash", async () => {
+                    blocks.blockList.forEach(block => {
+                        block.hasValueDrivenLabel = () => false;
+                        block.isClampBlock = () => false;
+                    });
+
+                    blocks.scheduleCheckBounds = jest.fn();
+                    blocks.sendStackToTrash(root, true, undefined, false, false, true);
+
+                    expect(root.trash).toBe(true);
+                    expect(child.trash).toBe(false);
+                    expect(parent.connections[1]).toBe(2);
+                    expect(child.connections[0]).toBe(0);
+
+                    expect(blocks.actionHistory[0]).toEqual({
+                        type: "trash",
+                        blockId: 1,
+                        from: { parent: 0, slot: 1 },
+                        extracted: true
+                    });
+
+                    await blocks.undoAction();
+
+                    expect(root.trash).toBe(false);
+                    expect(parent.connections[1]).toBe(1);
+                    expect(root.connections).toEqual([0, 2]);
+                    expect(child.connections[0]).toBe(1);
+
+                    await blocks.redoAction();
+
+                    expect(root.trash).toBe(true);
+                    expect(child.trash).toBe(false);
+                    expect(parent.connections[1]).toBe(2);
+                    expect(child.connections[0]).toBe(0);
+                });
+
                 it("keeps an occupied socket and offsets the recovered stack", async () => {
                     blocks.sendStackToTrash(root);
                     parent.connections[1] = 3;
@@ -11519,6 +11555,523 @@ describe("sendStackToTrash – turtle container guard", () => {
             blocksInstance.disposeBlock(0);
 
             expect(blocksInstance.trashPositions[0]).toBeUndefined();
+        });
+    });
+
+    describe("sendStackToTrash – Action confirmation", () => {
+        let blocksInstance;
+        let originalRenderClearConfirmation;
+
+        beforeEach(() => {
+            blocksInstance = new Blocks(mockActivity);
+
+            blocksInstance.deleteActionBlock = jest.fn();
+            mockActivity.textMsg = jest.fn();
+
+            originalRenderClearConfirmation = window.renderClearConfirmation;
+            window.renderClearConfirmation = jest.fn();
+        });
+
+        afterEach(() => {
+            window.renderClearConfirmation = originalRenderClearConfirmation;
+        });
+
+        it.each([
+            ["nameddo", [3, null]],
+            ["namedcalc", [3]]
+        ])(
+            "opens confirmation without deleting an Action that has a connected %s caller",
+            (callerName, callerConnections) => {
+                const actionBlock = {
+                    name: "action",
+                    connections: [null, 1, null],
+                    trash: false,
+                    container: { x: 400, y: 450 },
+                    hide: jest.fn()
+                };
+
+                const actionNameBlock = {
+                    name: "text",
+                    value: "myAction",
+                    connections: [0, null],
+                    trash: false
+                };
+
+                const callerBlock = {
+                    name: callerName,
+                    privateData: "myAction",
+                    connections: callerConnections,
+                    trash: false
+                };
+
+                const parentBlock = {
+                    name: "start",
+                    connections: [null, 2],
+                    trash: false
+                };
+
+                blocksInstance.blockList = [actionBlock, actionNameBlock, callerBlock, parentBlock];
+
+                blocksInstance.sendStackToTrash(actionBlock, true, undefined, false, true);
+
+                expect(window.renderClearConfirmation).toHaveBeenCalledTimes(1);
+                expect(blocksInstance.deleteActionBlock).not.toHaveBeenCalled();
+                expect(actionBlock.trash).toBe(false);
+                expect(mockActivity.textMsg).not.toHaveBeenCalled();
+            }
+        );
+
+        it("bypasses confirmation during undo/redo operations", () => {
+            const actionBlock = {
+                name: "action",
+                blockIndex: 0,
+                connections: [null, 1, null],
+                trash: false,
+                container: { x: 400, y: 450, uncache: jest.fn() },
+                hide: jest.fn()
+            };
+
+            const actionNameBlock = {
+                name: "text",
+                value: "myAction",
+                connections: [0, null],
+                trash: false,
+                hide: jest.fn()
+            };
+
+            const callerBlock = {
+                name: "nameddo",
+                privateData: "myAction",
+                connections: [3, null],
+                trash: false,
+                hide: jest.fn()
+            };
+
+            const parentBlock = {
+                name: "start",
+                connections: [null, 2],
+                trash: false,
+                hide: jest.fn()
+            };
+
+            blocksInstance.blockList = [actionBlock, actionNameBlock, callerBlock, parentBlock];
+
+            blocksInstance.captureStackPreview = jest.fn();
+            blocksInstance.isUndoingOrRedoing = true;
+
+            const initialHistory = [...blocksInstance.actionHistory];
+
+            blocksInstance.sendStackToTrash(actionBlock, true, undefined, false, true);
+
+            expect(window.renderClearConfirmation).not.toHaveBeenCalled();
+            expect(blocksInstance.deleteActionBlock).toHaveBeenCalled();
+            expect(blocksInstance.actionHistory).toEqual(initialHistory);
+        });
+
+        it("bypasses confirmation when the user confirms deletion", () => {
+            const actionBlock = {
+                name: "action",
+                connections: [null, 1, null],
+                trash: false,
+                container: { x: 400, y: 450 },
+                hide: jest.fn()
+            };
+
+            const actionNameBlock = {
+                name: "text",
+                value: "myAction",
+                connections: [0, null],
+                trash: false
+            };
+
+            const callerBlock = {
+                name: "nameddo",
+                privateData: "myAction",
+                connections: [3, null],
+                trash: false
+            };
+
+            const parentBlock = {
+                name: "start",
+                connections: [null, 2],
+                trash: false
+            };
+
+            blocksInstance.blockList = [actionBlock, actionNameBlock, callerBlock, parentBlock];
+
+            blocksInstance.sendStackToTrash(actionBlock, true, undefined, false, true);
+
+            const confirmationOptions = window.renderClearConfirmation.mock.calls[0][1];
+
+            const sendStackSpy = jest
+                .spyOn(blocksInstance, "sendStackToTrash")
+                .mockImplementation(() => {});
+
+            confirmationOptions.onConfirm();
+
+            expect(sendStackSpy).toHaveBeenCalledTimes(1);
+
+            const callArguments = sendStackSpy.mock.calls[0];
+
+            expect(callArguments[0]).toBe(actionBlock);
+            expect(callArguments[1]).toBe(true);
+            expect(callArguments[3]).toBe(true);
+            expect(callArguments[4]).toBe(true);
+        });
+
+        it("restores the Action stack when the user cancels deletion", () => {
+            const actionBlock = {
+                name: "action",
+                blockIndex: 0,
+                connections: [null, 1, null],
+                trash: false,
+                container: { x: 400, y: 450 },
+                hide: jest.fn()
+            };
+
+            const actionNameBlock = {
+                name: "text",
+                value: "myAction",
+                connections: [0, null],
+                trash: false
+            };
+
+            const callerBlock = {
+                name: "nameddo",
+                privateData: "myAction",
+                connections: [3, null],
+                trash: false
+            };
+
+            const parentBlock = {
+                name: "start",
+                connections: [null, 2],
+                trash: false
+            };
+
+            blocksInstance.blockList = [actionBlock, actionNameBlock, callerBlock, parentBlock];
+
+            blocksInstance.dragStartX = 100;
+            blocksInstance.dragStartY = 150;
+
+            const moveStackSpy = jest
+                .spyOn(blocksInstance, "moveStackRelative")
+                .mockImplementation(() => {});
+
+            blocksInstance.sendStackToTrash(actionBlock, true, undefined, false, true);
+
+            const confirmationOptions = window.renderClearConfirmation.mock.calls[0][1];
+
+            confirmationOptions.onCancel();
+
+            expect(moveStackSpy).toHaveBeenCalledWith(0, -300, -300);
+            expect(blocksInstance.deleteActionBlock).not.toHaveBeenCalled();
+            expect(actionBlock.trash).toBe(false);
+            expect(mockActivity.textMsg).not.toHaveBeenCalled();
+        });
+
+        it("deletes an Action immediately when it has no connected callers", () => {
+            const actionBlock = {
+                name: "action",
+                blockIndex: 0,
+                connections: [null, 1, null],
+                trash: false,
+                container: {
+                    x: 400,
+                    y: 450,
+                    getBounds: jest.fn(() => ({
+                        x: 400,
+                        y: 450,
+                        width: 100,
+                        height: 50
+                    })),
+                    uncache: jest.fn()
+                },
+                hide: jest.fn()
+            };
+
+            const actionNameBlock = {
+                name: "text",
+                value: "myAction",
+                connections: [0, null],
+                trash: false,
+                hide: jest.fn()
+            };
+
+            blocksInstance.blockList = [actionBlock, actionNameBlock];
+
+            blocksInstance.captureStackPreview = jest.fn();
+
+            blocksInstance.sendStackToTrash(actionBlock, true, undefined, false, true);
+
+            expect(window.renderClearConfirmation).not.toHaveBeenCalled();
+            expect(blocksInstance.deleteActionBlock).toHaveBeenCalled();
+        });
+
+        it("shows the trash notification after confirming Action deletion", () => {
+            const actionBlock = {
+                name: "action",
+                blockIndex: 0,
+                connections: [null, 1, null],
+                trash: false,
+                container: {
+                    x: 400,
+                    y: 450,
+                    uncache: jest.fn()
+                },
+                hide: jest.fn()
+            };
+
+            const actionNameBlock = {
+                name: "text",
+                value: "myAction",
+                connections: [0, null],
+                trash: false,
+                hide: jest.fn()
+            };
+
+            const callerBlock = {
+                name: "nameddo",
+                privateData: "myAction",
+                connections: [3, null],
+                trash: false
+            };
+
+            const parentBlock = {
+                name: "start",
+                connections: [null, 2],
+                trash: false
+            };
+
+            blocksInstance.blockList = [actionBlock, actionNameBlock, callerBlock, parentBlock];
+
+            blocksInstance.captureStackPreview = jest.fn();
+
+            blocksInstance.sendStackToTrash(actionBlock, true, undefined, false, true);
+
+            const confirmationOptions = window.renderClearConfirmation.mock.calls[0][1];
+
+            expect(mockActivity.textMsg).not.toHaveBeenCalled();
+
+            confirmationOptions.onConfirm();
+
+            expect(mockActivity.textMsg).toHaveBeenCalledTimes(1);
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "You can restore deleted blocks from the trash with the Restore From Trash button.",
+                3000
+            );
+        });
+
+        it("defers extraction until Action deletion is confirmed", () => {
+            const actionBlock = {
+                name: "action",
+                blockIndex: 0,
+                connections: [null, 1, null],
+                trash: false,
+                container: {
+                    x: 400,
+                    y: 450,
+                    uncache: jest.fn()
+                },
+                hide: jest.fn()
+            };
+
+            const actionNameBlock = {
+                name: "text",
+                value: "myAction",
+                connections: [0, null],
+                trash: false,
+                hide: jest.fn()
+            };
+
+            const callerBlock = {
+                name: "nameddo",
+                privateData: "myAction",
+                connections: [3, null],
+                trash: false,
+                hide: jest.fn()
+            };
+
+            const parentBlock = {
+                name: "start",
+                connections: [null, 2],
+                trash: false,
+                hide: jest.fn()
+            };
+
+            blocksInstance.blockList = [actionBlock, actionNameBlock, callerBlock, parentBlock];
+
+            blocksInstance.captureStackPreview = jest.fn();
+
+            const extractSpy = jest.spyOn(blocksInstance, "extract").mockImplementation(() => {});
+
+            blocksInstance.sendStackToTrash(actionBlock, true, undefined, false, true, true);
+
+            const confirmationOptions = window.renderClearConfirmation.mock.calls[0][1];
+
+            expect(extractSpy).not.toHaveBeenCalled();
+            expect(actionBlock.trash).toBe(false);
+
+            confirmationOptions.onConfirm();
+
+            expect(extractSpy).toHaveBeenCalledTimes(1);
+            expect(blocksInstance.activeBlock).toBe(0);
+            expect(blocksInstance.deleteActionBlock).toHaveBeenCalled();
+        });
+
+        it("does not extract the Action stack when deletion is cancelled", () => {
+            const actionBlock = {
+                name: "action",
+                blockIndex: 0,
+                connections: [null, 1, null],
+                trash: false,
+                container: { x: 400, y: 450 },
+                hide: jest.fn()
+            };
+
+            const actionNameBlock = {
+                name: "text",
+                value: "myAction",
+                connections: [0, null],
+                trash: false
+            };
+
+            const callerBlock = {
+                name: "nameddo",
+                privateData: "myAction",
+                connections: [3, null],
+                trash: false
+            };
+
+            const parentBlock = {
+                name: "start",
+                connections: [null, 2],
+                trash: false
+            };
+
+            blocksInstance.blockList = [actionBlock, actionNameBlock, callerBlock, parentBlock];
+
+            const extractSpy = jest.spyOn(blocksInstance, "extract").mockImplementation(() => {});
+
+            blocksInstance.sendStackToTrash(actionBlock, true, undefined, false, true, true);
+
+            const confirmationOptions = window.renderClearConfirmation.mock.calls[0][1];
+
+            confirmationOptions.onCancel();
+
+            expect(extractSpy).not.toHaveBeenCalled();
+            expect(blocksInstance.deleteActionBlock).not.toHaveBeenCalled();
+            expect(actionBlock.trash).toBe(false);
+        });
+
+        it("detects a nameddo caller connected through its last connection", () => {
+            const actionBlock = {
+                name: "action",
+                connections: [null, 1, null],
+                trash: false
+            };
+
+            const actionNameBlock = {
+                name: "text",
+                value: "myAction",
+                connections: [0, null],
+                trash: false
+            };
+
+            const callerBlock = {
+                name: "nameddo",
+                privateData: "myAction",
+                connections: [null, 3],
+                trash: false
+            };
+
+            const childBlock = {
+                name: "forward",
+                connections: [2, null],
+                trash: false
+            };
+
+            blocksInstance.blockList = [actionBlock, actionNameBlock, callerBlock, childBlock];
+
+            expect(blocksInstance.hasConnectedActionCallers(actionBlock)).toBe(true);
+        });
+
+        it("detects a loose doArg caller with a connected argument", () => {
+            const actionBlock = {
+                name: "action",
+                connections: [null, 1, null],
+                trash: false
+            };
+
+            const actionNameBlock = {
+                name: "text",
+                value: "myAction",
+                connections: [0, null],
+                trash: false
+            };
+
+            const callerBlock = {
+                name: "doArg",
+                connections: [null, 3, 4, null],
+                trash: false
+            };
+
+            const callerNameBlock = {
+                name: "text",
+                value: "myAction",
+                connections: [2, null],
+                trash: false
+            };
+
+            const argumentBlock = {
+                name: "number",
+                value: 5,
+                connections: [2],
+                trash: false
+            };
+
+            blocksInstance.blockList = [
+                actionBlock,
+                actionNameBlock,
+                callerBlock,
+                callerNameBlock,
+                argumentBlock
+            ];
+
+            expect(blocksInstance.hasConnectedActionCallers(actionBlock)).toBe(true);
+        });
+
+        it("detects a loose namedcalcArg caller with a connected argument", () => {
+            const actionBlock = {
+                name: "action",
+                connections: [null, 1, null],
+                trash: false
+            };
+
+            const actionNameBlock = {
+                name: "text",
+                value: "myAction",
+                connections: [0, null],
+                trash: false
+            };
+
+            const callerBlock = {
+                name: "namedcalcArg",
+                privateData: "myAction",
+                connections: [null, 3],
+                trash: false
+            };
+
+            const argumentBlock = {
+                name: "number",
+                value: 5,
+                connections: [2],
+                trash: false
+            };
+
+            blocksInstance.blockList = [actionBlock, actionNameBlock, callerBlock, argumentBlock];
+
+            expect(blocksInstance.hasConnectedActionCallers(actionBlock)).toBe(true);
         });
     });
 });

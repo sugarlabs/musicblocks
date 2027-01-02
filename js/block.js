@@ -4201,13 +4201,7 @@ class Block {
                     event.stageY / this.activity.turtleBlocksScale
                 )
             ) {
-                this.blocks.sendStackToTrash(this);
-                this.activity.textMsg(
-                    _(
-                        "You can restore deleted blocks from the trash with the Restore From Trash button."
-                    ),
-                    3000
-                );
+                this.blocks.sendStackToTrash(this, true, undefined, false, true);
             } else {
                 // Otherwise, process move.
                 // Also, keep track of the time of the last move.
