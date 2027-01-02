@@ -541,6 +541,9 @@ function setupIntervalsActions(activity) {
             if (arg === null || typeof arg !== "number") {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 arg = 1;
+            } else if (!Number.isFinite(arg)) {
+                activity.errorMsg(NANERRORMSG, blk);
+                arg = 1;
             } else if (arg > MAX_SCALAR_INTERVAL || arg < MIN_SCALAR_INTERVAL) {
                 activity.errorMsg(_("Scalar interval must be within -63 to 69."), blk);
                 arg = 1;
