@@ -1104,6 +1104,11 @@ class SaveInterface {
      * @instance
      */
     saveWAV(activity) {
+        // End a run still playing its last note, or its recording would be lost.
+        if (activity.logo._lastNoteTimeout || activity.logo._completionCheckTimeout) {
+            activity.logo.doStopTurtles();
+        }
+
         document.body.style.cursor = "wait";
         activity.logo.recording = true;
         try {

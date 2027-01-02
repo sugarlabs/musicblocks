@@ -389,6 +389,7 @@ class Logo {
 
         // Related to running programs
         this._lastNoteTimeout = null;
+        this._completionCheckTimeout = null;
         this._valueBarTimeout = null;
         this._alreadyRunning = false;
         this._prematureRestart = false;
@@ -2218,6 +2219,11 @@ class Logo {
      * @returns {void}
      */
     _cleanupAfterCompletion() {
+        // A stopped note must not delay the cleanup of the next run.
+        for (const turtle of this.turtles.turtleList) {
+            if (turtle?.singer) turtle.singer.lastSoundEndAt = 0;
+        }
+
         // Skip if cleanup already ran (two turtles finishing far apart).
         if (!this._synthsInitialized && this.sounds.length === 0) {
             return;
@@ -2333,6 +2339,7 @@ class Logo {
 
         // Prevent stale timeout from firing cleanup on next run.
         this._lastNoteTimeout = null;
+        this._completionCheckTimeout = null;
         this._resetExportSteps();
 
         // clearAll() above also cancels the delayed launch of the start blocks.
@@ -2575,10 +2582,16 @@ class Logo {
         this._alreadyRunning = false;
         this._prematureRestart = false;
 
-        if (this._lastNoteTimeout !== null && this._lastNoteTimeout !== undefined) {
-            this._timerManager.clearTimeout(this._lastNoteTimeout);
+        const pendingCompletion = this._lastNoteTimeout ?? this._completionCheckTimeout;
+        if (pendingCompletion !== null && pendingCompletion !== undefined) {
+            this._timerManager.clearTimeout(pendingCompletion);
             this._lastNoteTimeout = null;
+            this._completionCheckTimeout = null;
             // Previous run's cleanup never fired — run it now.
+            if (this.recording && this.synth.recorder?.state === "recording") {
+                this.synth.recorder.stop();
+                this.recording = false;
+            }
             this._cleanupAfterCompletion();
         }
 
@@ -3205,6 +3218,7 @@ class Logo {
             logo._timerManager.clearTimeout(logo._lastNoteTimeout);
             logo._lastNoteTimeout = null;
         }
+        if (queueStart === 0) logo._completionCheckTimeout = null;
 
         while (blk !== null && blk !== undefined && !logo.stopTurtle) {
             const tracker = getPerformanceTracker();
@@ -3890,6 +3904,7 @@ class Logo {
         // ensured that the turtle is really finished running
         // yet. Hence the timeout.
         const __checkCompletionState = () => {
+            logo._completionCheckTimeout = null;
             if (logo._exportNotationFinished || logo._exportSteps.length > 0) {
                 return;
             }
@@ -4009,7 +4024,13 @@ class Logo {
                     }
                 }
 
-                // Wait a beat for the last note, then clean up.
+                // The flow ends when the last note starts, not when it ends.
+                const lastNoteEndAt = Math.max(
+                    ...logo.turtles.turtleList.map(t => t.singer?.lastSoundEndAt ?? 0)
+                );
+                const lastNoteDelay = Math.max(lastNoteEndAt - Date.now(), 0);
+
+                // Wait for the last note and a beat more, then clean up.
                 // Cancel any pending timer from a previous turtle.
                 if (logo._lastNoteTimeout !== null) {
                     logo._timerManager.clearTimeout(logo._lastNoteTimeout);
@@ -4048,11 +4069,14 @@ class Logo {
                         document.body.style.cursor = "default";
                     }
                     logo._cleanupAfterCompletion();
-                }, 1000);
+                }, lastNoteDelay + 1000);
             }
         };
 
-        logo._timerManager.setTimeout(__checkCompletionState, 100);
+        const completionCheck = logo._timerManager.setTimeout(__checkCompletionState, 100);
+        if (!logo.turtles.running() && queueStart === 0) {
+            logo._completionCheckTimeout = completionCheck;
+        }
     }
 
     /**

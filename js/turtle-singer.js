@@ -411,6 +411,7 @@ class Singer {
         this.previousTurtleTime = 0;
         this.turtleTime = 0;
         this.activeNoteEndAt = 0;
+        this.lastSoundEndAt = 0;
         this.pushedNote = false;
         this.duplicateFactor = 1;
         this.arpeggio = [];
@@ -3164,6 +3165,14 @@ class Singer {
                     } else {
                         beatValue = bpmFactor / noteBeatValue;
                     }
+                }
+
+                // Notes can overlap, and a slur sounds on past the end of its note.
+                if (duration > 0 && !tur.singer.suppressOutput) {
+                    tur.singer.lastSoundEndAt = Math.max(
+                        tur.singer.lastSoundEndAt,
+                        Date.now() + (future + beatValue) * 1000
+                    );
                 }
 
                 let pitchStatusBeatValue = beatValue;

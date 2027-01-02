@@ -1677,6 +1677,18 @@ describe("Logo doStopTurtles", () => {
         expect(mockActivity.turtles.markAllAsStopped).toHaveBeenCalled();
     });
 
+    test("forgets the end times of notes that were still playing on every mouse", () => {
+        const secondTurtle = createMockTurtle();
+        mockActivity.turtles.turtleList.push(secondTurtle);
+        turtle.singer.lastSoundEndAt = Date.now() + 10000;
+        secondTurtle.singer.lastSoundEndAt = Date.now() + 20000;
+
+        logo.doStopTurtles();
+
+        expect(turtle.singer.lastSoundEndAt).toBe(0);
+        expect(secondTurtle.singer.lastSoundEndAt).toBe(0);
+    });
+
     test("stops all sounds", () => {
         const mockSound = { stop: jest.fn() };
         logo.sounds = [mockSound];
@@ -2080,6 +2092,35 @@ describe("Logo doStopTurtles", () => {
         expect(recorderStop).toHaveBeenCalled();
         expect(logo.recording).toBe(false);
         expect(turtle.singer.suppressOutput).toBe(false);
+    });
+
+    test("waits for the longest note still playing on any turtle before cleaning up", () => {
+        const setTimeoutSpy = jest.spyOn(logo._timerManager, "setTimeout").mockReturnValue(1);
+        jest.spyOn(Date, "now").mockReturnValue(5000);
+
+        const other = createMockTurtle();
+        other.singer.lastSoundEndAt = 7667;
+        turtle.singer.lastSoundEndAt = 5667;
+        turtle.queue = [];
+        turtle.parentFlowQueue = [];
+        turtle.singer.justCounting = [];
+        logo.turtles.running = jest.fn().mockReturnValue(false);
+        logo.turtles.turtleList = [turtle, other];
+        logo.turtles.getTurtle = () => turtle;
+        logo.turtles.ithTurtle = () => turtle;
+        logo.blockList = [makeFlowBlock("print")];
+
+        logo.runFromBlockNow(logo, 0, 0, 0, null, 0);
+        setTimeoutSpy.mock.calls[0][0](); // __checkCompletionState schedules _lastNoteTimeout
+        expect(setTimeoutSpy.mock.calls[1][1]).toBe(3667);
+
+        // A note that already ended adds no wait.
+        turtle.singer.lastSoundEndAt = 4000;
+        other.singer.lastSoundEndAt = 0;
+        setTimeoutSpy.mock.calls[0][0]();
+        expect(setTimeoutSpy.mock.calls[2][1]).toBe(1000);
+
+        Date.now.mockRestore();
     });
 
     test("does not flush signals or clear runningFromEvent if a turtle resumed running before _lastNoteTimeout fires", () => {
@@ -3438,6 +3479,54 @@ describe("Logo runLogoCommands", () => {
 
         expect(logo._cleanupAfterCompletion).toHaveBeenCalled();
         expect(logo._lastNoteTimeout).toBeNull();
+    });
+
+    test("stops a recording that is still playing its last note on re-run", () => {
+        const stop = jest.fn(() => {
+            logo.synth.recorder.state = "inactive";
+        });
+        logo.synth.recorder = { state: "recording", stop };
+        logo.recording = true;
+        logo._lastNoteTimeout = 42;
+
+        logo.runLogoCommands(null, null);
+
+        expect(stop).toHaveBeenCalledTimes(1);
+        expect(logo.recording).toBe(false);
+    });
+
+    test("stops a recording when the re-run comes before the completion check", () => {
+        const stop = jest.fn(() => {
+            logo.synth.recorder.state = "inactive";
+        });
+        logo.synth.recorder = { state: "recording", stop };
+        logo.recording = true;
+        logo.turtles.running = jest.fn().mockReturnValue(false);
+        logo._finishTurtle(logo, 0, 0);
+        expect(logo._lastNoteTimeout).toBeNull();
+
+        logo.runLogoCommands(null, null);
+
+        expect(stop).toHaveBeenCalledTimes(1);
+        expect(logo.recording).toBe(false);
+    });
+
+    test("keeps recording when one mouse finishes while another is running", () => {
+        logo.turtles.running = jest.fn().mockReturnValue(true);
+
+        logo._finishTurtle(logo, 0, 0);
+
+        expect(logo._completionCheckTimeout).toBeNull();
+    });
+
+    test("forgets the end time of the last note on re-run", () => {
+        const singer = logo.turtles.turtleList[0].singer;
+        singer.lastSoundEndAt = Date.now() + 10000;
+        logo._lastNoteTimeout = 42;
+
+        logo.runLogoCommands(null, null);
+
+        expect(singer.lastSoundEndAt).toBe(0);
     });
 
     test("pending _lastNoteTimeout triggers full synth teardown on re-run", () => {
