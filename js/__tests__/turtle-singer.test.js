@@ -1380,7 +1380,10 @@ describe("numberOfNotes — state restoration and tally logic", () => {
         singer.bpm = [100];
         singer.synthVolume = { piano: [50] };
         singer.register = 0;
+        const clamp = { change: 0, synths: ["piano"] };
+        singer.volumeClamps = [clamp];
         logoMock.runFromBlockNow = jest.fn(() => {
+            clamp.synths.push("kick drum");
             singer.bpm.push(180);
             Singer.masterBPM = 240;
             Singer.defaultBPMFactor = 1;
@@ -1397,6 +1400,7 @@ describe("numberOfNotes — state restoration and tally logic", () => {
         expect(Singer.masterBPM).toBe(masterBPM);
         expect(Singer.defaultBPMFactor).toBe(defaultBPMFactor);
         expect(singer.synthVolume).toEqual({ piano: [50] });
+        expect(clamp.synths).toEqual(["piano"]);
         expect(Singer.masterVolume).toEqual(masterVolume);
         expect(singer.register).toBe(0);
         expect(turtleMock.waitTime).toBe(0);
@@ -2241,7 +2245,10 @@ describe("noteCounter regression behavior", () => {
         singer.bpm = [100];
         singer.synthVolume = { piano: [50] };
         singer.register = 0;
+        const clamp = { change: 0, synths: ["piano"] };
+        singer.volumeClamps = [clamp];
         activityMock.logo.runFromBlockNow = jest.fn(() => {
+            clamp.synths.push("kick drum");
             singer.bpm.push(180);
             Singer.masterBPM = 240;
             Singer.defaultBPMFactor = 1;
@@ -2258,6 +2265,7 @@ describe("noteCounter regression behavior", () => {
         expect(Singer.masterBPM).toBe(masterBPM);
         expect(Singer.defaultBPMFactor).toBe(defaultBPMFactor);
         expect(singer.synthVolume).toEqual({ piano: [50] });
+        expect(clamp.synths).toEqual(["piano"]);
         expect(Singer.masterVolume).toEqual(masterVolume);
         expect(singer.register).toBe(0);
         expect(turtleMock.waitTime).toBe(0);

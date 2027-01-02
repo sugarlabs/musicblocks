@@ -990,6 +990,8 @@ class Singer {
             defaultBPMFactor: Singer.defaultBPMFactor,
             register: tur.singer.register,
             synthVolume: deepClone(tur.singer.synthVolume),
+            // A synth first used while counting joins each volume clamp's list.
+            volumeClamps: tur.singer.volumeClamps.map(clamp => [clamp, clamp.synths.length]),
             masterVolume: [...Singer.masterVolume],
             waitTime: tur.waitTime
         };
@@ -1009,6 +1011,7 @@ class Singer {
         Singer.defaultBPMFactor = state.defaultBPMFactor;
         tur.singer.register = state.register;
         tur.singer.synthVolume = state.synthVolume;
+        for (const [clamp, length] of state.volumeClamps) clamp.synths.length = length;
         Singer.masterVolume = state.masterVolume;
         tur.doWait(state.waitTime / 1000);
     }
