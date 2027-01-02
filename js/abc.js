@@ -210,6 +210,100 @@ const INLINE_TUPLET_MARKERS = new Set([
     "swing"
 ]);
 
+const ABC_VOICE_MARKER_NUMBER = {
+    "voice one": 1,
+    "voice two": 2,
+    "voice three": 3,
+    "voice four": 4
+};
+const ABC_VOICE_MARKERS = new Set(Object.keys(ABC_VOICE_MARKER_NUMBER));
+
+const abcEntryLength = entry => {
+    if (entry === "key" || entry === "meter" || entry === "tempo") return 3;
+    if (entry === "markup" || entry === "markdown" || entry === "pickup") return 2;
+    return 1;
+};
+
+// Converts a positive floating-point duration to an exact reduced rational [num, den]
+// using continued fractions so triplet and very short delays are never rounded to thousandths.
+const toRational = (value, epsilon = 1e-10, maxDen = 1048576) => {
+    if (!Number.isFinite(value) || value <= 0) return [0, 1];
+    let h1 = 1;
+    let h2 = 0;
+    let k1 = 0;
+    let k2 = 1;
+    let b = value;
+    for (let i = 0; i < 64; i++) {
+        const a = Math.floor(b);
+        const h = a * h1 + h2;
+        const k = a * k1 + k2;
+        if (k > maxDen) break;
+        h2 = h1;
+        h1 = h;
+        k2 = k1;
+        k1 = k;
+        if (Math.abs(value - h1 / k1) <= epsilon * value) break;
+        const rem = b - a;
+        if (rem === 0) break;
+        b = 1 / rem;
+    }
+    return [h1, k1];
+};
+
+// Formats a duration in sixteenths (matching the header's L:1/16) as an integer
+// or reduced fraction string for invisible alignment rests (e.g. 4 -> "4", 4/3 -> "4/3").
+const formatAbcLength = sixteenths => {
+    const [num, den] = toRational(sixteenths);
+    if (den === 1) return num.toString();
+    if (num === 1) return `1/${den}`;
+    return `${num}/${den}`;
+};
+
+// Standard rest lengths in sixteenths (L:1/16) so integer alignment rests
+// avoid unrepresentable durations (e.g. x5, x9, x10, x11, x13) in abcjs.
+const STANDARD_REST_SIXTEENTHS = [16, 12, 8, 6, 4, 3, 2, 1];
+
+// Separates nested note passages (two or more voiced entries before "one voice")
+// so the outer note stays in the main voice while inner notes are emitted in side
+// voices aligned with invisible rests. Single-voice passages are left untouched.
+const splitNestedVoices = staging => {
+    const out = [];
+    let i = 0;
+    while (i < staging.length) {
+        if (!ABC_VOICE_MARKERS.has(staging[i])) {
+            const len = abcEntryLength(staging[i]);
+            out.push(...staging.slice(i, i + len));
+            i += len;
+            continue;
+        }
+
+        const start = i;
+        const voices = [];
+        while (i < staging.length && staging[i] !== "one voice") {
+            const entry = staging[i];
+            if (ABC_VOICE_MARKERS.has(entry)) {
+                voices.push({ marker: entry, entries: [] });
+                i++;
+                continue;
+            }
+            const len = abcEntryLength(entry);
+            voices[voices.length - 1].entries.push(...staging.slice(i, i + len));
+            i += len;
+        }
+        const end = i < staging.length ? i + 1 : i;
+        i = end;
+
+        const voicesWithNotes = voices.filter(v => v.entries.some(Array.isArray));
+        if (voicesWithNotes.length > 1) {
+            out.push({ type: "nestedVoices", voices: voicesWithNotes.slice(0, -1) });
+            out.push(...voicesWithNotes[voicesWithNotes.length - 1].entries);
+        } else {
+            out.push(...staging.slice(start, end));
+        }
+    }
+    return out;
+};
+
 const getTupletTime = count => 2 ** Math.floor(Math.log2(Math.max(2, count)));
 
 // A tuplet note is written as the value it rounds down to but sounds shorter, in the ratio its
@@ -293,26 +387,50 @@ class AbcExporter {
             plainNote[NOTATIONTUPLETVALUE] = null;
             return plainNote;
         });
-        this.staging = plainUnwritableTuplets(staged, ABC_MAX_TUPLET);
+        this.staging = splitNestedVoices(plainUnwritableTuplets(staged, ABC_MAX_TUPLET));
         // With nested forevers, only the innermost one ever repeats, and a
-        // forever with no notes after it has nothing to repeat.
-        let repeatStart = -1;
-        for (let i = 0; i < this.staging.length; i++) {
-            const entry = this.staging[i];
-            if (entry === "begin repeat") repeatStart = i;
-            // What follows one of these is its text, or its key and mode, whatever it says.
-            if (entry === "key") i += 2;
-            if (entry === "markup" || entry === "markdown") i++;
-        }
-        this.repeatStart = this.staging.slice(repeatStart + 1).some(Array.isArray)
-            ? repeatStart
-            : -1;
+        // forever with no notes after it has nothing to repeat. Scan inside
+        // nested voice records too so moving "begin repeat" there doesn't drop it.
+        let repeatCandidate = null;
+        let hasNoteAfterRepeat = false;
+        const scanRepeat = (entries, makeRef) => {
+            for (let i = 0; i < entries.length; i++) {
+                const entry = entries[i];
+                if (entry === "begin repeat") {
+                    repeatCandidate = makeRef(i);
+                    hasNoteAfterRepeat = false;
+                } else if (Array.isArray(entry)) {
+                    hasNoteAfterRepeat = true;
+                } else if (entry && entry.type === "nestedVoices") {
+                    for (let vIdx = 0; vIdx < entry.voices.length; vIdx++) {
+                        scanRepeat(entry.voices[vIdx].entries, j => ({
+                            topIndex: i,
+                            voiceIndex: vIdx,
+                            entryIndex: j
+                        }));
+                    }
+                }
+                // What follows one of these is its text, or its key and mode, whatever it says.
+                if (entry === "key") i += 2;
+                if (entry === "markup" || entry === "markdown") i++;
+            }
+        };
+        scanRepeat(this.staging, i => ({ topIndex: i, voiceIndex: -1, entryIndex: -1 }));
+        this.repeatStart = hasNoteAfterRepeat ? repeatCandidate : null;
+        this.repeatVoice = null;
+        this.repeatStartTotal = null;
+        this.voiceRepeatStarted = new Set();
+        this._currentRepeatContext = { topIndex: -1, voiceIndex: -1 };
+        this.hasNestedVoices = this.staging.some(entry => entry && entry.type === "nestedVoices");
 
         this.parts = [];
+        this.voiceParts = this.hasNestedVoices ? { 0: this.parts } : null;
+        this.voiceOrder = this.hasNestedVoices ? [0] : null;
         this.counter = 0;
         // Sixteenths written since the last meter, and how many of them make a
         // measure. The header opens in M:C, which is 4/4.
         this.sixteenths = 0;
+        this.totalSixteenths = 0;
         this.measureSixteenths = 16;
         this.articulationDepth = 0;
         this.harmonicsDepth = 0;
@@ -327,12 +445,15 @@ class AbcExporter {
         this.firstMeasure = true;
         this.lastBarSixteenths = null;
         this.currentMeterField = null;
+        this.meterHistory = [];
+        this.meterHistoryIndex = 0;
 
         const { field: keyField, alterations: keyAlterations } = abcKeySignature(keySignature);
         this.keyField = keyField;
         this.keyAlterations = keyAlterations;
         // The voice's K: field: the key it starts in, or one set before its first note.
         this.startKeyField = keyField;
+        this.startKeyAlterations = { ...keyAlterations };
         this.hasNotes = false;
         this.accidentalsInForce = {};
         this.pitchesInDoubt = new Set();
@@ -355,37 +476,117 @@ class AbcExporter {
         return "[V:" + this.voiceId + (n === 0 ? "" : "v" + n) + "]";
     }
 
-    __voiceChanged(n = 0) {
+    __voiceHeader(n) {
+        if (this.voiceId === "") {
+            return "V:" + (n === 0 ? 1 : n);
+        }
+
+        return "V:" + this.voiceId + (n === 0 ? "" : "v" + n);
+    }
+
+    __voiceChanged(n = 0, suppressPendingMeter = false) {
         if (this.voiceStates) {
-            this.voiceStates[this.activeVoice] = {
+            const outgoing = {
                 sixteenths: this.sixteenths,
+                totalSixteenths: this.totalSixteenths,
                 measureSixteenths: this.measureSixteenths,
                 pickupDuration: this.pickupDuration,
                 firstMeasure: this.firstMeasure,
-                lastBarSixteenths: this.lastBarSixteenths
+                lastBarSixteenths: this.lastBarSixteenths,
+                meterHistoryIndex: this.meterHistoryIndex
             };
+            if (this.hasNestedVoices) {
+                outgoing.counter = this.counter;
+                outgoing.lastNoteStart = this.lastNoteStart;
+                outgoing.prefixStart = this.prefixStart;
+                outgoing.pendingAnnotations = this.pendingAnnotations;
+                outgoing.queueSlur = this.queueSlur;
+                outgoing.keyField = this.keyField;
+                outgoing.keyAlterations = this.keyAlterations;
+                outgoing.accidentalsInForce = this.accidentalsInForce;
+                outgoing.pitchesInDoubt = this.pitchesInDoubt;
+                this.voiceParts[this.activeVoice] = this.parts;
+            }
+            this.voiceStates[this.activeVoice] = outgoing;
             this.activeVoice = n;
+            const isNew = !(this.activeVoice in this.voiceStates);
             const state = this.voiceStates[this.activeVoice] || {
                 sixteenths: 0,
-                measureSixteenths: this.measureSixteenths,
+                totalSixteenths: 0,
+                measureSixteenths: suppressPendingMeter ? 16 : this.measureSixteenths,
                 pickupDuration:
                     this.pickupOffset !== null ? this.pickupOffset : this.pickupDuration,
                 firstMeasure: true,
                 lastBarSixteenths: null,
-                pendingMeter: this.currentMeterField
+                pendingMeter: suppressPendingMeter ? null : this.currentMeterField,
+                meterHistoryIndex: suppressPendingMeter ? 0 : this.meterHistory.length,
+                counter: 0,
+                lastNoteStart: null,
+                prefixStart: null,
+                pendingAnnotations: [],
+                queueSlur: 0,
+                keyField: this.startKeyField,
+                keyAlterations: { ...this.startKeyAlterations },
+                accidentalsInForce: {},
+                pitchesInDoubt: new Set()
             };
-            this.sixteenths = state.sixteenths;
-            this.measureSixteenths = state.measureSixteenths;
-            this.pickupDuration = state.pickupDuration;
-            this.firstMeasure = state.firstMeasure;
-            this.lastBarSixteenths = state.lastBarSixteenths;
-
-            if (state.pendingMeter) {
-                this.__pushField(state.pendingMeter, true);
+            if (this.hasNestedVoices) {
+                if (!this.voiceOrder.includes(this.activeVoice)) {
+                    this.voiceOrder.push(this.activeVoice);
+                }
+                this.parts = this.voiceParts[this.activeVoice] || [];
+                this.voiceParts[this.activeVoice] = this.parts;
+                this.counter = state.counter ?? 0;
+                this.lastNoteStart = state.lastNoteStart ?? null;
+                this.prefixStart = state.prefixStart ?? null;
+                this.pendingAnnotations = state.pendingAnnotations || [];
+                this.queueSlur = state.queueSlur ?? 0;
+                this.keyField = state.keyField ?? this.startKeyField;
+                this.keyAlterations = state.keyAlterations || { ...this.startKeyAlterations };
+                this.accidentalsInForce = state.accidentalsInForce || {};
+                this.pitchesInDoubt = state.pitchesInDoubt || new Set();
+            }
+            if (suppressPendingMeter) {
+                if (state.preMeter) {
+                    this.sixteenths = state.preMeter.sixteenths;
+                    this.measureSixteenths = state.preMeter.measureSixteenths;
+                    this.pickupDuration = state.preMeter.pickupDuration;
+                    this.lastBarSixteenths = state.preMeter.lastBarSixteenths;
+                    delete state.preMeter;
+                } else {
+                    this.sixteenths = state.sixteenths;
+                    this.measureSixteenths = state.measureSixteenths;
+                    this.pickupDuration = state.pickupDuration;
+                    this.lastBarSixteenths = state.lastBarSixteenths;
+                }
                 delete state.pendingMeter;
+                this.totalSixteenths = state.totalSixteenths || 0;
+                this.firstMeasure = state.firstMeasure;
+                this.meterHistoryIndex = state.meterHistoryIndex ?? 0;
+            } else {
+                this.sixteenths = state.sixteenths;
+                this.totalSixteenths = state.totalSixteenths || 0;
+                this.measureSixteenths = state.measureSixteenths;
+                this.pickupDuration = state.pickupDuration;
+                this.firstMeasure = state.firstMeasure;
+                this.lastBarSixteenths = state.lastBarSixteenths;
+                delete state.preMeter;
+
+                if (state.pendingMeter) {
+                    this.__pushField(state.pendingMeter, !this.hasNestedVoices);
+                    delete state.pendingMeter;
+                    this.meterHistoryIndex = this.meterHistory.length;
+                } else {
+                    this.meterHistoryIndex = state.meterHistoryIndex ?? this.meterHistory.length;
+                }
+            }
+            if (isNew && !this.hasNestedVoices) {
+                this.pitchesInDoubt = new Set(Object.keys(this.accidentalsInForce));
             }
         }
-        this.pitchesInDoubt = new Set(Object.keys(this.accidentalsInForce));
+        if (!this.hasNestedVoices) {
+            this.pitchesInDoubt = new Set(Object.keys(this.accidentalsInForce));
+        }
     }
 
     __toKeyedABCnote(staged) {
@@ -597,7 +798,12 @@ class AbcExporter {
     processStringMarker(obj, i) {
         switch (obj) {
             case "break":
-                if (i > 0 && this.parts.join("") !== "" && !this.parts.join("").endsWith("\n")) {
+                if (
+                    !this.hasNestedVoices &&
+                    i > 0 &&
+                    this.parts.join("") !== "" &&
+                    !this.parts.join("").endsWith("\n")
+                ) {
                     this.parts.push("\n");
                 }
                 this.counter = 0;
@@ -629,8 +835,16 @@ class AbcExporter {
             case "begin slur":
                 this.queueSlur++;
                 break;
-            case "begin repeat":
-                if (i === this.repeatStart) {
+            case "begin repeat": {
+                const repeat = this.repeatStart;
+                const ctx = this._currentRepeatContext;
+                const isRepeatStart =
+                    repeat !== null &&
+                    ctx.voiceIndex === repeat.voiceIndex &&
+                    (ctx.voiceIndex === -1
+                        ? i === repeat.topIndex
+                        : ctx.topIndex === repeat.topIndex && i === repeat.entryIndex);
+                if (isRepeatStart) {
                     const at = this.prefixStart === null ? this.parts.length : this.prefixStart;
                     let replaced = false;
                     for (let p = at - 1; p >= 0 && p >= at - 2; p--) {
@@ -647,8 +861,13 @@ class AbcExporter {
                         }
                     }
                     this.lastBarSixteenths = this.sixteenths;
+                    this.repeatVoice = this.activeVoice;
+                    if (this.activeVoice === 0) {
+                        this.repeatStartTotal = this.totalSixteenths;
+                    }
                 }
                 break;
+            }
             case "end slur":
                 if (this.queueSlur > 0) {
                     // No note since the slur began, so there is nothing to slur.
@@ -696,12 +915,21 @@ class AbcExporter {
                     const num = Number(this.staging[i + 1]);
                     const den = Number(this.staging[i + 2]);
                     const newMeasureSixteenths = (num * 16) / den;
-                    const meterField = `M:${num}/${den}\n`;
+                    const meterField = this.hasNestedVoices
+                        ? `[M:${num}/${den}]`
+                        : `M:${num}/${den}\n`;
                     this.currentMeterField = meterField;
+                    this.meterHistory.push({
+                        type: "meter",
+                        atTotal: this.totalSixteenths,
+                        field: meterField,
+                        measureSixteenths: newMeasureSixteenths
+                    });
+                    this.meterHistoryIndex = this.meterHistory.length;
 
                     // A meter arriving part way through a measure still closes it.
                     if (this.sixteenths > 0) this.__pushBarLine();
-                    this.__pushField(meterField, true);
+                    this.__pushField(meterField, !this.hasNestedVoices);
                     this.counter = 0;
                     this.measureSixteenths = newMeasureSixteenths;
                     this.sixteenths = 0;
@@ -711,12 +939,21 @@ class AbcExporter {
 
                     if (this.voiceStates) {
                         for (const v of Object.keys(this.voiceStates)) {
-                            this.voiceStates[v].sixteenths = 0;
-                            this.voiceStates[v].measureSixteenths = newMeasureSixteenths;
-                            this.voiceStates[v].pickupDuration = null;
-                            this.voiceStates[v].lastBarSixteenths = null;
+                            const state = this.voiceStates[v];
+                            if (String(v) !== String(this.activeVoice) && !state.preMeter) {
+                                state.preMeter = {
+                                    sixteenths: state.sixteenths,
+                                    measureSixteenths: state.measureSixteenths,
+                                    pickupDuration: state.pickupDuration,
+                                    lastBarSixteenths: state.lastBarSixteenths
+                                };
+                            }
+                            state.sixteenths = 0;
+                            state.measureSixteenths = newMeasureSixteenths;
+                            state.pickupDuration = null;
+                            state.lastBarSixteenths = null;
                             if (String(v) !== String(this.activeVoice)) {
-                                this.voiceStates[v].pendingMeter = meterField;
+                                state.pendingMeter = meterField;
                             }
                         }
                     }
@@ -740,6 +977,12 @@ class AbcExporter {
                     if (pickup16ths < this.measureSixteenths) {
                         this.pickupDuration = pickup16ths;
                         this.pickupOffset = pickup16ths;
+                        this.meterHistory.push({
+                            type: "pickup",
+                            atTotal: this.totalSixteenths,
+                            pickupDuration: pickup16ths
+                        });
+                        this.meterHistoryIndex = this.meterHistory.length;
                         if (this.voiceStates) {
                             for (const v of Object.keys(this.voiceStates)) {
                                 this.voiceStates[v].pickupDuration = pickup16ths;
@@ -759,6 +1002,7 @@ class AbcExporter {
                         this.__pushField(`[K:${changed.field}]`);
                     } else {
                         this.startKeyField = changed.field;
+                        this.startKeyAlterations = { ...changed.alterations };
                     }
                     this.keyField = changed.field;
                     this.keyAlterations = changed.alterations;
@@ -847,7 +1091,9 @@ class AbcExporter {
                 convertDuration(entry[NOTATIONROUNDDOWN], entry[NOTATIONDOTCOUNT] || 0)
             );
             if (Array.isArray(entry[NOTATIONTUPLETVALUE])) {
-                this.sixteenths += tupletSixteenthsOf(entry);
+                const len = tupletSixteenthsOf(entry);
+                this.sixteenths += len;
+                this.totalSixteenths += len;
             }
         };
 
@@ -952,7 +1198,12 @@ class AbcExporter {
         if (!inChordContinuation && this.__onBarline()) {
             this.__pushBarLine();
         }
-        if (this.counter % 8 === 0 && this.counter > 0 && !inChordContinuation) {
+        if (
+            !this.hasNestedVoices &&
+            this.counter % 8 === 0 &&
+            this.counter > 0 &&
+            !inChordContinuation
+        ) {
             this.parts.push("\n");
         }
         if (!inChordContinuation) {
@@ -1056,7 +1307,9 @@ class AbcExporter {
                 }
 
                 this.parts.push(convertDuration(obj[NOTATIONDURATION], obj[NOTATIONDOTCOUNT]));
-                this.sixteenths += sixteenthsOf(obj[NOTATIONDURATION], obj[NOTATIONDOTCOUNT]);
+                const len = sixteenthsOf(obj[NOTATIONDURATION], obj[NOTATIONDOTCOUNT]);
+                this.sixteenths += len;
+                this.totalSixteenths += len;
             }
 
             if (obj[NOTATIONINSIDECHORD] > 0) {
@@ -1085,7 +1338,9 @@ class AbcExporter {
                 if (closesChord) {
                     this.parts.push("]");
                     this.parts.push(convertDuration(obj[NOTATIONDURATION], obj[NOTATIONDOTCOUNT]));
-                    this.sixteenths += sixteenthsOf(obj[NOTATIONDURATION], obj[NOTATIONDOTCOUNT]);
+                    const len = sixteenthsOf(obj[NOTATIONDURATION], obj[NOTATIONDOTCOUNT]);
+                    this.sixteenths += len;
+                    this.totalSixteenths += len;
                 } else if (restInChord) {
                     skipSpace = true;
                 }
@@ -1099,6 +1354,227 @@ class AbcExporter {
         return i;
     }
 
+    __shouldEmitSideRepeatStart() {
+        return (
+            this.hasNestedVoices &&
+            this.repeatStart !== null &&
+            this.repeatVoice === 0 &&
+            this.repeatStartTotal !== null &&
+            this.activeVoice !== 0 &&
+            !this.voiceRepeatStarted.has(this.activeVoice) &&
+            Math.abs(this.totalSixteenths - this.repeatStartTotal) <= 1e-6
+        );
+    }
+
+    __emitSideRepeatStart() {
+        const at = this.prefixStart === null ? this.parts.length : this.prefixStart;
+        if (at > 0 && this.parts[at - 1] === "| ") {
+            this.parts[at - 1] = "|: ";
+        } else {
+            this.parts.splice(at, 0, "|: ");
+            if (this.prefixStart !== null) {
+                this.prefixStart += 1;
+            }
+        }
+        this.lastBarSixteenths = this.sixteenths;
+        this.voiceRepeatStarted.add(this.activeVoice);
+    }
+
+    __emitAlignmentRest(targetTotal) {
+        const startIdx = this.meterHistoryIndex ?? 0;
+        const changes = [];
+        let latestMissedMeter = null;
+        let missedPickup = null;
+        let nextIdx = startIdx;
+        for (let idx = startIdx; idx < this.meterHistory.length; idx++) {
+            const m = this.meterHistory[idx];
+            if (m.atTotal < this.totalSixteenths - 1e-6) {
+                if (m.type === "pickup") {
+                    missedPickup = m.pickupDuration;
+                } else {
+                    latestMissedMeter = m;
+                    missedPickup = null;
+                }
+                nextIdx = idx + 1;
+            } else if (m.atTotal <= targetTotal + 1e-6) {
+                changes.push({ change: m, idx });
+            }
+        }
+        this.meterHistoryIndex = nextIdx;
+        const hasBoundaryMeter =
+            changes.length > 0 &&
+            changes[0].change.type !== "pickup" &&
+            changes[0].change.atTotal <= this.totalSixteenths + 1e-6;
+        const writeRest = len => {
+            if (len <= 1e-6) return;
+            if (this.__onBarline() && this.sixteenths > 0) this.__pushBarLine();
+            const [num, den] = toRational(len);
+            if (den === 1) {
+                let rem = num;
+                while (rem > 0) {
+                    const unit = STANDARD_REST_SIXTEENTHS.find(u => u <= rem);
+                    this.parts.push(`x${unit} `);
+                    rem -= unit;
+                }
+            } else {
+                this.parts.push(`x${formatAbcLength(len)} `);
+            }
+            this.sixteenths += num / den;
+            this.totalSixteenths += num / den;
+        };
+        // Split rests at a top-level Forever start so side voices open |: at the
+        // exact same beat as the main voice.
+        const writeRestWithRepeat = endTotal => {
+            if (this.__shouldEmitSideRepeatStart()) {
+                this.__emitSideRepeatStart();
+            }
+            if (
+                this.hasNestedVoices &&
+                this.repeatStart !== null &&
+                this.repeatVoice === 0 &&
+                this.repeatStartTotal !== null &&
+                this.activeVoice !== 0 &&
+                !this.voiceRepeatStarted.has(this.activeVoice) &&
+                this.totalSixteenths < this.repeatStartTotal - 1e-6 &&
+                endTotal >= this.repeatStartTotal - 1e-6
+            ) {
+                writeRest(this.repeatStartTotal - this.totalSixteenths);
+                this.__emitSideRepeatStart();
+            }
+            writeRest(endTotal - this.totalSixteenths);
+            if (this.__shouldEmitSideRepeatStart()) {
+                this.__emitSideRepeatStart();
+            }
+        };
+        if (latestMissedMeter !== null && !hasBoundaryMeter) {
+            if (this.sixteenths > 0) this.__pushBarLine();
+            this.__pushField(latestMissedMeter.field, !this.hasNestedVoices);
+            this.measureSixteenths = latestMissedMeter.measureSixteenths;
+            this.sixteenths = 0;
+            this.pickupDuration = missedPickup;
+            this.pickupOffset = null;
+            this.lastBarSixteenths = null;
+        } else if (missedPickup !== null && !hasBoundaryMeter) {
+            this.pickupDuration = missedPickup;
+        }
+        for (const { change, idx } of changes) {
+            writeRestWithRepeat(change.atTotal);
+            if (change.type === "pickup") {
+                this.pickupDuration = change.pickupDuration;
+            } else {
+                if (this.sixteenths > 0) this.__pushBarLine();
+                this.__pushField(change.field, !this.hasNestedVoices);
+                this.measureSixteenths = change.measureSixteenths;
+                this.sixteenths = 0;
+                this.pickupDuration = null;
+                this.pickupOffset = null;
+                this.lastBarSixteenths = null;
+            }
+            this.meterHistoryIndex = idx + 1;
+        }
+        writeRestWithRepeat(targetTotal);
+    }
+
+    processNestedVoices(voices, topIndex) {
+        const passageStart = this.totalSixteenths;
+        const savedMainVoice = this.activeVoice;
+        const savedStaging = this.staging;
+        const savedRepeatContext = this._currentRepeatContext;
+        const passageBaseNums = new Set(voices.map(v => ABC_VOICE_MARKER_NUMBER[v.marker]));
+        const usedInPassage = new Set();
+        const resolvedVoices = new Map();
+        // Mirrors Singer's nestedNoteTime so interleaved depths start where the
+        // runtime starts each group (truncating deeper offsets when a shallower
+        // depth plays).
+        const nestedNoteTime = [];
+
+        const voiceEndTotal = voiceNum => {
+            if (voiceNum === this.activeVoice) return this.totalSixteenths;
+            const state = this.voiceStates[voiceNum];
+            return state ? state.totalSixteenths || 0 : 0;
+        };
+
+        const allocateSideVoice = (marker, targetTotal) => {
+            if (resolvedVoices.has(marker)) {
+                const cached = resolvedVoices.get(marker);
+                if (voiceEndTotal(cached) <= targetTotal + 1e-6) {
+                    return cached;
+                }
+            }
+            const preferred = ABC_VOICE_MARKER_NUMBER[marker];
+            if (
+                preferred !== savedMainVoice &&
+                !usedInPassage.has(preferred) &&
+                voiceEndTotal(preferred) <= targetTotal + 1e-6
+            ) {
+                resolvedVoices.set(marker, preferred);
+                usedInPassage.add(preferred);
+                return preferred;
+            }
+            let candidate = preferred + 1;
+            while (true) {
+                if (
+                    candidate !== savedMainVoice &&
+                    !usedInPassage.has(candidate) &&
+                    !passageBaseNums.has(candidate) &&
+                    voiceEndTotal(candidate) <= targetTotal + 1e-6
+                ) {
+                    resolvedVoices.set(marker, candidate);
+                    usedInPassage.add(candidate);
+                    return candidate;
+                }
+                candidate += 1;
+            }
+        };
+
+        // Process in strict staging order so stateful markers (articulation,
+        // harmonics, etc.) apply only to the groups they wrap. Each voice writes
+        // into its own buffer and is emitted once as a standalone V: section at
+        // the end of process(), preventing abcjs from scrambling inline [V:]
+        // continuations across interleaved depths or passage boundaries.
+        for (let vIdx = 0; vIdx < voices.length; vIdx++) {
+            const { marker, entries } = voices[vIdx];
+            const depth = ABC_VOICE_MARKER_NUMBER[marker] - 1;
+            const nestedStart = nestedNoteTime
+                .slice(0, depth + 1)
+                .reduce((sum, time) => sum + (time ?? 0), 0);
+            const targetTotal = passageStart + nestedStart;
+            const voiceNum = allocateSideVoice(marker, targetTotal);
+            if (this.activeVoice !== voiceNum) {
+                const existingTotal = voiceEndTotal(voiceNum);
+                const needsAlignment = targetTotal - existingTotal > 1e-6;
+                this.__voiceChanged(voiceNum, needsAlignment);
+                if (needsAlignment) {
+                    this.__emitAlignmentRest(targetTotal);
+                }
+            } else if (targetTotal - this.totalSixteenths > 1e-6) {
+                this.__emitAlignmentRest(targetTotal);
+            }
+            if (this.__shouldEmitSideRepeatStart()) {
+                this.__emitSideRepeatStart();
+            }
+
+            const groupStart = this.totalSixteenths;
+            this.staging = entries;
+            this._currentRepeatContext = { topIndex, voiceIndex: vIdx };
+            for (let j = 0; j < entries.length; j++) {
+                const entry = entries[j];
+                if (typeof entry === "string") {
+                    j = this.processStringMarker(entry, j);
+                } else if (Array.isArray(entry)) {
+                    j = this.processNoteArray(entry, j);
+                }
+            }
+            nestedNoteTime.length = depth + 1;
+            nestedNoteTime[depth] =
+                (nestedNoteTime[depth] ?? 0) + (this.totalSixteenths - groupStart);
+        }
+
+        this.staging = savedStaging;
+        this._currentRepeatContext = savedRepeatContext;
+        this.__voiceChanged(savedMainVoice);
+    }
+
     process() {
         for (let i = 0; i < this.staging.length; i++) {
             const obj = this.staging[i];
@@ -1106,12 +1582,83 @@ class AbcExporter {
                 i = this.processStringMarker(obj, i);
             } else if (Array.isArray(obj)) {
                 i = this.processNoteArray(obj, i);
+            } else if (obj && obj.type === "nestedVoices") {
+                this.processNestedVoices(obj.voices, i);
             }
+        }
+        if (this.hasNestedVoices) {
+            // Save the final active voice state before finalizing every voice buffer.
+            this.voiceStates[this.activeVoice] = {
+                ...this.voiceStates[this.activeVoice],
+                sixteenths: this.sixteenths,
+                totalSixteenths: this.totalSixteenths,
+                measureSixteenths: this.measureSixteenths,
+                pickupDuration: this.pickupDuration,
+                firstMeasure: this.firstMeasure,
+                lastBarSixteenths: this.lastBarSixteenths,
+                meterHistoryIndex: this.meterHistoryIndex
+            };
+            this.voiceParts[this.activeVoice] = this.parts;
+
+            const repeatTarget = this.repeatVoice ?? 0;
+            const loopEndTotal =
+                this.repeatStart !== null && repeatTarget === 0
+                    ? (this.voiceStates[0]?.totalSixteenths ?? 0)
+                    : null;
+            for (const v of this.voiceOrder) {
+                const state = this.voiceStates[v];
+                const buf = this.voiceParts[v] || [];
+                this.parts = buf;
+                this.activeVoice = v;
+                const repeatThisVoice =
+                    this.repeatStart !== null &&
+                    (v === repeatTarget || (repeatTarget === 0 && this.voiceRepeatStarted.has(v)));
+                const needsTrailingPad =
+                    repeatThisVoice &&
+                    v !== 0 &&
+                    loopEndTotal !== null &&
+                    loopEndTotal - (state.totalSixteenths || 0) > 1e-6;
+                const meterSnapshot = needsTrailingPad && state.preMeter ? state.preMeter : state;
+                this.sixteenths = meterSnapshot.sixteenths;
+                this.totalSixteenths = state.totalSixteenths || 0;
+                this.measureSixteenths = meterSnapshot.measureSixteenths;
+                this.pickupDuration = meterSnapshot.pickupDuration;
+                this.firstMeasure = state.firstMeasure;
+                this.lastBarSixteenths = meterSnapshot.lastBarSixteenths;
+                this.meterHistoryIndex = state.meterHistoryIndex ?? 0;
+                this.prefixStart = null;
+                if (needsTrailingPad) {
+                    this.__emitAlignmentRest(loopEndTotal);
+                }
+                if (this.__onBarline() && this.sixteenths > 0) {
+                    this.__pushBarLine();
+                }
+                if (repeatThisVoice) {
+                    if (this.parts.length > 0 && this.parts[this.parts.length - 1] === "| ") {
+                        this.parts[this.parts.length - 1] = ":|";
+                    } else {
+                        this.parts.push(":|");
+                    }
+                }
+            }
+
+            let output = (this.voiceParts[0] || []).join("");
+            for (const v of this.voiceOrder) {
+                if (v === 0) continue;
+                const body = (this.voiceParts[v] || []).join("");
+                if (body === "") continue;
+                if (output !== "" && !output.endsWith("\n")) {
+                    output += "\n";
+                }
+                output += `${this.__voiceHeader(v)}\nK:${this.startKeyField}\n${body}`;
+            }
+            this.logo.notationNotes[this.turtle] = output;
+            return;
         }
         if (this.__onBarline() && this.sixteenths > 0) {
             this.__pushBarLine();
         }
-        if (this.repeatStart !== -1) {
+        if (this.repeatStart !== null) {
             if (this.parts.length > 0 && this.parts[this.parts.length - 1] === "| ") {
                 this.parts[this.parts.length - 1] = ":|";
             } else {

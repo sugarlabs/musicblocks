@@ -2623,3 +2623,982 @@ describe("processABCNotes - tuplets with chords and inline markers", () => {
         expect(nonPitchNotes[3].endTriplet).toBeUndefined();
     });
 });
+
+describe("saveAbcOutput - nested note timing (#11926)", () => {
+    const note = (pitch, duration = 4) => [[pitch], duration, 0, null, null, -1, false];
+
+    const build = staging => ({
+        logo: {
+            notationOutput: "",
+            notationNotes: Object.fromEntries(Object.keys(staging).map(t => [t, ""])),
+            notation: { notationStaging: staging }
+        },
+        turtles: { ithTurtle: () => ({ singer: { keySignature: "C major" } }) }
+    });
+
+    const abcjs = require("abcjs");
+    const expectCleanParse = abc => {
+        const [tune] = abcjs.parseOnly(abc);
+        expect((tune.warnings || []).map(w => w.replace(/<[^>]*>/g, ""))).toEqual([]);
+        return tune;
+    };
+    const audioTracks = abc => {
+        const tune = expectCleanParse(abc);
+        return tune
+            .setUpAudio()
+            .tracks.map(track =>
+                track
+                    .filter(ev => ev.cmd === "note")
+                    .map(ev => ({ pitch: ev.pitch, start: ev.start }))
+            );
+    };
+
+    it("keeps the outer note in the main voice and aligns the inner note with an invisible rest", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    note("C4"),
+                    "voice two",
+                    note("E4"),
+                    "voice one",
+                    note("G4"),
+                    "one voice",
+                    note("D4")
+                ]
+            })
+        );
+
+        expect(abc).toContain("V:t1\nK:C\nC4 G4 D4 \nV:t1v2\nK:C\nx4 E4 ");
+        expect(audioTracks(abc)).toEqual([
+            [
+                { pitch: 60, start: 0 },
+                { pitch: 67, start: 0.25 },
+                { pitch: 62, start: 0.5 }
+            ],
+            [{ pitch: 64, start: 0.25 }]
+        ]);
+    });
+
+    it("aligns a second nested passage from the end of the previous inner voice note", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    note("C4"),
+                    "voice two",
+                    note("E4"),
+                    "voice one",
+                    note("G4"),
+                    "one voice",
+                    note("D4"),
+                    note("A4"),
+                    "voice two",
+                    note("F4"),
+                    "voice one",
+                    note("B4"),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("V:t1\nK:C\nC4 G4 D4 A4 | B4 \nV:t1v2\nK:C\nx4 E4 x8 | F4 ");
+        expect(audioTracks(abc)).toEqual([
+            [
+                { pitch: 60, start: 0 },
+                { pitch: 67, start: 0.25 },
+                { pitch: 62, start: 0.5 },
+                { pitch: 69, start: 0.75 },
+                { pitch: 71, start: 1 }
+            ],
+            [
+                { pitch: 64, start: 0.25 },
+                { pitch: 65, start: 1 }
+            ]
+        ]);
+    });
+
+    it("aligns multiple inner voices in triple-nested notes", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    note("C4"),
+                    "voice three",
+                    note("E4"),
+                    "voice two",
+                    note("G4"),
+                    "voice one",
+                    note("c5"),
+                    "one voice",
+                    note("D4")
+                ]
+            })
+        );
+
+        expect(abc).toContain("V:t1\nK:C\nC4 c4 D4 \nV:t1v3\nK:C\nx4 E4 \nV:t1v2\nK:C\nx4 G4 ");
+        expect(audioTracks(abc)).toEqual([
+            [
+                { pitch: 60, start: 0 },
+                { pitch: 72, start: 0.25 },
+                { pitch: 62, start: 0.5 }
+            ],
+            [{ pitch: 64, start: 0.25 }],
+            [{ pitch: 67, start: 0.25 }]
+        ]);
+    });
+
+    it("parses cleanly when a nested note is followed by a key change", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "voice two",
+                    note("E4"),
+                    "voice one",
+                    note("G4"),
+                    "one voice",
+                    "key",
+                    "G",
+                    "major",
+                    note("F♯4")
+                ]
+            })
+        );
+
+        expectCleanParse(abc);
+        expect(abc).toContain("V:t1\nK:C\nG4 [K:G]F4 \nV:t1v2\nK:C\nE4 ");
+    });
+
+    it("keeps consecutive inner notes at the same depth in one voice without redundant tags", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    note("C4", 4),
+                    "voice two",
+                    note("D4", 8),
+                    "voice two",
+                    note("E4", 8),
+                    "voice one",
+                    note("G4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("V:t1\nK:C\nC4 G4 \nV:t1v2\nK:C\nx4 D2 E2 ");
+        expect(audioTracks(abc)).toEqual([
+            [
+                { pitch: 60, start: 0 },
+                { pitch: 67, start: 0.25 }
+            ],
+            [
+                { pitch: 62, start: 0.25 },
+                { pitch: 64, start: 0.375 }
+            ]
+        ]);
+    });
+
+    it("formats triplet and very short alignment rests as exact rationals", () => {
+        const triNote = pitch => [[pitch], 6, 0, [3, 2], 8, -1, false];
+        const tripletAbc = saveAbcOutput(
+            build({
+                0: [
+                    triNote("C4"),
+                    "voice two",
+                    note("E4", 4),
+                    "voice one",
+                    note("G4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(tripletAbc).toContain("V:t1v2\nK:C\nx4/3 E4 ");
+        expect(tripletAbc).not.toContain("1333/1000");
+
+        const shortNote = [["C4"], 65536, 0, null, null, -1, false];
+        const shortAbc = saveAbcOutput(
+            build({
+                0: [shortNote, "voice two", note("E4", 4), "voice one", note("G4", 4), "one voice"]
+            })
+        );
+
+        expect(shortAbc).toContain("V:t1v2\nK:C\nx1/4096 E4 ");
+        expect(shortAbc).not.toContain("x0 ");
+    });
+
+    it("keeps tempo and key markers at their original position inside nested passages", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "voice two",
+                    note("D4", 8),
+                    "tempo",
+                    60,
+                    "4",
+                    note("E4", 8),
+                    "voice one",
+                    note("G4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("V:t1\nK:C\nG4 \nV:t1v2\nK:C\nD2 [Q:1/4=60]E2 ");
+        expectCleanParse(abc);
+    });
+
+    it("splits alignment rests at meter changes to preserve barline positions", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    note("C4", 4),
+                    note("D4", 4),
+                    "meter",
+                    3,
+                    4,
+                    note("E4", 4),
+                    "voice two",
+                    note("F4", 4),
+                    "voice one",
+                    note("G4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("V:t1v2\nK:C\nx8 | [M:3/4]x4 F4 ");
+        expect(abc).toContain("V:t1\nK:C\nC4 D4 | [M:3/4]E4 G4 ");
+        expectCleanParse(abc);
+    });
+
+    it("preserves begin repeat bars inside nested passages without hoisting them", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "voice two",
+                    note("D4", 8),
+                    "begin repeat",
+                    note("E4", 8),
+                    "voice one",
+                    note("G4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("V:t1\nK:C\nG4 \nV:t1v2\nK:C\nD2 |: E2 :|");
+        expectCleanParse(abc);
+    });
+
+    it("emits a reused side voice's meter change at its actual position instead of before alignment rests", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "voice two",
+                    note("E4", 4),
+                    "voice one",
+                    note("C4", 4),
+                    "one voice",
+                    note("D4", 4),
+                    "meter",
+                    3,
+                    4,
+                    note("A4", 4),
+                    "voice two",
+                    note("F4", 4),
+                    "voice one",
+                    note("B4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("V:t1v2\nK:C\nE4 x4 | [M:3/4]x4 F4 ");
+        expect(abc).not.toContain("V:t1v2\nK:C\n[M:3/4]");
+        expectCleanParse(abc);
+    });
+
+    it("emits a reused side voice's meter change exactly once when it falls on the voice's previous end", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "voice two",
+                    note("E4", 4),
+                    "voice one",
+                    note("C4", 4),
+                    "one voice",
+                    "meter",
+                    3,
+                    4,
+                    note("A4", 4),
+                    "voice two",
+                    note("F4", 4),
+                    "voice one",
+                    note("B4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("V:t1v2\nK:C\nE4 | [M:3/4]x4 F4 ");
+        expect((abc.match(/M:3\/4/g) || []).length).toBe(2);
+        expectCleanParse(abc);
+    });
+
+    it("allocates another side voice when the existing side voice extends past the next nested passage", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    note("C4", 4),
+                    "voice two",
+                    note("E4", 2),
+                    "voice one",
+                    note("G4", 4),
+                    "one voice",
+                    "voice two",
+                    note("F4", 4),
+                    "voice one",
+                    note("A4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("V:t1\nK:C\nC4 G4 A4 \nV:t1v2\nK:C\nx4 E8 \nV:t1v3\nK:C\nx8 F4 ");
+        expect(audioTracks(abc)).toEqual([
+            [
+                { pitch: 60, start: 0 },
+                { pitch: 67, start: 0.25 },
+                { pitch: 69, start: 0.5 }
+            ],
+            [{ pitch: 64, start: 0.25 }],
+            [{ pitch: 65, start: 0.5 }]
+        ]);
+    });
+
+    it("skips voice numbers reserved by other depths in the same passage when resolving an overlap", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    note("C4", 4),
+                    "voice two",
+                    note("E4", 2),
+                    "voice one",
+                    note("G4", 4),
+                    "one voice",
+                    "voice three",
+                    note("D4", 4),
+                    "voice two",
+                    note("F4", 4),
+                    "voice one",
+                    note("A4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("V:t1\nK:C\nC4 G4 A4 ");
+        expect(abc).toContain("V:t1v2\nK:C\nx4 E8 ");
+        expect(abc).toContain("V:t1v3\nK:C\nx8 D4 ");
+        expect(abc).toContain("V:t1v4\nK:C\nx8 F4 ");
+        expectCleanParse(abc);
+    });
+
+    it("clears pickup when replaying a meter change for a reused side voice", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "pickup",
+                    "4",
+                    "voice two",
+                    note("E4", 4),
+                    "voice one",
+                    note("C4", 4),
+                    "one voice",
+                    note("D4", 4),
+                    "meter",
+                    3,
+                    4,
+                    note("A4", 4),
+                    "voice two",
+                    note("F4", 4),
+                    note("G4", 4),
+                    note("A4", 4),
+                    "voice one",
+                    note("B4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("V:t1v2\nK:C\nE4 | x4 | [M:3/4]x4 F4 G4 | A4 ");
+        expectCleanParse(abc);
+    });
+
+    it("preserves a pickup that follows the replayed initial meter", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "meter",
+                    3,
+                    4,
+                    "pickup",
+                    "4",
+                    note("C4", 4),
+                    "voice two",
+                    note("E4", 4),
+                    note("F4", 4),
+                    note("G4", 4),
+                    note("A4", 4),
+                    "voice one",
+                    note("B4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("V:t1v2\nK:C\n[M:3/4]x4 | E4 F4 G4 | A4 ");
+        expect(audioTracks(abc)).toEqual([
+            [
+                { pitch: 60, start: 0 },
+                { pitch: 71, start: 0.25 }
+            ],
+            [
+                { pitch: 64, start: 0.25 },
+                { pitch: 65, start: 0.5 },
+                { pitch: 67, start: 0.75 },
+                { pitch: 69, start: 1 }
+            ]
+        ]);
+    });
+
+    it("aligns reused nested voices to the group's runtime start for interleaved depths", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "voice three",
+                    note("E4", 8),
+                    "voice two",
+                    note("G4", 4),
+                    "voice three",
+                    note("F4", 8),
+                    "voice two",
+                    note("A4", 4),
+                    "voice one",
+                    note("C4", 2),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("V:t1\nK:C\nC8 \nV:t1v3\nK:C\nE2 x2 F2 \nV:t1v2\nK:C\nG4 A4 ");
+        expect(audioTracks(abc)).toEqual([
+            [{ pitch: 60, start: 0 }],
+            [
+                { pitch: 64, start: 0 },
+                { pitch: 65, start: 0.25 }
+            ],
+            [
+                { pitch: 67, start: 0 },
+                { pitch: 69, start: 0.25 }
+            ]
+        ]);
+    });
+
+    it("allocates a new side voice when an interleaved deeper group overlaps its previous voice", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "voice three",
+                    note("E4", 4),
+                    "voice two",
+                    note("G4", 8),
+                    "voice three",
+                    note("F4", 8),
+                    "voice one",
+                    note("C4", 2),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain(
+            "V:t1\nK:C\nC8 \nV:t1v3\nK:C\nE4 \nV:t1v2\nK:C\nG2 \nV:t1v4\nK:C\nx2 F2 "
+        );
+        expect(audioTracks(abc)).toEqual([
+            [{ pitch: 60, start: 0 }],
+            [{ pitch: 64, start: 0 }],
+            [{ pitch: 67, start: 0 }],
+            [{ pitch: 65, start: 0.125 }]
+        ]);
+    });
+
+    it("preserves voice identity and note starts across separate passages with unequal side-voice durations", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    note("C4", 4),
+                    "voice three",
+                    note("E4", 8),
+                    "voice two",
+                    note("G4", 4),
+                    "voice one",
+                    note("B4", 4),
+                    "one voice",
+                    "voice two",
+                    note("A4", 4),
+                    "voice one",
+                    note("F4", 4),
+                    "one voice",
+                    note("D4", 4)
+                ]
+            })
+        );
+
+        expect(abc).toContain(
+            "V:t1\nK:C\nC4 B4 F4 D4 | \nV:t1v3\nK:C\nx4 E2 \nV:t1v2\nK:C\nx4 G4 A4 "
+        );
+        expect(audioTracks(abc)).toEqual([
+            [
+                { pitch: 60, start: 0 },
+                { pitch: 71, start: 0.25 },
+                { pitch: 65, start: 0.5 },
+                { pitch: 62, start: 0.75 }
+            ],
+            [{ pitch: 64, start: 0.25 }],
+            [
+                { pitch: 67, start: 0.25 },
+                { pitch: 69, start: 0.5 }
+            ]
+        ]);
+    });
+
+    it("preserves articulation state across interleaved nested groups in staging order", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "begin articulation",
+                    "voice three",
+                    note("E4", 8),
+                    "voice two",
+                    note("G4", 4),
+                    "end articulation",
+                    "voice three",
+                    note("F4", 8),
+                    "voice two",
+                    note("A4", 4),
+                    "voice one",
+                    note("C4", 2),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain(
+            "V:t1\nK:C\nC8 \nV:t1v3\nK:C\n!accent!E2 x2 F2 \nV:t1v2\nK:C\n!accent!G4 A4 "
+        );
+        expect(audioTracks(abc)).toEqual([
+            [{ pitch: 60, start: 0 }],
+            [
+                { pitch: 64, start: 0 },
+                { pitch: 65, start: 0.25 }
+            ],
+            [
+                { pitch: 67, start: 0 },
+                { pitch: 69, start: 0.25 }
+            ]
+        ]);
+    });
+
+    it("uses inline [M:] for mid-voice meter changes so abcjs keeps later side voices separated", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "voice three",
+                    note("B4", 8),
+                    note("E4", 8),
+                    "begin articulation",
+                    "voice one",
+                    note("D5", 16),
+                    "end articulation",
+                    "one voice",
+                    note("B4", 8),
+                    "meter",
+                    5,
+                    4,
+                    "voice three",
+                    note("F4", 4),
+                    "voice one",
+                    note("E4", 8),
+                    note("D4", 2),
+                    "one voice",
+                    note("D4", 4)
+                ]
+            })
+        );
+
+        expect(abc).toContain("V:t1v4\nK:C\nx3 | [M:5/4]F4 ");
+        expect(audioTracks(abc)).toEqual([
+            [
+                { pitch: 74, start: 0 },
+                { pitch: 71, start: 0.0625 },
+                { pitch: 64, start: 0.1875 },
+                { pitch: 62, start: 0.3125 },
+                { pitch: 62, start: 0.8125 }
+            ],
+            [
+                { pitch: 71, start: 0 },
+                { pitch: 64, start: 0.125 }
+            ],
+            [{ pitch: 65, start: 0.1875 }]
+        ]);
+    });
+
+    it("splits non-representable integer alignment rests so abcjs parses cleanly", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    note("C5", 2),
+                    note("C4", 8),
+                    "voice two",
+                    note("D4", 16),
+                    "voice three",
+                    note("E4", 16),
+                    "voice one",
+                    note("D4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("V:t1v2\nK:C\nx8 x2 D1 ");
+        expect(abc).toContain("V:t1v3\nK:C\nx8 x3 E1 ");
+        expectCleanParse(abc);
+    });
+
+    it("avoids mid-voice line wraps in nested exports so abcjs keeps 9+ notes in their voice", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "voice two",
+                    note("C4", 16),
+                    note("D4", 16),
+                    note("E4", 16),
+                    note("F4", 16),
+                    note("G4", 16),
+                    note("A4", 16),
+                    note("B4", 16),
+                    note("C5", 16),
+                    note("D5", 16),
+                    "voice one",
+                    note("E4", 2),
+                    "one voice",
+                    "voice three",
+                    note("G4", 16),
+                    "voice one",
+                    note("F4", 4),
+                    "one voice"
+                ]
+            })
+        );
+
+        expect(abc).toContain("V:t1v2\nK:C\nC1 D1 E1 F1 G1 A1 B1 c1 d1 ");
+        expect(audioTracks(abc)).toEqual([
+            [
+                { pitch: 64, start: 0 },
+                { pitch: 65, start: 0.5 }
+            ],
+            [
+                { pitch: 60, start: 0 },
+                { pitch: 62, start: 0.0625 },
+                { pitch: 64, start: 0.125 },
+                { pitch: 65, start: 0.1875 },
+                { pitch: 67, start: 0.25 },
+                { pitch: 69, start: 0.3125 },
+                { pitch: 71, start: 0.375 },
+                { pitch: 72, start: 0.4375 },
+                { pitch: 74, start: 0.5 }
+            ],
+            [{ pitch: 67, start: 0.5 }]
+        ]);
+    });
+
+    it("repeats nested side voices in lockstep with a top-level Forever loop", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "begin repeat",
+                    note("C4", 4),
+                    "voice two",
+                    note("E4", 4),
+                    "voice one",
+                    note("G4", 4),
+                    "one voice",
+                    note("D4", 4)
+                ]
+            })
+        );
+
+        expect(abc).toContain("V:t1\nK:C\n|: C4 G4 D4 :|\nV:t1v2\nK:C\n|: x4 E4 x4 :|");
+        expect(audioTracks(abc)).toEqual([
+            [
+                { pitch: 60, start: 0 },
+                { pitch: 67, start: 0.25 },
+                { pitch: 62, start: 0.5 },
+                { pitch: 60, start: 0.75 },
+                { pitch: 67, start: 1 },
+                { pitch: 62, start: 1.25 }
+            ],
+            [
+                { pitch: 64, start: 0.25 },
+                { pitch: 64, start: 1 }
+            ]
+        ]);
+    });
+
+    it("opens nested side-voice repeats at the Forever start after intro notes", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    note("A4", 4),
+                    note("B4", 4),
+                    "begin repeat",
+                    note("C4", 4),
+                    "voice two",
+                    note("E4", 4),
+                    "voice one",
+                    note("G4", 4),
+                    "one voice",
+                    note("D4", 4)
+                ]
+            })
+        );
+
+        expect(abc).toContain(
+            "V:t1\nK:C\nA4 B4 |: C4 G4 | D4 :|\nV:t1v2\nK:C\nx8 |: x4 E4 | x4 :|"
+        );
+        expect(audioTracks(abc)).toEqual([
+            [
+                { pitch: 69, start: 0 },
+                { pitch: 71, start: 0.25 },
+                { pitch: 60, start: 0.5 },
+                { pitch: 67, start: 0.75 },
+                { pitch: 62, start: 1 },
+                { pitch: 60, start: 1.25 },
+                { pitch: 67, start: 1.5 },
+                { pitch: 62, start: 1.75 }
+            ],
+            [
+                { pitch: 64, start: 0.75 },
+                { pitch: 64, start: 1.5 }
+            ]
+        ]);
+    });
+
+    it("repeats a side voice reused across intro and Forever loop without repeating an intro-only voice", () => {
+        const reused = saveAbcOutput(
+            build({
+                0: [
+                    "voice two",
+                    note("F4", 4),
+                    "voice one",
+                    note("A4", 4),
+                    "one voice",
+                    note("B4", 4),
+                    "begin repeat",
+                    note("C4", 4),
+                    "voice two",
+                    note("E4", 4),
+                    "voice one",
+                    note("G4", 4),
+                    "one voice",
+                    note("D4", 4)
+                ]
+            })
+        );
+
+        expect(reused).toContain(
+            "V:t1\nK:C\nA4 B4 |: C4 G4 | D4 :|\nV:t1v2\nK:C\nF4 x4 |: x4 E4 | x4 :|"
+        );
+        expect(audioTracks(reused)).toEqual([
+            [
+                { pitch: 69, start: 0 },
+                { pitch: 71, start: 0.25 },
+                { pitch: 60, start: 0.5 },
+                { pitch: 67, start: 0.75 },
+                { pitch: 62, start: 1 },
+                { pitch: 60, start: 1.25 },
+                { pitch: 67, start: 1.5 },
+                { pitch: 62, start: 1.75 }
+            ],
+            [
+                { pitch: 65, start: 0 },
+                { pitch: 64, start: 0.75 },
+                { pitch: 64, start: 1.5 }
+            ]
+        ]);
+
+        const introOnly = saveAbcOutput(
+            build({
+                0: [
+                    note("A4", 4),
+                    "voice two",
+                    note("F4", 4),
+                    "voice one",
+                    note("B4", 4),
+                    "one voice",
+                    "begin repeat",
+                    note("C4", 4),
+                    note("D4", 4)
+                ]
+            })
+        );
+
+        expect(introOnly).toContain("V:t1\nK:C\nA4 B4 |: C4 D4 :|\nV:t1v2\nK:C\nx4 F4 ");
+        expect(audioTracks(introOnly)).toEqual([
+            [
+                { pitch: 69, start: 0 },
+                { pitch: 71, start: 0.25 },
+                { pitch: 60, start: 0.5 },
+                { pitch: 62, start: 0.75 },
+                { pitch: 60, start: 1 },
+                { pitch: 62, start: 1.25 }
+            ],
+            [{ pitch: 65, start: 0.25 }]
+        ]);
+    });
+
+    it("handles meter changes, triple nesting, and barline starts inside a Forever loop", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    note("A4", 4),
+                    "begin repeat",
+                    "meter",
+                    3,
+                    4,
+                    "voice three",
+                    note("E4", 4),
+                    "voice two",
+                    note("G4", 4),
+                    "voice one",
+                    note("C4", 4),
+                    "one voice",
+                    note("D4", 4),
+                    note("F4", 4)
+                ]
+            })
+        );
+
+        expect(abc).toContain("V:t1\nK:C\nA4 |: [M:3/4]C4 D4 F4 :|");
+        expect(abc).toContain("V:t1v3\nK:C\nx4 |: [M:3/4]E4 x8 :|");
+        expect(abc).toContain("V:t1v2\nK:C\nx4 |: [M:3/4]G4 x8 :|");
+        expectCleanParse(abc);
+        expect(audioTracks(abc)).toEqual([
+            [
+                { pitch: 69, start: 0 },
+                { pitch: 60, start: 0.25 },
+                { pitch: 62, start: 0.5 },
+                { pitch: 65, start: 0.75 },
+                { pitch: 60, start: 1 },
+                { pitch: 62, start: 1.25 },
+                { pitch: 65, start: 1.5 }
+            ],
+            [
+                { pitch: 64, start: 0.25 },
+                { pitch: 64, start: 1 }
+            ],
+            [
+                { pitch: 67, start: 0.25 },
+                { pitch: 67, start: 1 }
+            ]
+        ]);
+    });
+
+    it("pads a repeated side voice across a trailing meter change in the main voice", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "begin repeat",
+                    note("C4", 4),
+                    "voice two",
+                    note("E4", 4),
+                    "voice one",
+                    note("G4", 4),
+                    "one voice",
+                    "meter",
+                    3,
+                    4,
+                    note("D4", 4)
+                ]
+            })
+        );
+
+        expect(abc).toContain("V:t1\nK:C\n|: C4 G4 | [M:3/4]D4 :|");
+        expect(abc).toContain("V:t1v2\nK:C\n|: x4 E4 | [M:3/4]x4 :|");
+        expectCleanParse(abc);
+        expect(audioTracks(abc)).toEqual([
+            [
+                { pitch: 60, start: 0 },
+                { pitch: 67, start: 0.25 },
+                { pitch: 62, start: 0.5 },
+                { pitch: 60, start: 0.75 },
+                { pitch: 67, start: 1 },
+                { pitch: 62, start: 1.25 }
+            ],
+            [
+                { pitch: 64, start: 0.25 },
+                { pitch: 64, start: 1 }
+            ]
+        ]);
+    });
+
+    it("keeps pre-repeat alignment rests outside |: when a reused side voice ended before the Forever start", () => {
+        const abc = saveAbcOutput(
+            build({
+                0: [
+                    "voice three",
+                    note("G4", 4),
+                    "voice two",
+                    note("A4", 8),
+                    "voice one",
+                    note("F4", 8),
+                    "one voice",
+                    note("D4", 4),
+                    "begin repeat",
+                    "voice three",
+                    note("E4", 8),
+                    "voice two",
+                    note("G4", 8),
+                    "voice one",
+                    note("C4", 8),
+                    "one voice",
+                    note("B4", 16)
+                ]
+            })
+        );
+
+        expect(abc).toContain("V:t1\nK:C\nF2 D4 |: C2 B1 :|");
+        expect(abc).toContain("V:t1v3\nK:C\nG4 x2 |: E2 x1 :|");
+        expect(abc).toContain("V:t1v2\nK:C\nA2 x4 |: G2 x1 :|");
+        expectCleanParse(abc);
+        expect(audioTracks(abc)).toEqual([
+            [
+                { pitch: 65, start: 0 },
+                { pitch: 62, start: 0.125 },
+                { pitch: 60, start: 0.375 },
+                { pitch: 71, start: 0.5 },
+                { pitch: 60, start: 0.5625 },
+                { pitch: 71, start: 0.6875 }
+            ],
+            [
+                { pitch: 67, start: 0 },
+                { pitch: 64, start: 0.375 },
+                { pitch: 64, start: 0.5625 }
+            ],
+            [
+                { pitch: 69, start: 0 },
+                { pitch: 67, start: 0.375 },
+                { pitch: 67, start: 0.5625 }
+            ]
+        ]);
+    });
+});
