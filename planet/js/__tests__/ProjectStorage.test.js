@@ -1778,10 +1778,23 @@ describe("ProjectStorage", () => {
             await tab1.saveLocally("song v2", "picture of song v2");
 
             await idle.saveLocally("song v1", "picture of song v1");
+            await idle.saveLocally("song v1", "picture of song v1");
 
             const saved = await stored();
             expect(saved.Projects.song.ProjectData).toBe("song v2");
             expect(saved.Projects.song.ProjectImage).toBe("picture of song v2");
+        });
+
+        it("keeps the newer blocks when an idle tab saves after sync()", async () => {
+            const tab1 = await openTab();
+            const idle = await openTab();
+            await idle.saveLocally("song v1", "picture of song v1");
+            await tab1.saveLocally("song v2", "picture of song v2");
+
+            await idle.sync();
+            await idle.saveLocally("song v1", "picture of song v1");
+
+            expect((await stored()).Projects.song.ProjectData).toBe("song v2");
         });
 
         it("keeps a picture this tab updated when no other tab changed the blocks", async () => {
@@ -1809,7 +1822,7 @@ describe("ProjectStorage", () => {
             const tab1 = await openTab();
             await newProject(tab1, "melody", "melody v1");
             const tab2 = await openTab();
-            await tab2.renameProject("song", "Song");
+            await tab2.renameProject("melody", "Melody");
 
             await tab1.deleteProject("song");
             await tab2.saveLocally("melody v1", "picture of melody v1");
@@ -1822,12 +1835,23 @@ describe("ProjectStorage", () => {
             const tab1 = await openTab();
             await newProject(tab1, "melody", "melody v1");
             const tab2 = await openTab();
-            await tab2.deleteProject("song");
+            await tab2.deleteProject("melody");
 
-            await tab1.saveLocally("melody v2", "picture of melody v2");
+            await tab1.save();
 
-            expect((await stored()).Projects.melody.ProjectData).toBe("melody v2");
-            expect(tab1.data.Projects.melody).toBeDefined();
+            expect((await stored()).Projects.melody.ProjectData).toBe("melody v1");
+            expect(tab1.data.Projects.melody.ProjectData).toBe("melody v1");
+        });
+
+        it("brings back a project this tab deleted after another tab changed it", async () => {
+            const tab1 = await openTab();
+            const tab2 = await openTab();
+            await tab2.saveLocally("song v2", "picture of song v2");
+
+            await tab1.deleteProject("song");
+
+            expect((await stored()).Projects.song.ProjectData).toBe("song v2");
+            expect(tab1.data.Projects.song.ProjectData).toBe("song v2");
         });
 
         it("keeps a project another tab deleted when this tab changed it", async () => {
@@ -1852,6 +1876,23 @@ describe("ProjectStorage", () => {
             const saved = await stored();
             expect(saved.Projects.melody.ProjectData).toBe("melody v1");
             expect(saved.Projects.song.commitDrafts).toEqual([draft]);
+        });
+
+        it("does not take another tab's changes as its own after a write fails", async () => {
+            const tab1 = await openTab();
+            const tab2 = await openTab();
+            await tab2.saveLocally("song v2", "picture of song v2");
+            jest.spyOn(console, "error").mockImplementation();
+            jest.spyOn(console, "warn").mockImplementation();
+            store.setItem
+                .mockRejectedValueOnce(new Error("full"))
+                .mockRejectedValueOnce(new Error("full"));
+
+            await expect(tab1.like("global-1", true)).rejects.toThrow("full");
+            await tab2.saveLocally("song v3", "picture of song v3");
+            await tab1.like("global-1", true);
+
+            expect((await stored()).Projects.song.ProjectData).toBe("song v3");
         });
 
         it("keeps the likes and reports made in each tab", async () => {

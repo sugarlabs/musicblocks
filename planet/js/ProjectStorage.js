@@ -27,6 +27,7 @@ class ProjectStorage {
         this.LocalStorage = null;
         this.data = null;
         this.baseData = null;
+        this._sentData = {};
         this.LocalStorageKey = "ProjectData";
         this.BackupStorageKey = "ProjectData_backup";
         this.VersionKey = "StorageVersion";
@@ -65,6 +66,7 @@ class ProjectStorage {
             if (this.data.Projects[projectId] === undefined) {
                 return;
             }
+            if (this._keepsNewerBlocks(projectId, data)) return;
             if (data !== undefined) {
                 this.data.Projects[projectId].ProjectData = data;
                 this.data.Projects[projectId].DateLastModified = Date.now();
@@ -95,6 +97,7 @@ class ProjectStorage {
             this.data.Projects[c].DateLastModified = Date.now();
         }
 
+        if (this._keepsNewerBlocks(c, data)) return;
         if (data !== undefined) {
             this.data.Projects[c].ProjectData = data;
             this.data.Projects[c].DateLastModified = Date.now();
@@ -105,6 +108,15 @@ class ProjectStorage {
             this.data.Projects[c].ProjectImage = image;
         }
         await this.save();
+    }
+
+    // A workspace still holding the blocks it last saved must not write them over blocks
+    // another tab has saved to the project since.
+    _keepsNewerBlocks(id, data) {
+        if (data === undefined) return false;
+        const stale = data === this._sentData[id] && this.data.Projects[id].ProjectData !== data;
+        this._sentData[id] = data;
+        return stale;
     }
 
     async saveThumbnail(image, projectId) {
@@ -585,11 +597,13 @@ class ProjectStorage {
             }
             return ours;
         };
+        const edited = (project, base) =>
+            project.ProjectData !== base.ProjectData || project.ProjectName !== base.ProjectName;
         const mergeProject = (ours, base, theirs, id) => {
             if (base === undefined) return ours ?? theirs;
-            if (ours === undefined) return undefined;
+            if (ours === undefined) return theirs && edited(theirs, base) ? theirs : undefined;
             if (theirs === undefined) {
-                return id === this.data.CurrentProject || !same(ours, base) ? ours : undefined;
+                return id === this.data.CurrentProject || edited(ours, base) ? ours : undefined;
             }
             if (ours.ProjectData === base.ProjectData && theirs.ProjectData !== base.ProjectData) {
                 ours.ProjectImage = theirs.ProjectImage;
@@ -630,12 +644,18 @@ class ProjectStorage {
         const run = this._saveQueue.then(() =>
             this._withCrossTabLock(async () => {
                 this._saveInProgress = true;
+                const base = this.baseData;
+                let existing = null;
                 try {
-                    const existing = await this._getTable();
+                    existing = await this._getTable();
                     if (existing !== null) this._rebase(existing);
                     return await fn(existing);
                 } finally {
                     this._saveInProgress = false;
+                    // Nothing was written so the table read above is still the base.
+                    if (existing !== null && this.baseData === base) {
+                        this.baseData = await this._getTable();
+                    }
                 }
             })
         );
