@@ -1096,6 +1096,7 @@ Turtle.TurtleView = class {
             return lines.length > 0 ? lines : [str];
         };
 
+        const angle = (this.orientation * Math.PI) / 180;
         let currentYOffset = 0;
 
         for (let i = 0; i < textList.length; i++) {
@@ -1108,8 +1109,9 @@ Turtle.TurtleView = class {
                 text.textBaseline = "alphabetic";
                 this.turtles.stage.addChild(text);
                 this._media.push(text);
-                text.x = this.container.x;
-                text.y = this.container.y + currentYOffset;
+                // Turn the offset too, so the next line stays below this one at any heading
+                text.x = this.container.x - currentYOffset * Math.sin(angle);
+                text.y = this.container.y + currentYOffset * Math.cos(angle);
                 text.rotation = this.orientation;
                 currentYOffset += text.getMeasuredHeight() + size * 0.2;
 

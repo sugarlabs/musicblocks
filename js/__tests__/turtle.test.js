@@ -1334,6 +1334,26 @@ describe("Turtle.TurtleView", () => {
             expect(view._media[1].y).toBeGreaterThan(view._media[0].y);
         });
 
+        it.each([0, 45, 90, 180, 270])(
+            "keeps the lines the same distance apart at heading %s",
+            h => {
+                const straight = makeView();
+                straight.doShowText(20, "one\\ntwo");
+                const spacing = straight._media[1].y - straight._media[0].y;
+
+                const view = makeView();
+                view.container.x = 60;
+                view.container.y = 25;
+                view.orientation = h;
+                view.doShowText(20, "one\\ntwo");
+
+                // The second line sits at a right angle to the direction of the text
+                const angle = (h * Math.PI) / 180;
+                expect(view._media[1].x).toBeCloseTo(60 - spacing * Math.sin(angle));
+                expect(view._media[1].y).toBeCloseTo(25 + spacing * Math.cos(angle));
+            }
+        );
+
         it("wraps a line that will not fit the remaining canvas width", () => {
             const view = makeView();
             view.container.x = 0;
