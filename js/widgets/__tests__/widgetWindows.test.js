@@ -1207,6 +1207,110 @@ describe("widgetWindows", () => {
 
             expect(win._frame.style.left).toBe("200px");
         });
+
+        describe("when a widget opens for the first time", () => {
+            let frames;
+            let canvasRect;
+
+            beforeEach(() => {
+                frames = [];
+                requestAnimationFrame.mockImplementation(cb => frames.push(cb));
+                canvasRect = jest.spyOn(canvas, "getBoundingClientRect");
+                canvasRect.mockReturnValue({ width: 1366, height: 650 });
+            });
+
+            afterEach(() => {
+                requestAnimationFrame.mockImplementation(cb => cb());
+                canvasRect.mockRestore();
+            });
+
+            const fill = win => {
+                win._frame.getBoundingClientRect = () => ({ width: 470, height: 594 });
+                frames.forEach(cb => cb());
+            };
+
+            test("centers the window again once it has its content", () => {
+                const win = createTestWindow();
+                fill(win);
+
+                expect(win._frame.style.left).toBe("448px");
+                expect(win._frame.style.top).toBe("64px");
+            });
+
+            test("leaves the window where it is if it was moved before that", () => {
+                const win = createTestWindow();
+                win.setPosition(10, 200);
+                fill(win);
+
+                expect(win._frame.style.left).toBe("10px");
+                expect(win._frame.style.top).toBe("200px");
+            });
+
+            test("keeps the saved position of a window maximized before that", () => {
+                const win = createTestWindow();
+                const saved = window.widgetWindows._posCache[win._key];
+                win._maximize();
+                fill(win);
+
+                expect(window.widgetWindows._posCache[win._key]).toEqual(saved);
+                expect(window.widgetWindows._maximizedCache[win._key]).toBe(true);
+                expect(win._frame.style.width).toBe("100vw");
+                expect(win._frame.style.top).toBe("64px");
+            });
+
+            test("keeps the saved position of a window closed before that", () => {
+                const win = createTestWindow();
+                const saved = window.widgetWindows._posCache[win._key];
+                win.destroy();
+                fill(win);
+
+                expect(window.widgetWindows._posCache[win._key]).toEqual(saved);
+            });
+        });
+    });
+
+    describe("a widget taller than the space on screen", () => {
+        let resized;
+        let observer;
+
+        beforeEach(() => {
+            global.ResizeObserver = jest.fn(callback => {
+                resized = callback;
+                observer = { observe: jest.fn(), disconnect: jest.fn() };
+                return observer;
+            });
+        });
+
+        afterEach(() => {
+            delete global.ResizeObserver;
+        });
+
+        const resizeBody = (win, height) => {
+            win._body.style.maxHeight = "553px";
+            win._body.getBoundingClientRect = () => ({ height });
+            resized();
+        };
+
+        test("scrolls only while it is at the height limit", () => {
+            const win = createTestWindow();
+            expect(observer.observe).toHaveBeenCalledWith(win._body);
+
+            resizeBody(win, 418);
+            expect(win._body.classList.contains("wfTall")).toBe(false);
+
+            resizeBody(win, 553);
+            expect(win._body.classList.contains("wfTall")).toBe(true);
+
+            resizeBody(win, 418);
+            expect(win._body.classList.contains("wfTall")).toBe(false);
+        });
+
+        test("stops watching its size when it is closed", () => {
+            const win = createTestWindow();
+            win.destroy();
+
+            expect(observer.disconnect).toHaveBeenCalled();
+        });
     });
 
     describe("viewport resize", () => {
