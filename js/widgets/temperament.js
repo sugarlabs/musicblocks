@@ -1505,6 +1505,15 @@ function TemperamentWidget() {
             _endDrag();
         };
 
+        canvas.ontouchcancel = function () {
+            _clearLongPress();
+            if (dragMoved) _checkModified();
+            dragIndex = -1;
+            lockedDrag = false;
+            dragMoved = false;
+            _drawCircle();
+        };
+
         // Dropdown: switch active temperament
         compareSelect.onchange = function () {
             _loadTemperament(compareSelect.value);

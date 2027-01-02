@@ -1777,6 +1777,139 @@ describe("TemperamentWidget basic tests", () => {
                     expect(widget._vizToolbar.addPitchBeforeBtn.style.pointerEvents).toBe("auto");
                 }
             });
+
+            test("ontouchcancel clears long-press menu timer and drag state without playing or modifying", () => {
+                widget.inTemperament = "equal";
+                widget.pitchNumber = 3;
+                widget.cents = [0, 100, 200];
+                widget.frequencies = ["261.63", "277.18", "293.66"];
+                widget.ratios = [1, Math.pow(2, 1 / 12), Math.pow(2, 2 / 12)];
+                widget.notes = [
+                    ["C", 4],
+                    ["C#", 4],
+                    ["D", 4]
+                ];
+                widget.intervals = ["unison", "minor second", "major second"];
+                widget.ratiosNotesPair = [
+                    [widget.ratios[0], widget.notes[0]],
+                    [widget.ratios[1], widget.notes[1]],
+                    [widget.ratios[2], widget.notes[2]]
+                ];
+                widget._visualizerView();
+
+                const touchCanvas = widgetBody.querySelector("canvas");
+                const ctx = touchCanvas.getContext("2d");
+                const size = touchCanvas.width;
+                touchCanvas.getBoundingClientRect = () => ({
+                    left: 0,
+                    top: 0,
+                    width: size,
+                    height: size
+                });
+
+                const cx = size / 2;
+                const cy = size / 2;
+                const innerR = size * 0.24;
+                const dotAngle = ((270 + widget.cents[1] * 0.3) * Math.PI) / 180;
+                const dotX = cx + innerR * Math.cos(dotAngle);
+                const dotY = cy + innerR * Math.sin(dotAngle);
+
+                const centsBefore = [...widget.cents];
+                const freqsBefore = [...widget.frequencies];
+                const timersBeforeTouch = jest.getTimerCount();
+                mockActivity.logo.synth.trigger.mockClear();
+
+                const startPreventDefault = jest.fn();
+                touchCanvas.ontouchstart({
+                    touches: [{ clientX: dotX, clientY: dotY }],
+                    preventDefault: startPreventDefault
+                });
+                expect(startPreventDefault).toHaveBeenCalled();
+                expect(jest.getTimerCount()).toBe(timersBeforeTouch + 1);
+
+                ctx.clearRect.mockClear();
+                touchCanvas.ontouchcancel();
+                expect(ctx.clearRect).toHaveBeenCalled();
+                expect(jest.getTimerCount()).toBe(timersBeforeTouch);
+
+                jest.advanceTimersByTime(600);
+
+                expect(widget._vizMenu).toBeFalsy();
+                expect(mockActivity.logo.synth.trigger).not.toHaveBeenCalled();
+                expect(widget.cents).toEqual(centsBefore);
+                expect(widget.frequencies).toEqual(freqsBefore);
+                expect(widget.inTemperament).toBe("equal");
+
+                const movePreventDefault = jest.fn();
+                touchCanvas.ontouchmove({
+                    touches: [{ clientX: cx + innerR, clientY: cy }],
+                    preventDefault: movePreventDefault
+                });
+                expect(movePreventDefault).not.toHaveBeenCalled();
+                expect(widget.cents).toEqual(centsBefore);
+                expect(widget.frequencies).toEqual(freqsBefore);
+            });
+
+            test("ontouchcancel after dragging marks built-in temperament as custom without playing", () => {
+                widget.inTemperament = "equal";
+                widget.pitchNumber = 3;
+                widget.cents = [0, 100, 200];
+                widget.frequencies = ["261.63", "277.18", "293.66"];
+                widget.ratios = [1, Math.pow(2, 1 / 12), Math.pow(2, 2 / 12)];
+                widget.notes = [
+                    ["C", 4],
+                    ["C#", 4],
+                    ["D", 4]
+                ];
+                widget.intervals = ["unison", "minor second", "major second"];
+                widget.ratiosNotesPair = [
+                    [widget.ratios[0], widget.notes[0]],
+                    [widget.ratios[1], widget.notes[1]],
+                    [widget.ratios[2], widget.notes[2]]
+                ];
+                widget._visualizerView();
+
+                const touchCanvas = widgetBody.querySelector("canvas");
+                const size = touchCanvas.width;
+                touchCanvas.getBoundingClientRect = () => ({
+                    left: 0,
+                    top: 0,
+                    width: size,
+                    height: size
+                });
+
+                const cx = size / 2;
+                const cy = size / 2;
+                const innerR = size * 0.24;
+                const dotAngle = ((270 + widget.cents[1] * 0.3) * Math.PI) / 180;
+                const dotX = cx + innerR * Math.cos(dotAngle);
+                const dotY = cy + innerR * Math.sin(dotAngle);
+
+                mockActivity.logo.synth.trigger.mockClear();
+
+                touchCanvas.ontouchstart({
+                    touches: [{ clientX: dotX, clientY: dotY }],
+                    preventDefault: jest.fn()
+                });
+                touchCanvas.ontouchmove({
+                    touches: [{ clientX: cx + innerR, clientY: cy }],
+                    preventDefault: jest.fn()
+                });
+
+                touchCanvas.ontouchcancel();
+
+                expect(widget.inTemperament).toBe("custom");
+                expect(mockActivity.logo.synth.trigger).not.toHaveBeenCalled();
+
+                const centsAfterCancel = [...widget.cents];
+                const moveAfterCancel = jest.fn();
+                touchCanvas.ontouchmove({
+                    touches: [{ clientX: cx - innerR, clientY: cy }],
+                    preventDefault: moveAfterCancel
+                });
+                expect(moveAfterCancel).not.toHaveBeenCalled();
+                expect(widget.cents).toEqual(centsAfterCancel);
+            });
         });
 
         test("custom transition resets typeOfEdit so save emits ratio blocks", () => {
