@@ -838,7 +838,10 @@ function _compareTempoOffsets(a, b) {
 
 // Subtract before converting back to beats. A negative playback offset and a
 // backup can both cancel most of the cursor, magnifying conversion round-off.
-function _subtractTempoDuration(offset, offsetError, duration, divisions) {
+function _subtractTempoDuration(offset, offsetError, duration, divisions, exactUnits = null) {
+    if (Number.isSafeInteger(exactUnits) && Number.isSafeInteger(duration)) {
+        return (exactUnits - duration) / divisions;
+    }
     const units = offset * divisions;
     if (!Number.isFinite(units)) return offset - duration / divisions;
     if (offsetError === 0 && offset === duration / divisions) return 0;
@@ -921,7 +924,16 @@ function _tempoChanges(partEls) {
         partEl.querySelectorAll(":scope > measure").forEach((measureEl, measureIndex) => {
             let offset = 0;
             let offsetError = 0;
-            const advanceOffset = beats => {
+            // Keep exact duration units when available; converting to beats can
+            // round distinct large durations to the same floating-point value.
+            let exactUnits = 0;
+            const advanceOffset = (beats, units = null) => {
+                exactUnits =
+                    Number.isSafeInteger(exactUnits) &&
+                    Number.isSafeInteger(units) &&
+                    Number.isSafeInteger(exactUnits + units)
+                        ? exactUnits + units
+                        : null;
                 const adjusted = beats - offsetError;
                 const next = offset + adjusted;
                 offsetError = next - offset - adjusted;
@@ -930,7 +942,11 @@ function _tempoChanges(partEls) {
             for (const child of measureEl.children) {
                 if (child.tagName === "attributes") {
                     const divisionsText = _text(child, "divisions");
-                    if (divisionsText !== null) divisions = Number(divisionsText);
+                    if (divisionsText !== null) {
+                        const nextDivisions = Number(divisionsText);
+                        if (nextDivisions !== divisions && exactUnits !== 0) exactUnits = null;
+                        divisions = nextDivisions;
+                    }
                     continue;
                 }
                 if (child.tagName === "direction" || child.tagName === "sound") {
@@ -963,7 +979,8 @@ function _tempoChanges(partEls) {
                                           offset,
                                           offsetError,
                                           -soundOffset,
-                                          divisions
+                                          divisions,
+                                          exactUnits
                                       )
                                     : offset + soundOffset / divisions;
                         }
@@ -977,14 +994,21 @@ function _tempoChanges(partEls) {
                     if (Number.isFinite(length) && length > 0 && divisions > 0) {
                         const beats = length / divisions;
                         if (child.tagName === "backup") {
+                            if (Number.isSafeInteger(exactUnits) && Number.isSafeInteger(length)) {
+                                exactUnits = Math.max(0, exactUnits - length);
+                                offset = exactUnits / divisions;
+                                offsetError = 0;
+                                continue;
+                            }
+                            exactUnits = null;
                             // Fractional beats can leave a rounding residue at measure start.
                             const units = offset * divisions;
-                            const exactUnits =
+                            const safeUnits =
                                 offsetError === 0 &&
                                 Number.isSafeInteger(units) &&
                                 Number.isSafeInteger(length);
                             if (
-                                exactUnits
+                                safeUnits
                                     ? units <= length
                                     : _compareTempoOffsets(offset, beats) <= 0
                             ) {
@@ -1000,7 +1024,7 @@ function _tempoChanges(partEls) {
                                 offsetError = 0;
                             }
                         } else {
-                            advanceOffset(beats);
+                            advanceOffset(beats, length);
                         }
                     }
                     continue;
@@ -1011,7 +1035,10 @@ function _tempoChanges(partEls) {
                     child.querySelector(":scope > chord, :scope > grace") === null
                 ) {
                     const [numerator, denominator] = _noteDuration(child, divisions);
-                    advanceOffset((numerator * 4) / denominator);
+                    advanceOffset(
+                        (numerator * 4) / denominator,
+                        denominator === divisions * 4 ? numerator : null
+                    );
                 }
             }
         });

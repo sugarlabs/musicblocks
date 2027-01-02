@@ -898,7 +898,7 @@ describe("Activity Toolbar Integration", () => {
 
         test("restoring a saved moment stops the program first", async () => {
             const GitDropdownUI = require("../gitDropdown");
-            const ui = Object.assign(Object.create(GitDropdownUI.prototype), {
+            const ui = Object.assign(new GitDropdownUI(), {
                 activity,
                 _pendingRestoreId: 0,
                 _activeRestoreOwnerId: 0,
