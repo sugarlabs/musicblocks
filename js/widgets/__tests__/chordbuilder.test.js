@@ -759,6 +759,44 @@ describe("ChordBuilderWidget", () => {
             expect(filledCells.length).toBe(4);
         });
 
+        it("takes label colors from the theme so they are readable in every theme", () => {
+            const themed = "var(--color-text-primary, #1f2937)";
+            const labels = [
+                body.querySelector("#chordKeyDisplay").previousElementSibling,
+                body.querySelector("#chordModeDisplay").previousElementSibling,
+                body.querySelector("#chordPresetSelect").previousElementSibling,
+                body.querySelector("#chordNumBarsInput").parentElement,
+                ...body.querySelectorAll("#chordBarGridTable th"),
+                body.querySelector("#chordBarGridTable tbody td"),
+                body.querySelector(".bar-grid-cell")
+            ];
+            for (const label of labels) {
+                expect(label.style.color).toBe(themed);
+            }
+        });
+
+        it("keeps themed label colors across the largest grid", () => {
+            const barsInput = body.querySelector("#chordNumBarsInput");
+            barsInput.value = "16";
+            barsInput.dispatchEvent(new Event("change"));
+            const beatsSelect = body.querySelector("#chordBeatsSelect");
+            beatsSelect.value = "6";
+            beatsSelect.dispatchEvent(new Event("change"));
+
+            const headings = body.querySelectorAll("#chordBarGridTable th");
+            const rows = body.querySelectorAll("#chordBarGridTable tbody tr");
+            const cells = body.querySelectorAll(".bar-grid-cell");
+            expect(headings).toHaveLength(7);
+            expect(rows).toHaveLength(16);
+            expect(cells).toHaveLength(96);
+
+            const lastBarLabel = rows[15].querySelector("td");
+            expect(lastBarLabel.textContent).toBe("16");
+            for (const label of [headings[6], lastBarLabel, cells[95]]) {
+                expect(label.style.color).toBe("var(--color-text-primary, #1f2937)");
+            }
+        });
+
         it("allows keyboard activation on chord card via Enter and Space", () => {
             const card = body.querySelector(".diatonic-chord-card");
             expect(card).not.toBeNull();
