@@ -1749,6 +1749,16 @@ describe("afterSaveMIDI instrument channels", () => {
 
         expect(channels).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 0]);
     });
+
+    it("saves harmonium and mandolin with their own programs, not piano", () => {
+        const { MIDI_INSTRUMENTS } = require("../utils/musicutils-constants");
+        global.getMidiInstrument = jest.fn(() => MIDI_INSTRUMENTS);
+
+        const midi = exportMidi({ 0: [note("C4", "harmonium")], 1: [note("C4", "mandolin")] });
+
+        expect(track(midi, "Track 1 - harmonium").instrument.number).toBe(20);
+        expect(track(midi, "Track 2 - mandolin").instrument.number).toBe(25);
+    });
 });
 
 describe("afterSaveMIDI key signatures", () => {
