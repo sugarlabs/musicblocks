@@ -14,7 +14,7 @@
 
    _, ValueBlock, LeftBlock, NOINPUTERRORMSG, MathUtility,
    NANERRORMSG, toFixed2, NOSQRTERRORMSG, ZERODIVIDEERRORMSG,
-   calcOctave, clampNumber, normalizeBoxName
+   calcOctave, clampNumber
  */
 
 /* exported setupNumberBlocks */
@@ -786,15 +786,7 @@ function setupNumberBlocks(activity) {
 
             if (isPitchContext(cblk0)) {
                 if (activity.blocks.blockList[cblk2].name === "accidentalname") {
-                    let scaledegree;
-                    if (activity.blocks.blockList[cblk1].name === "namedbox") {
-                        scaledegree =
-                            logo.boxes[
-                                normalizeBoxName(activity.blocks.blockList[cblk1].overrideName)
-                            ];
-                    } else {
-                        scaledegree = logo.parseArg(logo, turtle, cblk1, blk, receivedArg);
-                    }
+                    let scaledegree = logo.parseArg(logo, turtle, cblk1, blk, receivedArg);
 
                     let attr = activity.blocks.blockList[cblk2].value.split(" ");
                     attr = attr[attr.length - 1];

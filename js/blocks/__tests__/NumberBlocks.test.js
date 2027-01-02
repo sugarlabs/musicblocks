@@ -712,16 +712,27 @@ describe("setupNumberBlocks", () => {
             expect(result).toContain("♯");
         });
 
-        it.each(["plus", "namedarg"])("should evaluate a %s used as the scale degree", name => {
-            activity.blocks.blockList[200] = { connections: ["pitch_blk", "c1", "c2"] };
-            activity.blocks.blockList["pitch_blk"] = { name: "pitch", connections: [null, 200] };
-            activity.blocks.blockList["c1"] = { name, value: null };
-            activity.blocks.blockList["c2"] = { name: "accidentalname", value: "flat ♭" };
-            logo.parseArg = jest.fn(() => 3);
+        it.each(["plus", "namedarg", "namedbox"])(
+            "should evaluate a %s used as the scale degree",
+            name => {
+                activity.blocks.blockList[200] = { connections: ["pitch_blk", "c1", "c2"] };
+                activity.blocks.blockList["pitch_blk"] = {
+                    name: "pitch",
+                    connections: [null, 200]
+                };
+                activity.blocks.blockList["c1"] = {
+                    name,
+                    value: null,
+                    privateData: "box1",
+                    overrideName: "箱１"
+                };
+                activity.blocks.blockList["c2"] = { name: "accidentalname", value: "flat ♭" };
+                logo.parseArg = jest.fn(() => 3);
 
-            expect(createdBlocks["plus"].arg(logo, 0, 200, [3])).toBe("3♭");
-            expect(logo.parseArg).toHaveBeenCalledWith(logo, 0, "c1", 200, [3]);
-        });
+                expect(createdBlocks["plus"].arg(logo, 0, 200, [3])).toBe("3♭");
+                expect(logo.parseArg).toHaveBeenCalledWith(logo, 0, "c1", 200, [3]);
+            }
+        );
 
         describe("a sum as the scale degree, with the real parseArg", () => {
             const { Logo } = require("../../logo");
@@ -785,6 +796,37 @@ describe("setupNumberBlocks", () => {
                 expect(createdBlocks["plus"].arg(logo, 0, 200, [3])).toBe("3♭");
                 expect(activity.errorMsg).not.toHaveBeenCalled();
             });
+
+            it.each(["箱１", undefined])(
+                "reads a namedbox by privateData when overrideName is %s",
+                overrideName => {
+                    flatOf("two", "one");
+                    const { setupBoxesBlocks } = require("../BoxesBlocks");
+                    const prevNoBox = global.NOBOXERRORMSG;
+                    const turtle = activity.turtles.ithTurtle(0);
+                    const prevParameterQueue = turtle.parameterQueue;
+                    global.NOBOXERRORMSG = "NOBOX";
+                    turtle.parameterQueue = [];
+                    try {
+                        setupBoxesBlocks(activity);
+                        logo.boxes = { box1: 3 };
+                        activity.blocks.blockList.c1 = {
+                            name: "namedbox",
+                            privateData: "box1",
+                            overrideName,
+                            protoblock: createdBlocks["namedbox"],
+                            connections: [200]
+                        };
+
+                        expect(createdBlocks["plus"].arg(logo, 0, 200, null)).toBe("3♭");
+                        expect(turtle.parameterQueue).toEqual(["c1"]);
+                        expect(activity.errorMsg).not.toHaveBeenCalled();
+                    } finally {
+                        global.NOBOXERRORMSG = prevNoBox;
+                        turtle.parameterQueue = prevParameterQueue;
+                    }
+                }
+            );
 
             it("reports an empty sum and uses 0", () => {
                 expect(flatOf(null, null)).toBe("0♭");
