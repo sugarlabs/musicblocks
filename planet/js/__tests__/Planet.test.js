@@ -928,6 +928,79 @@ describe("Planet", () => {
             expect(planet._postGitState).toHaveBeenCalledWith("guitar");
         });
 
+        it("skips MB_GIT_CREATED when the target project was deleted before callback runs", async () => {
+            const ProjectStorage = require("../ProjectStorage.js");
+            const storage = new ProjectStorage({ IsMusicBlocks: true });
+            storage.save = jest.fn().mockResolvedValue();
+            storage.data = { Projects: {} };
+
+            planet._postGitState = jest.fn();
+            planet.LocalPlanet = { updateProjects: jest.fn() };
+
+            const addListener = jest.spyOn(window, "addEventListener");
+            await planet.init();
+            planet.ProjectStorage = storage;
+            const onMessage = addListener.mock.calls.find(call => call[0] === "message")[1];
+            addListener.mockRestore();
+
+            try {
+                await onMessage({
+                    origin: window.location.origin,
+                    data: {
+                        type: "MB_GIT_CREATED",
+                        projectId: "deleted-guitar",
+                        repoName: "guitar-song",
+                        hashedKey: "guitar-key",
+                        displayName: "Guitar Song"
+                    }
+                });
+
+                expect(storage.data.Projects["deleted-guitar"]).toBeUndefined();
+                expect(storage.save).not.toHaveBeenCalled();
+                expect(planet._postGitState).not.toHaveBeenCalled();
+                expect(planet.LocalPlanet.updateProjects).not.toHaveBeenCalled();
+            } finally {
+                window.removeEventListener("message", onMessage);
+            }
+        });
+
+        it("skips addGitRepoData when target project is deleted while renameProject awaits save", async () => {
+            const ProjectStorage = require("../ProjectStorage.js");
+            const storage = new ProjectStorage({ IsMusicBlocks: true });
+            storage.data = { Projects: { guitar: { ProjectName: "Old" } } };
+            storage.save = jest.fn(async () => {
+                delete storage.data.Projects.guitar;
+            });
+
+            planet._postGitState = jest.fn();
+            planet.LocalPlanet = { updateProjects: jest.fn() };
+
+            const addListener = jest.spyOn(window, "addEventListener");
+            await planet.init();
+            planet.ProjectStorage = storage;
+            const onMessage = addListener.mock.calls.find(call => call[0] === "message")[1];
+            addListener.mockRestore();
+
+            try {
+                await onMessage({
+                    origin: window.location.origin,
+                    data: {
+                        type: "MB_GIT_CREATED",
+                        projectId: "guitar",
+                        repoName: "guitar-song",
+                        hashedKey: "guitar-key",
+                        displayName: "Guitar Song"
+                    }
+                });
+
+                expect(storage.data.Projects.guitar).toBeUndefined();
+                expect(planet._postGitState).not.toHaveBeenCalled();
+                expect(planet.LocalPlanet.updateProjects).not.toHaveBeenCalled();
+            } finally {
+                window.removeEventListener("message", onMessage);
+            }
+        });
+
         it("should recover Global Planet when connectivity is restored", async () => {
             const recoverFromOffline = jest.fn().mockReturnValue(true);
             planet.GlobalPlanet = { recoverFromOffline };
