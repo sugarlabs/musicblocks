@@ -565,6 +565,35 @@ class AbcExporter {
         return isRest(this.staging[before]) || isRest(this.staging[after]);
     }
 
+    __chordHasPitch(i, chordId) {
+        const hasPitch = entry => {
+            const note = entry[NOTATIONNOTE];
+            if (typeof note === "string") {
+                return note !== "" && note !== "R" && note !== "r";
+            }
+            return Array.isArray(note) && note.some(pitch => pitch !== "R" && pitch !== "r");
+        };
+        for (
+            let j = i;
+            j >= 0 &&
+            Array.isArray(this.staging[j]) &&
+            this.staging[j][NOTATIONINSIDECHORD] === chordId;
+            j--
+        ) {
+            if (hasPitch(this.staging[j])) return true;
+        }
+        for (
+            let j = i + 1;
+            j < this.staging.length &&
+            Array.isArray(this.staging[j]) &&
+            this.staging[j][NOTATIONINSIDECHORD] === chordId;
+            j++
+        ) {
+            if (hasPitch(this.staging[j])) return true;
+        }
+        return false;
+    }
+
     processStringMarker(obj, i) {
         switch (obj) {
             case "break":
@@ -844,9 +873,17 @@ class AbcExporter {
                 // A staged note with no pitches is silence for its duration, the same as
                 // one staged as ["R"]. Without this the note is left out and its duration
                 // runs on from the note before it, as in "G44".
-                const pitches = noteList.length > 0 ? noteList : ["R"];
+                let pitches = noteList.length > 0 ? noteList : ["R"];
+                if (pitches.length > 1) {
+                    const pitched = pitches.filter(pitch => pitch !== "R" && pitch !== "r");
+                    pitches = pitched.length > 0 ? pitched : ["R"];
+                }
                 const chordId = tupletNotes[NOTATIONINSIDECHORD];
                 const inChord = chordId > 0;
+                const restInChord =
+                    inChord &&
+                    pitches.every(pitch => pitch === "R" || pitch === "r") &&
+                    this.__chordHasPitch(i + j, chordId);
 
                 if (!inChord || activeChordId !== chordId) {
                     if (k > 0) {
@@ -868,8 +905,10 @@ class AbcExporter {
                     activeChordId = inChord ? chordId : 0;
                 }
 
-                for (let ii = 0; ii < pitches.length; ii++) {
-                    this.parts.push(this.__toABCnote(pitches[ii]));
+                if (!restInChord) {
+                    for (let ii = 0; ii < pitches.length; ii++) {
+                        this.parts.push(this.__toABCnote(pitches[ii]));
+                    }
                 }
 
                 const closesChord =
@@ -930,8 +969,13 @@ class AbcExporter {
         if (notes.length === 0) {
             notes = ["R"];
         }
+        if (notes.length > 1) {
+            const pitched = notes.filter(pitch => pitch !== "R" && pitch !== "r");
+            notes = pitched.length > 0 ? pitched : ["R"];
+        }
 
         let incompleteTuplet = 0;
+        let skipSpace = false;
 
         if (obj[NOTATIONTUPLETVALUE] !== null) {
             let j = 1;
@@ -1022,24 +1066,35 @@ class AbcExporter {
                     this.parts.push("[");
                 }
 
-                if (!((rawObjNote === null || rawObjNote === undefined) && inChordContinuation)) {
-                    this.parts.push(this.__toABCnote(notes[0]));
-                }
-
-                if (
+                const closesChord =
                     i === this.staging.length - 1 ||
                     !Array.isArray(this.staging[i + 1]) ||
                     this.staging[i + 1][NOTATIONTUPLETVALUE] !== null ||
-                    this.staging[i + 1][NOTATIONINSIDECHORD] !== obj[NOTATIONINSIDECHORD]
+                    this.staging[i + 1][NOTATIONINSIDECHORD] !== obj[NOTATIONINSIDECHORD];
+                const restInChord =
+                    (notes[0] === "R" || notes[0] === "r") &&
+                    this.__chordHasPitch(i, obj[NOTATIONINSIDECHORD]);
+
+                if (
+                    !restInChord &&
+                    !((rawObjNote === null || rawObjNote === undefined) && inChordContinuation)
                 ) {
+                    this.parts.push(this.__toABCnote(notes[0]));
+                }
+
+                if (closesChord) {
                     this.parts.push("]");
                     this.parts.push(convertDuration(obj[NOTATIONDURATION], obj[NOTATIONDOTCOUNT]));
                     this.sixteenths += sixteenthsOf(obj[NOTATIONDURATION], obj[NOTATIONDOTCOUNT]);
+                } else if (restInChord) {
+                    skipSpace = true;
                 }
             }
         }
 
-        this.parts.push(" ");
+        if (!skipSpace) {
+            this.parts.push(" ");
+        }
 
         return i;
     }

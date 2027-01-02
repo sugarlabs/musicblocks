@@ -262,7 +262,7 @@ function normalizeStatementSequence(startBlockId, blocksById) {
         if (block.name === "storein") {
             const varArg = normalizeArgumentNode(block.connections[1], blocksById);
             const valArg = normalizeArgumentNode(block.connections[2], blocksById);
-            if (varArg && varArg.value) {
+            if (varArg && varArg.name === "text" && varArg.value) {
                 stmtNode.name = "storein2";
                 stmtNode.variable = String(varArg.value);
                 if (valArg) {

@@ -118,6 +118,8 @@ class EmbeddedGraphicsScheduler {
 
         const fillState = { inFillClamp: false };
         const hollowState = { inHollowLineClamp: false };
+        // Set by a Wrap block in this note. Until then, the painter's own setting applies.
+        let wrap;
 
         const embeddedGraphicsLength = tur.singer.embeddedGraphics[blk].length;
         let extendedGraphicsCounter = 0;
@@ -202,6 +204,10 @@ class EmbeddedGraphicsScheduler {
                     this._fill(tur, suppressOutput, fillState, waitTime);
                     break;
 
+                case "wrap":
+                    wrap = b.wrap;
+                    break;
+
                 case "hollowline":
                     this._hollowline(tur, suppressOutput, hollowState, waitTime);
                     break;
@@ -237,12 +243,12 @@ class EmbeddedGraphicsScheduler {
                     break;
 
                 case "forward":
-                    this._forward(tur, suppressOutput, turtle, b, waitTime, stepTime, 1);
+                    this._forward(tur, suppressOutput, turtle, b, waitTime, stepTime, 1, wrap);
                     waitTime += NOTEDIV * stepTime;
                     break;
 
                 case "back":
-                    this._forward(tur, suppressOutput, turtle, b, waitTime, stepTime, -1);
+                    this._forward(tur, suppressOutput, turtle, b, waitTime, stepTime, -1, wrap);
                     waitTime += NOTEDIV * stepTime;
                     break;
 
@@ -453,15 +459,21 @@ class EmbeddedGraphicsScheduler {
         }
     }
 
-    _forward(tur, suppressOutput, turtle, b, waitTime, stepTime, sign) {
+    _forward(tur, suppressOutput, turtle, b, waitTime, stepTime, sign, wrap) {
         // Read once, when the first step runs, after the graphics before it.
         let arg = null;
         const readArg = () => (arg ??= this._parseArg(turtle, b, 1) * sign);
+        const move = (...args) => {
+            const savedWrap = tur.painter.wrap;
+            if (wrap !== undefined) tur.painter.wrap = wrap;
+            tur.painter.doForward(...args);
+            tur.painter.wrap = savedWrap;
+        };
         if (suppressOutput) {
             const amount = readArg();
             const savedPenState = tur.painter.penState;
             tur.painter.penState = false;
-            tur.painter.doForward(amount);
+            move(amount);
             tur.painter.penState = savedPenState;
         } else {
             for (let t = 0; t < NOTEDIV / tur.singer.dispatchFactor; t++) {
@@ -477,7 +489,7 @@ class EmbeddedGraphicsScheduler {
                     tur,
                     deltaTime,
                     () => [readArg()],
-                    amount => tur.painter.doForward(amount / steps, phase, amount)
+                    amount => move(amount / steps, phase, amount)
                 );
             }
         }
