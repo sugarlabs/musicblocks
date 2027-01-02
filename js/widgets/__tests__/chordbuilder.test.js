@@ -832,6 +832,14 @@ describe("ChordBuilderWidget", () => {
             jest.useRealTimers();
         });
 
+        it("keeps the preset and beats menus wide enough to show their text", () => {
+            for (const id of ["#chordPresetSelect", "#chordBeatsSelect"]) {
+                expect(body.querySelector(id).style.width).toBe("auto");
+            }
+            // The cap must leave room for the menu's own text.
+            expect(body.querySelector("#chordPresetSelect").style.maxWidth).toBe("160px");
+        });
+
         it("handles preset select change and meter input changes", () => {
             const presetSelect = body.querySelector("#chordPresetSelect");
             expect(presetSelect).not.toBeNull();
