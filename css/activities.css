@@ -3743,8 +3743,10 @@ table {
     background-color: var(--color-selector-selected);
 }
 
-.pitch-staircase-step.active {
+.pitch-staircase-step.active,
+.pitch-staircase-compare-btn.active {
     background-color: var(--color-selector-selected);
+    font-weight: 600;
 }
 
 /* ======================================================
