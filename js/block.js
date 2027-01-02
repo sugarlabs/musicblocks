@@ -3746,23 +3746,23 @@ class Block {
 
             //hide the trash when block is being collapse or expand
             const hasColExpBtns = this.collapseButtonBitmap && this.expandButtonBitmap;
+            let isColExpClick = false;
 
             if (hasColExpBtns) {
                 const localPoint = this.container.globalToLocal(event.stageX, event.stageY);
-                const isColExpClick =
+                isColExpClick =
                     this.collapseButtonBitmap.getBounds().contains(localPoint.x, localPoint.y) ||
                     this.expandButtonBitmap.getBounds().contains(localPoint.x, localPoint.y);
-
-                if (isColExpClick) {
-                    that.blocks.dragStartX = undefined;
-                    that.blocks.dragStartY = undefined;
-                    that.activity.trashcan.hide();
-                    return;
-                }
             }
 
-            // Always show the trash when there is a block selected,
-            that.activity.trashcan.show();
+            if (isColExpClick) {
+                // Keep dragStartX/Y: a drag that starts on the button still needs its start to
+                // be recorded for undo. A click moves nothing, and pressup clears the values.
+                that.activity.trashcan.hide();
+            } else {
+                // Always show the trash when there is a block selected,
+                that.activity.trashcan.show();
+            }
 
             // Raise entire stack to the top.
             that.blocks.raiseStackToTop(thisBlock);
