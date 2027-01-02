@@ -3390,6 +3390,149 @@ describe("Test 17: Repeats", () => {
     const secondEnding = '<barline location="left"><ending number="2" type="start"/></barline>';
     const endSecondEnding = '<ending number="2" type="stop"/>';
 
+    it.each(["1, 2", "1,2"])(
+        "plays a shared ending numbered %s on both passes before ending 3",
+        async numbers => {
+            const xml = repeatedScore([
+                [BARLINE_FORWARD, "C", ""],
+                [
+                    `<barline location="left"><ending number="${numbers}" type="start"/></barline>`,
+                    "D",
+                    `<barline location="right"><ending number="${numbers}" type="stop"/><repeat direction="backward" times="3"/></barline>`
+                ],
+                [
+                    '<barline location="left"><ending number="3" type="start"/></barline>',
+                    "E",
+                    '<barline location="right"><ending number="3" type="stop"/></barline>'
+                ]
+            ]);
+            const { blocks } = await parseAndCapture(xml);
+
+            expect(playbackPitches(blocks)).toEqual("CDCDCE".split(""));
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+            expect(findPositionMismatches(blocks)).toEqual([]);
+        }
+    );
+
+    it("reads the passes of a shared ending against its own repeat, not one inside it", async () => {
+        const xml = repeatedScore([
+            [BARLINE_FORWARD, "C", ""],
+            ['<barline location="left"><ending number="1, 2" type="start"/></barline>', "D", ""],
+            [BARLINE_FORWARD, "E", barlineBackward(2)],
+            [
+                "",
+                "F",
+                '<barline location="right"><ending number="1, 2" type="stop"/><repeat direction="backward" times="3"/></barline>'
+            ],
+            [
+                '<barline location="left"><ending number="3" type="start"/></barline>',
+                "G",
+                '<barline location="right"><ending number="3" type="stop"/></barline>'
+            ],
+            ["", "H", ""]
+        ]);
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(playbackPitches(blocks)).toEqual("CDEEFCDEEFCGH".split(""));
+    });
+
+    it.each(["1,2", "2,1"])(
+        "matches an ending stop written %s to its start written 1, 2",
+        async stop => {
+            const xml = repeatedScore([
+                [BARLINE_FORWARD, "C", ""],
+                [
+                    '<barline location="left"><ending number="1, 2" type="start"/></barline>',
+                    "D",
+                    `<barline location="right"><ending number="${stop}" type="stop"/></barline>`
+                ],
+                [
+                    "",
+                    "E",
+                    '<barline location="right"><repeat direction="backward" times="3"/></barline>'
+                ],
+                ["", "F", ""]
+            ]);
+            const { blocks } = await parseAndCapture(xml);
+            expect(playbackPitches(blocks).join("")).toEqual("CDECDECDEF");
+        }
+    );
+    it.each([
+        ["1, 2", 3],
+        ["1", 2]
+    ])(
+        "keeps the staccato at the end of a tie into ending %s of a repeat played %i times",
+        async (numbers, times) => {
+            const tiedC = (types, extra = "") =>
+                `<note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type>${types.map(t => `<tie type="${t}"/>`).join("")}${extra}</note>`;
+            const st = "<notations><articulations><staccato/></articulations></notations>";
+            const { blocks } = await parseAndCapture(
+                scorePartwise(
+                    BARLINE_FORWARD +
+                        tiedC(["start"]) +
+                        `<barline location="left"><ending number="${numbers}" type="start"/></barline>` +
+                        tiedC(["stop", "start"]) +
+                        tiedC(["stop"], st) +
+                        `<barline location="right"><ending number="${numbers}" type="stop"/><repeat direction="backward" times="${times}"/></barline>` +
+                        `<barline location="left"><ending number="${times}" type="start"/></barline>` +
+                        SIMPLE_NOTE("E", 4, "quarter") +
+                        `<barline location="right"><ending number="${times}" type="stop"/></barline>`
+                )
+            );
+            expect(blocks.filter(b => blockName(b) === "newstaccato").length).toBeGreaterThan(0);
+        }
+    );
+
+    it("keeps a tie into a shared ending separate when a forward gap comes first", async () => {
+        const tiedC = type =>
+            `<note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type><tie type="${type}"/></note>`;
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                BARLINE_FORWARD +
+                    tiedC("start") +
+                    '<barline location="left"><ending number="1,2" type="start"/></barline>' +
+                    "<forward><duration>8</duration></forward>" +
+                    tiedC("stop") +
+                    '<barline location="right"><ending number="1,2" type="stop"/><repeat direction="backward" times="3"/></barline>' +
+                    '<barline location="left"><ending number="3" type="start"/></barline>' +
+                    SIMPLE_NOTE("E", 4, "quarter") +
+                    '<barline location="right"><ending number="3" type="stop"/></barline>'
+            )
+        );
+        // C, rest, C on the two shared passes and C, E on the last: all quarters.
+        expect(noteValues(blocks).map(([n, d]) => n / d)).toEqual(Array(8).fill(1 / 4));
+        expect(pitches(blocks).map(p => p.name)).toEqual("CCECCC".split(""));
+    });
+
+    it("keeps a staccato after a forward gap off the tied body note", async () => {
+        const tiedC = (types, extra = "") =>
+            `<note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type>${types.map(t => `<tie type="${t}"/>`).join("")}${extra}</note>`;
+        const st = "<notations><articulations><staccato/></articulations></notations>";
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                BARLINE_FORWARD +
+                    tiedC(["start"]) +
+                    '<barline location="left"><ending number="1,2" type="start"/></barline>' +
+                    tiedC(["stop", "start"]) +
+                    "<forward><duration>8</duration></forward>" +
+                    tiedC(["stop"], st) +
+                    '<barline location="right"><ending number="1,2" type="stop"/><repeat direction="backward" times="3"/></barline>' +
+                    '<barline location="left"><ending number="3" type="start"/></barline>' +
+                    SIMPLE_NOTE("E", 4, "quarter") +
+                    '<barline location="right"><ending number="3" type="stop"/></barline>'
+            )
+        );
+        // Only the quarter C after the gap is staccato, not the half note tied into the ending.
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const staccatoNotes = blocks
+            .filter(block => blockName(block) === "newstaccato")
+            .map(block => byId.get(byId.get(block[4][2])[4][1]));
+        expect(staccatoNotes.length).toBeGreaterThan(0);
+        expect(staccatoNotes.map(note => noteValueOf(blocks, note))).toEqual(
+            staccatoNotes.map(() => [1, 4])
+        );
+    });
+
     it("copies a nested repeat when expanding the outer alternate endings", async () => {
         const xml = repeatedScore([
             [BARLINE_FORWARD, "C", ""],
@@ -3831,6 +3974,26 @@ describe("Test 17: Repeats", () => {
             )
         );
 
+        expect(blocks.filter(block => blockName(block) === "repeat")).toHaveLength(1);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("keeps the lyric on a note tied into a shared 1,2 ending of a repeat played twice", async () => {
+        const tiedC = (type, extra = "") =>
+            `<note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type><tie type="${type}"/>${extra}</note>`;
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                BARLINE_FORWARD +
+                    tiedC("start") +
+                    '<barline location="left"><ending number="1,2" type="start"/></barline>' +
+                    tiedC("stop", LYRIC("la")) +
+                    '<barline location="right"><ending number="1,2" type="stop"/><repeat direction="backward"/></barline>' +
+                    SIMPLE_NOTE("F", 4, "quarter")
+            )
+        );
+
+        expect(lyricTexts(blocks)).toEqual(["la"]);
         expect(blocks.filter(block => blockName(block) === "repeat")).toHaveLength(1);
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
         expect(findPositionMismatches(blocks)).toEqual([]);

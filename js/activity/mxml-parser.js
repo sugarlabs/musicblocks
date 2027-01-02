@@ -323,6 +323,11 @@ function _firstEndingTieStopHasStaccato(
                 }
                 continue;
             }
+            // A gap ends the tie, as it does in _processPart.
+            if (child.tagName === "forward") {
+                const length = Number(_text(child, "duration"));
+                if (Number.isFinite(length) && length > 0) return false;
+            }
             if (
                 child.tagName !== "note" ||
                 child.querySelector(":scope > chord, :scope > grace") !== null
@@ -331,11 +336,17 @@ function _firstEndingTieStopHasStaccato(
             }
 
             const hasTieStop = child.querySelector(':scope > tie[type="stop"]') !== null;
-            return (
-                hasTieStop &&
-                _contentsEqual(_noteContent(child, instrumentMap, interval), content) &&
-                child.querySelector(":scope > notations > articulations > staccato") !== null
-            );
+            if (
+                !hasTieStop ||
+                !_contentsEqual(_noteContent(child, instrumentMap, interval), content)
+            ) {
+                return false;
+            }
+            if (child.querySelector(":scope > notations > articulations > staccato") !== null) {
+                return true;
+            }
+            // The tie goes on to a later note, which may carry the staccato.
+            if (child.querySelector(':scope > tie[type="start"]') === null) return false;
         }
     }
     return false;
@@ -723,6 +734,58 @@ function _metronomeTempo(metronomeEl) {
 
     const tempo = perMinute * quarters;
     return Number.isFinite(tempo) && tempo > 0 ? tempo : null;
+}
+
+/**
+ * Returns the passes an alternate ending is played on, in order, e.g. [1, 2] for "2, 1".
+ * @param {string|undefined} number - an <ending> element's number attribute
+ * @returns {number[]}
+ */
+function _endingPasses(number) {
+    return (number ?? "")
+        .split(",")
+        .map(Number)
+        .filter(Number.isSafeInteger)
+        .sort((a, b) => a - b);
+}
+
+/**
+ * Returns how many times a backward repeat is played (2 unless it says otherwise).
+ * @param {Element} repeatEl - a MusicXML <repeat direction="backward"> element
+ * @returns {number}
+ */
+function _repeatTimes(repeatEl) {
+    const times = Number(repeatEl.getAttribute("times"));
+    return Number.isSafeInteger(times) && times > 0 ? times : 2;
+}
+
+/**
+ * Returns how many times the repeat closed after a barline is played, skipping repeats that
+ * start and end in between.
+ * @param {Element} partEl - the MusicXML <part> being read
+ * @param {Element} measureEl - the measure holding barlineEl
+ * @param {Element} barlineEl - the barline to look on from
+ * @returns {number}
+ */
+function _nextRepeatTimes(partEl, measureEl, barlineEl) {
+    const measures = Array.from(partEl.querySelectorAll(":scope > measure"));
+    const measureIndex = measures.indexOf(measureEl);
+    let depth = 0;
+    for (let index = measureIndex; index < measures.length; index++) {
+        const children = Array.from(measures[index].children);
+        const start = index === measureIndex ? children.indexOf(barlineEl) + 1 : 0;
+        for (const child of children.slice(start)) {
+            if (child.tagName !== "barline") continue;
+            const repeatEl = child.querySelector(":scope > repeat");
+            const direction = repeatEl?.getAttribute("direction");
+            if (direction === "forward") depth++;
+            else if (direction === "backward") {
+                if (depth === 0) return _repeatTimes(repeatEl);
+                depth--;
+            }
+        }
+    }
+    return 2;
 }
 
 /**
@@ -2549,6 +2612,7 @@ function _processPart(
                 const durationText = _text(child, "duration");
                 const length = durationText?.trim() ? Number(durationText) : NaN;
                 if (Number.isFinite(length) && length > 0 && divisions > 0) {
+                    firstEndingBodyTie = null;
                     flushTie();
                     const forwardVoice = _text(child, "voice")?.trim();
                     if (forwardVoice) trackVoice(forwardVoice, noteIds.length);
@@ -2576,10 +2640,20 @@ function _processPart(
                 const repeat = repeatStack.at(-1);
                 const endingType = endingEl?.getAttribute("type");
                 const endingNumber = endingEl?.getAttribute("number")?.trim();
+                // An ending played on every pass, e.g. "1, 2" of two, is just the body.
+                const endingPasses = _endingPasses(endingNumber);
+                const startsFirstEnding =
+                    endingType === "start" &&
+                    endingPasses.includes(1) &&
+                    endingPasses.at(-1) < _nextRepeatTimes(partEl, measureEl, child);
                 if (endingType === "start") {
-                    openEndings.push({ number: endingNumber, repeat });
+                    openEndings.push({
+                        passes: endingPasses.join(","),
+                        repeat,
+                        first: startsFirstEnding
+                    });
                 }
-                if (endingType === "start" && endingNumber === "1") {
+                if (startsFirstEnding) {
                     // A tie may legitimately continue from the repeat body
                     // into the first ending. Emit its body note now so it is
                     // part of the final-pass clone, then extend that note if
@@ -2614,9 +2688,7 @@ function _processPart(
                     if (repeat.firstEndingStartIndex !== null && tieDuration !== null) {
                         flushTie();
                     }
-                    const parsedTimes = Number(repeatEl.getAttribute("times"));
-                    const times =
-                        Number.isSafeInteger(parsedTimes) && parsedTimes > 0 ? parsedTimes : 2;
+                    const times = _repeatTimes(repeatEl);
                     const startIndex = repeat.startIndex ?? lastRepeatEnd + 1;
                     const endIndex = noteStartIds.length - 1;
                     if (endIndex >= startIndex) {
@@ -2641,14 +2713,11 @@ function _processPart(
                 }
                 if (endingType === "stop" || endingType === "discontinue") {
                     const endingIndex = openEndings.findLastIndex(
-                        ending => ending.number === endingNumber
+                        ending => ending.passes === endingPasses.join(",")
                     );
                     if (endingIndex !== -1) {
-                        const [{ repeat: owner }] = openEndings.splice(endingIndex, 1);
-                        if (
-                            endingNumber === "1" &&
-                            (direction !== "backward" || owner !== repeat)
-                        ) {
+                        const [{ repeat: owner, first }] = openEndings.splice(endingIndex, 1);
+                        if (first && (direction !== "backward" || owner !== repeat)) {
                             owner.firstEndingStartIndex = null;
                             owner.bodyTieDurations = [];
                             if (firstEndingBodyTie?.repeat === owner) {
