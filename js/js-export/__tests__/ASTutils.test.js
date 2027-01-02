@@ -820,6 +820,15 @@ describe("ASTUtils", () => {
             expect(compare(0, 2, 2)).toBe(true);
         });
 
+        it("should read the box a box names instead of the box itself", () => {
+            // A literal name is the box; a box in the name slot holds the name to read.
+            const literal = ASTUtils._getArgExpAST("box", ["score"]);
+            expect(literal).toEqual({ type: "Identifier", name: "score" });
+
+            const indirect = ASTUtils._getArgExpAST("box", [["box", "key"]]);
+            expect(astring.generate(indirect)).toBe("mouse.getBox(key)");
+        });
+
         it("should return the AST for a unary expression", () => {
             const methodName = "not";
             const args = ["arg1"];
@@ -1567,6 +1576,71 @@ describe("ASTUtils", () => {
         it("reads a box that no stack stores through getBox", async () => {
             const { codes } = await run([{ flows: [], reads: [["box", "count"]] }]);
             expect(codes[0]).toContain('mouse.getBox("count")');
+        });
+
+        it("reads the box a box names, not the box that names it", async () => {
+            // A generic box reporter whose name input is another box reads the box that
+            // box names: printing `key` alone printed the name "score" instead of 42.
+            const { codes, printed } = await run([
+                {
+                    flows: [
+                        ["storein2_score", [42]],
+                        ["storein2_key", [["text", ["score"]]]]
+                    ],
+                    reads: [["box", [["box", "key"]]]]
+                }
+            ]);
+            expect(printed).toEqual([42]);
+            expect(codes[0]).toContain('mouse.getBox(mouse.getBox("key"))');
+        });
+
+        it("keeps a box written under a computed name in shared storage", async () => {
+            // The store names its box at run time, so it can land in any box: none of
+            // this stack's boxes can be a variable, or the write goes to the runtime
+            // store and the read comes back from the variable.
+            const { codes, printed } = await run([
+                {
+                    flows: [
+                        ["storein2_score", [1]],
+                        ["storein2_key", [["text", ["score"]]]],
+                        ["storein", [["box", "key"], 42]]
+                    ],
+                    reads: [["box", "score"]]
+                }
+            ]);
+            expect(printed).toEqual([42]);
+            expect(codes[0]).not.toContain("var ");
+        });
+
+        it("shares a box that another stack reads through a computed name", async () => {
+            // The read names its box at run time, from a box that holds the name, so it
+            // can look up any box in the project, including one this stack never
+            // mentions. That box has to be in the runtime store: a plain variable in the
+            // other stack is invisible to the lookup.
+            const { codes, printed } = await run([
+                {
+                    flows: [
+                        ["storein2_score", [42]],
+                        ["storein2_key", [["text", ["score"]]]]
+                    ]
+                },
+                { flows: [], reads: [["box", [["box", "key"]]]] }
+            ]);
+            expect(codes.join("\n")).not.toContain("var ");
+            expect(printed).toEqual([42]);
+        });
+
+        it("still exports a box with a literal name as a variable", async () => {
+            // The guard for the two cases above must not cost the plain case.
+            const { codes, printed } = await run([
+                {
+                    flows: [["storein2_count", [5]]],
+                    reads: [["box", "count"]]
+                }
+            ]);
+            expect(codes[0]).toContain("var count = 5;");
+            expect(codes[0]).not.toContain("Box(");
+            expect(printed).toEqual([5]);
         });
 
         it("doesn't share boxes from an earlier program", async () => {
