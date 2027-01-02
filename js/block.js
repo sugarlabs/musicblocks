@@ -3562,12 +3562,38 @@ class Block {
         // on every mouse move event (which fires 60+ times per second).
         let _dragHasRest2 = false;
         let _dragSpatialGridDirty = false;
+        let workspaceGesture = false;
+
+        // The first finger may already have moved the stack before the second
+        // lands. Restore it before zoom changes the relative positions of blocks.
+        const cancelTouchDrag = () => {
+            workspaceGesture = true;
+            that.blocks.cancelTouchDrag = null;
+            that._clearLongPress();
+            that._setDragGroupTrashHoverScale(false, 0, 0, true);
+            const { dragStartX, dragStartY } = that.blocks;
+            if (
+                _dragSpatialGridDirty &&
+                Number.isFinite(dragStartX) &&
+                Number.isFinite(dragStartY)
+            ) {
+                that.blocks.moveStackRelative(
+                    thisBlock,
+                    dragStartX - that.container.x,
+                    dragStartY - that.container.y
+                );
+                that.activity.refreshCanvas();
+            }
+            that.blocks.hideSnapIndicator?.();
+            that.activity.trashcan.hide();
+        };
 
         /**
          * Handles the click event on the block container.
          * @param {Event} event - The click event.
          */
         this.container.on("click", event => {
+            if (workspaceGesture) return;
             that.activity.closeHelpfulWheel();
             const _scheduleDelayedRun = topBlock => {
                 const runCmd = () => {
@@ -3710,6 +3736,13 @@ class Block {
          * @param {Event} event - The mousedown event.
          */
         this.container.on("mousedown", event => {
+            // EaselJS sends a separate press for each finger. Ignore the
+            // additional press even if it lands on a different block.
+            const touches = event.nativeEvent?.touches;
+            workspaceGesture = touches?.length > 1;
+            if (workspaceGesture) return;
+            if (touches) that.blocks.cancelTouchDrag = cancelTouchDrag;
+
             docById("contextWheelDiv").style.display = "none";
 
             that._longPressButton =
@@ -3832,6 +3865,7 @@ class Block {
          * @param {Event} event - The pressmove event.
          */
         this.container.on("pressmove", event => {
+            if (workspaceGesture) return;
             // Prevent the browser's default drag behavior
             event.nativeEvent.preventDefault();
 
@@ -4086,6 +4120,10 @@ class Block {
          * @param {Event} event - The pressup event object.
          */
         this.container.on("pressup", event => {
+            if (workspaceGesture && !that._dragPointerDown) return;
+            if (that.blocks.cancelTouchDrag === cancelTouchDrag) {
+                that.blocks.cancelTouchDrag = null;
+            }
             that._dragPointerDown = false;
             that.blocks._lastSnapCheckTime = 0;
 
@@ -4093,7 +4131,10 @@ class Block {
                 that.blocks.hideSnapIndicator();
             }
 
-            if (!that.blocks.getLongPressStatus()) {
+            if (workspaceGesture) {
+                that.blocks.dragStartX = undefined;
+                that.blocks.dragStartY = undefined;
+            } else if (!that.blocks.getLongPressStatus()) {
                 that._mouseoutCallback(
                     event,
                     moved,
