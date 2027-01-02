@@ -222,6 +222,12 @@ describe("Utility Logic Functions", () => {
     });
 
     describe("nearestBeat()", () => {
+        it("rounds halfway taps down on the Rhythm Ruler's 25-part grid", () => {
+            expect(nearestBeat(49.99, 25)).toEqual([12, 25]);
+            expect(nearestBeat(50, 25)).toEqual([12, 25]);
+            expect(nearestBeat(50.01, 25)).toEqual([13, 25]);
+        });
+
         it("finds nearest beat", () => {
             expect(nearestBeat(50, 8)).toEqual([4, 8]);
         });
@@ -244,6 +250,16 @@ describe("Utility Logic Functions", () => {
 
         it("rounds an exact half-step down on the fast path", () => {
             expect(nearestBeat(50, 2000001)).toEqual([1000000, 2000001]);
+        });
+
+        it("keeps the grid endpoint when scaling exceeds the safe integer range", () => {
+            const beats = 6000000000000002;
+            expect(nearestBeat(100, beats)).toEqual([beats, beats]);
+        });
+
+        it("rounds an exact tie down when scaling exceeds the safe integer range", () => {
+            const beats = 6000000000000011;
+            expect(nearestBeat(50, beats)).toEqual([3000000000000005, beats]);
         });
 
         it("keeps the count when the beat product is an odd integer past 2^52", () => {
