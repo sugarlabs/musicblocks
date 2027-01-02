@@ -45,7 +45,13 @@ global.MATRIXSOLFEWIDTH = 80;
 global.DEFAULTVOICE = "electronic synth";
 
 const PitchDrumMatrixCells = global.PitchDrumMatrixCells;
-const METHODS = ["makeClickable", "_setCellPitchDrum", "_setPairCell"];
+const METHODS = [
+    "makeClickable",
+    "_setCellPitchDrum",
+    "_setPairCell",
+    "_cellAccessibleName",
+    "_setCellPressed"
+];
 
 describe("PitchDrumMatrixCells", () => {
     let pdm;
@@ -223,5 +229,174 @@ describe("PitchDrumMatrixCells", () => {
             [20, 31, 0],
             [21, 30, 0]
         ]);
+    });
+
+    describe("keyboard", () => {
+        const cellAt = (row, col) => document.getElementById(row + "," + col);
+        const press = (key, options) => {
+            const event = new KeyboardEvent("keydown", {
+                key,
+                bubbles: true,
+                cancelable: true,
+                ...options
+            });
+            document.activeElement.dispatchEvent(event);
+            return event;
+        };
+        const tabStops = () =>
+            [...pdm._pdmTable.querySelectorAll('td[tabindex="0"]')].map(cell => cell.id);
+
+        beforeEach(() => {
+            grid([20, 21]);
+        });
+
+        test("the grid is one Tab stop that follows the focused cell", () => {
+            expect(tabStops()).toEqual(["0,0"]);
+            expect(cellAt(1, 1).tabIndex).toBe(-1);
+
+            cellAt(1, 1).focus();
+
+            expect(document.activeElement).toBe(cellAt(1, 1));
+            expect(tabStops()).toEqual(["1,1"]);
+        });
+
+        test("the arrow keys move focus between cells and stop at the edges", () => {
+            cellAt(0, 0).focus();
+
+            const steps = [
+                ["ArrowUp", "0,0"],
+                ["ArrowLeft", "0,0"],
+                ["ArrowRight", "0,1"],
+                ["ArrowRight", "0,1"],
+                ["ArrowDown", "1,1"],
+                ["ArrowDown", "1,1"],
+                ["ArrowLeft", "1,0"],
+                ["ArrowUp", "0,0"]
+            ];
+            for (const [key, id] of steps) {
+                expect(press(key).defaultPrevented).toBe(true);
+                expect(document.activeElement.id).toBe(id);
+                expect(tabStops()).toEqual([id]);
+            }
+            expect(selected()).toEqual(["00", "00"]);
+        });
+
+        test.each(["Enter", " "])("%j toggles the mapping of the focused cell", key => {
+            cellAt(1, 0).focus();
+
+            expect(press(key).defaultPrevented).toBe(true);
+            expect(selected()).toEqual(["00", "10"]);
+            expect(pdm._blockMap).toEqual([[21, 30, 0]]);
+
+            press(key, { repeat: true });
+            expect(selected()).toEqual(["00", "10"]);
+
+            press(key);
+            expect(selected()).toEqual(["00", "00"]);
+            expect(pdm._blockMap).toEqual([]);
+        });
+
+        test("keeps grid keys from the workspace shortcuts and lets others through", () => {
+            const onDocumentKey = jest.fn();
+            document.addEventListener("keydown", onDocumentKey);
+            cellAt(0, 0).focus();
+
+            press("ArrowDown");
+            press(" ");
+            expect(onDocumentKey).not.toHaveBeenCalled();
+
+            expect(press("Tab").defaultPrevented).toBe(false);
+            expect(onDocumentKey).toHaveBeenCalledTimes(1);
+            document.removeEventListener("keydown", onDocumentKey);
+        });
+    });
+
+    describe("accessibility", () => {
+        const cellAt = (row, col) => document.getElementById(row + "," + col);
+        const pressed = () =>
+            pdm._pdmCellTables.map(table =>
+                [...table.rows[0].cells]
+                    .map(cell => (cell.getAttribute("aria-pressed") === "true" ? 1 : 0))
+                    .join("")
+            );
+
+        test("each cell is a named toggle button", () => {
+            grid([20, 21]);
+
+            expect(cellAt(0, 0).getAttribute("role")).toBe("button");
+            expect(cellAt(0, 0).getAttribute("aria-label")).toBe("C4, kick drum");
+            expect(cellAt(0, 0).getAttribute("aria-pressed")).toBe("false");
+            expect(cellAt(1, 1).getAttribute("role")).toBe("button");
+            expect(cellAt(1, 1).getAttribute("aria-label")).toBe("C4, snare drum");
+            expect(pressed()).toEqual(["00", "00"]);
+        });
+
+        test("uses the localized pitch and drum names", () => {
+            const original = global._;
+            global._ = s =>
+                ({ C: "do", "kick drum": "grosse caisse", "snare drum": "caisse claire" })[s] || s;
+            try {
+                grid([20]);
+                expect(cellAt(0, 0).getAttribute("aria-label")).toBe("do4, grosse caisse");
+                expect(cellAt(0, 1).getAttribute("aria-label")).toBe("do4, caisse claire");
+            } finally {
+                global._ = original;
+            }
+        });
+
+        test("toggling a cell updates aria-pressed", () => {
+            grid([20]);
+
+            click(0, 1);
+            expect(cellAt(0, 1).getAttribute("aria-pressed")).toBe("true");
+            expect(pressed()).toEqual(["01"]);
+
+            click(0, 1);
+            expect(cellAt(0, 1).getAttribute("aria-pressed")).toBe("false");
+            expect(pressed()).toEqual(["00"]);
+        });
+
+        test("replacing the drum in a row updates both cells", () => {
+            grid([20]);
+            click(0, 0);
+
+            click(0, 1);
+
+            expect(cellAt(0, 0).getAttribute("aria-pressed")).toBe("false");
+            expect(cellAt(0, 1).getAttribute("aria-pressed")).toBe("true");
+            expect(pressed()).toEqual(["01"]);
+        });
+
+        test("Clear resets aria-pressed on every cell", () => {
+            grid([20, 21]);
+            click(0, 0);
+            click(1, 1);
+
+            pdm._clear();
+
+            expect(pressed()).toEqual(["00", "00"]);
+        });
+
+        test("restored mappings set aria-pressed without playing", () => {
+            grid([20, 21], [[21, 31, 0]]);
+
+            expect(pressed()).toEqual(["00", "01"]);
+            expect(cellAt(1, 1).getAttribute("aria-pressed")).toBe("true");
+            expect(trigger).not.toHaveBeenCalled();
+        });
+
+        test("keyboard toggle keeps aria-pressed in sync", () => {
+            grid([20, 21]);
+            cellAt(1, 0).focus();
+            const event = new KeyboardEvent("keydown", {
+                key: "Enter",
+                bubbles: true,
+                cancelable: true
+            });
+            document.activeElement.dispatchEvent(event);
+
+            expect(pressed()).toEqual(["00", "10"]);
+            expect(cellAt(1, 0).getAttribute("aria-pressed")).toBe("true");
+        });
     });
 });

@@ -17,12 +17,14 @@
 /*
    global
 
-   platformColor, getNote, getDrumSynthName, Singer, normalizeNoteAccidentals, DEFAULTVOICE
+   platformColor, _, getNote, getDrumSynthName, Singer, normalizeNoteAccidentals, DEFAULTVOICE
 */
 /*
     Globals location
     - js/utils/platformstyle.js
         platformColor
+    - js/utils/utils.js
+        _
     - js/utils/musicutils.js
         getNote, getDrumSynthName, normalizeNoteAccidentals
     - js/utils/musicutils-constants.js
@@ -53,6 +55,14 @@ class PitchDrumMatrixCells {
         let table;
         let cellRow;
         let cell;
+        // The grid is a single Tab stop; the arrow keys move between its cells.
+        let tabStop = null;
+        const moves = {
+            ArrowUp: [-1, 0],
+            ArrowDown: [1, 0],
+            ArrowLeft: [0, -1],
+            ArrowRight: [0, 1]
+        };
         for (let i = 0; i < pdmTable.rows.length - 1; i++) {
             table = this._pdmCellTables[i];
             cellRow = table.rows[0];
@@ -69,6 +79,41 @@ class PitchDrumMatrixCells {
                     } else {
                         currCell.style.backgroundColor = "black";
                         this._setCellPitchDrum(rowcol[1], rowcol[0], true);
+                    }
+                };
+
+                if (typeof cell.setAttribute === "function") {
+                    cell.setAttribute("role", "button");
+                    const name = this._cellAccessibleName(i, j);
+                    if (name) {
+                        cell.setAttribute("aria-label", name);
+                    }
+                    this._setCellPressed(cell, cell.style.backgroundColor === "black");
+                }
+
+                cell.tabIndex = tabStop ? -1 : 0;
+                tabStop = tabStop || cell;
+                cell.onfocus = e => {
+                    tabStop.tabIndex = -1;
+                    tabStop = e.currentTarget;
+                    tabStop.tabIndex = 0;
+                };
+                cell.onkeydown = e => {
+                    const move = moves[e.key];
+                    if (!move && e.key !== "Enter" && e.key !== " ") {
+                        return;
+                    }
+                    // Keep these keys from also reaching the workspace shortcuts.
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (move) {
+                        const nextTable = this._pdmCellTables[i + move[0]];
+                        const nextCell = nextTable && nextTable.rows[0].cells[j + move[1]];
+                        if (nextCell) {
+                            nextCell.focus();
+                        }
+                    } else if (!e.repeat) {
+                        e.currentTarget.click();
                     }
                 };
             }
@@ -107,6 +152,7 @@ class PitchDrumMatrixCells {
 
                 if (cell !== undefined) {
                     cell.style.backgroundColor = "black";
+                    this._setCellPressed(cell, true);
                     this._setPairCell(row, col, cell, false);
                 }
             }
@@ -151,6 +197,7 @@ class PitchDrumMatrixCells {
                     drumBlock = this._colBlocks[i];
                     this.removeNode(pitchBlock, drumBlock, this._rowRepeat(rowi));
                     cell.style.backgroundColor = platformColor.selectorBackground;
+                    this._setCellPressed(cell, false);
                 }
             }
         }
@@ -168,9 +215,62 @@ class PitchDrumMatrixCells {
         row = table.rows[0];
         for (let i = 0; i < row.cells.length; i++) {
             cell = row.cells[i];
-            if (cell.style.backgroundColor === "black") {
+            const pressed = cell.style.backgroundColor === "black";
+            this._setCellPressed(cell, pressed);
+            if (pressed) {
                 this._setPairCell(rowi, i, cell, playNote);
             }
+        }
+    }
+
+    /**
+     * Localized pitch and drum name for a matrix cell.
+     *
+     * @private
+     * @param {number} rowIndex - The row index of the cell.
+     * @param {number} colIndex - The column index of the cell.
+     * @returns {string} The accessible name, or an empty string when labels are missing.
+     */
+    _cellAccessibleName(rowIndex, colIndex) {
+        const pdmTable = this._pdmTable;
+        const labelRow = pdmTable && pdmTable.rows && pdmTable.rows[rowIndex];
+        const labelCell = labelRow && labelRow.cells && labelRow.cells[0];
+        const pitch = labelCell && labelCell.dataset ? labelCell.dataset.noteArg : "";
+        const octave = labelCell && labelCell.dataset ? labelCell.dataset.octave : "";
+
+        let drum = "";
+        const drumTable = this._pdmDrumTable;
+        const drumRow = drumTable && drumTable.rows && drumTable.rows[0];
+        const drumCell = drumRow && drumRow.cells && drumRow.cells[colIndex];
+        if (drumCell && typeof drumCell.querySelector === "function") {
+            const drumImg = drumCell.querySelector("img");
+            drum = drumImg ? drumImg.title || drumImg.alt || "" : "";
+        }
+        if (!drum && this.drums && this.drums[colIndex]) {
+            drum = this.drums[colIndex];
+        }
+
+        const parts = [];
+        if (pitch) {
+            parts.push(_(pitch) + (octave || ""));
+        }
+        if (drum) {
+            parts.push(_(drum));
+        }
+        return parts.join(", ");
+    }
+
+    /**
+     * Keeps a cell's toggle state in sync with its mapping.
+     *
+     * @private
+     * @param {HTMLElement} cell - The HTML element representing the matrix cell.
+     * @param {boolean} pressed - Whether the cell is selected.
+     * @returns {void}
+     */
+    _setCellPressed(cell, pressed) {
+        if (cell && typeof cell.setAttribute === "function") {
+            cell.setAttribute("aria-pressed", pressed ? "true" : "false");
         }
     }
 
