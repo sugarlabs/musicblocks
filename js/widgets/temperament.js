@@ -1507,6 +1507,7 @@ function TemperamentWidget() {
 
         canvas.ontouchcancel = function () {
             _clearLongPress();
+            if (dragMoved) _checkModified();
             dragIndex = -1;
             lockedDrag = false;
             dragMoved = false;
