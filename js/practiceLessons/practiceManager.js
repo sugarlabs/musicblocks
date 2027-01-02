@@ -25,19 +25,6 @@
 const STORAGE_KEY = "mb_practice_levels";
 const JOURNAL_STORAGE_KEY = "mb_explorer_journal";
 
-const getInitialProgress = () => {
-    try {
-        const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
-        if (stored && typeof stored === "object" && !Array.isArray(stored)) {
-            return stored;
-        }
-    } catch (e) {
-        console.debug("Practice storage could not be read", e);
-    }
-
-    return {};
-};
-
 const emptyJournal = () => ({ version: 1, pages: {}, generalNotes: [] });
 
 const decodeJournal = raw => {
@@ -97,7 +84,11 @@ const normalizeGeneralNote = note => {
 };
 
 const PracticeManager = {
-    progress: getInitialProgress(),
+    progress: {},
+    _progressStorageRaw: undefined,
+    _progressSavePending: false,
+    _pendingLevelBadges: new Map(),
+    _pendingBigBadges: new Set(),
     journal: initialJournal.journal,
     _journalStorageRaw: initialJournal.raw,
     _journalSaveFailed: false,
@@ -115,11 +106,58 @@ const PracticeManager = {
         };
     },
 
-    save() {
+    refreshProgress() {
         try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(this.progress));
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (raw === this._progressStorageRaw) return;
+
+            const stored = raw === null ? {} : JSON.parse(raw);
+            if (!stored || typeof stored !== "object" || Array.isArray(stored)) return;
+
+            const session = this.progress;
+            this.progress = stored;
+            if (this._progressStorageRaw === undefined && this._progressSavePending) {
+                // Before the first successful read, only this session's awards are in memory.
+                this.restoreSessionProgress(session);
+            } else {
+                // A change to a known baseline, including a reset, supersedes stale retries.
+                this._progressSavePending = false;
+                this._pendingLevelBadges.clear();
+                this._pendingBigBadges.clear();
+            }
+            this._progressStorageRaw = raw;
+        } catch (e) {
+            console.debug("Practice storage could not be read", e);
+        }
+    },
+
+    restoreSessionProgress(session) {
+        for (const [level, earned] of Object.entries(session)) {
+            if (level === "bigBadges") {
+                this.progress.bigBadges = [...new Set([...this.getBigBadges(), ...earned])];
+                continue;
+            }
+            const stored = this.getLevelRecord(level);
+            this.progress[level] = {
+                complete: stored.complete || earned.complete,
+                badges: [...new Set([...stored.badges, ...earned.badges])]
+            };
+        }
+    },
+
+    save() {
+        this._progressSavePending = true;
+        try {
+            // Leave unreadable data and changes since the last refresh intact.
+            if (localStorage.getItem(STORAGE_KEY) !== this._progressStorageRaw) return false;
+            const raw = JSON.stringify(this.progress);
+            localStorage.setItem(STORAGE_KEY, raw);
+            this._progressStorageRaw = raw;
+            this._progressSavePending = false;
+            return true;
         } catch (e) {
             console.debug("Practice storage could not be saved", e);
+            return false;
         }
     },
 
@@ -194,7 +232,8 @@ const PracticeManager = {
         return Array.isArray(this.progress.bigBadges) ? this.progress.bigBadges : [];
     },
 
-    awardLevelBadges(problem, badges) {
+    awardLevelBadges(problem, badges, { complete = false } = {}) {
+        this.refreshProgress();
         const record = this.getLevelRecord(problem.level);
         const newBadges = [];
 
@@ -205,18 +244,27 @@ const PracticeManager = {
             }
         });
 
-        this.progress[problem.level] = record;
-        this.save();
+        const changed = complete || newBadges.length > 0;
+        if (changed) {
+            if (complete) record.complete = true;
+            this.progress[problem.level] = record;
+        }
 
-        return newBadges;
+        // A retry can run after the learner switches lessons. Announce each
+        // discovery only in its own lesson, once the write has succeeded.
+        const pending = this._pendingLevelBadges.get(problem.level) || [];
+        const awards = pending.concat(newBadges);
+        if ((changed || this._progressSavePending) && !this.save()) {
+            if (newBadges.length) this._pendingLevelBadges.set(problem.level, awards);
+            return [];
+        }
+
+        this._pendingLevelBadges.delete(problem.level);
+        return awards;
     },
 
     completeLevel(problem, badges, allProblems) {
-        const record = this.getLevelRecord(problem.level);
-        record.complete = true;
-        this.progress[problem.level] = record;
-
-        const newBadges = this.awardLevelBadges(problem, badges);
+        const newBadges = this.awardLevelBadges(problem, badges, { complete: true });
         const newBigBadges = this.awardBigBadges(problem, allProblems);
 
         return { newBadges, newBigBadges };
@@ -461,24 +509,36 @@ const PracticeManager = {
         return this.getJournalPages();
     },
 
+    takePendingBigBadges(problem) {
+        if (this._progressSavePending || !problem.bigBadge) return [];
+        return this._pendingBigBadges.delete(problem.bigBadge.id) ? [problem.bigBadge] : [];
+    },
+
     awardBigBadges(problem, allProblems) {
         if (!problem.bigBadge || !problem.island) return [];
 
+        this.refreshProgress();
         const islandLevels = allProblems.filter(level => level.island === problem.island);
         const islandComplete = islandLevels.every(level => this.isLevelComplete(level.level));
 
         if (!islandComplete) return [];
 
         const bigBadges = this.getBigBadges();
-        if (bigBadges.includes(problem.bigBadge.id)) return [];
+        const { id } = problem.bigBadge;
+        if (!bigBadges.includes(id)) {
+            bigBadges.push(id);
+            this.progress.bigBadges = bigBadges;
+            this._pendingBigBadges.add(id);
+            this._progressSavePending = true;
+        }
 
-        bigBadges.push(problem.bigBadge.id);
-        this.progress.bigBadges = bigBadges;
-        this.save();
-
-        return [problem.bigBadge];
+        // A lesson save or a monitor tick may already have persisted the badge.
+        if (this._progressSavePending && this._pendingBigBadges.has(id)) this.save();
+        return this.takePendingBigBadges(problem);
     }
 };
+
+PracticeManager.refreshProgress();
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = { PracticeManager };

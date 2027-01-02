@@ -860,7 +860,8 @@ const PracticeUI = {
             const hiddenBadges = PracticeValidator.assessBadges(problem).filter(
                 badge => !COMPLETION_CRITERIA.includes(badge.criterion)
             );
-            const newBadges = PracticeManager.awardLevelBadges(problem, hiddenBadges);
+            const discoveries = PracticeManager.awardLevelBadges(problem, hiddenBadges);
+            const newBadges = discoveries.concat(PracticeManager.takePendingBigBadges(problem));
 
             if (newBadges.length) {
                 this.showBadgeMessage(newBadges);

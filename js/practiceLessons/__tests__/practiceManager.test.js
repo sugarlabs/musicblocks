@@ -44,6 +44,10 @@ const badge = (id, criterion = "completePattern") => ({ id, label: id, criterion
 beforeEach(() => {
     localStorage.clear();
     PracticeManager.progress = {};
+    PracticeManager._progressStorageRaw = null;
+    PracticeManager._progressSavePending = false;
+    PracticeManager._pendingLevelBadges = new Map();
+    PracticeManager._pendingBigBadges = new Set();
     PracticeManager.journal = { version: 1, pages: {}, generalNotes: [] };
     PracticeManager._journalStorageRaw = null;
     PracticeManager._journalSaveFailed = false;
@@ -455,7 +459,7 @@ describe("PracticeManager save error tolerance", () => {
     });
 });
 
-describe("Explorer Journal across tabs", () => {
+describe("PracticeManager across tabs", () => {
     // Separate module instances model two open tabs sharing one localStorage.
     const openTab = () => {
         let manager;
@@ -464,6 +468,233 @@ describe("Explorer Journal across tabs", () => {
         });
         return manager;
     };
+
+    test("an idle badge monitor cannot undo another tab's completed lesson", () => {
+        const a = openTab();
+        const b = openTab();
+        const lesson = makeProblem(1);
+        a.completeLevel(lesson, [badge("first")], [lesson]);
+
+        const write = jest.spyOn(Storage.prototype, "setItem");
+        try {
+            b.awardLevelBadges(lesson, []);
+            expect(write).not.toHaveBeenCalled();
+        } finally {
+            write.mockRestore();
+        }
+
+        expect(openTab().getLevelRecord(1)).toEqual({ complete: true, badges: ["first"] });
+    });
+
+    test("completing different lessons across tabs awards the island badge", () => {
+        const a = openTab();
+        const b = openTab();
+        const lessons = [makeProblem(1), makeProblem(2, { bigBadge: BIG_BADGE })];
+        a.completeLevel(lessons[0], [], lessons);
+        const result = b.completeLevel(lessons[1], [], lessons);
+
+        expect(result.newBigBadges).toEqual([BIG_BADGE]);
+        const fresh = openTab();
+        expect(fresh.isLevelComplete(1)).toBe(true);
+        expect(fresh.isLevelComplete(2)).toBe(true);
+        expect(fresh.getBigBadges()).toEqual([BIG_BADGE.id]);
+    });
+
+    test("earning another badge preserves completion and only reports new badges", () => {
+        const a = openTab();
+        const b = openTab();
+        const lesson = makeProblem(1);
+        a.completeLevel(lesson, [badge("first")], [lesson]);
+
+        const awarded = b.awardLevelBadges(lesson, [badge("first"), badge("second")]);
+
+        expect(awarded).toEqual([badge("second")]);
+        expect(openTab().getLevelRecord(1)).toEqual({
+            complete: true,
+            badges: ["first", "second"]
+        });
+    });
+
+    test("a later completion does not restore progress cleared in another tab", () => {
+        const lessons = [makeProblem(1), makeProblem(2, { bigBadge: BIG_BADGE })];
+        openTab().completeLevel(lessons[0], [], lessons);
+        const stale = openTab();
+        localStorage.removeItem(STORAGE_KEY);
+        stale.completeLevel(lessons[1], [], lessons);
+
+        const fresh = openTab();
+        expect(fresh.isLevelComplete(1)).toBe(false);
+        expect(fresh.isLevelComplete(2)).toBe(true);
+        expect(fresh.getBigBadges()).toEqual([]);
+    });
+
+    test("unreadable progress is preserved and unsaved awards are not announced", () => {
+        const tab = openTab();
+        const lesson = makeProblem(1, { bigBadge: BIG_BADGE });
+        localStorage.setItem(STORAGE_KEY, "{bad json");
+        const result = tab.completeLevel(lesson, [badge("first")], [lesson]);
+        expect(result).toEqual({ newBadges: [], newBigBadges: [] });
+        expect(localStorage.getItem(STORAGE_KEY)).toBe("{bad json");
+    });
+
+    test("keeps session completion and badges when initially unavailable storage recovers", () => {
+        const read = jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+            throw new Error("Storage unavailable");
+        });
+        const lesson = makeProblem(1, { bigBadge: BIG_BADGE });
+        let tab;
+        try {
+            tab = openTab();
+            tab.completeLevel(lesson, [badge("first")], [lesson]);
+        } finally {
+            read.mockRestore();
+        }
+
+        expect(tab.awardLevelBadges(lesson, [badge("first")])).toEqual([badge("first")]);
+        expect(tab.awardLevelBadges(lesson, [badge("first")])).toEqual([]);
+        const fresh = openTab();
+        expect(fresh.getLevelRecord(1)).toEqual({ complete: true, badges: ["first"] });
+        expect(fresh.getBigBadges()).toEqual([BIG_BADGE.id]);
+    });
+
+    test("the first successful read preserves stored progress alongside session awards", () => {
+        localStorage.setItem(STORAGE_KEY, "{bad json");
+        const tab = openTab();
+        const lesson = makeProblem(1);
+        tab.awardLevelBadges(lesson, [badge("first")]);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ 1: true, 2: true }));
+        tab.awardLevelBadges(lesson, []);
+
+        const fresh = openTab();
+        expect(fresh.getLevelRecord(1)).toEqual({ complete: true, badges: ["first"] });
+        expect(fresh.isLevelComplete(2)).toBe(true);
+    });
+
+    test("the monitor retries a failed write once and then stays idle", () => {
+        const tab = openTab();
+        const lesson = makeProblem(1);
+        const write = jest.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+            throw new Error("QuotaExceededError");
+        });
+        try {
+            const awarded = tab.awardLevelBadges(lesson, [badge("first")]);
+            expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+            expect(tab.awardLevelBadges(lesson, [])).toEqual([badge("first")]);
+            expect(tab.awardLevelBadges(lesson, [badge("first")])).toEqual([]);
+            expect(write).toHaveBeenCalledTimes(2);
+            expect(awarded).toEqual([]);
+            expect(openTab().getLevelBadges(1)).toEqual(["first"]);
+        } finally {
+            write.mockRestore();
+        }
+    });
+
+    test("a retry reports pending and newly earned badges together without duplicates", () => {
+        const tab = openTab();
+        const lesson = makeProblem(1);
+        const first = badge("first");
+        const second = badge("second");
+        const write = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new Error("QuotaExceededError");
+        });
+        try {
+            expect(tab.awardLevelBadges(lesson, [first])).toEqual([]);
+            expect(tab.awardLevelBadges(lesson, [first])).toEqual([]);
+        } finally {
+            write.mockRestore();
+        }
+
+        expect(tab.awardLevelBadges(lesson, [first, second])).toEqual([first, second]);
+        expect(tab.awardLevelBadges(lesson, [first, second])).toEqual([]);
+    });
+
+    test("a retry in another lesson does not announce the first lesson's badge there", () => {
+        const tab = openTab();
+        const write = jest.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+            throw new Error("QuotaExceededError");
+        });
+        try {
+            tab.awardLevelBadges(makeProblem(1), [badge("first")]);
+            expect(tab.awardLevelBadges(makeProblem(2), [])).toEqual([]);
+            expect(tab.awardLevelBadges(makeProblem(1), [])).toEqual([badge("first")]);
+            expect(tab.awardLevelBadges(makeProblem(1), [])).toEqual([]);
+            expect(write).toHaveBeenCalledTimes(2);
+        } finally {
+            write.mockRestore();
+        }
+    });
+
+    test("retrying the last lesson reports the island badge only after its save succeeds", () => {
+        const tab = openTab();
+        const lesson = makeProblem(1, { bigBadge: BIG_BADGE });
+        const setItem = Storage.prototype.setItem;
+        const write = jest
+            .spyOn(Storage.prototype, "setItem")
+            .mockImplementationOnce(setItem)
+            .mockImplementationOnce(() => {
+                throw new Error("QuotaExceededError");
+            });
+        try {
+            expect(tab.completeLevel(lesson, [], [lesson]).newBigBadges).toEqual([]);
+            const first = openTab();
+            expect(first.isLevelComplete(1)).toBe(true);
+            expect(first.getBigBadges()).toEqual([]);
+            expect(tab.completeLevel(lesson, [], [lesson]).newBigBadges).toEqual([BIG_BADGE]);
+            expect(openTab().getBigBadges()).toEqual([BIG_BADGE.id]);
+            expect(tab.completeLevel(lesson, [], [lesson]).newBigBadges).toEqual([]);
+        } finally {
+            write.mockRestore();
+        }
+    });
+
+    test("another tab's saved island badge cancels the pending announcement", () => {
+        const tab = openTab();
+        const lesson = makeProblem(1, { bigBadge: BIG_BADGE });
+        tab.completeLevel(makeProblem(1), [], [lesson]);
+        const write = jest.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+            throw new Error("QuotaExceededError");
+        });
+        try {
+            expect(tab.awardBigBadges(lesson, [lesson])).toEqual([]);
+            expect(openTab().awardBigBadges(lesson, [lesson])).toEqual([BIG_BADGE]);
+            expect(tab.awardBigBadges(lesson, [lesson])).toEqual([]);
+        } finally {
+            write.mockRestore();
+        }
+    });
+
+    test("a reset after a failed write cancels the pending retry", () => {
+        const lesson = makeProblem(1);
+        const tab = openTab();
+        tab.completeLevel(lesson, [], [lesson]);
+        const write = jest.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+            throw new Error("QuotaExceededError");
+        });
+        try {
+            tab.awardLevelBadges(lesson, [badge("first")]);
+            localStorage.removeItem(STORAGE_KEY);
+            expect(tab.awardLevelBadges(lesson, [])).toEqual([]);
+            expect(write).toHaveBeenCalledTimes(1);
+            expect(tab.isLevelComplete(1)).toBe(false);
+            expect(tab.awardLevelBadges(lesson, [badge("other")])).toEqual([badge("other")]);
+        } finally {
+            write.mockRestore();
+        }
+    });
+
+    test("a write between refresh and save prevents a false badge announcement", () => {
+        const tab = openTab();
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ 2: true }));
+        // Only the refresh sees the old value. The save sees the other tab's write.
+        const read = jest.spyOn(Storage.prototype, "getItem").mockReturnValueOnce(null);
+        try {
+            expect(tab.awardLevelBadges(makeProblem(1), [badge("first")])).toEqual([]);
+            expect(tab.awardLevelBadges(makeProblem(1), [])).toEqual([]);
+            expect(openTab().progress).toEqual({ 2: true });
+        } finally {
+            read.mockRestore();
+        }
+    });
 
     test("saving different general notes from already-open tabs preserves both", () => {
         const a = openTab();

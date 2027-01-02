@@ -101,6 +101,10 @@ beforeEach(() => {
     document.body.innerHTML = "";
     localStorage.clear();
     PracticeManager.progress = {};
+    PracticeManager._progressStorageRaw = null;
+    PracticeManager._progressSavePending = false;
+    PracticeManager._pendingLevelBadges = new Map();
+    PracticeManager._pendingBigBadges = new Set();
     PracticeManager.journal = { version: 1, pages: {}, generalNotes: [] };
     PracticeManager._journalStorageRaw = null;
     PracticeManager._journalSaveFailed = false;
@@ -698,6 +702,26 @@ describe("PracticeUI badge monitor", () => {
         jest.advanceTimersByTime(1200);
 
         expect(PracticeManager.getLevelBadges(1)).toEqual(["secret_1"]);
+    });
+
+    test("reports a pending island badge once when the monitor saves it", () => {
+        const problem = makeProblem(1, { bigBadge: BIG_BADGE });
+        PracticeManager.completeLevel(makeProblem(1), [], [problem]);
+        const write = jest.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+            throw new Error("QuotaExceededError");
+        });
+        const notice = jest.spyOn(PracticeUI, "showBadgeMessage").mockImplementation(() => {});
+        try {
+            expect(PracticeManager.awardBigBadges(problem, [problem])).toEqual([]);
+            PracticeUI.startBadgeMonitor(problem);
+            jest.advanceTimersByTime(2400);
+            expect(notice).toHaveBeenCalledTimes(1);
+            expect(notice).toHaveBeenCalledWith([BIG_BADGE]);
+            expect(PracticeManager.completeLevel(problem, [], [problem]).newBigBadges).toEqual([]);
+        } finally {
+            write.mockRestore();
+            notice.mockRestore();
+        }
     });
 
     test("never awards the completion badge behind the learner's back", () => {
