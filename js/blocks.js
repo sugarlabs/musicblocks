@@ -4914,12 +4914,18 @@ class Blocks {
                 if (!myBlock || myBlock.trash) {
                     continue;
                 }
-                const blkParent = this.blockList[myBlock.connections[0]];
+                let argBlk = blk;
+                let blkParent = this.blockList[myBlock.connections[0]];
+                // The name may be one of the choices of a one-of block.
+                while (blkParent?.name === "oneOf") {
+                    argBlk = this.blockList[argBlk].connections[0];
+                    blkParent = this.blockList[blkParent.connections[0]];
+                }
                 if (!blkParent) {
                     continue;
                 }
 
-                if (blkParent.connections.indexOf(blk) !== ACTION_NAME_SLOTS[blkParent.name]) {
+                if (blkParent.connections.indexOf(argBlk) !== ACTION_NAME_SLOTS[blkParent.name]) {
                     continue;
                 }
 
@@ -6964,9 +6970,16 @@ class Blocks {
                             doNames[b] = blkData[1][1]["value"];
                             break;
                         default: {
-                            const label = blkData[4][ACTION_NAME_SLOTS[name]];
-                            if (["text", "string"].includes(blockObjs[label]?.[1][0])) {
-                                doNames[b] = label;
+                            // A Set also visits labels added during the loop.
+                            const labels = new Set([blkData[4][ACTION_NAME_SLOTS[name]]]);
+                            for (const label of labels) {
+                                const arg = blockObjs[label]?.[1];
+                                if (arg === "oneOf" || arg?.[0] === "oneOf") {
+                                    labels.add(blockObjs[label][4][1]);
+                                    labels.add(blockObjs[label][4][2]);
+                                } else if (["text", "string"].includes(arg?.[0])) {
+                                    doNames[label] = label;
+                                }
                             }
                             break;
                         }
