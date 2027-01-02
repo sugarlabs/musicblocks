@@ -6323,6 +6323,69 @@ describe("Blocks Foundation", () => {
             ]);
         });
 
+        describe("indexing blocks while collapsing notes after a load", () => {
+            let blocks;
+
+            const makeBlock = y => ({
+                name: "newnote",
+                trash: false,
+                connections: [null, null],
+                container: { x: 0, y },
+                docks: [[0, 0, "out"]],
+                width: 10,
+                height: 10
+            });
+
+            beforeEach(() => {
+                blocks = new Blocks(mockActivity);
+                blocks._loadCounter = 1;
+                blocks._findDrumURLs = jest.fn();
+                blocks._cleanupStacks = jest.fn();
+                blocks._updateViewportCulling = jest.fn();
+                blocks.scheduleCheckBounds = jest.fn();
+                blocks.blockList = [makeBlock(0), makeBlock(1000), makeBlock(2000)];
+                blocks.blocksToCollapse = [0, 1];
+            });
+
+            it("indexes each block once, at its final position", async () => {
+                blocks.blockList.forEach((block, blk) => {
+                    block.collapseToggle = () => {
+                        for (let below = blk + 1; below < blocks.blockList.length; below++) {
+                            blocks.moveBlockRelative(below, 0, -400);
+                        }
+                    };
+                });
+                const updateViewportGrid = jest.spyOn(blocks, "_updateViewportGrid");
+                blocks._cleanupStacks = jest.fn(() => updateViewportGrid.mockClear());
+
+                await blocks.cleanupAfterLoad();
+
+                expect(updateViewportGrid).toHaveBeenCalledTimes(blocks.blockList.length);
+                expect(blocks._updateViewportCulling).toHaveBeenCalledTimes(2);
+                expect(blocks.blockList.map(block => block.container.y)).toEqual([0, 600, 1200]);
+
+                const indexed = new Map(blocks._blockGridCell);
+                blocks._rebuildSpatialGrid();
+                expect(indexed).toEqual(blocks._blockGridCell);
+            });
+
+            it("indexes moves again after a collapse throws", async () => {
+                blocks.blockList[0].collapseToggle = () => {
+                    blocks.moveBlockRelative(2, 0, -1000);
+                    throw new Error("collapse failed");
+                };
+
+                await expect(blocks.cleanupAfterLoad()).rejects.toThrow("collapse failed");
+
+                expect(blocks._deferSpatialGrid).toBe(false);
+                expect(blocks._deferCheckBoundsCount).toBe(0);
+                expect(blocks._blockGridCell.get(2)).toEqual(blocks._blockGridCell.get(1));
+
+                blocks.moveBlockRelative(2, 0, 1000);
+                expect(blocks._blockGridCell.get(2)).not.toEqual(blocks._blockGridCell.get(1));
+            });
+        });
+
         it("emits finishedLoading for the active token before starting a queued load", async () => {
             const { PubSub } = require("../pubsub");
             const savedPubsub = global.pubsub;

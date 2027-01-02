@@ -1007,6 +1007,8 @@ class Blocks {
         this._spatialGrid = new Map();
         // Tracks each block's current grid cell to avoid redundant updates
         this._blockGridCell = new Map();
+        // When true, blocks move without being re-indexed until _rebuildSpatialGrid()
+        this._deferSpatialGrid = false;
         this._viewportGrid = new Map();
         this._blockViewportCells = new Map();
         this._viewportAlwaysVisible = new Set();
@@ -1161,6 +1163,8 @@ class Blocks {
          * @param {number} blkIdx - Index into blockList
          */
         this._updateSpatialGrid = blkIdx => {
+            if (this._deferSpatialGrid) return;
+
             const block = this.blockList[blkIdx];
             if (!block || !block.container) return;
 
@@ -8749,18 +8753,28 @@ class Blocks {
 
                 this._cleanupStacks();
 
-                for (let i = 0; i < this.blocksToCollapse.length; i++) {
-                    this.blockList[this.blocksToCollapse[i]].collapseToggle();
-                }
+                // Collapsing a note moves every block below it, so index the blocks
+                // once they are in place instead of on each of those moves.
+                this._beginDeferCheckBounds();
+                this._deferSpatialGrid = true;
+                try {
+                    for (let i = 0; i < this.blocksToCollapse.length; i++) {
+                        this.blockList[this.blocksToCollapse[i]].collapseToggle();
+                    }
 
-                this.blocksToCollapse = [];
+                    this.blocksToCollapse = [];
 
-                // _expandClamps() and collapseToggle() can update dock offsets
-                // after _cleanupStacks() placed blocks, while regenerateArtwork()
-                // only re-runs adjustDocks() asynchronously. Re-run adjustDocks()
-                // so block positions are final before runAfterLoad() fires.
-                for (let blk = 0; blk < this._adjustTheseDocks.length; blk++) {
-                    this.adjustDocks(this._adjustTheseDocks[blk], true);
+                    // _expandClamps() and collapseToggle() can update dock offsets
+                    // after _cleanupStacks() placed blocks, while regenerateArtwork()
+                    // only re-runs adjustDocks() asynchronously. Re-run adjustDocks()
+                    // so block positions are final before runAfterLoad() fires.
+                    for (let blk = 0; blk < this._adjustTheseDocks.length; blk++) {
+                        this.adjustDocks(this._adjustTheseDocks[blk], true);
+                    }
+                } finally {
+                    this._deferSpatialGrid = false;
+                    this._rebuildSpatialGrid();
+                    this._endDeferCheckBounds();
                 }
 
                 /** Do a final check on the action and boxes palettes. */
