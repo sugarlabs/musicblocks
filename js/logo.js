@@ -1353,7 +1353,20 @@ class Logo {
                     blk
                 )
             ) {
-                nextBlock = this.blockList[blk].connections[0];
+                // A note's signal fires while it plays, so it stays on the block above.
+                if (listenerName.startsWith("_playnote")) {
+                    nextBlock = this.blockList[blk].connections[0];
+                } else {
+                    // Running in reverse, the block before this one is already queued and
+                    // must run after the clamp has ended, so end it when the queue unwinds.
+                    tur._backwardClampBoundaries ||= [];
+                    tur._backwardClampBoundaries.push({
+                        boundary: tur.queue ? tur.queue.length : 0,
+                        listenerName,
+                        runDepth: this._runDepth || 0
+                    });
+                    return;
+                }
             } else {
                 nextBlock = this.deps.utils.last(this.blockList[blk].connections);
             }

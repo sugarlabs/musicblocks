@@ -103,7 +103,12 @@ function setupFlowBlocks(activity) {
                 }
             }
 
-            if (!hasReachableDispatch) {
+            // setDispatchBlock has already tracked the boundary inside an outer backward.
+            const tracked = tur._backwardClampBoundaries?.some(
+                entry => entry.listenerName === listenerName
+            );
+
+            if (!hasReachableDispatch && !tracked) {
                 if (!tur._backwardClampBoundaries) {
                     tur._backwardClampBoundaries = [];
                 }
