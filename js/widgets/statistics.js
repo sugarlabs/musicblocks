@@ -244,21 +244,24 @@ class StatsWindow {
         const lowestNoteLabel =
             lowestNote && Number.isFinite(lowestNote[2])
                 ? `${lowestNote[0]},${lowestNote[2].toFixed(0)}Hz`
-                : "N/A";
+                : _("N/A");
         const highestNoteLabel =
             highestNote && Number.isFinite(highestNote[2])
                 ? `${highestNote[0]},${highestNote[2].toFixed(0)}Hz`
-                : "N/A";
+                : _("N/A");
         const items = [
-            ["duples", stats["duples"]],
-            ["triplets", stats["triplets"]],
-            ["quintuplets", stats["quintuplets"]],
-            ["pitch names", stats["pitchNames"] ? Array.from(stats["pitchNames"]).join(", ") : ""],
-            ["number of notes", stats["numberOfNotes"]],
-            ["lowest note", lowestNoteLabel],
-            ["highest note", highestNoteLabel],
-            ["rests used", stats["rests"]],
-            ["ornaments used", stats["ornaments"]]
+            [_("duples"), stats["duples"]],
+            [_("triplets"), stats["triplets"]],
+            [_("quintuplets"), stats["quintuplets"]],
+            [
+                _("pitch names"),
+                stats["pitchNames"] ? Array.from(stats["pitchNames"]).join(", ") : ""
+            ],
+            [_("number of notes"), stats["numberOfNotes"]],
+            [_("lowest note"), lowestNoteLabel],
+            [_("highest note"), highestNoteLabel],
+            [_("rests used"), stats["rests"]],
+            [_("ornaments used"), stats["ornaments"]]
         ];
 
         if (stats["totalSeconds"] !== undefined) {
@@ -268,7 +271,7 @@ class StatsWindow {
                     : typeof UtilsLogic !== "undefined" && UtilsLogic.formatSeconds
                       ? UtilsLogic.formatSeconds
                       : sec => sec;
-            items.push(["total duration", formatSecs(stats["totalSeconds"])]);
+            items.push([_("total duration"), formatSecs(stats["totalSeconds"])]);
         }
 
         this.jsonObject.replaceChildren(

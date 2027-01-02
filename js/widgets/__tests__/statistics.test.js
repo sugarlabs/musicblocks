@@ -405,6 +405,35 @@ describe("StatsWindow", () => {
         expect(html).toContain("number of notes: 0");
     });
 
+    test("displayInfo translates every label", () => {
+        const sw = new StatsWindow(activity);
+        const originalTranslate = global._;
+        global._ = str => `[${str}]`;
+
+        try {
+            sw.displayInfo({
+                duples: 0,
+                triplets: 0,
+                quintuplets: 0,
+                pitchNames: new Set(),
+                numberOfNotes: 0,
+                rests: 0,
+                ornaments: 0,
+                totalSeconds: 0
+            });
+        } finally {
+            global._ = originalTranslate;
+        }
+
+        const rows = [...sw.jsonObject.children].map(li => li.textContent);
+        expect(rows).toHaveLength(10);
+        for (const row of rows) {
+            expect(row).toMatch(/^\[.+\]: /);
+        }
+        expect(rows[5]).toBe("[lowest note]: [N/A]");
+        expect(rows[6]).toBe("[highest note]: [N/A]");
+    });
+
     test("displayInfo formats totalSeconds using formatSeconds when provided", () => {
         const sw = new StatsWindow(activity);
         global.formatSeconds = jest.fn().mockReturnValue("02:05");
