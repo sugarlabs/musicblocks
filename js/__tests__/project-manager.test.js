@@ -1369,6 +1369,28 @@ describe("prepareExport", () => {
         expect(result[0][1]).toEqual(["rhythmruler2", { collapsed: true }]);
     });
 
+    describe.each(["chordbuilder", "modewidget", "status", "temperament", "tempo", "timbre"])(
+        "%s block",
+        name => {
+            it.each([true, false])("exports collapsed: %s", collapsed => {
+                const activity = makeActivity();
+                activity.blocks.blockList = [
+                    {
+                        name,
+                        trash: false,
+                        value: null,
+                        collapsed,
+                        container: { x: 0, y: 0 },
+                        connections: [null],
+                        isValueBlock: () => false
+                    }
+                ];
+                const result = JSON.parse(new ProjectManager(activity).prepareExport());
+                expect(result[0][1]).toEqual([name, { collapsed }]);
+            });
+        }
+    );
+
     it("exports the Rhythm Maker edits with drum ids renumbered like connections", () => {
         const activity = makeActivity();
         const block = (name, extra = {}) => ({
