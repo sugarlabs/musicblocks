@@ -142,6 +142,37 @@ describe("weak beat dispatch across meter changes", () => {
         return weakBeats;
     }
 
+    // A run starts with the strong beats of the default 4/4 meter (see Singer.reset).
+    const startWithoutMeterBlock = () => {
+        turtle.singer.beatList = [1, 3];
+        turtle.singer.defaultStrongBeats = true;
+    };
+
+    test("plays weak beats on 2 and 4 without a Meter block", () => {
+        startWithoutMeterBlock();
+        Singer.MeterActions.onWeakBeatDo("testAction", false, null, 0, 1);
+
+        expect(playQuarterNotes(0)).toEqual([2, 4]);
+    });
+
+    test("lets an On strong beat block replace the default strong beats", () => {
+        startWithoutMeterBlock();
+        Singer.MeterActions.onStrongBeatDo(2, "testAction", false, null, 0, 1);
+        Singer.MeterActions.onWeakBeatDo("testAction", false, null, 0, 1);
+
+        expect(turtle.singer.beatList).toEqual([2, "offbeat"]);
+        expect(playQuarterNotes(0)).toEqual([3, 4]);
+    });
+
+    test("lets a later Meter block set its own default strong beats", () => {
+        startWithoutMeterBlock();
+        Singer.MeterActions.onWeakBeatDo("testAction", false, null, 0, 1);
+        Singer.MeterActions.setMeter(3, 1 / 4, 0);
+
+        expect(turtle.singer.beatList).toEqual(["offbeat", 1]);
+        expect(playQuarterNotes(0, 3)).toEqual([2, 3]);
+    });
+
     test("keeps weak beats on 2 and 4 after 4/4 -> 3/4 -> 4/4", () => {
         Singer.MeterActions.setMeter(4, 1 / 4, 0);
         Singer.MeterActions.onWeakBeatDo("testAction", false, null, 0, 1);

@@ -469,14 +469,15 @@ class Singer {
         this.inNoteBlock = [];
         this.multipleVoices = false;
         this.invertList = [];
-        this.beatList = [];
+        // The strong beats of the default 4/4 meter, until a Meter or On strong beat block sets others.
+        this.beatList = [1, 3];
         this.factorList = [];
         this.keySignature = "C " + "major";
 
         // pitch to drum mapping
         this.pitchDrumTable = {};
 
-        this.defaultStrongBeats = false;
+        this.defaultStrongBeats = true;
 
         // Parameters used in time signature
         this.pickup = 0;
