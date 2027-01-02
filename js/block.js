@@ -5657,11 +5657,12 @@ class Block {
                     }
                     break;
                 case "temperament1":
-                    // eslint-disable-next-line no-case-declarations
-                    const temptemperament = getTemperament(oldValue);
-                    deleteTemperamentFromList(oldValue);
-                    addTemperamentToDictionary(newValue, temptemperament);
-                    updateTemperaments();
+                    if (closeInput) {
+                        const temptemperament = getTemperament(oldValue);
+                        deleteTemperamentFromList(oldValue);
+                        addTemperamentToDictionary(newValue, temptemperament);
+                        updateTemperaments();
+                    }
                     break;
                 default:
                     break;
