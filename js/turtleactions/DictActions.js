@@ -257,6 +257,23 @@ function setupDictActions(activity) {
         }
 
         /**
+         * Utility function to store a custom entry, one that is not an internal turtle key, in
+         * the dictionary of a turtle. These are kept apart from the named dictionaries, which
+         * can have any name, including the index of a turtle.
+         *
+         * @static
+         * @param {Number} target - target Turtle index in turtle.turtleList
+         * @param {Number} turtle - Turtle index in turtle.turtleList
+         * @param {String} key - key
+         * @param {*} value - value
+         * @returns {void}
+         */
+        static SetMouseValue(target, turtle, key, value) {
+            const mouseDicts = (activity.logo.mouseDicts[turtle] ??= {});
+            (mouseDicts[target] ??= {})[key] = value;
+        }
+
+        /**
          * Utility function to display dictionary as JSON.
          *
          * @static
@@ -279,13 +296,9 @@ function setupDictActions(activity) {
             this_dict["y"] = activity.turtles.screenY2turtleY(targetTur.container.y);
             this_dict["x"] = activity.turtles.screenX2turtleX(targetTur.container.x);
 
-            if (
-                turtle in activity.logo.turtleDicts &&
-                target in activity.logo.turtleDicts[turtle]
-            ) {
-                for (const key in activity.logo.turtleDicts[turtle][target]) {
-                    this_dict[key] = activity.logo.turtleDicts[turtle][target][key];
-                }
+            const mouseDict = activity.logo.mouseDicts[turtle]?.[target];
+            for (const key in mouseDict) {
+                this_dict[key] = mouseDict[key];
             }
             return JSON.stringify(this_dict);
         }
@@ -347,24 +360,25 @@ function setupDictActions(activity) {
 
             // Is the dictionary the same as a turtle name?
             const target = getTargetTurtle(activity.turtles, dict);
-            if (target !== null) {
-                if (Turtle.DictActions.IsTurtleKey(keyName)) {
-                    Turtle.DictActions.SetDictValue(target, turtle, keyName, value);
-                    return;
-                }
-                // Other keys are stored where SerializeDict reads them.
-                dict = target;
+            if (target !== null && Turtle.DictActions.IsTurtleKey(keyName)) {
+                Turtle.DictActions.SetDictValue(target, turtle, keyName, value);
+                return;
             }
 
             const dictName = String(dict);
 
             // Assigning these names on a plain object reaches Object.prototype.
-            if (isUnsafeObjectKey(dictName)) {
+            if (target === null && isUnsafeObjectKey(dictName)) {
                 activity.errorMsg(_("The dictionary name is reserved."));
                 return;
             }
             if (isUnsafeObjectKey(keyName)) {
                 activity.errorMsg(_("The key name is reserved."));
+                return;
+            }
+
+            if (target !== null) {
+                Turtle.DictActions.SetMouseValue(target, turtle, keyName, value);
                 return;
             }
 
@@ -399,10 +413,10 @@ function setupDictActions(activity) {
                 if (Turtle.DictActions.IsTurtleKey(keyName)) {
                     return Turtle.DictActions._GetDict(target, turtle, keyName, blk);
                 }
-                const turtleDict = activity.logo.turtleDicts[turtle][target];
+                const mouseDict = activity.logo.mouseDicts[turtle]?.[target];
                 if (
-                    turtleDict === undefined ||
-                    !Object.prototype.hasOwnProperty.call(turtleDict, keyName)
+                    mouseDict === undefined ||
+                    !Object.prototype.hasOwnProperty.call(mouseDict, keyName)
                 ) {
                     const msg = _("Key with this name does not exist in %s").replace(
                         /%s/g,
@@ -411,7 +425,7 @@ function setupDictActions(activity) {
                     activity.errorMsg(msg, blk);
                     return 0;
                 }
-                return turtleDict[keyName];
+                return mouseDict[keyName];
             }
 
             const dictName = String(dict);

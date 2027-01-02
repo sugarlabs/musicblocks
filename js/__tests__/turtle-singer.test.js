@@ -1350,7 +1350,8 @@ describe("numberOfNotes — state restoration and tally logic", () => {
             runWithoutNotation: jest.fn((_turtle, run) => run()),
             boxes: {},
             turtleHeaps: { 0: [] },
-            turtleDicts: { 0: {} }
+            turtleDicts: { 0: {} },
+            mouseDicts: { 0: {} }
         };
         activityMock.logo = logoMock;
     });
@@ -1535,6 +1536,21 @@ describe("numberOfNotes — state restoration and tally logic", () => {
         // An object fallback makes the next push block throw.
         logoMock.turtleHeaps[0].push(7);
         expect(logoMock.turtleHeaps[0]).toEqual([7]);
+    });
+
+    test("should undo changes to both kinds of dictionaries made during the counted run", () => {
+        logoMock.turtleDicts[0] = { 0: { score: 99 } };
+        logoMock.mouseDicts[0] = { 0: { score: 42 } };
+        logoMock.runFromBlockNow = jest.fn(() => {
+            logoMock.turtleDicts[0][0].score = -1;
+            logoMock.mouseDicts[0][0].score = -2;
+        });
+
+        Singer.numberOfNotes(logoMock, 0, 1);
+
+        expect(logoMock.runFromBlockNow).toHaveBeenCalled();
+        expect(logoMock.turtleDicts[0]).toEqual({ 0: { score: 99 } });
+        expect(logoMock.mouseDicts[0]).toEqual({ 0: { score: 42 } });
     });
 
     test("should undo heap mutations made during the counted run", () => {
@@ -2183,6 +2199,7 @@ describe("noteCounter regression behavior", () => {
         logoMock.boxes = {};
         logoMock.turtleHeaps = { 0: [] };
         logoMock.turtleDicts = { 0: {} };
+        logoMock.mouseDicts = { 0: {} };
         activityMock.logo.runFromBlockNow = jest.fn();
         singer = turtleMock.singer;
     });
@@ -2332,6 +2349,21 @@ describe("noteCounter regression behavior", () => {
         // An object fallback makes the next push block throw.
         logoMock.turtleHeaps[0].push(7);
         expect(logoMock.turtleHeaps[0]).toEqual([7]);
+    });
+
+    test("should undo changes to both kinds of dictionaries made during the counted run", () => {
+        logoMock.turtleDicts[0] = { 0: { score: 99 } };
+        logoMock.mouseDicts[0] = { 0: { score: 42 } };
+        activityMock.logo.runFromBlockNow = jest.fn(() => {
+            logoMock.turtleDicts[0][0].score = -1;
+            logoMock.mouseDicts[0][0].score = -2;
+        });
+
+        Singer.noteCounter(logoMock, 0, 1);
+
+        expect(activityMock.logo.runFromBlockNow).toHaveBeenCalled();
+        expect(logoMock.turtleDicts[0]).toEqual({ 0: { score: 99 } });
+        expect(logoMock.mouseDicts[0]).toEqual({ 0: { score: 42 } });
     });
 
     test("should undo heap mutations made during the counted run", () => {

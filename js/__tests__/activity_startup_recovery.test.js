@@ -83,6 +83,7 @@ describe("Activity startup recovery", () => {
             logo: {
                 turtleHeaps: [],
                 turtleDicts: [],
+                mouseDicts: [],
                 notation: {
                     notationStaging: [],
                     notationDrumStaging: []
@@ -114,6 +115,33 @@ describe("Activity startup recovery", () => {
         expect(activity.update).toBe(true);
 
         pubsub.emit("finishedLoading");
+    });
+
+    test("starts a loaded project with no dictionary entries", async () => {
+        const activity = {
+            storage: {},
+            planet: null,
+            turtles: {
+                running: () => false,
+                getTurtleCount: () => 1,
+                getTurtle: () => ({ painter: { doClear: jest.fn() } })
+            },
+            stage: { update: jest.fn(), dispatchEvent: jest.fn() },
+            logo: {
+                turtleHeaps: {},
+                turtleDicts: { 0: { 0: { score: 99 } } },
+                mouseDicts: { 0: { 0: { score: 42 } } },
+                notation: { notationStaging: {}, notationDrumStaging: {} }
+            },
+            justLoadStart: jest.fn(),
+            doLoadAnimation: jest.fn()
+        };
+
+        await new ProjectManager(activity)._loadStart(activity);
+        pubsub.emit("finishedLoading");
+
+        expect(activity.logo.turtleDicts).toEqual({ 0: {} });
+        expect(activity.logo.mouseDicts).toEqual({ 0: {} });
     });
 });
 

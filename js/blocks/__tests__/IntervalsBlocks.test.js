@@ -183,6 +183,7 @@ describe("setupIntervalsBlocks", () => {
             boxes: {},
             turtleHeaps: { 0: [] },
             turtleDicts: { 0: {} },
+            mouseDicts: { 0: {} },
             connectionStore: { 0: {} },
             connectionStoreLock: false,
             runFromBlockNow: jest.fn(),
@@ -1384,6 +1385,37 @@ describe("setupIntervalsBlocks", () => {
             expect(logo.turtleDicts[turtleIndex]).toEqual(originalDict);
             expect(logo.turtleDicts[turtleIndex]).not.toBe(originalDict);
         });
+
+        it.each([
+            ["existing entries, normal run", 42, false],
+            ["existing entries, aborted run", 42, true],
+            ["no entries yet, normal run", undefined, false],
+            ["no entries yet, aborted run", undefined, true]
+        ])(
+            "Changes to a mouse's own entries while measuring are discarded: %s",
+            (_case, score, aborts) => {
+                logo.mouseDicts = score ? { [turtleIndex]: { 0: { score } } } : {};
+                const scoresAtStart = [];
+                logo.runFromBlockNow = jest.fn(() => {
+                    const entries = (logo.mouseDicts[turtleIndex] ??= {});
+                    scoresAtStart.push(entries[0]?.score);
+                    (entries[0] ??= {}).score = -1;
+                    if (aborts) throw new Error("Inner failure");
+                });
+
+                // The second measurement must not see what the first one changed.
+                for (let run = 0; run < 2; run++) {
+                    const measurement = expect(() =>
+                        createdBlocks.measureintervalsemitones.arg(logo, turtleIndex, "blkMeasure")
+                    );
+                    if (aborts) measurement.toThrow("Inner failure");
+                    else measurement.not.toThrow();
+
+                    expect(logo.mouseDicts[turtleIndex]).toEqual(score ? { 0: { score } } : {});
+                }
+                expect(scoresAtStart).toEqual([score, score]);
+            }
+        );
     });
 
     describe("Musical and Painter state restoration during measurement", () => {

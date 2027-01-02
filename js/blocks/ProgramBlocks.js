@@ -473,15 +473,7 @@ function setupProgramBlocks(activity) {
                                 }
                                 Turtle.DictActions.SetDictValue(target, turtle, k[i], d[k[i]]);
                                 if (!isTurtleStatusKey(k[i])) {
-                                    if (
-                                        !Object.prototype.hasOwnProperty.call(
-                                            logo.turtleDicts[turtle],
-                                            target
-                                        )
-                                    ) {
-                                        logo.turtleDicts[turtle][target] = {};
-                                    }
-                                    logo.turtleDicts[turtle][target][k[i]] = d[k[i]];
+                                    Turtle.DictActions.SetMouseValue(target, turtle, k[i], d[k[i]]);
                                 }
                             }
                         } else {
@@ -597,15 +589,7 @@ function setupProgramBlocks(activity) {
                             }
                             Turtle.DictActions.SetDictValue(target, turtle, k[i], d[k[i]]);
                             if (!isTurtleStatusKey(k[i])) {
-                                if (
-                                    !Object.prototype.hasOwnProperty.call(
-                                        logo.turtleDicts[turtle],
-                                        target
-                                    )
-                                ) {
-                                    logo.turtleDicts[turtle][target] = {};
-                                }
-                                logo.turtleDicts[turtle][target][k[i]] = d[k[i]];
+                                Turtle.DictActions.SetMouseValue(target, turtle, k[i], d[k[i]]);
                             }
                         }
                     } else {

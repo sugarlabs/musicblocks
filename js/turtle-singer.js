@@ -999,6 +999,7 @@ class Singer {
         const saveTurtleDicts = logo.turtleDicts[turtle]
             ? deepClone(logo.turtleDicts[turtle])
             : undefined;
+        const saveMouseDicts = deepClone(logo.mouseDicts[turtle] ?? {});
         // .. and the turtle state
         const saveX = tur.x;
         const saveY = tur.y;
@@ -1068,6 +1069,7 @@ class Singer {
         logo.boxes = saveBoxes ?? {};
         logo.turtleHeaps[turtle] = saveTurtleHeaps ?? [];
         logo.turtleDicts[turtle] = saveTurtleDicts ?? {};
+        logo.mouseDicts[turtle] = saveMouseDicts;
 
         tur.painter.doPenUp();
         tur.painter.doSetXY(saveX, saveY);
@@ -1123,6 +1125,7 @@ class Singer {
             boxes: logo.boxes ? deepClone(logo.boxes) : undefined,
             turtleHeaps: logo.turtleHeaps[turtle] ? deepClone(logo.turtleHeaps[turtle]) : undefined,
             turtleDicts: logo.turtleDicts[turtle] ? deepClone(logo.turtleDicts[turtle]) : undefined,
+            mouseDicts: deepClone(logo.mouseDicts[turtle] ?? {}),
             x: tur.x,
             y: tur.y,
             color: tur.painter.color,
@@ -1204,6 +1207,7 @@ class Singer {
         activity.logo.boxes = saveState.boxes ?? {};
         activity.logo.turtleHeaps[turtle] = saveState.turtleHeaps ?? [];
         activity.logo.turtleDicts[turtle] = saveState.turtleDicts ?? {};
+        activity.logo.mouseDicts[turtle] = saveState.mouseDicts;
 
         tur.singer.justCounting.pop();
         tur.butNotThese = previousButNotThese;
