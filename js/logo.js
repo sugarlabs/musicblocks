@@ -246,7 +246,11 @@ const KEPT_VALUE_BLOCKS = new Set([
     "pop",
     "indexHeap",
     "heapLength",
-    "heapEmpty"
+    "heapEmpty",
+    // A one-of block picks its choice when the block runs, and only that choice
+    // runs. The choice has to be kept too, or playback would pick again and run
+    // a choice that was never recorded.
+    "oneOf"
 ]);
 
 /**
