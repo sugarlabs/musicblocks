@@ -772,6 +772,17 @@ describe("AlertRenderer hide methods", () => {
         expect(activity.printText.classList.remove).not.toHaveBeenCalled();
         expect(activity.refreshCanvas).toHaveBeenCalled();
     });
+
+    test("hideErrorMsg hides the canvas fallback and arrow when the banner is absent", () => {
+        activity.errorText = null;
+        activity.errorMsgText.parent.visible = true;
+
+        renderer.hideErrorMsg();
+
+        expect(activity.errorMsgText.parent.visible).toBe(false);
+        expect(activity.errorMsgArrow.removeAllChildren).toHaveBeenCalled();
+        expect(activity.refreshCanvas).toHaveBeenCalled();
+    });
 });
 
 // ---------------------------------------------------------------------------
@@ -971,12 +982,18 @@ describe("AlertRenderer NOINPUTERRORMSG handling (#6843)", () => {
         activity.stage.addChild(activity.errorArtwork.noinput);
     });
 
+    test("shows the canvas message when the HTML banner is unavailable", () => {
+        activity.errorText = null;
+        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note");
+        expect(activity.errorMsgText.parent.visible).toBe(true);
+    });
+
     test("showErrorMsg(NOINPUTERRORMSG, blk) shows only the text banner and arrow without legacy SVG", () => {
         renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note");
 
         expect(activity.errorArtwork.noinput.visible).toBe(false);
         expect(activity.errorArtwork.noinput.updateCache).not.toHaveBeenCalled();
-        expect(activity.errorMsgText.parent.visible).toBe(true);
+        expect(activity.errorMsgText.parent.visible).toBe(false);
         expect(activity.errorMsgText.text).toBe(global.NOINPUTERRORMSG);
         expect(activity.errorMsgText.parent.updateCache).toHaveBeenCalledTimes(1);
         expect(activity.errorText.classList.add).toHaveBeenCalledWith("show");
@@ -1002,7 +1019,7 @@ describe("AlertRenderer NOINPUTERRORMSG handling (#6843)", () => {
 
         delete activity.errorArtwork.noinput;
         expect(() => renderer.showErrorMsg(global.NOINPUTERRORMSG)).not.toThrow();
-        expect(activity.errorMsgText.parent.visible).toBe(true);
+        expect(activity.errorMsgText.parent.visible).toBe(false);
         expect(activity.errorTextContent.textContent).toBe(global.NOINPUTERRORMSG);
     });
 
