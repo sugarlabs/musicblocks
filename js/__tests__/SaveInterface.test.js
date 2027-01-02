@@ -431,6 +431,31 @@ describe("save HTML methods", () => {
         expect(file).toContain("<div>Mock Exported Data</div>");
     });
 
+    it.each([
+        ["Docs/guide/index.html", "https://musicblocks.sugarlabs.org/Docs/guide/index.html"],
+        [
+            "TurtleDocs/guide/index.html",
+            "https://musicblocks.sugarlabs.org/TurtleDocs/guide/index.html"
+        ],
+        ["https://example.org/guia/index.html", "https://example.org/guia/index.html"]
+    ])("should link a saved project with the guide url %s to %s", (guideURL, expected) => {
+        const originalGuideURL = global.GUIDEURL;
+        global.GUIDEURL = guideURL;
+        try {
+            const si = new SaveInterface({
+                prepareExport: jest.fn(() => "[]"),
+                PlanetInterface: undefined
+            });
+            const saved = new DOMParser().parseFromString(si.prepareHTML(), "text/html");
+            const link = [...saved.querySelectorAll("a")].find(
+                a => a.textContent === "Music Blocks Guide"
+            );
+            expect(link.getAttribute("href")).toBe(expected);
+        } finally {
+            global.GUIDEURL = originalGuideURL;
+        }
+    });
+
     it("should escape HTML special characters in prepareHTML to prevent XSS", () => {
         const xssActivity = {
             beginnerMode: false,
