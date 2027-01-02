@@ -928,6 +928,45 @@ describe("Planet", () => {
             }
         });
 
+        it("ignores a delayed repo message for an inherited project record", async () => {
+            const ProjectStorage = require("../ProjectStorage.js");
+            const storage = new ProjectStorage(planet);
+            const inherited = { ProjectName: "old" };
+            const projects = Object.create({ previous: inherited });
+            storage.data = { Projects: projects };
+            storage.save = jest.fn().mockResolvedValue();
+            storage.init = jest.fn().mockResolvedValue();
+            storage.addGitRepoData = jest.fn().mockResolvedValue();
+            global.ProjectStorage.mockReturnValue(storage);
+            planet._postGitState = jest.fn();
+            planet.LocalPlanet = { updateProjects: jest.fn() };
+            const addListener = jest.spyOn(window, "addEventListener");
+            let onMessage;
+            try {
+                await planet.init();
+                onMessage = addListener.mock.calls.find(call => call[0] === "message")[1];
+                await onMessage({
+                    origin: window.location.origin,
+                    data: {
+                        type: "MB_GIT_CREATED",
+                        projectId: "previous",
+                        repoName: "old-song",
+                        displayName: "New Name"
+                    }
+                });
+
+                expect(inherited).toEqual({ ProjectName: "old" });
+                expect(Object.prototype.hasOwnProperty.call(projects, "previous")).toBe(false);
+                expect(storage.save).not.toHaveBeenCalled();
+                expect(storage.addGitRepoData).not.toHaveBeenCalled();
+                expect(planet._postGitState).not.toHaveBeenCalled();
+                expect(planet.LocalPlanet.updateProjects).not.toHaveBeenCalled();
+            } finally {
+                if (onMessage) window.removeEventListener("message", onMessage);
+                addListener.mockRestore();
+            }
+        });
+
         it("links a created repo to the project tracking started in", async () => {
             const addListener = jest.spyOn(window, "addEventListener");
             mockProjectStorage.data = { Projects: { guitar: {} } };
