@@ -589,8 +589,16 @@ class EmbeddedGraphicsScheduler {
             for (let t = 0; t < NOTEDIV / tur.singer.dispatchFactor; t++) {
                 const deltaTime = waitTime + t * stepTime * tur.singer.dispatchFactor;
                 const steps = NOTEDIV / tur.singer.dispatchFactor;
+                let phase = "middle";
+                if (steps === 1) {
+                    phase = undefined;
+                } else if (t === 0) {
+                    phase = "first";
+                } else if (t === steps - 1) {
+                    phase = "last";
+                }
                 this._runLater(tur, deltaTime, readArgs, (angle, radius) =>
-                    tur.painter.doArc(angle / steps, radius)
+                    tur.painter.doArc(angle / steps, radius, phase)
                 );
             }
         }

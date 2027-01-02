@@ -996,7 +996,7 @@ describe("Drawing - doArc", () => {
     test("should call _doArcPart for a 90-degree arc", () => {
         const arcSpy = jest.spyOn(painter, "_doArcPart");
         painter.doArc(90, 100);
-        expect(arcSpy).toHaveBeenCalledWith(90, 100);
+        expect(arcSpy).toHaveBeenCalledWith(90, 100, true, true, "round");
         expect(arcSpy).toHaveBeenCalledTimes(1);
     });
 
@@ -1004,7 +1004,8 @@ describe("Drawing - doArc", () => {
         const arcSpy = jest.spyOn(painter, "_doArcPart");
         painter.doArc(180, 100);
         expect(arcSpy).toHaveBeenCalledTimes(2);
-        expect(arcSpy).toHaveBeenCalledWith(90, 100);
+        expect(arcSpy).toHaveBeenNthCalledWith(1, 90, 100, true, false, "round");
+        expect(arcSpy).toHaveBeenNthCalledWith(2, 90, 100, false, true, "round");
     });
 
     test("should break 360-degree arc into four 90-degree parts", () => {
@@ -1017,33 +1018,66 @@ describe("Drawing - doArc", () => {
         const arcSpy = jest.spyOn(painter, "_doArcPart");
         painter.doArc(135, 100);
         expect(arcSpy).toHaveBeenCalledTimes(2);
-        expect(arcSpy).toHaveBeenNthCalledWith(1, 90, 100);
-        expect(arcSpy).toHaveBeenNthCalledWith(2, 45, 100);
+        expect(arcSpy).toHaveBeenNthCalledWith(1, 90, 100, true, false, "round");
+        expect(arcSpy).toHaveBeenNthCalledWith(2, 45, 100, false, true, "round");
     });
 
     test("should handle negative angle by using factor -1", () => {
         const arcSpy = jest.spyOn(painter, "_doArcPart");
         painter.doArc(-90, 100);
-        expect(arcSpy).toHaveBeenCalledWith(-90, 100);
+        expect(arcSpy).toHaveBeenCalledWith(-90, 100, true, true, "round");
     });
 
     test("should convert negative radius to positive", () => {
         const arcSpy = jest.spyOn(painter, "_doArcPart");
         painter.doArc(90, -50);
-        expect(arcSpy).toHaveBeenCalledWith(90, 50);
+        expect(arcSpy).toHaveBeenCalledWith(90, 50, true, true, "round");
     });
 
     test("should handle small angle (less than 90)", () => {
         const arcSpy = jest.spyOn(painter, "_doArcPart");
         painter.doArc(45, 100);
         expect(arcSpy).toHaveBeenCalledTimes(1);
-        expect(arcSpy).toHaveBeenCalledWith(45, 100);
+        expect(arcSpy).toHaveBeenCalledWith(45, 100, true, true, "round");
     });
 
     test("should handle zero angle", () => {
         const arcSpy = jest.spyOn(painter, "_doArcPart");
         painter.doArc(0, 100);
         expect(arcSpy).not.toHaveBeenCalled();
+    });
+
+    test("the parts of an arc are stroked once, as one path", () => {
+        painter.doArc(270, 100);
+        expect(mockTurtle.ctx.beginPath).toHaveBeenCalledTimes(1);
+        expect(mockTurtle.ctx.stroke).toHaveBeenCalledTimes(1);
+        expect(mockTurtle.ctx.lineCap).toBe("round");
+    });
+
+    test("an arc drawn in steps has a round end only at its start and its end", () => {
+        // Each round end is a filled half circle; the arc itself is made of lines or stroked arcs.
+        const ends = linePart => {
+            mockTurtle.ctx.fill.mockClear();
+            painter.doArc(30, 100, linePart);
+            return mockTurtle.ctx.fill.mock.calls.length;
+        };
+        expect(["first", "middle", "last"].map(ends)).toEqual([1, 0, 1]);
+        expect(mockTurtle.ctx.lineCap).toBe("butt");
+
+        expect(ends(undefined)).toBe(0);
+        expect(mockTurtle.ctx.lineCap).toBe("round");
+    });
+
+    test.each([
+        ["the pen is up", () => painter.doPenUp(), 30],
+        ["a fill is open", () => (painter._fillState = true), 30],
+        ["the line is hollow", () => (painter._hollowState = true), 30],
+        ["the angle is 0", () => {}, 0]
+    ])("an arc drawn in steps adds no round ends when %s", (_, setUp, angle) => {
+        setUp();
+        painter.doArc(angle, 100, "first");
+        painter.doArc(angle, 100, "last");
+        expect(mockTurtle.ctx.fill).not.toHaveBeenCalled();
     });
 
     test("doArc should handle NaN or Infinity gracefully", () => {

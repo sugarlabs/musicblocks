@@ -585,8 +585,9 @@ class Painter {
      * @param end - end angle
      * @param anticlockwise - boolean value regarding whether arc is cw or acw
      * @param invert - boolean value regarding whether coordinates are inverted or not
+     * @param endPath - whether to stroke the path now, or leave it open for the next part
      */
-    _arc(cx, cy, ox, oy, x, y, radius, start, end, anticlockwise, invert) {
+    _arc(cx, cy, ox, oy, x, y, radius, start, end, anticlockwise, invert, endPath = true) {
         let nx, ny, sa, ea;
 
         const turtles = this.turtles;
@@ -705,9 +706,11 @@ class Painter {
             const nsteps = Math.max(Math.floor((radius * Math.abs(diff)) / 2), 10);
             this._svgArc(nsteps, cx, cy, radius, sa, ea, anticlockwise, true);
 
-            this.turtle.ctx.stroke();
-            if (!this._fillState) {
-                this.turtle.ctx.closePath();
+            if (endPath) {
+                this.turtle.ctx.stroke();
+                if (!this._fillState) {
+                    this.turtle.ctx.closePath();
+                }
             }
         } else {
             this.turtle.ctx.moveTo(nx, ny);
@@ -731,16 +734,19 @@ class Painter {
      * @private
      * @param angle - angle of arc
      * @param radius - radius of arc
+     * @param startPath - whether this part starts a new path
+     * @param endPath - whether this part strokes the path
+     * @param lineCap - canvas line cap for the path
      */
-    _doArcPart(angle, radius) {
+    _doArcPart(angle, radius, startPath = true, endPath = true, lineCap = "round") {
         this._processColor();
 
-        if (!this._fillState) {
+        if (startPath && !this._fillState) {
             if (this.turtle.ctx.lineWidth !== this.stroke) {
                 this.turtle.ctx.lineWidth = this.stroke;
             }
-            if (this.turtle.ctx.lineCap !== "round") {
-                this.turtle.ctx.lineCap = "round";
+            if (this.turtle.ctx.lineCap !== lineCap) {
+                this.turtle.ctx.lineCap = lineCap;
             }
             this.turtle.ctx.beginPath();
             this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
@@ -787,7 +793,8 @@ class Painter {
             oAngleRadians,
             oAngleRadians + angleRadians,
             anticlockwise,
-            true
+            true,
+            endPath
         );
 
         if (anticlockwise) {
@@ -1146,8 +1153,9 @@ class Painter {
      *
      * @param angle - angle of arc
      * @param radius - radius of arc
+     * @param linePart - "first", "middle" or "last" when drawing part of a longer arc
      */
-    doArc(angle, radius) {
+    doArc(angle, radius, linePart) {
         angle = Number(angle);
         radius = Number(radius);
         if (!Number.isFinite(angle) || !Number.isFinite(radius)) {
@@ -1173,14 +1181,53 @@ class Painter {
             factor = 1;
         }
 
-        const remainder = adeg % 90;
-        const n = Math.floor(adeg / 90);
-        for (let i = 0; i < n; i++) {
-            this._doArcPart(90 * factor, radius);
+        const parts = new Array(Math.floor(adeg / 90)).fill(90);
+        if (adeg % 90 > 0) {
+            parts.push(adeg % 90);
         }
-        if (remainder > 0) {
-            this._doArcPart(remainder * factor, radius);
+
+        // Stroke the parts as one path: separate strokes overlap at the joints,
+        // which shows as darker spots when the color is translucent.
+        // A hollow arc is an outline of each part, and a fill keeps its own path.
+        const onePath = !this._hollowState;
+        const capped = linePart && parts.length > 0 && onePath && !this._fillState && this._penDown;
+        if (capped && linePart === "first") {
+            this._drawArcCap(false);
         }
+        parts.forEach((part, i) => {
+            this._doArcPart(
+                part * factor,
+                radius,
+                !onePath || i === 0,
+                !onePath || i === parts.length - 1,
+                capped ? "butt" : "round"
+            );
+        });
+        if (capped && linePart === "last") {
+            this._drawArcCap(true);
+        }
+    }
+
+    /**
+     * Draws the round end of an arc that is drawn in several steps.
+     *
+     * @private
+     * @param {boolean} atEnd - true for the far end of the arc, false for its start
+     */
+    _drawArcCap(atEnd) {
+        const ctx = this.turtle.ctx;
+        const capAngle = (this.turtle.orientation * Math.PI) / 180;
+        this._processColor();
+        ctx.beginPath();
+        ctx.arc(
+            this.turtle.container.x,
+            this.turtle.container.y,
+            this.stroke / 2,
+            capAngle,
+            Math.PI + capAngle,
+            atEnd
+        );
+        ctx.fill();
     }
 
     /**
