@@ -756,13 +756,32 @@ function _directionDynamicVolume(directionEl) {
     return _dynamicVolume(directionEl.querySelector(":scope > direction-type > dynamics"));
 }
 
+function _normalizeStaffNumber(value) {
+    if (value === null || value === undefined || String(value).trim() === "") return null;
+    const number = Number(value);
+    return Number.isInteger(number) && number > 0 ? number : null;
+}
+
 // A numbered key applies to its staff. An unnumbered key applies to the part.
-function _mxmlStaffKey(attributesEl, staff) {
+function _updateStaffKeys(attributesEl, keyState) {
     const keys = [...attributesEl.querySelectorAll(":scope > key")];
-    const keyEl =
-        keys.find(key => Number(key.getAttribute("number")) === staff) ??
-        keys.find(key => !key.hasAttribute("number"));
-    return _readKeySignature(keyEl);
+    const unnumberedKey = _readKeySignature(keys.find(key => !key.hasAttribute("number")));
+    if (unnumberedKey !== null) {
+        keyState.partKey = unnumberedKey;
+        keyState.staffKeys.clear();
+    }
+    for (const keyEl of keys) {
+        if (!keyEl.hasAttribute("number")) continue;
+        const staffNumber = _normalizeStaffNumber(keyEl.getAttribute("number"));
+        const key = _readKeySignature(keyEl);
+        if (staffNumber !== null && key !== null) {
+            keyState.staffKeys.set(staffNumber, key);
+        }
+    }
+}
+
+function _resolveStaffKey(keyState, staff) {
+    return keyState.staffKeys.get(staff) ?? keyState.partKey;
 }
 
 // Reverse the exporter's fifths = majorTonicFifths + modeOffset formula to
@@ -2289,7 +2308,7 @@ function _applySlurs(
  * sees, since a tied note is sung as one syllable.
  *
  * @param {Element} partEl - a MusicXML <part> element
- * @param {number} staff - staff number of the imported voice
+ * @param {number} initialStaff - staff number of the voice's first note
  * @param {string} importedVoice - voice identifier for matching directions
  * @param {{root: string, mode: string}} initialKey
  * @param {number} blockId - the next free block id (the preamble's last id + 1)
@@ -2304,7 +2323,7 @@ function _applySlurs(
  */
 function _processPart(
     partEl,
-    staff,
+    initialStaff,
     importedVoice,
     initialKey,
     blockId,
@@ -2354,9 +2373,10 @@ function _processPart(
     let currentTempoBpm = initialTempoBpm;
     let nextTempoIndex = 0;
     let pendingVolumes = [];
-    let currentKey = initialKey;
+    const keyState = { partKey: { root: "C", mode: "major" }, staffKeys: new Map() };
+    let currentStaff = initialStaff;
+    let emittedKey = initialKey;
     let pendingKey = null;
-    let deferredKey = null;
 
     const emitNote = (duration, content, lyrics = [], staccato = false, accent = false) => {
         let startId = blockId;
@@ -2368,6 +2388,7 @@ function _processPart(
             noteBlocks.push(...keyBlocks);
             prevId = blockId;
             blockId += keyBlocks.length;
+            emittedKey = pendingKey;
             pendingKey = null;
         }
         pendingVolumes.forEach(volume => {
@@ -2397,18 +2418,15 @@ function _processPart(
         noteIds.push(blockId);
         noteEndIds.push(blocks[blocks.length - 1][0]);
         noteTempoBpms.push(currentTempoBpm);
-        noteKeys.push(currentKey);
+        noteKeys.push(emittedKey);
         producedNotes = true;
         prevId = blocks[blocks.length - 1][0];
         blockId = prevId + 1;
     };
 
-    const applyDeferredKey = () => {
-        if (deferredKey !== null) {
-            currentKey = deferredKey;
-            pendingKey = deferredKey;
-            deferredKey = null;
-        }
+    const syncKey = staff => {
+        const key = _resolveStaffKey(keyState, staff);
+        pendingKey = key.root !== emittedKey.root || key.mode !== emittedKey.mode ? key : null;
     };
 
     // Slurs are matched per voice and number. A part with no <backup> keeps
@@ -2458,7 +2476,7 @@ function _processPart(
             tieStaccato = false;
             tieAccent = false;
         }
-        if (firstEndingBodyTie === null) applyDeferredKey();
+        if (firstEndingBodyTie === null) syncKey(currentStaff);
     };
 
     const emitTempo = tempoBpm => {
@@ -2505,15 +2523,7 @@ function _processPart(
                 if (divisionsText !== null) divisions = Number(divisionsText);
                 const transposeEl = _staffOneTranspose(child);
                 if (transposeEl !== null) interval = _transposeInterval(transposeEl);
-                const key = _mxmlStaffKey(child, staff);
-                const activeKey = deferredKey ?? currentKey;
-                if (key && (key.root !== activeKey.root || key.mode !== activeKey.mode)) {
-                    if (tieDuration !== null || firstEndingBodyTie !== null) deferredKey = key;
-                    else {
-                        currentKey = key;
-                        pendingKey = key;
-                    }
-                }
+                _updateStaffKeys(child, keyState);
                 continue;
             }
 
@@ -2539,6 +2549,7 @@ function _processPart(
                     flushTie();
                     const forwardVoice = _text(child, "voice")?.trim();
                     if (forwardVoice) trackVoice(forwardVoice, noteIds.length);
+                    syncKey(currentStaff);
                     emitNote([length, divisions * 4], null);
                     advanceOffset(length / divisions);
                 }
@@ -2622,7 +2633,7 @@ function _processPart(
                         repeat.bodyTieDurations = [];
                     }
                     if (firstEndingBodyTie?.repeat === repeat) {
-                        applyDeferredKey();
+                        syncKey(currentStaff);
                         firstEndingBodyTie = null;
                     }
                 }
@@ -2639,7 +2650,7 @@ function _processPart(
                             owner.firstEndingStartIndex = null;
                             owner.bodyTieDurations = [];
                             if (firstEndingBodyTie?.repeat === owner) {
-                                applyDeferredKey();
+                                syncKey(currentStaff);
                                 firstEndingBodyTie = null;
                             }
                         }
@@ -2664,6 +2675,7 @@ function _processPart(
                 child.querySelector(":scope > notations > articulations > staccato") !== null;
             const slurMarks = _slurMarks(child);
             const noteVoice = _text(child, "voice")?.trim() || "1";
+            const noteStaff = _normalizeStaffNumber(_text(child, "staff")) ?? 1;
             // A cue note shows another part's line during this one's rest
             // and MusicXML says it isn't played, but it still fills the time.
             const content = _noteContent(child, instrumentMap, interval);
@@ -2730,12 +2742,14 @@ function _processPart(
                     firstEndingBodyTie = hasTieStart
                         ? { ...firstEndingBodyTie, duration: combinedDuration }
                         : null;
-                    if (!hasTieStart) applyDeferredKey();
+                    if (!hasTieStart) {
+                        currentStaff = noteStaff;
+                        syncKey(currentStaff);
+                    }
                     advanceOffset((duration[0] * 4) / duration[1]);
                     continue;
                 }
                 firstEndingBodyTie = null;
-                applyDeferredKey();
             }
 
             // Only a note that both has a tie stop and shares the open tie's
@@ -2768,12 +2782,15 @@ function _processPart(
                     emitNote(combined, tieContent, tieLyrics, tieStaccato, tieAccent);
                     tieDuration = null;
                     tieContent = null;
-                    applyDeferredKey();
+                    currentStaff = noteStaff;
+                    syncKey(currentStaff);
                     tieLyrics = [];
                     tieStaccato = false;
                     tieAccent = false;
                 }
             } else if (hasTieStart && !hasTieStop) {
+                currentStaff = noteStaff;
+                syncKey(currentStaff);
                 tieDuration = duration;
                 tieContent = content;
                 tieVoice = noteVoice;
@@ -2782,6 +2799,8 @@ function _processPart(
                 // Only the first note of a tie is struck, so an accent on a later one adds none.
                 tieAccent = hasAccent;
             } else {
+                currentStaff = noteStaff;
+                syncKey(currentStaff);
                 emitNote(duration, content, lyrics, hasStaccato, hasAccent);
             }
 
@@ -2884,17 +2903,16 @@ function _buildPartBlocks(
     const firstNote = [...partEl.querySelectorAll(":scope > measure > note")].find(
         note => note.querySelector(":scope > chord, :scope > grace") === null
     );
-    const staff = Number(firstNote && _text(firstNote, "staff")) || 1;
+    const initialStaff = _normalizeStaffNumber(firstNote && _text(firstNote, "staff")) ?? 1;
     const importedVoice = (firstNote && _text(firstNote, "voice")?.trim()) || "1";
-    let initialKey = null;
+    const initialKeyState = { partKey: { root: "C", mode: "major" }, staffKeys: new Map() };
     const firstMeasure = partEl.querySelector(":scope > measure");
     for (const child of firstMeasure?.children ?? []) {
         if (child.matches("note, forward, backup")) break;
         if (child.tagName !== "attributes") continue;
-        initialKey = _mxmlStaffKey(child, staff);
-        if (initialKey !== null) break;
+        _updateStaffKeys(child, initialKeyState);
     }
-    const keySignature = initialKey ?? { root: "C", mode: "major" };
+    const keySignature = _resolveStaffKey(initialKeyState, initialStaff);
     const { preamble, settimbreId, nextBlockId } = _buildPreamble(
         startId,
         title,
@@ -2907,7 +2925,7 @@ function _buildPartBlocks(
     );
     const { noteBlocks, producedNotes, lastBlockId, firstBlockId, slurBlockCount } = _processPart(
         partEl,
-        staff,
+        initialStaff,
         importedVoice,
         keySignature,
         nextBlockId,

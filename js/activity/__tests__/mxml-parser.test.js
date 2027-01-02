@@ -163,6 +163,64 @@ test.each([false, true])(
     }
 );
 
+test("tracks staff-specific keys when a voice changes staff mid-part", async () => {
+    const note = (step, staff) =>
+        `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>${staff}</staff></note>`;
+    const xml = `<score-partwise version="4.0">
+        <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1">
+            <measure number="1">
+                <attributes>
+                    <divisions>1</divisions>
+                    <key number="1"><fifths>1</fifths></key>
+                    <key number="2"><fifths>-1</fifths></key>
+                    <staves>2</staves>
+                </attributes>
+                ${note("G", 1)}
+            </measure>
+            <measure number="2">
+                <attributes><key number="2"><fifths>2</fifths></key></attributes>
+                ${note("D", 2)}
+            </measure>
+            <measure number="3">
+                ${note("G", 1)}
+            </measure>
+        </part>
+    </score-partwise>`;
+
+    const { blocks } = await parseAndCapture(xml);
+    const keys = blocks.filter(block => blockName(block) === "setkey2");
+    expect(keys.map(key => blocks[key[4][1]][1][1].value)).toEqual(["G", "D", "G"]);
+    expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+});
+
+test("applies an earlier other-staff key when a voice switches staff without a new declaration", async () => {
+    const note = (step, staff) =>
+        `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>${staff}</staff></note>`;
+    const xml = `<score-partwise version="4.0">
+        <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1">
+            <measure number="1">
+                <attributes>
+                    <divisions>1</divisions>
+                    <key number="1"><fifths>1</fifths></key>
+                    <key number="2"><fifths>-1</fifths></key>
+                    <staves>2</staves>
+                </attributes>
+                ${note("G", 1)}
+            </measure>
+            <measure number="2">
+                ${note("F", 2)}
+            </measure>
+        </part>
+    </score-partwise>`;
+
+    const { blocks } = await parseAndCapture(xml);
+    const keys = blocks.filter(block => blockName(block) === "setkey2");
+    expect(keys.map(key => blocks[key[4][1]][1][1].value)).toEqual(["G", "F"]);
+    expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+});
+
 test.each([
     ['<attributes><key number="+01"><fifths>1</fifths></key></attributes>', "", ["G"]],
     ["", "<attributes><key><fifths>1</fifths></key></attributes>", ["C", "G"]]
