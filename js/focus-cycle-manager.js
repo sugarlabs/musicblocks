@@ -465,12 +465,14 @@ class FocusCycleManager {
             const toolbars = document.getElementById("toolbars");
             if (!toolbars) return;
             // Prefer the last button the user was on; fallback to first visible.
+            // Skip disabled buttons, such as Redo once an edit clears its history.
+            const canFocus = el => this._visible(el) && el.getAttribute("aria-disabled") !== "true";
             let target = this._lastFocusedButton;
-            if (!target || !toolbars.contains(target) || !this._visible(target)) {
+            if (!target || !toolbars.contains(target) || !canFocus(target)) {
                 const buttons = Array.from(
                     toolbars.querySelectorAll('[tabindex="0"], a[role="button"], button')
                 );
-                target = buttons.find(b => this._visible(b)) || toolbars;
+                target = buttons.find(canFocus) || toolbars;
             }
             if (container) container.classList.add("focus-zone-active");
             target.focus({ preventScroll: true });

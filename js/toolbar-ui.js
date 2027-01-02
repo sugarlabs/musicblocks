@@ -11,7 +11,7 @@
 
 /*
   global _THIS_IS_MUSIC_BLOCKS_, docById, doSVG, fnBrowserDetect,
-  makeKeyboardAccessible, saveButton, saveButtonAdvanced, PracticeUI
+  makeKeyboardAccessible, saveButton, saveButtonAdvanced, PracticeUI, pubsub
 */
 
 /* exported ToolbarUI */
@@ -73,6 +73,7 @@ class ToolbarUI {
         this._recordDropdownArrowClickHandler = null;
         this._recordDropdownOutsideClickHandler = null;
         this._dimTimeout = null;
+        this._historyChangedHandler = null;
     }
 
     /**
@@ -104,6 +105,15 @@ class ToolbarUI {
      */
     dispose() {
         this._cleanupRecordDropdownListeners();
+        if (
+            this._historyChangedHandler &&
+            typeof pubsub !== "undefined" &&
+            pubsub &&
+            typeof pubsub.off === "function"
+        ) {
+            pubsub.off("historyChanged", this._historyChangedHandler);
+            this._historyChangedHandler = null;
+        }
         if (this._dimTimeout) {
             clearTimeout(this._dimTimeout);
             this._dimTimeout = null;
@@ -127,6 +137,8 @@ class ToolbarUI {
                 ["mb-logo", _("About Music Blocks")],
                 ["play", _("Play")],
                 ["stop", _("Stop")],
+                ["undoButton", _("Undo")],
+                ["redoButton", _("Redo")],
                 ["record", _("Record")],
                 ["recordDropdownArrow", _("Record options")],
                 ["Full screen", _("Enter Fullscreen")],
@@ -211,6 +223,8 @@ class ToolbarUI {
                 ["mb-logo", _("About Turtle Blocks")],
                 ["play", _("Play")],
                 ["stop", _("Stop")],
+                ["undoButton", _("Undo")],
+                ["redoButton", _("Redo")],
                 ["record", _("Record")],
                 ["recordDropdownArrow", _("Record options")],
                 ["Full screen", _("Enter Fullscreen")],
@@ -534,6 +548,104 @@ class ToolbarUI {
             saveButtonAdvanced.className = "";
             recordButton.classList.remove("grey-text", "inactiveLink");
         };
+    }
+
+    /**
+     * Renders the undo and redo buttons and keeps them in sync with the
+     * workspace history.
+     *
+     * A click runs the same Blocks methods the Ctrl+Z / Ctrl+Y shortcuts run,
+     * so there is a single undo and redo implementation behind both.
+     *
+     * @public
+     * @returns {void}
+     */
+    renderUndoRedoIcons() {
+        const undoButton = docById("undoButton");
+        const redoButton = docById("redoButton");
+        if (!undoButton || !redoButton) return;
+
+        const runHistoryAction = methodName => {
+            const blocks = this.activity?.blocks;
+            if (!blocks || typeof blocks[methodName] !== "function") return;
+
+            const result = blocks[methodName]();
+            if (result && typeof result.then === "function") {
+                // Undo and redo run through a queue; refresh once the step
+                // has actually moved the stacks.
+                result.then(
+                    () => this.updateUndoRedoState(),
+                    () => this.updateUndoRedoState()
+                );
+            } else {
+                this.updateUndoRedoState();
+            }
+        };
+
+        const wireButton = (button, methodName) => {
+            // Toolbar navigation skips disabled buttons, so without this the
+            // first Space press after a button is enabled would do nothing.
+            makeKeyboardAccessible(button);
+            button.addEventListener("click", event => {
+                event.preventDefault();
+                if (button.getAttribute("aria-disabled") === "true") return;
+                runHistoryAction(methodName);
+            });
+        };
+
+        wireButton(undoButton, "undoAction");
+        wireButton(redoButton, "redoAction");
+
+        // History changes from many places (palette drags, block moves, value
+        // edits, undo and redo), so Blocks announces each change rather than
+        // every caller updating the buttons itself.
+        if (
+            typeof pubsub !== "undefined" &&
+            pubsub &&
+            typeof pubsub.on === "function" &&
+            !this._historyChangedHandler
+        ) {
+            this._historyChangedHandler = () => this.updateUndoRedoState();
+            pubsub.on("historyChanged", this._historyChangedHandler);
+        }
+
+        this.updateUndoRedoState();
+    }
+
+    /**
+     * Matches the undo and redo buttons to the current workspace history.
+     * A button is disabled when the stack behind it is empty, so it never
+     * offers an action that would do nothing.
+     *
+     * @public
+     * @returns {void}
+     */
+    updateUndoRedoState() {
+        const blocks = this.activity?.blocks;
+        const canUndo = Array.isArray(blocks?.actionHistory) && blocks.actionHistory.length > 0;
+        const canRedo =
+            Array.isArray(blocks?.redoActionHistory) && blocks.redoActionHistory.length > 0;
+
+        this._setHistoryButtonEnabled(docById("undoButton"), canUndo);
+        this._setHistoryButtonEnabled(docById("redoButton"), canRedo);
+    }
+
+    /**
+     * Applies the enabled or disabled look and semantics to one history button.
+     *
+     * @private
+     * @param {HTMLElement} button - The undo or redo button.
+     * @param {boolean} enabled - Whether the button can run its action.
+     * @returns {void}
+     */
+    _setHistoryButtonEnabled(button, enabled) {
+        if (!button || typeof button.setAttribute !== "function") return;
+
+        button.setAttribute("aria-disabled", enabled ? "false" : "true");
+        button.setAttribute("tabindex", enabled ? "0" : "-1");
+        if (button.classList && typeof button.classList.toggle === "function") {
+            button.classList.toggle("history-button-disabled", !enabled);
+        }
     }
 
     /**
@@ -1870,9 +1982,9 @@ class ToolbarUI {
         const getNavigableButtons = () => {
             // Main toolbar button selectors
             const mainSelectors =
-                "#play, #stop, #record, #recordDropdownArrow, #gitProjectBtn, #newFile, #load, " +
-                "#saveButton, #saveButtonAdvanced, #planetIcon, #FullScreen, #helpIcon, " +
-                "#installButton, #toggleAuxBtn";
+                "#undoButton, #redoButton, #play, #stop, #record, #recordDropdownArrow, " +
+                "#gitProjectBtn, #newFile, #load, #saveButton, #saveButtonAdvanced, " +
+                "#planetIcon, #FullScreen, #helpIcon, #installButton, #toggleAuxBtn";
 
             // Aux toolbar button selectors (Option A: Playback & Inspection, Workspace & Tools, Preferences & Modes)
             const auxSelectors =
@@ -1883,6 +1995,15 @@ class ToolbarUI {
 
             const isVisible = btn => {
                 const style = window.getComputedStyle(btn);
+                // Undo and redo stay in the toolbar when disabled, but arrow-key
+                // navigation skips them until there is history to move through.
+                // One disabled while focused stays, so the arrows move on from it.
+                if (
+                    btn.getAttribute("aria-disabled") === "true" &&
+                    btn !== document.activeElement
+                ) {
+                    return false;
+                }
                 return style.display !== "none" && style.visibility !== "hidden";
             };
 
@@ -1948,6 +2069,11 @@ class ToolbarUI {
                     });
                 }
             });
+
+            // Undo and redo join and leave the list as the history changes, so
+            // follow the focused button rather than its old position.
+            const focusedIndex = buttons.allButtons.indexOf(document.activeElement);
+            if (focusedIndex >= 0) currentFocusIndex = focusedIndex;
 
             // Clamp currentFocusIndex to valid range
             if (currentFocusIndex >= buttons.allButtons.length) {
@@ -2393,6 +2519,9 @@ class ToolbarUI {
          * Allows clicking on toolbar background to focus it
          */
         toolbars.addEventListener("click", event => {
+            // Undo and redo focus themselves. Refocusing the toolbar restores a
+            // position, which their clicks can shift onto a neighbour.
+            if (event.target.closest("#undoButton, #redoButton")) return;
             if (event.target === toolbars || event.target.closest("nav")) {
                 toolbars.focus();
             }

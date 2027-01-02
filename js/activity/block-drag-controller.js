@@ -1377,6 +1377,11 @@ class BlockDragController {
                             }
 
                             await delayExecution(75);
+                            /** The project may have been replaced while waiting. */
+                            if (myBlock.trash) {
+                                blocks.isBlockMoving = false;
+                                return;
+                            }
                             /**
                              * A previously disconnected name may have left
                              * an entry in the palette we need to remove.
@@ -1408,6 +1413,10 @@ class BlockDragController {
                             blocks.newStorein2Block(myBlock.value);
                             blocks.newNamedboxBlock(myBlock.value);
                             await delayExecution(50);
+                            if (myBlock.trash) {
+                                blocks.isBlockMoving = false;
+                                return;
+                            }
                             blocks.activity.palettes.updatePalettes("boxes");
                         }
                     }
@@ -1636,6 +1645,7 @@ class BlockDragController {
             if (move.oldX !== move.newX || move.oldY !== move.newY || !sameDock) {
                 blocks.actionHistory.push(move);
                 blocks.redoActionHistory = [];
+                blocks._historyChanged?.();
             }
         }
 

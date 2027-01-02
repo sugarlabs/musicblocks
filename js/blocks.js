@@ -6066,6 +6066,7 @@ class Blocks {
                     stopWaiting();
                     this.actionHistory.push({ type: "restore", blockId: data.firstBlock });
                     this.redoActionHistory = [];
+                    this._historyChanged();
                 };
                 const onFailed = data => {
                     if (data && data.token === loadToken) stopWaiting();
@@ -9608,6 +9609,18 @@ class Blocks {
         this.redoAction = () => this._queueHistoryStep(this._redoStep);
 
         /**
+         * Tell listeners that the undo or redo stack changed. The toolbar
+         * listens for this so its Undo and Redo buttons match the history.
+         * @private
+         * @returns {void}
+         */
+        this._historyChanged = () => {
+            if (typeof pubsub !== "undefined" && pubsub && typeof pubsub.emit === "function") {
+                pubsub.emit("historyChanged");
+            }
+        };
+
+        /**
          * Keep only the newest 100 trashed stacks and permanently dispose
          * stacks that fall outside the restorable trash-history window.
          * @public
@@ -9643,6 +9656,7 @@ class Blocks {
 
                 this.actionHistory = this.actionHistory.filter(isStillRestorable);
                 this.redoActionHistory = this.redoActionHistory.filter(isStillRestorable);
+                this._historyChanged();
 
                 // A move outlives an argument its saved slots name; only the slots go.
                 for (const action of [...this.actionHistory, ...this.redoActionHistory]) {
@@ -9708,6 +9722,7 @@ class Blocks {
             }
 
             redoHistory.push(action);
+            this._historyChanged();
             this.isUndoingOrRedoing = false;
 
             // Cache DOM element reference for performance
@@ -9758,6 +9773,7 @@ class Blocks {
             }
 
             history.push(action);
+            this._historyChanged();
             this.isUndoingOrRedoing = false;
         };
 
@@ -9800,6 +9816,7 @@ class Blocks {
                     from
                 });
                 this.redoActionHistory = [];
+                this._historyChanged();
             }
 
             this.trimTrashHistory();

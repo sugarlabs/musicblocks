@@ -2651,6 +2651,7 @@ class Block {
         }
         this.blocks.actionHistory.push(action);
         this.blocks.redoActionHistory = [];
+        this.blocks._historyChanged?.();
     }
 
     /**
@@ -2678,6 +2679,7 @@ class Block {
         };
         this.blocks.actionHistory.push(action);
         this.blocks.redoActionHistory = [];
+        this.blocks._historyChanged?.();
         return reservation;
     }
 
@@ -2711,6 +2713,7 @@ class Block {
                     this.blocks.redoActionHistory = reservation.redoActionHistory;
                 }
             }
+            this.blocks._historyChanged?.();
             return;
         }
 
@@ -2719,6 +2722,7 @@ class Block {
         if (wasLatestAction && this.blocks.redoActionHistory.length === 0) {
             this.blocks.redoActionHistory = reservation.redoActionHistory;
         }
+        this.blocks._historyChanged?.();
     }
 
     /**

@@ -3253,6 +3253,8 @@ describe("Blocks Foundation", () => {
                 blocks.selectedStack = 0;
                 blocks.selectedBlocksObj = [[0, "forward", 0, 0, [null, null, null]]];
                 blocks.loadNewBlocks = jest.fn(() => 7);
+                const historyChanged = jest.fn();
+                global.pubsub.on("historyChanged", historyChanged);
 
                 try {
                     blocks.pasteStack();
@@ -3260,6 +3262,7 @@ describe("Blocks Foundation", () => {
 
                     global.pubsub.emit("finishedLoading", { token: 7, firstBlock: 42 });
                     expect(blocks.actionHistory).toEqual([{ type: "restore", blockId: 42 }]);
+                    expect(historyChanged).toHaveBeenCalledTimes(1);
                 } finally {
                     global.pubsub = savedPubsub;
                 }
