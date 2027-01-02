@@ -512,15 +512,7 @@ function setupToneActions(activity) {
 
             tur.singer.pitchShift.push(shift);
 
-            const listenerName = activity.logo.constructListenerName("pitchshift", blk, turtle);
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            setClampListener(tur, turtle, blk, listenerName, () => {
+            activity.logo.setClampListener("pitchshift", blk, turtle, () => {
                 tur.singer.pitchShift.pop();
             });
         }
