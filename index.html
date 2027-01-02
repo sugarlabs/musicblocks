@@ -167,7 +167,7 @@
      loader.js and activity.js read those globals. -->
         <script src="js/releaseconfig.js"></script>
 
-        <script src="dist/vendor.min.js"></script>
+        <script src="dist/vendor.min.js" defer></script>
         <link
             rel="preload"
             href="https://code.jquery.com/ui/1.14.2/themes/base/jquery-ui.css"
@@ -242,8 +242,8 @@
             type="font/woff2"
             crossorigin="anonymous"
         />
-        <script src="js/js-export/ast2blocks.config.js"></script>
-        <script src="js/utils/ast2blocks-config-ready.js"></script>
+        <script src="js/js-export/ast2blocks.config.js" defer></script>
+        <script src="js/utils/ast2blocks-config-ready.js" defer></script>
     </head>
 
     <body id="body" data-title="index">
@@ -265,7 +265,7 @@
                     top: 0;
                     left: 0;
                     width: 100%;
-                    height: calc(var(--vh) * 100);
+                    height: calc(var(--vh, 1vh) * 100);
                     display: flex;
                     flex-direction: column;
                     align-items: center;
@@ -283,7 +283,9 @@
                     class="loading-text"
                     id="loadingText"
                     style="color: #333; margin-top: 2rem; min-height: 1.5em; font-size: 1.2rem"
-                ></div>
+                >
+                    Loading...
+                </div>
             </div>
         </header>
 
