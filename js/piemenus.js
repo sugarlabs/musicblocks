@@ -801,43 +801,14 @@ const piemenuPitches = (block, noteLabels, noteValues, accidentals, note, accide
 
     block._pitchWheel.navigateWheel(i);
 
-    const OFFSET = {
-        major: 1,
-        dorian: 2,
-        phrygian: 3,
-        lydian: 4,
-        mixolydian: 5,
-        minor: 6,
-        locrian: 7
-    };
-
-    const ROTATION = { A: 2, B: 1, C: 0, D: 6, E: 5, F: 4, G: 3 };
-
-    const k = OFFSET[block.activity.KeySignatureEnv[1]];
-
-    let key;
-    const attrList = ["", SHARP, FLAT];
-    for (const j in attrList) {
-        for (const i in NOTENAMES) {
-            const tempScale = buildScale(NOTENAMES[i] + attrList[j] + " major")[0];
-            if (tempScale[k - 1] === block.activity.KeySignatureEnv[0]) {
-                key = NOTENAMES[i] + attrList[j];
-                break;
-            }
-        }
-        if (key !== undefined) {
-            break;
-        }
-    }
-    if (key === undefined) {
-        key = block.activity.KeySignatureEnv[0] || "C";
-    }
-    let scale = buildScale(key + " major")[0];
-    scale = scale.splice(0, scale.length - 1);
-
-    for (let j = 0; j < ROTATION[key[0]]; j++) {
-        scale.push(scale.shift());
-    }
+    // The notes of the chosen key, from C to B. A note the mode doesn't use stays
+    // natural. If it uses a note twice, the key's own note is taken, or else the
+    // one with fewer accidentals.
+    const [keyName, modeName] = block.activity.KeySignatureEnv;
+    const keyNotes = [...buildScale((keyName || "C") + " " + modeName)[0]];
+    keyNotes.sort((a, b) => a.length - b.length);
+    if (keyName) keyNotes.unshift(keyName);
+    const scale = NOTENAMES.map(name => keyNotes.find(note => note[0] === name) || name);
 
     // Auto-selection of sharps and flats in fixed solfege handles the
     // case of opening the pie-menu, not whilst in the pie-menu.

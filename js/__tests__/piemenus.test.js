@@ -461,6 +461,100 @@ describe("piemenus behavioral tests", () => {
         });
     });
 
+    describe("accidentals from the chosen key", () => {
+        const accidentals = ["𝄪", "♯", "♮", "♭", "𝄫"];
+        const solfnotes = ["ti", "la", "sol", "fa", "mi", "re", "do"];
+        const notenotes = ["B", "A", "G", "F", "E", "D", "C"];
+        let mockedBuildScale;
+
+        beforeEach(() => {
+            mockedBuildScale = global.buildScale;
+            global.buildScale = require("../utils/musicutils-buildscale").buildScale;
+        });
+
+        afterEach(() => {
+            global.buildScale = mockedBuildScale;
+        });
+
+        // Opens the pitch menu on each note, from C to B, and returns the notes it leaves.
+        const openOnEachNote = (key, mode, name = "notename") => {
+            const notes = name === "solfege" ? solfnotes : notenotes;
+            mockBlock.activity.KeySignatureEnv = [key, mode, false];
+            mockBlock.name = name;
+            return [...notes].reverse().map(note => {
+                mockBlock.value = note;
+                piemenuPitches(mockBlock, notes, notes, accidentals, note, "");
+                expect(mockBlock.text.text).toBe(mockBlock.value);
+                return mockBlock.value;
+            });
+        };
+
+        test.each([
+            ["A", "natural minor", "C D E F G A B"],
+            ["A", "aeolian", "C D E F G A B"],
+            ["A", "harmonic minor", "C D E F G♯ A B"],
+            ["A", "melodic minor", "C D E F♯ G♯ A B"],
+            ["C", "natural minor", "C D E♭ F G A♭ B♭"],
+            ["C", "hungarian", "C D E♭ F♯ G A♭ B"],
+            ["G♭", "minor", "C♭ D♭ E𝄫 F♭ G♭ A♭ B𝄫"],
+            // Has both B𝄫 and B♭
+            ["E♭", "minor blues", "C D♭ E♭ F G♭ A♭ B♭"],
+            // Have the key's own note and its natural
+            ["F♯", "bebop", "C♯ D♯ E F♯ G♯ A♯ B"],
+            ["E♭", "spanish", "C D♭ E♭ F G A B"]
+        ])("uses the notes of %s %s", (key, mode, notes) => {
+            expect(openOnEachNote(key, mode)).toEqual(notes.split(" "));
+        });
+
+        test.each([
+            ["A", "major", "C♯ D E F♯ G♯ A B"],
+            ["A", "ionian", "C♯ D E F♯ G♯ A B"],
+            ["A", "minor", "C D E F G A B"],
+            ["D", "dorian", "C D E F G A B"],
+            ["E♭", "lydian", "C D E♭ F G A B♭"],
+            ["B♭", "mixolydian", "C D E♭ F G A♭ B♭"]
+        ])("still uses the notes of %s %s", (key, mode, notes) => {
+            expect(openOnEachNote(key, mode)).toEqual(notes.split(" "));
+        });
+
+        test("leaves a note natural when the mode skips it or also has it natural", () => {
+            expect(openOnEachNote("A", "minor pentatonic")).toEqual(notenotes.slice().reverse());
+            // C E♭ F G♭ G B♭
+            expect(openOnEachNote("C", "minor blues")).toEqual([
+                "C",
+                "D",
+                "E♭",
+                "F",
+                "G",
+                "A",
+                "B♭"
+            ]);
+        });
+
+        test("uses the key's notes for a solfege block, on opening and when turning the wheel", async () => {
+            expect(openOnEachNote("A", "harmonic minor", "solfege")).toEqual([
+                "do",
+                "re",
+                "mi",
+                "fa",
+                "sol♯",
+                "la",
+                "ti"
+            ]);
+
+            // From ti, turn to do and then to sol.
+            for (const [note, value] of [
+                ["do", "do"],
+                ["sol", "sol♯"]
+            ]) {
+                const i = solfnotes.indexOf(note);
+                mockBlock._pitchWheel.selectedNavItemIndex = i;
+                await mockBlock._pitchWheel.navItems[i].navigateFunction();
+                expect(mockBlock.value).toBe(value);
+            }
+        });
+    });
+
     describe("manual accidental persistence (Issue #9003)", () => {
         const noteLabels = ["C", "D", "E", "F", "G", "A", "B"];
         const noteValues = ["C", "D", "E", "F", "G", "A", "B"];
