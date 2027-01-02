@@ -362,7 +362,9 @@ const _timeModification = noteEl => {
  * A note's length as a Music Blocks [numerator, denominator] fraction.
  *
  * <duration> counts divisions. The <divisions> value gives the count per quarter
- * note. Use the written value as a fallback or when it gives the same length.
+ * note. Use the written value as a fallback, when it gives the same length, or
+ * when a tuplet's integer <duration> only differs by less than one division
+ * (notation-program rounding such as 85/86/85 at 256 divisions).
  *
  * A note with d dots lasts (2^(d+1) - 1) / (denominator * 2^d) of a whole note,
  * the same closed-form multiplier js/mxml.js's own exporter comments reference.
@@ -392,12 +394,23 @@ function _noteDuration(noteEl, divisions) {
         const [actual, normal] = _timeModification(noteEl);
         const writtenDuration = [(2 ** (dots + 1) - 1) * normal, denominator * 2 ** dots * actual];
 
-        if (
-            _isUsableFraction(writtenDuration) &&
-            (!hasEncodedDuration ||
-                writtenDuration[0] / writtenDuration[1] === encodedDuration[0] / encodedDuration[1])
-        ) {
-            return writtenDuration;
+        if (_isUsableFraction(writtenDuration)) {
+            const encodedDivisions = encodedDuration[0];
+            const expectedDivisions = (writtenDuration[0] / writtenDuration[1]) * 4 * divisions;
+            const isRoundedTuplet =
+                actual !== normal &&
+                Number.isInteger(encodedDivisions) &&
+                Number.isFinite(expectedDivisions) &&
+                Math.abs(encodedDivisions - expectedDivisions) < 1 - 1e-9;
+
+            if (
+                !hasEncodedDuration ||
+                writtenDuration[0] / writtenDuration[1] ===
+                    encodedDuration[0] / encodedDuration[1] ||
+                isRoundedTuplet
+            ) {
+                return writtenDuration;
+            }
         }
     }
 
@@ -986,7 +999,7 @@ function _tempoChanges(partEls) {
                     child.querySelector(":scope > chord, :scope > grace") === null
                 ) {
                     const [numerator, denominator] = _noteDuration(child, divisions);
-                    advanceOffset((numerator * 4) / denominator);
+                    advanceOffset((numerator / denominator) * 4);
                 }
             }
         });
@@ -2719,7 +2732,7 @@ function _processPart(
                         ? { ...firstEndingBodyTie, duration: combinedDuration }
                         : null;
                     if (!hasTieStart) applyDeferredKey();
-                    advanceOffset((duration[0] * 4) / duration[1]);
+                    advanceOffset((duration[0] / duration[1]) * 4);
                     continue;
                 }
                 firstEndingBodyTie = null;
@@ -2773,7 +2786,7 @@ function _processPart(
                 emitNote(duration, content, lyrics, hasStaccato, hasAccent);
             }
 
-            advanceOffset((duration[0] * 4) / duration[1]);
+            advanceOffset((duration[0] / duration[1]) * 4);
         }
         emitDueTempoChanges(measureIndex, Infinity);
     }

@@ -507,6 +507,68 @@ describe("Encoded note duration", () => {
         expect(numerator / denominator).toBe(1 / 12);
     });
 
+    it("keeps written triplet fractions when integer durations only round by less than one division", async () => {
+        const tripletNote = (step, duration) =>
+            `<note><pitch><step>${step}</step><octave>4</octave></pitch>` +
+            `<duration>${duration}</duration><type>eighth</type>` +
+            "<time-modification><actual-notes>3</actual-notes>" +
+            "<normal-notes>2</normal-notes></time-modification></note>";
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                tripletNote("C", 85) + tripletNote("D", 86) + tripletNote("E", 85),
+                "<divisions>256</divisions>"
+            )
+        );
+
+        expect(noteValues(blocks)).toEqual([
+            [2, 24],
+            [2, 24],
+            [2, 24]
+        ]);
+    });
+
+    it("keeps encoded tuplet durations when they differ by at least one division", async () => {
+        const tripletNote = (step, duration) =>
+            `<note><pitch><step>${step}</step><octave>4</octave></pitch>` +
+            `<duration>${duration}</duration><type>eighth</type>` +
+            "<time-modification><actual-notes>3</actual-notes>" +
+            "<normal-notes>2</normal-notes></time-modification></note>";
+        const { blocks } = await parseAndCapture(
+            scorePartwise(tripletNote("C", 84) + tripletNote("D", 87), "<divisions>256</divisions>")
+        );
+        const exact = await parseAndCapture(
+            scorePartwise(tripletNote("F", 5), "<divisions>12</divisions>")
+        );
+
+        expect(noteValues(blocks)).toEqual([
+            [84, 1024],
+            [87, 1024]
+        ]);
+        expect(noteValues(exact.blocks)).toEqual([[5, 48]]);
+    });
+
+    it("keeps beat offsets finite for extreme encoded durations", async () => {
+        const xml =
+            "<score-partwise><part id='P1'>" +
+            "<measure number='1'>" +
+            "<attributes><divisions>2.5e307</divisions></attributes>" +
+            "<direction><sound tempo='60'/></direction>" +
+            "<note><pitch><step>C</step><octave>4</octave></pitch>" +
+            "<duration>1e308</duration><type>quarter</type></note>" +
+            "<direction><sound tempo='120'/></direction>" +
+            "<note><pitch><step>D</step><octave>4</octave></pitch>" +
+            "<duration>1e308</duration><type>quarter</type></note>" +
+            "<backup><duration>1e308</duration></backup>" +
+            "<direction><sound tempo='90'/></direction>" +
+            "<note><pitch><step>E</step><octave>4</octave></pitch>" +
+            "<duration>1e308</duration><type>quarter</type></note>" +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+        expect(tempos(blocks)).toEqual([60, 120, 90, 60, 120, 90]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
     it.each([
         ["a missing duration", "", "<divisions>8</divisions>"],
         ["an empty duration", "<duration> </duration>", "<divisions>8</divisions>"],
