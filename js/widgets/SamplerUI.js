@@ -292,6 +292,12 @@ const SamplerUI = {
                         tunerContainer.remove();
                     }
                     this.tunerSegments = [];
+
+                    // Show the sampler canvas
+                    const samplerCanvas = docByClass("samplerCanvas")[0];
+                    if (samplerCanvas) {
+                        samplerCanvas.style.display = "block";
+                    }
                 }
             };
 
@@ -894,10 +900,7 @@ const SamplerUI = {
                         }
                     }
                 } else {
-                    activity.textMsg(_("Tuner stopped."), 3000);
-                    tunerAttempt++;
-                    this.tuner.stopTuner();
-                    tunerOn = false;
+                    stopTuner();
                 }
             };
 

@@ -1680,6 +1680,97 @@ describe("Sampler Widget", () => {
             expect(mockActivity.textMsg).not.toHaveBeenCalledWith(_("Tuner started."), 3000);
         });
 
+        describe("turning the tuner off", () => {
+            const waveformDisplay = () => docByClass("samplerCanvas")[0].style.display;
+
+            const expectTunerShown = () => {
+                expect(document.querySelectorAll("#tunerContainer")).toHaveLength(1);
+                expect(widget.tunerSegments.length).toBeGreaterThan(0);
+                expect(waveformDisplay()).toBe("none");
+            };
+
+            const expectWaveformRestored = () => {
+                expect(docById("tunerContainer")).toBeNull();
+                expect(widget.tunerSegments).toEqual([]);
+                expect(waveformDisplay()).toBe("block");
+            };
+
+            beforeEach(() => {
+                widget.init(mockActivity, 1);
+                document.body.appendChild(widgetWindow.getWidgetBody());
+            });
+
+            test("the Tuner button restores the waveform every time it is toggled off", async () => {
+                for (let cycle = 1; cycle <= 3; cycle++) {
+                    await widget._tunerBtn.onclick();
+                    expectTunerShown();
+
+                    await widget._tunerBtn.onclick();
+                    expectWaveformRestored();
+                    expect(widget.tuner.startTuner).toHaveBeenCalledTimes(cycle);
+                    expect(widget.tuner.stopTuner).toHaveBeenCalledTimes(cycle);
+                }
+            });
+
+            test("the Play button restores the waveform", async () => {
+                await widget._tunerBtn.onclick();
+                expectTunerShown();
+
+                widget.playBtn.onclick();
+
+                expectWaveformRestored();
+                expect(widget.tuner.stopTuner).toHaveBeenCalledTimes(1);
+            });
+
+            test("the Cents button keeps the waveform hidden until its panel is closed", async () => {
+                await widget._tunerBtn.onclick();
+
+                widget.centsSliderBtn.onclick();
+                expect(docById("tunerContainer")).toBeNull();
+                expect(docById("centAdjustmentContainer")).not.toBeNull();
+                expect(waveformDisplay()).toBe("none");
+
+                widget.centsSliderBtn.onclick();
+                expect(docById("centAdjustmentContainer")).toBeNull();
+                expectWaveformRestored();
+            });
+
+            test.each([
+                ["succeeds", (resolve, _reject) => resolve()],
+                [
+                    "is denied",
+                    (_resolve, reject) =>
+                        reject(new DOMException("Permission denied", "NotAllowedError"))
+                ]
+            ])(
+                "stopping a pending start restores the waveform, even if it later %s",
+                async (_outcome, settle) => {
+                    let settleStart;
+                    widget.tuner.startTuner.mockImplementationOnce(
+                        () =>
+                            new Promise((resolve, reject) => {
+                                settleStart = () => settle(resolve, reject);
+                            })
+                    );
+
+                    const startClick = widget._tunerBtn.onclick(); // permission prompt pending
+                    expectTunerShown();
+                    await widget._tunerBtn.onclick(); // user stops the tuner
+                    expectWaveformRestored();
+
+                    settleStart();
+                    await startClick;
+
+                    expectWaveformRestored();
+                    expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+                    expect(mockActivity.textMsg).not.toHaveBeenCalledWith(
+                        _("Tuner started."),
+                        3000
+                    );
+                }
+            );
+        });
+
         test("onclose does not call stopRecording/stopTuner when neither is active", () => {
             widget.init(mockActivity, 1);
 
