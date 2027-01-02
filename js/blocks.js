@@ -1911,6 +1911,98 @@ class Blocks {
         };
 
         /**
+         * Count the vspace blocks at the top of a note block's clamp.
+         * @param - note - the note block
+         * @private
+         * @returns {number}
+         */
+        this._countNoteVspaces = note => {
+            let count = 0;
+            let next = note.connections[2];
+            while (next !== null && this.blockList[next].name === "vspace") {
+                count += 1;
+                next = last(this.blockList[next].connections);
+            }
+            return count;
+        };
+
+        /**
+         * Keep enough vspace blocks at the top of a note block's clamp
+         * so that a tall note value does not cover the note's contents.
+         * @param - blk - the note block, or an argument block inside its value
+         * @private
+         * @returns {void}
+         */
+        this._adjustNoteVspaceBlocks = blk => {
+            let note = this.blockList[blk];
+            while (note && note.name !== "newnote" && note.isArgumentLikeBlock?.()) {
+                blk = note.connections[0];
+                note = this.blockList[blk];
+            }
+
+            if (!note || note.name !== "newnote" || note.trash || note.collapsed) return;
+
+            // A new note has one vspace, so never go below that.
+            const value = note.connections[1];
+            const wanted = Math.max(value === null ? 1 : this._getBlockSize(value) - 1, 1);
+
+            let count = this._countNoteVspaces(note);
+
+            if (count === wanted) return;
+
+            const redraw = () => {
+                this.adjustDocks(blk, true);
+                this.clampBlocksToCheck.push([blk, 0]);
+                this.adjustExpandableClampBlock();
+                this.activity.refreshCanvas();
+            };
+
+            if (count > wanted) {
+                for (; count > wanted; count--) {
+                    const vspace = this.blockList[note.connections[2]];
+                    const below = vspace.connections[1];
+                    note.connections[2] = below;
+                    if (below !== null) this.blockList[below].connections[0] = blk;
+                    vspace.connections = [null, null];
+                    vspace.trash = true;
+                    vspace.hide();
+                }
+                redraw();
+                return;
+            }
+
+            // The new block is only ready later, so the note may have
+            // changed by then: check again before inserting it.
+            const index = this.blockList.length;
+            this._makeNewBlockWithConnections("vspace", index, [null, null], () => {
+                const vspace = this.blockList[index];
+                const value = note.connections[1];
+                const needed = Math.max(value === null ? 1 : this._getBlockSize(value) - 1, 1);
+
+                if (
+                    this.blockList[blk] !== note ||
+                    note.trash ||
+                    note.collapsed ||
+                    this._countNoteVspaces(note) >= needed
+                ) {
+                    vspace.connections = [null, null];
+                    vspace.trash = true;
+                    vspace.hide();
+                    return;
+                }
+
+                const below = note.connections[2];
+                vspace.connections = [blk, below];
+                note.connections[2] = index;
+                if (below !== null) this.blockList[below].connections[0] = index;
+                redraw();
+
+                // Add another one if the note is still short.
+                this._adjustNoteVspaceBlocks(blk);
+            });
+        };
+
+        /**
          * Calculate the sum of the sizes of all the blocks a stack.
          * @param - blk - block number
          * @private
@@ -9407,12 +9499,25 @@ class Blocks {
 
             if (parentBlock.isArgClamp()) {
                 this._adjustArgClampBlock([parent]);
-            } else if (
-                parentBlock.isTwoArgBlock() ||
-                (parentBlock.isArgBlock() && parentBlock.isExpandableBlock())
-            ) {
-                this._adjustExpandableTwoArgBlock([parent]);
+            } else {
+                // Resize every argument block above the gap, not just the parent.
+                const resize = [];
+                let id = parent;
+                let block = parentBlock;
+                while (block) {
+                    if (
+                        block.isTwoArgBlock() ||
+                        (block.isArgBlock() && block.isExpandableBlock())
+                    ) {
+                        resize.push(id);
+                    }
+                    if (!block.isArgumentLikeBlock?.()) break;
+                    id = block.connections[0];
+                    block = this.blockList[id];
+                }
+                this._adjustExpandableTwoArgBlock(resize);
             }
+            this._adjustNoteVspaceBlocks(parent);
             for (let clamp = container; clamp !== null; clamp = this.insideExpandableBlock(clamp)) {
                 this.clampBlocksToCheck.push([clamp, 0]);
                 if (this.blockList[clamp].name === "ifthenelse") {
