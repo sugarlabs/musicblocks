@@ -1597,6 +1597,63 @@ describe("Blocks Foundation", () => {
                     });
                 });
 
+                it.each([true, false])(
+                    "keeps a loose caller through merge undo and redo (imported=%s)",
+                    async imported => {
+                        const [action, label, caller] = blocks.blockList;
+                        Object.assign(action, {
+                            name: "action",
+                            connections: [null, 1, null, null]
+                        });
+                        Object.assign(label, { name: "text", value: "example", connections: [0] });
+                        Object.assign(caller, {
+                            name: "nameddo",
+                            privateData: "example",
+                            connections: [null, null]
+                        });
+                        blocks.activity.palettes.removeActionPrototype = jest.fn();
+                        blocks.activity.palettes.updatePalettes = jest.fn();
+                        blocks.newNameddoBlock = jest.fn();
+                        blocks.actionHistory.push({
+                            type: "merge",
+                            blockIds: imported ? [0, 2] : [0]
+                        });
+
+                        await blocks.undoAction();
+                        expect(blocks.trashStacks.includes(2)).toBe(imported);
+                        expect(!!caller.trash).toBe(imported);
+                        expect(caller.hide).toHaveBeenCalledTimes(imported ? 1 : 0);
+                        expect(blocks.activity.palettes.removeActionPrototype).toHaveBeenCalledWith(
+                            "example"
+                        );
+
+                        await blocks.redoAction();
+                        expect(blocks.trashStacks).toEqual([]);
+                        expect(action.trash).toBe(false);
+                        expect(caller.trash).toBeFalsy();
+                        expect(caller.show).toHaveBeenCalledTimes(imported ? 1 : 0);
+                    }
+                );
+
+                it("includes a detached imported child but skips other stacks", async () => {
+                    parent.connections = [null, null];
+                    root.connections = [null, null];
+                    child.connections = [null, null];
+                    blocks.actionHistory.push({
+                        type: "merge",
+                        blockIds: [1],
+                        firstBlock: 1,
+                        endBlock: 3
+                    });
+
+                    await blocks.undoAction();
+                    expect(blocks.trashStacks).toEqual([1, 2]);
+                    expect(parent.hide).not.toHaveBeenCalled();
+                    await blocks.redoAction();
+                    expect(root.show).toHaveBeenCalled();
+                    expect(child.show).toHaveBeenCalled();
+                });
+
                 it("reconnects at the moved parent without losing the child, including redo", async () => {
                     blocks.sendStackToTrash(root);
                     parent.container.x = 350;
@@ -7175,6 +7232,95 @@ describe("Blocks Foundation", () => {
             delete global.pubsub;
         });
 
+        it("undoes a queued merge as one edit and leaves the previous paste alone", async () => {
+            const paste = { type: "restore", blockId: 0 };
+            blocks.actionHistory.push(paste);
+            blocks.redoActionHistory.push({ type: "restore", blockId: 10 });
+            blocks.adjustDocks = jest.fn();
+            blocks._processOneBlock = (b, blockObjs, offset) => {
+                const id = offset + b;
+                blocks.blockList[id] = { blockIndex: id, connections: blockObjs[b][4] };
+                if (blockObjs[b][4][0] === null) blocks._adjustTheseDocks.push(id);
+                setTimeout(() => blocks.cleanupAfterLoad(), 0);
+            };
+            blocks.sendStackToTrash = jest.fn();
+            mockActivity._restoreTrashById = jest.fn();
+
+            const first = nextLoadEvent("finishedLoading");
+            blocks.loadNewBlocks(makeBatch(1));
+            blocks.loadNewBlocks(
+                [
+                    [0, "print", 0, 0, [null, 1, null]],
+                    [1, ["text", { value: "hello" }], 0, 0, [0]],
+                    [2, "forward", 100, 100, [null, null, null]]
+                ],
+                true
+            );
+            await first;
+            expect(blocks.actionHistory).toEqual([paste]);
+            await nextLoadEvent("finishedLoading");
+            expect(blocks.redoActionHistory).toEqual([]);
+
+            await blocks.undoAction();
+            expect(blocks.actionHistory).toEqual([paste]);
+            expect(blocks.sendStackToTrash.mock.calls.map(([block]) => block.blockIndex)).toEqual([
+                1, 3
+            ]);
+
+            await blocks.redoAction();
+            expect(mockActivity._restoreTrashById.mock.calls).toEqual([[1], [3]]);
+            expect(blocks.actionHistory).toHaveLength(2);
+        });
+
+        it("restores each project's custom chord on merge undo and redo", async () => {
+            const original = [
+                [0, 0],
+                [2, 0],
+                [4, 0]
+            ];
+            const incoming = [...original, [6, 0]];
+            global.CHORDVALUES = [original];
+            global.setCustomChord = chord => {
+                CHORDVALUES[0] = chord;
+            };
+            try {
+                blocks.adjustDocks = jest.fn();
+                blocks.sendStackToTrash = jest.fn();
+                mockActivity._restoreTrashById = jest.fn();
+                const processBlock = blocks._processOneBlock;
+                blocks._processOneBlock = (...args) => {
+                    processBlock(...args);
+                    blocks._adjustTheseDocks.push(0);
+                };
+                const finished = nextLoadEvent("finishedLoading");
+                blocks.loadNewBlocks(
+                    [[0, ["chordname", { value: "custom", customChord: incoming }], 0, 0, [null]]],
+                    true
+                );
+                await finished;
+                expect(CHORDVALUES[0]).toEqual(incoming);
+                await blocks.undoAction();
+                expect(CHORDVALUES[0]).toEqual(original);
+                await blocks.redoAction();
+                expect(CHORDVALUES[0]).toEqual(incoming);
+            } finally {
+                delete global.CHORDVALUES;
+                delete global.setCustomChord;
+            }
+        });
+
+        it("preserves undo and redo on empty or rejected merges", async () => {
+            const paste = { type: "restore", blockId: 0 };
+            blocks.actionHistory.push(paste);
+            blocks.redoActionHistory.push(paste);
+            blocks.loadNewBlocks([], true);
+            const failed = nextLoadEvent("loadFailed");
+            blocks.loadNewBlocks([[0, "forward", 0, 0, [0, null, null]]], true);
+            await failed;
+            expect(blocks.actionHistory).toEqual([paste]);
+            expect(blocks.redoActionHistory).toEqual([paste]);
+        });
+
         it("ends a queued load whose first chunk throws with loadFailed for its token", async () => {
             const bad = makeBatch(1);
             const processOneBlock = blocks._processOneBlock;
@@ -10244,6 +10390,48 @@ describe("Spatial grid indexing", () => {
             expect(trimBlocks.disposeBlock).toHaveBeenCalledWith(1000);
             expect(trimBlocks.disposeBlock).toHaveBeenCalledWith(1);
             expect(trimBlocks.disposeBlock).toHaveBeenCalledWith(1001);
+        });
+
+        it("keeps a large merge together for redo and drops it if a root is evicted", () => {
+            const trimBlocks = new Blocks(mockActivity);
+            const blockIds = Array.from({ length: 101 }, (_, index) => index + 1);
+            const merge = { type: "merge", blockIds };
+            trimBlocks.trashStacks = [0, ...blockIds];
+            trimBlocks.redoActionHistory = [merge];
+            trimBlocks.findDragGroup = jest.fn(root => {
+                trimBlocks.dragGroup = [root];
+            });
+            trimBlocks.disposeBlock = jest.fn();
+
+            trimBlocks.trimTrashHistory();
+            expect(trimBlocks.trashStacks).toEqual(blockIds);
+            expect(trimBlocks.redoActionHistory).toEqual([merge]);
+
+            trimBlocks.trashStacks.push(102);
+            trimBlocks.trimTrashHistory();
+            expect(trimBlocks.redoActionHistory).toEqual([merge]);
+
+            const newer = Array.from({ length: 99 }, (_, index) => index + 103);
+            trimBlocks.trashStacks.push(...newer);
+            trimBlocks.trimTrashHistory();
+            expect(trimBlocks.trashStacks).toEqual([102, ...newer]);
+            expect(trimBlocks.redoActionHistory).toEqual([]);
+        });
+
+        it("protects the rest of a merge after restoring its first root manually", () => {
+            const trimBlocks = new Blocks(mockActivity);
+            const blockIds = Array.from({ length: 101 }, (_, i) => i + 1);
+            const merge = { type: "merge", blockIds };
+            trimBlocks.redoActionHistory = [merge];
+            // Root 1 is back on the canvas. Undoing an earlier paste adds root 0.
+            trimBlocks.trashStacks = [...blockIds.slice(1), 0];
+            trimBlocks.disposeBlock = jest.fn();
+
+            trimBlocks.trimTrashHistory();
+
+            expect(trimBlocks.trashStacks).toEqual([...blockIds.slice(1), 0]);
+            expect(trimBlocks.redoActionHistory).toEqual([merge]);
+            expect(trimBlocks.disposeBlock).not.toHaveBeenCalled();
         });
 
         it("keeps retained trash history restorable after trimming", async () => {
