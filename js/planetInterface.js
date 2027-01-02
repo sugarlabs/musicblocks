@@ -187,8 +187,11 @@ class PlanetInterface {
 
         /**
          * Loads a project from data.
-         * @param {string} data - The project data to load.
+         * @param {string|function(): string} data - The project data to load, or a function
+         *     returning it, called only once no other load is running.
          * @param {boolean} [merge=false] - Whether to merge with existing project data.
+         * @returns {boolean|Promise<boolean>} false if the data is missing or cannot be read.
+         *     Otherwise a promise, resolved once the load ends with whether it succeeded.
          */
         this.loadProjectFromData = (data, merge) => {
             if (merge === undefined) {
@@ -196,21 +199,25 @@ class PlanetInterface {
             }
 
             if (!merge && this.activity.blocks.isLoading()) {
-                this.activity.blocks.runAfterLoad(
-                    () => this.loadProjectFromData(data, merge),
-                    error => {
-                        this.activity.errorMsg(error);
-                    }
-                );
-                return;
+                return new Promise(resolve => {
+                    this.activity.blocks.runAfterLoad(
+                        () => resolve(this.loadProjectFromData(data, merge)),
+                        error => {
+                            this.activity.errorMsg(error);
+                            resolve(false);
+                        }
+                    );
+                });
             }
+
+            if (typeof data === "function") data = data();
 
             // Check for undefined project data before clearing the current workspace,
             // closing Planet first so the error message is visible on the canvas.
             if (data === undefined) {
                 this.closePlanet();
                 this.activity.errorMsg(_("project undefined"));
-                return;
+                return false;
             }
 
             // The current project has already changed: if the old blocks are not
@@ -232,12 +239,33 @@ class PlanetInterface {
             // First, hide the palettes as they will need updating.
             this.activity.blocks.palettes._hideMenus(true);
 
-            const __afterLoad = () => {
+            // Both events carry the token of the load they belong to.
+            let loadToken = null;
+            let finishLoad;
+            const loadResult = new Promise(resolve => {
+                finishLoad = resolve;
+            });
+            const isThisLoad = payload =>
+                loadToken === null || !payload || payload.token === loadToken;
+            const stopWatching = () => {
                 pubsub.off("finishedLoading", __afterLoad);
+                pubsub.off("loadFailed", __afterFailedLoad);
+            };
+            const __afterLoad = payload => {
+                if (!isThisLoad(payload)) return;
+                stopWatching();
+                finishLoad(true);
+            };
+            const __afterFailedLoad = payload => {
+                if (!isThisLoad(payload)) return;
+                stopWatching();
+                finishLoad(false);
             };
 
             pubsub.on("finishedLoading", __afterLoad);
+            pubsub.on("loadFailed", __afterFailedLoad);
 
+            let loaded = true;
             try {
                 if (
                     data === null ||
@@ -256,15 +284,20 @@ class PlanetInterface {
                     ) {
                         this.activity.justLoadStart();
                     } else {
-                        this.activity.blocks.loadNewBlocks(obj, merge);
+                        loadToken = this.activity.blocks.loadNewBlocks(obj, merge);
                     }
                 }
             } catch (e) {
                 this.activity.errorMsg(e);
+                loaded = false;
+                // No load is coming to clear these.
+                stopWatching();
+                this.activity.stopLoadAnimation();
             }
 
             this.activity.loading = false;
             document.body.style.cursor = "default";
+            return loaded ? loadResult : false;
         };
 
         /**
