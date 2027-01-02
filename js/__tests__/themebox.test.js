@@ -687,6 +687,7 @@ describe("ThemeBox", () => {
         const darkBg = "rgb(28, 28, 28)"; // #1C1C1C
         const rhythmRow = document.getElementById("row-rhythm");
         const customRow = document.getElementById("row-custom");
+        expect(palette.firstElementChild.style.backgroundColor).toBe(darkBg);
         expect(rhythmRow.style.backgroundColor).toBe(darkBg);
         expect(customRow.style.backgroundColor).toBe(darkBg);
 
@@ -695,6 +696,7 @@ describe("ThemeBox", () => {
         themeBox._theme = "light";
         themeBox.applyThemeInstantly();
         const lightBg = "rgb(255, 255, 255)";
+        expect(palette.firstElementChild.style.backgroundColor).toBe(lightBg);
         expect(rhythmRow.style.backgroundColor).toBe(lightBg);
         expect(customRow.style.backgroundColor).toBe(lightBg);
     });

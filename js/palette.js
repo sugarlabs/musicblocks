@@ -132,10 +132,8 @@ class Palettes {
         this._menuOpenTimeout = null;
         // Tracks whether the palette was collapsed before Tab focus entered,
         // so we can restore its state when focus leaves.
-        this._wasCollapsedBeforeFocus = false;
         this._expandedForKeyboardFocus = false;
 
-        this._searchResultIndex = 0;
         this._searchNavInitialized = false;
         this._handleSearchKeydown = this._handleSearchKeydown.bind(this);
     }
@@ -335,43 +333,23 @@ class Palettes {
             }
         });
 
-        // Auto-expand the palette when it receives Tab focus (if it was collapsed),
-        // and restore the previous state when focus leaves.
+        // Include the sibling block drawer in the keyboard focus boundary.
         palette.addEventListener("focus", () => {
-            // Mouse clicks can also focus the palette container. Only auto-expand
-            // when focus was entered via keyboard navigation.
-            if (!this._keyboardNavActive) {
-                this._wasCollapsedBeforeFocus = false;
-                this._expandedForKeyboardFocus = false;
-                return;
-            }
-
-            // Record the state at the moment Tab focus enters.
-            this._wasCollapsedBeforeFocus = this.collapsed;
-            this._expandedForKeyboardFocus = false;
-
-            // If the palette is collapsed, open it so the user can see it.
-            if (this.collapsed) {
-                this.toggleCollapse();
-                this._expandedForKeyboardFocus = true;
-            }
+            if (this._keyboardNavActive) this.expandForKeyboardFocus();
         });
 
-        palette.addEventListener("focusout", event => {
-            // relatedTarget is where focus is moving to.
-            // If it's still inside the palette, do nothing.
-            if (palette.contains(event.relatedTarget)) return;
-            // Restore the palette to the state it was in before Tab focus entered.
-            if (
-                this._expandedForKeyboardFocus &&
-                this._wasCollapsedBeforeFocus &&
-                !this.collapsed
-            ) {
-                this.toggleCollapse();
-            }
-            this._wasCollapsedBeforeFocus = false;
+        document.removeEventListener("focusout", this._paletteFocusOutListener);
+        this._paletteFocusOutListener = event => {
+            if (!this._expandedForKeyboardFocus) return;
+
+            const drawer = docById("PaletteBody");
+            const isInsidePalette = target => palette.contains(target) || drawer?.contains(target);
+            if (!isInsidePalette(event.target) || isInsidePalette(event.relatedTarget)) return;
+
             this._expandedForKeyboardFocus = false;
-        });
+            if (!this.collapsed) this.toggleCollapse({ restoreAfterFocusExit: true });
+        };
+        document.addEventListener("focusout", this._paletteFocusOutListener);
 
         // Clear keyboard nav highlight on mouse movement and restore mouse hover
         palette.addEventListener("mousemove", () => {
@@ -421,84 +399,9 @@ class Palettes {
      * @param {KeyboardEvent} event
      */
     _handleSearchKeydown(event) {
-        if (["ArrowLeft", "ArrowRight"].includes(event.key)) {
-            // Preserve native caret movement without triggering document shortcuts.
+        // Keep caret movement and autocomplete selection local to the input.
+        if (["ArrowLeft", "ArrowRight", "Enter"].includes(event.key)) {
             event.stopPropagation();
-            return;
-        }
-
-        const exitKeys = ["Escape"];
-        if (exitKeys.includes(event.key)) {
-            event.preventDefault();
-            event.stopPropagation();
-            this.activity.hideSearchWidget();
-
-            // Return focus to palette
-            const palette = docById("palette");
-            if (palette) {
-                palette.focus();
-                this._navSection = "search";
-                const tr = palette.children[0]?.children[0]?.children[0]?.children[0];
-                const listBody = docById("palette")?.children[0]?.children[1]?.children[1];
-                const blockRows = listBody ? Array.from(listBody.children) : [];
-                this._updateKeyboardFocus(tr, blockRows);
-            }
-        } else if (["ArrowUp", "ArrowDown"].includes(event.key)) {
-            event.preventDefault();
-            event.stopPropagation();
-
-            const searchResults = document.querySelectorAll(".ui-menu-item");
-            if (searchResults.length === 0) return;
-
-            // Navigate through search results
-            searchResults.forEach(row => {
-                row.classList.remove("ui-state-active");
-                row.classList.remove("ui-state-focus");
-                row.style.backgroundColor = "";
-                delete row.dataset.keyboardFocus;
-            });
-
-            if (event.key === "ArrowDown") {
-                this._searchResultIndex = Math.min(
-                    this._searchResultIndex + 1,
-                    searchResults.length - 1
-                );
-            } else if (event.key === "ArrowUp") {
-                this._searchResultIndex = Math.max(this._searchResultIndex - 1, 0);
-            }
-
-            const currentResult = searchResults[this._searchResultIndex];
-            if (currentResult) {
-                currentResult.classList.add("ui-state-active");
-                currentResult.style.backgroundColor = platformColor.hoverColor;
-                currentResult.dataset.keyboardFocus = "true";
-                currentResult.scrollIntoView({
-                    block: "nearest",
-                    behavior: "smooth"
-                });
-            }
-        } else if (event.key === "Enter") {
-            const searchResults = document.querySelectorAll(".ui-menu-item");
-
-            if (searchResults[this._searchResultIndex]) {
-                event.preventDefault();
-                event.stopPropagation();
-
-                // Trigger click on the item to select it
-                searchResults[this._searchResultIndex].click();
-
-                // Close search and return focus to palette
-                this.activity.hideSearchWidget();
-                const palette = docById("palette");
-                if (palette) {
-                    palette.focus();
-                    this._navSection = "search";
-                    const tr = palette.children[0]?.children[0]?.children[0]?.children[0];
-                    const listBody = docById("palette")?.children[0]?.children[1]?.children[1];
-                    const blockRows = listBody ? Array.from(listBody.children) : [];
-                    this._updateKeyboardFocus(tr, blockRows);
-                }
-            }
         }
     }
 
@@ -524,6 +427,7 @@ class Palettes {
                 searchRow.dataset.keyboardFocus = "true";
                 searchRow.tabIndex = 0;
                 searchRow.focus({ preventScroll: true });
+                searchRow.scrollIntoView?.({ block: "nearest" });
             }
         } else if (this._navSection === "blocks" && blockRows[this._navBlockIndex]) {
             const row = blockRows[this._navBlockIndex];
@@ -531,6 +435,7 @@ class Palettes {
             row.dataset.keyboardFocus = "true";
             row.tabIndex = 0;
             row.focus({ preventScroll: true });
+            row.scrollIntoView?.({ block: "nearest" });
         } else if (this._navSection === "palette") {
             // Highlight the focused block in the palette panel
             const paletteBlocks = this._getPaletteBlocks();
@@ -609,9 +514,8 @@ class Palettes {
      */
     _activateCurrentNavItem(blockRows) {
         if (this._navSection === "search") {
-            this._hideMenus();
+            this._hideMenus(false);
             this.activity.showSearchWidget();
-            this._searchResultIndex = 0;
         } else if (this._navSection === "blocks" && blockRows[this._navBlockIndex]) {
             const row = blockRows[this._navBlockIndex];
             if (row && row.onclick) {
@@ -941,16 +845,29 @@ class Palettes {
         const palette = document.getElementById("palette");
         const curr = parseInt(palette.style.top, 10);
         palette.style.top = curr + dy + "px";
+        palette.style.setProperty("--palette-top", palette.style.top);
     }
 
-    toggleCollapse() {
+    expandForKeyboardFocus() {
+        if (!this.collapsed) return;
+        this.toggleCollapse();
+        this._expandedForKeyboardFocus = true;
+    }
+
+    toggleCollapse({ restoreAfterFocusExit = false } = {}) {
         const palette = document.getElementById("palette");
 
         if (!palette) return;
 
         this.collapsed = !this.collapsed;
 
+        const toggle = document.getElementById("paletteToggle");
+        toggle.setAttribute("aria-label", this.collapsed ? _("Show palettes") : _("Hide palettes"));
         if (this.collapsed) {
+            this._expandedForKeyboardFocus = false;
+            this._clearPendingMenuOpen();
+            this._hideMenus(!restoreAfterFocusExit);
+            if (!restoreAfterFocusExit) toggle.focus({ preventScroll: true });
             palette.style.transform = "translateX(-100%)";
             document.getElementById("paletteToggle").textContent = "▶";
             document.getElementById("paletteToggle").setAttribute("aria-expanded", "false");
@@ -978,10 +895,13 @@ class Palettes {
             element.style.zIndex = "1000";
             element.style.left = "0px";
             element.style.top = this.top + "px";
+            element.style.setProperty("--palette-top", element.style.top);
             element.style.transition = "transform 0.3s ease";
 
             const containerDiv = document.createElement("div");
             containerDiv.style.height = "fit-content";
+            containerDiv.style.width = `${Math.max(144, 4.5 * this.cellSize)}px`;
+            containerDiv.style.backgroundColor = platformColor.paletteBackground;
 
             const table1 = document.createElement("table");
             table1.setAttribute("width", 1.5 * this.cellSize);
@@ -1285,6 +1205,9 @@ class Palettes {
 
     makeSearchButton(name, icon, listBody) {
         const row = listBody.insertRow(-1);
+        row.classList.add("palette-category");
+        row.dataset.paletteName = name;
+        row.tabIndex = -1;
         const img = row.insertCell(-1);
         const label = row.insertCell(-1);
         img.appendChild(icon);
@@ -1296,7 +1219,6 @@ class Palettes {
         label.textContent = toTitleCase(_(name));
         row.title = label.textContent;
         label.style.color = platformColor.paletteText;
-        row.style.borderBottom = "1px solid #0CAFFF";
         let kanaPreference;
         try {
             kanaPreference = localStorage.kanaPreference;
@@ -1304,16 +1226,9 @@ class Palettes {
             kanaPreference = undefined;
         }
         label.style.fontSize = kanaPreference === "kana" ? "12px" : "16px";
-        label.style.padding = "4px";
-        label.style.overflow = "hidden";
-        label.style.textOverflow = "ellipsis";
-        label.style.whiteSpace = "nowrap";
-        label.style.maxWidth = "75px";
-        label.style.display = "inline-block";
         row.style.display = "flex";
         row.style.flexDirection = "row";
         row.style.alignItems = "center";
-        row.style.width = "126px";
         row.style.backgroundColor = platformColor.paletteBackground;
 
         // Mouse hover - only work if not in keyboard navigation mode
@@ -1339,6 +1254,13 @@ class Palettes {
 
     makeButton(name, icon, listBody) {
         const row = listBody.insertRow(-1);
+        row.classList.add("palette-category");
+        const drawer = docById("PaletteBody");
+        if (drawer && drawer === this.dict[name]?.menuContainer) {
+            row.classList.add("palette-category-open");
+        }
+        row.dataset.paletteName = name;
+        row.tabIndex = -1;
         const img = row.insertCell(-1);
         const label = row.insertCell(-1);
         img.appendChild(icon);
@@ -1357,16 +1279,9 @@ class Palettes {
             kanaPreference = undefined;
         }
         label.style.fontSize = kanaPreference === "kana" ? "12px" : "16px";
-        label.style.padding = "4px";
-        label.style.overflow = "hidden";
-        label.style.textOverflow = "ellipsis";
-        label.style.whiteSpace = "nowrap";
-        label.style.maxWidth = "75px";
-        label.style.display = "inline-block";
         row.style.display = "flex";
         row.style.flexDirection = "row";
         row.style.alignItems = "center";
-        row.style.width = "126px";
         row.style.backgroundColor = platformColor.paletteBackground;
 
         // Mouse hover - only work if not in keyboard navigation mode
@@ -1406,17 +1321,20 @@ class Palettes {
 
     _showMenus() {}
 
-    _hideMenus() {
+    _hideMenus(hideSearch = true) {
         // Hide the menu buttons and the palettes themselves.
 
-        this.activity.hideSearchWidget(true);
+        if (hideSearch) this.activity.hideSearchWidget(true);
         if (this.activePalette !== null) {
             this.lastActivePalette = this.activePalette;
         }
         this.activePalette = null;
 
-        if (docById("PaletteBody"))
-            docById("PaletteBody").parentNode.removeChild(docById("PaletteBody"));
+        const drawer = docById("PaletteBody");
+        if (drawer) drawer.parentNode.removeChild(drawer);
+        document
+            .querySelector("#palette .palette-category-open")
+            ?.classList.remove("palette-category-open");
     }
 
     getInfo() {
@@ -1514,8 +1432,11 @@ class Palettes {
 
         row.onclick = () => {
             if (name === "search") {
-                this._hideMenus();
+                this._hideMenus(false);
+                const searchIsOpen = this.activity.searchWidget?.style.visibility === "visible";
+                if (!searchIsOpen) row.focus({ preventScroll: true });
                 this.activity.showSearchWidget();
+                if (searchIsOpen) row.focus({ preventScroll: true });
             } else {
                 this.showPalette(name);
             }
@@ -1984,33 +1905,31 @@ class Palette {
         }
         const palBody = document.createElement("table");
         palBody.id = "PaletteBody";
-        const palBodyHeight = window.innerHeight - this.palettes.top - this.palettes.cellSize - 26;
+        const category = Array.from(document.querySelectorAll("#palette .palette-category")).find(
+            row => row.dataset.paletteName === this.name
+        );
+        document
+            .querySelector("#palette .palette-category-open")
+            ?.classList.remove("palette-category-open");
+        category?.classList.add("palette-category-open");
+        const drawerLeft = palDiv.offsetLeft + palDiv.children[0].offsetWidth;
 
         const thead = document.createElement("thead");
-        thead.style.boxSizing = "border-box";
-        thead.style.padding = "8px";
 
         const tbody = document.createElement("tbody");
         tbody.id = "PaletteBody_items";
         tbody.className = "PalScrol";
-        tbody.style.boxSizing = "border-box";
-        tbody.style.padding = "8px";
-        tbody.style.display = "block";
-        tbody.classList.add("mb-w-full");
-        tbody.style.height = "auto";
-        tbody.style.maxHeight = `${palBodyHeight}px`;
-        tbody.style.overflow = "auto";
-        tbody.style.overflowX = "hidden";
-
         palBody.appendChild(thead);
         palBody.appendChild(tbody);
 
-        palBody.style.minWidth = "180px";
+        const availableWidth = `max(0px, calc(100vw - ${drawerLeft}px - 8px))`;
+        palBody.style.minWidth = `min(180px, ${availableWidth})`;
+        palBody.style.maxWidth = availableWidth;
         palBody.style.background = platformColor.paletteBackground;
-        palBody.style.float = "left";
-        palBody.style.position = "fixed";
-        palBody.style.left = `${palDiv.offsetLeft + palDiv.children[0].offsetWidth}px`;
-        palBody.style.top = `${palDiv.offsetTop}px`;
+        palBody.style.left = `${drawerLeft}px`;
+        const drawerTop = palDiv.offsetTop;
+        palBody.style.top = `${drawerTop}px`;
+        palBody.style.maxHeight = `max(0px, calc(100dvh - ${drawerTop}px - 8px))`;
         palBody.style.zIndex = palDiv.style.zIndex;
         palBody.style.border = `1px solid ${platformColor.selectorSelected}`;
 
@@ -2024,8 +1943,8 @@ class Palette {
             headerRow.style.backgroundColor = platformColor.paletteLabelBackground;
             const headerCell = document.createElement("td");
             headerCell.style.cssText =
-                "width: 100%; height: 42px; box-sizing: border-box; display: flex; flex-direction: row; align-items: center; justify-content: space-between;";
-            headerCell.style.padding = "8px";
+                "width: 100%; min-height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 8px;";
+            headerCell.style.padding = "8px 10px";
             headerRow.appendChild(headerCell);
 
             const labelImg = makePaletteIcons(
@@ -2042,9 +1961,13 @@ class Palette {
             label.textContent = toTitleCase(_(this.name));
             label.style.fontWeight = "bold";
             label.style.color = platformColor.textColor;
+            label.style.minWidth = "0";
+            label.style.overflowWrap = "anywhere";
             headerCell.appendChild(label);
 
             const closeDownImg = document.createElement("span");
+            closeDownImg.style.marginLeft = "auto";
+            closeDownImg.style.flexShrink = "0";
             closeDownImg.style.height = `${this.palettes.cellSize}px`;
             const closeImg = makePaletteIcons(
                 CLOSEICON.replace("fill_color", platformColor.selectorSelected),
@@ -2070,13 +1993,6 @@ class Palette {
         if (this.palettes.mobile) {
             return;
         }
-        const paletteItems = docById("PaletteBody_items");
-        if (paletteItems) {
-            const height = `calc(100vh - ${paletteItems.getBoundingClientRect().top}px)`;
-            paletteItems.style.height = height;
-            paletteItems.style.maxHeight = height;
-        }
-
         // Close palette menu on outside click.
         // Only one menu is open at a time, so drop the listener of every
         // palette, not just this one. Otherwise the menu that was open before
@@ -2109,8 +2025,11 @@ class Palette {
             this.activity.hideSearchWidget(true);
         }
         const palBody = docById("PaletteBody");
-        if (palBody) {
+        if (palBody && palBody === this.menuContainer) {
             palBody.remove();
+            document
+                .querySelector("#palette .palette-category-open")
+                ?.classList.remove("palette-category-open");
         }
     }
 
@@ -2253,8 +2172,6 @@ class Palette {
             img.ontouchstart = down;
             img.onmousedown = down;
 
-            itemCell.style.width = `${img.width}px`;
-            itemCell.style.paddingRight = `${this.palettes.cellSize}px`;
             itemCell.appendChild(img);
             fragment.appendChild(itemRow);
         }
@@ -2358,9 +2275,9 @@ class Palette {
         return this;
     }
 
-    makeBlockFromSearch(protoblk, blkname, callback) {
+    makeBlockFromSearch(protoblk, blkname, callback, { keepSearchOpen = false } = {}) {
         this._makeBlockFromPalette(protoblk, blkname, callback);
-        this.activity.hideSearchWidget();
+        if (!keepSearchOpen) this.activity.hideSearchWidget();
     }
 
     _makeBlockFromPalette(protoblk, blkname, callback) {

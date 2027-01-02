@@ -278,6 +278,8 @@ class ThemeBox {
                 const paletteElement = document.getElementById("palette");
                 if (paletteElement && paletteElement.childNodes[0]) {
                     paletteElement.childNodes[0].style.border = `1px solid ${window.platformColor.selectorSelected}`;
+                    paletteElement.childNodes[0].style.backgroundColor =
+                        platformColor.paletteBackground;
                 }
 
                 const paletteToggle = document.getElementById("paletteToggle");
