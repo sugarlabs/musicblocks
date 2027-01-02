@@ -3304,6 +3304,17 @@ class Logo {
             const argValues = logo._argValues;
             logo._argValues = null;
 
+            // If an argument evaluation (e.g. a nested Calculate executing Break)
+            // unwound the queue below this invocation's queueStart floor, stop
+            // this frame without queuing downstream blocks onto the caller's queue.
+            if (tur && tur.queue.length < queueStart) {
+                if (profilingEnabled) {
+                    Logo._recordBlockTiming(logo, blk, profilingStart);
+                    tracker.exitBlock();
+                }
+                return;
+            }
+
             /*
         ===========================================================================
         (2) Run function associated with the block.
