@@ -22,7 +22,7 @@
    mixedNumber, nearestBeat, oneHundredToFraction, rationalSum, rgbToHex,
    safeSVG, safeJSONParse, toFixed2, toTitleCase, unescapeHTML, escapeHTML,
    rationalToFraction, GCD, LCD, toFraction, isInt, resolveObject, clampNumber, isValidHex,
-   safeNumber, toArray, formatSeconds
+   safeNumber, resolveFiniteNumber, toArray, formatSeconds
 */
 
 /**
@@ -696,6 +696,39 @@ var safeNumber = (val, fallback = 0) => {
 };
 
 /**
+ * Validates that a value is a finite number and falls back when invalid.
+ * Does not coerce strings or booleans; callers may inspect the rejection
+ * reason via the optional `onError` callback.
+ * @param {*} value - Value to validate as a finite number
+ * @param {number} [fallback=0] - Fallback numeric value returned on invalid input
+ * @param {object} [options={}] - Validation options
+ * @param {boolean} [options.positiveOnly=false] - Reject finite values <= 0
+ * @param {Function} [options.onError] - Callback receiving rejection reason:
+ *   "no-input", "not-number", "non-finite", or "non-positive"
+ * @returns {number} The validated finite number or fallback
+ */
+var resolveFiniteNumber = (value, fallback = 0, options = {}) => {
+    const { positiveOnly = false, onError } = options || {};
+    let reason = null;
+    if (value === null || value === undefined) {
+        reason = "no-input";
+    } else if (typeof value !== "number") {
+        reason = "not-number";
+    } else if (!Number.isFinite(value)) {
+        reason = "non-finite";
+    } else if (positiveOnly && value <= 0) {
+        reason = "non-positive";
+    }
+    if (reason !== null) {
+        if (typeof onError === "function") {
+            onError(reason);
+        }
+        return fallback;
+    }
+    return value;
+};
+
+/**
  * Safely converts a single value, array, or nullish input into an array.
  * @param {*} val - Value to convert
  * @returns {Array} An array containing the value, the original array if already an array, or an empty array for null/undefined
@@ -857,6 +890,7 @@ var UtilsLogic = {
     clampNumber,
     isValidHex,
     safeNumber,
+    resolveFiniteNumber,
     toArray,
     formatSeconds
 };

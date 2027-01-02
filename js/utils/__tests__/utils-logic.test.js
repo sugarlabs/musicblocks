@@ -40,6 +40,7 @@ const {
     isUnsafeObjectKey,
     isValidHex,
     safeNumber,
+    resolveFiniteNumber,
     toArray,
     formatSeconds
 } = require("../utils-logic.js");
@@ -1083,6 +1084,57 @@ describe("Utility Logic Functions", () => {
 
         it("returns undefined for an empty path", () => {
             expect(resolveObject("")).toBeUndefined();
+        });
+    });
+
+    describe("resolveFiniteNumber", () => {
+        it("returns finite numbers as-is, including zero, negatives, and floats", () => {
+            expect(resolveFiniteNumber(0, 10)).toBe(0);
+            expect(resolveFiniteNumber(-5.5, 10)).toBe(-5.5);
+            expect(resolveFiniteNumber(440, 392)).toBe(440);
+        });
+
+        it("returns fallback without invoking onError when valid", () => {
+            const onError = jest.fn();
+            expect(resolveFiniteNumber(12, 99, { positiveOnly: true, onError })).toBe(12);
+            expect(onError).not.toHaveBeenCalled();
+        });
+
+        it("falls back and reports reason on null, undefined, and non-numbers", () => {
+            const reasons = [];
+            const onError = reason => reasons.push(reason);
+
+            expect(resolveFiniteNumber(null, 7, { onError })).toBe(7);
+            expect(resolveFiniteNumber(undefined, 7, { onError })).toBe(7);
+            expect(resolveFiniteNumber("440", 392, { onError })).toBe(392);
+            expect(resolveFiniteNumber(true, 1, { onError })).toBe(1);
+            expect(reasons).toEqual(["no-input", "no-input", "not-number", "not-number"]);
+        });
+
+        it("falls back and reports non-finite on NaN and Infinities", () => {
+            const reasons = [];
+            const onError = reason => reasons.push(reason);
+
+            expect(resolveFiniteNumber(NaN, 0, { onError })).toBe(0);
+            expect(resolveFiniteNumber(Infinity, 0, { onError })).toBe(0);
+            expect(resolveFiniteNumber(-Infinity, 392, { onError })).toBe(392);
+            expect(reasons).toEqual(["non-finite", "non-finite", "non-finite"]);
+        });
+
+        it("enforces positiveOnly when requested and reports non-positive", () => {
+            const onError = jest.fn();
+
+            expect(resolveFiniteNumber(0, 392, { positiveOnly: true, onError })).toBe(392);
+            expect(resolveFiniteNumber(-220, 392, { positiveOnly: true, onError })).toBe(392);
+            expect(resolveFiniteNumber(0.01, 392, { positiveOnly: true, onError })).toBe(0.01);
+            expect(onError).toHaveBeenNthCalledWith(1, "non-positive");
+            expect(onError).toHaveBeenNthCalledWith(2, "non-positive");
+            expect(onError).toHaveBeenCalledTimes(2);
+        });
+
+        it("defaults fallback to 0 and ignores null options", () => {
+            expect(resolveFiniteNumber("bad")).toBe(0);
+            expect(resolveFiniteNumber(null, 42, null)).toBe(42);
         });
     });
 });

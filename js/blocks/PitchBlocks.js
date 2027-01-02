@@ -20,12 +20,29 @@
     YSTAFFNOTEHEIGHT, MUSICALMODES, keySignatureToMode, ALLNOTENAMES,
     nthDegreeToPitch, getCurrentEDO, A0, C8, calcOctave, SOLFEGECONVERSIONTABLE,
      NOTESFLAT, NOTESSHARP, NOTESTEP, scaleDegreeToPitchMapping,
-     INTERVALVALUES, CENTSSYMBOL, noteToObj, LETTER_SEMITONES
+     INTERVALVALUES, CENTSSYMBOL, noteToObj, LETTER_SEMITONES, resolveFiniteNumber
   */
 
 /* exported setupPitchBlocks */
 
 function setupPitchBlocks(activity) {
+    /**
+     * Resolves a finite numeric block argument via `resolveFiniteNumber` and
+     * reports the corresponding block error message on invalid input.
+     * @param {*} value - Evaluated block argument.
+     * @param {number} blk - Block index for error reporting.
+     * @param {number} fallback - Default numeric value used on invalid input.
+     * @param {object} [options] - Validation options forwarded to resolveFiniteNumber.
+     * @returns {number} A validated finite number or fallback.
+     */
+    const resolveNumericArg = (value, blk, fallback, options) =>
+        resolveFiniteNumber(value, fallback, {
+            ...options,
+            onError: reason => {
+                activity.errorMsg(reason === "non-finite" ? NANERRORMSG : NOINPUTERRORMSG, blk);
+            }
+        });
+
     class RestBlock extends ValueBlock {
         constructor() {
             super("rest");
@@ -1614,11 +1631,7 @@ function setupPitchBlocks(activity) {
         flow(args, logo, turtle, blk) {
             if (args[1] === undefined) return;
 
-            let transValue = args[0];
-            if (transValue === null || typeof transValue !== "number") {
-                activity.errorMsg(NOINPUTERRORMSG, blk);
-                transValue = 0;
-            }
+            const transValue = resolveNumericArg(args[0], blk, 0);
 
             Singer.PitchActions.setScalarTranspose(transValue, turtle, blk);
 
@@ -1775,11 +1788,7 @@ function setupPitchBlocks(activity) {
         }
 
         flow(args, logo, turtle, blk) {
-            let arg = args[0];
-            if (arg === null || typeof arg !== "number" || arg <= 0) {
-                activity.errorMsg(NOINPUTERRORMSG, blk);
-                arg = 392;
-            }
+            const arg = resolveNumericArg(args[0], blk, 392, { positiveOnly: true });
 
             const obj = frequencyToPitch(arg);
 
@@ -1849,7 +1858,7 @@ function setupPitchBlocks(activity) {
                 const note = obj;
                 logo.pitchStaircase.addStair(note[0], note[1], parseFloat(arg), blk);
             } else if (logo.inPitchSlider) {
-                logo.pitchSlider.frequencies.push(args[0]);
+                logo.pitchSlider.frequencies.push(arg);
             } else {
                 return Singer.PitchActions.playHertz(arg, turtle, blk);
             }
@@ -1882,7 +1891,7 @@ function setupPitchBlocks(activity) {
             if (args[0] === null) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 arg0 = 7; // set default value to 7th semitone
-            } else if (typeof args[0] !== "number") {
+            } else if (typeof args[0] !== "number" || !Number.isFinite(args[0])) {
                 activity.errorMsg(NANERRORMSG, blk);
                 arg0 = 7;
             } else {

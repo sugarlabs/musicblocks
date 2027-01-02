@@ -2130,4 +2130,11 @@ describe("UtilsLogic re-exports in utils.js", () => {
         expect(utils.formatSeconds(3665)).toBe("01:01:05");
         expect(utils.formatSeconds(null)).toBe("00:00");
     });
+
+    it("exports resolveFiniteNumber function from utils-logic", () => {
+        const utils = require("../utils");
+        expect(typeof utils.resolveFiniteNumber).toBe("function");
+        expect(utils.resolveFiniteNumber(440, 392)).toBe(440);
+        expect(utils.resolveFiniteNumber(NaN, 392)).toBe(392);
+    });
 });
