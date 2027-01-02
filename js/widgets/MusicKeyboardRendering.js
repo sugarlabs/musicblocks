@@ -477,6 +477,7 @@ const MusicKeyboardRendering = {
             outerDiv.id = "mkbOuterDiv";
             const innerDiv = document.createElement("div");
             innerDiv.id = "mkbInnerDiv";
+            innerDiv.setAttribute("dir", "ltr");
             const mkbTable = document.createElement("table");
             mkbTable.id = "mkbTable";
             mkbTable.setAttribute("cellpadding", "0px");
@@ -653,6 +654,7 @@ const MusicKeyboardRendering = {
          */
         this._createKeyboard = function () {
             const mkbKeyboardDiv = this.keyboardDiv;
+            mkbKeyboardDiv.setAttribute("dir", "ltr");
             mkbKeyboardDiv.style.display = "flex";
             mkbKeyboardDiv.style.visibility = "visible";
             mkbKeyboardDiv.style.border = "0px";
