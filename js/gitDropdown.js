@@ -68,8 +68,11 @@ const gitStorage = {
     }
 };
 
+let offlineCommitRequestId = 0;
+
 class GitDropdownUI {
     constructor() {
+        this._restoreGenerations = new Map();
         this.activity = null;
         this._BASE_URL = "";
         this._prefetchPromise = null;
@@ -175,7 +178,7 @@ class GitDropdownUI {
         }
     }
 
-    onSaveLocally(projectId = this._getProjectGitData()?.projectId) {
+    onSaveLocally(projectId = this._getCurrentProjectId()) {
         if (!this._isOpenProject(projectId)) return;
         if (this.activity?.blocks?.isLoading?.()) {
             if (typeof this.activity.blocks.runAfterLoad === "function") {
@@ -239,12 +242,20 @@ class GitDropdownUI {
             : null;
     }
 
-    _projectKey(key, projectId = this._getProjectGitData()?.projectId) {
+    _getCurrentProjectId() {
+        return (
+            this._getProjectGitData()?.projectId ||
+            gitStorage.getItem("mbGitCurrentProjectId") ||
+            undefined
+        );
+    }
+
+    _projectKey(key, projectId = this._getCurrentProjectId()) {
         return projectId ? key + ":" + projectId : key;
     }
 
     _isOpenProject(projectId) {
-        return this._getProjectGitData()?.projectId === projectId;
+        return this._getCurrentProjectId() === projectId;
     }
 
     /**
@@ -317,9 +328,10 @@ class GitDropdownUI {
      *
      * @param {string}  type      Message type to wait for
      * @param {number}  [timeout] Max wait in ms (default 10 000)
+     * @param {string} [requestId] Correlate an acknowledgement with its request
      * @returns {Promise<MessageEvent>}
      */
-    _waitForMessage(type, timeout = 10_000) {
+    _waitForMessage(type, timeout = 10_000, requestId) {
         return new Promise((resolve, reject) => {
             const timer = setTimeout(() => {
                 window.removeEventListener("message", handler);
@@ -329,7 +341,11 @@ class GitDropdownUI {
             function handler(e) {
                 // Reject messages from other origins.
                 if (e.origin !== window.location.origin) return;
-                if (e.data && e.data.type === type) {
+                if (
+                    e.data &&
+                    e.data.type === type &&
+                    (requestId === undefined || e.data.requestId === requestId)
+                ) {
                     clearTimeout(timer);
                     window.removeEventListener("message", handler);
                     resolve(e.data);
@@ -763,8 +779,12 @@ class GitDropdownUI {
 
     async _doCommit(repoName, hashedKey, commitMessage) {
         const projectData = this._getProjectData();
-        const projectId = this._getProjectGitData()?.projectId;
+        const projectId = this._getCurrentProjectId();
         const thumbnail = this._getThumbnail();
+        const positionKey = this._projectKey("mbGitCurrentSha", projectId);
+        const position = {
+            restoreGeneration: this._restoreGenerations.get(positionKey)
+        };
 
         // ── Step 1: instant offline check ────────────────────────────────────
         // navigator.onLine is updated synchronously by the browser when the
@@ -846,7 +866,8 @@ class GitDropdownUI {
                     hashedKey,
                     projectData,
                     commitMessage,
-                    projectId
+                    projectId,
+                    position
                 );
             } else {
                 // Server-side error (4xx/5xx that wasn't caught above, or unexpected)
@@ -870,8 +891,40 @@ class GitDropdownUI {
      * @param {*}      projectData
      * @param {string} commitMessage
      * @param {string} [projectId] - The project the commit was started in
+     * @param {object} [position] - Position captured before an online save attempt
      */
-    async _saveOfflineDraft(repoName, hashedKey, projectData, commitMessage, projectId) {
+    _saveOfflineDraft(repoName, hashedKey, projectData, commitMessage, projectId, position) {
+        projectId = projectId || this._getCurrentProjectId();
+        const positionKey = this._projectKey("mbGitCurrentSha", projectId);
+        const restoreGeneration = position
+            ? position.restoreGeneration
+            : this._restoreGenerations.get(positionKey);
+        const save = () =>
+            this._performOfflineSave(
+                repoName,
+                hashedKey,
+                projectData,
+                commitMessage,
+                projectId,
+                restoreGeneration
+            );
+        const pending = this._pendingOfflineSave;
+        const operation = pending ? pending.then(save, save) : save();
+        const queued = operation.finally(() => {
+            if (this._pendingOfflineSave === queued) this._pendingOfflineSave = null;
+        });
+        this._pendingOfflineSave = queued;
+        return queued;
+    }
+
+    async _performOfflineSave(
+        repoName,
+        hashedKey,
+        projectData,
+        commitMessage,
+        projectId,
+        restoreGeneration
+    ) {
         this._showToast(_("Saving offline draft…"), "info");
 
         const planetIframe = document.getElementById("planet-iframe");
@@ -881,10 +934,18 @@ class GitDropdownUI {
         }
 
         const targetProjectId = projectId || gitStorage.getItem("mbGitCurrentProjectId") || null;
+        const currentShaKey = this._projectKey("mbGitCurrentSha", projectId);
+        const currentDraftKey = this._projectKey("mbGitCurrentDraftId", projectId);
+        // Earlier queued saves may advance these markers. Restores are tracked
+        // separately from the time the original save was requested.
+        const currentSha = gitStorage.getItem(currentShaKey);
+        const currentDraftId = gitStorage.getItem(currentDraftKey);
+        const requestId = String(++offlineCommitRequestId);
 
         planetIframe.contentWindow.postMessage(
             {
                 type: "MB_OFFLINE_COMMIT",
+                requestId,
                 // Pass the project ID so Planet.js can find the right project in IndexedDB.
                 // This covers the case where the project was created online and the iframe
                 // has been re-initialised since then (CurrentProject would be null otherwise).
@@ -898,9 +959,22 @@ class GitDropdownUI {
         );
 
         try {
-            const result = await this._waitForMessage("MB_OFFLINE_COMMIT_RESULT");
+            const result = await this._waitForMessage(
+                "MB_OFFLINE_COMMIT_RESULT",
+                10_000,
+                requestId
+            );
             if (result.success) {
                 this._recordBaselineHash(targetProjectId || undefined, projectData);
+                if (
+                    this._restoreGenerations.get(currentShaKey) === restoreGeneration &&
+                    gitStorage.getItem(currentShaKey) === currentSha &&
+                    gitStorage.getItem(currentDraftKey) === currentDraftId &&
+                    result.draftId
+                ) {
+                    gitStorage.removeItem(currentShaKey);
+                    gitStorage.setItem(currentDraftKey, result.draftId);
+                }
                 this._showToast(_("Saved offline ✔ — will sync when you reconnect."), "success");
                 return true;
             } else if (result.error === "OFFLINE_DRAFT_CAP_REACHED") {
@@ -1677,7 +1751,8 @@ class GitDropdownUI {
 
     _promptUnsavedGuard(commitTarget, commitMessage) {
         const shownHash = this._currentWorkspaceHash();
-        const commitProjectId = this._getProjectGitData()?.projectId;
+        const hasGitProjectId = Boolean(this._getProjectGitData()?.projectId);
+        const commitProjectId = this._getCurrentProjectId();
         const commitRepoName = this._getRepoName();
         const commitHashedKey = this._getHashedKey();
         this._showUnsavedGuard(
@@ -1725,7 +1800,7 @@ class GitDropdownUI {
                         gitStorage.getItem(
                             this._projectKey("mbGitLastSavedHash", baselineProjectId)
                         ) ||
-                        (commitProjectId ? "" : gitStorage.getItem("mbGitLastSavedHash") || "");
+                        (hasGitProjectId ? "" : gitStorage.getItem("mbGitLastSavedHash") || "");
                 }
                 await this._restoreCommit(commitTarget, commitMessage, restoreOptions);
             },
@@ -1779,7 +1854,8 @@ class GitDropdownUI {
         btnCancel.addEventListener("click", cleanup);
 
         const shownHash = this._currentWorkspaceHash();
-        const commitProjectId = this._getProjectGitData()?.projectId;
+        const hasGitProjectId = Boolean(this._getProjectGitData()?.projectId);
+        const commitProjectId = this._getCurrentProjectId();
         const commitRepoName = this._getRepoName();
         const commitHashedKey = this._getHashedKey();
 
@@ -1821,7 +1897,7 @@ class GitDropdownUI {
                     commitProjectId || gitStorage.getItem("mbGitCurrentProjectId") || undefined;
                 restoreOptions.expectedHash =
                     gitStorage.getItem(this._projectKey("mbGitLastSavedHash", baselineProjectId)) ||
-                    (commitProjectId ? "" : gitStorage.getItem("mbGitLastSavedHash") || "");
+                    (hasGitProjectId ? "" : gitStorage.getItem("mbGitLastSavedHash") || "");
             }
             await this._restoreCommit(commitTarget, commitMessage, restoreOptions);
         });
@@ -1881,7 +1957,7 @@ class GitDropdownUI {
     async _restoreCommit(commitTarget, commitMessage, options = {}) {
         const hasProjectId = Object.prototype.hasOwnProperty.call(options, "projectId");
         const { expectedHash = null, repoName = this._getRepoName() } = options;
-        const projectId = hasProjectId ? options.projectId : this._getProjectGitData()?.projectId;
+        const projectId = hasProjectId ? options.projectId : this._getCurrentProjectId();
         if (!this._isOpenProject(projectId)) {
             this._showToast(_("Could not travel back to that version. Try again."), "error");
             return;
@@ -2078,6 +2154,11 @@ class GitDropdownUI {
         };
 
         this.activity.sendAllToTrash(false, true);
+        const positionKey = this._projectKey("mbGitCurrentSha", projectId);
+        this._restoreGenerations.set(
+            positionKey,
+            (this._restoreGenerations.get(positionKey) || 0) + 1
+        );
         if (hasPubsub) {
             pubsub.on("finishedLoading", onSucceeded);
             pubsub.on("loadFailed", onFailed);

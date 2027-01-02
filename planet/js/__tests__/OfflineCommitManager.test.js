@@ -139,6 +139,7 @@ describe("OfflineCommitManager", () => {
             const res = await manager.saveDraft("p1", { note: "C4" }, "first offline edit");
 
             expect(res.saved).toBe(true);
+            expect(res.draftId).toBe(storage.data.Projects.p1.commitDrafts[0].id);
             expect(storage.addCommitDraft).toHaveBeenCalledWith(
                 "p1",
                 expect.objectContaining({
