@@ -95,7 +95,12 @@ if (fullScreenButton) {
         fullScreenButton.addEventListener("keydown", function (event) {
             if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
-                setIcon();
+                // Prevent duplicate activation from toolbar-ui's makeKeyboardAccessible
+                // handler and keep repeated keys from bubbling to the parent handler.
+                event.stopImmediatePropagation();
+                if (!event.repeat) {
+                    setIcon();
+                }
             }
         });
     }

@@ -96,20 +96,49 @@ describe("fullscreen-toggle", () => {
     });
 
     test.each(["Enter", " "])(
-        "activates #FullScreen on %j keydown when rendered as an anchor role=button",
+        "activates #FullScreen once on %j keydown and ignores repeats even with toolbar keyboard handlers",
         key => {
+            const { makeKeyboardAccessible } = require("../dom-helpers");
+            const parentKeydown = jest.fn();
             document.body.innerHTML = `
-                <a id="FullScreen" role="button" tabindex="0"><i id="FullScrIcon"></i></a>
+                <div id="toolbar">
+                    <a id="FullScreen" role="button" tabindex="0"><i id="FullScrIcon"></i></a>
+                </div>
             `;
+            const toolbar = document.getElementById("toolbar");
+            const btn = document.getElementById("FullScreen");
+            toolbar.addEventListener("keydown", parentKeydown);
             document.documentElement.requestFullscreen = jest.fn();
+
             require("../fullscreen-toggle");
+            // Simulate toolbar-ui.js attaching makeKeyboardAccessible after deferred scripts run.
+            makeKeyboardAccessible(btn, undefined, () => btn.click());
 
-            const event = new KeyboardEvent("keydown", { key, cancelable: true });
-            document.getElementById("FullScreen").dispatchEvent(event);
+            const press = new KeyboardEvent("keydown", {
+                key,
+                bubbles: true,
+                cancelable: true,
+                repeat: false
+            });
+            btn.dispatchEvent(press);
 
-            expect(event.defaultPrevented).toBe(true);
+            expect(press.defaultPrevented).toBe(true);
+            expect(parentKeydown).not.toHaveBeenCalled();
             expect(document.documentElement.requestFullscreen).toHaveBeenCalledTimes(1);
             expect(document.getElementById("FullScrIcon").textContent).toBe("");
+
+            document.documentElement.requestFullscreen.mockClear();
+            const repeat = new KeyboardEvent("keydown", {
+                key,
+                bubbles: true,
+                cancelable: true,
+                repeat: true
+            });
+            btn.dispatchEvent(repeat);
+
+            expect(repeat.defaultPrevented).toBe(true);
+            expect(parentKeydown).not.toHaveBeenCalled();
+            expect(document.documentElement.requestFullscreen).not.toHaveBeenCalled();
         }
     );
 
