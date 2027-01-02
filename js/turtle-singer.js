@@ -1541,7 +1541,8 @@ class Singer {
             const synth = activity.logo.synth;
             if (
                 hasNoteCents &&
-                !tur.singer.transpositionRatios.length &&
+                tur.singer.transpositionRatios.reduce((product, ratio) => product * ratio, 1) ===
+                    1 &&
                 !tur.singer.ratioIntervals.length &&
                 isCustomTemperament(synth.inTemperament)
             ) {

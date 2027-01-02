@@ -5360,6 +5360,17 @@ describe("processPitch internal addPitch behavior", () => {
             expect(turtleMock.singer.noteHertz.blk[0]).toBeCloseTo(base * 2 ** (cents / 1200), 6);
         });
 
+        test.each([[1], [2, 0.5]])(
+            "preserves custom note cents with neutral ratios %j",
+            (...ratios) => {
+                turtleMock.singer.inNoteBlock = ["blk"];
+                turtleMock.singer.transpositionRatios = ratios;
+                Singer.processPitch(activityMock, "C", 4, 1, 0, "blk", undefined, true);
+
+                expect(turtleMock.singer.noteHertz.blk[0]).toBeCloseTo(base * 2 ** (1 / 1200), 6);
+            }
+        );
+
         test("uses the same tuning for a stand-alone Pitch with a custom note", () => {
             Singer.processPitch(activityMock, "C", 4, 14, 0, "blk", undefined, true);
 
