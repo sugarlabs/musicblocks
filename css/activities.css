@@ -1384,6 +1384,14 @@ body.highcontrast #themedropdown li > a:hover {
     background: #00ffff !important;
     color: #000000 !important;
 }
+body.highcontrast #themedropdown li > a .material-icons {
+    color: #00ffff !important;
+}
+
+body.highcontrast #themedropdown li > a:hover .material-icons,
+body.highcontrast #themedropdown li > a:focus-visible .material-icons {
+    color: #000000 !important;
+}
 
 #themedropdown li > a .material-icons {
     font-size: 20px !important;
