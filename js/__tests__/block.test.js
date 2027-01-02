@@ -5837,4 +5837,52 @@ describe("_blockMakeBitmap", () => {
         jest.runAllTimers();
         expect(drawn).toHaveLength(515);
     });
+
+    describe("Renaming a custom temperament", () => {
+        let block;
+
+        beforeEach(() => {
+            global.deleteTemperamentFromList = musicutils.deleteTemperamentFromList;
+            global.updateTemperaments = jest.fn();
+            global.docById = jest.fn().mockReturnValue({ style: {} });
+            musicutils.addTemperamentToDictionary("custom", { pitchNumber: 13 });
+
+            const blocks = { activity: { refreshCanvas: jest.fn() }, blockList: [] };
+            block = new Block({ name: "text", image: "", size: 1, docks: [] }, blocks);
+            block.blockIndex = 0;
+            block.connections = [1];
+            block.text = { text: "custom" };
+            block.container = { setChildIndex: jest.fn(), children: [] };
+            block.updateCache = jest.fn();
+            block.value = "custom";
+            block._capturedInitialValue = "custom";
+            block.label = { value: "custom", style: {} };
+            blocks.blockList = [block, { name: "temperament1", connections: [null, 0] }];
+        });
+
+        const type = name => {
+            block.label.value = name;
+            block._labelChanged(false, true);
+        };
+
+        it("does not rename while the user is still typing", () => {
+            const name = "mytune";
+            for (let i = 1; i <= name.length; i++) {
+                const partial = name.slice(0, i);
+                type(partial);
+                expect(musicutils.getTemperament(partial)).toBeUndefined();
+            }
+            expect(musicutils.getTemperament("custom")).toEqual({ pitchNumber: 13 });
+        });
+
+        it("moves the data to the final name when editing ends", () => {
+            type("m");
+            type("my");
+            block._labelChanged(true, true);
+
+            expect(musicutils.getTemperament("my")).toEqual({ pitchNumber: 13 });
+            expect(musicutils.getTemperament("custom")).toBeUndefined();
+            expect(musicutils.getTemperament("m")).toBeUndefined();
+        });
+    });
 });
