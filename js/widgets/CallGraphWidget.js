@@ -500,6 +500,13 @@ class CallGraphWidget {
         }
 
         const analysis = Analyzer.analyze(blocks);
+        // Translate before layout, which sizes each card by its label.
+        for (const node of analysis.nodes) {
+            if (node.rootLabel) {
+                const label = _t(node.rootLabel);
+                node.label = label.charAt(0).toUpperCase() + label.slice(1);
+            }
+        }
         const layout = Layout.compute(analysis);
 
         this.currentAnalysis = analysis;

@@ -1007,6 +1007,17 @@ describe("CallGraphAnalyzer", () => {
         ]);
     });
 
+    test("shows a widget block that calls no action", () => {
+        const result = CallGraphAnalyzer.analyze([
+            { id: 0, name: "matrix", connections: [null, null, null], trash: false }
+        ]);
+
+        expect(result.nodes).toEqual([
+            expect.objectContaining({ id: "start:0", type: "start", rootType: "matrix" })
+        ]);
+        expect(result.edges).toEqual([]);
+    });
+
     test("does not count a widget block inside a Start stack as its own caller", () => {
         const result = CallGraphAnalyzer.analyze([
             { id: 0, name: "start", connections: [null, 1, null], trash: false },
