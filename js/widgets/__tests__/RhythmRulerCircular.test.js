@@ -169,6 +169,112 @@ describe("RhythmRulerCircular", () => {
             expect(outside._tieCircular).not.toHaveBeenCalled();
             expect(outside.__dissectByNumber).not.toHaveBeenCalled();
         });
+
+        test.each(["pointerleave", "pointercancel"])(
+            "%s clears drag state so later pointermove does not start a phantom drag",
+            eventType => {
+                const body = document.createElement("div");
+                const widget = makeWidget(
+                    { rulerIndex: 0, cellIndex: 0 },
+                    { rulerIndex: 0, cellIndex: 1 },
+                    { rulerIndex: 0, cellIndex: 2 }
+                );
+                widget._circularView = true;
+                widget._rhythmRulerTable = document.createElement("table");
+                widget.widgetWindow = { getWidgetBody: () => body };
+
+                RhythmRulerCircular.prototype._toggleCircularView.call(widget);
+                widget._drawCircularView.mockClear();
+
+                RhythmRulerCircular.prototype._onCircularMouseDown.call(widget, {});
+                RhythmRulerCircular.prototype._onCircularMouseMove.call(widget, {});
+                expect(widget._circularDownHit).toEqual({ rulerIndex: 0, cellIndex: 0 });
+                expect(widget._circularDragTo).toEqual({ rulerIndex: 0, cellIndex: 1 });
+                widget._drawCircularView.mockClear();
+
+                widget._circularCanvas.dispatchEvent(new Event(eventType));
+                expect(widget._circularDownHit).toBeNull();
+                expect(widget._circularDragTo).toBeNull();
+                expect(widget._drawCircularView).toHaveBeenCalledTimes(1);
+
+                widget._drawCircularView.mockClear();
+                RhythmRulerCircular.prototype._onCircularMouseMove.call(widget, {});
+                expect(widget._drawCircularView).not.toHaveBeenCalled();
+                expect(widget._circularDragTo).toBeNull();
+            }
+        );
+
+        test("pointerleave clears _circularDownHit even when pointer already moved off the rings", () => {
+            const body = document.createElement("div");
+            const widget = makeWidget({ rulerIndex: 0, cellIndex: 0 }, null);
+            widget._circularView = true;
+            widget._rhythmRulerTable = document.createElement("table");
+            widget.widgetWindow = { getWidgetBody: () => body };
+
+            RhythmRulerCircular.prototype._toggleCircularView.call(widget);
+            RhythmRulerCircular.prototype._onCircularMouseDown.call(widget, {});
+            RhythmRulerCircular.prototype._onCircularMouseMove.call(widget, {});
+            expect(widget._circularDownHit).toEqual({ rulerIndex: 0, cellIndex: 0 });
+            expect(widget._circularDragTo).toBeNull();
+            widget._drawCircularView.mockClear();
+
+            widget._circularCanvas.dispatchEvent(new Event("pointerleave"));
+            expect(widget._circularDownHit).toBeNull();
+            expect(widget._circularDragTo).toBeNull();
+            expect(widget._drawCircularView).not.toHaveBeenCalled();
+        });
+
+        test("releasing outside the rings redraws to clear any pending drag highlight", () => {
+            const widget = makeWidget(
+                { rulerIndex: 0, cellIndex: 0 },
+                { rulerIndex: 0, cellIndex: 2 },
+                null
+            );
+
+            RhythmRulerCircular.prototype._onCircularMouseDown.call(widget, {});
+            RhythmRulerCircular.prototype._onCircularMouseMove.call(widget, {});
+            widget._drawCircularView.mockClear();
+
+            RhythmRulerCircular.prototype._onCircularMouseUp.call(widget, {});
+            expect(widget._circularDownHit).toBeNull();
+            expect(widget._circularDragTo).toBeNull();
+            expect(widget._drawCircularView).toHaveBeenCalledTimes(1);
+            expect(widget._tieCircular).not.toHaveBeenCalled();
+            expect(widget.__dissectByNumber).not.toHaveBeenCalled();
+        });
+
+        test("cleanup, toggling off circular view, and pointerup during playback clear drag state", () => {
+            const widget = makeWidget(
+                { rulerIndex: 0, cellIndex: 0 },
+                { rulerIndex: 0, cellIndex: 1 }
+            );
+            widget._circularView = false;
+            widget._rhythmRulerTable = document.createElement("table");
+            widget.Rulers = [];
+            widget._calculateZebraStripes = jest.fn();
+
+            RhythmRulerCircular.prototype._onCircularMouseDown.call(widget, {});
+            RhythmRulerCircular.prototype._onCircularMouseMove.call(widget, {});
+            widget._drawCircularView.mockClear();
+            widget._playing = true;
+            RhythmRulerCircular.prototype._onCircularMouseUp.call(widget, {});
+            expect(widget._circularDownHit).toBeNull();
+            expect(widget._circularDragTo).toBeNull();
+            expect(widget._drawCircularView).toHaveBeenCalledTimes(1);
+
+            widget._playing = false;
+            widget._circularDownHit = { rulerIndex: 0, cellIndex: 0 };
+            widget._circularDragTo = { rulerIndex: 0, cellIndex: 1 };
+            RhythmRulerCircular.prototype._toggleCircularView.call(widget);
+            expect(widget._circularDownHit).toBeNull();
+            expect(widget._circularDragTo).toBeNull();
+
+            widget._circularDownHit = { rulerIndex: 0, cellIndex: 0 };
+            widget._circularDragTo = { rulerIndex: 0, cellIndex: 1 };
+            RhythmRulerCircular.prototype._cleanupCircularCanvas.call(widget);
+            expect(widget._circularDownHit).toBeNull();
+            expect(widget._circularDragTo).toBeNull();
+        });
     });
     describe("circular tapping", () => {
         let widget;
@@ -266,6 +372,24 @@ describe("RhythmRulerCircular", () => {
             expect(widget._tapCell).toBeNull();
             expect(jest.getTimerCount()).toBe(0);
             expect(widget._undoList).toEqual([]);
+        });
+
+        test("clears drag highlight when a tap-mode drag ends on a rest", () => {
+            widget.Rulers[0][0][0] = -2;
+            widget._hitTestCircular
+                .mockReturnValueOnce({ rulerIndex: 0, cellIndex: 0 })
+                .mockReturnValueOnce({ rulerIndex: 0, cellIndex: 1 })
+                .mockReturnValueOnce({ rulerIndex: 0, cellIndex: 1 });
+
+            widget._onCircularMouseDown({});
+            widget._onCircularMouseMove({});
+            widget._drawCircularView.mockClear();
+
+            widget._onCircularMouseUp({});
+            expect(widget._circularDownHit).toBeNull();
+            expect(widget._circularDragTo).toBeNull();
+            expect(widget._drawCircularView).toHaveBeenCalledTimes(1);
+            expect(widget._tapMode).toBe(false);
         });
     });
 });
