@@ -186,6 +186,31 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             expect(Singer.processNote).toHaveBeenCalledTimes(4);
         });
 
+        it("ignores pending rhythm timers when only this turtle restarts", () => {
+            jest.useFakeTimers();
+            logo._timerManager = new ManagedTimer();
+            try {
+                const tur = activity.turtles.ithTurtle(turtleIndex);
+                tur.runGeneration = 1;
+                activity.blocks.blockList.loop = { name: "rhythm2", connections: [] };
+                const rhythm = DummyFlowBlock.createdBlocks.rhythm2;
+                rhythm.flow([2, 0.25], logo, turtleIndex, "loop");
+                jest.advanceTimersByTime(0);
+                expect(Singer.processNote).toHaveBeenCalledTimes(1);
+
+                // Logo invalidates this run without setting the global stop flag.
+                tur.runGeneration++;
+                tur.singer.inNoteBlock = [];
+                tur.singer.noteDrums.loop = ["snare"];
+                jest.runAllTimers();
+                expect(Singer.processNote).toHaveBeenCalledTimes(1);
+                expect(tur.singer.noteDrums.loop).toEqual(["snare"]);
+            } finally {
+                logo._timerManager.clearAll();
+                jest.useRealTimers();
+            }
+        });
+
         it("cancels scheduled notes when Logo stops", () => {
             jest.useFakeTimers();
 

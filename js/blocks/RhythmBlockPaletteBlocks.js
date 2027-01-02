@@ -82,7 +82,14 @@ function setupRhythmBlockPaletteBlocks(activity) {
             return;
         }
 
-        logo._timerManager.setGuardedTimeout(processNote, timeout, () => logo.stopTurtle);
+        // Stopping one mouse invalidates its run without stopping the other mice.
+        const tur = activity.turtles.ithTurtle(turtle);
+        const generation = tur.runGeneration;
+        logo._timerManager.setGuardedTimeout(
+            processNote,
+            timeout,
+            () => logo.stopTurtle || tur.runGeneration !== generation
+        );
     };
 
     /**
