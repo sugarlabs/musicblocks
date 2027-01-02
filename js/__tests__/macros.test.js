@@ -160,4 +160,53 @@ describe("block help examples", () => {
             blockMacros.has(macro) || getMacroExpansion(mockActivity, macro, 0, 0) !== null;
         expect(found).toBe(true);
     });
+
+    // Names of the actions an example calls, and of the ones it defines.
+    const actionNames = expansion => {
+        const nameOf = ([, type]) => (Array.isArray(type) ? type[0] : type);
+        const texts = i =>
+            nameOf(expansion[i]) === "text"
+                ? [expansion[i][1][1].value]
+                : expansion[i][4].slice(1).flatMap(j => (j === null ? [] : texts(j)));
+        // The connection that holds the action name.
+        const nameSlot = { do: 1, listen: 2, everybeatdo: 1, everybeatdonew: 1 };
+        const called = [];
+        const defined = [];
+        for (const block of expansion) {
+            const name = nameOf(block);
+            if (name === "action") defined.push(...texts(block[4][1]));
+            else if (name === "nameddo") called.push(block[1][1].value);
+            else if (name in nameSlot) called.push(...texts(block[4][nameSlot[name]]));
+        }
+        return { called, defined };
+    };
+
+    test.each(helpExamples.filter(([, macro]) => !blockMacros.has(macro)))(
+        "%s has every action its example calls: %s",
+        (file, macro) => {
+            const expansion = getMacroExpansion(mockActivity, macro, 0, 0);
+            expansion.forEach((block, i) => expect(block[0]).toBe(i));
+            const { called, defined } = actionNames(expansion);
+            expect(defined).toEqual(expect.arrayContaining(called));
+        }
+    );
+
+    test("reads the action names from the examples", () => {
+        const names = macro => actionNames(getMacroExpansion(mockActivity, macro, 0, 0)).called;
+        expect(names("dohelp")).toEqual(["part 1", "part 2"]);
+        expect(names("broadcasthelp")).toEqual(["action", "action"]);
+        expect(names("foreverhelp")).toEqual(["action"]);
+    });
+
+    test("the Decrescendo example shows a Decrescendo block", () => {
+        expect(helpExamples).toContainEqual(["VolumeBlocks.js", "decrescendohelp"]);
+        expect(getMacroExpansion(mockActivity, "decrescendohelp", 0, 0)[0][1]).toBe("decrescendo");
+    });
+
+    test("the If example plays the snare drum its help text names", () => {
+        const drums = getMacroExpansion(mockActivity, "ifhelp", 0, 0)
+            .filter(block => block[1][0] === "drumname")
+            .map(block => block[1][1].value);
+        expect(drums).toEqual(["snare drum"]);
+    });
 });

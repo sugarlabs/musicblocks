@@ -887,7 +887,7 @@ function setupVolumeBlocks(activity) {
                     ),
                 "documentation",
                 null,
-                "crescendohelp"
+                "decrescendohelp"
             ]);
 
             this.formBlock({

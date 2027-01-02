@@ -135,6 +135,21 @@ const getMacroExpansion = (activity, blkname, x, y) => {
         return protoBlock.macroFunc(x, y);
     }
 
+    // An action that plays one drum, for the examples that call an action.
+    // i is the number of blocks that come before it in the example.
+    const drumAction = (i, name, drum, dy) => [
+        [i, "action", x, y + dy, [null, i + 1, i + 2, null]],
+        [i + 1, ["text", { value: name }], 0, 0, [i]],
+        [i + 2, ["newnote", { collapsed: false }], 0, 0, [i, i + 3, i + 6, i + 9]],
+        [i + 3, "divide", 0, 0, [i + 2, i + 4, i + 5]],
+        [i + 4, ["number", { value: 1 }], 0, 0, [i + 3]],
+        [i + 5, ["number", { value: 4 }], 0, 0, [i + 3]],
+        [i + 6, "vspace", 0, 0, [i + 2, i + 7]],
+        [i + 7, "playdrum", 0, 0, [i + 6, i + 8, null]],
+        [i + 8, ["drumname", { value: drum }], 0, 0, [i + 7]],
+        [i + 9, "hidden", 0, 0, [i + 2, null]]
+    ];
+
     // Some blocks are expanded on load.
     const ACTIONHELP = [
         [0, "action", x, y, [null, 31, 1, null]],
@@ -294,7 +309,8 @@ const getMacroExpansion = (activity, blkname, x, y) => {
         [9, "hidden", 0, 0, [7, null]],
         [10, "ifthenelse", x, y + 100, [null, 11, 5, 7, 3]],
         [11, "equal", 0, 0, [10, 2, 12]],
-        [12, ["number", { value: 1 }], 0, 0, [11]]
+        [12, ["number", { value: 1 }], 0, 0, [11]],
+        ...drumAction(13, _("action"), "kick drum", 400)
     ];
     const BOX2HELP = [
         [0, ["nameddo", { value: _("action") }], x, y, [1, null]],
@@ -306,7 +322,8 @@ const getMacroExpansion = (activity, blkname, x, y) => {
         [6, ["number", { value: 4 }], 0, 0, [7]],
         [7, "greater", 0, 0, [1, 4, 6]],
         [8, ["storein2", { value: "box2" }], x, y, [null, 9, null]],
-        [9, ["number", { value: 1 }], 0, 0, [8]]
+        [9, ["number", { value: 1 }], 0, 0, [8]],
+        ...drumAction(10, _("action"), "kick drum", 400)
     ];
     const BPMHELP = [
         [0, ["start", { collapsed: false }], x, y, [null, 1, null]],
@@ -327,14 +344,16 @@ const getMacroExpansion = (activity, blkname, x, y) => {
         [15, "hidden", 0, 0, [7, null]]
     ];
     const BROADCASTHELP = [
-        [0, "listen", x, y, [null, 7, 1, null]],
-        [1, ["text", { value: "action" }], 0, 0, [0]],
-        [2, "listen", x, y + 100, [null, 3, 4, null]],
-        [3, ["text", { value: "event" }], 0, 0, [2]],
-        [4, ["text", { value: "action" }], 0, 0, [2]],
-        [5, "dispatch", x, y + 200, [null, 6, null]],
-        [6, ["text", { value: "event" }], 0, 0, [5]],
-        [7, "myclick", 0, 0, [0]]
+        [0, ["start", { collapsed: false }], x, y, [null, 1, null]],
+        [1, "listen", 0, 0, [0, 2, 3, 4]],
+        [2, "myclick", 0, 0, [1]],
+        [3, ["text", { value: _("action") }], 0, 0, [1]],
+        [4, "listen", 0, 0, [1, 5, 6, 7]],
+        [5, ["text", { value: "event" }], 0, 0, [4]],
+        [6, ["text", { value: _("action") }], 0, 0, [4]],
+        [7, "dispatch", 0, 0, [4, 8, null]],
+        [8, ["text", { value: "event" }], 0, 0, [7]],
+        ...drumAction(9, _("action"), "kick drum", 300)
     ];
     const CHORUSHELP = [
         [0, "chorus", x, y, [null, 1, 2, 3, 4, null]],
@@ -598,7 +617,9 @@ const getMacroExpansion = (activity, blkname, x, y) => {
         [1, ["text", { value: "part 2" }], 790, 122, [2]],
         [2, "oneOf", 0, 0, [0, 4, 1]],
         [3, "vspace", 0, 0, [0, null]],
-        [4, ["text", { value: "part 1" }], 0, 0, [2]]
+        [4, ["text", { value: "part 1" }], 0, 0, [2]],
+        ...drumAction(5, "part 1", "kick drum", 200),
+        ...drumAction(15, "part 2", "snare drum", 450)
     ];
     const DOTHELP = [
         [0, ["newnote", { collapsed: false }], 0, 0, [18, 1, 4, 8]],
@@ -863,7 +884,8 @@ const getMacroExpansion = (activity, blkname, x, y) => {
     ];
     const FOREVERHELP = [
         [0, "forever", x, y, [null, 1, null]],
-        [1, ["nameddo", { value: _("action") }], 0, 0, [0, null]]
+        [1, ["nameddo", { value: _("action") }], 0, 0, [0, null]],
+        ...drumAction(2, _("action"), "kick drum", 200)
     ];
     const FORWARDHELP = [
         [0, "repeat", x, y, [null, 1, 6, null]],
@@ -906,7 +928,7 @@ const getMacroExpansion = (activity, blkname, x, y) => {
         [6, ["number", { value: 4 }], 0, 0, [4]],
         [7, "vspace", 0, 0, [3, 8]],
         [8, "playdrum", 0, 0, [7, 9, null]],
-        [9, ["drumname", { value: "kick drum" }], 0, 0, [8]],
+        [9, ["drumname", { value: "snare drum" }], 0, 0, [8]],
         [10, "hidden", 0, 0, [3, null]]
     ];
     const INPUTVALUEHELP = [
