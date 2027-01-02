@@ -775,6 +775,21 @@ describe("setupPitchBlocks", () => {
             expect(global.Singer.PitchActions.playHertz).toHaveBeenCalled();
         });
 
+        it.each([
+            [55.5, 55.5],
+            [261.6255653, 261.63],
+            [440, 440]
+        ])("gives the Phrase Maker a row of %d Hz", (hertz, rowArg) => {
+            logo.pitchBlocks = [];
+            logo.inMatrix = true;
+            logo.phraseMaker.rowArgs = [];
+            global.frequencyToPitch.mockReturnValue(["A", 4, 0]);
+
+            createdBlocks["hertz"].flow([hertz], logo, 0, 10);
+
+            expect(logo.phraseMaker.rowArgs).toEqual([rowArg]);
+        });
+
         it("routes hertz rows to the turtle's own keyboard", () => {
             const block = createdBlocks["hertz"];
             const lastActive = {

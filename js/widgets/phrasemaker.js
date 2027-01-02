@@ -5108,7 +5108,7 @@ class PhraseMaker {
                         ]);
                         newStack.push([
                             thisBlock + 1,
-                            ["number", { value: parseInt(note[0][j], 10) }],
+                            ["number", { value: Number(note[0][j]) }],
                             0,
                             0,
                             [thisBlock]
