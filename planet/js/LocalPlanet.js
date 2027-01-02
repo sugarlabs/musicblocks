@@ -284,25 +284,57 @@ class LocalPlanet {
                 }
                 return manifest;
             }
-            const projects = [];
-            for (const entry of entries) {
-                const normalizedPath = entry.name.replace(/\\/g, "/");
-                const baseName = normalizedPath.split("/").pop();
-                if (
-                    !baseName ||
-                    normalizedPath.startsWith("__MACOSX/") ||
-                    baseName.startsWith("._")
-                ) {
+            const filteredEntries = entries
+                .map(entry => ({
+                    entry,
+                    normalizedPath: entry.name.replace(/\\/g, "/")
+                }))
+                .filter(({ normalizedPath }) => {
+                    const baseName = normalizedPath.split("/").pop();
+                    return (
+                        Boolean(baseName) &&
+                        !normalizedPath.endsWith("/") &&
+                        !normalizedPath.startsWith("__MACOSX/") &&
+                        !baseName.startsWith("._")
+                    );
+                });
+
+            const {
+                projects: repoProjects,
+                consumedEntries,
+                decodeError: repoDecodeError
+            } = this._extractRepoZipProjects(filteredEntries, zipHelper, file.name);
+
+            const projects = [...repoProjects];
+            for (const { entry, normalizedPath } of filteredEntries) {
+                if (consumedEntries.has(entry)) {
                     continue;
                 }
+                const baseName = normalizedPath.split("/").pop();
                 if (!/\.(tb|json)$/i.test(baseName)) {
                     continue;
                 }
+                const decoded = zipHelper.decodeUtf8(entry.data);
+                if (baseName.toLowerCase() === "metadata.json") {
+                    // Skip non-project metadata values (including objects and null) while
+                    // preserving valid block arrays stored in a file named metadata.json.
+                    try {
+                        const parsed = JSON.parse(decoded);
+                        if (!Array.isArray(parsed)) {
+                            continue;
+                        }
+                    } catch {
+                        // Let malformed JSON pass through to ProjectStorage so skipped counts stay accurate.
+                    }
+                }
                 projects.push({
                     ProjectName: baseName.replace(/\.(tb|json)$/i, ""),
-                    ProjectData: zipHelper.decodeUtf8(entry.data),
+                    ProjectData: decoded,
                     ProjectImage: null
                 });
+            }
+            if (projects.length === 0 && repoDecodeError) {
+                throw repoDecodeError;
             }
             return {
                 format: "musicblocks-planet-backup",
@@ -314,6 +346,125 @@ class LocalPlanet {
         const rawText =
             typeof file.text === "function" ? await file.text() : zipHelper.decodeUtf8(bytes);
         return JSON.parse(rawText);
+    }
+
+    /**
+     * Extracts Global Planet repo ZIP entries (`projectData.json` + optional sibling
+     * `metaData.json`) into normalized backup project records, returning `{ projects, consumedEntries }`
+     * so standalone project entries in the same archive can still be imported alongside them.
+     */
+    _extractRepoZipProjects(filteredEntries, zipHelper, archiveName) {
+        const splitPath = normalizedPath => {
+            const slash = normalizedPath.lastIndexOf("/");
+            return {
+                dir: slash === -1 ? "" : normalizedPath.slice(0, slash),
+                baseName: slash === -1 ? normalizedPath : normalizedPath.slice(slash + 1)
+            };
+        };
+
+        const projectDataItems = filteredEntries.filter(
+            ({ normalizedPath }) =>
+                splitPath(normalizedPath).baseName.toLowerCase() === "projectdata.json"
+        );
+        const consumedEntries = new Set();
+        if (projectDataItems.length === 0) {
+            return { projects: [], consumedEntries };
+        }
+
+        const metaByDir = new Map();
+        const metaEntriesByDir = new Map();
+        for (const { entry, normalizedPath } of filteredEntries) {
+            const { dir, baseName } = splitPath(normalizedPath);
+            if (baseName.toLowerCase() !== "metadata.json") {
+                continue;
+            }
+            let parsedMeta;
+            try {
+                parsedMeta = JSON.parse(zipHelper.decodeUtf8(entry.data));
+            } catch {
+                // Consume malformed companion JSON rather than importing it as standalone project data.
+                if (!metaEntriesByDir.has(dir)) {
+                    metaEntriesByDir.set(dir, []);
+                }
+                metaEntriesByDir.get(dir).push(entry);
+                continue;
+            }
+            // Leave block-array entries named metadata.json unconsumed so the standalone loop imports them.
+            if (Array.isArray(parsedMeta)) {
+                continue;
+            }
+            if (!metaEntriesByDir.has(dir)) {
+                metaEntriesByDir.set(dir, []);
+            }
+            metaEntriesByDir.get(dir).push(entry);
+            if (!metaByDir.has(dir) && parsedMeta && typeof parsedMeta === "object") {
+                metaByDir.set(dir, parsedMeta);
+            }
+        }
+
+        const fatalUtf8 =
+            typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8", { fatal: true }) : null;
+        const fallbackFromArchive =
+            typeof archiveName === "string" && archiveName.trim().length > 0
+                ? archiveName.replace(/\.zip$/i, "").trim()
+                : "";
+
+        let decodeError = null;
+        const projects = projectDataItems
+            .map(({ entry, normalizedPath }) => {
+                consumedEntries.add(entry);
+                const { dir } = splitPath(normalizedPath);
+                const dirMetaEntries = metaEntriesByDir.get(dir);
+                if (dirMetaEntries) {
+                    for (const metaEntry of dirMetaEntries) {
+                        consumedEntries.add(metaEntry);
+                    }
+                }
+                let decodedData;
+                try {
+                    decodedData = fatalUtf8
+                        ? fatalUtf8.decode(entry.data)
+                        : zipHelper.decodeUtf8(entry.data);
+                } catch (err) {
+                    decodeError = decodeError || err;
+                    return null;
+                }
+                const meta = metaByDir.get(dir) || null;
+                const rawName = meta && (meta.projectName || meta.ProjectName || meta.name);
+                const folderName = dir ? dir.split("/").pop().trim() : "";
+                const projectName =
+                    typeof rawName === "string" && rawName.trim().length > 0
+                        ? rawName.trim()
+                        : folderName || fallbackFromArchive || "My Project";
+
+                const rawImage = meta && (meta.ProjectImage || meta.projectImage || meta.thumbnail);
+                const projectImage =
+                    typeof rawImage === "string" && rawImage.trim() ? rawImage : null;
+
+                const record = {
+                    ProjectName: projectName,
+                    ProjectData: decodedData,
+                    ProjectImage: projectImage
+                };
+
+                const timestamp = [meta?.DateLastModified, meta?.updatedAt, meta?.createdAt]
+                    .map(value =>
+                        typeof value === "number"
+                            ? value
+                            : typeof value === "string"
+                              ? Date.parse(value)
+                              : NaN
+                    )
+                    .find(Number.isFinite);
+                if (timestamp !== undefined) {
+                    record.DateLastModified = timestamp;
+                }
+
+                return record;
+            })
+            .filter(Boolean);
+
+        return { projects, consumedEntries, decodeError };
     }
 
     async exportBackup() {
