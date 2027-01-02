@@ -944,7 +944,7 @@ describe("setupNumberBlocks", () => {
                 name: "pitch",
                 connections: [null, null, "oct_blk"]
             };
-            activity.blocks.blockList["oct_blk"] = { value: 4 };
+            activity.blocks.blockList["oct_blk"] = { name: "number", value: 4 };
             logo.parseArg = jest.fn((l, t, c) => {
                 if (c === "c1") return 0;
                 if (c === "c2") return 12;
@@ -968,7 +968,7 @@ describe("setupNumberBlocks", () => {
                 name: "pitch",
                 connections: [null, null, "oct_blk"]
             };
-            activity.blocks.blockList["oct_blk"] = { value: 5 };
+            activity.blocks.blockList["oct_blk"] = { name: "number", value: 5 };
             logo.parseArg = jest.fn((l, t, c) => {
                 if (c === "c1") return 0;
                 if (c === "c2") return 12;
@@ -1022,6 +1022,54 @@ describe("setupNumberBlocks", () => {
             expect(global.MathUtility.doRandom).toHaveBeenCalledWith(0, 12, undefined);
             expect(result).toEqual(0);
             global.MathUtility.doRandom = (a, b, octave) => a;
+        });
+
+        it("should leave the octave to the pitch block when it is not a number block", () => {
+            activity.blocks.blockList[220] = {
+                connections: ["pitch_blk", "c1", "c2"]
+            };
+            activity.blocks.blockList["pitch_blk"] = {
+                name: "pitch",
+                connections: [null, null, "oct_blk"]
+            };
+            logo.parseArg = jest.fn((l, t, c) => (c === "c1" ? "do" : "ti"));
+            global.MathUtility.doRandom = jest.fn((a, b, octave) => [a, octave]);
+            const randomBlock = createdBlocks["random"];
+            // null before the first note, then whatever the last note left behind.
+            for (const value of [null, 4]) {
+                activity.blocks.blockList["oct_blk"] = { name: "namedbox", value };
+                expect(randomBlock.arg(logo, 0, 220, null)).toBe("do");
+                expect(global.MathUtility.doRandom).toHaveBeenLastCalledWith("do", "ti", undefined);
+            }
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            global.MathUtility.doRandom = (a, b, octave) => a;
+        });
+
+        it("should give octave math the name of a random note that carries an octave shift", () => {
+            activity.blocks.blockList["pitch_blk"] = {
+                name: "pitch",
+                connections: [null, "random_blk", 220]
+            };
+            activity.blocks.blockList["random_blk"] = {
+                name: "random",
+                value: { note: "re", octaveShift: 1 }
+            };
+            activity.blocks.blockList[220] = {
+                name: "plus",
+                connections: ["pitch_blk", "c1", "c2"]
+            };
+            activity.blocks.blockList["c1"] = { name: "text", value: "current" };
+            activity.blocks.blockList["c2"] = { name: "number", value: 1 };
+            logo.parseArg = jest.fn(() => 1);
+            const calcOctave = jest.spyOn(global, "calcOctave").mockReturnValue(4);
+            expect(createdBlocks["plus"].arg(logo, 0, 220, null)).toEqual(5);
+            expect(calcOctave.mock.lastCall[3]).toBe("re");
+            calcOctave.mockRestore();
+        });
+
+        it("should show only the name of a random note that carries an octave shift", () => {
+            activity.blocks.blockList[220] = { value: { note: "re", octaveShift: 1 } };
+            expect(createdBlocks["random"].updateParameter(logo, 0, 220)).toBe("re");
         });
 
         it("should handle when doRandom returns an object (array)", () => {
