@@ -1490,6 +1490,214 @@ describe("Blocks Foundation", () => {
             expect(blocks.redoActionHistory.length).toBe(0);
         });
 
+        describe("screen-reader announcements", () => {
+            let blocks;
+
+            beforeEach(() => {
+                global.announceToScreenReader.mockClear();
+                blocks = new Blocks(mockActivity);
+                blocks.moveBlock = jest.fn();
+                blocks.blockMoved = jest.fn();
+                blocks.activity.refreshCanvas = jest.fn();
+                blocks.activity._restoreTrashById = jest.fn();
+                blocks._dockStack = jest.fn().mockResolvedValue();
+                blocks.reconnectFromTrash = jest.fn().mockResolvedValue();
+                blocks.sendStackToTrash = jest.fn();
+            });
+
+            it("announces undo and redo of a move with getAccessibleLabel and interrupt options", async () => {
+                blocks.blockList = [
+                    null,
+                    {
+                        trash: false,
+                        connections: [null],
+                        getAccessibleLabel: () => "note block"
+                    }
+                ];
+                blocks.actionHistory.push({
+                    type: "move",
+                    blockId: 1,
+                    oldX: 10,
+                    oldY: 20,
+                    newX: 30,
+                    newY: 40,
+                    from: { parent: null, slot: null },
+                    bottom: null,
+                    to: { parent: null, slot: null }
+                });
+
+                await blocks.undoAction();
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "Undid moving note block",
+                    { interrupt: true, source: "history" }
+                );
+
+                await blocks.redoAction();
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "Redid moving note block",
+                    { interrupt: true, source: "history" }
+                );
+            });
+
+            it("announces trash and restore undo/redo with only one announcement", async () => {
+                const block = {
+                    blockIndex: 1,
+                    name: "newnote",
+                    trash: false,
+                    connections: [null],
+                    protoblock: { staticLabels: ["note"] },
+                    container: { x: 0, y: 0 },
+                    getAccessibleLabel: () => "note block"
+                };
+                blocks.blockList = [null, block];
+                blocks.trashPositions = { 1: { dock: { parent: null, slot: null } } };
+                blocks.actionHistory.push({
+                    type: "trash",
+                    blockId: 1,
+                    from: { parent: null, slot: null }
+                });
+
+                await blocks.undoAction();
+                expect(global.announceToScreenReader).toHaveBeenCalledTimes(1);
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "Undid deleting note block",
+                    { interrupt: true, source: "history" }
+                );
+
+                global.announceToScreenReader.mockClear();
+                await blocks.redoAction();
+                expect(global.announceToScreenReader).toHaveBeenCalledTimes(1);
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "Redid deleting note block",
+                    { interrupt: true, source: "history" }
+                );
+
+                global.announceToScreenReader.mockClear();
+                blocks.actionHistory = [{ type: "restore", blockId: 1 }];
+                blocks.redoActionHistory = [];
+                await blocks.undoAction();
+                expect(global.announceToScreenReader).toHaveBeenCalledTimes(1);
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "Undid adding note block",
+                    { interrupt: true, source: "history" }
+                );
+
+                global.announceToScreenReader.mockClear();
+                await blocks.redoAction();
+                expect(global.announceToScreenReader).toHaveBeenCalledTimes(1);
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "Redid adding note block",
+                    { interrupt: true, source: "history" }
+                );
+            });
+
+            it("falls back to static label for value_change and handles literal $ characters", async () => {
+                blocks.blockList = [
+                    null,
+                    {
+                        name: "number",
+                        protoblock: { staticLabels: ["$100 box"] },
+                        connections: [null],
+                        _labelChanged: jest.fn(),
+                        updateCache: jest.fn()
+                    }
+                ];
+                blocks.actionHistory.push({
+                    type: "value_change",
+                    blockId: 1,
+                    oldValue: 1,
+                    newValue: 2,
+                    oldText: "1",
+                    newText: "2"
+                });
+
+                await blocks.undoAction();
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "Undid changing $100 box",
+                    { interrupt: true, source: "history" }
+                );
+
+                await blocks.redoAction();
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "Redid changing $100 box",
+                    { interrupt: true, source: "history" }
+                );
+            });
+
+            it("falls back cleanly when the block is missing or action type is unknown", async () => {
+                blocks.blockList = [];
+                blocks._moveStack = jest.fn().mockResolvedValue();
+                blocks.actionHistory.push({
+                    type: "move",
+                    blockId: 99,
+                    oldX: 0,
+                    oldY: 0,
+                    newX: 1,
+                    newY: 1,
+                    from: { parent: null, slot: null },
+                    bottom: null,
+                    to: { parent: null, slot: null }
+                });
+
+                await blocks.undoAction();
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith("Undid move", {
+                    interrupt: true,
+                    source: "history"
+                });
+
+                blocks.actionHistory.push({ type: "other", blockId: 99 });
+                await blocks.undoAction();
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith("Undone", {
+                    interrupt: true,
+                    source: "history"
+                });
+
+                await blocks.redoAction();
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith("Redone", {
+                    interrupt: true,
+                    source: "history"
+                });
+            });
+
+            it("suppresses sendStackToTrash announcement while undoing/redoing", () => {
+                const freshBlocks = new Blocks(mockActivity);
+                const block = {
+                    blockIndex: 1,
+                    name: "newnote",
+                    trash: false,
+                    connections: [null],
+                    protoblock: { staticLabels: ["note"] },
+                    container: { x: 0, y: 0, uncache: jest.fn() },
+                    hide: jest.fn()
+                };
+                freshBlocks.blockList = [null, block];
+                freshBlocks.captureStackPreview = jest.fn(() => null);
+                freshBlocks.trimTrashHistory = jest.fn();
+                freshBlocks.dockOf = jest.fn(() => ({ parent: null, slot: null }));
+                freshBlocks.trashStacks = [];
+                freshBlocks.findDragGroup = jest.fn(() => {
+                    freshBlocks.dragGroup = [1];
+                });
+                freshBlocks.dragGroup = [1];
+                freshBlocks.blockCollapseArt = {};
+                freshBlocks.activity.palettes.dict = {};
+                freshBlocks.activity.refreshCanvas = jest.fn();
+                freshBlocks.activity.blocksContainer.removeChild = jest.fn();
+                freshBlocks.activity.trashcan = { stopHighlightAnimation: jest.fn() };
+                freshBlocks.trashPositions = {};
+                freshBlocks.isUndoingOrRedoing = true;
+
+                freshBlocks.sendStackToTrash(block);
+                expect(global.announceToScreenReader).not.toHaveBeenCalled();
+
+                freshBlocks.isUndoingOrRedoing = false;
+                freshBlocks.sendStackToTrash(block);
+                expect(global.announceToScreenReader).toHaveBeenCalledWith(
+                    "note block sent to trash"
+                );
+            });
+        });
+
         describe("restoring connections", () => {
             const shape = (style = "flow") => ({
                 isArgClamp: () => style === "argclamp",

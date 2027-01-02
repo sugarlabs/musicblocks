@@ -294,7 +294,9 @@ class TrashController {
                 activity.palettes.updatePalettes("boxes");
             }
         }
-        activity.textMsg(_("Item restored from the trash."), 3000);
+        if (!activity.blocks.isUndoingOrRedoing) {
+            activity.textMsg(_("Item restored from the trash."), 3000);
+        }
 
         activity.refreshCanvas();
 

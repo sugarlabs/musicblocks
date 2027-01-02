@@ -200,6 +200,21 @@ describe("TrashController.restoreTrashById", () => {
         expect(block.show).toHaveBeenCalled();
         expect(activity.blocks.raiseStackToTop).toHaveBeenCalledWith("blk1");
         expect(activity.refreshCanvas).toHaveBeenCalled();
+        expect(activity.textMsg).toHaveBeenCalledWith("Item restored from the trash.", 3000);
+    });
+
+    test("suppresses the trash-restore message while undoing or redoing", () => {
+        const activity = makeActivity();
+        const block = makeBlock({ name: "note" });
+        activity.blocks.blockList.blk1 = block;
+        activity.blocks.trashStacks = ["blk1"];
+        activity.blocks.isUndoingOrRedoing = true;
+        const controller = new TrashController(activity);
+
+        controller.restoreTrashById("blk1");
+
+        expect(block.trash).toBe(false);
+        expect(activity.textMsg).not.toHaveBeenCalled();
     });
 
     test("restores blocks to their saved pre-trash positions when trashPositions is present", () => {
