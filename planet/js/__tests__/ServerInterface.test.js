@@ -98,6 +98,44 @@ describe("ServerInterface", () => {
         jest.clearAllMocks();
     });
 
+    describe("failed HTTP responses", () => {
+        const respond = (status, body) => {
+            global.fetch = jest.fn().mockResolvedValue({
+                ok: status >= 200 && status < 300,
+                status,
+                text: async () => body,
+                json: async () => JSON.parse(body)
+            });
+        };
+
+        it("names the failure when the body says message instead of error", async () => {
+            respond(401, JSON.stringify({ message: "Unauthorized" }));
+
+            const response = await server._post("/like", {});
+
+            // Callers such as likeProject() decide success by looking for `error`.
+            expect(response.error).toBe("Unauthorized");
+            expect(response.message).toBe("Unauthorized");
+        });
+
+        it("names the failure when the body is not JSON", async () => {
+            respond(502, "<html>bad gateway</html>");
+
+            const response = await server._post("/publish", {});
+
+            expect(response.error).toBe("HTTP 502");
+        });
+
+        it("leaves a successful response alone", async () => {
+            respond(200, JSON.stringify({ message: "ok", repoName: "123" }));
+
+            const response = await server._post("/create", {});
+
+            expect(response.error).toBeUndefined();
+            expect(response.repoName).toBe("123");
+        });
+    });
+
     describe("caching behavior", () => {
         it("should retrieve project details from cache if available", async () => {
             const cachedData = { name: "Cached Project" };
