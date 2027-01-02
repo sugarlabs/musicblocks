@@ -41,6 +41,8 @@ const buildPainter = () => ({
     doForward: jest.fn(),
     doArc: jest.fn(),
     doScrollXY: jest.fn(),
+    setControlPoint1: jest.fn(),
+    setControlPoint2: jest.fn(),
     doBezier: jest.fn(),
     doStartFill: jest.fn(),
     doEndFill: jest.fn(),
@@ -236,8 +238,8 @@ describe("EmbeddedGraphicsScheduler", () => {
         ["setxy", "doSetXY"],
         ["scrollxy", "doScrollXY"],
         ["bezier", "doBezier"],
-        ["controlpoint1", "cp1x"],
-        ["controlpoint2", "cp2x"],
+        ["controlpoint1", "setControlPoint1"],
+        ["controlpoint2", "setControlPoint2"],
         ["show", "processShow"],
         ["speak", "processSpeak"],
         ["print", "textMsg"]
@@ -451,6 +453,8 @@ describe("EmbeddedGraphicsScheduler", () => {
         expect(turtle0.painter.doPenDown).toHaveBeenCalled();
         expect(turtle0.painter.doStartFill).toHaveBeenCalled();
         expect(turtle0.painter.doStartHollowLine).toHaveBeenCalled();
+        expect(turtle0.painter.setControlPoint1).toHaveBeenCalledWith(9, 9);
+        expect(turtle0.painter.setControlPoint2).toHaveBeenCalledWith(9, 9);
         expect(turtle0.painter.doBezier).toHaveBeenCalled();
         expect(turtle0.painter.doSetHeading).toHaveBeenCalled();
         expect(turtle0.painter.doRight).toHaveBeenCalled();
@@ -727,6 +731,41 @@ describe("EmbeddedGraphicsScheduler", () => {
             expect(order).toEqual(["color", "background", "font", "color"]);
             expect(logo.turtles.setBackgroundColor).toHaveBeenCalledWith(0);
             expect(logo.svgOutput).toBe("");
+        }
+    );
+
+    test.each([false, true])(
+        "routes controlpoint1 and controlpoint2 through TurtlePainter setters (suppressOutput %s)",
+        async suppressOutput => {
+            const turtle = buildTurtle();
+            const logo = buildLogo(turtle);
+            turtle.singer.suppressOutput = suppressOutput;
+            turtle.painter.cp1x = 10;
+            turtle.painter.cp1y = 20;
+            turtle.painter.cp2x = 30;
+            turtle.painter.cp2y = 40;
+            logo.parseArg = jest
+                .fn()
+                .mockReturnValueOnce(NaN)
+                .mockReturnValueOnce(25)
+                .mockReturnValueOnce(50)
+                .mockReturnValueOnce(Infinity);
+            logo.blockList = [
+                { name: "controlpoint1", connections: [null, 10, 11] },
+                { name: "controlpoint2", connections: [null, 12, 13] }
+            ];
+            turtle.singer.embeddedGraphics = { 9: [0, 1] };
+
+            await new EmbeddedGraphicsScheduler(logo).schedule(0, 1, 9, 0);
+
+            expect(turtle.painter.setControlPoint1).toHaveBeenCalledWith(NaN, 25);
+            expect(turtle.painter.setControlPoint2).toHaveBeenCalledWith(50, Infinity);
+            expect([
+                turtle.painter.cp1x,
+                turtle.painter.cp1y,
+                turtle.painter.cp2x,
+                turtle.painter.cp2y
+            ]).toEqual([10, 20, 30, 40]);
         }
     );
 });
