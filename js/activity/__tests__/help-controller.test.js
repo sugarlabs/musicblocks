@@ -51,6 +51,17 @@ class CallGraphWidgetMock {
         this.activity = activity;
         this.isOpen = true;
         this.refresh = jest.fn();
+        const frame = document.createElement("div");
+        frame.tabIndex = -1;
+        document.body.appendChild(frame);
+        this.widgetWindow = {
+            show: jest.fn(),
+            takeFocus: jest.fn(() => {
+                window.widgetWindows.focused = this.widgetWindow;
+            }),
+            getWidgetFrame: () => frame
+        };
+        window.widgetWindows.focused = this.widgetWindow;
         CallGraphWidgetMock.instances.push(this);
     }
 }
@@ -509,6 +520,21 @@ describe("HelpController.showStats", () => {
 });
 
 describe("HelpController.showCodeMap", () => {
+    let toolbar;
+
+    beforeEach(() => {
+        global.requestAnimationFrame.mockImplementation(cb => setTimeout(cb, 16));
+        toolbar = document.createElement("button");
+        document.body.appendChild(toolbar);
+    });
+
+    afterEach(() => {
+        toolbar.remove();
+        for (const widget of CallGraphWidgetMock.instances) {
+            widget.widgetWindow.getWidgetFrame().remove();
+        }
+    });
+
     test("lazy-loads Code Map bundle and creates a CallGraphWidget when none is open", async () => {
         const activity = makeActivity();
         const controller = new HelpController(activity);
@@ -521,17 +547,17 @@ describe("HelpController.showCodeMap", () => {
             "widgets/CallGraphWidget"
         ]);
         expect(activity.codeMapWidget).toBeInstanceOf(CallGraphWidgetMock);
+        toolbar.focus();
+        jest.runOnlyPendingTimers();
+        expect(document.activeElement).toBe(activity.codeMapWidget.widgetWindow.getWidgetFrame());
     });
 
     test("refreshes and focuses existing CallGraphWidget when already open", async () => {
         const activity = makeActivity();
         const controller = new HelpController(activity);
-        const existing = {
-            isOpen: true,
-            refresh: jest.fn(),
-            widgetWindow: { show: jest.fn(), takeFocus: jest.fn() }
-        };
+        const existing = new CallGraphWidgetMock(activity);
         activity.codeMapWidget = existing;
+        window.widgetWindows.focused = null;
 
         const returned = await controller.showCodeMap();
 
@@ -539,7 +565,26 @@ describe("HelpController.showCodeMap", () => {
         expect(existing.refresh).toHaveBeenCalledTimes(1);
         expect(existing.widgetWindow.show).toHaveBeenCalledTimes(1);
         expect(existing.widgetWindow.takeFocus).toHaveBeenCalledTimes(1);
+        toolbar.focus();
+        jest.runOnlyPendingTimers();
+        expect(document.activeElement).toBe(existing.widgetWindow.getWidgetFrame());
         expect(returned).toBe(existing);
+    });
+
+    test("leaves focus on another widget activated before the next frame", async () => {
+        const activity = makeActivity();
+        const controller = new HelpController(activity);
+        activity.codeMapWidget = new CallGraphWidgetMock(activity);
+        await controller.showCodeMap();
+
+        const help = document.createElement("button");
+        document.body.appendChild(help);
+        window.widgetWindows.focused = { getWidgetFrame: () => help };
+        help.focus();
+        jest.runOnlyPendingTimers();
+
+        expect(document.activeElement).toBe(help);
+        help.remove();
     });
 
     test("deduplicates concurrent showCodeMap calls while lazy-loading", async () => {

@@ -92,6 +92,16 @@ class HelpController {
     }
 
     async showCodeMap() {
+        const focusCodeMap = widget => {
+            const { widgetWindow } = widget;
+            requestAnimationFrame(() => {
+                if (window.widgetWindows.focused === widgetWindow) {
+                    widgetWindow.getWidgetFrame().focus({ preventScroll: true });
+                }
+            });
+            return widget;
+        };
+
         const existingWidget = this.activity.codeMapWidget;
         if (existingWidget && existingWidget.isOpen) {
             existingWidget.refresh();
@@ -101,7 +111,7 @@ class HelpController {
             if (typeof existingWidget.widgetWindow?.takeFocus === "function") {
                 existingWidget.widgetWindow.takeFocus();
             }
-            return existingWidget;
+            return focusCodeMap(existingWidget);
         }
 
         if (!this._codeMapLoadPromise) {
@@ -114,7 +124,7 @@ class HelpController {
                 if (!this.activity.codeMapWidget || !this.activity.codeMapWidget.isOpen) {
                     this.activity.codeMapWidget = new CallGraphWidget(this.activity);
                 }
-                return this.activity.codeMapWidget;
+                return focusCodeMap(this.activity.codeMapWidget);
             })()
                 .catch(err => {
                     if (typeof debugLog === "function") {
