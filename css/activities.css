@@ -1410,9 +1410,19 @@ body.highcontrast #themedropdown li > a:hover {
         gap: 6px !important;
     }
 
-    /* Allow the Help dropdown to escape toolbar overflow clipping. */
-    #toolbars .toolbar-pill-group > li:has(> [data-activates="helpdropdown"]) {
+    /* Allow the Help and Save dropdowns to escape toolbar overflow clipping. */
+    #toolbars .toolbar-pill-group > li:has(> [data-activates="helpdropdown"]),
+    #toolbars .toolbar-pill-group > li:has(> [data-activates="saveddropdownbeg"]),
+    #toolbars .toolbar-pill-group > li:has(> [data-activates="saveddropdown"]) {
         position: static !important;
+    }
+    #saveddropdownbeg[style*="display: block"],
+    #saveddropdown[style*="display: block"] {
+        left: auto !important;
+        right: 8px !important;
+        transform: none !important;
+        max-height: min(380px, calc(100vh - 80px)) !important;
+        overflow-y: auto !important;
     }
 
     #toolbars .main-nav-container::-webkit-scrollbar {
