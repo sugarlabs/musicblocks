@@ -659,6 +659,69 @@ describe("Arpeggio Widget", () => {
         });
     });
 
+    // --- Key signature Tests ---
+    describe("the key it highlights, plays and saves in", () => {
+        let turtles;
+
+        beforeEach(() => {
+            global.keySignatureToMode.mockImplementation(key => key.split(" "));
+            global.getModeNumbers.mockImplementation(mode =>
+                mode === "minor" ? "0 2 3 5 7 8 10" : "0 2 4 5 7 9 11"
+            );
+            // After a new project is started, turtle 0 is a trashed turtle of the
+            // old project and the project runs on turtle 1, which set A minor.
+            turtles = [
+                { singer: { keySignature: "C major" } },
+                { singer: { keySignature: "A minor" } }
+            ];
+            activityMock.turtles.ithTurtle = jest.fn(i => turtles[i]);
+            arpeggio.notesToPlay = [["A4", 1 / 16]];
+        });
+
+        afterEach(() => {
+            global.keySignatureToMode.mockImplementation(() => ["C", "major"]);
+            global.getModeNumbers.mockImplementation(() => "0 2 4 5 7 9 11");
+        });
+
+        test("highlights the mode of the turtle that ran the block, not turtle 0", () => {
+            arpeggio.turtle = turtles[1];
+            arpeggio.init(activityMock);
+
+            expect(arpeggio._modeNumbers).toEqual(["0", "2", "3", "5", "7", "8", "10"]);
+        });
+
+        test("saves a major third in a minor key as it was clicked", () => {
+            arpeggio.turtle = turtles[1];
+            arpeggio.init(activityMock);
+            // Four half steps up, which is not in the minor mode.
+            const cell = document.getElementById("8,0");
+            cell.onclick({ target: cell });
+
+            arpeggio._save();
+
+            expect(global.setCustomChord.mock.calls[0][0][0]).toEqual([2, 1]);
+        });
+
+        test("plays in the key of that turtle", () => {
+            arpeggio.turtle = turtles[1];
+            arpeggio.init(activityMock);
+            const cell = document.getElementById("8,0");
+            cell.onclick({ target: cell });
+            arpeggio._playing = true;
+            arpeggio._playAll();
+
+            const keys = global.getNote.mock.calls.map(call => call[3]);
+            expect(keys.length).toBeGreaterThan(0);
+            expect(new Set(keys)).toEqual(new Set(["A minor"]));
+        });
+
+        test("uses turtle 0 when it doesn't know the turtle", () => {
+            arpeggio.init(activityMock);
+
+            expect(arpeggio._modeNumbers).toEqual(["0", "2", "4", "5", "7", "9", "11"]);
+        });
+    });
+
     // --- __playNote edge case Tests ---
     describe("__playNote edge cases", () => {
         beforeEach(() => {

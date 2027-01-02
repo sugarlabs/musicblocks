@@ -43,6 +43,8 @@ class Arpeggio {
     constructor() {
         // Populated by notes blocks in the widget clamp.
         this.notesToPlay = [];
+        // The turtle that ran the Arpeggio block.
+        this.turtle = null;
         // The half-step number associated with a row; a step (in
         // time) block is associated with a column. We need to keep
         // track of which intersections in the grid are populated.
@@ -86,6 +88,16 @@ class Arpeggio {
     }
 
     /**
+     * The key of the turtle that ran the Arpeggio block. Not turtle 0: after a
+     * new project is started, turtle 0 is a trashed turtle of the old project.
+     * @private
+     * @returns {string}
+     */
+    _getKeySignature() {
+        return (this.turtle || this._activity.turtles.ithTurtle(0)).singer.keySignature;
+    }
+
+    /**
      * Removes the previous matrix and them make another
      * one in DOM (Document Object Model).
      */
@@ -101,9 +113,8 @@ class Arpeggio {
         }
 
         // We use the mode number to highlight the scalar rows.
-        this._modeNumbers = getModeNumbers(
-            keySignatureToMode(this._activity.turtles.ithTurtle(0).singer.keySignature)[1]
-        ).split(" ");
+        const mode = keySignatureToMode(this._getKeySignature())[1];
+        this._modeNumbers = getModeNumbers(mode).split(" ");
 
         this._playing = false;
         this._playList = [];
@@ -731,7 +742,7 @@ class Arpeggio {
                             letter,
                             octave,
                             this._rowLabels.length - pairs[i][0] - 1, // Transposition
-                            this._activity.turtles.ithTurtle(0).singer.keySignature,
+                            this._getKeySignature(),
                             false,
                             null,
                             this._activity.errorMsg
@@ -918,7 +929,7 @@ class Arpeggio {
                 letter,
                 octave,
                 this._rowLabels.length - rowIndex - 1, // Transposition
-                this._activity.turtles.ithTurtle(0).singer.keySignature,
+                this._getKeySignature(),
                 false,
                 null,
                 this._activity.errorMsg

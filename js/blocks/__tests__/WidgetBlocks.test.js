@@ -1591,6 +1591,23 @@ describe("setupWidgetBlocks", () => {
             expect(logo.arpeggio.init).toHaveBeenCalledWith(activity);
         });
 
+        it("gives the Arpeggio widget the turtle that ran the block", () => {
+            let turtleAtInit = null;
+            logo.arpeggio = {
+                defaultCols: 4,
+                notesToPlay: [],
+                init: jest.fn(() => {
+                    turtleAtInit = logo.arpeggio.turtle;
+                })
+            };
+
+            getBlock("arpeggiomatrix").flow([4, "childBlk"], logo, 2, "arpBlk", [null, 0]);
+            logo.setTurtleListener.mock.calls[0][2]();
+
+            expect(turtleAtInit).toBe(activity.turtles.ithTurtle(2));
+            expect(turtleAtInit).not.toBe(activity.turtles.ithTurtle(0));
+        });
+
         it("rejects overlapping arpeggiomatrix clamps to protect active collection state", () => {
             logo.arpeggio = { defaultCols: 4, notesToPlay: ["existing"], init: jest.fn() };
             logo.inArpeggio = true;
