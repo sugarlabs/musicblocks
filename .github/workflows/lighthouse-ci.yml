@@ -64,7 +64,7 @@ jobs:
           LHCI_PROFILE: ${{ matrix.preset }}
         run: |
           lhci autorun --config=./lighthouserc.js 2>&1 | tee lighthouse-output.txt
-          echo "LIGHTHOUSE_EXIT_CODE=$?" >> $GITHUB_ENV
+          echo "LIGHTHOUSE_EXIT_CODE=$?" >> "$GITHUB_ENV"
 
       - name: Parse Lighthouse Results
         id: parse
@@ -73,28 +73,57 @@ jobs:
           # Create a results summary
           mkdir -p lighthouse-results
 
-          # Find the latest report
+          # Read the saved reports. manifest.json only exists with lhci's
+          # "filesystem" upload target; "temporary-public-storage" writes links.json.
           REPORT_DIR=".lighthouseci"
-          if [ -d "$REPORT_DIR" ]; then
-            # Get the manifest file
-            MANIFEST="$REPORT_DIR/manifest.json"
-            if [ -f "$MANIFEST" ]; then
-              # Extract average scores from manifest
-              PERF_SCORE=$(jq '[.[].summary.performance] | add / length * 100 | floor' "$MANIFEST" 2>/dev/null || echo "N/A")
-              A11Y_SCORE=$(jq '[.[].summary.accessibility] | add / length * 100 | floor' "$MANIFEST" 2>/dev/null || echo "N/A")
-              BP_SCORE=$(jq '[.[].summary["best-practices"]] | add / length * 100 | floor' "$MANIFEST" 2>/dev/null || echo "N/A")
-              SEO_SCORE=$(jq '[.[].summary.seo] | add / length * 100 | floor' "$MANIFEST" 2>/dev/null || echo "N/A")
 
-              # Get report URL from temporary-public-storage
-              REPORT_URL=$(jq -r '.[0].url // "N/A"' "$MANIFEST" 2>/dev/null)
+          is_report_file() {
+            [[ ! -L "$REPORT_DIR" && -f "$1" && ! -L "$1" ]]
+          }
 
-              echo "PERF_SCORE=$PERF_SCORE" >> $GITHUB_OUTPUT
-              echo "A11Y_SCORE=$A11Y_SCORE" >> $GITHUB_OUTPUT
-              echo "BP_SCORE=$BP_SCORE" >> $GITHUB_OUTPUT
-              echo "SEO_SCORE=$SEO_SCORE" >> $GITHUB_OUTPUT
-              echo "REPORT_URL=$REPORT_URL" >> $GITHUB_OUTPUT
-            fi
+          # Read one object per file. An empty file and a double report must not cancel out.
+          read_reports() {
+            local report
+            for report in "$REPORT_DIR"/lhr-*.json; do
+              is_report_file "$report" || return 1
+              jq -cse 'select(length == 1) | .[0] | objects | {categories}' "$report" || return 1
+            done
+          }
+          reports=$(read_reports 2>/dev/null) || reports=""
+
+          # Keep the score numeric for the emoji step and report how many runs contributed.
+          write_score() {
+            local prefix="$1" result score runs
+            result=$(jq -ser --arg id "$2" '
+              select(length > 0) | length as $total |
+              [.[].categories[$id].score | numbers] |
+              (if length == 0 then "N/A" else (add / length * 100 | round) end) as $score |
+              "\($score) \(length)/\($total)"
+            ' <<< "$reports" 2>/dev/null) || result="N/A N/A"
+            read -r score runs <<< "$result"
+            echo "${prefix}_SCORE=$score"
+            echo "${prefix}_RUNS=$runs"
+          }
+
+          # Only link to the report bucket used by LHCI temporary public storage.
+          links="$REPORT_DIR/links.json"
+          if is_report_file "$links" && REPORT_URL=$(jq -ser '
+            first(.[0][] | strings | select(test(
+              "^https://storage[.]googleapis[.]com/lighthouse-infrastructure[.]appspot[.]com/reports/[0-9]+-[0-9]+[.]report[.]html\\z"
+            )))
+          ' "$links" 2>/dev/null); then
+            REPORT_LABEL="View Full Lighthouse Report"
+          else
+            REPORT_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            REPORT_LABEL="View workflow run"
           fi
+
+          write_score PERF performance >> "$GITHUB_OUTPUT"
+          write_score A11Y accessibility >> "$GITHUB_OUTPUT"
+          write_score BP best-practices >> "$GITHUB_OUTPUT"
+          write_score SEO seo >> "$GITHUB_OUTPUT"
+          echo "REPORT_LABEL=$REPORT_LABEL" >> "$GITHUB_OUTPUT"
+          echo "REPORT_URL=$REPORT_URL" >> "$GITHUB_OUTPUT"
 
       - name: Get Score Emoji
         id: emoji
@@ -112,10 +141,10 @@ jobs:
             fi
           }
 
-          echo "PERF_EMOJI=$(get_emoji '${{ steps.parse.outputs.PERF_SCORE }}')" >> $GITHUB_OUTPUT
-          echo "A11Y_EMOJI=$(get_emoji '${{ steps.parse.outputs.A11Y_SCORE }}')" >> $GITHUB_OUTPUT
-          echo "BP_EMOJI=$(get_emoji '${{ steps.parse.outputs.BP_SCORE }}')" >> $GITHUB_OUTPUT
-          echo "SEO_EMOJI=$(get_emoji '${{ steps.parse.outputs.SEO_SCORE }}')" >> $GITHUB_OUTPUT
+          echo "PERF_EMOJI=$(get_emoji '${{ steps.parse.outputs.PERF_SCORE }}')" >> "$GITHUB_OUTPUT"
+          echo "A11Y_EMOJI=$(get_emoji '${{ steps.parse.outputs.A11Y_SCORE }}')" >> "$GITHUB_OUTPUT"
+          echo "BP_EMOJI=$(get_emoji '${{ steps.parse.outputs.BP_SCORE }}')" >> "$GITHUB_OUTPUT"
+          echo "SEO_EMOJI=$(get_emoji '${{ steps.parse.outputs.SEO_SCORE }}')" >> "$GITHUB_OUTPUT"
 
       - name: Comment on PR
         # Fork PRs get a read-only GITHUB_TOKEN under pull_request, so posting a
@@ -129,19 +158,19 @@ jobs:
 
             **Profile:** `${{ matrix.preset }}`
 
-            | Category | Score | Status |
-            |----------|-------|--------|
-            | ⚡ Performance | **${{ steps.parse.outputs.PERF_SCORE }}** | ${{ steps.emoji.outputs.PERF_EMOJI }} |
-            | ♿ Accessibility | **${{ steps.parse.outputs.A11Y_SCORE }}** | ${{ steps.emoji.outputs.A11Y_EMOJI }} |
-            | ✅ Best Practices | **${{ steps.parse.outputs.BP_SCORE }}** | ${{ steps.emoji.outputs.BP_EMOJI }} |
-            | 🔍 SEO | **${{ steps.parse.outputs.SEO_SCORE }}** | ${{ steps.emoji.outputs.SEO_EMOJI }} |
+            | Category | Score | Runs scored | Status |
+            |----------|-------|-------------|--------|
+            | ⚡ Performance | **${{ steps.parse.outputs.PERF_SCORE }}** | ${{ steps.parse.outputs.PERF_RUNS }} | ${{ steps.emoji.outputs.PERF_EMOJI }} |
+            | ♿ Accessibility | **${{ steps.parse.outputs.A11Y_SCORE }}** | ${{ steps.parse.outputs.A11Y_RUNS }} | ${{ steps.emoji.outputs.A11Y_EMOJI }} |
+            | ✅ Best Practices | **${{ steps.parse.outputs.BP_SCORE }}** | ${{ steps.parse.outputs.BP_RUNS }} | ${{ steps.emoji.outputs.BP_EMOJI }} |
+            | 🔍 SEO | **${{ steps.parse.outputs.SEO_SCORE }}** | ${{ steps.parse.outputs.SEO_RUNS }} | ${{ steps.emoji.outputs.SEO_EMOJI }} |
 
             ### Score Legend
             - 🟢 90-100: Excellent
             - 🟠 50-89: Needs Improvement
             - 🔴 0-49: Poor
 
-            > 📊 [View Full Lighthouse Report](${{ steps.parse.outputs.REPORT_URL }})
+            > 📊 [${{ steps.parse.outputs.REPORT_LABEL }}](${{ steps.parse.outputs.REPORT_URL }})
 
             ---
             *This performance audit helps ensure PRs don't negatively impact user experience.*
@@ -149,10 +178,25 @@ jobs:
           mode: recreate
           pr-number: ${{ github.event.pull_request.number }}
 
+      - name: Stage Lighthouse Reports
+        id: stage
+        if: always()
+        run: |
+          # The uploader traverses matching directories and follows symlinks.
+          stage=$(mktemp -d "$RUNNER_TEMP/lighthouse-XXXXXXXX")
+          if [[ -d .lighthouseci && ! -L .lighthouseci ]]; then
+            for file in .lighthouseci/lhr-*.{json,html} .lighthouseci/{links,assertion-results}.json; do
+              if [[ -f "$file" && ! -L "$file" ]]; then
+                cp -- "$file" "$stage/"
+              fi
+            done
+          fi
+          echo "REPORT_PATH=$stage" >> "$GITHUB_OUTPUT"
+
       - name: Upload Lighthouse Reports
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
+        if: always() && steps.stage.outputs.REPORT_PATH != ''
         with:
           name: lighthouse-reports-${{ matrix.preset }}
-          path: .lighthouseci/
+          path: ${{ steps.stage.outputs.REPORT_PATH }}
           retention-days: 30
