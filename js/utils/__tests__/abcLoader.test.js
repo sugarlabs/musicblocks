@@ -112,7 +112,9 @@ describe("ensureABCJS", () => {
         expect(appendChildSpy).not.toHaveBeenCalled();
 
         // Should attach an event listener to wait for loading
-        expect(addEventListenerSpy).toHaveBeenCalledWith("load", expect.any(Function));
+        expect(addEventListenerSpy).toHaveBeenCalledWith("load", expect.any(Function), {
+            once: true
+        });
 
         // Get the resolved callback function and call it manually
         const onloadCallback = addEventListenerSpy.mock.calls[0][1];
@@ -122,6 +124,26 @@ describe("ensureABCJS", () => {
 
         appendChildSpy.mockRestore();
         addEventListenerSpy.mockRestore();
+    });
+
+    it("rejects concurrent callers and permits retry after a script load error", async () => {
+        const first = ensureABCJS();
+        const second = ensureABCJS();
+        const original = document.querySelector('script[src="lib/abc.min.js"]');
+        const firstResult = first.catch(() => "rejected");
+        const secondResult = second.catch(() => "rejected");
+
+        original.dispatchEvent(new Event("error"));
+        await Promise.resolve();
+        expect(await firstResult).toBe("rejected");
+        expect(await Promise.race([secondResult, Promise.resolve("pending")])).toBe("rejected");
+        expect(document.head.contains(original)).toBe(false);
+
+        const retry = ensureABCJS();
+        const replacement = document.querySelector('script[src="lib/abc.min.js"]');
+        expect(replacement).not.toBe(original);
+        replacement.dispatchEvent(new Event("load"));
+        await expect(retry).resolves.toBeUndefined();
     });
 
     describe("when RequireJS is present", () => {

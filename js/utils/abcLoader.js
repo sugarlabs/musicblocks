@@ -53,7 +53,8 @@ function loadABCJSViaScriptTag() {
             if (existing.hasAttribute("data-loaded")) {
                 resolve();
             } else {
-                existing.addEventListener("load", resolve);
+                existing.addEventListener("load", resolve, { once: true });
+                existing.addEventListener("error", reject, { once: true });
             }
             return;
         }
@@ -66,7 +67,10 @@ function loadABCJSViaScriptTag() {
             resolve();
         };
 
-        script.onerror = reject;
+        script.onerror = event => {
+            script.remove();
+            reject(event);
+        };
 
         document.head.appendChild(script);
     });
