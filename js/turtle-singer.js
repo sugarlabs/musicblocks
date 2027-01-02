@@ -975,6 +975,47 @@ class Singer {
     }
 
     /**
+     * Saves the sound settings that blocks other than clamps change, which nothing puts back
+     * when a stack that is only counted ends.
+     *
+     * @static
+     * @param {Object} tur - the turtle
+     * @returns {Object} the state, for restoreSoundState
+     */
+    static saveSoundState(tur) {
+        return {
+            bpm: [...tur.singer.bpm],
+            masterBPM: Singer.masterBPM,
+            defaultBPMFactor: Singer.defaultBPMFactor,
+            register: tur.singer.register,
+            synthVolume: deepClone(tur.singer.synthVolume),
+            // A synth first used while counting joins each volume clamp's list.
+            volumeClamps: tur.singer.volumeClamps.map(clamp => [clamp, clamp.synths.length]),
+            masterVolume: [...Singer.masterVolume],
+            waitTime: tur.waitTime
+        };
+    }
+
+    /**
+     * Puts back the sound settings saved by saveSoundState.
+     *
+     * @static
+     * @param {Object} tur - the turtle
+     * @param {Object} state - the state saveSoundState returned
+     * @returns {void}
+     */
+    static restoreSoundState(tur, state) {
+        tur.singer.bpm = state.bpm;
+        Singer.masterBPM = state.masterBPM;
+        Singer.defaultBPMFactor = state.defaultBPMFactor;
+        tur.singer.register = state.register;
+        tur.singer.synthVolume = state.synthVolume;
+        for (const [clamp, length] of state.volumeClamps) clamp.synths.length = length;
+        Singer.masterVolume = state.masterVolume;
+        tur.doWait(state.waitTime / 1000);
+    }
+
+    /**
      * Counts notes, with saving of the box, heap, dict, and turtle states.
      *
      * @static
@@ -1037,6 +1078,7 @@ class Singer {
         const actionArgs = [];
         const saveNoteCount = tur.singer.notesPlayed;
         const saveMeter = saveMeterState(tur.singer);
+        const saveSound = Singer.saveSoundState(tur);
         const saveTallyNotes = tur.singer.tallyNotes;
         tur.running = true;
 
@@ -1062,6 +1104,7 @@ class Singer {
         }
         tur.singer.notesPlayed = saveNoteCount;
         restoreMeterState(tur.singer, saveMeter);
+        Singer.restoreSoundState(tur, saveSound);
         tur.singer.tallyNotes = saveTallyNotes;
 
         // Restore previous state
@@ -1142,6 +1185,7 @@ class Singer {
             lastNoteScalarTransposition: tur.singer.lastNoteScalarTransposition,
             noteCount: tur.singer.notesPlayed,
             meter: saveMeterState(tur.singer),
+            sound: Singer.saveSoundState(tur),
             tallyNotes: tur.singer.tallyNotes,
             nestedNoteTime: [...tur.singer.nestedNoteTime]
         };
@@ -1186,6 +1230,7 @@ class Singer {
             nestedNoteTime: saveState.nestedNoteTime
         });
         restoreMeterState(tur.singer, saveState.meter);
+        Singer.restoreSoundState(tur, saveState.sound);
 
         tur.painter.doPenUp();
         tur.painter.doSetXY(saveState.x, saveState.y);

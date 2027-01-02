@@ -1079,6 +1079,15 @@ describe("setupVolumeActions", () => {
             expect(targetTurtle.singer.panner.pan.value).toBe(0.5);
         });
 
+        it("should leave the panner alone while notes are only counted", () => {
+            targetTurtle.singer.panner = null;
+            targetTurtle.singer.justCounting.push(true);
+
+            Singer.VolumeActions.setPanning(100, 0);
+
+            expect(targetTurtle.singer.panner).toBeNull();
+        });
+
         it("should clamp panning value to range [-1, 1]", () => {
             Singer.VolumeActions.setPanning(150, 0);
             expect(Tone.Panner).toHaveBeenCalledWith(1);
