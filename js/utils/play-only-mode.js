@@ -10,7 +10,7 @@
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
 /* global _ */
-/* exported isPlayOnlyScreenSize */
+/* exported isPlayOnlyScreenSize, getDrawingArea */
 
 // Shared across the DOMContentLoaded listener below and the Jest tests;
 // kept as a plain function (not inlined) so it is independently testable.
@@ -18,13 +18,35 @@ function isPlayOnlyScreenSize(width, height) {
     return width < 768 || height < 600;
 }
 
+// Projects are drawn for a screen of at least 1200x900. In play-only mode the
+// drawing is shrunk so that this area fits below the toolbar. It also stays above
+// the floating buttons, unless it would have to shrink more for that.
+// On larger screens the drawing keeps its size and has the whole screen.
+function getDrawingArea(width, height) {
+    if (!isPlayOnlyScreenSize(width, height)) {
+        return { scale: 1, top: 0, bottom: 0 };
+    }
+
+    // Heights in CSS pixels, see play-only-mode.css. The floating buttons are
+    // a row, counted here with the space below it.
+    const toolbar = 64;
+    const floatingButtons = 72;
+
+    const available = Math.max(1, height - toolbar);
+    const scale = Math.min(width / 1200, available / 900);
+    const bottom = Math.min(floatingButtons, available - 900 * scale);
+    return { scale, top: toolbar, bottom };
+}
+
 document.addEventListener("DOMContentLoaded", function () {
     var RESIZE_DEBOUNCE_MS = 150;
     var resizeTimeout = null;
     let persistentNotification = null;
+    let hasPlayed = false;
 
     function showPersistentNotification() {
-        if (!persistentNotification) {
+        // The notification covers the bottom of the drawing, so it goes away with Play.
+        if (!persistentNotification && !hasPlayed) {
             persistentNotification = document.createElement("div");
             persistentNotification.id = "persistentNotification";
             persistentNotification.textContent =
@@ -90,6 +112,14 @@ document.addEventListener("DOMContentLoaded", function () {
 
     togglePlayOnlyMode();
 
+    const playButton = document.getElementById("play");
+    if (playButton) {
+        playButton.addEventListener("click", function () {
+            hasPlayed = true;
+            removePersistentNotification();
+        });
+    }
+
     window.addEventListener("resize", function () {
         clearTimeout(resizeTimeout);
         resizeTimeout = setTimeout(togglePlayOnlyMode, RESIZE_DEBOUNCE_MS);
@@ -97,5 +127,5 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 
 if (typeof module !== "undefined" && module.exports) {
-    module.exports = { isPlayOnlyScreenSize };
+    module.exports = { isPlayOnlyScreenSize, getDrawingArea };
 }

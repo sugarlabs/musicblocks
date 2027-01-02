@@ -24,6 +24,8 @@ global.ManagedTimer = ManagedTimer;
 
 global.createjs = {
     Container: jest.fn().mockImplementation(() => ({
+        scaleX: 1,
+        scaleY: 1,
         addChild: jest.fn(),
         removeChild: jest.fn(),
         removeAllChildren: jest.fn(),
@@ -160,6 +162,31 @@ describe("Turtles Class", () => {
         expect(turtles.createHitArea).toHaveBeenCalled();
         expect(turtles.addTurtleGraphicProps).toHaveBeenCalled();
         expect(turtles.isShrunk).toHaveBeenCalled();
+    });
+
+    test("dragging a turtle follows the finger on a shrunk drawing", () => {
+        const handlers = {};
+        const turtle = new global.Turtle();
+        turtle.container = {
+            x: 600,
+            y: 1300,
+            on: (type, handler) => (handlers[type] = handler),
+            removeAllEventListeners: jest.fn()
+        };
+        global.Turtle.mockImplementationOnce(() => turtle);
+        activityMock.turtleBlocksScale = 2;
+        activityMock.stage.dispatchEvent = jest.fn();
+        mixinPrototypes(turtles);
+        turtles._canvas = { width: 780, height: 1688 };
+        turtles._scale = 0.325;
+        turtles.add({ name: "start" }, null);
+
+        // 130 canvas pixels are 65 CSS pixels, which show 200 units of the drawing.
+        handlers.mousedown({ stageX: 400, stageY: 400 });
+        handlers.pressmove({ stageX: 530, stageY: 270 });
+
+        expect(turtle.container.x).toBeCloseTo(800);
+        expect(turtle.container.y).toBeCloseTo(1100);
     });
 
     test("should handle null infoDict in add without throwing", () => {
@@ -315,6 +342,8 @@ describe("Coordinate Conversion", () => {
         mixinPrototypes(turtles);
         turtles._canvas = activityMock.canvas;
         turtles._scale = 1.0;
+        turtles._topMargin = 0;
+        turtles._bottomMargin = 0;
     });
 
     describe("screenX2turtleX", () => {
@@ -531,7 +560,11 @@ describe("doScale", () => {
         turtles.activity = activityMock;
         mixinPrototypes(turtles);
         turtles._canvas = activityMock.canvas;
+        turtles._stage = activityMock.turtleContainer;
+        turtles._turtleList = [];
         turtles._scale = 1.0;
+        turtles._topMargin = 0;
+        turtles._bottomMargin = 0;
         turtles._locked = false;
         turtles._queue = [];
         turtles._backgroundColor = "#ffffff";
@@ -551,7 +584,7 @@ describe("doScale", () => {
         turtles._locked = true;
         turtles.doScale(800, 600, 2.0);
 
-        expect(turtles._queue).toEqual([800, 600, 2.0]);
+        expect(turtles._queue).toEqual([800, 600, 2.0, 0, 0]);
     });
 
     test("should not change scale when locked", () => {
@@ -563,12 +596,73 @@ describe("doScale", () => {
     });
 
     test("should clear queue when applying a new scale while unlocked", () => {
-        turtles._queue = [640, 480, 1.5];
+        turtles._queue = [640, 480, 1.5, 0, 0];
         turtles._locked = false;
         turtles.doScale(800, 600, 2.0);
 
         expect(turtles._queue).toEqual([]);
         expect(turtles._scale).toBe(2.0);
+    });
+
+    test("should shrink the stage together with the drawing", () => {
+        turtles.doScale(390, 844, 0.325);
+
+        expect(turtles.stage.scaleX).toBeCloseTo(0.325);
+        expect(turtles.stage.scaleY).toBeCloseTo(0.325);
+    });
+
+    test("should keep a collapsed drawing collapsed", () => {
+        turtles.setStageScale(0.25);
+
+        turtles.doScale(390, 844, 0.325);
+        expect(turtles.stage.scaleX).toBeCloseTo(0.25 * 0.325);
+
+        turtles.doScale(1200, 900, 1);
+        expect(turtles.stage.scaleX).toBeCloseTo(0.25);
+    });
+
+    test("should keep every turtle at its place in the drawing", () => {
+        const turtle = { x: 400, y: -200, container: { x: 0, y: 0 } };
+        turtles._turtleList = [turtle];
+        activityMock.canvas.width = 390;
+        activityMock.canvas.height = 844;
+
+        turtles.doScale(390, 844, 0.325);
+
+        // On the screen: 400 and 200 units from the center, times the scale.
+        expect(turtle.container.x * 0.325).toBeCloseTo(390 / 2 + 400 * 0.325);
+        expect(turtle.container.y * 0.325).toBeCloseTo(844 / 2 + 200 * 0.325);
+    });
+
+    test("should place the drawing between the toolbar and the floating buttons", () => {
+        const turtle = { x: 0, y: 0, container: { x: 0, y: 0 } };
+        turtles._turtleList = [turtle];
+        activityMock.canvas.width = 390;
+        activityMock.canvas.height = 844;
+        turtles.stage.y = 55; // the auxiliary toolbar is open
+
+        turtles.doScale(390, 844, 0.325, 64, 72);
+
+        expect(turtles.stage.y).toBe(55 + 64);
+        expect(turtles._h * 0.325).toBeCloseTo(844 - 64 - 72);
+        expect(turtle.container.y).toBeCloseTo(turtles._h / 2);
+
+        // The same size again does not move it further, a large screen moves it back.
+        turtles.doScale(390, 844, 0.325, 64, 72);
+        expect(turtles.stage.y).toBe(55 + 64);
+        turtles.doScale(1200, 900, 1);
+        expect(turtles.stage.y).toBe(55);
+    });
+
+    test("should not move a collapsed drawing", () => {
+        turtles._isShrunk = true;
+        turtles.stage.y = 70;
+
+        turtles.doScale(390, 844, 0.325, 64, 72);
+
+        expect(turtles.stage.y).toBe(70);
+        expect(turtles.topMargin).toBe(64);
+        expect(turtles.marginHeight).toBe(64 + 72);
     });
 });
 
@@ -597,6 +691,7 @@ describe("setStageScale", () => {
             scaleY: 1,
             addChild: jest.fn()
         };
+        turtles._scale = 1.0;
     });
 
     test("should set scaleX and scaleY on the stage", () => {
@@ -683,6 +778,9 @@ describe("aux toolbar collapse and expand", () => {
         turtles.activity = activityMock;
         mixinPrototypes(turtles);
         turtles._stage = activityMock.stage;
+        turtles._scale = 1.0;
+        turtles._topMargin = 0;
+        turtles._bottomMargin = 0;
         turtles._w = 1200;
         turtles._h = 900;
         turtles.hideMenu = jest.fn();
@@ -770,6 +868,47 @@ describe("aux toolbar collapse and expand", () => {
         }
     });
 
+    test.each([
+        ["full size", 1],
+        ["shrunk to fit the screen", 0.325]
+    ])("top buttons stay at the right edge when the drawing is %s", (_, scale) => {
+        const originalPlatformColor = global.platformColor;
+        const originalMakeKeyboardAccessible = global.makeKeyboardAccessible;
+        global.platformColor = { ruleColor: "#000" };
+        global.makeKeyboardAccessible = jest.fn();
+        global.Image = class extends originalImage {
+            constructor() {
+                super();
+                Object.defineProperty(this, "src", {
+                    configurable: true,
+                    set: () => {
+                        this.onload?.();
+                    }
+                });
+            }
+        };
+        const bodyWidth = jest.spyOn(document.body, "clientWidth", "get").mockReturnValue(390);
+
+        try {
+            activityMock.toolbarHeight = 0;
+            turtles._scale = scale;
+            turtles._w = 390 / scale;
+            turtles._locked = false;
+
+            turtles.makeBackground();
+
+            const right = id => parseFloat(document.getElementById(id).style.right);
+            expect(right("Collapse")).toBeCloseTo(55);
+            expect(right("Expand")).toBeCloseTo(55);
+            expect(right("Clear")).toBeCloseTo(115);
+            expect(right("Grid")).toBeCloseTo(175);
+        } finally {
+            bodyWidth.mockRestore();
+            global.platformColor = originalPlatformColor;
+            global.makeKeyboardAccessible = originalMakeKeyboardAccessible;
+        }
+    });
+
     test("collapse removes highlight classes from auxiliary toolbar button", () => {
         const btn = document.getElementById("toggleAuxBtn");
         btn.className = "blue darken-1";
@@ -803,6 +942,31 @@ describe("aux toolbar collapse and expand", () => {
         // Moved by (600 - 400) / 2 and (500 - 400) / 2 CSS pixels.
         expect(activityMock.stage.x).toBe(200);
         expect(activityMock.stage.y).toBe(150);
+    });
+
+    test("collapse keeps a shrunk drawing on the screen", () => {
+        // A 390px wide screen shows a drawing that is 1200 units wide.
+        turtles._scale = 0.325;
+        activityMock.turtleBlocksScale = 1;
+
+        turtles.collapse();
+        expect(activityMock.stage.x).toBeCloseTo((390 * 3) / 4 - 10);
+
+        const handler = type =>
+            activityMock.stage.on.mock.calls.filter(([evt]) => evt === type).pop()[1];
+        handler("mousedown")({ stageX: 300, stageY: 100 });
+        handler("pressmove")({ stageX: 2000, stageY: 100 });
+        expect(activityMock.stage.x).toBeCloseTo((390 * 3) / 4);
+    });
+
+    test("expand puts a shrunk drawing back below the toolbar", () => {
+        turtles._topMargin = 64;
+
+        turtles.collapse();
+        turtles.expand();
+
+        expect(activityMock.stage.x).toBe(0);
+        expect(activityMock.stage.y).toBe(64);
     });
 
     test("collapse does not resize widget windows when auxiliary toolbar is already hidden", () => {
@@ -1023,8 +1187,8 @@ describe("aux toolbar collapse and expand", () => {
             expect(turtles._locked).toBe(true);
 
             // While locked, a doScale call arrives and gets queued
-            turtles.doScale(800, 600, 2.0);
-            expect(turtles._queue).toEqual([800, 600, 2.0]);
+            turtles.doScale(800, 600, 2.0, 20, 40);
+            expect(turtles._queue).toEqual([800, 600, 2.0, 20, 40]);
             expect(turtles._scale).not.toBe(2.0);
 
             // First image loads -> calls __makeBoundary2
@@ -1035,7 +1199,7 @@ describe("aux toolbar collapse and expand", () => {
             expect(turtles._queue).toEqual([]);
             expect(turtles._scale).toBe(2.0);
             expect(turtles._w).toBe(400); // 800 / 2.0
-            expect(turtles._h).toBe(300); // 600 / 2.0
+            expect(turtles._h).toBe(270); // (600 - 20 - 40) / 2.0
         } finally {
             global.platformColor = originalPlatformColor;
             global.makeKeyboardAccessible = originalMakeKeyboardAccessible;

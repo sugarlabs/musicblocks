@@ -45,7 +45,7 @@ try {
    createHelpContent, createjs, DATAOBJS, DEFAULTBLOCKSCALE,
    DEFAULTDELAY, define, doBrowserCheck, docByClass,
    doSVG, EMPTYHEAPERRORMSG, EXPANDBUTTON, FILLCOLORS,
-   getMacroExpansion, getOctaveRatio, getTemperament, transcribeMidi,
+   getDrawingArea, getMacroExpansion, getOctaveRatio, getTemperament, transcribeMidi,
    GOHOMEBUTTON, GOHOMEFADEDBUTTON, GRAND, HelpWidget, HIDEBLOCKSFADEDBUTTON,
    hideDOMLabel, initBasicProtoBlocks, initPalettes,
    JSEditor, LanguageBox, ThemeBox, MSGBLOCK,
@@ -302,6 +302,7 @@ class Activity {
         this.errorMsgArrow = null;
         this.errorArtwork = {};
 
+        this.gridContainer = null;
         this.cartesianBitmap = null;
         this.polarBitmap = null;
         this.trebleBitmap = null;
@@ -1613,7 +1614,9 @@ class Activity {
          * @returns {number} - The X coordinate of the stage.
          */
         this.getStageX = () => {
-            return this.turtles.screenX2turtleX(this.stageX / this.turtleBlocksScale);
+            return this.turtles.screenX2turtleX(
+                this.stageX / this.turtleBlocksScale / this.turtles.scale
+            );
         };
 
         /**
@@ -1621,9 +1624,12 @@ class Activity {
          * @returns {number} - The Y coordinate of the stage.
          */
         this.getStageY = () => {
-            // stageY is in canvas pixels, toolbarHeight in CSS pixels.
+            // stageY is in canvas pixels, toolbarHeight and topMargin in CSS pixels.
             return this.turtles.screenY2turtleY(
-                this.stageY / this.turtleBlocksScale - this.toolbarHeight
+                (this.stageY / this.turtleBlocksScale -
+                    this.toolbarHeight -
+                    this.turtles.topMargin) /
+                    this.turtles.scale
             );
         };
 
@@ -1644,7 +1650,7 @@ class Activity {
             const img = new Image();
             img.src = imagePath;
             const container = new createjs.Container();
-            this.stage.addChild(container);
+            this.gridContainer.addChild(container);
 
             const bitmap = new createjs.Bitmap(img);
             container.addChild(bitmap);
@@ -1748,15 +1754,9 @@ class Activity {
             }
 
             const $j = window.jQuery;
-            let w = 0,
-                h = 0;
-            if (typeof platform !== "undefined" && !platform.androidWebkit) {
-                w = window.innerWidth;
-                h = window.innerHeight;
-            } else {
-                w = window.outerWidth;
-                h = window.outerHeight;
-            }
+            // Not the outer size, which on a phone also counts the browser's address bar.
+            const w = window.innerWidth;
+            const h = window.innerHeight;
 
             this._clientWidth = document.body.clientWidth;
             this._clientHeight = document.body.clientHeight;
@@ -1858,8 +1858,10 @@ class Activity {
                 }
             }
 
-            // Turtle art (overlayCanvas) stays at CSS resolution: one pixel per stage unit.
-            this.turtles.doScale(w, h, 1);
+            // Turtle art (overlayCanvas) has one pixel per unit of the turtles' stage,
+            // which is a CSS pixel unless the drawing is shrunk to fit a small screen.
+            const { scale: drawingScale, top, bottom } = getDrawingArea(w, h);
+            this.turtles.doScale(w, h, drawingScale, top, bottom);
 
             this.boundary.setScale(w, h, 1);
             this.trashcan.resizeEvent(1);
@@ -1872,6 +1874,11 @@ class Activity {
             const gridCenterY =
                 this.canvas.height / (2 * this.turtleBlocksScale) + this.toolbarHeight;
             const newY = gridCenterY - 450;
+            // The grids shrink around their center, which stays the center of the drawing.
+            this.gridContainer.scaleX = drawingScale;
+            this.gridContainer.scaleY = drawingScale;
+            this.gridContainer.x = (w / 2) * (1 - drawingScale);
+            this.gridContainer.y = gridCenterY * (1 - drawingScale) + (top - bottom) / 2;
             this.cartesianBitmap.x = newX;
             this.cartesianBitmap.y = newY;
             this.polarBitmap.x = newX;
@@ -1985,8 +1992,8 @@ class Activity {
                 artcanvas.width = w * 2;
                 artcanvas.height = h * 2;
             } else {
-                artcanvas.width = w;
-                artcanvas.height = h;
+                artcanvas.width = Math.round(w / drawingScale);
+                artcanvas.height = Math.round((h - top - bottom) / drawingScale);
             }
 
             if (this.turtles.getTurtleCount() > 0) {
@@ -2007,15 +2014,8 @@ class Activity {
                 return;
             }
 
-            let windowWidth = window.innerWidth;
-            let windowHeight = window.innerHeight;
-            const isAndroidWebkit =
-                (typeof platform !== "undefined" && platform.androidWebkit) ||
-                (typeof window !== "undefined" && window.platform && window.platform.androidWebkit);
-            if (isAndroidWebkit) {
-                windowWidth = window.outerWidth;
-                windowHeight = window.outerHeight;
-            }
+            const windowWidth = window.innerWidth;
+            const windowHeight = window.innerHeight;
 
             // Guard against zero or invalid dimensions
             if (windowWidth <= 0 || windowHeight <= 0) {
@@ -3114,6 +3114,8 @@ class Activity {
                 trebleF: gridDataUri(TREBLE_F)
             };
 
+            this.gridContainer = new createjs.Container();
+            this.stage.addChild(this.gridContainer);
             this.cartesianBitmap = this._createGrid(encodedGridUris.cartesian);
             this.polarBitmap = this._createGrid(encodedGridUris.polar);
             this.trebleBitmap = this._createGrid(encodedGridUris.treble);

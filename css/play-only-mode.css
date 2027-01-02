@@ -7,11 +7,10 @@
     min-height: 100vh !important;
 }
 
-/* Floating controls container at bottom-right */
+/* Floating controls in one row at bottom-right, so they do not cover the drawing */
 .play-only #buttoncontainerBOTTOM {
     display: flex !important;
-    flex-direction: column-reverse !important;
-    align-items: flex-end !important;
+    flex-direction: row !important;
     position: fixed !important;
     bottom: 1rem !important;
     right: 1rem !important;
@@ -38,7 +37,8 @@
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
     border: 1px solid var(--color-border-primary) !important;
 
-    /* Resize safe rules */
+    /* Resize safe rules, five buttons fit next to each other on a 320px screen */
+    box-sizing: border-box !important;
     min-width: 48px !important;
     min-height: 48px !important;
     max-width: 100% !important;
@@ -62,6 +62,11 @@
 .play-only #Home\ \[HOME\],
 .play-only [id="Home [HOME]"] {
     display: flex !important;
+}
+
+/* Move up to avoid overlapping with floating buttons */
+.play-only #persistentNotification {
+    bottom: 5rem !important;
 }
 
 /* Floating Windows and Keyboard */
@@ -157,10 +162,5 @@
     .play-only #buttoncontainerBOTTOM {
         bottom: 0.5rem !important;
         right: 0.5rem !important;
-    }
-
-    .play-only #persistentNotification {
-        bottom: 5rem !important;
-        /* Move up to avoid overlapping with floating buttons */
     }
 }

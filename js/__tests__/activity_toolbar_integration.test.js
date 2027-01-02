@@ -10,6 +10,7 @@
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
 const { loadActivitySandbox } = require("./helpers/activity-vm-sandbox");
+const { getDrawingArea } = require("../utils/play-only-mode");
 
 // This test only exercises Activity's own toolbar-delegation methods, so
 // setupProjectManager stays mocked (the shared helper's default) rather than
@@ -18,6 +19,7 @@ const { loadActivitySandbox } = require("./helpers/activity-vm-sandbox");
 const loadActivityClass = (overrides = {}) =>
     loadActivitySandbox({
         overrides: {
+            getDrawingArea,
             createjs: {
                 Tween: {
                     hasActiveTweens: jest.fn(() => false)
@@ -178,6 +180,7 @@ describe("Activity Toolbar Integration", () => {
         activity.palettes = { setMobile: jest.fn() };
         activity.blocks = { checkBounds: jest.fn() };
 
+        activity.gridContainer = makeBitmap();
         for (const name of gridNames) {
             activity[`${name}Bitmap`] = makeBitmap();
         }
@@ -199,6 +202,69 @@ describe("Activity Toolbar Integration", () => {
         expect(activity.grandSharpBitmap[1].y).toBe(
             canvas.height / (2 * activity.turtleBlocksScale) - 412.5 + activity.toolbarHeight
         );
+    });
+
+    test.each([
+        // The paper is as high as the screen without the toolbar and the floating buttons.
+        ["shrinks the drawing and its grids to fit a phone", 390, 844, [0.325, 64, 72], 1200, 2178],
+        ["leaves them at full size on a large screen", 1280, 800, [1, 0, 0], 1280, 800]
+    ])("_onResize %s", (_, width, height, area, paperWidth, paperHeight) => {
+        const [scale, top, bottom] = area;
+        const originalSize = [window.innerWidth, window.innerHeight];
+        const originalOuterHeight = window.outerHeight;
+        const canvas = { width: 0, height: 0, style: {} };
+        const overlayCanvas = { width: 0, height: 0 };
+        const makeBitmap = () => ({ x: 0, y: 0 });
+        activity.canvas = canvas;
+        activity.stage = { canvas, scaleX: 1, scaleY: 1 };
+        activity.toolbarHeight = 0;
+        activity.turtles = { doScale: jest.fn(), getTurtleCount: jest.fn(() => 0) };
+        activity.boundary = { setScale: jest.fn() };
+        activity.trashcan = { resizeEvent: jest.fn() };
+        activity.setupPaletteMenu = jest.fn();
+        activity.palettes = { setMobile: jest.fn() };
+        activity.blocks = { checkBounds: jest.fn() };
+        activity.gridContainer = makeBitmap();
+        activity.cartesianBitmap = makeBitmap();
+        activity.polarBitmap = makeBitmap();
+        for (const name of ["grand", "treble", "soprano", "alto", "tenor", "bass"]) {
+            activity[`${name}Bitmap`] = makeBitmap();
+            activity[`${name}SharpBitmap`] = Array.from({ length: 7 }, makeBitmap);
+            activity[`${name}FlatBitmap`] = Array.from({ length: 7 }, makeBitmap);
+        }
+        document.getElementById = jest.fn(id =>
+            id === "overlayCanvas" ? overlayCanvas : mockElement
+        );
+
+        try {
+            window.innerWidth = width;
+            window.innerHeight = height;
+            // The address bar of the browser is not part of the page.
+            window.outerHeight = height + 129;
+            activity._onResize(true);
+        } finally {
+            [window.innerWidth, window.innerHeight] = originalSize;
+            window.outerHeight = originalOuterHeight;
+        }
+
+        expect(activity.turtles.doScale).toHaveBeenCalledWith(width, height, ...area);
+        expect(overlayCanvas).toEqual({ width: paperWidth, height: paperHeight });
+        // The middle of the 1200x900 grid is the middle of the drawing.
+        const grid = activity.gridContainer;
+        expect(grid.scaleX).toBeCloseTo(scale);
+        expect(grid.x + (activity.cartesianBitmap.x + 600) * grid.scaleX).toBeCloseTo(width / 2);
+        expect(grid.y + (activity.cartesianBitmap.y + 450) * grid.scaleY).toBeCloseTo(
+            (top + height - bottom) / 2
+        );
+    });
+
+    test("getStageX returns units of the drawing when it is shrunk to fit the screen", () => {
+        activity.turtles = { scale: 0.5, screenX2turtleX: jest.fn(x => x - 390) };
+        activity.turtleBlocksScale = 2;
+        activity.stageX = 600;
+
+        // 600 canvas pixels are 300 CSS pixels, which are 600 units of the drawing.
+        expect(activity.getStageX()).toBe(210);
     });
 
     test("_onResize preserves and restores scroll buffer after resizing overlayCanvas", () => {
@@ -247,6 +313,7 @@ describe("Activity Toolbar Integration", () => {
         activity.palettes = { setMobile: jest.fn() };
         activity.blocks = { checkBounds: jest.fn() };
 
+        activity.gridContainer = makeBitmap();
         for (const name of gridNames) {
             activity[`${name}Bitmap`] = makeBitmap();
         }
@@ -1402,27 +1469,27 @@ describe("Activity Toolbar Integration", () => {
             expect(mockMyCanvas.height).toBe(1080);
         });
 
-        test("handleResize uses outerWidth and outerHeight when platform.androidWebkit is true", () => {
+        test("handleResize leaves out the address bar on Android", () => {
             Object.defineProperty(document, "hidden", { value: false, configurable: true });
             window.platform = { androidWebkit: true };
             global.platform = window.platform;
-            window.innerWidth = 800;
-            window.innerHeight = 600;
-            window.outerWidth = 1080;
-            window.outerHeight = 1920;
+            window.innerWidth = 411;
+            window.innerHeight = 783;
+            window.outerWidth = 412;
+            window.outerHeight = 912;
 
             mockHideContents.click.mockClear();
             resizeActivity.refreshCanvas = jest.fn();
             resizeActivity._handleOrientationChangeResize();
 
-            expect(mockContainer.style.width).toBe("1080px");
-            expect(mockContainer.style.height).toBe("1920px");
-            expect(mockMyCanvas.width).toBe(1080);
-            expect(mockMyCanvas.height).toBe(1920);
-            expect(mockCanvas.width).toBe(1080);
-            expect(mockCanvas.height).toBe(1920);
-            expect(mockCanvasHolder.width).toBe(1080);
-            expect(mockCanvasHolder.height).toBe(1920);
+            expect(mockContainer.style.width).toBe("411px");
+            expect(mockContainer.style.height).toBe("783px");
+            expect(mockMyCanvas.width).toBe(411);
+            expect(mockMyCanvas.height).toBe(783);
+            expect(mockCanvas.width).toBe(411);
+            expect(mockCanvas.height).toBe(783);
+            expect(mockCanvasHolder.width).toBe(411);
+            expect(mockCanvasHolder.height).toBe(783);
             expect(mockHideContents.click).toHaveBeenCalled();
             expect(resizeActivity.refreshCanvas).toHaveBeenCalled();
         });

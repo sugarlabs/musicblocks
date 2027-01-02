@@ -236,7 +236,11 @@ describe("MusicBlocks runtime API wrappers", () => {
                 globalActivity.turtleBlocksScale = ratio;
                 globalActivity.turtles._canvas = { height: 600 * ratio };
                 globalActivity.turtles.scale = 1.5;
+                globalActivity.turtles.marginHeight = 0;
                 expect(musicBlocks.BOTTOMPOS).toBe(-200);
+                // 150 CSS pixels of the screen are above and below the drawing.
+                globalActivity.turtles.marginHeight = 150;
+                expect(musicBlocks.BOTTOMPOS).toBe(-150);
             }
         );
 

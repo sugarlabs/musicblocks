@@ -253,6 +253,14 @@ function createEditor() {
 
 describe("JSEditor", () => {
     describe("constructor and widget setup", () => {
+        test("fits the window even when the drawing is larger than the screen", () => {
+            document.getElementById("overlayCanvas").height = 2597;
+
+            const editor = createEditor();
+
+            expect(editor._editor.style.height).toBe(`${window.innerHeight - 173}px`);
+        });
+
         test("sets activity reference", () => {
             const editor = createEditor();
 

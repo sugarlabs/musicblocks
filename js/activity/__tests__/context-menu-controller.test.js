@@ -148,6 +148,7 @@ function makeActivity() {
             expand: jest.fn(),
             isShrunk: jest.fn(() => false),
             running: jest.fn(() => false),
+            scale: 1,
             deltaY: jest.fn()
         },
         searchController: {
@@ -158,6 +159,7 @@ function makeActivity() {
         toolbarHeight: 0,
         palettes: { deltaY: jest.fn() },
         blocksContainer: { y: 0 },
+        gridContainer: { y: 0, scaleY: 1 },
         cartesianBitmap: makeBitmap(),
         polarBitmap: makeBitmap(),
         trebleBitmap: makeBitmap(),
@@ -822,6 +824,22 @@ describe("ContextMenuController", () => {
             activity.palettes.deltaY.mockClear();
             controller._showHideAuxMenu(true);
             expect(activity.toolbarHeight).toBe(0);
+        });
+
+        test("moves a shrunk grid as far as the toolbar moves the drawing", () => {
+            // turtles.scale is still 1 here, as it is until a locked resize has finished.
+            activity.gridContainer.scaleY = 0.325;
+            const gridTop = () =>
+                activity.gridContainer.y +
+                activity.cartesianBitmap.y * activity.gridContainer.scaleY;
+            const before = gridTop();
+
+            mockElement.offsetHeight = 128;
+            controller._showHideAuxMenu(false);
+            expect(gridTop() - before).toBeCloseTo(128);
+
+            controller._showHideAuxMenu(true);
+            expect(gridTop()).toBeCloseTo(before);
         });
 
         test("keeps key signature accidentals aligned with staff grids", () => {

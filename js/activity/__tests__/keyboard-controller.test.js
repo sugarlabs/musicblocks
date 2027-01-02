@@ -94,6 +94,7 @@ const makeActivity = (overrides = {}) => ({
         getPos: jest.fn(() => [10, 20])
     },
     turtles: {
+        scale: 1,
         running: jest.fn(() => false),
         setStageScale: jest.fn()
     },
@@ -431,6 +432,22 @@ describe("KeyboardController", () => {
             controller.__keyPressed(makeEvent({ keyCode: KEYCODE.SPACE, shiftKey: true }));
 
             expect(activity.turtles.setStageScale).toHaveBeenCalledWith(0.5);
+        });
+
+        it("toggles stage scale on Shift+Space when the drawing is shrunk to fit", () => {
+            const activity = makeActivity();
+            activity.turtles.scale = 0.325;
+            activity.turtleContainer.scaleX = 0.325;
+            const controller = createController(activity);
+
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.SPACE, shiftKey: true }));
+
+            expect(activity.turtles.setStageScale).toHaveBeenLastCalledWith(0.5);
+
+            activity.turtleContainer.scaleX = 0.1625;
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.SPACE, shiftKey: true }));
+
+            expect(activity.turtles.setStageScale).toHaveBeenLastCalledWith(1);
         });
     });
 

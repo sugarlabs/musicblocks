@@ -73,6 +73,33 @@ describe("isPlayOnlyScreenSize", () => {
     });
 });
 
+describe("getDrawingArea", () => {
+    const { getDrawingArea } = require("../play-only-mode");
+
+    test.each([
+        ["an upright phone, by its width", 390, 844, 390 / 1200, 72],
+        // There is no height to spare for the floating buttons.
+        ["a phone on its side, by its height", 844, 390, (390 - 64) / 900, 0],
+        ["a screen with little height to spare", 760, 660, 760 / 1200, 660 - 64 - 570]
+    ])("shrinks the drawing to fit %s", (_, width, height, expectedScale, expectedBottom) => {
+        const { scale, top, bottom } = getDrawingArea(width, height);
+
+        expect(scale).toBeCloseTo(expectedScale);
+        // The toolbar covers the first 64 pixels.
+        expect(top).toBe(64);
+        expect(bottom).toBeCloseTo(expectedBottom);
+        // A project made for a 1200x900 screen is visible as a whole.
+        expect(Math.round(width / scale)).toBeGreaterThanOrEqual(1200);
+        expect(Math.round((height - top - bottom) / scale)).toBeGreaterThanOrEqual(900);
+    });
+
+    test("is the whole screen when play-only mode is off", () => {
+        const wholeScreen = { scale: 1, top: 0, bottom: 0 };
+        expect(getDrawingArea(768, 600)).toEqual(wholeScreen);
+        expect(getDrawingArea(1920, 1080)).toEqual(wholeScreen);
+    });
+});
+
 describe("play-only-mode DOMContentLoaded wiring", () => {
     let domContentLoadedCallback;
     let addEventListenerSpy;
@@ -257,6 +284,28 @@ describe("play-only-mode DOMContentLoaded wiring", () => {
 
         const notifications = document.querySelectorAll("#persistentNotification");
         expect(notifications.length).toBe(1);
+    });
+
+    test("notification goes away with Play and does not come back after a resize", () => {
+        const playButton = document.createElement("a");
+        playButton.id = "play";
+        document.body.appendChild(playButton);
+        Object.defineProperty(window, "innerWidth", { value: 411, configurable: true });
+        Object.defineProperty(window, "innerHeight", { value: 783, configurable: true });
+
+        require("../play-only-mode");
+        domContentLoadedCallback();
+        expect(document.getElementById("persistentNotification")).not.toBeNull();
+
+        playButton.click();
+        expect(document.getElementById("persistentNotification")).toBeNull();
+
+        const resizeCall = windowAddEventListenerSpy.mock.calls.find(call => call[0] === "resize");
+        resizeCall[1]();
+        jest.advanceTimersByTime(150);
+
+        expect(document.body.classList.contains("play-only")).toBe(true);
+        expect(document.getElementById("persistentNotification")).toBeNull();
     });
 
     // --- Body class ---
