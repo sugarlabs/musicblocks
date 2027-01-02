@@ -1549,6 +1549,24 @@ describe("cents calculations", () => {
             expect(result[2]).toBeGreaterThan(10);
             expect(result[2]).toBeLessThan(15);
         });
+
+        it.each([4, 5, 6])(
+            "keeps the octave of C%i for the C♭ one step below it in 31-EDO",
+            octave => {
+                const c = pitchToFrequency("C", octave, 0, "C major", "equal31");
+                const hz = c * Math.pow(2, -1 / 31);
+                const [name, noteOctave] = frequencyToPitch(hz, "equal31");
+
+                expect([name, noteOctave]).toEqual(["C♭", octave]);
+                expect(pitchToFrequency(name, noteOctave, 0, "C major", "equal31")).toBeCloseTo(
+                    hz,
+                    4
+                );
+                expect(pitchToNumber(name, noteOctave, "C major", "equal31")).toBe(
+                    pitchToNumber("C", octave, "C major", "equal31") - 1
+                );
+            }
+        );
     });
 
     describe("pitchToFrequency cents with non-12 EDO", () => {
