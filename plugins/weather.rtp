@@ -34,7 +34,7 @@ const weatherMashapeKey = '3Rfxc7fwp2mshJxgtDxKSueYna8Ap1qZfAcjsn2hjpuWPuBCrI';c
 const apiURL = 'https://george-vustrey-weather.p.mashape.com/api.php?location=';
 const conns = weatherBlock.connections;
 const city = globalActivity.logo.parseArg(globalActivity.logo, turtle, conns[1]);
-const daysAhead = parseInt(globalActivity.logo.parseArg(globalActivity.logo, turtle, conns[2]));
+let daysAhead = parseInt(globalActivity.logo.parseArg(globalActivity.logo, turtle, conns[2]));
 if (daysAhead < -1 || daysAhead > 5) {
    globalActivity.errorMsg('Days ahead must be in the range of -1 to 5.', blk);
    daysAhead = 0;
@@ -48,11 +48,12 @@ if (weatherBlock.cacheCity === city && weatherBlock.cache !== undefined) {
       request.setRequestHeader('X-Mashape-Authorization', weatherMashapeKey);
       request.send(null);
       const response = request.responseText;
-      weatherBlock.cacheCity = city;
       const forecast = JSON.parse(response);
       weatherBlock.cache = forecast[daysAhead + 1]['condition'];
+      weatherBlock.cacheCity = city;
    } catch {
-      weatherBlock.cache = "It's always sunny in Philadelphia."
+      weatherBlock.cache = undefined;
+      globalActivity.errorMsg(_('Weather service is unavailable (Mashape API deprecated).'), blk);
    }
    weatherBlock.value = weatherBlock.cache;
 }
@@ -63,7 +64,7 @@ const weatherBlock = globalActivity.blocks.blockList[blk];
 const apiURL = 'https://george-vustrey-weather.p.mashape.com/api.php?location=';
 const conns = weatherBlock.connections;
 const city = globalActivity.logo.parseArg(globalActivity.logo, turtle, conns[1]);
-const daysAhead = parseInt(globalActivity.logo.parseArg(globalActivity.logo, turtle, conns[2]));
+let daysAhead = parseInt(globalActivity.logo.parseArg(globalActivity.logo, turtle, conns[2]));
 if (daysAhead < -1 || daysAhead > 5) {
    globalActivity.errorMsg(_('Days ahead must be in the range of -1 to 5.'), blk);
    daysAhead = 0;
@@ -77,11 +78,12 @@ if (weatherBlock.cacheCity === city && weatherBlock.cache !== undefined) {
       request.setRequestHeader('X-Mashape-Authorization', weatherMashapeKey);
       request.send(null);
       const response = request.responseText;
-      weatherBlock.cacheCity = city;
       const forecast = JSON.parse(response);
       weatherBlock.cache = parseInt(forecast[daysAhead + 1]['high_celsius']);
+      weatherBlock.cacheCity = city;
    } catch {
-      weatherBlock.cache = "It's always sunny in Philadelphia."
+      weatherBlock.cache = undefined;
+      globalActivity.errorMsg(_('Weather service is unavailable (Mashape API deprecated).'), blk);
    }
    weatherBlock.value = weatherBlock.cache;
 }
@@ -92,7 +94,7 @@ const weatherBlock = globalActivity.blocks.blockList[blk];
 const apiURL = 'https://george-vustrey-weather.p.mashape.com/api.php?location=';
 const conns = weatherBlock.connections;
 const city = globalActivity.logo.parseArg(globalActivity.logo, turtle, conns[1]);
-const daysAhead = parseInt(globalActivity.logo.parseArg(globalActivity.logo, turtle, conns[2]));
+let daysAhead = parseInt(globalActivity.logo.parseArg(globalActivity.logo, turtle, conns[2]));
 if (daysAhead < -1 || daysAhead > 5) {
    globalActivity.errorMsg(_('Days ahead must be in the range of -1 to 5.'), blk);
    daysAhead = 0;
@@ -106,11 +108,12 @@ if (weatherBlock.cacheCity === city && weatherBlock.cache !== undefined) {
       request.setRequestHeader('X-Mashape-Authorization', weatherMashapeKey);
       request.send(null);
       const response = request.responseText;
-      weatherBlock.cacheCity = city;
       const forecast = JSON.parse(response);
       weatherBlock.cache = parseInt(forecast[daysAhead + 1]['low_celsius']);
+      weatherBlock.cacheCity = city;
    } catch {
-      weatherBlock.cache = "It's always sunny in Philadelphia."
+      weatherBlock.cache = undefined;
+      globalActivity.errorMsg(_('Weather service is unavailable (Mashape API deprecated).'), blk);
    }
    weatherBlock.value = weatherBlock.cache;
 }
