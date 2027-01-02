@@ -795,4 +795,64 @@ describe("setupDictActions", () => {
             expect(Turtle.DictActions.TurtleKeys()).toHaveLength(12);
         });
     });
+
+    describe("hasKey, deleteKey, getKeys, and getSize", () => {
+        beforeEach(() => {
+            global.getTargetTurtle.mockImplementation((turtles, name) =>
+                name === "target" ? 0 : null
+            );
+        });
+
+        it("checks key existence on named and turtle dictionaries without prototype leakage", () => {
+            Turtle.DictActions.setValue("notes", "tonic", "C4", turtle);
+            expect(Turtle.DictActions.hasKey("notes", "tonic", turtle)).toBe(true);
+            expect(Turtle.DictActions.hasKey("notes", "missing", turtle)).toBe(false);
+            expect(Turtle.DictActions.hasKey("notes", "toString", turtle)).toBe(false);
+            expect(Turtle.DictActions.hasKey("unknownDict", "tonic", turtle)).toBe(false);
+
+            expect(Turtle.DictActions.hasKey("target", "color", turtle)).toBe(true);
+            expect(Turtle.DictActions.hasKey("target", "custom", turtle)).toBe(false);
+            Turtle.DictActions.setValue("target", "custom", 42, turtle);
+            expect(Turtle.DictActions.hasKey("target", "custom", turtle)).toBe(true);
+        });
+
+        it("deletes custom keys and rejects reserved or read-only turtle keys", () => {
+            Turtle.DictActions.setValue("notes", "tonic", "C4", turtle);
+            expect(Turtle.DictActions.deleteKey("notes", "tonic", turtle, 1)).toBe(true);
+            expect(Turtle.DictActions.hasKey("notes", "tonic", turtle)).toBe(false);
+            expect(Turtle.DictActions.deleteKey("notes", "tonic", turtle, 1)).toBe(false);
+
+            expect(Turtle.DictActions.deleteKey("notes", "__proto__", turtle, 2)).toBe(false);
+            expect(activity.errorMsg).toHaveBeenCalledWith("The key name is reserved.", 2);
+
+            expect(Turtle.DictActions.deleteKey("__proto__", "a", turtle, 3)).toBe(false);
+            expect(activity.errorMsg).toHaveBeenCalledWith("The dictionary name is reserved.", 3);
+
+            expect(Turtle.DictActions.deleteKey("target", "heading", turtle, 4)).toBe(false);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Cannot delete read-only key: heading",
+                4
+            );
+
+            Turtle.DictActions.setValue("target", "custom", 99, turtle);
+            expect(Turtle.DictActions.deleteKey("target", "custom", turtle, 5)).toBe(true);
+            expect(Turtle.DictActions.hasKey("target", "custom", turtle)).toBe(false);
+        });
+
+        it("lists keys and computes sizes for named and turtle dictionaries", () => {
+            expect(Turtle.DictActions.getKeys("missing", turtle)).toEqual([]);
+            expect(Turtle.DictActions.getSize("missing", turtle)).toBe(0);
+
+            Turtle.DictActions.setValue("notes", "a", 1, turtle);
+            Turtle.DictActions.setValue("notes", "b", 2, turtle);
+            expect(Turtle.DictActions.getKeys("notes", turtle)).toEqual(["a", "b"]);
+            expect(Turtle.DictActions.getSize("notes", turtle)).toBe(2);
+
+            Turtle.DictActions.setValue("target", "custom", 3, turtle);
+            const targetKeys = Turtle.DictActions.getKeys("target", turtle);
+            expect(targetKeys).toContain("color");
+            expect(targetKeys).toContain("custom");
+            expect(Turtle.DictActions.getSize("target", turtle)).toBe(13);
+        });
+    });
 });

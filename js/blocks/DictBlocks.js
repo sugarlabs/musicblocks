@@ -475,12 +475,187 @@ function setupDictBlocks(activity) {
         }
     }
 
+    /**
+     * Checks whether a key exists in the current turtle's dictionary.
+     * @extends {LeftBlock}
+     */
+    class HasKeyBlock extends LeftBlock {
+        /**
+         * Constructs a HasKeyBlock.
+         */
+        constructor() {
+            super("hasKey");
+            this.setPalette("dictionary", activity);
+            this.beginnerBlock(true);
+            this.setHelpString([
+                _("The Has-key block checks whether a key exists in the dictionary."),
+                "documentation",
+                ""
+            ]);
+            this.formBlock({
+                //.TRANS: check if a key exists in the dictionary
+                name: _("has key"),
+                args: 1,
+                argTypes: ["anyin"],
+                outType: "boolout",
+                defaults: [this.lang === "ja" ? _("key2") : _("key")]
+            });
+        }
+
+        /**
+         * Returns true if the key exists in the dictionary.
+         * @param {Logo} logo - The Logo instance.
+         * @param {Turtle} turtle - The Turtle index.
+         * @param {string} blk - The block identifier.
+         * @param {Object} receivedArg - The received argument.
+         * @returns {boolean}
+         */
+        arg(logo, turtle, blk, receivedArg) {
+            const cblk1 = activity.blocks.blockList[blk].connections[1];
+            if (cblk1 === null) {
+                activity.errorMsg(NOINPUTERRORMSG, blk);
+                return false;
+            }
+
+            const a = activity.turtles.ithTurtle(turtle).name;
+            const k = logo.parseArg(logo, turtle, cblk1, blk, receivedArg);
+
+            return Turtle.DictActions.hasKey(a, k, turtle);
+        }
+    }
+
+    /**
+     * Deletes a key from the current turtle's dictionary.
+     * @extends {FlowBlock}
+     */
+    class DeleteKeyBlock extends FlowBlock {
+        /**
+         * Constructs a DeleteKeyBlock.
+         */
+        constructor() {
+            super("deleteKey");
+            this.setPalette("dictionary", activity);
+            this.beginnerBlock(true);
+            this.setHelpString([
+                _("The Delete-key block removes a key from the dictionary."),
+                "documentation",
+                ""
+            ]);
+            this.formBlock({
+                //.TRANS: delete a key from the dictionary
+                name: _("delete key"),
+                args: 1,
+                argTypes: ["anyin"],
+                defaults: [this.lang === "ja" ? _("key2") : _("key")]
+            });
+        }
+
+        /**
+         * Deletes the specified key from the dictionary.
+         * @param {Array} args - The arguments for the block.
+         * @param {Logo} logo - The Logo instance.
+         * @param {Turtle} turtle - The Turtle index.
+         * @param {string} blk - The block identifier.
+         * @returns {void}
+         */
+        flow(args, logo, turtle, blk) {
+            if (args[0] === null) {
+                activity.errorMsg(NOINPUTERRORMSG, blk);
+                return;
+            }
+
+            Turtle.DictActions.deleteKey(
+                activity.turtles.ithTurtle(turtle).name,
+                args[0],
+                turtle,
+                blk
+            );
+        }
+    }
+
+    /**
+     * Returns the number of keys in the current turtle's dictionary.
+     * @extends {LeftBlock}
+     */
+    class DictSizeBlock extends LeftBlock {
+        /**
+         * Constructs a DictSizeBlock.
+         */
+        constructor() {
+            super("dictSize");
+            this.setPalette("dictionary", activity);
+            this.beginnerBlock(true);
+            this.setHelpString([
+                _("The Dict-size block returns the number of keys in the dictionary."),
+                "documentation",
+                ""
+            ]);
+            this.formBlock({
+                //.TRANS: number of keys in the dictionary
+                name: _("dict size"),
+                args: 0,
+                outType: "numberout"
+            });
+        }
+
+        /**
+         * Returns the dictionary key count.
+         * @param {Logo} logo - The Logo instance.
+         * @param {Turtle} turtle - The Turtle index.
+         * @returns {number}
+         */
+        arg(logo, turtle) {
+            const a = activity.turtles.ithTurtle(turtle).name;
+            return Turtle.DictActions.getSize(a, turtle);
+        }
+    }
+
+    /**
+     * Returns a JSON-encoded list of keys in the current turtle's dictionary.
+     * @extends {LeftBlock}
+     */
+    class DictKeysBlock extends LeftBlock {
+        /**
+         * Constructs a DictKeysBlock.
+         */
+        constructor() {
+            super("dictKeys");
+            this.setPalette("dictionary", activity);
+            this.beginnerBlock(true);
+            this.setHelpString([
+                _("The Dict-keys block returns the keys in the dictionary as a list."),
+                "documentation",
+                ""
+            ]);
+            this.formBlock({
+                //.TRANS: list of keys in the dictionary
+                name: _("dict keys"),
+                args: 0
+            });
+        }
+
+        /**
+         * Returns the dictionary keys as a JSON array string.
+         * @param {Logo} logo - The Logo instance.
+         * @param {Turtle} turtle - The Turtle index.
+         * @returns {string}
+         */
+        arg(logo, turtle) {
+            const a = activity.turtles.ithTurtle(turtle).name;
+            return JSON.stringify(Turtle.DictActions.getKeys(a, turtle));
+        }
+    }
+
     new DictBlock().setup(activity);
     new ShowDictBlock().setup(activity);
     new SetDictBlock().setup(activity);
     new GetDictBlock().setup(activity);
     new SetDictBlock2().setup(activity);
     new GetDictBlock2().setup(activity);
+    new HasKeyBlock().setup(activity);
+    new DeleteKeyBlock().setup(activity);
+    new DictSizeBlock().setup(activity);
+    new DictKeysBlock().setup(activity);
     new TurtleKeyBlock().setup(activity);
 }
 if (typeof module !== "undefined" && module.exports) {

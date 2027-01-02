@@ -50,6 +50,30 @@ class DictBlocksAPI {
         const args = JSInterface.validateArgs("getValue", [key, dict]);
         return this.runCommand("getValue", [args[1], args[0], this.turIndex]);
     }
+
+    hasKey(key, dict) {
+        if (dict === undefined) dict = globalActivity.turtles.ithTurtle(this.turIndex).name;
+        const args = JSInterface.validateArgs("hasKey", [key, dict]);
+        return this.runCommand("hasKey", [args[1], args[0], this.turIndex]);
+    }
+
+    deleteKey(key, dict) {
+        if (dict === undefined) dict = globalActivity.turtles.ithTurtle(this.turIndex).name;
+        const args = JSInterface.validateArgs("deleteKey", [key, dict]);
+        return this.runCommand("deleteKey", [args[1], args[0], this.turIndex]);
+    }
+
+    dictSize(dict) {
+        if (dict === undefined) dict = globalActivity.turtles.ithTurtle(this.turIndex).name;
+        const args = JSInterface.validateArgs("dictSize", [dict]);
+        return this.runCommand("getSize", [args[0], this.turIndex]);
+    }
+
+    dictKeys(dict) {
+        if (dict === undefined) dict = globalActivity.turtles.ithTurtle(this.turIndex).name;
+        const args = JSInterface.validateArgs("dictKeys", [dict]);
+        return this.runCommand("getKeys", [args[0], this.turIndex]);
+    }
 }
 if (typeof module !== "undefined" && module.exports) {
     module.exports = DictBlocksAPI;

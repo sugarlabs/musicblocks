@@ -138,4 +138,20 @@ describe("DictBlocksAPI", () => {
             0
         ]);
     });
+
+    test("hasKey, deleteKey, dictSize, and dictKeys call runCommand with expected args", () => {
+        JSInterface.validateArgs.mockReturnValue(["k", "testDict"]);
+        dictBlocksAPI.hasKey("k", "testDict");
+        expect(dictBlocksAPI.runCommand).toHaveBeenCalledWith("hasKey", ["testDict", "k", 0]);
+
+        dictBlocksAPI.deleteKey("k", "testDict");
+        expect(dictBlocksAPI.runCommand).toHaveBeenCalledWith("deleteKey", ["testDict", "k", 0]);
+
+        JSInterface.validateArgs.mockReturnValue(["testDict"]);
+        dictBlocksAPI.dictSize("testDict");
+        expect(dictBlocksAPI.runCommand).toHaveBeenCalledWith("getSize", ["testDict", 0]);
+
+        dictBlocksAPI.dictKeys("testDict");
+        expect(dictBlocksAPI.runCommand).toHaveBeenCalledWith("getKeys", ["testDict", 0]);
+    });
 });

@@ -76,7 +76,11 @@ global.Turtle = {
         showDict: jest.fn(),
         getDict: jest.fn().mockReturnValue({ key: "value" }),
         getValue: jest.fn().mockReturnValue("value"),
-        setValue: jest.fn()
+        setValue: jest.fn(),
+        hasKey: jest.fn().mockReturnValue(true),
+        deleteKey: jest.fn().mockReturnValue(true),
+        getSize: jest.fn().mockReturnValue(2),
+        getKeys: jest.fn().mockReturnValue(["a", "b"])
     }
 };
 
@@ -857,5 +861,51 @@ describe("setupDictBlocks", () => {
             expect.arrayContaining(["valueDrivenLabel", "discreteChoice"])
         );
         expect(block.config).toEqual({ outType: "anyout" });
+    });
+
+    test("executes real HasKeyBlock, DeleteKeyBlock, DictSizeBlock, and DictKeysBlock", () => {
+        const instances = {};
+        const origLeft = global.LeftBlock;
+        const origFlow = global.FlowBlock;
+        global.LeftBlock = class extends origLeft {
+            constructor(type) {
+                super(type);
+                instances[type] = this;
+            }
+        };
+        global.FlowBlock = class extends origFlow {
+            constructor(type) {
+                super(type);
+                instances[type] = this;
+            }
+        };
+        try {
+            setupDictBlocks(activity);
+        } finally {
+            global.LeftBlock = origLeft;
+            global.FlowBlock = origFlow;
+        }
+
+        const logo = { parseArg: jest.fn().mockReturnValue("myKey") };
+        const turtle = 0;
+        const blk = 1;
+        activity.blocks.blockList[blk] = { connections: [null, 2] };
+
+        expect(instances["hasKey"].arg(logo, turtle, blk, null)).toBe(true);
+        expect(Turtle.DictActions.hasKey).toHaveBeenCalledWith("turtle1", "myKey", turtle);
+
+        instances["deleteKey"].flow(["myKey"], logo, turtle, blk);
+        expect(Turtle.DictActions.deleteKey).toHaveBeenCalledWith("turtle1", "myKey", turtle, blk);
+
+        expect(instances["dictSize"].arg(logo, turtle)).toBe(2);
+        expect(Turtle.DictActions.getSize).toHaveBeenCalledWith("turtle1", turtle);
+
+        expect(instances["dictKeys"].arg(logo, turtle)).toBe('["a","b"]');
+        expect(Turtle.DictActions.getKeys).toHaveBeenCalledWith("turtle1", turtle);
+
+        activity.blocks.blockList[blk] = { connections: [null, null] };
+        expect(instances["hasKey"].arg(logo, turtle, blk, null)).toBe(false);
+        instances["deleteKey"].flow([null], logo, turtle, blk);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, blk);
     });
 });
