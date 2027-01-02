@@ -5426,93 +5426,252 @@ describe("Logo counted runs", () => {
     });
 });
 
-// ─── Logo clearTurtleRun ──────────────────────────────────────────────────────
-
-describe("Logo clearTurtleRun", () => {
+describe("Logo Input queue", () => {
+    let activity;
     let logo;
-    let mockActivity;
-    let turtle0;
+    let label;
+    let turtles;
+    let print;
+
+    function submit(input, value) {
+        input.value = value;
+        input.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter" }));
+    }
 
     beforeEach(() => {
+        jest.useFakeTimers();
         setupLogoEnv();
-        turtle0 = createMockTurtle();
-        mockActivity = createMockActivity(turtle0);
-        logo = new Logo(mockActivity);
-        logo.runFromBlockNow = jest.fn();
+        label = document.createElement("div");
+        document.body.append(label);
+        turtles = [createMockTurtle({ runGeneration: 0 }), createMockTurtle({ runGeneration: 0 })];
+        activity = createTwoTurtleActivity(...turtles);
+        activity.turtles.running = () => turtles.some(turtle => turtle.running);
+        activity.turtles.markAllAsStopped = () =>
+            turtles.forEach(turtle => (turtle.running = false));
+        logo = new Logo(activity);
+        activity.logo = logo;
+        logo.prepSynths = jest.fn();
+        logo.turtleDelay = 0;
+        print = jest.fn();
+
+        const input = (name, next) => {
+            const block = makeFlowBlock("input");
+            block.connections = [null, next];
+            block.protoblock.flow.mockImplementation((args, engine, turtle) => {
+                const field = document.createElement("input");
+                field.placeholder = name;
+                engine.queueInput(turtle, field, label);
+            });
+            return block;
+        };
+        const output = () => {
+            const block = makeFlowBlock();
+            block.protoblock.flow.mockImplementation((args, engine, turtle) => {
+                print(turtle, turtles[turtle]._inputAnswer ?? engine.inputValues[turtle]);
+            });
+            return block;
+        };
+        logo.blockList = [
+            { ...makeFlowBlock("start", [1, 1]), value: 0 },
+            input("First answer", 2),
+            output(),
+            { ...makeFlowBlock("start", [4, 1]), value: 1 },
+            input("Second answer", 5),
+            output()
+        ];
+        activity.blocks.blockList = logo.blockList;
+        activity.blocks.stackList = [0, 3];
     });
 
-    afterEach(() => jest.restoreAllMocks());
-
-    test("cancels the managed timeout and resumes execution", () => {
-        const clearTimeoutSpy = jest.spyOn(logo.timerManager, "clearTimeout").mockReturnValue(true);
-        turtle0.delayTimeout = 123;
-        turtle0.delayParameters = { blk: 4, flow: 1, arg: ["p"] };
-
-        logo.clearTurtleRun(0);
-
-        expect(clearTimeoutSpy).toHaveBeenCalledWith(123);
-        expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, 4, 1, ["p"]);
+    afterEach(() => {
+        label.remove();
+        jest.clearAllTimers();
+        jest.useRealTimers();
     });
 
-    test("removes a cancelled delay timeout from the managed timer set", () => {
-        const pendingCallback = jest.fn();
-        turtle0.delayTimeout = logo.timerManager.setGuardedTimeout(
-            pendingCallback,
-            60000,
-            () => false
-        );
-        turtle0.delayParameters = { blk: 4, flow: 1, arg: ["p"] };
+    function run() {
+        logo.runLogoCommands(null, null);
+        jest.advanceTimersByTime(30);
+    }
 
-        expect(logo.timerManager.activeTimeoutCount).toBe(1);
+    test("keeps both turtles waiting and resumes the owner of each answer in order", () => {
+        run();
+        expect(logo.inputRequests).toHaveLength(2);
+        expect(label.children).toHaveLength(1);
+        const first = label.firstElementChild;
+        expect(first.placeholder).toBe("First answer");
+        expect(document.activeElement).toBe(first);
+        jest.advanceTimersByTime(121_000);
+        expect(print).not.toHaveBeenCalled();
 
-        logo.clearTurtleRun(0);
+        submit(first, "first");
+        jest.advanceTimersByTime(30);
+        const second = label.firstElementChild;
+        expect(second.placeholder).toBe("Second answer");
+        expect(document.activeElement).toBe(second);
+        expect(label.classList.contains("hasKeyboard")).toBe(true);
+        expect(print.mock.calls).toEqual([[0, "first"]]);
+        expect(turtles[1].running).toBe(true);
 
-        expect(logo.timerManager.activeTimeoutCount).toBe(0);
-        expect(logo.timerManager.getStats().cancelled).toBe(1);
+        submit(second, "42");
+        jest.advanceTimersByTime(30);
+        expect(print.mock.calls).toEqual([
+            [0, "first"],
+            [1, 42]
+        ]);
+        expect(label.firstElementChild).toBeNull();
+        expect(label.classList.contains("hasKeyboard")).toBe(false);
     });
 
-    describe("with Transport", () => {
-        let savedTone;
+    test("Stop before the first answer discards both prompts, and Run accepts only fresh answers", () => {
+        run();
+        const [oldFirst, oldSecond] = logo.inputRequests.map(request => request.input);
+        oldFirst.value = "unsubmitted";
+        logo.doStopTurtles();
+        expect(logo.inputRequests).toHaveLength(0);
+        expect(label.firstElementChild).toBeNull();
+        expect(label.classList.contains("hasKeyboard")).toBe(false);
 
-        beforeEach(() => {
-            savedTone = global.Tone;
-        });
+        run();
+        const [first, second] = logo.inputRequests.map(request => request.input);
+        expect(label.firstElementChild).toBe(first);
+        expect(first).not.toBe(oldFirst);
+        expect(second).not.toBe(oldSecond);
+        expect(first.value).toBe("");
+        submit(oldFirst, "stale first");
+        submit(oldSecond, "stale second");
+        jest.advanceTimersByTime(30);
+        expect(logo.inputValues).toEqual({});
+        expect(print).not.toHaveBeenCalled();
+        expect(label.firstElementChild).toBe(first);
 
-        afterEach(() => {
-            global.Tone = savedTone;
-        });
-
-        test("cancels Transport-scheduled event and resumes execution", () => {
-            const clearSpy = jest.fn();
-            global.Tone = {
-                ...savedTone,
-                Transport: {
-                    start: jest.fn(),
-                    stop: jest.fn(),
-                    cancel: jest.fn(),
-                    clear: clearSpy,
-                    getSecondsAtTime: jest.fn(() => 42),
-                    get seconds() {
-                        return 42;
-                    },
-                    set seconds(v) {}
-                }
-            };
-            turtle0._transportEventId = "evt-3";
-            turtle0.delayParameters = { blk: 7, flow: 0, arg: null };
-            turtle0._transportTime = 50;
-
-            logo.clearTurtleRun(0);
-
-            expect(clearSpy).toHaveBeenCalledWith("evt-3");
-            expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, 7, 0, null);
-        });
+        submit(first, "A");
+        jest.advanceTimersByTime(30);
+        submit(second, "B");
+        jest.advanceTimersByTime(30);
+        expect(print.mock.calls).toEqual([
+            [0, "A"],
+            [1, "B"]
+        ]);
+        expect(logo.inputRequests).toHaveLength(0);
     });
 
-    test("is no-op when no pending delay or Transport event", () => {
-        logo.clearTurtleRun(0);
+    test("waits at a terminal Input before finishing the turtle", () => {
+        activity.blocks.stackList = [0];
+        logo.blockList[1].connections = [null, null];
+        run();
+        expect(turtles[0].running).toBe(true);
+        expect(activity.onStopTurtle).not.toHaveBeenCalled();
 
-        expect(logo.runFromBlockNow).not.toHaveBeenCalled();
+        submit(label.firstElementChild, "done");
+        expect(logo.inputValues[0]).toBe("done");
+        expect(turtles[0].running).toBe(false);
+        expect(activity.onStopTurtle).toHaveBeenCalledTimes(1);
+    });
+
+    test("stopping one turtle promotes the other turtle's prompt", () => {
+        run();
+        const [first, second] = logo.inputRequests.map(request => request.input);
+        logo.stopTurtleRun(0);
+        expect(label.firstElementChild).toBe(second);
+        submit(first, "stale");
+        submit(second, "kept");
+        jest.advanceTimersByTime(30);
+        expect(print.mock.calls).toEqual([[1, "kept"]]);
+    });
+
+    test("restarting one stack keeps the other turtle and its pending prompt", () => {
+        run();
+        const [oldFirst, second] = logo.inputRequests.map(request => request.input);
+        const listener = jest.fn();
+        const frame = { floor: 0, ownerQueueStart: 0 };
+        turtles[1].listeners.waiting = listener;
+        turtles[1].loopFrames = [frame];
+        turtles[1].actionBoundaries = [0];
+        logo.runLogoCommands(0, null);
+        expect(turtles[1].loopFrames).toEqual([frame]);
+        expect(turtles[1].actionBoundaries).toEqual([0]);
+        expect(activity.stage.removeEventListener).not.toHaveBeenCalledWith("waiting", listener);
+        jest.advanceTimersByTime(30);
+        expect(turtles[1].running).toBe(true);
+        expect(label.firstElementChild).toBe(second);
+        submit(oldFirst, "stale");
+        submit(second, "kept");
+        jest.advanceTimersByTime(30);
+        submit(label.firstElementChild, "restarted");
+        jest.advanceTimersByTime(30);
+        expect(print.mock.calls).toEqual([
+            [1, "kept"],
+            [0, "restarted"]
+        ]);
+    });
+
+    test.each([0, 200])(
+        "preserves the earlier answer when another Input opens during a delay (answers after %i ms)",
+        secondAnswerDelay => {
+            activity.blocks.stackList = [0];
+            const firstOutput = logo.blockList[2];
+            const wait = makeFlowBlock("wait");
+            wait.connections = [null, 6];
+            turtles[0].doWait = jest.fn(seconds => {
+                turtles[0].waitTime = seconds * 1000;
+            });
+            wait.protoblock.flow.mockImplementation(() => turtles[0].doWait(0.15));
+            logo.blockList[2] = wait;
+            logo.blockList.push(firstOutput);
+            run();
+            submit(label.firstElementChild, "first");
+            jest.advanceTimersByTime(30);
+
+            logo.runFromBlock(logo, 0, 4, 0, null);
+            jest.advanceTimersByTime(30 + secondAnswerDelay);
+            expect(label.firstElementChild.placeholder).toBe("Second answer");
+            submit(label.firstElementChild, "second");
+            jest.advanceTimersByTime(200);
+
+            expect(print.mock.calls).toEqual([
+                [0, "second"],
+                [0, "first"]
+            ]);
+            expect(logo.inputValues[0]).toBe("second");
+        }
+    );
+
+    test("keeps a queued continuation's answer when a terminal Input selects it", () => {
+        activity.blocks.stackList = [0];
+        logo.blockList[1].connections = [null, null];
+        logo.blockList[4].connections = [null, 1];
+        logo.runFromBlock(logo, 0, 4, 0, null);
+        jest.advanceTimersByTime(30);
+
+        logo.runFromBlock(logo, 0, 2, 0, null, "earlier");
+        jest.advanceTimersByTime(30);
+        submit(label.firstElementChild, "second");
+        jest.advanceTimersByTime(30);
+        expect(label.firstElementChild.placeholder).toBe("First answer");
+        submit(label.firstElementChild, "third");
+        jest.advanceTimersByTime(30);
+
+        expect(print.mock.calls).toEqual([[0, "earlier"]]);
+        expect(logo.inputValues[0]).toBe("third");
+    });
+
+    test.each([
+        ["", 0],
+        ["   ", 0],
+        ["0x10", 16],
+        ["0b10", 2],
+        ["123.45", 123.45],
+        ["-2.5", -2.5],
+        ["1e3", 1000],
+        ["hello", "hello"]
+    ])("keeps the existing conversion of input %j", (value, expected) => {
+        const input = document.createElement("input");
+        logo.queueInput(0, input, label);
+        input.dispatchEvent(new KeyboardEvent("keypress", { key: "a" }));
+        expect(logo.inputValues[0]).toBeUndefined();
+        submit(input, value);
+        expect(logo.inputValues[0]).toBe(expected);
     });
 });
 

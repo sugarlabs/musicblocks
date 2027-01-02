@@ -3265,6 +3265,18 @@ describe("Block Foundation", () => {
             jest.restoreAllMocks();
         });
 
+        it("leaves the active Input prompt in place when editing a text block", () => {
+            const block = new Block(mockProtoBlock, mockBlocks);
+            document.body.innerHTML = '<div id="labelDiv"><input id="inputPrompt"></div>';
+            const prompt = document.getElementById("inputPrompt");
+            block.activity = { logo: { inputRequests: [{ input: prompt }] } };
+            block.name = "text";
+
+            block._changeLabel();
+
+            expect(document.getElementById("labelDiv").firstElementChild).toBe(prompt);
+        });
+
         it("handles Enter and Tab keys correctly", () => {
             const block = new Block(mockProtoBlock, mockBlocks);
             block._usePiemenu = jest.fn().mockReturnValue(false);

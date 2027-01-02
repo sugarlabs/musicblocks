@@ -4442,6 +4442,7 @@ class Block {
      * @returns {void}
      */
     _changeLabel() {
+        if (this.activity.logo?.inputRequests?.length) return;
         const that = this;
         this._capturedInitialValue = this.value;
         this._capturedInitialText = this.text ? this.text.text : null;

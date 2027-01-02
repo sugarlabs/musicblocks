@@ -75,12 +75,20 @@ function setupSensorsBlocks(activity) {
         flow(args, logo, turtle, blk) {
             const tur = activity.turtles.ithTurtle(turtle);
 
-            // Pause the flow while waiting for input
-            tur.doWait(120);
+            // A synchronous calculation or an export cannot wait for a live answer.
+            const labelDiv = docById("labelDiv");
+            if (
+                !labelDiv ||
+                logo._exportingNotation ||
+                tur.calculating ||
+                tur.singer?.justCounting?.length
+            ) {
+                return;
+            }
 
             // Display the input form.
             const inputElem = document.createElement("input");
-            inputElem.id = "textLabel";
+            inputElem.id = "inputPrompt";
             inputElem.className = "input";
             inputElem.type = "text";
             inputElem.value = "";
@@ -89,46 +97,11 @@ function setupSensorsBlocks(activity) {
             inputElem.style.mozUserSelect = "text";
             inputElem.style.msUserSelect = "text";
 
-            const labelDiv = docById("labelDiv");
-            if (labelDiv) {
-                labelDiv.replaceChildren(inputElem);
-            }
             const cblk = activity.blocks.blockList[blk].connections[1];
             if (cblk !== null && activity.blocks.blockList[cblk]) {
                 inputElem.placeholder = activity.blocks.blockList[cblk].value;
             }
-            const turtleObj = activity.turtles.getTurtle(turtle);
-            if (turtleObj && turtleObj.container) {
-                inputElem.style.left = turtleObj.container.x + "px";
-                inputElem.style.top = turtleObj.container.y + "px";
-            }
-            inputElem.focus();
-
-            if (labelDiv) {
-                labelDiv.classList.add("hasKeyboard");
-            }
-
-            // Add a handler to continue the flow after the input.
-            function __keyPressed(event) {
-                if (event.key === "Enter") {
-                    // RETURN
-                    const value = inputElem.value;
-                    if (isNaN(value)) {
-                        logo.inputValues[turtle] = value;
-                    } else {
-                        logo.inputValues[turtle] = Number(value);
-                    }
-                    inputElem.blur();
-                    inputElem.style.display = "none";
-                    logo.clearTurtleRun(turtle);
-                    const currentLabelDiv = docById("labelDiv");
-                    if (currentLabelDiv) {
-                        currentLabelDiv.classList.remove("hasKeyboard");
-                    }
-                }
-            }
-
-            inputElem.addEventListener("keypress", __keyPressed);
+            logo.queueInput(turtle, inputElem, labelDiv);
         }
     }
     /**
@@ -159,11 +132,9 @@ function setupSensorsBlocks(activity) {
          * @returns {number} - The updated parameter value.
          */
         updateParameter(logo, turtle) {
-            if (turtle in logo.inputValues) {
-                return logo.inputValues[turtle];
-            } else {
-                return 0;
-            }
+            return (
+                activity.turtles.ithTurtle(turtle)?._inputAnswer ?? logo.inputValues[turtle] ?? 0
+            );
         }
 
         /**
@@ -174,12 +145,11 @@ function setupSensorsBlocks(activity) {
          * @returns {number} - The argument value.
          */
         arg(logo, turtle, blk) {
-            if (turtle in logo.inputValues) {
-                return logo.inputValues[turtle];
-            } else {
-                activity.errorMsg(NOINPUTERRORMSG, blk);
-                return 0;
-            }
+            const input =
+                activity.turtles.ithTurtle(turtle)?._inputAnswer ?? logo.inputValues[turtle];
+            if (input !== undefined) return input;
+            activity.errorMsg(NOINPUTERRORMSG, blk);
+            return 0;
         }
     }
 

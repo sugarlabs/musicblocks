@@ -303,6 +303,16 @@ describe("ToolbarController.runStep", () => {
         expect(result).toBeNull();
     });
 
+    test("leaves a pending Input open when the step queue is empty", () => {
+        activity.logo.stepQueue = { 0: [] };
+        activity.logo.turtleDelay = -1;
+        activity.logo.inputRequests = [{}];
+        activity.turtles.running.mockReturnValue(true);
+
+        expect(controller.runStep()).toBeNull();
+        expect(activity.logo.doStopTurtles).not.toHaveBeenCalled();
+    });
+
     test("handles non-null result if started true", () => {
         jest.useFakeTimers();
         const queueSeenByStep = mockAsyncQueuePopulation(activity);

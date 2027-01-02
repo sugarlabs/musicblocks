@@ -224,7 +224,7 @@ describe("setupSensorsBlocks", () => {
             statusFields: [],
             inputValues: {},
             lastKeyCode: null,
-            clearTurtleRun: jest.fn(),
+            queueInput: jest.fn(),
             setDispatchBlock: jest.fn(),
             setTurtleListener: jest.fn()
         };
@@ -486,124 +486,29 @@ describe("setupSensorsBlocks", () => {
     });
 
     describe("InputBlock", () => {
-        it("should set up the input form and wait for input", () => {
-            const inputBlock = DummyFlowBlock.createdBlocks["input"];
-            // Stub doWait on the turtle.
-            activity.turtles.ithTurtle(turtleIndex).doWait = jest.fn();
-            // Set up dummy block connections.
-            activity.blocks.blockList["blkInput"] = {
-                connections: [null, "cblk1"]
-            };
-            activity.blocks.blockList["cblk1"] = { value: "Enter text" };
-            inputBlock.flow([], logo, turtleIndex, "blkInput");
-            const labelDiv = docById("labelDiv");
-            expect(labelDiv.replaceChildren).toHaveBeenCalled();
-            expect(labelDiv.innerHTML).toContain('input id="textLabel"');
-            expect(activity.turtles.ithTurtle(turtleIndex).doWait).toHaveBeenCalledWith(120);
-            expect(labelDiv.classList.add).toHaveBeenCalledWith("hasKeyboard");
+        it("passes the prompt and its container to the runtime", () => {
+            activity.blocks.blockList.blkInput = { connections: [null, "prompt"] };
+            activity.blocks.blockList.prompt = { value: "Enter text" };
+
+            DummyFlowBlock.createdBlocks.input.flow([], logo, turtleIndex, "blkInput");
+
+            const [turtle, input, label] = logo.queueInput.mock.calls[0];
+            expect(turtle).toBe(turtleIndex);
+            expect(input).toBeInstanceOf(HTMLInputElement);
+            expect(input.id).toBe("inputPrompt");
+            expect(input.placeholder).toBe("Enter text");
+            expect(label).toBe(docById("labelDiv"));
         });
 
-        it("should ignore non-Enter keys and keep listener active for subsequent Enter", () => {
-            const inputBlock = DummyFlowBlock.createdBlocks["input"];
-            activity.turtles.ithTurtle(turtleIndex).doWait = jest.fn();
-            activity.blocks.blockList["blkInput"] = { connections: [null, null] };
-            inputBlock.flow([], logo, turtleIndex, "blkInput");
-            const labelDiv = docById("labelDiv");
-            const inputElem = labelDiv.children[0];
+        it.each(["export", "calculation", "note count"])("skips a live prompt during %s", mode => {
+            const turtle = activity.turtles.ithTurtle(turtleIndex);
+            logo._exportingNotation = mode === "export";
+            turtle.calculating = mode === "calculation" ? 1 : 0;
+            turtle.singer = { justCounting: mode === "note count" ? [true] : [] };
 
-            inputElem.value = "test";
-            inputElem.dispatchEvent(new KeyboardEvent("keypress", { key: "a", bubbles: true }));
+            DummyFlowBlock.createdBlocks.input.flow([], logo, turtleIndex, "blkInput");
 
-            expect(logo.clearTurtleRun).not.toHaveBeenCalled();
-            expect(labelDiv.classList.remove).not.toHaveBeenCalledWith("hasKeyboard");
-            expect(logo.inputValues[turtleIndex]).toBeUndefined();
-
-            // Dispatch Enter after non-Enter key to verify listener remained active
-            inputElem.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter", bubbles: true }));
-
-            expect(logo.inputValues[turtleIndex]).toBe("test");
-            expect(logo.clearTurtleRun).toHaveBeenCalledWith(turtleIndex);
-            expect(labelDiv.classList.remove).toHaveBeenCalledWith("hasKeyboard");
-        });
-
-        it("should handle Enter key (event.key === 'Enter') with string value", () => {
-            const inputBlock = DummyFlowBlock.createdBlocks["input"];
-            activity.turtles.ithTurtle(turtleIndex).doWait = jest.fn();
-            activity.blocks.blockList["blkInput"] = { connections: [null, null] };
-            inputBlock.flow([], logo, turtleIndex, "blkInput");
-            const labelDiv = docById("labelDiv");
-            const inputElem = labelDiv.children[0];
-
-            inputElem.value = "Hello MusicBlocks";
-            inputElem.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter", bubbles: true }));
-
-            expect(logo.inputValues[turtleIndex]).toBe("Hello MusicBlocks");
-            expect(inputElem.style.display).toBe("none");
-            expect(logo.clearTurtleRun).toHaveBeenCalledWith(turtleIndex);
-            expect(labelDiv.classList.remove).toHaveBeenCalledWith("hasKeyboard");
-        });
-
-        it("should handle Enter key with numeric value", () => {
-            const inputBlock = DummyFlowBlock.createdBlocks["input"];
-            activity.turtles.ithTurtle(turtleIndex).doWait = jest.fn();
-            activity.blocks.blockList["blkInput"] = { connections: [null, null] };
-            inputBlock.flow([], logo, turtleIndex, "blkInput");
-            const labelDiv = docById("labelDiv");
-            const inputElem = labelDiv.children[0];
-
-            inputElem.value = "123.45";
-            inputElem.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter", bubbles: true }));
-
-            expect(logo.inputValues[turtleIndex]).toBe(123.45);
-            expect(typeof logo.inputValues[turtleIndex]).toBe("number");
-        });
-
-        it.each([
-            ["", 0],
-            ["   ", 0],
-            ["0x10", 16],
-            ["0b10", 2],
-            ["123.45", 123.45],
-            ["-2.5", -2.5],
-            ["1e3", 1000],
-            ["hello", "hello"]
-        ])("should preserve conversion of input %j", (entered, expected) => {
-            const inputBlock = DummyFlowBlock.createdBlocks["input"];
-            activity.blocks.blockList["blkInput"] = { connections: [null, null] };
-
-            inputBlock.flow([], logo, turtleIndex, "blkInput");
-            const inputElem = docById("labelDiv").children[0];
-            inputElem.value = entered;
-            inputElem.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter", bubbles: true }));
-
-            expect(logo.inputValues[turtleIndex]).toBe(expected);
-            expect(DummyFlowBlock.createdBlocks["inputvalue"].arg(logo, turtleIndex)).toBe(
-                expected
-            );
-            expect(logo.clearTurtleRun).toHaveBeenCalledWith(turtleIndex);
-        });
-
-        it("should handle missing labelDiv or turtle container defensively without throwing", () => {
-            const inputBlock = DummyFlowBlock.createdBlocks["input"];
-            activity.turtles.ithTurtle(turtleIndex).doWait = jest.fn();
-            activity.blocks.blockList["blkInput"] = { connections: [null, "missingCblk"] };
-
-            // Temporarily remove labelDiv
-            const savedLabelDiv = documentElements.labelDiv;
-            delete documentElements.labelDiv;
-
-            // Temporarily mock turtle without container
-            const turtle = activity.turtles.getTurtle(turtleIndex);
-            const originalContainer = turtle.container;
-            turtle.container = null;
-
-            expect(() => {
-                inputBlock.flow([], logo, turtleIndex, "blkInput");
-            }).not.toThrow();
-
-            // Restore
-            turtle.container = originalContainer;
-            documentElements.labelDiv = savedLabelDiv;
+            expect(logo.queueInput).not.toHaveBeenCalled();
         });
     });
 
@@ -619,6 +524,15 @@ describe("setupSensorsBlocks", () => {
             const ret = inputValueBlock.arg(logo, turtleIndex, "blkIV");
             expect(activity.errorMsg).toHaveBeenCalledWith("No input provided", "blkIV");
             expect(ret).toEqual(0);
+        });
+        it("uses the continuation's answer while it is running", () => {
+            logo.inputValues[turtleIndex] = "most recent answer";
+            const mouse = activity.turtles.ithTurtle(turtleIndex);
+            mouse._inputAnswer = 0;
+            const inputValueBlock = DummyFlowBlock.createdBlocks["inputvalue"];
+            expect(inputValueBlock.arg(logo, turtleIndex, "blkIV")).toBe(0);
+            delete mouse._inputAnswer;
+            expect(inputValueBlock.arg(logo, turtleIndex, "blkIV")).toBe("most recent answer");
         });
     });
 
