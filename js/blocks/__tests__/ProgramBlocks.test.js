@@ -155,7 +155,8 @@ describe("ProgramBlocks", () => {
             turtleHeaps: {},
             turtleDicts: {},
             runFromBlock: jest.fn(),
-            initTurtle: jest.fn()
+            initTurtle: jest.fn(),
+            prepSynths: jest.fn()
         };
 
         global.XMLHttpRequest = jest.fn().mockImplementation(() => ({
@@ -1364,6 +1365,17 @@ describe("ProgramBlocks", () => {
 
             expect(logo.initTurtle).toHaveBeenCalledWith(0);
             expect(logo.runFromBlock).toHaveBeenCalled();
+        });
+
+        test("gives the turtle of a start block its instruments before it runs", () => {
+            const steps = [];
+            logo.prepSynths.mockImplementation(() => steps.push("instruments"));
+            logo.runFromBlock.mockImplementation(() => steps.push("run"));
+            activity.blocks.blockList = [{ name: "start", value: 0 }];
+
+            getBlock("runblock").flow([0], logo, 0, 5);
+
+            expect(steps).toEqual(["instruments", "run"]);
         });
 
         test("resolves block name to ID", () => {

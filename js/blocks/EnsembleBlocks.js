@@ -1068,6 +1068,8 @@ function setupEnsembleBlocks(activity) {
                     const thisTurtle = activity.blocks.blockList[blockNumber].value;
                     const tur = activity.turtles.ithTurtle(thisTurtle);
 
+                    // The turtle wasn't there when Play was pressed, so it has no instruments yet.
+                    logo.prepSynths();
                     logo.initTurtle(thisTurtle);
                     tur.queue = [];
                     tur.parentFlowQueue = [];

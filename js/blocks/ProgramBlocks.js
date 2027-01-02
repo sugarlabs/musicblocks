@@ -1164,6 +1164,8 @@ function setupProgramBlocks(activity) {
                 const thisTurtle = activity.blocks.blockList[args[0]].value;
                 const tur = activity.turtles.ithTurtle(thisTurtle);
 
+                // A start block made while the project plays has no instruments yet.
+                logo.prepSynths();
                 logo.initTurtle(thisTurtle);
                 tur.queue = [];
                 tur.parentFlowQueue = [];
