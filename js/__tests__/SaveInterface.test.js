@@ -1376,6 +1376,96 @@ describe("afterSaveMIDI tempo and time signatures", () => {
         expect(seconds[3]).toBeCloseTo(4 / 3 + 1 / 3, 5);
     });
 
+    it("keeps leading silence and places later tempo changes on the same timeline", () => {
+        const midi = exportMidi({
+            0: [
+                { ...note("G4", 4, 90, [4, 4]), onset: 4 / 3 },
+                { ...note("A4", 4, 180, [3, 4]), onset: 8 / 3 }
+            ]
+        });
+
+        expect(midi.header.tempos.map(t => [t.ticks, Math.round(t.bpm)])).toEqual([
+            [0, 90],
+            [1920, 180]
+        ]);
+        expect(midi.header.timeSignatures.map(t => [t.ticks, t.timeSignature])).toEqual([
+            [0, [4, 4]],
+            [1920, [3, 4]]
+        ]);
+        expect(noteTicks(midi, "Track 1 - guitar")).toEqual([
+            [960, 480],
+            [1920, 480]
+        ]);
+    });
+
+    it("advances nested notes locally after a delayed entrance", () => {
+        const meter = [4, 4];
+        const onset = 4 / 3;
+        const midi = exportMidi({
+            0: [
+                { ...note("D4", 4, 90, meter), depth: 2, onset },
+                { ...note("C4", 4, 90, meter), depth: 1, onset },
+                { ...note("F4", 4, 180, [3, 4]), depth: 1, onset },
+                { ...note("A4", 2, 90, meter), depth: 0, onset },
+                { ...note("E4", 4, 120, [6, 8]), onset: 10 / 3 }
+            ],
+            1: [note("E3", 4, 90, meter)]
+        });
+
+        const notes = midi.tracks.find(track => track.name === "Track 1 - guitar").notes;
+        expect(notes).toHaveLength(5);
+        expect(Object.fromEntries(notes.map(n => [n.name, [n.ticks, n.durationTicks]]))).toEqual({
+            D4: [960, 480],
+            C4: [960, 480],
+            A4: [960, 1440],
+            F4: [1440, 480],
+            E4: [3360, 480]
+        });
+        expect(noteTicks(midi, "Track 2 - guitar")).toEqual([[0, 480]]);
+        expect(midi.header.tempos.map(t => [t.ticks, Math.round(t.bpm)])).toEqual([
+            [0, 90],
+            [1440, 180],
+            [3360, 120]
+        ]);
+        expect(midi.header.timeSignatures.map(t => [t.ticks, t.timeSignature])).toEqual([
+            [0, [4, 4]],
+            [1440, [3, 4]],
+            [3360, [6, 8]]
+        ]);
+    });
+
+    it("advances consecutive outer notes recorded at the same onset", () => {
+        const midi = exportMidi({
+            0: [
+                { ...note("C4", 4, 90, [4, 4]), onset: 4 / 3 },
+                { ...note("D4", 4, 90, [4, 4]), onset: 4 / 3 }
+            ]
+        });
+
+        expect(noteTicks(midi, "Track 1 - guitar")).toEqual([
+            [960, 480],
+            [1440, 480]
+        ]);
+    });
+
+    it("counts a written rest once and preserves a later gap between notes", () => {
+        const meter = [4, 4];
+        const midi = exportMidi({
+            0: [note("G4", 4, 90, meter)],
+            1: [
+                { ...note("R", 4, 90, meter), onset: 0 },
+                { ...note("C4", 4, 90, meter), onset: 2 / 3 },
+                { ...note("D4", 4, 90, meter), onset: 2 }
+            ]
+        });
+
+        expect(noteTicks(midi, "Track 1 - guitar")).toEqual([[0, 480]]);
+        expect(noteTicks(midi, "Track 2 - guitar")).toEqual([
+            [480, 480],
+            [1440, 480]
+        ]);
+    });
+
     it("writes a meter change from 3/4 to 6/8 where it happens", () => {
         const midi = exportMidi({
             0: [
@@ -1824,6 +1914,21 @@ describe("afterSaveMIDI key signatures", () => {
         expect(keyEvents(file)).toEqual([[0, -1, false]]);
         expect(new ToneMidi(file).header.keySignatures).toEqual([
             { key: "F", scale: "major", ticks: 0 }
+        ]);
+    });
+
+    it("keeps the opening key at tick zero when the first pitched track enters late", () => {
+        const file = exportMidi({
+            0: [
+                { ...note("A4", "F major"), onset: 4 / 3 },
+                { ...note("D4", "D minor"), onset: 8 / 3 }
+            ],
+            1: [note("F4", "F major")]
+        });
+
+        expect(keyEvents(file)).toEqual([
+            [0, -1, false],
+            [1920, -1, true]
         ]);
     });
 
