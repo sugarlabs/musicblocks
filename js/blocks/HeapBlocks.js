@@ -670,14 +670,104 @@ function setupHeapBlocks(activity) {
          * Removes the value at the top of the heap.
          * @param {object} logo - The logo object.
          * @param {number} turtle - The turtle number.
+         * @param {number} blk - The block number.
          * @returns {number} The value removed from the top of the heap.
          */
-        arg(logo, turtle) {
+        arg(logo, turtle, blk) {
+            if (logo.inStatusMatrix && this.isStatusPrintMonitor(blk)) {
+                // The status block parses its print arguments to collect
+                // monitor fields, and again when the clamp runs; the value
+                // is discarded both times. Peek at the top of the heap
+                // instead of removing it, so inspecting the heap with
+                // print [pop] inside a status block cannot lose values.
+                // inStatusMatrix stays set for the whole clamp and is
+                // shared by every turtle, so the peek is limited to a
+                // pop that actually feeds a print inside a status block;
+                // any other pop still removes its value.
+                if (turtle in logo.turtleHeaps && logo.turtleHeaps[turtle].length > 0) {
+                    return logo.turtleHeaps[turtle][logo.turtleHeaps[turtle].length - 1];
+                }
+                return 0;
+            }
             if (turtle in logo.turtleHeaps && logo.turtleHeaps[turtle].length > 0) {
                 return logo.turtleHeaps[turtle].pop();
             }
             activity.errorMsg(_("empty heap"));
             return 0;
+        }
+
+        /**
+         * Checks whether this pop feeds a print block inside a status
+         * block, following connections[0] from the pop up through any
+         * enclosing value blocks (so print [pop + 1] counts) to the
+         * print, then back through the flow chain to the status block.
+         * A flow block in between (for example pop feeding a set-box
+         * block) means the pop is a real removal, not a monitor read.
+         * @param {number} blk - The block number of the pop block.
+         * @returns {boolean} True if the pop is a status print monitor.
+         */
+        isStatusPrintMonitor(blk) {
+            const blockList = activity.blocks?.blockList;
+            if (!blockList || blk === null || blk === undefined || !(blk in blockList)) {
+                return false;
+            }
+
+            const seen = new Set();
+            let parentId = blockList[blk]?.connections?.[0];
+            while (
+                parentId !== null &&
+                parentId !== undefined &&
+                parentId in blockList &&
+                !seen.has(parentId)
+            ) {
+                seen.add(parentId);
+                const parent = blockList[parentId];
+                if (parent?.name === "print") {
+                    return this.isInsideStatusBlock(parentId);
+                }
+                // Expression blocks come in value and argument styles;
+                // arithmetic and heap wrappers use the argument style.
+                const isValue =
+                    typeof parent?.isArgBlock === "function"
+                        ? parent.isArgBlock()
+                        : parent?.protoblock?.style === "value" ||
+                          parent?.protoblock?.style === "arg";
+                if (!isValue) {
+                    return false;
+                }
+                parentId = parent?.connections?.[0];
+            }
+            return false;
+        }
+
+        /**
+         * Checks whether a flow block sits inside a status block by
+         * walking connections[0] back to the status block. The block
+         * that leads into the status block must be its clamp child
+         * (connections[1]), not the block after the clamp.
+         * @param {number} blk - The block number to check.
+         * @returns {boolean} True if the block is inside a status block.
+         */
+        isInsideStatusBlock(blk) {
+            const blockList = activity.blocks?.blockList;
+            const seen = new Set();
+            let childId = blk;
+            let parentId = blockList?.[childId]?.connections?.[0];
+            while (
+                parentId !== null &&
+                parentId !== undefined &&
+                parentId in blockList &&
+                !seen.has(parentId)
+            ) {
+                seen.add(parentId);
+                const parent = blockList[parentId];
+                if (parent?.name === "status") {
+                    return parent?.connections?.[1] === childId;
+                }
+                childId = parentId;
+                parentId = parent?.connections?.[0];
+            }
+            return false;
         }
     }
     /**
