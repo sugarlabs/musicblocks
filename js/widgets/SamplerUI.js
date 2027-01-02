@@ -366,7 +366,6 @@ const SamplerUI = {
             this.frequencyDisplay = document.createElement("div");
             this.frequencyDisplay.style.fontSize = "smaller";
             this.frequencyDisplay.classList.add("mb-text-center");
-            this.frequencyDisplay.style.color = platformColor.textColor;
             this.frequencyDisplay.textContent = "261 Hz";
             this.pitchBtnContainer.appendChild(this.frequencyDisplay);
 

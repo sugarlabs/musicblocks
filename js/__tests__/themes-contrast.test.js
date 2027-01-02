@@ -534,6 +534,18 @@ describe("play-only-mode.css colour tokens", () => {
     });
 });
 
+describe("widget toolbar readouts", () => {
+    it.each(["dark", "highcontrast"])("are readable in the %s theme", theme => {
+        const rule = parseRules(themesCss).find(r => r.selector.trim() === `.${theme} .wfbtItem`);
+        const fg = resolveColor(declaration(rule.body, "color"), THEMES[theme]);
+        const bg = resolveColor(declaration(rule.body, "background-color"), THEMES[theme]);
+
+        expect(fg).not.toBeNull();
+        expect(bg).not.toBeNull();
+        expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+    });
+});
+
 describe("widget light-surface contrast in dark and highcontrast (#11075)", () => {
     const rules = parseRules(themesCss);
     const widgetSelectors = [
