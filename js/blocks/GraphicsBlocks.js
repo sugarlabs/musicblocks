@@ -12,7 +12,7 @@
 /*
    global
 
-   last, _, ValueBlock, FlowClampBlock, FlowBlock, MusicBlocks, Mouse,
+   last, _, ValueBlock, FlowClampBlock, FlowBlock,
    NOINPUTERRORMSG, NANERRORMSG, toFixed2, _THIS_IS_MUSIC_BLOCKS_
  */
 
@@ -1247,21 +1247,24 @@ function setupGraphicsBlocks(activity) {
             tur.painter._wrapStack.push(tur.painter.wrap);
             setWrap(arg0 === "on");
 
-            const listenerName = "_wrap_" + turtle + (blk !== undefined ? "_" + blk : "");
+            const registered = logo.setClampListener(
+                "wrap",
+                blk,
+                turtle,
+                () => {
+                    if (
+                        Array.isArray(tur.painter._wrapStack) &&
+                        tur.painter._wrapStack.length > 0
+                    ) {
+                        setWrap(tur.painter._wrapStack.pop());
+                    }
+                },
+                true
+            );
 
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
+            if (registered === false) {
+                setWrap(tur.painter._wrapStack.pop());
             }
-
-            const __listener = () => {
-                if (Array.isArray(tur.painter._wrapStack) && tur.painter._wrapStack.length > 0) {
-                    setWrap(tur.painter._wrapStack.pop());
-                }
-            };
-            logo.setTurtleListener(turtle, listenerName, __listener);
             return [args[1], 1];
         }
     }

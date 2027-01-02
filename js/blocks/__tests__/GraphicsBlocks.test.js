@@ -123,6 +123,18 @@ describe("GraphicsBlocks", () => {
             setTurtleListener: jest.fn()
         };
 
+        let listenerId = 0;
+        logo.setClampListener = (prefix, blk, turtle, listener) => {
+            const name = `_${prefix}_${turtle}_${blk}_${++listenerId}`;
+            if (blk !== undefined && blk in activity.blocks.blockList) {
+                logo.setDispatchBlock(blk, turtle, name);
+            } else if (MusicBlocks.isRun) {
+                const mouse = Mouse.getMouseFromTurtle(activity.turtles.ithTurtle(turtle));
+                if (mouse !== null) mouse.MB.listeners.push(name);
+            }
+            logo.setTurtleListener(turtle, name, listener);
+        };
+
         setupGraphicsBlocks(activity);
     });
 
@@ -745,7 +757,7 @@ describe("GraphicsBlocks", () => {
             expect(logo.setDispatchBlock).toHaveBeenCalledWith(
                 10,
                 turtle,
-                "_wrap_" + turtle + "_10"
+                expect.stringMatching(new RegExp("^" + "_wrap_" + turtle + "_10" + "_\\d+$"))
             );
         });
         test("WrapBlock disables wrap mode when args[0] is 'off'", () => {
@@ -770,8 +782,8 @@ describe("GraphicsBlocks", () => {
             block.flow(["on", 2], logo, turtle, 10);
             expect(turtleObj.painter.wrap).toBe(true);
 
-            const listener = logo.setTurtleListener.mock.calls.find(
-                call => call[1] === "_wrap_" + turtle + "_10"
+            const listener = logo.setTurtleListener.mock.calls.find(call =>
+                call[1].startsWith("_wrap_" + turtle + "_10" + "_")
             )[2];
             listener();
             expect(turtleObj.painter.wrap).toBeNull();
@@ -785,15 +797,15 @@ describe("GraphicsBlocks", () => {
             // Enter outer clamp: wrap on
             block.flow(["on", 2], logo, turtle, 10);
             expect(turtleObj.painter.wrap).toBe(true);
-            const outerListener = logo.setTurtleListener.mock.calls.find(
-                call => call[1] === "_wrap_" + turtle + "_10"
+            const outerListener = logo.setTurtleListener.mock.calls.find(call =>
+                call[1].startsWith("_wrap_" + turtle + "_10" + "_")
             )[2];
 
             // Enter inner clamp: wrap off
             block.flow(["off", 3], logo, turtle, 20);
             expect(turtleObj.painter.wrap).toBe(false);
-            const innerListener = logo.setTurtleListener.mock.calls.find(
-                call => call[1] === "_wrap_" + turtle + "_20"
+            const innerListener = logo.setTurtleListener.mock.calls.find(call =>
+                call[1].startsWith("_wrap_" + turtle + "_20" + "_")
             )[2];
 
             // Inner clamp completes: must restore outer clamp's wrap state (true)
@@ -813,15 +825,15 @@ describe("GraphicsBlocks", () => {
             // Enter outer clamp: wrap on
             block.flow(["on", 2], logo, turtle, 10);
             expect(turtleObj.painter.wrap).toBe(true);
-            const outerListener = logo.setTurtleListener.mock.calls.find(
-                call => call[1] === "_wrap_" + turtle + "_10"
+            const outerListener = logo.setTurtleListener.mock.calls.find(call =>
+                call[1].startsWith("_wrap_" + turtle + "_10" + "_")
             )[2];
 
             // Enter inner clamp: wrap on
             block.flow(["on", 3], logo, turtle, 20);
             expect(turtleObj.painter.wrap).toBe(true);
-            const innerListener = logo.setTurtleListener.mock.calls.find(
-                call => call[1] === "_wrap_" + turtle + "_20"
+            const innerListener = logo.setTurtleListener.mock.calls.find(call =>
+                call[1].startsWith("_wrap_" + turtle + "_20" + "_")
             )[2];
 
             // Inner clamp completes: must NOT clear to null; outer clamp is still active
@@ -842,22 +854,22 @@ describe("GraphicsBlocks", () => {
             // Level 1: on
             block.flow(["on", 2], logo, turtle, 10);
             expect(turtleObj.painter.wrap).toBe(true);
-            const listenerL1 = logo.setTurtleListener.mock.calls.find(
-                call => call[1] === "_wrap_" + turtle + "_10"
+            const listenerL1 = logo.setTurtleListener.mock.calls.find(call =>
+                call[1].startsWith("_wrap_" + turtle + "_10" + "_")
             )[2];
 
             // Level 2: off
             block.flow(["off", 2], logo, turtle, 20);
             expect(turtleObj.painter.wrap).toBe(false);
-            const listenerL2 = logo.setTurtleListener.mock.calls.find(
-                call => call[1] === "_wrap_" + turtle + "_20"
+            const listenerL2 = logo.setTurtleListener.mock.calls.find(call =>
+                call[1].startsWith("_wrap_" + turtle + "_20" + "_")
             )[2];
 
             // Level 3: on
             block.flow(["on", 2], logo, turtle, 30);
             expect(turtleObj.painter.wrap).toBe(true);
-            const listenerL3 = logo.setTurtleListener.mock.calls.find(
-                call => call[1] === "_wrap_" + turtle + "_30"
+            const listenerL3 = logo.setTurtleListener.mock.calls.find(call =>
+                call[1].startsWith("_wrap_" + turtle + "_30" + "_")
             )[2];
 
             // Exit Level 3 -> restores Level 2 (false)
@@ -880,8 +892,8 @@ describe("GraphicsBlocks", () => {
             block.flow(["on", 2], logo, turtle, 10);
             expect(turtleObj.painter.wrap).toBe(true);
 
-            const listener = logo.setTurtleListener.mock.calls.find(
-                call => call[1] === "_wrap_" + turtle + "_10"
+            const listener = logo.setTurtleListener.mock.calls.find(call =>
+                call[1].startsWith("_wrap_" + turtle + "_10" + "_")
             )[2];
             listener();
             expect(turtleObj.painter.wrap).toBe(false);
@@ -894,8 +906,8 @@ describe("GraphicsBlocks", () => {
             const wrap = new activity.blocks.wrap();
             const forward = new activity.blocks.forward();
             const end = blk =>
-                logo.setTurtleListener.mock.calls.find(
-                    call => call[1] === `_wrap_${turtle}_${blk}`
+                logo.setTurtleListener.mock.calls.find(call =>
+                    call[1].startsWith(`_wrap_${turtle}_${blk}_`)
                 )[2]();
 
             wrap.flow(["off", 2], logo, turtle, 10);
@@ -932,12 +944,12 @@ describe("GraphicsBlocks", () => {
 
             expect(logo.setTurtleListener).toHaveBeenCalledWith(
                 turtle,
-                "_wrap_" + turtle + "_10",
+                expect.stringMatching(new RegExp("^" + "_wrap_" + turtle + "_10" + "_\\d+$")),
                 expect.any(Function)
             );
             expect(logo.setTurtleListener).toHaveBeenCalledWith(
                 otherTurtle,
-                "_wrap_" + otherTurtle + "_10",
+                expect.stringMatching(new RegExp("^" + "_wrap_" + otherTurtle + "_10" + "_\\d+$")),
                 expect.any(Function)
             );
             expect(turtleObj.painter.wrap).toBe(true);
@@ -948,7 +960,7 @@ describe("GraphicsBlocks", () => {
             block.flow(["on", 2], logo, turtle);
             expect(logo.setTurtleListener).toHaveBeenCalledWith(
                 turtle,
-                "_wrap_" + turtle,
+                expect.stringContaining("_wrap_" + turtle + "_undefined_"),
                 expect.any(Function)
             );
         });
@@ -961,7 +973,9 @@ describe("GraphicsBlocks", () => {
 
                 const block = new activity.blocks.wrap();
                 block.flow(["on", 2], logo, turtle);
-                expect(fakeMouse.MB.listeners).toContain("_wrap_" + turtle);
+                expect(fakeMouse.MB.listeners).toEqual([
+                    expect.stringContaining("_wrap_" + turtle + "_undefined_")
+                ]);
             } finally {
                 MusicBlocks.isRun = origIsRun;
             }
@@ -987,8 +1001,8 @@ describe("GraphicsBlocks", () => {
             block.flow(["on", 2], logo, turtle, 10);
             expect(turtleObj.painter.wrap).toBe(true);
 
-            const listener = logo.setTurtleListener.mock.calls.find(
-                call => call[1] === "_wrap_" + turtle + "_10"
+            const listener = logo.setTurtleListener.mock.calls.find(call =>
+                call[1].startsWith("_wrap_" + turtle + "_10" + "_")
             )[2];
             listener();
             expect(turtleObj.painter.wrap).toBe(false);
@@ -1061,6 +1075,12 @@ describe("GraphicsBlocks", () => {
         }
 
         function attachRealListenerSystem(turMap) {
+            withRealLogo(RealLogo => {
+                logo.setClampListener = RealLogo.prototype.setClampListener;
+                logo.constructListenerName = RealLogo.constructListenerName;
+            });
+            logo.turtles = activity.turtles;
+            logo.blockList = activity.blocks.blockList;
             activity.stage = stage;
             logo.stage = stage;
             activity.turtles.ithTurtle = jest.fn(t => turMap[t]);
@@ -1083,13 +1103,14 @@ describe("GraphicsBlocks", () => {
                 const tur = activity.turtles.ithTurtle(turtleIndex);
                 const blkObj = activity.blocks.blockList[blk];
                 const nextBlock = blkObj.connections[blkObj.connections.length - 1];
-                if (nextBlock !== null) {
+                if (nextBlock !== null && nextBlock !== undefined && nextBlock !== -1) {
                     if (nextBlock in tur.endOfClampSignals) {
                         tur.endOfClampSignals[nextBlock].push(listenerName);
                     } else {
                         tur.endOfClampSignals[nextBlock] = [listenerName];
                     }
                 }
+                return nextBlock !== null && nextBlock !== undefined && nextBlock !== -1;
             };
         }
 
@@ -1099,7 +1120,16 @@ describe("GraphicsBlocks", () => {
             attachRealListenerSystem({ 0: realTurtle });
         });
 
+        function setupWrapDispatch() {
+            let Logo;
+            withRealLogo(RealLogo => {
+                Logo = RealLogo;
+            });
+            return Logo;
+        }
+
         test("same WrapBlock recursively executing itself unwinds _wrapStack back to baseline", () => {
+            const Logo = setupWrapDispatch();
             activity.blocks.blockList[10] = { name: "wrap", connections: [null, null, 2, 11] };
             const block = new activity.blocks.wrap();
 
@@ -1110,25 +1140,36 @@ describe("GraphicsBlocks", () => {
                 // Outer activation of blk 10 ("on")
                 block.flow(["on", 2], logo, 0, 10);
                 expect(realTurtle.painter.wrap).toBe(true);
-                expect(Object.keys(realTurtle.listeners)).toEqual(["_wrap_0_10"]);
+                const outerName = realTurtle.endOfClampSignals[11].slice(-1)[0];
+                expect(realTurtle.listeners[outerName]).toEqual(expect.any(Function));
 
                 // Recursive activation of the same blk 10 ("off") before outer completes
                 block.flow(["off", 2], logo, 0, 10);
                 expect(realTurtle.painter.wrap).toBe(false);
-                expect(Object.keys(realTurtle.listeners)).toEqual(["_wrap_0_10"]);
+                const innerName = realTurtle.endOfClampSignals[11].slice(-1)[0];
+                expect(innerName).not.toBe(outerName);
+                expect(realTurtle.listeners[outerName]).toEqual(expect.any(Function));
+                expect(realTurtle.listeners[innerName]).toEqual(expect.any(Function));
 
                 // Inner completion pops outer's active "on" state
-                stage.dispatchEvent("_wrap_0_10");
+                const signals = realTurtle.endOfClampSignals[11];
+                Logo.dispatchClampSignals(signals, stage, realTurtle.listeners);
+                expect(signals).toEqual([outerName]);
+                expect(realTurtle.listeners[innerName]).toBeUndefined();
+                expect(realTurtle.listeners[outerName]).toEqual(expect.any(Function));
                 expect(realTurtle.painter.wrap).toBe(true);
 
                 // Outer completion pops the original baseline
-                stage.dispatchEvent("_wrap_0_10");
+                Logo.dispatchClampSignals(signals, stage, realTurtle.listeners);
+                expect(signals).toEqual([]);
+                expect(realTurtle.listeners[outerName]).toBeUndefined();
                 expect(realTurtle.painter.wrap).toBe(baseline);
                 expect(realTurtle.painter._wrapStack).toEqual([]);
             }
         });
 
         test("recursive activation of same WrapBlock with both modes 'on' restores baseline", () => {
+            const Logo = setupWrapDispatch();
             activity.blocks.blockList[10] = { name: "wrap", connections: [null, null, 2, 11] };
             const block = new activity.blocks.wrap();
 
@@ -1137,12 +1178,40 @@ describe("GraphicsBlocks", () => {
             block.flow(["on", 2], logo, 0, 10);
             expect(realTurtle.painter.wrap).toBe(true);
 
-            stage.dispatchEvent("_wrap_0_10");
+            const signals = realTurtle.endOfClampSignals[11];
+            Logo.dispatchClampSignals(signals, stage, realTurtle.listeners);
             expect(realTurtle.painter.wrap).toBe(true);
 
-            stage.dispatchEvent("_wrap_0_10");
+            Logo.dispatchClampSignals(signals, stage, realTurtle.listeners);
             expect(realTurtle.painter.wrap).toBe(false);
             expect(realTurtle.painter._wrapStack).toEqual([]);
+        });
+
+        test("a missing exit leaves the current wrap mode and stack alone", () => {
+            setupWrapDispatch();
+            activity.blocks.blockList[10] = { name: "wrap", connections: [null, null, 2, null] };
+            const block = new activity.blocks.wrap();
+
+            expect(block.flow(["on", 2], logo, 0, 10)).toEqual([2, 1]);
+            expect(realTurtle.painter.wrap).toBeNull();
+            expect(realTurtle.painter._wrapStack).toEqual([]);
+            expect(realTurtle.listeners).toEqual({});
+        });
+
+        test("distinct Wrap blocks sharing an exit both finish on one visit", () => {
+            const Logo = setupWrapDispatch();
+            activity.blocks.blockList[10] = { name: "wrap", connections: [null, null, 2, 11] };
+            activity.blocks.blockList[20] = { name: "wrap", connections: [null, null, 3, 11] };
+            const block = new activity.blocks.wrap();
+            block.flow(["on", 2], logo, 0, 10);
+            block.flow(["off", 3], logo, 0, 20);
+
+            const signals = realTurtle.endOfClampSignals[11];
+            Logo.dispatchClampSignals(signals, stage, realTurtle.listeners);
+
+            expect(realTurtle.painter.wrap).toBeNull();
+            expect(signals).toEqual([]);
+            expect(realTurtle.listeners).toEqual({});
         });
 
         test("multiple turtles maintain isolated wrap state, stacks, and listeners", () => {
@@ -1164,17 +1233,17 @@ describe("GraphicsBlocks", () => {
             expect(turtle1.painter.wrap).toBe(true);
 
             // Exit turtle 0 clamps in LIFO order; turtle 1 stays unaffected
-            stage.dispatchEvent("_wrap_0_20");
+            stage.dispatchEvent(realTurtle.endOfClampSignals[21][0]);
             expect(realTurtle.painter.wrap).toBe(true);
             expect(turtle1.painter.wrap).toBe(true);
-            stage.dispatchEvent("_wrap_0_10");
+            stage.dispatchEvent(realTurtle.endOfClampSignals[11][0]);
             expect(realTurtle.painter.wrap).toBeNull();
             expect(turtle1.painter.wrap).toBe(true);
 
             // Exit turtle 1 clamps in LIFO order
-            stage.dispatchEvent("_wrap_1_20");
+            stage.dispatchEvent(turtle1.endOfClampSignals[21][0]);
             expect(turtle1.painter.wrap).toBe(false);
-            stage.dispatchEvent("_wrap_1_10");
+            stage.dispatchEvent(turtle1.endOfClampSignals[11][0]);
             expect(turtle1.painter.wrap).toBe(false);
         });
 
@@ -1322,7 +1391,9 @@ describe("GraphicsBlocks", () => {
                 wrapBlock.flow(["off", 31], realLogo, 0, 30);
                 expect(tur0.painter.wrap).toBe(false);
                 // Exit Wrap "off" clamp -> must restore pre-Run-1 baseline (null), NOT true
-                stage.dispatchEvent("_wrap_0_30");
+                stage.dispatchEvent(
+                    Object.keys(tur0.listeners).find(name => name.startsWith("_wrap_0_30_"))
+                );
                 expect(tur0.painter.wrap).toBeNull();
 
                 // Subsequent unclamped Forward(6000) is still rejected
@@ -1640,7 +1711,7 @@ describe("GraphicsBlocks", () => {
                 wrapBlock.flow(["off", null], realLogo, 0, 10);
                 expect(tur0.painter.wrap).toBe(false);
                 expect(tur0.endOfClampSignals[15]).toHaveLength(2);
-
+                expect(new Set(tur0.endOfClampSignals[15]).size).toBe(2);
                 realLogo.stopTurtleRun(0);
                 expect(tur0.painter.wrap).toBe(false);
                 expect(tur0.painter._wrapStack).toEqual([]);

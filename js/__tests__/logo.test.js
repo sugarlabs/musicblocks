@@ -7336,3 +7336,48 @@ describe("Logo.processSpeak", () => {
         });
     });
 });
+
+describe("Generic clamp dispatch", () => {
+    test("unwinds different Duplicate and Arpeggio blocks sharing an exit", () => {
+        const listeners = {
+            _duplicate_0_10_1: Object.assign(jest.fn(), { clampBlock: 10 }),
+            _duplicate_0_20_2: Object.assign(jest.fn(), { clampBlock: 20 })
+        };
+        const signals = Object.keys(listeners);
+        const stage = {
+            dispatchEvent: jest.fn(name => listeners[name]())
+        };
+
+        Logo.dispatchClampSignals(signals, stage, listeners);
+
+        expect(stage.dispatchEvent.mock.calls).toEqual([
+            ["_duplicate_0_20_2"],
+            ["_duplicate_0_10_1"]
+        ]);
+        expect(signals).toEqual([]);
+    });
+
+    test("preserves the outer recursive activation at a shared exit", () => {
+        const listeners = {
+            _duplicate_0_10_1: Object.assign(jest.fn(), { clampBlock: 10 }),
+            _duplicate_0_10_2: Object.assign(jest.fn(), { clampBlock: 10 }),
+            _duplicate_0_20_3: Object.assign(jest.fn(), { clampBlock: 20 })
+        };
+        const signals = Object.keys(listeners);
+        const stage = {
+            dispatchEvent: jest.fn(name => listeners[name]())
+        };
+
+        Logo.dispatchClampSignals(signals, stage, listeners);
+
+        expect(signals).toEqual(["_duplicate_0_10_1"]);
+        expect(listeners._duplicate_0_10_1).not.toHaveBeenCalled();
+        expect(listeners._duplicate_0_10_2).toHaveBeenCalledTimes(1);
+        expect(listeners._duplicate_0_20_3).toHaveBeenCalledTimes(1);
+
+        Logo.dispatchClampSignals(signals, stage, listeners);
+
+        expect(signals).toEqual([]);
+        expect(listeners._duplicate_0_10_1).toHaveBeenCalledTimes(1);
+    });
+});
