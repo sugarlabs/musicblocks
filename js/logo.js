@@ -743,23 +743,16 @@ class Logo {
                     }
                 }
 
-                const currentMasterVolume =
-                    typeof Singer !== "undefined" &&
-                    Singer.masterVolume &&
-                    Singer.masterVolume.length > 0
-                        ? last(Singer.masterVolume)
-                        : DEFAULTVOLUME;
-
                 tur.singer.synthVolume = {
-                    "electronic synth": [currentMasterVolume],
-                    "noise1": [currentMasterVolume],
-                    "noise2": [currentMasterVolume],
-                    "noise3": [currentMasterVolume]
+                    "electronic synth": [DEFAULTVOLUME],
+                    "noise1": [DEFAULTVOLUME],
+                    "noise2": [DEFAULTVOLUME],
+                    "noise3": [DEFAULTVOLUME]
                 };
-                tur.singer.synthVolume[DEFAULTVOICE] = [currentMasterVolume];
+                tur.singer.synthVolume[DEFAULTVOICE] = [DEFAULTVOLUME];
 
                 for (const synth in tur.singer.synthVolume) {
-                    this.deps.Singer.setSynthVolume(this, turtle, synth, currentMasterVolume);
+                    this.deps.Singer.setSynthVolume(this, turtle, synth, DEFAULTVOLUME);
                 }
             }
             return;

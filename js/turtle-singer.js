@@ -1230,27 +1230,6 @@ class Singer {
         } else {
             logo.synth.setMasterVolume(volume);
         }
-        const turtleList = activity.turtles.turtleList;
-        for (let i = 0, turtleCount = turtleList.length; i < turtleCount; i++) {
-            const turtle = turtleList[i];
-            const synthVolume = turtle.singer.synthVolume;
-            const synthKeys = Object.keys(synthVolume);
-
-            for (let j = 0, synthCount = synthKeys.length; j < synthCount; j++) {
-                const synth = synthKeys[j];
-                const arr = synthVolume[synth];
-                if (arr.length > 0) {
-                    arr[arr.length - 1] = volume;
-                } else {
-                    arr.push(volume);
-                }
-            }
-        }
-
-        // Every instrument is at the master level now, including ones not loaded yet.
-        if (typeof logo.synth.clearRequestedVolumes === "function") {
-            logo.synth.clearRequestedVolumes();
-        }
     }
 
     /**
@@ -1258,7 +1237,7 @@ class Singer {
      *
      * masterVolume is a stack shared by every turtle and every run. The set master volume clamp
      * pushes a level and pops it when the clamp ends, so stopping a project inside that clamp
-     * leaves the level behind, and loadSynth() hands each new instrument last(masterVolume).
+     * leaves the level behind, and widgets and the mouse blink still read last(masterVolume).
      * Without this the level survives into the next run and into whatever project is loaded after.
      *
      * The output itself goes back to its fresh-load level rather than through setMasterVolume():

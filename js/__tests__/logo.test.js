@@ -1592,7 +1592,7 @@ describe("Logo synth lifecycle", () => {
         expect(Singer.resetMasterVolume).not.toHaveBeenCalled();
     });
 
-    test("prepSynths re-initialization uses current masterVolume for new turtles", () => {
+    test("prepSynths re-initialization starts new turtles at the default volume", () => {
         logo.prepSynths();
         jest.clearAllMocks();
 
@@ -1615,12 +1615,17 @@ describe("Logo synth lifecycle", () => {
 
         logo.prepSynths();
 
-        expect(newTurtle.singer.synthVolume["electronic synth"]).toEqual([80]);
-        expect(newTurtle.singer.synthVolume.noise1).toEqual([80]);
-        expect(newTurtle.singer.synthVolume.noise2).toEqual([80]);
-        expect(newTurtle.singer.synthVolume.noise3).toEqual([80]);
-        expect(newTurtle.singer.synthVolume[DEFAULTVOICE]).toEqual([80]);
-        expect(Singer.setSynthVolume).toHaveBeenCalledWith(logo, "2", "electronic synth", 80);
+        expect(newTurtle.singer.synthVolume["electronic synth"]).toEqual([DEFAULTVOLUME]);
+        expect(newTurtle.singer.synthVolume.noise1).toEqual([DEFAULTVOLUME]);
+        expect(newTurtle.singer.synthVolume.noise2).toEqual([DEFAULTVOLUME]);
+        expect(newTurtle.singer.synthVolume.noise3).toEqual([DEFAULTVOLUME]);
+        expect(newTurtle.singer.synthVolume[DEFAULTVOICE]).toEqual([DEFAULTVOLUME]);
+        expect(Singer.setSynthVolume).toHaveBeenCalledWith(
+            logo,
+            "2",
+            "electronic synth",
+            DEFAULTVOLUME
+        );
     });
 
     test("resetSynth creates default synth, resets volumes, and starts synth engine", () => {

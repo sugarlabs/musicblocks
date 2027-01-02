@@ -1045,17 +1045,25 @@ describe("setMasterVolume edge cases", () => {
         expect(logoMock.synth.setMasterVolume).toHaveBeenCalledWith(100);
     });
 
-    test("should push volume to all turtle synthVolumes", () => {
-        // setMasterVolume iterates over existing keys in synthVolume
-        turtleMock.singer.synthVolume = { DEFAULTVOICE: [100] };
+    test("should leave every synthVolume alone", () => {
+        turtleMock.singer.synthVolume = { "electronic synth": [100], "piano": [50, 40] };
         Singer.setMasterVolume(logoMock, 75);
-        expect(turtleMock.singer.synthVolume.DEFAULTVOICE).toContain(75);
+        expect(turtleMock.singer.synthVolume).toEqual({
+            "electronic synth": [100],
+            "piano": [50, 40]
+        });
     });
 
-    test("should forget volumes asked for instruments that are not loaded yet", () => {
+    test("should keep a requested synth volume when the master volume is set later", () => {
+        turtleMock.singer.synthVolume = { piano: [30] };
+        Singer.setMasterVolume(logoMock, 75);
+        expect(turtleMock.singer.synthVolume.piano).toEqual([30]);
+    });
+
+    test("should keep volumes asked for instruments that are not loaded yet", () => {
         logoMock.synth.clearRequestedVolumes = jest.fn();
         Singer.setMasterVolume(logoMock, 75);
-        expect(logoMock.synth.clearRequestedVolumes).toHaveBeenCalled();
+        expect(logoMock.synth.clearRequestedVolumes).not.toHaveBeenCalled();
     });
 });
 
