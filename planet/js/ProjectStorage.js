@@ -177,7 +177,7 @@ class ProjectStorage {
     }
 
     async renameProject(id, name) {
-        if (!this.data?.Projects?.[id]) return;
+        if (!(Object.prototype.hasOwnProperty.call(this.data?.Projects ?? {}, id) && this.data.Projects[id] != null)) return;
 
         this.data.Projects[id].ProjectName = name;
         await this.save();
@@ -187,7 +187,7 @@ class ProjectStorage {
     }
 
     async addPublishedData(id, data) {
-        if (!this.data?.Projects?.[id]) return;
+        if (!(Object.prototype.hasOwnProperty.call(this.data?.Projects ?? {}, id) && this.data.Projects[id] != null)) return;
 
         this.data.Projects[id].PublishedData = data;
         await this.save();
