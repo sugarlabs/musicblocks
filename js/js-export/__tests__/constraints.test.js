@@ -167,6 +167,16 @@ describe("JSInterface._methodArgConstraints", () => {
         expect(() => validateConstraints("onWeakBeatDo", [123])).toThrow();
     });
 
+    it("should validate doPitchShift arguments", () => {
+        expect(() => validateConstraints("doPitchShift", [-12, async () => {}])).not.toThrow();
+        expect(() => validateConstraints("doPitchShift", [7, async () => {}])).not.toThrow();
+        expect(() => validateConstraints("doPitchShift", [12, async () => {}])).not.toThrow();
+        expect(() => validateConstraints("doPitchShift", [-13, async () => {}])).toThrow();
+        expect(() => validateConstraints("doPitchShift", [13, async () => {}])).toThrow();
+        expect(() => validateConstraints("doPitchShift", ["7", async () => {}])).toThrow();
+        expect(() => validateConstraints("doPitchShift", [7, "flow"])).toThrow();
+    });
+
     it("should validate getNotesPlayed arguments", () => {
         expect(() => validateConstraints("getNotesPlayed", [500])).not.toThrow();
         expect(() => validateConstraints("getNotesPlayed", [-1])).toThrow();

@@ -48,6 +48,8 @@ class Player {
     constructor(sample) {
         this.toDestination = jest.fn().mockReturnThis();
         this.connect = jest.fn().mockReturnThis();
+        this.disconnect = jest.fn().mockReturnThis();
+        this.chain = jest.fn().mockReturnThis();
         this.load = jest.fn().mockResolvedValue(this);
         this.start = jest.fn().mockReturnThis();
         this.stop = jest.fn().mockReturnThis();
@@ -352,6 +354,13 @@ const Tone = {
         dispose: jest.fn()
     })),
     Chorus: jest.fn().mockImplementation(() => ({
+        toDestination: jest.fn().mockReturnThis(),
+        connect: jest.fn().mockReturnThis(),
+        disconnect: jest.fn().mockReturnThis(),
+        dispose: jest.fn()
+    })),
+    PitchShift: jest.fn().mockImplementation(options => ({
+        pitch: options ? options.pitch : 0,
         toDestination: jest.fn().mockReturnThis(),
         connect: jest.fn().mockReturnThis(),
         disconnect: jest.fn().mockReturnThis(),

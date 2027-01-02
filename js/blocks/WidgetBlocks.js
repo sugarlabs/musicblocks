@@ -717,6 +717,7 @@ function setupWidgetBlocks(activity) {
             instrumentsEffects[turtle][logo.timbre.instrumentName]["tremoloActive"] = false;
             instrumentsEffects[turtle][logo.timbre.instrumentName]["phaserActive"] = false;
             instrumentsEffects[turtle][logo.timbre.instrumentName]["chorusActive"] = false;
+            instrumentsEffects[turtle][logo.timbre.instrumentName]["pitchShiftActive"] = false;
             instrumentsFilters[turtle][logo.timbre.instrumentName] = [];
 
             logo.timbre.blockNo = blk;
@@ -736,6 +737,8 @@ function setupWidgetBlocks(activity) {
             logo.timbre.phaserParams = [];
             logo.timbre.distortionEffect = [];
             logo.timbre.distortionParams = [];
+            logo.timbre.pitchShiftEffect = [];
+            logo.timbre.pitchShiftParams = [];
             logo.timbre.AMSynthesizer = [];
             logo.timbre.AMSynthParams = [];
             logo.timbre.FMSynthesizer = [];

@@ -86,11 +86,24 @@ describe("ast2blocks config copies stay in sync", () => {
     });
 
     test("ast2blocks.min.json is exactly what minify.js would write", () => {
-        // This one may be byte-compared: minify.js writes JSON.stringify output
-        // and nothing hand-edits the .min.json.
-        const expected = JSON.stringify(source);
+        // This one may be byte-compared: minify.js writes its compact,
+        // line-wrapped JSON and nothing hand-edits the .min.json.
+        const stringifyMinified = value => {
+            if (Array.isArray(value)) {
+                return `[${value.map(stringifyMinified).join(",\n")}]`;
+            }
+            if (value && typeof value === "object") {
+                const entries = Object.entries(value).map(
+                    ([key, entry]) => `${JSON.stringify(key)}:${stringifyMinified(entry)}`
+                );
+                return `{${entries.join(",\n")}}`;
+            }
+            return JSON.stringify(value);
+        };
+        const expected = stringifyMinified(source);
         const actual = fs.readFileSync(path.join(DIR, "ast2blocks.min.json"), "utf8").trim();
         expect(actual).toBe(expected);
+        expect(actual.split("\n").every(line => line.length <= 300)).toBe(true);
     });
 
     test("a key present in one copy as undefined is reported, not skipped", () => {

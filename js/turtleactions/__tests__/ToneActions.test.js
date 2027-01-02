@@ -137,6 +137,7 @@ describe("setupToneActions", () => {
                 tremoloFrequency: [],
                 tremoloDepth: [],
                 distortionAmount: [],
+                pitchShift: [],
                 inHarmonic: [],
                 partials: []
             },
@@ -1225,6 +1226,126 @@ describe("setupToneActions", () => {
 
             listenerCallbacks["_distortion_0_1"]();
             expect(targetTurtle.singer.distortionAmount).toEqual([]);
+        });
+    });
+
+    describe("doPitchShift", () => {
+        it("should apply pitch shift correctly", () => {
+            Singer.ToneActions.doPitchShift(12, 0, 1);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(targetTurtle.singer.pitchShift).toEqual([12]);
+            const listenerName = activity.logo.setDispatchBlock.mock.calls[0][2];
+            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(1, 0, listenerName);
+
+            listenerCallbacks[listenerName]();
+            expect(targetTurtle.singer.pitchShift).toEqual([]);
+        });
+
+        it("should accept the valid pitch shift boundaries and zero", () => {
+            Singer.ToneActions.doPitchShift(-12, 0, 1);
+            Singer.ToneActions.doPitchShift(0, 0, 2);
+            Singer.ToneActions.doPitchShift(12, 0, 3);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(targetTurtle.singer.pitchShift).toEqual([-12, 0, 12]);
+        });
+
+        it("should accept numeric strings and coerce them", () => {
+            Singer.ToneActions.doPitchShift("-7", 0, 1);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(targetTurtle.singer.pitchShift).toEqual([-7]);
+        });
+
+        it.each([undefined, null, "", "   ", NaN, "abc"])(
+            "should reject missing or non-numeric pitch shift %p",
+            shift => {
+                Singer.ToneActions.doPitchShift(shift, 0, 1);
+                expect(activity.errorMsg).toHaveBeenCalledWith("Missing input", 1);
+                expect(activity.logo.stopTurtle).toBe(true);
+                expect(targetTurtle.singer.pitchShift).toEqual([]);
+            }
+        );
+
+        it.each([-13, 13])("should reject out-of-range pitch shift %p", shift => {
+            Singer.ToneActions.doPitchShift(shift, 0, 1);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Pitch shift must be between -12 and 12 semitones.",
+                1
+            );
+            expect(activity.logo.stopTurtle).toBe(true);
+            expect(targetTurtle.singer.pitchShift).toEqual([]);
+        });
+
+        it("should give nested pitch shift blocks their own cleanup listener", () => {
+            Singer.ToneActions.doPitchShift(5, 0, 1);
+            Singer.ToneActions.doPitchShift(-2, 0, 2);
+            expect(targetTurtle.singer.pitchShift).toEqual([5, -2]);
+            const innerName = activity.logo.setDispatchBlock.mock.calls[1][2];
+            const outerName = activity.logo.setDispatchBlock.mock.calls[0][2];
+
+            listenerCallbacks[innerName]();
+            expect(targetTurtle.singer.pitchShift).toEqual([5]);
+
+            listenerCallbacks[outerName]();
+            expect(targetTurtle.singer.pitchShift).toEqual([]);
+        });
+
+        it("should preserve the outer frame when the same block recurses", () => {
+            let count = 0;
+            activity.logo.constructListenerName.mockImplementation(
+                (prefix, blk, turtle) => `_${prefix}_${turtle}_${blk}_${++count}`
+            );
+            Singer.ToneActions.doPitchShift(5, 0, 1);
+            Singer.ToneActions.doPitchShift(7, 0, 1);
+            expect(targetTurtle.singer.pitchShift).toEqual([5, 7]);
+            const outerName = activity.logo.setDispatchBlock.mock.calls[0][2];
+            const innerName = activity.logo.setDispatchBlock.mock.calls[1][2];
+            expect(innerName).not.toBe(outerName);
+            expect(listenerCallbacks[innerName].clampBlock).toBe(1);
+            expect(listenerCallbacks[outerName].clampBlock).toBe(1);
+
+            listenerCallbacks[innerName]();
+            expect(targetTurtle.singer.pitchShift).toEqual([5]);
+
+            listenerCallbacks[outerName]();
+            expect(targetTurtle.singer.pitchShift).toEqual([]);
+        });
+
+        it("should register a mouse listener when blk is not in blockList", () => {
+            const mouse = Mouse.getMouseFromTurtle(targetTurtle);
+            mouse.MB.listeners = [];
+            Singer.ToneActions.doPitchShift(5, 0, 999);
+            expect(activity.logo.setDispatchBlock).not.toHaveBeenCalled();
+            expect(mouse.MB.listeners[0]).toMatch(/^_pitchshift_0_999$/);
+        });
+
+        it("should keep API listener stack balanced when rejecting input", () => {
+            const mouse = Mouse.getMouseFromTurtle(targetTurtle);
+            mouse.MB.listeners = [];
+            Singer.ToneActions.doPitchShift(13, 0);
+            expect(mouse.MB.listeners).toEqual([null]);
+        });
+
+        it("should remove each invocation's listener from the stage and turtle map", () => {
+            const stage = { removeEventListener: jest.fn() };
+            targetTurtle.listeners = {};
+            activity.logo.stage = stage;
+            activity.logo.setTurtleListener = jest.fn((_, name, callback) => {
+                targetTurtle.listeners[name] = callback;
+            });
+
+            Singer.ToneActions.doPitchShift(5, 0, 1);
+            const listenerName = activity.logo.setDispatchBlock.mock.calls[0][2];
+            const listener = targetTurtle.listeners[listenerName];
+            expect(listener).toBeDefined();
+
+            listener();
+            expect(targetTurtle.singer.pitchShift).toEqual([]);
+            expect(stage.removeEventListener).toHaveBeenCalledWith(listenerName, listener, false);
+            expect(targetTurtle.listeners[listenerName]).toBeUndefined();
+
+            listener();
+            expect(targetTurtle.singer.pitchShift).toEqual([]);
+            expect(stage.removeEventListener).toHaveBeenCalledTimes(1);
         });
     });
 

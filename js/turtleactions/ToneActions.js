@@ -479,6 +479,45 @@ function setupToneActions(activity) {
         }
 
         /**
+         * Shifts the pitch of the contained notes.
+         *
+         * @param {Number} shift - shift in semitones (-12 to 12)
+         * @param {Number} turtle - Turtle index in turtles.turtleList
+         * @param {Number} blk - corresponding Block index in blocks.blockList
+         */
+        static doPitchShift(shift, turtle, blk) {
+            const isInvalidInput = val =>
+                val === undefined ||
+                val === null ||
+                (typeof val === "string" && val.trim() === "") ||
+                !isFinite(val);
+
+            if (isInvalidInput(shift)) {
+                activity.errorMsg(NOINPUTERRORMSG, blk);
+                activity.logo.stopTurtle = true;
+                this._pushNullListenerIfApiRun(turtle, blk);
+                return;
+            }
+
+            shift = safeNumber(shift);
+
+            if (shift < -12 || shift > 12) {
+                activity.errorMsg(_("Pitch shift must be between -12 and 12 semitones."), blk);
+                activity.logo.stopTurtle = true;
+                this._pushNullListenerIfApiRun(turtle, blk);
+                return;
+            }
+
+            const tur = activity.turtles.ithTurtle(turtle);
+
+            tur.singer.pitchShift.push(shift);
+
+            activity.logo.setClampListener("pitchshift", blk, turtle, () => {
+                tur.singer.pitchShift.pop();
+            });
+        }
+
+        /**
          * Adds harmonic to the contained notes.
          *
          * @param {Number} harmonic

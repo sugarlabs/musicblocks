@@ -168,6 +168,7 @@ const TACAT = {
     tremolo: "tone",
     phaser: "tone",
     chorus: "tone",
+    pitchshift: "tone",
     vibrato: "tone",
     glide: "tone",
     slur: "tone",
@@ -590,6 +591,7 @@ const analyzeProject = activity => {
             case "dis":
             case "chorus":
             case "phaser":
+            case "pitchshift":
             case "action":
                 if (
                     activity.blocks.blockList[blk].connections[2] === null ||

@@ -27,22 +27,22 @@ describe("minify.js", () => {
         expect(fs.readFileSync).toHaveBeenCalledWith("ast2blocks.json", "utf8");
         expect(fs.writeFileSync).toHaveBeenCalledWith(
             "ast2blocks.min.json",
-            '{"key":"value","arr":[1,2,3]}'
+            '{"key":"value",\n"arr":[1,\n2,\n3]}'
         );
         expect(fs.writeFileSync).toHaveBeenCalledWith(
             "ast2blocks.config.js",
-            'window.ast2blocklist_config = {"key":"value","arr":[1,2,3]};'
+            'window.ast2blocklist_config = {"key":"value",\n"arr":[1,\n2,\n3]};'
         );
     });
 
-    it("minifies JSON by removing whitespace", () => {
+    it("minifies JSON by removing whitespace while keeping lines short", () => {
         const fs = require("fs");
         fs.readFileSync.mockReturnValue('{\n  "key": "value",\n  "num": 42\n}');
         fs.writeFileSync.mockImplementation(() => {});
         require("../minify");
         const written = fs.writeFileSync.mock.calls[0][1];
-        expect(written).toBe('{"key":"value","num":42}');
-        expect(written).not.toContain("\n");
+        expect(written).toBe('{"key":"value",\n"num":42}');
         expect(written).not.toContain("  ");
+        expect(written.split("\n").every(line => line.length <= 300)).toBe(true);
     });
 });

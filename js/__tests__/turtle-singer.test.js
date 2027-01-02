@@ -7131,7 +7131,9 @@ describe("Singer.resolveNoteEffects — isolate note effect resolution from play
                 doChorus: false,
                 chorusRate: 0,
                 delayTime: 0,
-                chorusDepth: 0
+                chorusDepth: 0,
+                doPitchShift: false,
+                pitchShift: 0
             });
         });
 
@@ -7148,7 +7150,8 @@ describe("Singer.resolveNoteEffects — isolate note effect resolution from play
                     baseFrequency: [],
                     chorusRate: [],
                     delayTime: [],
-                    chorusDepth: []
+                    chorusDepth: [],
+                    pitchShift: []
                 }
             };
             const instrumentSettings = {
@@ -7167,7 +7170,9 @@ describe("Singer.resolveNoteEffects — isolate note effect resolution from play
                 chorusActive: true,
                 chorusRate: 1.5,
                 delayTime: 3.5,
-                chorusDepth: 0.7
+                chorusDepth: 0.7,
+                pitchShiftActive: true,
+                pitchShift: 7
             };
 
             const resolved = Singer.resolveNoteEffects(turtleState, instrumentSettings);
@@ -7187,7 +7192,9 @@ describe("Singer.resolveNoteEffects — isolate note effect resolution from play
                 doChorus: true,
                 chorusRate: 1.5,
                 delayTime: 3.5,
-                chorusDepth: 0.7
+                chorusDepth: 0.7,
+                doPitchShift: true,
+                pitchShift: 7
             });
         });
 
@@ -7204,7 +7211,8 @@ describe("Singer.resolveNoteEffects — isolate note effect resolution from play
                     delayTime: [2.0, 4.0],
                     chorusDepth: [0.4, 0.9],
                     vibratoRate: [8, 16],
-                    vibratoIntensity: [0.1, 0.2]
+                    vibratoIntensity: [0.1, 0.2],
+                    pitchShift: [-5, 7]
                 }
             };
 
@@ -7229,6 +7237,9 @@ describe("Singer.resolveNoteEffects — isolate note effect resolution from play
             expect(resolved.doVibrato).toBe(true);
             expect(resolved.vibratoRate).toBe(16);
             expect(resolved.vibratoIntensity).toBe(0.2);
+
+            expect(resolved.doPitchShift).toBe(true);
+            expect(resolved.pitchShift).toBe(7);
         });
 
         it("treats zero as a valid override", () => {
@@ -7255,6 +7266,22 @@ describe("Singer.resolveNoteEffects — isolate note effect resolution from play
             expect(resolved.chorusRate).toBe(1.5);
             expect(resolved.delayTime).toBe(3.5);
             expect(resolved.chorusDepth).toBe(0.7);
+        });
+
+        it("treats zero pitch shift as a valid override of an instrument effect", () => {
+            const turtleState = {
+                singer: {
+                    pitchShift: [0]
+                }
+            };
+            const instrumentSettings = {
+                pitchShiftActive: true,
+                pitchShift: 7
+            };
+
+            const resolved = Singer.resolveNoteEffects(turtleState, instrumentSettings);
+            expect(resolved.doPitchShift).toBe(true);
+            expect(resolved.pitchShift).toBe(0);
         });
 
         it("overriding one effect preserves unrelated effects", () => {
@@ -7459,7 +7486,9 @@ describe("Singer.resolveNoteEffects — isolate note effect resolution from play
                         chorusDepth: 0.7,
                         vibratoActive: true,
                         vibratoRate: 10,
-                        vibratoIntensity: 0.05
+                        vibratoIntensity: 0.05,
+                        pitchShiftActive: true,
+                        pitchShift: -5
                     }
                 }
             };
@@ -7509,6 +7538,60 @@ describe("Singer.resolveNoteEffects — isolate note effect resolution from play
             expect(paramsEffects.doVibrato).toBe(true);
             expect(paramsEffects.vibratoIntensity).toBe(0.05);
             expect(paramsEffects.vibratoFrequency).toBeGreaterThan(0);
+
+            // Pitch shift preserved from instrument
+            expect(paramsEffects.doPitchShift).toBe(true);
+            expect(paramsEffects.pitchShift).toBe(-5);
+        });
+
+        it("forwards resolved pitch shift to standalone drum triggers", () => {
+            const blk = "drumBlock";
+            singer.inNoteBlock = [blk];
+            singer.instrumentNames = ["synthLead"];
+            singer.notePitches[blk] = [];
+            singer.noteOctaves[blk] = [];
+            singer.noteCents[blk] = [];
+            singer.noteHertz[blk] = [];
+            singer.oscList[blk] = [];
+            singer.noteBeat[blk] = 1;
+            singer.noteBeatValues[blk] = 4;
+            singer.noteDrums[blk] = ["snare drum"];
+            singer.embeddedGraphics[blk] = [];
+
+            Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+
+            expect(activityMock.logo.synth.trigger).toHaveBeenCalledTimes(1);
+            const callArgs = activityMock.logo.synth.trigger.mock.calls[0];
+            expect(callArgs[3]).toBe("snare drum");
+            expect(callArgs[4].doPitchShift).toBe(true);
+            expect(callArgs[4].pitchShift).toBe(-5);
+            expect(callArgs[5]).toBeNull();
+        });
+
+        it("forwards resolved pitch shift to pitch-mapped drum triggers", () => {
+            const blk = "mappedDrumBlock";
+            singer.inNoteBlock = [blk];
+            singer.instrumentNames = ["synthLead"];
+            singer.notePitches[blk] = ["C"];
+            singer.noteOctaves[blk] = [4];
+            singer.noteCents[blk] = [0];
+            singer.noteHertz[blk] = [0];
+            singer.oscList[blk] = [];
+            singer.noteBeat[blk] = 1;
+            singer.noteBeatValues[blk] = 4;
+            singer.noteDrums[blk] = [];
+            singer.pitchDrumTable["C4"] = "kick drum";
+            singer.embeddedGraphics[blk] = [];
+
+            Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+
+            expect(activityMock.logo.synth.trigger).toHaveBeenCalledTimes(1);
+            const callArgs = activityMock.logo.synth.trigger.mock.calls[0];
+            expect(callArgs[3]).toBe("kick drum");
+            expect(callArgs[4].doPitchShift).toBe(true);
+            expect(callArgs[4].pitchShift).toBe(-5);
+            expect(callArgs[5]).toBeNull();
+            delete singer.pitchDrumTable["C4"];
         });
     });
 });

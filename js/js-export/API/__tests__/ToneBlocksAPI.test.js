@@ -158,6 +158,151 @@ describe("ToneBlocksAPI", () => {
         expect(result).toBe(toneBlocksAPI.ENDFLOWCOMMAND);
     });
 
+    test("doPitchShift calls runCommand with validated arguments", async () => {
+        const mockFlow = jest.fn();
+        JSInterface.validateArgs.mockReturnValue([7, mockFlow]);
+
+        const result = await toneBlocksAPI.doPitchShift(7, mockFlow);
+
+        expect(JSInterface.validateArgs).toHaveBeenCalledWith("doPitchShift", [7, mockFlow]);
+        expect(toneBlocksAPI.runCommand).toHaveBeenCalledWith("doPitchShift", [
+            7,
+            toneBlocksAPI.turIndex
+        ]);
+        expect(mockFlow).toHaveBeenCalled();
+        expect(result).toBe(toneBlocksAPI.ENDFLOWCOMMAND);
+    });
+
+    test("doPitchShift cleans up when the flow callback rejects", async () => {
+        const error = new Error("flow failed");
+        const mockFlow = jest.fn().mockRejectedValue(error);
+        JSInterface.validateArgs.mockReturnValue([7, mockFlow]);
+        const getEndCommand = jest.fn(() => Promise.resolve("end"));
+        Object.defineProperty(toneBlocksAPI, "ENDFLOWCOMMAND", {
+            configurable: true,
+            get: getEndCommand
+        });
+
+        await expect(toneBlocksAPI.doPitchShift(7, mockFlow)).rejects.toBe(error);
+
+        expect(mockFlow).toHaveBeenCalledTimes(1);
+        expect(getEndCommand).toHaveBeenCalledTimes(1);
+    });
+
+    test("doPitchShift restores the previous shift through the real cleanup path", async () => {
+        const saved = {
+            Singer: global.Singer,
+            Mouse: global.Mouse,
+            MusicBlocks: global.MusicBlocks,
+            importMembers: global.importMembers,
+            globalActivity: global.globalActivity,
+            safeNumber: global.safeNumber,
+            last: global.last,
+            translation: global._,
+            noInputErrorMsg: global.NOINPUTERRORMSG
+        };
+        const savedWindow =
+            typeof window !== "undefined"
+                ? { Mouse: window.Mouse, MusicBlocks: window.MusicBlocks }
+                : null;
+        const stageListeners = {};
+        const stage = {
+            addEventListener: jest.fn((name, listener) => {
+                stageListeners[name] = listener;
+            }),
+            removeEventListener: jest.fn(),
+            dispatchEvent: jest.fn(name => {
+                if (stageListeners[name]) stageListeners[name]();
+            })
+        };
+        const turtle = {
+            waitTime: 0,
+            doWait: jest.fn(),
+            listeners: {},
+            singer: { pitchShift: [5] }
+        };
+        const { Logo } = require("../../../logo");
+        const activity = {
+            turtles: { ithTurtle: () => turtle },
+            blocks: { blockList: {} },
+            logo: {
+                stage,
+                turtles: { ithTurtle: () => turtle },
+                blockList: {},
+                setClampListener: Logo.prototype.setClampListener,
+                constructListenerName: jest.fn((prefix, blk, idx) => `_${prefix}_${idx}_${blk}`),
+                setTurtleListener: jest.fn((idx, name, listener) => {
+                    turtle.listeners[name] = listener;
+                    stageListeners[name] = listener;
+                })
+            },
+            errorMsg: jest.fn()
+        };
+        const mouse = { turtle };
+        const timerManager = {
+            setTimeout: jest.fn(callback => {
+                callback();
+                return 1;
+            }),
+            clearTimeout: jest.fn(),
+            clearAll: jest.fn()
+        };
+        let MusicBlocks;
+
+        try {
+            const setupToneActions = require("../../../turtleactions/ToneActions");
+            ({ MusicBlocks } = require("../../export"));
+            global.MusicBlocks.isRun = true;
+            global.Singer = { ToneActions: {} };
+            global.Mouse = { getMouseFromTurtle: () => mouse };
+            global.importMembers = jest.fn((target, className) => {
+                if (className === "ToneBlocksAPI") {
+                    target.doPitchShift = ToneBlocksAPI.prototype.doPitchShift;
+                }
+            });
+            global.globalActivity = {
+                stage,
+                logo: { _timerManager: timerManager },
+                turtles: { getIndexOfTurtle: () => 1 }
+            };
+            global.safeNumber = require("../../../utils/utils-logic").safeNumber;
+            global.last = require("../../../utils/utils-logic").last;
+            global._ = msg => msg;
+            global.NOINPUTERRORMSG = "Missing input";
+            setupToneActions(activity);
+
+            const blocks = new MusicBlocks(mouse);
+            mouse.MB = blocks;
+            MusicBlocks._methodList = { "Singer.ToneActions": ["doPitchShift"] };
+            const error = new Error("flow failed");
+            const mockFlow = jest.fn().mockRejectedValue(error);
+            JSInterface.validateArgs.mockReturnValue([7, mockFlow]);
+
+            await expect(blocks.doPitchShift(7, mockFlow)).rejects.toBe(error);
+
+            expect(turtle.singer.pitchShift).toEqual([5]);
+            expect(blocks.listeners).toEqual([]);
+            expect(stage.dispatchEvent).toHaveBeenCalledTimes(1);
+        } finally {
+            if (MusicBlocks) {
+                MusicBlocks._methodList = {};
+            }
+            global.Singer = saved.Singer;
+            global.Mouse = saved.Mouse;
+            global.MusicBlocks = saved.MusicBlocks;
+            global.importMembers = saved.importMembers;
+            global.globalActivity = saved.globalActivity;
+            global.safeNumber = saved.safeNumber;
+            global.last = saved.last;
+            global._ = saved.translation;
+            global.NOINPUTERRORMSG = saved.noInputErrorMsg;
+            if (savedWindow) {
+                window.Mouse = savedWindow.Mouse;
+                window.MusicBlocks = savedWindow.MusicBlocks;
+            }
+        }
+    });
+
     test("doHarmonic calls runCommand with validated arguments", async () => {
         const mockFlow = jest.fn();
         JSInterface.validateArgs.mockReturnValue([3, mockFlow]);

@@ -106,6 +106,7 @@ const blockIsMacro = (activity, blkname) => {
         "outputtools",
         "phaserhelp",
         "pitchnumberhelp",
+        "pitchshifthelp",
         "randomhelp",
         "registerhelp",
         "repeathelp",
@@ -583,6 +584,20 @@ const getMacroExpansion = (activity, blkname, x, y) => {
         [9, "hidden", 0, 0, [1, null]],
         [10, "hidden", 0, 0, [0, null]],
         [11, ["number", { value: 40 }], 0, 0, [0]]
+    ];
+    const PITCHSHIFTHELP = [
+        [0, "pitchshift", x, y, [null, 11, 1, 10]],
+        [1, "newnote", x, y, [0, 2, 5, 9]],
+        [2, "divide", 0, 0, [1, 3, 4]],
+        [3, ["number", { value: 1 }], 0, 0, [2]],
+        [4, ["number", { value: 4 }], 0, 0, [2]],
+        [5, "vspace", 0, 0, [1, 6]],
+        [6, "pitch", 0, 0, [5, 7, 8, null]],
+        [7, ["solfege", { value: "sol" }], 0, 0, [6]],
+        [8, ["number", { value: 4 }], 0, 0, [6]],
+        [9, "hidden", 0, 0, [1, null]],
+        [10, "hidden", 0, 0, [0, null]],
+        [11, ["number", { value: 12 }], 0, 0, [0]]
     ];
     /*
     const DISTANCEOBJ = [
@@ -1776,6 +1791,7 @@ const getMacroExpansion = (activity, blkname, x, y) => {
         osctimehelp: OSCTIMEHELP,
         outputtoolshelp: OUTPUTTOOLSHELP,
         phaserhelp: PHASERHELP,
+        pitchshifthelp: PITCHSHIFTHELP,
         pitchnumberhelp: PITCHNUMBERHELP,
         randomhelp: RANDOMHELP,
         registerhelp: REGISTERHELP,

@@ -124,6 +124,7 @@ class PhraseMaker {
             doTremolo: false,
             doPhaser: false,
             doChorus: false,
+            doPitchShift: false,
             vibratoIntensity: 0,
             vibratoFrequency: 0,
             distortionAmount: 0,
@@ -134,7 +135,8 @@ class PhraseMaker {
             baseFrequency: 0,
             chorusRate: 0,
             delayTime: 0,
-            chorusDepth: 0
+            chorusDepth: 0,
+            pitchShift: 0
         };
 
         // rowLabels can contain either a pitch, a drum, or a graphics commands

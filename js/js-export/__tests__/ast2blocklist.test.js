@@ -2655,6 +2655,9 @@ describe("AST2BlockList Class", () => {
             await mouse.doDistortion(40, async () => {
                 return mouse.ENDFLOW;
             });
+            await mouse.doPitchShift(7, async () => {
+                return mouse.ENDFLOW;
+            });
             await mouse.doHarmonic(1, async () => {
                 return mouse.ENDFLOW;
             });
@@ -2684,12 +2687,49 @@ describe("AST2BlockList Class", () => {
             [18, ["number", { value: 50 }], 0, 0, [16]],
             [19, "dis", 0, 0, [16, 20, null, 21]],
             [20, ["number", { value: 40 }], 0, 0, [19]],
-            [21, "harmonic2", 0, 0, [19, 22, null, null]],
-            [22, ["number", { value: 1 }], 0, 0, [21]]
+            [21, "pitchshift", 0, 0, [19, 22, null, 23]],
+            [22, ["number", { value: 7 }], 0, 0, [21]],
+            [23, "harmonic2", 0, 0, [21, 24, null, null]],
+            [24, ["number", { value: 1 }], 0, 0, [23]]
         ];
 
         const AST = acorn.parse(code, { ecmaVersion: 2020 });
         let blockList = AST2BlockList.toBlockList(AST, config);
+        expect(blockList).toEqual(expectedBlockList);
+    });
+
+    test("should convert pitch-shift clamps with child blocks and boundary shifts", () => {
+        const code = `
+        new Mouse(async mouse => {
+            await mouse.doPitchShift(-12, async () => {
+                await mouse.playDrum("kick drum");
+                return mouse.ENDFLOW;
+            });
+            await mouse.doPitchShift(0, async () => {
+                return mouse.ENDFLOW;
+            });
+            await mouse.doPitchShift(12, async () => {
+                return mouse.ENDFLOW;
+            });
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+
+        const expectedBlockList = [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, "pitchshift", 0, 0, [0, 2, 4, 6]],
+            [2, "neg", 0, 0, [1, 3]],
+            [3, ["number", { value: 12 }], 0, 0, [2]],
+            [4, "playdrum", 0, 0, [1, 5, null]],
+            [5, ["drumname", { value: "kick drum" }], 0, 0, [4]],
+            [6, "pitchshift", 0, 0, [1, 7, null, 8]],
+            [7, ["number", { value: 0 }], 0, 0, [6]],
+            [8, "pitchshift", 0, 0, [6, 9, null, null]],
+            [9, ["number", { value: 12 }], 0, 0, [8]]
+        ];
+
+        const AST = acorn.parse(code, { ecmaVersion: 2020 });
+        const blockList = AST2BlockList.toBlockList(AST, config);
         expect(blockList).toEqual(expectedBlockList);
     });
 

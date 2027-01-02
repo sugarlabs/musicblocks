@@ -153,7 +153,7 @@ const isTwelveTone = activity =>
     !isCustomTemperament(activity.logo?.synth?.inTemperament || "equal");
 
 /**
- * Resolves active audio effects (vibrato, distortion, tremolo, phaser, chorus)
+ * Resolves active audio effects (vibrato, distortion, tremolo, phaser, chorus, pitch shift)
  * by applying disabled defaults, selected instrument settings, and innermost
  * active effect block overrides.
  *
@@ -187,7 +187,8 @@ const resolveNoteEffects = (turtleState, instrumentSettings) => {
             "distortionActive" in instEffects ||
             "tremoloActive" in instEffects ||
             "phaserActive" in instEffects ||
-            "chorusActive" in instEffects;
+            "chorusActive" in instEffects ||
+            "pitchShiftActive" in instEffects;
 
         if (!hasDirectEffectFlag) {
             const instrumentNames = singer.instrumentNames;
@@ -215,7 +216,9 @@ const resolveNoteEffects = (turtleState, instrumentSettings) => {
         doChorus: false,
         chorusRate: 0,
         delayTime: 0,
-        chorusDepth: 0
+        chorusDepth: 0,
+        doPitchShift: false,
+        pitchShift: 0
     };
 
     // 2. Apply the selected instrument's enabled effects.
@@ -260,6 +263,11 @@ const resolveNoteEffects = (turtleState, instrumentSettings) => {
             resolved.delayTime = instEffects.delayTime ?? 0;
             resolved.chorusDepth = instEffects.chorusDepth ?? 0;
         }
+
+        if (instEffects.pitchShiftActive) {
+            resolved.doPitchShift = true;
+            resolved.pitchShift = instEffects.pitchShift ?? 0;
+        }
     }
 
     // 3. Apply overrides from the innermost active effect blocks.
@@ -292,6 +300,11 @@ const resolveNoteEffects = (turtleState, instrumentSettings) => {
         resolved.delayTime = getLast(singer.delayTime) ?? resolved.delayTime;
         resolved.chorusDepth = getLast(singer.chorusDepth) ?? resolved.chorusDepth;
         resolved.doChorus = true;
+    }
+
+    if (singer.pitchShift && singer.pitchShift.length > 0) {
+        resolved.pitchShift = getLast(singer.pitchShift);
+        resolved.doPitchShift = true;
     }
 
     // 4. Return fresh resolved settings without modifying the input state.
@@ -461,6 +474,7 @@ class Singer {
         this.chorusRate = [];
         this.delayTime = [];
         this.chorusDepth = [];
+        this.pitchShift = [];
         this.neighborArgNote1 = [];
         this.neighborArgNote2 = [];
         this.neighborArgBeat = [];
@@ -3141,6 +3155,36 @@ class Singer {
                         : 0;
                 }
 
+                const paramsEffects = {
+                    doVibrato: effects.doVibrato,
+                    doDistortion: effects.doDistortion,
+                    doTremolo: effects.doTremolo,
+                    doPhaser: effects.doPhaser,
+                    doChorus: effects.doChorus,
+                    doPitchShift: effects.doPitchShift,
+                    doPartials: true,
+                    doPortamento: true,
+                    doNeighbor: doNeighbor,
+                    vibratoIntensity: effects.vibratoIntensity,
+                    vibratoFrequency: vibratoValue,
+                    distortionAmount: effects.distortionAmount,
+                    tremoloFrequency: effects.tremoloFrequency,
+                    tremoloDepth: effects.tremoloDepth,
+                    rate: effects.rate,
+                    octaves: effects.octaves,
+                    baseFrequency: effects.baseFrequency,
+                    chorusRate: effects.chorusRate,
+                    delayTime: effects.delayTime,
+                    chorusDepth: effects.chorusDepth,
+                    pitchShift: effects.pitchShift,
+                    partials: partials,
+                    portamento: portamento,
+                    neighborArgNote1: neighborArgNote1,
+                    neighborArgNote2: neighborArgNote2,
+                    neighborArgBeat: neighborArgBeat,
+                    neighborArgCurrentBeat: neighborArgCurrentBeat
+                };
+
                 // Check to see if we need any courtesy accidentals: e.g., are there any
                 // combinations of natural and sharp or natural and flat notes?
                 const courtesy = [];
@@ -3528,35 +3572,6 @@ class Singer {
 
                         if (duration > 0) {
                             if (!forceSilence) {
-                                // Parameters related to effects
-                                const paramsEffects = {
-                                    doVibrato: effects.doVibrato,
-                                    doDistortion: effects.doDistortion,
-                                    doTremolo: effects.doTremolo,
-                                    doPhaser: effects.doPhaser,
-                                    doChorus: effects.doChorus,
-                                    doPartials: true,
-                                    doPortamento: true,
-                                    doNeighbor: doNeighbor,
-                                    vibratoIntensity: effects.vibratoIntensity,
-                                    vibratoFrequency: vibratoValue,
-                                    distortionAmount: effects.distortionAmount,
-                                    tremoloFrequency: effects.tremoloFrequency,
-                                    tremoloDepth: effects.tremoloDepth,
-                                    rate: effects.rate,
-                                    octaves: effects.octaves,
-                                    baseFrequency: effects.baseFrequency,
-                                    chorusRate: effects.chorusRate,
-                                    delayTime: effects.delayTime,
-                                    chorusDepth: effects.chorusDepth,
-                                    partials: partials,
-                                    portamento: portamento,
-                                    neighborArgNote1: neighborArgNote1,
-                                    neighborArgNote2: neighborArgNote2,
-                                    neighborArgBeat: neighborArgBeat,
-                                    neighborArgCurrentBeat: neighborArgCurrentBeat
-                                };
-
                                 if (tur.singer.oscList[thisBlk].length > 0) {
                                     if (notes.length > 1) {
                                         activity.errorMsg(
@@ -3591,7 +3606,7 @@ class Singer {
                                             notes,
                                             beatValue,
                                             last(tur.singer.drumStyle),
-                                            null,
+                                            paramsEffects,
                                             null,
                                             false,
                                             future,
@@ -3612,7 +3627,7 @@ class Singer {
                                                     notes[d],
                                                     beatValue,
                                                     tur.singer.pitchDrumTable[notes[d]],
-                                                    null,
+                                                    paramsEffects,
                                                     null,
                                                     false,
                                                     future,
@@ -3811,7 +3826,7 @@ class Singer {
                                                 ["C2"],
                                                 newBeatValue,
                                                 last(tur.singer.drumStyle),
-                                                null,
+                                                paramsEffects,
                                                 null,
                                                 false,
                                                 future,
@@ -3825,7 +3840,7 @@ class Singer {
                                                 ["C2"],
                                                 newBeatValue,
                                                 drums[i],
-                                                null,
+                                                paramsEffects,
                                                 null,
                                                 false,
                                                 future,

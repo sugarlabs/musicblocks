@@ -164,6 +164,8 @@ class TimbreWidget {
         this.phaserParams = [];
         this.distortionEffect = [];
         this.distortionParams = [];
+        this.pitchShiftEffect = [];
+        this.pitchShiftParams = [];
         this.AMSynthesizer = [];
         this.AMSynthParams = [];
         this.FMSynthesizer = [];
@@ -186,7 +188,8 @@ class TimbreWidget {
             "vibrato",
             "phaser",
             "distortion",
-            "tremolo"
+            "tremolo",
+            "pitchshift"
         ];
         this.isActive = {};
 
@@ -722,9 +725,10 @@ class TimbreWidget {
      * @private
      * @param {Object} blocks
      * @param {number} startIndex
+     * @param {number} [endIndex]
      * @returns {void}
      */
-    _detachAndTrashCancelledStack(blocks, startIndex) {
+    _detachAndTrashCancelledStack(blocks, startIndex, endIndex = startIndex + 1) {
         if (
             !blocks ||
             !blocks.blockList ||
@@ -734,12 +738,22 @@ class TimbreWidget {
         ) {
             return;
         }
+        const allocatedEnd =
+            typeof endIndex === "number" && endIndex > startIndex ? endIndex : startIndex + 1;
+        const allocatedIndices = new Set();
+        for (let idx = startIndex; idx < allocatedEnd; idx++) {
+            if (blocks.blockList[idx]) {
+                allocatedIndices.add(idx);
+            }
+        }
         const allocatedRoot = blocks.blockList[startIndex];
         const conns = allocatedRoot.connections;
         if (Array.isArray(conns) && conns.length >= 2) {
             const lastDock = conns.length - 1;
             const parentIdx = conns[0] ?? null;
             const nextIdx = conns[lastDock] ?? null;
+            const nextIsAllocated = nextIdx !== null && allocatedIndices.has(nextIdx);
+            const downstreamIdx = nextIsAllocated ? null : nextIdx;
             if (
                 parentIdx !== null &&
                 blocks.blockList[parentIdx] &&
@@ -748,28 +762,62 @@ class TimbreWidget {
                 const parentConns = blocks.blockList[parentIdx].connections;
                 for (let k = 0; k < parentConns.length; k++) {
                     if (parentConns[k] === startIndex) {
-                        parentConns[k] = nextIdx;
+                        parentConns[k] = downstreamIdx;
                         break;
                     }
                 }
             }
             if (
-                nextIdx !== null &&
+                downstreamIdx !== null &&
+                blocks.blockList[downstreamIdx] &&
+                Array.isArray(blocks.blockList[downstreamIdx].connections)
+            ) {
+                blocks.blockList[downstreamIdx].connections[0] = parentIdx;
+            }
+            if (
+                nextIsAllocated &&
                 blocks.blockList[nextIdx] &&
                 Array.isArray(blocks.blockList[nextIdx].connections)
             ) {
-                blocks.blockList[nextIdx].connections[0] = parentIdx;
+                blocks.blockList[nextIdx].connections[0] = null;
             }
             conns[0] = null;
             conns[lastDock] = null;
-            if (nextIdx !== null && typeof blocks.adjustDocks === "function") {
+            if (downstreamIdx !== null && typeof blocks.adjustDocks === "function") {
                 blocks.clampBlocksToCheck?.push([this.blockNo, 0]);
                 blocks.adjustExpandableClampBlock?.();
                 blocks.adjustDocks(this.blockNo, true);
             }
         }
         if (typeof blocks.sendStackToTrash === "function") {
-            blocks.sendStackToTrash(allocatedRoot, false);
+            const reachable = new Set();
+            const stack = [startIndex];
+            while (stack.length > 0) {
+                const idx = stack.pop();
+                if (reachable.has(idx)) {
+                    continue;
+                }
+                const block = blocks.blockList[idx];
+                if (!block || !Array.isArray(block.connections)) {
+                    continue;
+                }
+                reachable.add(idx);
+                for (let c = 1; c < block.connections.length; c++) {
+                    const child = block.connections[c];
+                    if (child !== null && child !== undefined && allocatedIndices.has(child)) {
+                        stack.push(child);
+                    }
+                }
+            }
+            for (let idx = startIndex; idx < allocatedEnd; idx++) {
+                const allocated = blocks.blockList[idx];
+                if (!allocated || allocated.trash) {
+                    continue;
+                }
+                if (idx === startIndex || !reachable.has(idx)) {
+                    blocks.sendStackToTrash(allocated, false);
+                }
+            }
         }
     }
 
@@ -786,14 +834,16 @@ class TimbreWidget {
         blockDef,
         connectionCount,
         bottomOfClamp,
+        connect,
         initialDelay = 0,
         commitState,
         rollbackState,
         onComplete
     }) {
         const blocks = this.activity && this.activity.blocks;
-        const startIndex = blocks && blocks.blockList ? blocks.blockList.length : -1;
         const sessionId = this._sessionId;
+        let startIndex = -1;
+        let endIndex = -1;
         let stateCommitted = false;
 
         this._creatingBlock = true;
@@ -804,14 +854,41 @@ class TimbreWidget {
                 rollbackState();
                 stateCommitted = false;
             }
-            this._detachAndTrashCancelledStack(blocks, startIndex);
+            if (startIndex >= 0) {
+                this._detachAndTrashCancelledStack(
+                    blocks,
+                    startIndex,
+                    endIndex >= 0 ? endIndex : startIndex + 1
+                );
+            }
             if (this.activity && typeof this.activity.refreshCanvas === "function") {
                 this.activity.refreshCanvas();
             }
         };
 
         try {
-            blocks.loadNewBlocks(blockDef);
+            const loadOutcome = TimbreBlocks.loadBlocksForStartIndex(blocks, blockDef, {
+                waitForFallback: false
+            });
+            const loadResult =
+                loadOutcome && typeof loadOutcome.then === "function"
+                    ? await loadOutcome
+                    : loadOutcome;
+            if (
+                loadResult &&
+                typeof loadResult.startIndex === "number" &&
+                loadResult.startIndex >= 0
+            ) {
+                startIndex = loadResult.startIndex;
+                endIndex =
+                    typeof loadResult.endIndex === "number" && loadResult.endIndex > startIndex
+                        ? loadResult.endIndex
+                        : startIndex + 1;
+            }
+            if (!loadResult || !loadResult.ok || this._sessionId !== sessionId) {
+                rollback();
+                return false;
+            }
 
             if (initialDelay > 0) {
                 await delayExecution(initialDelay);
@@ -832,7 +909,11 @@ class TimbreWidget {
                 return false;
             }
 
-            await this.blockConnection(connectionCount, bottomOfClamp, startIndex);
+            if (typeof connect === "function") {
+                await connect(startIndex);
+            } else {
+                await this.blockConnection(connectionCount, bottomOfClamp, startIndex);
+            }
             if (this._sessionId !== sessionId) {
                 rollback();
                 return false;
@@ -843,6 +924,20 @@ class TimbreWidget {
             }
             return true;
         } catch (error) {
+            if (
+                startIndex < 0 &&
+                error &&
+                error.loadResult &&
+                typeof error.loadResult.startIndex === "number" &&
+                error.loadResult.startIndex >= 0
+            ) {
+                startIndex = error.loadResult.startIndex;
+                endIndex =
+                    typeof error.loadResult.endIndex === "number" &&
+                    error.loadResult.endIndex > startIndex
+                        ? error.loadResult.endIndex
+                        : startIndex + 1;
+            }
             rollback();
             throw error;
         } finally {

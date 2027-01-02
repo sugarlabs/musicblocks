@@ -117,6 +117,25 @@ class ToneBlocksAPI {
     }
 
     /**
+     * Applies a pitch shift effect to the current turtle's sound.
+     * @param {number} shift - Semitones to shift the pitch (-12 to 12)
+     * @param {Function} flow - Flow function to execute after applying the pitch shift
+     * @returns {string} ENDFLOWCOMMAND
+     */
+    async doPitchShift(shift, flow) {
+        const args = JSInterface.validateArgs("doPitchShift", [shift, flow]);
+        await this.runCommand("doPitchShift", [args[0], this.turIndex]);
+        let endCommand;
+        try {
+            await args[1]();
+        } finally {
+            endCommand = this.ENDFLOWCOMMAND;
+            await endCommand;
+        }
+        return endCommand;
+    }
+
+    /**
      * Applies a harmonic effect to the current turtle's sound.
      * @param {number} harmonic - The harmonic number to apply
      * @param {Function} flow - Flow function to execute after applying harmonic

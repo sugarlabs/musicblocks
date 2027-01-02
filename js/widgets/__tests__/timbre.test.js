@@ -214,7 +214,8 @@ describe("TimbreWidget", () => {
                 "vibrato",
                 "phaser",
                 "distortion",
-                "tremolo"
+                "tremolo",
+                "pitchshift"
             ];
             expect(timbre.activeParams).toEqual(expectedParams);
             for (const param of expectedParams) {

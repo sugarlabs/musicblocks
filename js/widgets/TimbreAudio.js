@@ -50,6 +50,7 @@ class TimbreAudio {
                 doTremolo: false,
                 doPhaser: false,
                 doChorus: false,
+                doPitchShift: false,
                 vibratoIntensity: 0,
                 vibratoFrequency: 0,
                 distortionAmount: 0,
@@ -60,7 +61,8 @@ class TimbreAudio {
                 baseFrequency: 0,
                 chorusRate: 0,
                 delayTime: 0,
-                chorusDepth: 0
+                chorusDepth: 0,
+                pitchShift: 0
             };
 
             if (timbreEffects["vibratoActive"]) {
@@ -147,6 +149,16 @@ class TimbreAudio {
                           ? parseFloat(this.chorusParams[2]) / 100
                           : 0.7;
                 paramsEffects.doChorus = true;
+            }
+
+            if (timbreEffects["pitchShiftActive"]) {
+                paramsEffects.pitchShift =
+                    timbreEffects["pitchShift"] !== undefined
+                        ? timbreEffects["pitchShift"]
+                        : this.pitchShiftParams && this.pitchShiftParams.length > 0
+                          ? parseFloat(this.pitchShiftParams[0])
+                          : 12;
+                paramsEffects.doPitchShift = true;
             }
 
             this.activity.logo.synth.trigger(

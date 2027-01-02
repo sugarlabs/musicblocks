@@ -2218,6 +2218,7 @@ window.ast2blocklist_config = {
                 setSemitoneTranspose: "settransposition",
                 setScalarInterval: "interval",
                 doDistortion: "dis",
+                doPitchShift: "pitchshift",
                 doHarmonic: "harmonic2",
                 setStaccato: "newstaccato",
                 setSlur: "newslur",
