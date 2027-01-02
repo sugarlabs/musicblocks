@@ -3209,11 +3209,7 @@ describe("AIDebuggerWidget", () => {
                 });
                 widget._addBorrowFile("drums.tb", drums);
 
-                widget._fixProject(
-                    "make the drums play along",
-                    undefined,
-                    widget._borrowedProject()
-                );
+                widget._fixProject("make the drums play along");
                 await flushPromises();
 
                 const body = JSON.parse(global.fetch.mock.calls[0][1].body);
@@ -3224,13 +3220,92 @@ describe("AIDebuggerWidget", () => {
                 expect(widget._borrowedProject()).toBeNull();
             });
 
+            test("Do it for me sends the dropped project", async () => {
+                global.fetch.mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ response: "Done.", project: fixed })
+                });
+                widget.chatHistory.push({ type: "user", content: "can you use these drums?" });
+                const bubble = document.createElement("div");
+                bubble.appendChild(document.createElement("div"));
+                widget._offerChange(bubble);
+                widget._addBorrowFile("drums.tb", drums);
+
+                bubble.querySelector(".aidebugger-do-it").onclick();
+                await flushPromises();
+
+                expect(JSON.parse(global.fetch.mock.calls[0][1].body).source_code).toBe(drums);
+                expect(widget.chatHistory.at(-2).content).toBe(
+                    "Do it for me\n(Borrowing from: drums.tb)"
+                );
+                expect(widget._borrowedProject()).toBeNull();
+            });
+
+            test("a starter that changes the project sends the dropped project", async () => {
+                global.fetch.mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ response: "Done.", project: fixed })
+                });
+                widget._showStart();
+                widget._addBorrowFile("drums.tb", drums);
+
+                widget.chatLog.querySelectorAll(".aidebugger-starter")[1].onclick();
+                await flushPromises();
+
+                expect(JSON.parse(global.fetch.mock.calls[0][1].body).source_code).toBe(drums);
+                expect(widget._borrowedProject()).toBeNull();
+            });
+
+            test("does not send a dropped project removed before consent", async () => {
+                global.fetch.mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ response: "Done.", project: fixed })
+                });
+                widget._lifecycle.hasConsent = () => false;
+                widget._showConsentBanner = jest.fn();
+                widget._addBorrowFile("drums.tb", drums);
+
+                widget._fixProject("add drums");
+                widget._clearBorrowFile();
+                expect(global.fetch).not.toHaveBeenCalled();
+                widget._lifecycle.hasConsent = () => true;
+                widget._showConsentBanner.mock.calls[0][0]();
+                await flushPromises();
+
+                expect(JSON.parse(global.fetch.mock.calls[0][1].body)).not.toHaveProperty(
+                    "source_code"
+                );
+                expect(widget.chatHistory.at(-2).content).toBe("add drums");
+            });
+
+            test("sends the project that is there once consent is given", async () => {
+                global.fetch.mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ response: "Done.", project: fixed })
+                });
+                widget._lifecycle.hasConsent = () => false;
+                widget._showConsentBanner = jest.fn();
+
+                widget._fixProject("add drums");
+                widget._addBorrowFile("drums.tb", drums);
+                widget._lifecycle.hasConsent = () => true;
+                widget._showConsentBanner.mock.calls[0][0]();
+                await flushPromises();
+
+                expect(JSON.parse(global.fetch.mock.calls[0][1].body).source_code).toBe(drums);
+                expect(widget.chatHistory.at(-2).content).toBe(
+                    "add drums\n(Borrowing from: drums.tb)"
+                );
+                expect(widget._borrowedProject()).toBeNull();
+            });
+
             test("a change without a dropped project sends none", async () => {
                 global.fetch.mockResolvedValueOnce({
                     ok: true,
                     json: async () => ({ response: "Done.", project: fixed })
                 });
 
-                widget._fixProject("make it louder", undefined, widget._borrowedProject());
+                widget._fixProject("make it louder");
                 await flushPromises();
 
                 expect(JSON.parse(global.fetch.mock.calls[0][1].body)).not.toHaveProperty(
@@ -3851,7 +3926,7 @@ describe("AIDebuggerWidget", () => {
 
             widget.messageInput.value = "add drums";
             button("Change my project").onclick();
-            expect(fix).toHaveBeenCalledWith("add drums", undefined, null);
+            expect(fix).toHaveBeenCalledWith("add drums");
             button("Make a new project").onclick();
             expect(make).toHaveBeenCalledWith("add drums");
         });
