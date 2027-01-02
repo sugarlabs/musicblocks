@@ -1263,14 +1263,19 @@ class AST2BlockList {
                             blockList,
                             parentBlockNumber
                         );
-                    } else if (argConfig.type === "ValueExpression" || arg.name === "box") {
-                        // Handle value expressions (like storein2), and a box block, which can
-                        // supply the value of any argument
+                    } else if (
+                        argConfig.type === "ValueExpression" ||
+                        arg.name === "box" ||
+                        /"name":"(pop|indexHeap)"/.test(JSON.stringify(arg))
+                    ) {
+                        // Handle value expressions (like storein2), and a box or a heap read,
+                        // which can supply the value of any argument
                         vspaces += _addNthValueArgToBlockList(
                             arg,
                             i + 1,
                             blockList,
-                            parentBlockNumber
+                            parentBlockNumber,
+                            argConfig.type === "IntervalExpression"
                         );
                     } else if (
                         argConfig.type === "note_or_solfege" ||
@@ -1398,7 +1403,8 @@ class AST2BlockList {
                         arg.arguments,
                         blockList,
                         blockNumber,
-                        intervals
+                        // A box's name stays text even if it names an interval.
+                        intervals && arg.name !== "box"
                     );
                     if (arg.arguments.length === 0) {
                         vspaces += 1;

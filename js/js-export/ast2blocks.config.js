@@ -89,6 +89,70 @@ window.ast2blocklist_config = {
             name_map: { getValue: "getDict2" }
         },
         {
+            comment: "Index heap block",
+            ast: {
+                identifiers: [
+                    {
+                        property: "type",
+                        value: "AwaitExpression"
+                    },
+                    {
+                        property: "argument.type",
+                        value: "CallExpression"
+                    },
+                    {
+                        property: "argument.callee.type",
+                        value: "MemberExpression"
+                    },
+                    {
+                        property: "argument.callee.property.name",
+                        value: "getHeapEntry"
+                    },
+                    {
+                        property: "argument.arguments",
+                        size: 1
+                    }
+                ],
+                name_property: "argument.callee.property.name",
+                argument_properties: ["argument.arguments[0]"]
+            },
+            name_map: {
+                getHeapEntry: "indexHeap"
+            }
+        },
+        {
+            comment: "Pop block",
+            ast: {
+                identifiers: [
+                    {
+                        property: "type",
+                        value: "AwaitExpression"
+                    },
+                    {
+                        property: "argument.type",
+                        value: "CallExpression"
+                    },
+                    {
+                        property: "argument.callee.type",
+                        value: "MemberExpression"
+                    },
+                    {
+                        property: "argument.callee.property.name",
+                        value: "popHeap"
+                    },
+                    {
+                        property: "argument.arguments",
+                        size: 0
+                    }
+                ],
+                name_property: "argument.callee.property.name",
+                argument_properties: []
+            },
+            name_map: {
+                popHeap: "pop"
+            }
+        },
+        {
             comment: "Notes played block",
             ast: {
                 identifiers: [

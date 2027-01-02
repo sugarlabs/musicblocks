@@ -46,6 +46,91 @@ describe("AST2BlockList Class", () => {
         expect(AST2BlockList.toBlockList(AST, config)).toEqual([]);
     });
 
+    test.each([
+        ["await mouse.getHeapEntry(2)", "indexHeap", [2]],
+        ["await mouse.getHeapEntry(-1)", "indexHeap", ["neg"]],
+        ["await mouse.popHeap()", "pop", []]
+    ])("should convert %s back to the %s block inside print", (call, name, values) => {
+        const code = `
+        new Mouse(async mouse => {
+            await mouse.print(${call});
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+
+        const AST = acorn.parse(code, { ecmaVersion: 2020 });
+        const blocks = AST2BlockList.toBlockList(AST, config);
+        const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+        const read = blocks.find(block => nameOf(block) === name);
+        const print = blocks.find(block => nameOf(block) === "print");
+
+        expect(print[4]).toContain(read[0]);
+        expect(read[4][0]).toBe(print[0]);
+        const args = read[4].slice(1).map(index => blocks[index]);
+        expect(args.map(block => block[1][1]?.value ?? nameOf(block))).toEqual(values);
+    });
+
+    test.each([
+        ["await mouse.popHeap()", "pop"],
+        ["await mouse.getHeapEntry(2)", "indexHeap"]
+    ])("should keep %s used as a dictionary key", (call, name) => {
+        const code = `
+        new Mouse(async mouse => {
+            await mouse.setValue(${call}, 4);
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+
+        const AST = acorn.parse(code, { ecmaVersion: 2020 });
+        const blocks = AST2BlockList.toBlockList(AST, config);
+        const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+
+        const key = blocks.find(block => nameOf(block) === name);
+        const setter = blocks.find(block => nameOf(block) === "setDict2");
+
+        expect(setter[4][1]).toBe(key[0]);
+        expect(key[4][0]).toBe(setter[0]);
+    });
+
+    test("should keep a computed dictionary key that reads the heap", () => {
+        const code = `
+        new Mouse(async mouse => {
+            await mouse.setValue((await mouse.popHeap()) + 1, 4);
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+
+        const AST = acorn.parse(code, { ecmaVersion: 2020 });
+        const blocks = AST2BlockList.toBlockList(AST, config);
+        const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+        const setter = blocks.find(block => nameOf(block) === "setDict2");
+
+        const plus = blocks[setter[4][1]];
+        const pop = blocks[plus[4][1]];
+
+        expect(nameOf(plus)).toBe("plus");
+        expect(nameOf(pop)).toBe("pop");
+        expect(pop[4][0]).toBe(plus[0]);
+    });
+
+    test("should keep a box name as text inside an interval argument", () => {
+        const code = `
+        new Mouse(async mouse => {
+            await mouse.setSemitoneInterval(mouse.getBox("major 3"), async () => {
+                return mouse.ENDFLOW;
+            });
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+
+        const AST = acorn.parse(code, { ecmaVersion: 2020 });
+        const blocks = AST2BlockList.toBlockList(AST, config);
+        const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+
+        expect(blocks.map(nameOf)).toContain("box");
+        expect(blocks.map(nameOf)).not.toContain("intervalname");
+    });
+
     // Test calling unsupported function should throw an error.
     test("should throw error for unsupported call", () => {
         const code = `

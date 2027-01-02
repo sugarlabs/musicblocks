@@ -597,6 +597,47 @@ class MusicBlocks {
         this.setHeapEntry(index, value);
     }
 
+    getHeapEntry(index) {
+        if (!Number.isFinite(index)) {
+            JSEditor.logConsole("Heap index must be a number.", "maroon");
+            return 0;
+        }
+
+        const heap = this._ensureHeap();
+        let idx = Math.floor(index);
+
+        // Negative indices count from the end, as in the index heap block.
+        if (idx < 0 && heap.length === 0) {
+            JSEditor.logConsole("empty heap", "maroon");
+            return 0;
+        }
+        if (idx < 0 && -idx <= heap.length) {
+            idx = heap.length + idx + 1;
+        } else if (idx < 1) {
+            JSEditor.logConsole("Index must be > 0.", "maroon");
+            idx = 1;
+        }
+
+        if (idx > 1000 && idx > heap.length) {
+            JSEditor.logConsole("Maximum heap size is 1000.", "maroon");
+            idx = 1000;
+        }
+
+        while (heap.length < idx) {
+            heap.push(0);
+        }
+        return heap[idx - 1];
+    }
+
+    popHeap() {
+        const heap = this._ensureHeap();
+        if (heap.length === 0) {
+            JSEditor.logConsole("empty heap", "maroon");
+            return 0;
+        }
+        return heap.pop();
+    }
+
     push(value) {
         if (value === null || value === undefined) {
             JSEditor.logConsole("Missing heap value.", "maroon");

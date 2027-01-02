@@ -458,6 +458,60 @@ describe("MusicBlocks Class", () => {
             }
         );
 
+        test("should read heap entries like the index heap block", () => {
+            globalActivity.logo.turtleHeaps[musicBlocks.turIndex] = [10, 20, 30];
+            expect(musicBlocks.getHeapEntry(1)).toBe(10);
+            expect(musicBlocks.getHeapEntry(-1)).toBe(30);
+            expect(musicBlocks.getHeapEntry(5)).toBe(0);
+            expect(globalActivity.logo.turtleHeaps[musicBlocks.turIndex]).toEqual([
+                10, 20, 30, 0, 0
+            ]);
+        });
+
+        test.each([NaN, Infinity, undefined])(
+            "should return 0 from getHeapEntry for index %s without changing the heap",
+            index => {
+                JSEditor.logConsole.mockClear();
+                globalActivity.logo.turtleHeaps[musicBlocks.turIndex] = [1, 2];
+                expect(musicBlocks.getHeapEntry(index)).toBe(0);
+                expect(JSEditor.logConsole).toHaveBeenCalledWith(
+                    "Heap index must be a number.",
+                    "maroon"
+                );
+                expect(globalActivity.logo.turtleHeaps[musicBlocks.turIndex]).toEqual([1, 2]);
+            }
+        );
+
+        test("should treat index 0, or one too far from the end, as the first entry", () => {
+            globalActivity.logo.turtleHeaps[musicBlocks.turIndex] = [10, 20];
+            expect(musicBlocks.getHeapEntry(0)).toBe(10);
+            expect(musicBlocks.getHeapEntry(-9)).toBe(10);
+            expect(JSEditor.logConsole).toHaveBeenCalledWith("Index must be > 0.", "maroon");
+        });
+
+        test("should not grow the heap for a negative index when it is empty", () => {
+            globalActivity.logo.turtleHeaps[musicBlocks.turIndex] = [];
+            expect(musicBlocks.getHeapEntry(-1)).toBe(0);
+            expect(globalActivity.logo.turtleHeaps[musicBlocks.turIndex]).toEqual([]);
+        });
+
+        test("should cap heap growth at 1000 entries", () => {
+            globalActivity.logo.turtleHeaps[musicBlocks.turIndex] = [];
+            expect(musicBlocks.getHeapEntry(1001)).toBe(0);
+            expect(globalActivity.logo.turtleHeaps[musicBlocks.turIndex]).toHaveLength(1000);
+            expect(JSEditor.logConsole).toHaveBeenCalledWith(
+                "Maximum heap size is 1000.",
+                "maroon"
+            );
+        });
+
+        test("should pop from the heap and return 0 when it is empty", () => {
+            globalActivity.logo.turtleHeaps[musicBlocks.turIndex] = [7];
+            expect(musicBlocks.popHeap()).toBe(7);
+            expect(musicBlocks.popHeap()).toBe(0);
+            expect(JSEditor.logConsole).toHaveBeenCalledWith("empty heap", "maroon");
+        });
+
         test("should push to heap", () => {
             globalActivity.logo.turtleHeaps[musicBlocks.turIndex] = [1];
             musicBlocks.push(2);

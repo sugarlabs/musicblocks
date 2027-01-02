@@ -84,7 +84,9 @@ class JSInterface {
         "elapsednotes2",
         "number2pitch",
         "number2octave",
-        "synthvolumefactor"
+        "synthvolumefactor",
+        "indexHeap",
+        "pop"
     ];
 
     /**
@@ -221,6 +223,8 @@ class JSInterface {
         reverseHeap: "reverseHeap",
         setHeapEntry: "setHeapEntry",
         push: "push",
+        indexHeap: "getHeapEntry",
+        pop: "popHeap",
         // Number blocks
         random: "MathUtility.doRandom",
         oneOf: "MathUtility.doOneOf",
