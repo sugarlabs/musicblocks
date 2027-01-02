@@ -219,4 +219,36 @@ describe("MusicKeyboardLayout", () => {
         keyboard._keysLayout();
         expect(spy).toHaveBeenCalledWith("G4", "G major");
     });
+
+    test("preserves SPN octave crossing for B#, Cb, and ti## in layout frequencies", () => {
+        const keyboard = makeKeyboard([
+            ["Cb", 4],
+            ["B#", 4],
+            ["ti##", 4]
+        ]);
+        const result = keyboard._keysLayout();
+        // Cb4 -> B3, B#4 -> C5, ti##4 -> C♯5 (and fillChromaticGaps pads from C3 to C6)
+        const resultNames = names(result);
+        expect(resultNames[0]).toBe("C3");
+        expect(resultNames).toContain("B3");
+        expect(resultNames).toContain("C5");
+        expect(resultNames).toContain("C♯5");
+        expect(resultNames[resultNames.length - 1]).toBe("C6");
+        expect(resultNames.indexOf("B4")).toBeLessThan(resultNames.indexOf("C5"));
+        expect(keyboard.layout.find(n => n.noteName === "Cb")).toMatchObject({
+            noteName: "Cb",
+            noteOctave: 4,
+            blockNumber: 10
+        });
+        expect(keyboard.layout.find(n => n.noteName === "B#")).toMatchObject({
+            noteName: "B#",
+            noteOctave: 4,
+            blockNumber: 11
+        });
+        expect(keyboard.layout.find(n => n.noteName === "ti##")).toMatchObject({
+            noteName: "ti##",
+            noteOctave: 4,
+            blockNumber: 12
+        });
+    });
 });

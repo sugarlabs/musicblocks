@@ -17,6 +17,7 @@
    platformColor, FIXEDSOLFEGE, FIXEDSOLFEGE1, SHARP, FLAT, last, ManagedTimer,
    Singer, noteToFrequency, i18nSolfege, toFraction, DEFAULTVOICE,
    SOLFEGECONVERSIONTABLE, PITCHES, PITCHES2, convertFromSolfege,
+   convertFromSolfegeWithOctave,
    announceToScreenReader, MusicKeyboardEditing, MusicKeyboardRendering,
    MusicKeyboardPlayback, MusicKeyboardInput, MusicKeyboardLayout, MusicKeyboardSave */
 /*
@@ -30,7 +31,7 @@
     - js/utils/musicutils.js
         noteToFrequency, FIXEDSOLFEGE, FIXEDSOLFEGE1, SHARP, FLAT,
         i18nSolfege, toFraction, DEFAULTVOICE, PITCHES, PITCHES2,
-        SOLFEGECONVERSIONTABLE, convertFromSolfege
+        SOLFEGECONVERSIONTABLE, convertFromSolfege, convertFromSolfegeWithOctave
     - js/utils/platformstyle.js
         platformColor
     - js/widgets/MusicKeyboardEditing.js
@@ -81,7 +82,18 @@ function MusicKeyboard(activity) {
     // sharp/flat symbols normalized to "#"/"b".
     const resolveSynthNoteName = (noteName, octave) => {
         if (noteName in FIXEDSOLFEGE1) {
-            return FIXEDSOLFEGE1[noteName].replace(SHARP, "#").replace(FLAT, "b") + octave;
+            const mapped = FIXEDSOLFEGE1[noteName];
+            let adjOctave = octave;
+            const numOctave =
+                typeof octave === "string" && octave.trim() === "" ? NaN : Number(octave);
+            if (Number.isFinite(numOctave)) {
+                if (/^do(?:[^a-z]|$)/.test(noteName) && mapped.charAt(0) === "B") {
+                    adjOctave = numOctave - 1;
+                } else if (/^ti(?:[^a-z]|$)/.test(noteName) && mapped.charAt(0) === "C") {
+                    adjOctave = numOctave + 1;
+                }
+            }
+            return mapped.replace(SHARP, "#").replace(FLAT, "b") + adjOctave;
         }
         return noteName.replace(SHARP, "#").replace(FLAT, "b") + octave;
     };
@@ -1018,7 +1030,9 @@ function MusicKeyboard(activity) {
             return noteList;
         }
 
-        obj[0] = convertFromSolfege(obj[0]);
+        const [firstNote, firstOctave] = convertFromSolfegeWithOctave(obj[0], obj[1]);
+        obj[0] = firstNote;
+        obj[1] = firstOctave;
         let j = 0;
         if (obj[0] !== "C") {
             // Pad the left side.
@@ -1060,9 +1074,11 @@ function MusicKeyboard(activity) {
                 hertzList.push(noteList[i]);
             } else {
                 obj = [noteList[i].noteName, noteList[i].noteOctave];
-                thisOctave = obj[1];
                 lastVoice = noteList[i].voice;
-                obj[0] = convertFromSolfege(obj[0]);
+                const [nextNote, nextOctave] = convertFromSolfegeWithOctave(obj[0], obj[1]);
+                obj[0] = nextNote;
+                obj[1] = nextOctave;
+                thisOctave = obj[1];
                 let k = PITCHES.indexOf(obj[0]);
                 if (k === -1) {
                     k = PITCHES2.indexOf(obj[0]);

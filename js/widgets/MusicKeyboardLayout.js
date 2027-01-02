@@ -12,12 +12,12 @@
 /*
    global
 
-   noteToFrequency, convertFromSolfege
+   noteToFrequency, convertFromSolfegeWithOctave
 */
 /*
    Global locations
     - js/utils/musicutils.js
-        noteToFrequency, convertFromSolfege
+        noteToFrequency, convertFromSolfegeWithOctave
 */
 
 /* exported MusicKeyboardLayout */
@@ -127,9 +127,13 @@ const MusicKeyboardLayout = {
                         voice: this.instruments[i]
                     });
                 } else {
+                    const [alphaName, adjOctave] = convertFromSolfegeWithOctave(
+                        this.noteNames[i],
+                        this.octaves[i]
+                    );
                     sortableList.push({
                         frequency: noteToFrequency(
-                            convertFromSolfege(this.noteNames[i]) + this.octaves[i],
+                            alphaName + adjOctave,
                             (this.turtle || this.activity.turtles.ithTurtle(0)).singer.keySignature
                         ),
                         noteName: this.noteNames[i],
@@ -188,8 +192,11 @@ const MusicKeyboardLayout = {
 
             const originalNotesMap = {};
             for (const note of sortedList) {
-                const alphaName = convertFromSolfege(note.noteName);
-                originalNotesMap[alphaName + note.noteOctave] = note;
+                const [alphaName, adjOctave] = convertFromSolfegeWithOctave(
+                    note.noteName,
+                    note.noteOctave
+                );
+                originalNotesMap[alphaName + adjOctave] = note;
             }
 
             for (let i = 0; i < newList.length; i++) {
