@@ -3609,6 +3609,48 @@ describe("Blocks Foundation", () => {
                 await expect(blocks.deleteActionBlock(action)).resolves.toBeUndefined();
                 expect(mockActivity.palettes.removeActionPrototype).toHaveBeenCalledWith("chorus");
             });
+
+            it("deleteActionBlock trashes and hides orphan namedcalc blocks for the deleted action", async () => {
+                mockActivity.palettes.removeActionPrototype = jest.fn();
+                const orphanNamedcalc = {
+                    name: "namedcalc",
+                    privateData: "myCalc",
+                    connections: [null],
+                    trash: false,
+                    hide: jest.fn()
+                };
+                const connectedNamedcalc = {
+                    name: "namedcalc",
+                    privateData: "myCalc",
+                    connections: [99],
+                    trash: false,
+                    hide: jest.fn()
+                };
+                const otherNamedcalc = {
+                    name: "namedcalc",
+                    privateData: "otherCalc",
+                    connections: [null],
+                    trash: false,
+                    hide: jest.fn()
+                };
+                blocks.blockList.push(
+                    { name: "text", value: "myCalc", trash: false },
+                    orphanNamedcalc,
+                    connectedNamedcalc,
+                    otherNamedcalc
+                );
+                const action = { name: "action", connections: [null, 1, null] };
+
+                await blocks.deleteActionBlock(action);
+
+                expect(orphanNamedcalc.trash).toBe(true);
+                expect(orphanNamedcalc.hide).toHaveBeenCalledTimes(1);
+                expect(connectedNamedcalc.trash).toBe(false);
+                expect(connectedNamedcalc.hide).not.toHaveBeenCalled();
+                expect(otherNamedcalc.trash).toBe(false);
+                expect(otherNamedcalc.hide).not.toHaveBeenCalled();
+                expect(mockActivity.palettes.removeActionPrototype).toHaveBeenCalledWith("myCalc");
+            });
         });
     });
 

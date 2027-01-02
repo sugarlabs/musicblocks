@@ -8993,6 +8993,7 @@ class Blocks {
                     if (
                         ![
                             "nameddo",
+                            "namedcalc",
                             "namedcalcArg",
                             "nameddoArg",
                             "do",
@@ -9047,6 +9048,7 @@ class Blocks {
                             break;
                         case "nameddoArg":
                         case "namedcalcArg":
+                        case "namedcalc":
                         case "nameddo":
                             argBlock = null;
                             blockValue = thisBlock.privateData;
@@ -9055,6 +9057,9 @@ class Blocks {
 
                     if (blockValue === actionName) {
                         thisBlock.trash = true;
+                        if (typeof thisBlock.hide === "function") {
+                            thisBlock.hide();
+                        }
                         if (argBlock !== null) {
                             argBlock.hide();
                             argBlock.trash = true;
