@@ -2329,6 +2329,28 @@ describe("MusicKeyboard core logic", () => {
             expect(keyboard._notesPlayed.map(note => note.startTime)).toEqual([0, 500]);
         });
 
+        test("keeps a chord together when one of its notes is shorter", () => {
+            const keyboard = new MusicKeyboard({});
+            keyboard._createTable = jest.fn();
+            keyboard._notesPlayed = [
+                { startTime: 1000, duration: 0.25, noteOctave: "C4" },
+                { startTime: 1000, duration: 0.5, noteOctave: "E4" },
+                { startTime: 1500, duration: 0.25, noteOctave: "G4" }
+            ];
+
+            keyboard._divideNotes("1000", 2);
+
+            expect(
+                keyboard._notesPlayed.map(note => [note.startTime, note.noteOctave, note.duration])
+            ).toEqual([
+                [1000, "C4", 0.125],
+                [1250, "C4", 0.125],
+                [1000, "E4", 0.25],
+                [1250, "E4", 0.25],
+                [1500, "G4", 0.25]
+            ]);
+        });
+
         test("leaves the note untouched when the division is too short", () => {
             const keyboard = new MusicKeyboard({});
             keyboard._createTable = jest.fn();

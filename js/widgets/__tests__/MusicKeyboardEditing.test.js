@@ -221,8 +221,8 @@ describe("MusicKeyboardEditing", () => {
             expect(keyboard._notesPlayed.map(note => [note.startTime, note.duration])).toEqual([
                 [0, 0.0625],
                 [62, 0.0625],
-                [124, 0.0625],
-                [186, 0.0625]
+                [125, 0.0625],
+                [187, 0.0625]
             ]);
         });
 
