@@ -210,6 +210,7 @@ function createTurtle() {
             noteOctaves: {},
             noteCents: {},
             noteHertz: {},
+            noteRegister: {},
             noteDrums: {},
             embeddedGraphics: {},
             backward: [],

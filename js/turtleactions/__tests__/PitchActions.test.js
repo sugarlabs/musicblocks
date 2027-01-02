@@ -1297,6 +1297,7 @@ describe("Tests for Singer.PitchActions setup", () => {
             turtle.singer.noteOctaves = { [blkId]: [] };
             turtle.singer.noteCents = { [blkId]: [] };
             turtle.singer.noteHertz = { [blkId]: [] };
+            turtle.singer.noteRegister = { [blkId]: null };
             turtle.singer.noteBeatValues = { [blkId]: [] };
             turtle.singer.beatFactor = 1.5;
             activity.blocks.blockList[blkId] = { name: "sine" };
@@ -1306,6 +1307,7 @@ describe("Tests for Singer.PitchActions setup", () => {
             expect(turtle.singer.oscList[blkId]).toContain("sine");
             expect(turtle.singer.noteCents[blkId]).toEqual([0]);
             expect(turtle.singer.noteHertz[blkId]).toEqual([0]);
+            expect(turtle.singer.noteRegister[blkId]).toBe(0);
             expect(turtle.singer.noteBeatValues[blkId]).toEqual([1.5]);
             expect(turtle.singer.pushedNote).toBe(true);
         });
@@ -1317,6 +1319,7 @@ describe("Tests for Singer.PitchActions setup", () => {
             turtle.singer.noteOctaves = { [blkId]: [] };
             turtle.singer.noteCents = { [blkId]: [] };
             turtle.singer.noteHertz = { [blkId]: [] };
+            turtle.singer.noteRegister = { [blkId]: null };
             turtle.singer.noteBeatValues = { [blkId]: [] };
             turtle.singer.beatFactor = 1;
             activity.blocks.blockList[blkId] = { name: "sine" };
