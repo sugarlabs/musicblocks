@@ -168,7 +168,7 @@ describe("EmbeddedGraphicsScheduler", () => {
         expect(sum(turtle0.painter.doForward)).toBeCloseTo(90);
         expect(sum(turtle0.painter.doRight)).toBeCloseTo(90);
         expect(sum(turtle0.painter.doArc)).toBeCloseTo(90);
-        expect(turtle0.painter.doArc).toHaveBeenLastCalledWith(expect.any(Number), 90);
+        expect(turtle0.painter.doArc).toHaveBeenLastCalledWith(expect.any(Number), 90, "last");
         expect(turtle0.painter.doSetColor).toHaveBeenCalledWith(90);
         expect(mockLogo.processShow).toHaveBeenCalledWith(0, null, 90, 90);
         expect(mockLogo.processSpeak).toHaveBeenCalledWith(90);
@@ -183,6 +183,21 @@ describe("EmbeddedGraphicsScheduler", () => {
 
         expect(turtle0.painter.doForward.mock.calls.length).toBeGreaterThan(1);
         expect(mockLogo.parseArg).toHaveBeenCalledTimes(1);
+    });
+
+    test("an arc tells the painter which step is first and last", async () => {
+        mockLogo.blockList = [null, { name: "arc", connections: [null, 7, 7] }];
+        mockLogo.parseArg = jest.fn(() => 90);
+        turtle0.singer.embeddedGraphics = { 3: [1] };
+        const parts = () => turtle0.painter.doArc.mock.calls.map(call => call[2]);
+
+        await scheduler.schedule(0, 0.5, 3, 0);
+        expect(parts()[0]).toBe("first");
+        expect(parts().at(-1)).toBe("last");
+
+        turtle0.painter.doArc.mockClear();
+        await scheduler.schedule(0, 0.05, 3, 0);
+        expect(parts()).toEqual([undefined]);
     });
 
     test("reading an argument puts back the values of an argument around it", () => {
