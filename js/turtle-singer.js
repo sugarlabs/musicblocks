@@ -438,6 +438,7 @@ class Singer {
         this.tie = false;
         this.tieNotePitches = [];
         this.tieNoteExtras = [];
+        this.tieStart = [0, 1];
         this.tieCarryOver = 0;
         this.tieFirstDrums = [];
         this.drift = 0;
@@ -2771,13 +2772,6 @@ class Singer {
                         tur.singer.noteDrums[saveBlk] = tur.singer.tieNoteExtras[4];
                         tur.singer.embeddedGraphics[saveBlk] = tur.singer.tieNoteExtras[5];
 
-                        if (tur.singer.justCounting.length === 0) {
-                            // Remove the note from the Lilypond list
-                            for (let i = 0; i < tur.singer.notePitches[saveBlk].length; i++) {
-                                activity.logo.notation.notationRemoveTie(turtle);
-                            }
-                        }
-
                         // Play previous note
                         tur.singer.tie = false;
                         tieDelay = 0;
@@ -2786,14 +2780,17 @@ class Singer {
                         const nested = tur.singer.nestedNoteTime;
                         const innerDepth = tur.singer.inNoteBlock.length - 1;
                         const innerTime = nested[innerDepth] ?? 0;
-                        Singer.processNote(
-                            activity,
-                            tur.singer.tieNoteExtras[7], // rawDurationValue
-                            tur.singer.tieNoteExtras[6], // isOsc
-                            saveBlk,
-                            turtle,
-                            undefined,
-                            pendingBpmFactor
+                        // It was notated when the tie began, so this takes its place.
+                        activity.logo.notation.notationReplaceLastNote(turtle, () =>
+                            Singer.processNote(
+                                activity,
+                                tur.singer.tieNoteExtras[7], // rawDurationValue
+                                tur.singer.tieNoteExtras[6], // isOsc
+                                saveBlk,
+                                turtle,
+                                undefined,
+                                pendingBpmFactor
+                            )
                         );
                         // It was played inside the current note, but it comes before it.
                         nested[innerDepth - 1] =
@@ -2851,6 +2848,7 @@ class Singer {
 
                 if (tur.singer.tieCarryOver === 0) {
                     // We need to save the first note in the pair
+                    tur.singer.tieStart = tur.singer.notesPlayed;
                     tur.singer.tieNotePitches = [];
                     tur.singer.tieCarryOver = noteBeatValue;
 

@@ -2288,7 +2288,7 @@ describe("setupRhythmActions", () => {
             targetTurtle.singer.bpm = [];
             activity.logo.notation = {
                 ...activity.logo.notation,
-                notationRemoveTie: jest.fn(),
+                notationReplaceLastNote: jest.fn((_turtle, stageNote) => stageNote()),
                 notationStaging: { 0: [] }
             };
             activity.blocks.blockList = { 1: { name: "note" } };
@@ -2563,76 +2563,6 @@ describe("setupRhythmActions", () => {
             expect(targetTurtle.singer.turtleTime).toBe(5);
         });
 
-        it("does not remove tie notation when lastNote is null, even if notePitches has a stray matching key", () => {
-            let listener;
-            activity.logo.setTurtleListener = jest.fn((_, __, cb) => {
-                listener = cb;
-            });
-            targetTurtle.doWait = jest.fn();
-            activity.blocks.blockList[5] = { name: "note" };
-
-            Singer.RhythmActions.doTie(0, 1);
-
-            targetTurtle.singer.inNoteBlock = []; // last(inNoteBlock) === undefined
-            // stray "undefined" key so a mutated `true && lastNote in notePitches` would be true too
-            targetTurtle.singer.notePitches = { undefined: ["C"] };
-            targetTurtle.singer.justCounting = [];
-            targetTurtle.singer.tieCarryOver = 2;
-            targetTurtle.singer.tieNotePitches = [["C", 4, 0, 261.63]];
-            targetTurtle.singer.tieNoteExtras = [5, ["sine"], 1, [1], [], undefined, false, 2];
-            targetTurtle.singer.bpm = [];
-
-            listener();
-
-            expect(activity.logo.notation.notationRemoveTie).not.toHaveBeenCalled();
-        });
-
-        it("does not remove tie notation when justCounting is non-empty", () => {
-            let listener;
-            activity.logo.setTurtleListener = jest.fn((_, __, cb) => {
-                listener = cb;
-            });
-            targetTurtle.doWait = jest.fn();
-            activity.blocks.blockList[5] = { name: "note" };
-
-            Singer.RhythmActions.doTie(0, 1);
-
-            targetTurtle.singer.inNoteBlock = [2];
-            targetTurtle.singer.notePitches = { 2: ["C", "E"] };
-            targetTurtle.singer.justCounting = [1];
-            targetTurtle.singer.tieCarryOver = 2;
-            targetTurtle.singer.tieNotePitches = [["C", 4, 0, 261.63]];
-            targetTurtle.singer.tieNoteExtras = [5, ["sine"], 1, [1], [], undefined, false, 2];
-            targetTurtle.singer.bpm = [];
-
-            listener();
-
-            expect(activity.logo.notation.notationRemoveTie).not.toHaveBeenCalled();
-        });
-
-        it("does not remove tie notation when lastNote is not a key of notePitches", () => {
-            let listener;
-            activity.logo.setTurtleListener = jest.fn((_, __, cb) => {
-                listener = cb;
-            });
-            targetTurtle.doWait = jest.fn();
-            activity.blocks.blockList[5] = { name: "note" };
-
-            Singer.RhythmActions.doTie(0, 1);
-
-            targetTurtle.singer.inNoteBlock = [42];
-            targetTurtle.singer.notePitches = {}; // 42 not a key
-            targetTurtle.singer.justCounting = [];
-            targetTurtle.singer.tieCarryOver = 2;
-            targetTurtle.singer.tieNotePitches = [["C", 4, 0, 261.63]];
-            targetTurtle.singer.tieNoteExtras = [5, ["sine"], 1, [1], [], undefined, false, 2];
-            targetTurtle.singer.bpm = [];
-
-            listener();
-
-            expect(activity.logo.notation.notationRemoveTie).not.toHaveBeenCalled();
-        });
-
         it("rebuilds saveBlk's pitch/octave/cent/hertz arrays in tieNotePitches order", () => {
             let listener;
             activity.logo.setTurtleListener = jest.fn((_, __, cb) => {
@@ -2671,7 +2601,7 @@ describe("setupRhythmActions", () => {
             expect(capturedGraphics).toEqual([]);
         });
 
-        it("removes tie from notation when justCounting is empty and tieCarryOver > 0", () => {
+        it("notates a last note without a pair in place of its first notation", () => {
             let listener;
             activity.logo.setTurtleListener = jest.fn((_, __, cb) => {
                 listener = cb;
@@ -2693,10 +2623,20 @@ describe("setupRhythmActions", () => {
             targetTurtle.singer.tieNotePitches = [["C", 4, 0, 261.63]];
             targetTurtle.singer.tieNoteExtras = [5, ["sine"], 1, [1], []];
             targetTurtle.singer.bpm = [120];
+            // The note was played from 3/4 to 5/4, over a barline.
+            targetTurtle.singer.tieStart = [3, 4];
+            targetTurtle.singer.notesPlayed = [5, 4];
+            let replayedFrom;
+            Singer.processNote.mockImplementationOnce(() => {
+                replayedFrom = targetTurtle.singer.notesPlayed;
+            });
 
             listener();
 
-            expect(activity.logo.notation.notationRemoveTie).toHaveBeenCalledTimes(2);
+            expect(activity.logo.notation.notationReplaceLastNote).toHaveBeenCalledTimes(1);
+            expect(Singer.processNote).toHaveBeenCalledTimes(1);
+            expect(replayedFrom).toEqual([3, 4]);
+            expect(targetTurtle.singer.notesPlayed).toEqual([5, 4]);
         });
 
         it("does not add mouse listener when mouse is null", () => {
@@ -2908,7 +2848,7 @@ describe("setupRhythmActions", () => {
                 activity.logo.notation = {
                     notationVoices: jest.fn(),
                     notationStaging: { 0: [], 1: [] },
-                    notationRemoveTie: jest.fn()
+                    notationReplaceLastNote: jest.fn((_turtle, stageNote) => stageNote())
                 };
                 activity.logo.turtles = {
                     turtleList,

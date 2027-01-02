@@ -762,13 +762,52 @@ class Notation {
     }
 
     /**
-     * Adds a tie.
+     * Ties the last note to the next one. The tie goes right after that note, ahead of any
+     * tempo, key, meter or other marker staged since.
      *
      * @param turtle
      * @returns {void}
      */
     notationInsertTie(turtle) {
-        this._notationStaging[turtle].push("tie");
+        const staging = this._notationStaging[turtle];
+        const lastNote = staging.findLastIndex(Array.isArray);
+        staging.splice(lastNote === -1 ? staging.length : lastNote + 1, 0, "tie");
+        this._pickupPoint[turtle] = null;
+    }
+
+    /**
+     * Stages the last note again in its place, keeping what was staged after it.
+     *
+     * @param turtle
+     * @param {Function} stageNote - stages the note
+     * @returns {void}
+     */
+    notationReplaceLastNote(turtle, stageNote) {
+        const staging = this._notationStaging[turtle];
+        // A note written as several tied notes has an entry for each, with the same pitches.
+        const pitches = staging.findLast(Array.isArray)?.[0];
+        const parts = staging.filter(entry => Array.isArray(entry) && entry[0] === pitches).length;
+
+        const cutLastNote = list => {
+            const notes = [...list.keys()].filter(i => Array.isArray(list[i])).slice(-parts);
+            if (notes.length === 0) return { start: 0, markup: [], after: [] };
+            const [start, second = start + 1] = notes;
+            const [, ...cut] = list.splice(start);
+            return {
+                start,
+                // What is staged between the parts is their ties and, after the first, markup.
+                markup: cut.slice(cut[0] === "tie" ? 1 : 0, second - start - 1),
+                after: cut.slice(last(notes) - start)
+            };
+        };
+        const drumStaging = this._notationDrumStaging[turtle];
+        const { start, markup, after } = cutLastNote(staging);
+        const drums = cutLastNote(drumStaging);
+
+        stageNote();
+        staging.splice(start + (staging[start + 1] === "tie" ? 2 : 1), 0, ...markup);
+        staging.push(...after);
+        drumStaging.push(...drums.after);
         this._pickupPoint[turtle] = null;
     }
 
@@ -784,17 +823,6 @@ class Notation {
         if (last(staging)[0][0] !== "R") {
             staging.push("tie");
         }
-    }
-
-    /**
-     * Removes the last tie.
-     *
-     * @param turtle
-     * @returns {void}
-     */
-    notationRemoveTie(turtle) {
-        this._notationStaging[turtle].pop();
-        this._pickupPoint[turtle] = null;
     }
 
     /**

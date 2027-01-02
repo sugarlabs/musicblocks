@@ -553,14 +553,89 @@ describe("Notation Class", () => {
             expect(notation._notationDrumStaging[turtle]).toHaveLength(isTied ? 3 : 2);
         });
 
-        it("should remove tie", () => {
+        it("should put a tie right after its note, ahead of a marker staged since", () => {
             const turtle = "turtle1";
-            // Add an element first so we can pop it
-            notation._notationStaging[turtle].push("some element");
-            const initialLength = notation._notationStaging[turtle].length;
-            notation.notationRemoveTie(turtle);
-            expect(notation._notationStaging[turtle].length).toBe(initialLength - 1);
-            expect(notation._pickupPoint[turtle]).toBeNull();
+            notation.doUpdateNotation(["C4"], 4, turtle, -1, []);
+            const note = notation._notationStaging[turtle][0];
+            notation.notationTempo(turtle, 60, 1 / 4);
+            notation.notationInsertTie(turtle);
+            expect(notation._notationStaging[turtle]).toEqual([note, "tie", "tempo", 60, 4]);
+        });
+
+        it.each([
+            ["meter", n => n.notationMeter("turtle1", 3, 1 / 4)],
+            ["tempo", n => n.notationTempo("turtle1", 60, 1 / 4)],
+            ["key", n => n.notationKey("turtle1", "G", "major")],
+            ["crescendo", n => n.notationBeginCrescendo("turtle1", 1)]
+        ])("should replace the last note and keep a %s staged after it", (_name, stageMarker) => {
+            const turtle = "turtle1";
+            notation.doUpdateNotation(["A4"], 4, turtle, -1, []);
+            // A chord is one note, however many pitches it has.
+            notation.doUpdateNotation(["C4", "E4"], 4, turtle, -1, []);
+            stageMarker(notation);
+            const staged = [...notation._notationStaging[turtle]];
+            const drums = [...notation._notationDrumStaging[turtle]];
+
+            notation.notationReplaceLastNote(turtle, () =>
+                notation.doUpdateNotation(["C4", "E4"], 4, turtle, -1, [])
+            );
+            expect(notation._notationStaging[turtle]).toEqual(staged);
+            expect(notation._notationDrumStaging[turtle]).toEqual(drums);
+        });
+
+        it("should replace every part of a note written as tied notes", () => {
+            const turtle = "turtle1";
+            notation.doUpdateNotation(["A4"], 4, turtle, -1, []);
+            notation.notationInsertTie(turtle);
+            notation.notationMarkup(turtle, "hi");
+            const stageParts = drums => () => {
+                const pitches = ["A4"];
+                notation.doUpdateNotation(pitches, 2, turtle, -1, drums, true);
+                notation.notationInsertTie(turtle);
+                notation.notationInsertDrumTie(turtle);
+                notation.doUpdateNotation(pitches, 8, turtle, -1, drums);
+            };
+            // The note before has the same pitch, but was played on its own.
+            stageParts([])();
+            notation.notationTempo(turtle, 60, 1 / 4);
+            const staged = [...notation._notationStaging[turtle]];
+
+            notation.notationReplaceLastNote(turtle, stageParts([]));
+            expect(notation._notationStaging[turtle]).toEqual(staged);
+            expect(notation._notationDrumStaging[turtle]).toHaveLength(3);
+
+            notation.notationReplaceLastNote(turtle, stageParts(["kick drum"]));
+            expect(
+                notation._notationStaging[turtle].map(entry =>
+                    Array.isArray(entry) ? entry[7] : entry
+                )
+            ).toEqual([
+                null,
+                "tie",
+                ["kick drum"],
+                "tie",
+                "markdown",
+                "hi",
+                ["kick drum"],
+                "tempo",
+                60,
+                4
+            ]);
+            expect(notation._notationDrumStaging[turtle]).toHaveLength(4);
+            expect(notation._notationDrumStaging[turtle][2]).toBe("tie");
+        });
+
+        it("should keep a Print block's text when its note is replaced", () => {
+            const turtle = "turtle1";
+            notation.notationMarkup(turtle, "hi");
+            notation.doUpdateNotation(["C4"], 4, turtle, -1, []);
+            const staged = [...notation._notationStaging[turtle]];
+            expect(staged).toContain("hi");
+
+            notation.notationReplaceLastNote(turtle, () =>
+                notation.doUpdateNotation(["C4"], 4, turtle, -1, [])
+            );
+            expect(notation._notationStaging[turtle]).toEqual(staged);
         });
     });
 
@@ -583,13 +658,13 @@ describe("Notation Class", () => {
             expect(notation.pickupPoint[turtle]).toBe(0);
         });
 
-        it("should start the turtle empty, so removing a tie cannot reach an earlier note", () => {
+        it("should start the turtle empty, so replacing a note cannot reach an earlier one", () => {
             const turtle = "turtle1";
             notation.doUpdateNotation(["C4"], 4, turtle, -1, []);
 
             const saved = notation.setStagingAside(turtle);
             expect(notation.notationStaging[turtle]).toEqual([]);
-            notation.notationRemoveTie(turtle);
+            notation.notationReplaceLastNote(turtle, () => {});
             notation.restoreStaging(turtle, saved);
 
             expect(notation.notationStaging[turtle]).toHaveLength(1);

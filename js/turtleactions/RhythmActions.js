@@ -412,24 +412,6 @@ function setupRhythmActions(activity) {
 
                 // If tieCarryOver > 0, we have one more note to play
                 if (tur.singer.tieCarryOver > 0) {
-                    if (tur.singer.justCounting.length === 0) {
-                        const lastNote = last(tur.singer.inNoteBlock);
-                        if (
-                            lastNote !== null &&
-                            lastNote !== undefined &&
-                            lastNote in tur.singer.notePitches
-                        ) {
-                            // Remove the note from the Lilypond list
-                            for (
-                                let i = 0;
-                                i < tur.singer.notePitches[last(tur.singer.inNoteBlock)].length;
-                                i++
-                            ) {
-                                activity.logo.notation.notationRemoveTie(turtle);
-                            }
-                        }
-                    }
-
                     // Restore the extra note and play it
                     const saveBlk = tur.singer.tieNoteExtras[0];
                     const _noteValue = tur.singer.tieCarryOver;
@@ -458,19 +440,24 @@ function setupRhythmActions(activity) {
                     // so don't count it again when it is replayed.
                     const saveNoteCount = tur.singer.notesPlayed;
                     const saveTallyNotes = tur.singer.tallyNotes;
+                    // Notate it where it was played, so it is split at the same barlines.
+                    tur.singer.notesPlayed = tur.singer.tieStart;
                     const bpmFactor =
                         tur.singer.tieNoteExtras[8] ??
                         TONEBPM /
                             (tur.singer.bpm.length > 0 ? last(tur.singer.bpm) : Singer.masterBPM);
 
-                    Singer.processNote(
-                        activity,
-                        tur.singer.tieNoteExtras[7], // rawDurationValue
-                        tur.singer.tieNoteExtras[6], // isOsc
-                        saveBlk,
-                        turtle,
-                        undefined,
-                        bpmFactor
+                    // It was notated when it was first played, so this takes its place.
+                    activity.logo.notation.notationReplaceLastNote(turtle, () =>
+                        Singer.processNote(
+                            activity,
+                            tur.singer.tieNoteExtras[7], // rawDurationValue
+                            tur.singer.tieNoteExtras[6], // isOsc
+                            saveBlk,
+                            turtle,
+                            undefined,
+                            bpmFactor
+                        )
                     );
 
                     tur.singer.notesPlayed = saveNoteCount;
@@ -487,9 +474,6 @@ function setupRhythmActions(activity) {
                     delete tur.singer.noteBeatValues[saveBlk];
                     delete tur.singer.noteDrums[saveBlk];
                     delete tur.singer.embeddedGraphics[saveBlk];
-
-                    // Remove duplicate note
-                    activity.logo.notation.notationStaging[turtle].pop();
                 }
 
                 tur.singer.tieNotePitches = [];
