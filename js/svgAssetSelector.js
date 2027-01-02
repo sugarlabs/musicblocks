@@ -20,7 +20,12 @@
  * @see {@link https://github.com/sugarlabs/musicblocks/issues/1291}
  */
 
+/* global _, makeKeyboardAccessible */
+
 // Built-in SVG assets are loaded dynamically from js/svgAssets.json
+
+// Counts the calls to openSvgAssetSelector, so that only the latest one opens.
+let svgAssetSelectorRequest = 0;
 
 /**
  * Opens the SVG asset selector modal.
@@ -38,6 +43,7 @@ function openSvgAssetSelector(onSelectBuiltIn, onUploadFromDevice) {
     // Prevent duplicate modals
     const existing = document.getElementById("svgAssetSelectorOverlay");
     if (existing) existing.remove();
+    const request = ++svgAssetSelectorRequest;
 
     fetch("./js/svgAssets.json")
         .then(function (response) {
@@ -47,6 +53,8 @@ function openSvgAssetSelector(onSelectBuiltIn, onUploadFromDevice) {
             return response.json();
         })
         .then(function (data) {
+            // Opened again while this one was loading.
+            if (request !== svgAssetSelectorRequest) return;
             const BUILTIN_SVG_ASSETS = data.svgs;
 
             // ── Build DOM ────────────────────────────────────────────────
@@ -55,6 +63,9 @@ function openSvgAssetSelector(onSelectBuiltIn, onUploadFromDevice) {
 
             const modal = document.createElement("div");
             modal.id = "svgAssetSelectorModal";
+            modal.setAttribute("role", "dialog");
+            modal.setAttribute("aria-modal", "true");
+            modal.setAttribute("aria-label", _("Choose an image"));
 
             // Header
             const header = document.createElement("div");
@@ -129,11 +140,18 @@ function openSvgAssetSelector(onSelectBuiltIn, onUploadFromDevice) {
                 item.addEventListener("click", function () {
                     // Deselect previous
                     const prev = grid.querySelector(".svg-asset-item.selected");
-                    if (prev) prev.classList.remove("selected");
+                    if (prev) {
+                        prev.classList.remove("selected");
+                        prev.setAttribute("aria-pressed", "false");
+                    }
                     item.classList.add("selected");
+                    item.setAttribute("aria-pressed", "true");
                     selectedAssetPath = asset.path;
                     applyBtn.disabled = false;
                 });
+
+                makeKeyboardAccessible(item, asset.name);
+                item.setAttribute("aria-pressed", "false");
 
                 grid.appendChild(item);
             });
@@ -182,6 +200,8 @@ function openSvgAssetSelector(onSelectBuiltIn, onUploadFromDevice) {
 
             overlay.appendChild(modal);
             document.body.appendChild(overlay);
+            const previousFocus = document.activeElement;
+            closeBtn.focus();
 
             // Trigger enter animation
             requestAnimationFrame(function () {
@@ -189,7 +209,45 @@ function openSvgAssetSelector(onSelectBuiltIn, onUploadFromDevice) {
             });
 
             // ── Event handlers ──────────────────────────────────────────
+            function onKeydown(e) {
+                if (!overlay.isConnected) {
+                    window.removeEventListener("keydown", onKeydown, true);
+                    return;
+                }
+                if (e.key === "Tab") keepTabInside(e);
+                if (e.key !== "Escape") return;
+                e.preventDefault();
+                e.stopPropagation();
+                closeModal();
+            }
+
+            // Wrap Tab at both ends of the dialog.
+            function keepTabInside(e) {
+                if (e.ctrlKey || e.altKey || e.metaKey) return;
+                const hidden = [gridContainer, uploadPanel, footer].filter(function (panel) {
+                    return panel.style.display === "none";
+                });
+                const controls = Array.from(
+                    modal.querySelectorAll("button:not(:disabled), .svg-asset-item")
+                ).filter(function (control) {
+                    return !hidden.some(function (panel) {
+                        return panel.contains(control);
+                    });
+                });
+                const first = controls[0];
+                const last = controls[controls.length - 1];
+                const active = document.activeElement;
+                if (modal.contains(active) && active !== (e.shiftKey ? first : last)) return;
+                e.preventDefault();
+                (e.shiftKey ? last : first).focus();
+            }
+
             function closeModal() {
+                window.removeEventListener("keydown", onKeydown, true);
+                // Give focus back, unless something else has already taken it.
+                if (previousFocus && overlay.contains(document.activeElement)) {
+                    previousFocus.focus();
+                }
                 overlay.classList.remove("visible");
                 setTimeout(function () {
                     overlay.remove();
@@ -203,6 +261,18 @@ function openSvgAssetSelector(onSelectBuiltIn, onUploadFromDevice) {
             // Click outside modal to close
             overlay.addEventListener("click", function (e) {
                 if (e.target === overlay) closeModal();
+            });
+
+            // Capture on window, so that Escape closes this dialog before it
+            // reaches a widget window that is open behind it.
+            window.addEventListener("keydown", onKeydown, true);
+
+            // The workspace plays the project on Enter and Space, so keep both here.
+            modal.addEventListener("keydown", function (e) {
+                if (e.key !== "Enter" && e.key !== " ") return;
+                e.stopPropagation();
+                // The images ignore a held key, but it would still scroll the page.
+                if (e.repeat) e.preventDefault();
             });
 
             // Tab switching
@@ -245,6 +315,7 @@ function openSvgAssetSelector(onSelectBuiltIn, onUploadFromDevice) {
         })
         .catch(function (error) {
             console.error("Failed to load SVG assets:", error);
+            if (request !== svgAssetSelectorRequest) return;
             // Fallback to upload from device if built-in fails to load
             if (typeof onUploadFromDevice === "function") {
                 onUploadFromDevice();

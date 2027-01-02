@@ -20,7 +20,11 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+const { makeKeyboardAccessible } = require("../utils/dom-helpers");
 const { openSvgAssetSelector } = require("../svgAssetSelector");
+const FocusCycleManager = require("../focus-cycle-manager");
+
+global.makeKeyboardAccessible = makeKeyboardAccessible;
 
 describe("svgAssetSelector", () => {
     let originalFetch;
@@ -133,6 +137,33 @@ describe("svgAssetSelector", () => {
         expect(document.querySelectorAll("#svgAssetSelectorOverlay").length).toBe(1);
     });
 
+    it("should open only one picker when it is opened again while still loading", async () => {
+        const responses = [];
+        global.fetch = jest.fn(() => new Promise(resolve => responses.push(resolve)));
+        const data = { svgs: [{ name: "Test Icon 1", path: "assets/test1.svg" }] };
+        const uploads = [jest.fn(), jest.fn()];
+        openSvgAssetSelector(jest.fn(), uploads[0]);
+        openSvgAssetSelector(jest.fn(), uploads[1]);
+
+        // The latest one wins, whichever response comes back first.
+        responses[1]({ ok: true, json: () => Promise.resolve(data) });
+        await new Promise(process.nextTick);
+        responses[0]({ ok: true, json: () => Promise.resolve(data) });
+        await new Promise(process.nextTick);
+        expect(document.querySelectorAll("#svgAssetSelectorOverlay").length).toBe(1);
+
+        // A second picker would treat this one as outside itself and take the focus.
+        document.getElementById("svgTabUpload").focus();
+        const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+        expect(document.activeElement.dispatchEvent(tab)).toBe(true);
+        expect(document.activeElement.id).toBe("svgTabUpload");
+
+        document.getElementById("svgTabUpload").click();
+        document.querySelector(".svg-upload-btn").click();
+        expect(uploads[0]).not.toHaveBeenCalled();
+        expect(uploads[1]).toHaveBeenCalledTimes(1);
+    });
+
     it("should select item on grid click and enable apply button", async () => {
         openSvgAssetSelector(jest.fn(), jest.fn());
         await new Promise(process.nextTick);
@@ -198,6 +229,147 @@ describe("svgAssetSelector", () => {
         uploadBtn.click();
 
         expect(onUpload).toHaveBeenCalled();
+    });
+
+    it("should open as a dialog with keyboard focus inside it", async () => {
+        openSvgAssetSelector(jest.fn(), jest.fn());
+        await new Promise(process.nextTick);
+
+        // FocusCycleManager only leaves Tab alone inside a role="dialog".
+        const dialog = document.activeElement.closest('[role="dialog"]');
+        expect(dialog).toBe(document.getElementById("svgAssetSelectorModal"));
+        expect(dialog.getAttribute("aria-label")).toBe("Choose an image");
+    });
+
+    it.each(["Enter", " "])("should select a focused image with the %p key", async key => {
+        openSvgAssetSelector(jest.fn(), jest.fn());
+        await new Promise(process.nextTick);
+
+        const items = document.querySelectorAll(".svg-asset-item");
+        expect(items[1].tabIndex).toBe(0);
+        expect(items[1].getAttribute("aria-label")).toBe("Test Icon 2");
+        expect(items[1].getAttribute("aria-pressed")).toBe("false");
+
+        const applyBtn = document.querySelector(".svg-apply-btn");
+        const press = item =>
+            item.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+        expect(applyBtn.disabled).toBe(true);
+        press(items[0]);
+        expect(items[0].getAttribute("aria-pressed")).toBe("true");
+        expect(applyBtn.disabled).toBe(false);
+
+        press(items[1]);
+        expect(items[1].classList.contains("selected")).toBe(true);
+        expect(items[1].getAttribute("aria-pressed")).toBe("true");
+        expect(items[0].getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it.each(["Enter", " "])("should keep %p away from the workspace shortcuts", async key => {
+        openSvgAssetSelector(jest.fn(), jest.fn());
+        await new Promise(process.nextTick);
+        const workspaceShortcut = jest.fn();
+        document.addEventListener("keydown", workspaceShortcut);
+        // Returns false when the browser's own handling was cancelled.
+        const press = (selector, repeat) =>
+            document
+                .querySelector(selector)
+                .dispatchEvent(
+                    new KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true })
+                );
+
+        // The buttons still need the browser to activate them.
+        expect(press(".svg-selector-close", false)).toBe(true);
+        expect(press(".svg-asset-item", true)).toBe(false);
+        document.removeEventListener("keydown", workspaceShortcut);
+
+        expect(workspaceShortcut).not.toHaveBeenCalled();
+    });
+
+    it("should wrap Tab inside the dialog while FocusCycleManager is active", async () => {
+        const focusCycleManager = new FocusCycleManager();
+        focusCycleManager.init();
+        try {
+            openSvgAssetSelector(jest.fn(), jest.fn());
+            await new Promise(process.nextTick);
+            const tab = (shiftKey = false) =>
+                document.activeElement.dispatchEvent(
+                    new KeyboardEvent("keydown", {
+                        key: "Tab",
+                        shiftKey,
+                        bubbles: true,
+                        cancelable: true
+                    })
+                );
+            const closeBtn = document.querySelector(".svg-selector-close");
+            const applyBtn = document.querySelector(".svg-apply-btn");
+
+            // Apply is disabled until an image is selected, so Cancel is last.
+            tab(true);
+            expect(document.activeElement).toBe(document.querySelector(".svg-cancel-btn"));
+            tab();
+            expect(document.activeElement).toBe(closeBtn);
+
+            document.querySelector(".svg-asset-item").click();
+            tab(true);
+            expect(document.activeElement).toBe(applyBtn);
+
+            // The upload panel hides the images and the footer.
+            document.getElementById("svgTabUpload").click();
+            closeBtn.focus();
+            tab(true);
+            expect(document.activeElement).toBe(document.querySelector(".svg-upload-btn"));
+
+            // Between the ends, the browser moves the focus.
+            document.getElementById("svgTabUpload").focus();
+            expect(tab()).toBe(true);
+
+            document.activeElement.blur();
+            tab();
+            expect(document.activeElement).toBe(closeBtn);
+        } finally {
+            focusCycleManager.dispose();
+        }
+    });
+
+    it("should give focus back when it closes, unless it has already moved on", async () => {
+        document.body.innerHTML = '<button id="opener"></button><input id="next" />';
+        const opener = document.getElementById("opener");
+        const next = document.getElementById("next");
+        const escape = () =>
+            document.activeElement.dispatchEvent(
+                new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+            );
+
+        opener.focus();
+        openSvgAssetSelector(jest.fn(), jest.fn());
+        await new Promise(process.nextTick);
+        expect(document.activeElement).not.toBe(opener);
+        escape();
+        expect(document.activeElement).toBe(opener);
+
+        openSvgAssetSelector(jest.fn(), jest.fn());
+        await new Promise(process.nextTick);
+        next.focus();
+        escape();
+        expect(document.activeElement).toBe(next);
+    });
+
+    it("should close on Escape before an open widget window sees the key", async () => {
+        const widgetShortcut = jest.fn();
+        document.addEventListener("keydown", widgetShortcut, true);
+        openSvgAssetSelector(jest.fn(), jest.fn());
+        await new Promise(process.nextTick);
+
+        const overlay = document.getElementById("svgAssetSelectorOverlay");
+        document.activeElement.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+        );
+        document.removeEventListener("keydown", widgetShortcut, true);
+        expect(widgetShortcut).not.toHaveBeenCalled();
+        expect(overlay.classList.contains("visible")).toBe(false);
+        await new Promise(resolve => setTimeout(resolve, 300));
+
+        expect(document.getElementById("svgAssetSelectorOverlay")).toBeNull();
     });
 
     it("should handle image onError gracefully", async () => {
