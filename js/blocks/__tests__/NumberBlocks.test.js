@@ -925,6 +925,44 @@ describe("setupNumberBlocks", () => {
             const result = oneOfBlock.arg(logo, 0, 210, null);
             expect(result).toEqual(0);
         });
+
+        it("should evaluate only the first choice when it is the one chosen", () => {
+            activity.blocks.blockList[210] = { connections: [null, "c1", "c2"] };
+            const evaluated = [];
+            logo.parseArg = jest.fn((l, t, c) => {
+                evaluated.push(c);
+                return c === "c1" ? 1 : 2;
+            });
+            const defaultDoOneOf = global.MathUtility.doOneOf;
+            try {
+                global.MathUtility.doOneOf = a => a;
+                const oneOfBlock = createdBlocks["oneOf"];
+                const result = oneOfBlock.arg(logo, 0, 210, null);
+                expect(evaluated).toEqual(["c1"]);
+                expect(result).toEqual(1);
+            } finally {
+                global.MathUtility.doOneOf = defaultDoOneOf;
+            }
+        });
+
+        it("should evaluate only the second choice when it is the one chosen", () => {
+            activity.blocks.blockList[210] = { connections: [null, "c1", "c2"] };
+            const evaluated = [];
+            logo.parseArg = jest.fn((l, t, c) => {
+                evaluated.push(c);
+                return c === "c1" ? 1 : 2;
+            });
+            const defaultDoOneOf = global.MathUtility.doOneOf;
+            try {
+                global.MathUtility.doOneOf = (a, b) => b;
+                const oneOfBlock = createdBlocks["oneOf"];
+                const result = oneOfBlock.arg(logo, 0, 210, null);
+                expect(evaluated).toEqual(["c2"]);
+                expect(result).toEqual(2);
+            } finally {
+                global.MathUtility.doOneOf = defaultDoOneOf;
+            }
+        });
     });
 
     describe("RandomBlock - extra branches", () => {

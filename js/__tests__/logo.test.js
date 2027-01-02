@@ -4112,6 +4112,68 @@ describe("Logo runFromBlockNow", () => {
             expect(logo.parseArg(logo, 0, 1, 0)).toBe(72);
         });
 
+        test("a one-of argument in a Note keeps the choice it made", () => {
+            const { EmbeddedGraphicsScheduler } = require("../embedded-graphics-scheduler");
+            const scheduler = new EmbeddedGraphicsScheduler(logo);
+            const graphics = [];
+            const runs = [0, 0];
+            turtle0.singer.inNoteBlock = [9];
+            turtle0.singer.embeddedGraphics = { 9: graphics };
+            const value = (name, arg) => ({
+                name,
+                protoblock: { args: 0, dockTypes: ["anyout"], arg },
+                connections: [0],
+                isValueBlock: () => true
+            });
+            logo.blockList = [
+                {
+                    name: "setxy",
+                    protoblock: {
+                        args: 2,
+                        dockTypes: ["out", "numberin", "numberin", "in"],
+                        flow: () => void graphics.push(0)
+                    },
+                    connections: [null, 1, 2, null],
+                    isValueBlock: () => false,
+                    isArgBlock: () => false
+                },
+                value("x", () => 0),
+                {
+                    name: "oneOf",
+                    protoblock: {
+                        args: 2,
+                        dockTypes: ["anyout", "anyin", "anyin", "anyout"],
+                        arg: () => {
+                            // The block picks first and runs only the choice it returns.
+                            const chosen = Math.random() < 0.5 ? 3 : 4;
+                            return logo.parseArg(logo, 0, chosen, 2);
+                        }
+                    },
+                    connections: [0, 3, 4],
+                    isValueBlock: () => false
+                },
+                value("left", () => {
+                    runs[0] += 1;
+                    return 1;
+                }),
+                value("right", () => {
+                    runs[1] += 1;
+                    return 2;
+                })
+            ];
+
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+
+            // One use runs one choice.
+            expect(runs[0] + runs[1]).toBe(1);
+            const recorded = graphics[0].values.get(2);
+            expect([1, 2]).toContain(recorded);
+
+            // Playback uses the value that was kept and runs no choice again.
+            expect(scheduler._parseArg(0, graphics[0], 2)).toBe(recorded);
+            expect(runs[0] + runs[1]).toBe(1);
+        });
+
         test("a graphics block in a Note keeps action arguments, heap entries and Calculate's arguments", () => {
             const { EmbeddedGraphicsScheduler } = require("../embedded-graphics-scheduler");
             const scheduler = new EmbeddedGraphicsScheduler(logo);
