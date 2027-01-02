@@ -146,7 +146,9 @@ describe("Tests for Singer.PitchActions setup", () => {
     test("playPitch → always calls processPitch", () => {
         const spy = jest.spyOn(Singer, "processPitch");
         Singer.PitchActions.playPitch("C", 4, 0, 0, blkId);
-        expect(spy).toHaveBeenCalledWith(activity, "C", 4, 0, 0, blkId);
+        expect(spy).toHaveBeenCalledWith(activity, "C", 4, 0, 0, blkId, undefined, false);
+        Singer.PitchActions.playPitch("C", 4, 1, 0, blkId, true);
+        expect(spy).toHaveBeenLastCalledWith(activity, "C", 4, 1, 0, blkId, undefined, true);
         spy.mockRestore();
     });
 
