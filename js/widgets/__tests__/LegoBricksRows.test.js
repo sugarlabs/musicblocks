@@ -104,6 +104,24 @@ describe("LegoBricksRows", () => {
             expect(widget.matrixData.rows.filter(r => r.type === "pitch")).toHaveLength(1);
         });
 
+        test("uses the frequency of a Hertz row as its note and sorts by it", () => {
+            global.noteToFrequency = jest.fn(note => ({ do4: 261.63, sol4: 392 })[note]);
+            widget.rowLabels = ["do", "hertz", "sol", "hertz"];
+            widget.rowArgs = [4, 300.126, 4, 55.5];
+
+            widget._generateRowsFromPitchBlocks();
+
+            expect(widget.matrixData.rows.map(r => r.note)).toEqual([
+                "sol4",
+                300.126,
+                "do4",
+                55.5,
+                undefined
+            ]);
+            expect(widget.matrixData.rows[1].label).toBe("HERTZ (300.13)");
+            expect(widget.matrixData.rows[3].label).toBe("HERTZ (55.5)");
+        });
+
         test("labels solfege rows with their capitalized name", () => {
             widget.rowLabels = ["sol", "do"];
             widget.rowArgs = [4, 4];

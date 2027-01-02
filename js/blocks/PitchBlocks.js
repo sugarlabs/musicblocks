@@ -1828,7 +1828,7 @@ function setupPitchBlocks(activity) {
                 }
 
                 logo.legoWidget.rowLabels.push(activity.blocks.blockList[blk].name);
-                logo.legoWidget.rowArgs.push(arg.toFixed(0));
+                logo.legoWidget.rowArgs.push(arg);
                 // convert hertz to note/octave
                 const note = obj;
                 tur.singer.lastNotePlayed = [note[0] + note[1], 4];

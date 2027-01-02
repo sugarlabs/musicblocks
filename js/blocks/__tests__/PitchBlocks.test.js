@@ -920,6 +920,15 @@ describe("setupPitchBlocks", () => {
             expect(singer.lastNoteScalarTransposition).toBe(0);
         });
 
+        it("keeps the exact frequency in the LEGO Widget row", () => {
+            logo.inLegoWidget = true;
+            logo.pitchBlocks = [];
+            logo.legoWidget.rowArgs = [];
+            block().flow([55.5], logo, 0, 10);
+
+            expect(logo.legoWidget.rowArgs).toEqual([55.5]);
+        });
+
         it("resets transposition metadata in Music Keyboard (inMusicKeyboard)", () => {
             logo.inMusicKeyboard = true;
             logo.musicKeyboard = {
