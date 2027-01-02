@@ -153,6 +153,10 @@ global.MUSICALMODES = {
     minor: [2, 1, 2, 2, 1, 2, 2],
     dorian: [2, 1, 2, 2, 2, 1, 2]
 };
+global.getModePattern = jest.fn((mode, edo = 12) => {
+    const pattern = global.MUSICALMODES[mode] || global.MUSICALMODES.ionian;
+    return edo === 12 ? pattern.slice() : pattern;
+});
 global.MODE_PIE_MENUS = {
     5: ["minor pentatonic", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " "],
     7: ["ionian", " ", "dorian", " ", " ", " ", " ", " ", " ", "aeolian", " ", " "],
@@ -861,6 +865,235 @@ describe("piemenus behavioral tests", () => {
         beforeEach(() => {
             global.isNonEDO = jest.fn().mockReturnValue(false);
             global.getNonEDOModeSteps = jest.fn().mockReturnValue(null);
+        });
+
+        test("uses the preview EDO when resolving built-in mode highlights", () => {
+            const savedGlobals = {
+                getCurrentEDO: global.getCurrentEDO,
+                getModePattern: global.getModePattern
+            };
+            const pattern = [2, 2, 1, 2, 2, 2, 8];
+            global.getCurrentEDO = jest.fn(key => (key === "equal19" ? 19 : 12));
+            global.getModePattern = jest.fn().mockReturnValue(pattern);
+
+            try {
+                piemenuModes(mockBlock, "ionian", null, "equal19");
+
+                expect(global.getCurrentEDO).toHaveBeenCalledWith("equal19");
+                expect(global.getModePattern).toHaveBeenCalledWith("ionian", 19);
+                expect(mockBlock._modeWheel.navItems).toHaveLength(19);
+                const highlightedNotes = mockBlock._modeWheel.navItems.flatMap((item, index) =>
+                    item.navItem.show.mock.calls.length > 0 ? [index] : []
+                );
+                expect(highlightedNotes).toEqual([0, 2, 4, 5, 7, 9, 11]);
+            } finally {
+                global.getCurrentEDO = savedGlobals.getCurrentEDO;
+                global.getModePattern = savedGlobals.getModePattern;
+            }
+        });
+
+        test("auditions preview notes with numeric frequencies from the selected tuning", () => {
+            const savedGlobals = {
+                getCurrentEDO: global.getCurrentEDO,
+                getModePattern: global.getModePattern,
+                pitchToFrequency: global.pitchToFrequency
+            };
+            const synth = mockBlock.activity.logo.synth;
+            global.getCurrentEDO = jest.fn(() => 19);
+            global.getModePattern = jest.fn().mockReturnValue([3, 3, 2, 3, 3, 3, 2]);
+            global.pitchToFrequency = jest.fn().mockReturnValue(440);
+            mockBlock.activity.turtles = {
+                ithTurtle: () => ({ singer: { instrumentNames: ["sine"] } })
+            };
+
+            try {
+                piemenuModes(mockBlock, "ionian", null, "equal19");
+                mockBlock._modeWheel.navItems[0].navigateFunction();
+
+                expect(global.getNote).toHaveBeenCalledWith(
+                    "C",
+                    4,
+                    0,
+                    "C chromatic",
+                    false,
+                    null,
+                    null,
+                    "equal19",
+                    true
+                );
+                expect(global.pitchToFrequency).toHaveBeenCalledWith(
+                    "C",
+                    4,
+                    0,
+                    "C chromatic",
+                    "equal19"
+                );
+                expect(synth.trigger).toHaveBeenCalledWith(0, [440], 1 / 12, "sine", null, null);
+            } finally {
+                global.getCurrentEDO = savedGlobals.getCurrentEDO;
+                global.getModePattern = savedGlobals.getModePattern;
+                global.pitchToFrequency = savedGlobals.pitchToFrequency;
+            }
+        });
+
+        test("auditions saved custom ratios when a non-EDO has no note labels", () => {
+            const key = "customPreviewRatios";
+            const previousIsNonEDO = global.isNonEDO;
+            const previousGetNonEDOFrequency = global.getNonEDOFrequency;
+            const synth = mockBlock.activity.logo.synth;
+            const previousGetCustomFrequency = synth.getCustomFrequency;
+            global.isNonEDO = jest.fn().mockReturnValue(true);
+            global.getNonEDOFrequency = jest.fn().mockReturnValue(null);
+            synth.inTemperament = "just intonation";
+            synth.getCustomFrequency = jest.fn().mockReturnValue(327.03);
+            mockBlock.activity.turtles = {
+                ithTurtle: () => ({ singer: { instrumentNames: [global.DEFAULTVOICE] } })
+            };
+
+            try {
+                piemenuModes(mockBlock, "ionian", null, key);
+                mockBlock._modeWheel.navItems[0].navigateFunction();
+
+                expect(synth.getCustomFrequency).toHaveBeenCalledWith("C4", key);
+                expect(synth.trigger).toHaveBeenCalledWith(
+                    0,
+                    [327.03],
+                    1 / 12,
+                    global.DEFAULTVOICE,
+                    null,
+                    null
+                );
+                expect(synth.inTemperament).toBe("just intonation");
+            } finally {
+                global.isNonEDO = previousIsNonEDO;
+                global.getNonEDOFrequency = previousGetNonEDOFrequency;
+                synth.getCustomFrequency = previousGetCustomFrequency;
+            }
+        });
+
+        test.each([
+            ["an unresolved note", "C4", true],
+            ["a NaN result", NaN, true],
+            ["a missing custom-frequency method", null, false]
+        ])("falls back to pitchToFrequency for %s", (caseName, customFrequency, hasMethod) => {
+            const previousIsNonEDO = global.isNonEDO;
+            const previousGetNonEDOFrequency = global.getNonEDOFrequency;
+            const previousPitchToFrequency = global.pitchToFrequency;
+            const synth = mockBlock.activity.logo.synth;
+            const previousGetCustomFrequency = synth.getCustomFrequency;
+            global.isNonEDO = jest.fn().mockReturnValue(true);
+            global.getNonEDOFrequency = jest.fn().mockReturnValue(null);
+            global.pitchToFrequency = jest.fn().mockReturnValue(440);
+            if (hasMethod) {
+                synth.getCustomFrequency = jest.fn().mockReturnValue(customFrequency);
+            } else {
+                delete synth.getCustomFrequency;
+            }
+            mockBlock.activity.turtles = {
+                ithTurtle: () => ({ singer: { instrumentNames: [global.DEFAULTVOICE] } })
+            };
+
+            try {
+                piemenuModes(mockBlock, "ionian", null, "customPreviewRatios");
+                mockBlock._modeWheel.navItems[0].navigateFunction();
+
+                expect(global.pitchToFrequency).toHaveBeenCalledWith(
+                    "C",
+                    4,
+                    0,
+                    "C chromatic",
+                    "customPreviewRatios"
+                );
+                expect(synth.trigger).toHaveBeenCalledWith(
+                    0,
+                    [440],
+                    1 / 12,
+                    global.DEFAULTVOICE,
+                    null,
+                    null
+                );
+                if (hasMethod) {
+                    expect(synth.getCustomFrequency).toHaveBeenCalledWith(
+                        "C4",
+                        "customPreviewRatios"
+                    );
+                }
+            } finally {
+                global.isNonEDO = previousIsNonEDO;
+                global.getNonEDOFrequency = previousGetNonEDOFrequency;
+                global.pitchToFrequency = previousPitchToFrequency;
+                synth.getCustomFrequency = previousGetCustomFrequency;
+            }
+        });
+
+        test("keeps ratio-derived steps for non-EDO preview modes", () => {
+            global.isNonEDO.mockReturnValue(true);
+            global.getNonEDOModeSteps.mockReturnValue([3, 3, 2, 3, 3, 3, 2]);
+            global.getModePattern.mockClear();
+
+            piemenuModes(mockBlock, "ionian", null, "just intonation");
+
+            expect(global.getNonEDOModeSteps).toHaveBeenCalledWith("ionian", "just intonation");
+            expect(global.getModePattern).not.toHaveBeenCalled();
+        });
+
+        test("keeps a saved custom mode's native pattern in the mode wheel", () => {
+            const name = "saved preview mode";
+            const pattern = [20, 21];
+            const previous = {
+                getSavedCustomModes: global.getSavedCustomModes,
+                getModeNamesForGroup: global.getModeNamesForGroup,
+                mode: global.MUSICALMODES[name]
+            };
+            global.getSavedCustomModes = () => [{ name, pattern, edo: 41 }];
+            global.getModeNamesForGroup = (group, names = []) =>
+                group === "custom" ? names : MODE_PIE_MENUS[group];
+            global.MUSICALMODES[name] = pattern;
+            global.getModePattern.mockClear();
+            global.isNonEDO.mockReturnValue(true);
+            global.getNonEDOModeSteps.mockClear();
+            const previousGetNonEDOFrequency = global.getNonEDOFrequency;
+            const previousPitchToFrequency = global.pitchToFrequency;
+            global.getNonEDOFrequency = jest.fn().mockReturnValue(null);
+            global.pitchToFrequency = jest.fn().mockReturnValue(440);
+            global.isNonEDO.mockReturnValue(true);
+            global.getNonEDOModeSteps.mockClear();
+            mockBlock.activity.turtles = {
+                ithTurtle: () => ({ singer: { instrumentNames: [global.DEFAULTVOICE] } })
+            };
+            jest.useFakeTimers();
+
+            try {
+                piemenuModes(mockBlock, name, null, "just intonation");
+                const highlightedNotes = mockBlock._modeWheel.navItems.flatMap((item, index) =>
+                    item.navItem.show.mock.calls.length > 0 ? [index] : []
+                );
+                expect(highlightedNotes).toEqual([0, 6]);
+
+                mockBlock._exitWheel.navItems[1].navigateFunction();
+                jest.runAllTimers();
+                const playedNotes = mockBlock._modeWheel.navigateWheel.mock.calls.map(
+                    ([index]) => index
+                );
+
+                expect(global.getModePattern).not.toHaveBeenCalled();
+                expect(global.getNonEDOModeSteps).not.toHaveBeenCalled();
+                expect(mockBlock._modeWheel.navItems).toHaveLength(12);
+                expect(playedNotes.length).toBeGreaterThan(0);
+                expect(playedNotes.every(index => index >= 0 && index < 12)).toBe(true);
+            } finally {
+                global.getSavedCustomModes = previous.getSavedCustomModes;
+                global.getModeNamesForGroup = previous.getModeNamesForGroup;
+                if (previous.mode) {
+                    global.MUSICALMODES[name] = previous.mode;
+                } else {
+                    delete global.MUSICALMODES[name];
+                }
+                global.getNonEDOFrequency = previousGetNonEDOFrequency;
+                global.pitchToFrequency = previousPitchToFrequency;
+                jest.clearAllTimers();
+                jest.useRealTimers();
+            }
         });
 
         test("onSelect is not called during initial navigation", () => {
