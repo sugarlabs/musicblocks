@@ -74,13 +74,22 @@ const createMockWidgetWindow = () => {
         addRangeSlider: jest.fn().mockImplementation(value => ({
             addEventListener: jest.fn(),
             style: {},
+            setAttribute: jest.fn(),
             value: String(value),
             min: "110",
             max: "880",
             dispatchEvent: jest.fn()
         })),
         addButton: jest.fn().mockImplementation((img, size, tip, parent) => {
-            const btn = { onclick: null, tip };
+            const attrs = {};
+            const btn = {
+                onclick: null,
+                tip,
+                setAttribute: jest.fn((name, value) => {
+                    attrs[name] = value;
+                }),
+                getAttribute: jest.fn(name => attrs[name])
+            };
             buttons.push(btn);
             return btn;
         }),
@@ -433,6 +442,73 @@ describe("PitchSlider Widget", () => {
     });
 
     describe("Multiple Sliders", () => {
+        test("names equal pitches separately and announces the displayed frequency in Hz", () => {
+            slider.frequencies = [440, 440];
+            slider.init(activityMock);
+            const first = slider.sliders[0];
+            const second = slider.sliders[1];
+            expect(first.setAttribute).toHaveBeenCalledWith("aria-label", "Pitch slider 1");
+            expect(second.setAttribute).toHaveBeenCalledWith("aria-label", "Pitch slider 2");
+            expect(first.setAttribute).toHaveBeenCalledWith("aria-valuetext", "440 Hz");
+
+            second.value = "466.16376151809";
+            second.oninput();
+            expect(second.setAttribute).toHaveBeenLastCalledWith("aria-valuetext", "466.16 Hz");
+            expect(slider.frequencies[1]).toBe(466.16376151809);
+            expect(first.setAttribute).toHaveBeenLastCalledWith("aria-valuetext", "440 Hz");
+
+            slider.widgetWindow.getButtons()[8].onclick();
+            expect(second.setAttribute).toHaveBeenLastCalledWith("aria-valuetext", "440 Hz");
+        });
+
+        test("labels per-slider toolbar buttons and announces keyboard and reset changes", () => {
+            slider.frequencies = [392, 440];
+            slider.init(activityMock);
+
+            const buttons = slider.widgetWindow.getButtons();
+            expect(buttons[0].getAttribute("aria-label")).toBe("Move up, Pitch slider 1");
+            expect(buttons[1].getAttribute("aria-label")).toBe("Move down, Pitch slider 1");
+            expect(buttons[2].getAttribute("aria-label")).toBe("Save, Pitch slider 1");
+            expect(buttons[3].getAttribute("aria-label")).toBe("Reset, Pitch slider 1");
+            expect(buttons[4].getAttribute("aria-label")).toBe(
+                "reference tone 392 Hz, Pitch slider 1"
+            );
+            expect(buttons[5].getAttribute("aria-label")).toBe("Move up, Pitch slider 2");
+            expect(buttons[8].getAttribute("aria-label")).toBe("Reset, Pitch slider 2");
+            expect(buttons[9].getAttribute("aria-label")).toBe(
+                "reference tone 440 Hz, Pitch slider 2"
+            );
+
+            global.announceToScreenReader.mockClear();
+            slider.isActive = true;
+            slider.activeSlider = "1";
+            global.window.widgetWindows.focused = slider.widgetWindow;
+            global.document.activeElement = slider.sliders[1];
+
+            slider.sliders[1].dispatchEvent = jest.fn(() => {
+                if (typeof slider.sliders[1].oninput === "function") {
+                    slider.sliders[1].oninput();
+                }
+            });
+
+            const arrowUp = {
+                key: "ArrowUp",
+                preventDefault: jest.fn(),
+                stopPropagation: jest.fn()
+            };
+            slider._keyHandler(arrowUp);
+            expect(global.announceToScreenReader).toHaveBeenCalledWith("466.16 Hz", {
+                interrupt: true
+            });
+
+            global.announceToScreenReader.mockClear();
+            buttons[8].onclick();
+            expect(global.announceToScreenReader).toHaveBeenCalledWith(
+                "Pitch slider 2 reset to 440 Hz",
+                { interrupt: true }
+            );
+        });
+
         test("creates separate slider for each frequency", () => {
             slider.frequencies = [440, 880];
             slider.init(activityMock);
@@ -1500,14 +1576,14 @@ describe("PitchSlider Widget", () => {
 
             slider._toggleReferenceMode();
             expect(btn.getAttribute("aria-pressed")).toBe("true");
-            expect(btn.getAttribute("aria-label")).toBe("pause reference tone");
+            expect(btn.getAttribute("aria-label")).toBe("pause reference tone, Pitch slider 1");
             expect(btn.replaceChildren).toHaveBeenCalled();
             const pauseImg = btn._children.find(n => n.src !== undefined);
             expect(pauseImg.src).toContain("header-icons/pause-button.svg");
 
             slider._toggleReferenceMode();
             expect(btn.getAttribute("aria-pressed")).toBe("false");
-            expect(btn.getAttribute("aria-label")).toBe("reference tone 440 Hz");
+            expect(btn.getAttribute("aria-label")).toBe("reference tone 440 Hz, Pitch slider 1");
             const playImg = btn._children.find(n => n.src !== undefined);
             expect(playImg.src).toContain("header-icons/play-button.svg");
         });
