@@ -143,6 +143,16 @@ measures coverage on the base commit and on the pull request merged with the
 base, and its **Coverage delta vs base** check fails when statements,
 branches, functions or lines drop by more than 0.1 percentage points.
 
+### Python automation tests
+
+The test job also runs the dashboard and issue context tests after Jest
+reporting, even if Jest fails. A failing Python test fails the job and
+the aggregate **CI passed** check. Run the same suite from the repository root:
+
+```bash
+python3 -B -m unittest discover -s .github/scripts -p 'test_*.py'
+```
+
 ### Cypress
 
 The E2E job installs dependencies, starts Music Blocks with `npm start`, waits
