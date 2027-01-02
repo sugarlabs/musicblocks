@@ -50,7 +50,7 @@ jobs:
                   ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
             - name: Set up Node.js
-              uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: "22"
                   cache: "npm"
@@ -87,7 +87,7 @@ jobs:
                   fetch-depth: 0
 
             - name: Set up Node.js
-              uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: "22.x"
                   cache: "npm"
@@ -171,7 +171,7 @@ jobs:
                   fetch-depth: 0
 
             - name: Use Node.js ${{ matrix.node-version }}
-              uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: ${{ matrix.node-version }}
                   cache: "npm"
@@ -222,7 +222,7 @@ jobs:
               # master (refs/pull/N/merge), not the PR branch on its own.
 
             - name: Setup Node.js
-              uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: "22"
                   cache: "npm"
@@ -296,7 +296,7 @@ jobs:
               # master (refs/pull/N/merge), not the PR branch on its own.
 
             - name: Setup Node.js
-              uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: "22"
                   cache: "npm"
@@ -327,7 +327,7 @@ jobs:
               # master (refs/pull/N/merge), not the PR branch on its own.
 
             - name: Setup Node.js
-              uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: "22"
                   cache: "npm"
@@ -378,7 +378,7 @@ jobs:
               # master (refs/pull/N/merge), not the PR branch on its own.
 
             - name: Setup Node.js
-              uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: "22"
 
