@@ -575,6 +575,10 @@
                     },
                     {
                         "property": "declarations[0].init.type",
+                        "value": "Identifier"
+                    },
+                    {
+                        "property": "declarations[0].init.type",
                         "value": "BinaryExpression"
                     },
                     {

@@ -3084,6 +3084,37 @@ describe("AST2BlockList Class", () => {
             ]);
         });
 
+        test("reads the earlier box when copying it in a declaration", () => {
+            const blocks = convert(inMouse("let box1 = 7, copy = box1; await mouse.print(copy);"));
+            const store = blocks.find(b => b[1][0] === "storein2" && b[1][1].value === "copy");
+            const input = blocks[store[4][1]];
+            expect(input[1]).toEqual(["namedbox", { value: "box1" }]);
+            expect(input[4][0]).toBe(store[0]);
+            const print = blocks.find(b => b[1] === "print");
+            expect(blocks[print[4][1]][1]).toEqual(["namedbox", { value: "copy" }]);
+        });
+
+        test("round-trips a box copied by the JavaScript exporter", () => {
+            const ASTUtils = require("../ASTutils");
+            const astring = require("../../../lib/astring.min");
+            global.JSInterface = require("../interface");
+            try {
+                const statements = ASTUtils._getBlockAST(
+                    [
+                        ["storein2_source", [7]],
+                        ["storein2_copy", [["box", "source"]]]
+                    ],
+                    0
+                );
+                const code = statements.map(stmt => astring.generate(stmt)).join("\n");
+                const blocks = convert(inMouse(code));
+                const stored = blocks.find(b => b[1][0] === "storein2" && b[1][1].value === "copy");
+                expect(blocks[stored[4][1]][1]).toEqual(["namedbox", { value: "source" }]);
+            } finally {
+                delete global.JSInterface;
+            }
+        });
+
         test("keeps every action", () => {
             const action = pitch => `async () => {
                 await mouse.playPitch("${pitch}", 4);
