@@ -89,6 +89,8 @@ function makeBlock(overrides = {}) {
             prepareStackForCopy: jest.fn(),
             pasteStack: jest.fn(),
             extract: jest.fn(),
+            dockOf: jest.fn(() => ({ parent: 7, slot: 1 })),
+            dockBelow: jest.fn(() => ({ block: 9, parent: 4, slot: 1 })),
             sendStackToTrash: jest.fn(),
             saveStack: jest.fn(),
             pasteDx: 0,
@@ -426,12 +428,41 @@ describe("piemenuBlockContext", () => {
         wheel.navItems[2].navigateFunction();
 
         expect(block.blocks.activeBlock).toBe(block.blockIndex);
-        expect(block.blocks.extract).toHaveBeenCalled();
-        expect(block.blocks.sendStackToTrash).toHaveBeenCalled();
+        expect(block.blocks.extract).toHaveBeenCalledWith(false);
+        // Undo needs the dock the block had before it was pulled out.
+        expect(block.blocks.dockOf.mock.invocationCallOrder[0]).toBeLessThan(
+            block.blocks.extract.mock.invocationCallOrder[0]
+        );
+        expect(block.blocks.sendStackToTrash).toHaveBeenCalledWith(
+            block.blocks.blockList[block.blockIndex],
+            true,
+            { parent: 7, slot: 1 },
+            true
+        );
         expect(getDomElement("contextWheelDiv").style.display).toBe("none");
         expect(block.activity.textMsg).toHaveBeenCalledWith(
             "You can restore deleted blocks from the trash with the Restore From Trash button.",
             3000
+        );
+    });
+
+    test("trash keeps the block below a block at the top of a stack", () => {
+        const block = makeBlock();
+        block.blocks.dockOf.mockReturnValue({ parent: null, slot: null });
+
+        piemenuBlockContext(block);
+        global.wheelnav.mock.instances[0].navItems[2].navigateFunction();
+
+        const target = block.blocks.blockList[block.blockIndex];
+        expect(block.blocks.dockBelow).toHaveBeenCalledWith(target);
+        expect(block.blocks.dockBelow.mock.invocationCallOrder[0]).toBeLessThan(
+            block.blocks.extract.mock.invocationCallOrder[0]
+        );
+        expect(block.blocks.sendStackToTrash).toHaveBeenCalledWith(
+            target,
+            true,
+            { parent: null, slot: null, below: { block: 9, parent: 4, slot: 1 } },
+            true
         );
     });
 

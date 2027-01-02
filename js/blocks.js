@@ -1330,16 +1330,24 @@ class Blocks {
         /**
          * Extract the blocks
          * @public
+         * @param {boolean} [snap=true] - false leaves the block where it is instead
+         *     of moving it aside and docking it to whatever it lands near
          * @returns {void}
          */
-        this.extract = () => {
+        this.extract = (snap = true) => {
             if (this.activeBlock !== null) {
                 /** Don't extract silence blocks. */
                 if (this.blockList[this.activeBlock].name !== "rest2") {
                     const thisBlock = this.activeBlock;
 
                     const parentExpandableBlk = this.insideExpandableBlock(thisBlock);
-                    this._extractBlock(this.activeBlock, true);
+                    this._extractBlock(this.activeBlock, true, snap);
+                    // blockMoved() stops a running program; keep that without it.
+                    if (!snap && this.activity.turtles.running()) {
+                        this.activity.logo.doStopTurtles();
+                        const stopBtn = document.getElementById("stop");
+                        if (stopBtn) stopBtn.style.color = "white";
+                    }
 
                     this.addDefaultBlock(parentExpandableBlk, thisBlock);
                 }
@@ -1350,10 +1358,11 @@ class Blocks {
          * Pull a block from a stack, then readjust the docks.
          * @param - blk - blocks
          * @param - adjustDock - new variable
+         * @param {boolean} [snap=true] - see extract()
          * @private
          * @returns {void}
          */
-        this._extractBlock = async (blk, adjustDock) => {
+        this._extractBlock = async (blk, adjustDock, snap = true) => {
             /** Remove a single block from within a stack. */
             const blkObj = this.blockList[blk];
 
@@ -1408,8 +1417,10 @@ class Blocks {
                     this.blockList[firstConnection].connections[connectionIdx] = lastConnection;
                 }
 
-                this.moveStackRelative(blk, 4 * STANDARDBLOCKHEIGHT, 0);
-                this.blockMoved(blk);
+                if (snap) {
+                    this.moveStackRelative(blk, 4 * STANDARDBLOCKHEIGHT, 0);
+                    this.blockMoved(blk);
+                }
 
                 if (adjustDock && firstConnection !== null) {
                     this.adjustDocks(firstConnection, true);
@@ -1428,8 +1439,10 @@ class Blocks {
                     blkObj.connections[0] = null;
                 }
 
-                this.moveStackRelative(blk, 4 * STANDARDBLOCKHEIGHT, 0);
-                this.blockMoved(blk);
+                if (snap) {
+                    this.moveStackRelative(blk, 4 * STANDARDBLOCKHEIGHT, 0);
+                    this.blockMoved(blk);
+                }
             }
         };
 
@@ -9314,6 +9327,27 @@ class Blocks {
         };
 
         /**
+         * The block below a block in its stack and the dock it hangs from, which
+         * is on the hidden block at the end of a note.
+         * @param {Block} myBlock
+         * @public
+         * @returns {{block: number, parent: number, slot: number}|null}
+         */
+        this.dockBelow = myBlock => {
+            let owner = myBlock;
+            let below = last(owner.connections) ?? null;
+            if (below !== null && ["hidden", "hiddennoflow"].includes(this.blockList[below].name)) {
+                owner = this.blockList[below];
+                below = last(owner.connections) ?? null;
+            }
+            const slot = owner.connections.length - 1;
+            // Space and case blocks have their own dock types for the same end.
+            const flowBottom = ["in", "vspacein", "casein"];
+            if (below === null || !flowBottom.includes(owner.docks?.[slot]?.[2])) return null;
+            return { block: below, parent: owner.blockIndex, slot };
+        };
+
+        /**
          * Take the stack a move history entry is about (its block down to its
          * bottom) out of the stack it is docked in, then dock it onto dock or
          * leave it loose at x, y. The blocks below it close the gap, or filler
@@ -9691,7 +9725,14 @@ class Blocks {
                 this.activity.refreshCanvas();
             } else if (action.type === "trash") {
                 this.activity._restoreTrashById(action.blockId);
+                // Restoring moves the blocks, which marks a drag in progress.
+                this.isBlockMoving = false;
                 await this._dockStack(action.blockId, action.from);
+                // A block taken from the top of a stack goes back on top of it.
+                const below = action.from?.below;
+                if (below && this.blockList[below.block]?.connections[0] === null) {
+                    await this._dockStack(below.block, below);
+                }
             } else if (action.type === "restore") {
                 const block = this.blockList[action.blockId];
                 if (block) this.sendStackToTrash(block);
@@ -9740,7 +9781,19 @@ class Blocks {
                 this.activity.refreshCanvas();
             } else if (action.type === "trash") {
                 const block = this.blockList[action.blockId];
-                if (block) this.sendStackToTrash(block);
+                if (block) {
+                    // A block deleted from its context menu went to the trash on
+                    // its own, without the blocks below it.
+                    if (action.extracted) {
+                        const active = this.activeBlock;
+                        this.activeBlock = action.blockId;
+                        this.extract(false);
+                        this.activeBlock = active;
+                        this.sendStackToTrash(block, true, action.from);
+                    } else {
+                        this.sendStackToTrash(block);
+                    }
+                }
             } else if (action.type === "restore") {
                 const dock = this.trashPositions[action.blockId]?.dock;
                 this.activity._restoreTrashById(action.blockId);
@@ -9761,7 +9814,12 @@ class Blocks {
             this.isUndoingOrRedoing = false;
         };
 
-        this.sendStackToTrash = (myBlock, addToHistory = true, from = this.dockOf(myBlock)) => {
+        this.sendStackToTrash = (
+            myBlock,
+            addToHistory = true,
+            from = this.dockOf(myBlock),
+            extracted = false
+        ) => {
             /** First, hide the palettes as they may need updating. */
             for (const name of Object.keys(this.activity.palettes.dict)) {
                 this.activity.palettes.dict[name].hideMenu(true);
@@ -9797,7 +9855,8 @@ class Blocks {
                 this.actionHistory.push({
                     type: "trash",
                     blockId: thisBlock,
-                    from
+                    from,
+                    ...(extracted && { extracted: true })
                 });
                 this.redoActionHistory = [];
             }
