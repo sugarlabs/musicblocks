@@ -996,7 +996,7 @@ describe("Drawing - doArc", () => {
     test("should call _doArcPart for a 90-degree arc", () => {
         const arcSpy = jest.spyOn(painter, "_doArcPart");
         painter.doArc(90, 100);
-        expect(arcSpy).toHaveBeenCalledWith(90, 100);
+        expect(arcSpy).toHaveBeenCalledWith(90, 100, undefined);
         expect(arcSpy).toHaveBeenCalledTimes(1);
     });
 
@@ -1004,7 +1004,8 @@ describe("Drawing - doArc", () => {
         const arcSpy = jest.spyOn(painter, "_doArcPart");
         painter.doArc(180, 100);
         expect(arcSpy).toHaveBeenCalledTimes(2);
-        expect(arcSpy).toHaveBeenCalledWith(90, 100);
+        expect(arcSpy).toHaveBeenNthCalledWith(1, 90, 100, "first");
+        expect(arcSpy).toHaveBeenNthCalledWith(2, 90, 100, "last");
     });
 
     test("should break 360-degree arc into four 90-degree parts", () => {
@@ -1017,27 +1018,27 @@ describe("Drawing - doArc", () => {
         const arcSpy = jest.spyOn(painter, "_doArcPart");
         painter.doArc(135, 100);
         expect(arcSpy).toHaveBeenCalledTimes(2);
-        expect(arcSpy).toHaveBeenNthCalledWith(1, 90, 100);
-        expect(arcSpy).toHaveBeenNthCalledWith(2, 45, 100);
+        expect(arcSpy).toHaveBeenNthCalledWith(1, 90, 100, "first");
+        expect(arcSpy).toHaveBeenNthCalledWith(2, 45, 100, "last");
     });
 
     test("should handle negative angle by using factor -1", () => {
         const arcSpy = jest.spyOn(painter, "_doArcPart");
         painter.doArc(-90, 100);
-        expect(arcSpy).toHaveBeenCalledWith(-90, 100);
+        expect(arcSpy).toHaveBeenCalledWith(-90, 100, undefined);
     });
 
     test("should convert negative radius to positive", () => {
         const arcSpy = jest.spyOn(painter, "_doArcPart");
         painter.doArc(90, -50);
-        expect(arcSpy).toHaveBeenCalledWith(90, 50);
+        expect(arcSpy).toHaveBeenCalledWith(90, 50, undefined);
     });
 
     test("should handle small angle (less than 90)", () => {
         const arcSpy = jest.spyOn(painter, "_doArcPart");
         painter.doArc(45, 100);
         expect(arcSpy).toHaveBeenCalledTimes(1);
-        expect(arcSpy).toHaveBeenCalledWith(45, 100);
+        expect(arcSpy).toHaveBeenCalledWith(45, 100, undefined);
     });
 
     test("should handle zero angle", () => {
@@ -1494,6 +1495,62 @@ describe("Internal Drawing Helpers and Hollow Lines", () => {
             .split(" ")
             .map(point => Number(point.split(",")[1]));
         expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(140);
+    });
+
+    describe("a hollow line drawn in parts has round ends only at its two ends", () => {
+        // Where a cap passes: the middle of a round end, one half-width past the line.
+        const capsAt = (x, y) =>
+            [...painter.svgOutput.matchAll(/(-?[\d.]+(?:e-?\d+)?),(-?[\d.]+(?:e-?\d+)?)/g)].filter(
+                ([, px, py]) => Math.hypot(px - x, py - y) < 1e-6
+            ).length;
+
+        beforeEach(() => {
+            flipY();
+            painter.wrap = false;
+            painter.stroke = 42; // The round ends reach (42 - 2) / 2 = 20 past the line.
+        });
+
+        test("Forward", () => {
+            painter.doStartHollowLine();
+            painter.doForward(100, "first");
+            painter.doForward(100, "middle");
+            painter.doForward(100, "last");
+
+            expect(capsAt(0, 20)).toBe(1);
+            expect(capsAt(0, -320)).toBe(1);
+            for (const y of [-80, -120, -180, -220]) {
+                expect(capsAt(0, y)).toBe(0);
+            }
+            // Both sides are still there in the middle part.
+            expect(capsAt(-20, -200)).toBeGreaterThan(0);
+            expect(capsAt(20, -200)).toBeGreaterThan(0);
+        });
+
+        test.each([
+            ["right", 1],
+            ["left", -1]
+        ])("Arc to the %s, also when it is longer than 90 degrees", (_name, side) => {
+            painter.doStartHollowLine();
+            painter.doArc(side * 180, 100);
+
+            expect(capsAt(0, 20)).toBe(1);
+            expect(capsAt(side * 200, 20)).toBe(1);
+            // The join is at the top, where the arc goes sideways.
+            expect(capsAt(side * 80, -100)).toBe(0);
+            expect(capsAt(side * 120, -100)).toBe(0);
+            expect(capsAt(side * 100, -120)).toBeGreaterThan(0);
+            expect(capsAt(side * 100, -80)).toBeGreaterThan(0);
+        });
+
+        test("every part stays closed inside a fill", () => {
+            painter.doStartFill();
+            painter.doStartHollowLine();
+            painter.doForward(100, "first");
+            painter.doForward(100, "last");
+
+            expect(capsAt(0, -80)).toBe(1);
+            expect(capsAt(0, -120)).toBe(1);
+        });
     });
 
     test("_arc should support invert = false", () => {

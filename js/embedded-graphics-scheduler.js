@@ -459,6 +459,19 @@ class EmbeddedGraphicsScheduler {
         }
     }
 
+    /**
+     * Tells the painter which part of a line a step draws.
+     *
+     * @param {number} t - Step number, from 0.
+     * @param {number} steps - How many steps draw the line.
+     * @returns {string|undefined} undefined when one step draws the whole line.
+     */
+    _linePart(t, steps) {
+        if (steps === 1) return undefined;
+        if (t === 0) return "first";
+        return t === steps - 1 ? "last" : "middle";
+    }
+
     _forward(tur, suppressOutput, turtle, b, waitTime, stepTime, sign, wrap) {
         // Read once, when the first step runs, after the graphics before it.
         let arg = null;
@@ -479,12 +492,7 @@ class EmbeddedGraphicsScheduler {
             for (let t = 0; t < NOTEDIV / tur.singer.dispatchFactor; t++) {
                 const deltaTime = waitTime + t * stepTime * tur.singer.dispatchFactor;
                 const steps = NOTEDIV / tur.singer.dispatchFactor;
-                let phase = "middle";
-                if (t === 0) {
-                    phase = "first";
-                } else if (t === Math.ceil(NOTEDIV / tur.singer.dispatchFactor) - 1) {
-                    phase = "last";
-                }
+                const phase = this._linePart(t, steps);
                 this._runLater(
                     tur,
                     deltaTime,
@@ -590,7 +598,7 @@ class EmbeddedGraphicsScheduler {
                 const deltaTime = waitTime + t * stepTime * tur.singer.dispatchFactor;
                 const steps = NOTEDIV / tur.singer.dispatchFactor;
                 this._runLater(tur, deltaTime, readArgs, (angle, radius) =>
-                    tur.painter.doArc(angle / steps, radius)
+                    tur.painter.doArc(angle / steps, radius, this._linePart(t, steps))
                 );
             }
         }
