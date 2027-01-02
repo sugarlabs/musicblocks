@@ -3077,8 +3077,10 @@ describe("scalePatternToEDO", () => {
         expect(scalePatternToEDO(major, 31)).toEqual([5, 5, 3, 5, 5, 5, 3]);
     });
 
-    it("clamps steps to a minimum of 1 for small EDOs", () => {
-        expect(scalePatternToEDO(major, 5)).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    it("omits collapsed degrees for small EDOs so the pattern sums to the octave", () => {
+        const steps = scalePatternToEDO(major, 5);
+        expect(steps).toEqual([1, 1, 1, 1, 1]);
+        expect(steps.reduce((a, b) => a + b, 0)).toBe(5);
     });
 
     it("scales a 19-summing pattern down to 12 (mismatched-request direction)", () => {
@@ -3424,11 +3426,13 @@ describe("buildScale with explicit EDO", () => {
         ]);
     });
 
-    it("clamps steps for 5-EDO so the scale never gets stuck", () => {
+    it("closes the octave in 5-EDO without repeating degrees at the same pitch", () => {
         const [scale, steps] = buildScale("C major", 5);
-        expect(steps).toEqual([1, 1, 1, 1, 1, 1, 1]);
-        expect(scale[0]).toBe("C");
-        expect(scale.length).toBe(8);
+        expect(steps).toEqual([1, 1, 1, 1, 1]);
+        expect(steps.reduce((a, b) => a + b, 0)).toBe(5);
+        expect(scale).toEqual(["C", "D", "E", "G", "A", "C"]);
+        expect(nthDegreeToPitch("C major", 6, 5)).toEqual(["C", 1]);
+        expect(nthDegreeToPitch("C major", 1, 5)).toEqual(["C", 0]);
     });
 
     it("keeps the 12-EDO result identical when edo is 12", () => {
@@ -3606,7 +3610,7 @@ describe("buildScale with explicit EDO", () => {
             expect(_getStepSize("C♭ major", "C", "up", 0, "equal", 5)).toBe(1);
             expect(getInterval(2, "C♭ major", "C", 5)).toBe(2);
             expect(getModeLength("C♭ major", 5)).toBe(getModePattern("major", 5).length);
-            expect(getModeLength("C♭ major", 5)).toBe(7);
+            expect(getModeLength("C♭ major", 5)).toBe(5);
             expect(nthDegreeToPitch("C♭ major", 1, 5)).toEqual(["C", 0]);
             expect(scaleDegreeToPitchMapping("C♭ major", 1, false, null, 5)).toBe("C");
         });

@@ -153,7 +153,7 @@ describe("musicutils-modecore", () => {
                 );
             }
             // Valid EDOs are unchanged, boundaries included.
-            expect(modecore.getModePattern("major", 1)).toEqual([1, 1, 1, 1, 1, 1, 1]);
+            expect(modecore.getModePattern("major", 1)).toEqual([1]);
             expect(modecore.getModePattern("major", 19)).toEqual([3, 3, 2, 3, 3, 3, 2]);
             expect(modecore.getModePattern("major", 256).reduce((a, b) => a + b, 0)).toBe(256);
         });

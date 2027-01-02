@@ -1324,27 +1324,50 @@ var getNoteFromSolfege = (
  * @param {number} edo - Pitches per octave.
  * @param {string} syllable - The natural syllable, do to ti.
  * @param {number} accidental - Chromatic steps the syllable adds (♯ +1, 𝄫 -2, …).
- * @returns {string|null} The note name, or null when the scale isn't seven notes
- *     or the temperament has no name for the altered degree.
+ * @returns {string|null} The note name, or null when the scale isn't a
+ *     seven-degree mode (including when compressed into a smaller EDO) or the
+ *     temperament has no name for the altered degree.
  */
 const _movableDegreeName = (keySignature, edo, syllable, accidental) => {
+    const buildScaleModule =
+        typeof require !== "undefined" ? require("./musicutils-buildscale") : null;
     const buildScaleFn =
         typeof buildScale === "function"
             ? buildScale
-            : typeof require !== "undefined"
-              ? require("./musicutils-buildscale").buildScale
+            : buildScaleModule
+              ? buildScaleModule.buildScale
+              : null;
+    const nthDegreeFn =
+        typeof nthDegreeToPitch === "function"
+            ? nthDegreeToPitch
+            : buildScaleModule
+              ? buildScaleModule.nthDegreeToPitch
               : null;
     const scale = buildScaleFn ? buildScaleFn(keySignature, edo)[0] : [];
     const degree = SOLFEGENAMES.indexOf(syllable);
+    if (degree === -1) {
+        return null;
+    }
+
+    let name;
     // Any seven-note scale names its degrees, even when an EDO without double
     // sharps spells one with a letter twice: E♯ major in 19 EDO is E♯ G♭ A♭ A♯ B♯
     // D♭ E♭ (F𝄪 is G♭ there), and the 12-EDO fallback, F G A A♯ C D E, is
     // another set of pitches.
-    if (scale.length !== 8 || degree === -1) {
-        return null;
+    if (scale.length === 8) {
+        name = scale[degree];
+    } else {
+        // Seven-degree modes compressed into fewer EDO steps (e.g. major in
+        // 5-EDO): still name do–ti by scale degree, including carry into the
+        // next octave. Pentatonic and other native short modes keep the null
+        // fallback to the 12-EDO lists.
+        const mode = keySignatureToMode(keySignature)[1];
+        const nativePattern = MUSICALMODES[mode];
+        if (!nativePattern || nativePattern.length !== 7 || !nthDegreeFn) {
+            return null;
+        }
+        name = nthDegreeFn(keySignature, degree + 1, edo)[0];
     }
-
-    const name = scale[degree];
     let alteration = accidental;
     for (const sign of name.slice(1)) {
         alteration += { [SHARP]: 1, [FLAT]: -1, [DOUBLESHARP]: 2, [DOUBLEFLAT]: -2 }[sign] || 0;
