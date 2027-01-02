@@ -914,6 +914,19 @@ describe("Sampler Widget", () => {
             addSpy.mockRestore();
         });
 
+        test("cents panel text stays dark on its fixed light background", () => {
+            widget.init(mockActivity, 1);
+            widget.centsSliderBtn.onclick();
+
+            const container = docById("centAdjustmentContainer");
+            expect(container.style.color).toBe("rgb(40, 40, 40)");
+
+            const resetButton = [...container.querySelectorAll("button")].find(
+                button => button.textContent === "Reset"
+            );
+            expect(resetButton.style.color).toBe("var(--color-selector-text)");
+        });
+
         test("playback resets its button when it completes synchronously", () => {
             widget.init(mockActivity, 1);
             widget.recordingURL = "recording-url";

@@ -952,6 +952,7 @@ const SamplerUI = {
                     centAdjustmentContainer.classList.add("mb-w-full");
                     centAdjustmentContainer.style.height = "100%";
                     centAdjustmentContainer.style.backgroundColor = "#d8d8d8"; // Grey color to match tuner
+                    centAdjustmentContainer.style.color = "#282828";
                     centAdjustmentContainer.style.zIndex = "1000";
 
                     // Create the value display (centered at top)
@@ -1081,7 +1082,7 @@ const SamplerUI = {
                     resetButton.style.padding = "10px 20px";
                     resetButton.style.backgroundColor =
                         platformColor.selectorBackground || "#808080";
-                    resetButton.style.color = "white";
+                    resetButton.style.color = "var(--color-selector-text)";
                     resetButton.style.border = "none";
                     resetButton.style.borderRadius = "5px";
                     resetButton.style.cursor = "pointer";
