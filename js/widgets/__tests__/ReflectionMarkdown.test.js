@@ -137,6 +137,51 @@ describe("ReflectionMarkdown", () => {
             expect(doc.querySelector("img")).toBeNull();
             expect(doc.textContent).toBe("<script>alert(1)</script><img src=x>");
         });
+
+        test("handles multiple links on one line and leaves broken links as text", () => {
+            const doc = parse(
+                reflection.mdToHTML(
+                    "[one](https://example.com/1) and [two](https://example.com/2)\n" +
+                        "[unclosed](https://example.com\n" +
+                        "[missing\n](https://example.com/3)\n" +
+                        "[a](https://example.com/a)\u2028[b](https://example.com/b)"
+                )
+            );
+            const links = Array.from(doc.querySelectorAll("a"));
+
+            expect(links.map(a => [a.textContent, a.getAttribute("href")])).toEqual([
+                ["one", "https://example.com/1"],
+                ["two", "https://example.com/2"],
+                ["a", "https://example.com/a"],
+                ["b", "https://example.com/b"]
+            ]);
+            expect(doc.textContent).toContain("[unclosed](https://example.com");
+            expect(doc.textContent).toContain("[missing");
+        });
+
+        test("parses repeated unclosed link syntax in linear time", () => {
+            const samples = [
+                "[a](".repeat(2000),
+                "[a](b".repeat(2000),
+                "[a".repeat(8000),
+                "[a\n".repeat(5000) + "[ok](https://example.com)"
+            ];
+
+            for (const input of samples) {
+                const start = Date.now();
+                const html = reflection.mdToHTML(input);
+                const elapsed = Date.now() - start;
+
+                expect(elapsed).toBeLessThan(1000);
+                if (input.endsWith(")")) {
+                    const links = parse(html).querySelectorAll("a");
+                    expect(links).toHaveLength(1);
+                    expect(links[0].getAttribute("href")).toBe("https://example.com");
+                } else {
+                    expect(parse(html).querySelectorAll("a")).toHaveLength(0);
+                }
+            }
+        });
     });
 
     describe("sanitizeHTML", () => {
