@@ -3003,6 +3003,255 @@ describe("Block Foundation", () => {
         });
     });
 
+    describe("dragging in play only mode", () => {
+        let origAnnounce;
+        let origHasMouse;
+        let origDocById;
+        let origHideDOMLabel;
+
+        beforeEach(() => {
+            jest.useFakeTimers();
+            origAnnounce = global.announceToScreenReader;
+            global.announceToScreenReader = jest.fn();
+            origHasMouse = window.hasMouse;
+            origDocById = global.docById;
+            origHideDOMLabel = global.hideDOMLabel;
+            window.hasMouse = false;
+            global.docById = jest.fn().mockReturnValue({ style: { display: "none" } });
+            global.hideDOMLabel = jest.fn();
+            document.body.classList.add("play-only");
+        });
+
+        afterEach(() => {
+            document.body.classList.remove("play-only");
+            global.announceToScreenReader = origAnnounce;
+            window.hasMouse = origHasMouse;
+            global.docById = origDocById;
+            global.hideDOMLabel = origHideDOMLabel;
+            jest.useRealTimers();
+        });
+
+        const makeBlock = (parent, hasValueLabel = false) => {
+            const handlers = {};
+            const block = new Block(mockProtoBlock, mockBlocks);
+            block.blockIndex = 3;
+            block.connections = [parent, null];
+            block.container = {
+                x: 100,
+                y: 100,
+                children: [],
+                on: jest.fn((type, handler) => {
+                    handlers[type] = handler;
+                }),
+                setChildIndex: jest.fn()
+            };
+            block._calculateBlockHitArea = jest.fn();
+            block._setDragGroupTrashHoverScale = jest.fn();
+            block._checkWidgets = jest.fn();
+            block._changeLabel = jest.fn();
+            block._doOpenMedia = jest.fn();
+            block.hasValueDrivenLabel = jest.fn().mockReturnValue(hasValueLabel);
+            block.isValueBlock = jest.fn().mockReturnValue(false);
+            block.isCollapsible = jest.fn().mockReturnValue(false);
+
+            Object.assign(mockBlocks, {
+                _cachedDragGroup: [3],
+                adjustDocks: jest.fn(),
+                blockMoved: jest.fn(),
+                cacheDragGroup: jest.fn(),
+                clearCachedDragGroup: jest.fn(),
+                clearLongPress: jest.fn(),
+                findDockCandidate: jest.fn().mockReturnValue({}),
+                findTopBlock: jest.fn().mockReturnValue(0),
+                getLongPressStatus: jest.fn().mockReturnValue(false),
+                hideSnapIndicator: jest.fn(),
+                invalidateTopBlockCache: jest.fn(),
+                moveBlockRelativeBatched: jest.fn(),
+                raiseStackToTop: jest.fn(),
+                scheduleCheckBounds: jest.fn(),
+                sendStackToTrash: jest.fn(),
+                showSnapIndicator: jest.fn(),
+                syncDragGroupSpatialGrid: jest.fn(),
+                triggerLongPress: jest.fn(),
+                unhighlight: jest.fn(),
+                _updateViewportCulling: jest.fn()
+            });
+            Object.assign(block.activity, {
+                blocksContainer: { y: 0 },
+                closeHelpfulWheel: jest.fn(),
+                getStageScale: jest.fn().mockReturnValue(1),
+                scrollBlockContainer: false,
+                toolbar: { highlightStop: jest.fn() },
+                trashcan: {
+                    show: jest.fn(),
+                    hide: jest.fn(),
+                    overTrashcan: jest.fn().mockReturnValue(false),
+                    startHighlightAnimation: jest.fn(),
+                    stopHighlightAnimation: jest.fn()
+                },
+                textMsg: jest.fn(),
+                turtleBlocksScale: 1,
+                turtles: { running: jest.fn().mockReturnValue(false) }
+            });
+            block.activity.logo.runLogoCommands = jest.fn();
+            block.activity.logo.synth.resume = jest.fn();
+
+            block._loadEventHandlers();
+            return { block, handlers };
+        };
+
+        // EaselJS dispatches click before pressup, and only when the finger is
+        // still over the block it started on.
+        const drag = (handlers, distance, releasedOnBlock = true) => {
+            const end = { stageX: 100 + distance, stageY: 100 };
+            handlers.mousedown({ stageX: 100, stageY: 100, nativeEvent: { button: 0 } });
+            handlers.pressmove({ ...end, nativeEvent: { preventDefault: jest.fn() } });
+            if (releasedOnBlock) {
+                handlers.click({ ...end, nativeEvent: { button: 0 } });
+            }
+            handlers.pressup(end);
+        };
+
+        it("keeps a joined block in its stack and does not run the project", () => {
+            const { block, handlers } = makeBlock(2);
+
+            drag(handlers, 60);
+
+            expect(mockBlocks.moveBlockRelativeBatched).not.toHaveBeenCalled();
+            expect(mockBlocks.blockMoved).not.toHaveBeenCalled();
+            expect(block.activity.logo.runLogoCommands).not.toHaveBeenCalled();
+        });
+
+        it("does not open a pie menu when the finger slides over a value", () => {
+            const { block, handlers } = makeBlock(2, true);
+
+            drag(handlers, 15);
+            drag(handlers, 15, false);
+
+            expect(mockBlocks.moveBlockRelativeBatched).not.toHaveBeenCalled();
+            expect(block._changeLabel).not.toHaveBeenCalled();
+        });
+
+        it("does not open the block menu when a slide ends in a long press", () => {
+            const { handlers } = makeBlock(2);
+
+            handlers.mousedown({ stageX: 100, stageY: 100, nativeEvent: { button: 0 } });
+            handlers.pressmove({
+                stageX: 160,
+                stageY: 100,
+                nativeEvent: { preventDefault: jest.fn() }
+            });
+            jest.advanceTimersByTime(5000);
+
+            expect(mockBlocks.triggerLongPress).not.toHaveBeenCalled();
+        });
+
+        it("still runs the project on a tap with a little jitter", () => {
+            const { block, handlers } = makeBlock(2);
+
+            drag(handlers, 4);
+
+            expect(mockBlocks.moveBlockRelativeBatched).not.toHaveBeenCalled();
+            expect(block.activity.logo.runLogoCommands).toHaveBeenCalledWith(0);
+        });
+
+        it("takes a tap on the collapse button after a slide that left the block", () => {
+            const { block, handlers } = makeBlock(2);
+            block.isCollapsible.mockReturnValue(true);
+            block.collapseToggle = jest.fn();
+            drag(handlers, 60, false);
+
+            const bounds = { contains: () => true };
+            block.collapseButtonBitmap = { getBounds: () => bounds };
+            block.expandButtonBitmap = { getBounds: () => bounds };
+            block.container.globalToLocal = jest.fn().mockReturnValue({ x: 0, y: 0 });
+            handlers.mousedown({ stageX: 100, stageY: 100, nativeEvent: { button: 0 } });
+            handlers.click({ stageX: 100, stageY: 100, nativeEvent: { button: 0 } });
+
+            expect(block.collapseToggle).toHaveBeenCalledTimes(1);
+        });
+
+        it("does not open the file chooser when a finger flicks over a media block", () => {
+            const { block, handlers } = makeBlock(2);
+            block.name = "media";
+
+            drag(handlers, 60);
+            drag(handlers, 60, false);
+
+            expect(block._doOpenMedia).not.toHaveBeenCalled();
+            expect(block.activity.logo.runLogoCommands).not.toHaveBeenCalled();
+        });
+
+        it("still opens the file chooser on a tap on a media block", () => {
+            const { block, handlers } = makeBlock(2);
+            block.name = "media";
+            const point = { stageX: 103, stageY: 100 };
+
+            handlers.mousedown({ stageX: 100, stageY: 100, nativeEvent: { button: 0 } });
+            handlers.pressmove({ ...point, nativeEvent: { preventDefault: jest.fn() } });
+            jest.advanceTimersByTime(250);
+            handlers.click({ ...point, nativeEvent: { button: 0 } });
+            handlers.pressup(point);
+
+            expect(block._doOpenMedia).toHaveBeenCalledTimes(1);
+            expect(block.activity.logo.runLogoCommands).not.toHaveBeenCalled();
+        });
+
+        it("does not announce a block as picked up when it stays in its stack", () => {
+            window.hasMouse = true;
+            const { handlers } = makeBlock(2);
+
+            drag(handlers, 60);
+
+            expect(global.announceToScreenReader).not.toHaveBeenCalled();
+        });
+
+        it("moves a whole stack by its top block without docking it", () => {
+            const { handlers } = makeBlock(null);
+
+            drag(handlers, 60);
+
+            expect(mockBlocks.moveBlockRelativeBatched).toHaveBeenCalledWith(3, 60, 0, true);
+            expect(mockBlocks.showSnapIndicator).not.toHaveBeenCalled();
+            expect(mockBlocks.blockMoved).not.toHaveBeenCalled();
+        });
+
+        it("does not delete a stack that is released over the trash", () => {
+            const { block, handlers } = makeBlock(null);
+            const { trashcan } = block.activity;
+            trashcan.overTrashcan.mockReturnValue(true);
+
+            drag(handlers, 60);
+
+            expect(trashcan.show).not.toHaveBeenCalled();
+            expect(trashcan.startHighlightAnimation).not.toHaveBeenCalled();
+            expect(mockBlocks.sendStackToTrash).not.toHaveBeenCalled();
+        });
+
+        it("still docks a dragged block when play only mode is off", () => {
+            document.body.classList.remove("play-only");
+            const { block, handlers } = makeBlock(2);
+
+            drag(handlers, 60);
+
+            expect(block.activity.trashcan.show).toHaveBeenCalled();
+            expect(mockBlocks.moveBlockRelativeBatched).toHaveBeenCalledWith(3, 60, 0, true);
+            expect(mockBlocks.showSnapIndicator).toHaveBeenCalled();
+            expect(mockBlocks.blockMoved).toHaveBeenCalledWith(3);
+        });
+
+        it("still deletes a stack over the trash when play only mode is off", () => {
+            document.body.classList.remove("play-only");
+            const { block, handlers } = makeBlock(null);
+            block.activity.trashcan.overTrashcan.mockReturnValue(true);
+
+            drag(handlers, 60);
+
+            expect(mockBlocks.sendStackToTrash).toHaveBeenCalledWith(block);
+            expect(mockBlocks.blockMoved).not.toHaveBeenCalled();
+        });
+    });
+
     describe("_checkWidgets()", () => {
         let getElementsSpy;
 

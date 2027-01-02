@@ -318,6 +318,7 @@ class Block {
         this._trashHoverScaled = false;
         this._trashHoverGroupState = null;
         this._dragPointerDown = false;
+        this._playOnlyDrag = false;
         this.accessibleElement = null;
     }
 
@@ -3722,6 +3723,10 @@ class Block {
             this._dragPointerDown = true;
             _dragSpatialGridDirty = false;
 
+            // Play only mode is for playing a project, not for editing it. A drag can
+            // move a whole stack to another place, but it cannot change the project.
+            this._playOnlyDrag = document.body.classList.contains("play-only");
+
             // Track time for detecting long pause...
             that.blocks.mouseDownTime = new Date().getTime();
 
@@ -3762,7 +3767,9 @@ class Block {
             }
 
             // Always show the trash when there is a block selected,
-            that.activity.trashcan.show();
+            if (!that._playOnlyDrag) {
+                that.activity.trashcan.show();
+            }
 
             // Raise entire stack to the top.
             that.blocks.raiseStackToTop(thisBlock);
@@ -3875,6 +3882,7 @@ class Block {
             const hasValueLabel =
                 typeof that.hasValueDrivenLabel === "function" && that.hasValueDrivenLabel();
             const dragDistance = hasValueLabel ? Math.hypot(movedDx, movedDy) : 0;
+            const staysInStack = that._playOnlyDrag && that.connections[0] !== null;
 
             if (window.hasMouse) {
                 const hitThreshold = hasValueLabel ? dragDistance > 8 : movedDx + movedDy > 5;
@@ -3884,7 +3892,7 @@ class Block {
                         suppressClickAfterDrag = true;
                     }
                     // Announce block drag to screen readers (screen reader only, no visual message)
-                    if (!that._announced) {
+                    if (!that._announced && !staysInStack) {
                         that._announced = true;
                         const blockLabel =
                             (that.protoblock.staticLabels && that.protoblock.staticLabels[0]) ||
@@ -3923,6 +3931,10 @@ class Block {
                 } else {
                     setTimeout(checkMoved, 200);
                 }
+            }
+
+            if (staysInStack) {
+                return;
             }
 
             const oldX = that.container.x;
@@ -3976,10 +3988,12 @@ class Block {
             _dragSpatialGridDirty ||= dx !== 0 || dy !== 0;
 
             // If we are over the trash, warn the user.
-            const overTrash = that.activity.trashcan.overTrashcan(
-                event.stageX / that.activity.turtleBlocksScale,
-                event.stageY / that.activity.turtleBlocksScale
-            );
+            const overTrash =
+                !that._playOnlyDrag &&
+                that.activity.trashcan.overTrashcan(
+                    event.stageX / that.activity.turtleBlocksScale,
+                    event.stageY / that.activity.turtleBlocksScale
+                );
             if (overTrash) {
                 that.activity.trashcan.startHighlightAnimation();
             } else {
@@ -3990,7 +4004,11 @@ class Block {
             // 16ms corresponds to one frame at ~60fps (1000ms / 60 ≈ 16.6ms), preventing
             // expensive spatial dock candidate scans on every high-frequency pointer move event.
             const SNAP_CHECK_INTERVAL_MS = 16;
-            if (!overTrash && typeof that.blocks.findDockCandidate === "function") {
+            if (
+                !overTrash &&
+                !that._playOnlyDrag &&
+                typeof that.blocks.findDockCandidate === "function"
+            ) {
                 if (
                     !that.blocks._lastSnapCheckTime ||
                     now - that.blocks._lastSnapCheckTime >= SNAP_CHECK_INTERVAL_MS
@@ -4193,7 +4211,9 @@ class Block {
 
         this._clearLongPress(true);
 
-        if (moved && dragEnded) {
+        if (moved && dragEnded && this._playOnlyDrag) {
+            // In play only mode, nothing is dropped on another block or on the trash.
+        } else if (moved && dragEnded) {
             // Check if block is in the trash.
             if (
                 this.activity.trashcan.overTrashcan(
