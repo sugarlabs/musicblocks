@@ -296,14 +296,14 @@ class PitchSlider {
             const freqLabel = document.createElement("div");
             freqLabel.className = "wfbtItem";
             toolBarDiv.appendChild(freqLabel);
-            slider.setAttribute(
-                "aria-label",
-                _("Pitch slider %s").replace("%s", String(Number(id) + 1))
-            );
+            const sliderName = _("Pitch slider %s").replace("%s", String(Number(id) + 1));
+            slider.setAttribute("aria-label", sliderName);
             const updateFrequencyLabel = () => {
                 const formatted = String(parseFloat(Number(this.frequencies[id]).toFixed(2)));
+                const hzText = _("%s Hz").replace("%s", formatted);
                 freqLabel.textContent = formatted;
-                slider.setAttribute("aria-valuetext", _("%s Hz").replace("%s", formatted));
+                slider.setAttribute("aria-valuetext", hzText);
+                return hzText;
             };
             updateFrequencyLabel();
 
@@ -314,7 +314,7 @@ class PitchSlider {
                     this.frequencies[id],
                     Tone.now() + 0.05
                 );
-                updateFrequencyLabel();
+                const hzText = updateFrequencyLabel();
                 if (
                     this.isReferencePlaying &&
                     (this.activeSlider === null || this.activeSlider === id)
@@ -323,15 +323,20 @@ class PitchSlider {
                 } else {
                     this._updateReferenceButtons();
                 }
+                return hzText;
             };
 
             slider.oninput = () => {
                 if (this.isReferencePlaying) {
-                    changeFreq();
+                    const hzText = changeFreq();
+                    if (slider._fromKeyboard) {
+                        announceToScreenReader(hzText, { interrupt: true });
+                    }
                     return;
                 }
                 if (slider._fromKeyboard) {
-                    changeFreq();
+                    const hzText = changeFreq();
+                    announceToScreenReader(hzText, { interrupt: true });
                     oscillators[id].triggerAttackRelease(this.frequencies[id], "4n");
                     return;
                 }
@@ -343,48 +348,72 @@ class PitchSlider {
                 oscillators[id].triggerRelease();
             };
 
-            this.widgetWindow.addButton(
-                "up.svg",
-                PitchSlider.ICONSIZE,
-                _("Move up"),
-                toolBarDiv
+            const labelButtonForSlider = (btn, label) => {
+                if (btn && typeof btn.setAttribute === "function") {
+                    btn.setAttribute(
+                        "aria-label",
+                        _("%s, %s").replace("%s", label).replace("%s", sliderName)
+                    );
+                }
+                return btn;
+            };
+
+            labelButtonForSlider(
+                this.widgetWindow.addButton(
+                    "up.svg",
+                    PitchSlider.ICONSIZE,
+                    _("Move up"),
+                    toolBarDiv
+                ),
+                _("Move up")
             ).onclick = () => {
                 this.activeSlider = id;
                 slider.value = this._stepFrequency(slider.value, 1, semitone, min, max, stepBase);
-                changeFreq();
+                const hzText = changeFreq();
+                announceToScreenReader(hzText, { interrupt: true });
                 if (!this.isReferencePlaying) {
                     oscillators[id].triggerAttackRelease(this.frequencies[id], "4n");
                 }
             };
 
-            this.widgetWindow.addButton(
-                "down.svg",
-                PitchSlider.ICONSIZE,
-                _("Move down"),
-                toolBarDiv
+            labelButtonForSlider(
+                this.widgetWindow.addButton(
+                    "down.svg",
+                    PitchSlider.ICONSIZE,
+                    _("Move down"),
+                    toolBarDiv
+                ),
+                _("Move down")
             ).onclick = () => {
                 this.activeSlider = id;
                 slider.value = this._stepFrequency(slider.value, -1, semitone, min, max, stepBase);
-                changeFreq();
+                const hzText = changeFreq();
+                announceToScreenReader(hzText, { interrupt: true });
                 if (!this.isReferencePlaying) {
                     oscillators[id].triggerAttackRelease(this.frequencies[id], "4n");
                 }
             };
 
-            this.widgetWindow.addButton(
-                "export-chunk.svg",
-                PitchSlider.ICONSIZE,
-                _("Save"),
-                toolBarDiv
+            labelButtonForSlider(
+                this.widgetWindow.addButton(
+                    "export-chunk.svg",
+                    PitchSlider.ICONSIZE,
+                    _("Save"),
+                    toolBarDiv
+                ),
+                _("Save")
             ).onclick = () => {
                 this._save(this.frequencies[id]);
             };
 
-            this.widgetWindow.addButton(
-                "reload.svg",
-                PitchSlider.ICONSIZE,
-                _("Reset"),
-                toolBarDiv
+            labelButtonForSlider(
+                this.widgetWindow.addButton(
+                    "reload.svg",
+                    PitchSlider.ICONSIZE,
+                    _("Reset"),
+                    toolBarDiv
+                ),
+                _("Reset")
             ).onclick = () => {
                 this.activeSlider = id;
                 const initialFreq =
@@ -392,7 +421,11 @@ class PitchSlider {
                         ? this.initialFrequencies[id]
                         : PitchSlider.DEFAULT_FREQUENCY;
                 slider.value = initialFreq;
-                changeFreq();
+                const hzText = changeFreq();
+                announceToScreenReader(
+                    _("%s reset to %s").replace("%s", sliderName).replace("%s", hzText),
+                    { interrupt: true }
+                );
                 if (!this.isReferencePlaying) {
                     oscillators[id].triggerAttackRelease(this.frequencies[id], "4n");
                 }

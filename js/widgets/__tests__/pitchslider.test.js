@@ -81,7 +81,15 @@ const createMockWidgetWindow = () => {
             dispatchEvent: jest.fn()
         })),
         addButton: jest.fn().mockImplementation((img, size, tip, parent) => {
-            const btn = { onclick: null, tip };
+            const attrs = {};
+            const btn = {
+                onclick: null,
+                tip,
+                setAttribute: jest.fn((name, value) => {
+                    attrs[name] = value;
+                }),
+                getAttribute: jest.fn(name => attrs[name])
+            };
             buttons.push(btn);
             return btn;
         }),
@@ -451,6 +459,48 @@ describe("PitchSlider Widget", () => {
 
             slider.widgetWindow.getButtons()[8].onclick();
             expect(second.setAttribute).toHaveBeenLastCalledWith("aria-valuetext", "440 Hz");
+        });
+
+        test("labels per-slider toolbar buttons and announces keyboard and reset changes", () => {
+            slider.frequencies = [392, 440];
+            slider.init(activityMock);
+
+            const buttons = slider.widgetWindow.getButtons();
+            expect(buttons[0].getAttribute("aria-label")).toBe("Move up, Pitch slider 1");
+            expect(buttons[1].getAttribute("aria-label")).toBe("Move down, Pitch slider 1");
+            expect(buttons[2].getAttribute("aria-label")).toBe("Save, Pitch slider 1");
+            expect(buttons[3].getAttribute("aria-label")).toBe("Reset, Pitch slider 1");
+            expect(buttons[5].getAttribute("aria-label")).toBe("Move up, Pitch slider 2");
+            expect(buttons[8].getAttribute("aria-label")).toBe("Reset, Pitch slider 2");
+
+            global.announceToScreenReader.mockClear();
+            slider.isActive = true;
+            slider.activeSlider = "1";
+            global.window.widgetWindows.focused = slider.widgetWindow;
+            global.document.activeElement = slider.sliders[1];
+
+            slider.sliders[1].dispatchEvent = jest.fn(() => {
+                if (typeof slider.sliders[1].oninput === "function") {
+                    slider.sliders[1].oninput();
+                }
+            });
+
+            const arrowUp = {
+                key: "ArrowUp",
+                preventDefault: jest.fn(),
+                stopPropagation: jest.fn()
+            };
+            slider._keyHandler(arrowUp);
+            expect(global.announceToScreenReader).toHaveBeenCalledWith("466.16 Hz", {
+                interrupt: true
+            });
+
+            global.announceToScreenReader.mockClear();
+            buttons[8].onclick();
+            expect(global.announceToScreenReader).toHaveBeenCalledWith(
+                "Pitch slider 2 reset to 440 Hz",
+                { interrupt: true }
+            );
         });
 
         test("creates separate slider for each frequency", () => {
