@@ -554,7 +554,8 @@ class SaveInterface {
         let description = _("No description provided");
         const planet = this.getPlanetInterface();
         if (planet && typeof planet.getCurrentProjectDescription === "function") {
-            description = planet.getCurrentProjectDescription();
+            // Only published projects have a description; the rest keep the default.
+            description = planet.getCurrentProjectDescription() || description;
         }
         // let author = '';
         // Currently we're using anonymous for authors - not storing names.
