@@ -210,6 +210,18 @@ describe("setupEnsembleBlocks", () => {
                 return mockTurtles[index];
             }),
             getTurtleCount: jest.fn(() => 3),
+            getCountableTurtles: jest.fn(() => {
+                const claimed = new Set();
+                mockTurtles.forEach((turtle, index) => {
+                    const companion = turtle.companionTurtle;
+                    if (companion !== undefined && companion !== index) {
+                        claimed.add(companion);
+                    }
+                });
+                return mockTurtles.filter(
+                    (turtle, index) => !turtle.inTrash && !claimed.has(index)
+                );
+            }),
             companionTurtle: jest.fn(i => i),
             screenX2turtleX: jest.fn(x => x),
             screenY2turtleY: jest.fn(y => y),
@@ -986,31 +998,37 @@ describe("setupEnsembleBlocks", () => {
             turtles.turtleY2screenY.mockReturnValue(200);
         });
 
-        it("should create new turtle if it doesn't exist", () => {
-            logo.parseArg.mockReturnValue("NewTurtle");
-            newTurtleBlock.flow(["NewTurtle"], logo, 0, blk, null);
-            expect(activity.blocks.loadNewBlocks).toHaveBeenCalled();
+        it("uses the name already popped by the interpreter without consuming another entry", () => {
+            const heap = ["Bass", "Lead"];
+            activity.blocks.blockList[100] = { name: "pop" };
+            logo.parseArg.mockImplementation(() => heap.pop());
+
+            const name = logo.parseArg(logo, 0, 100, blk, null);
+            newTurtleBlock.flow([name], logo, 0, blk, null);
+
+            expect(heap).toEqual(["Bass"]);
+            const [stack] = activity.blocks.loadNewBlocks.mock.calls[0];
+            expect(stack[2][1]).toEqual(["text", { value: "Lead" }]);
         });
 
         it("should dispatch event if turtle already exists", () => {
-            logo.parseArg.mockReturnValue("Yertle");
             newTurtleBlock.flow(["Yertle"], logo, 0, blk, null);
             expect(activity.stage.dispatchEvent).toHaveBeenCalledWith("Yertle");
+            expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
         });
 
-        it("should not create a turtle if the name slot is empty", () => {
-            // Empty the slot and mirror logo.parseArg, which reports the
-            // missing argument and returns null for an empty connection.
+        it("should not report an empty name slot twice or create a turtle", () => {
             activity.blocks.blockList[blk].connections = [null, null];
             logo.parseArg.mockImplementation((l, t, cblk, parentBlk) => {
-                if (cblk === null) {
-                    activity.errorMsg(NOINPUTERRORMSG, parentBlk);
-                    return null;
-                }
-                return "NewTurtle";
+                activity.errorMsg(NOINPUTERRORMSG, parentBlk);
+                return null;
             });
-            newTurtleBlock.flow([null], logo, 0, blk, null);
+
+            const name = logo.parseArg(logo, 0, null, blk, null);
+            newTurtleBlock.flow([name], logo, 0, blk, null);
+
             expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+            expect(activity.errorMsg).toHaveBeenCalledTimes(1);
             expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, blk);
         });
     });
@@ -1121,6 +1139,25 @@ describe("setupEnsembleBlocks", () => {
             const result = nthTurtleNameBlock.arg(logo, 0, blk, null);
             expect(activity.errorMsg).toHaveBeenCalledWith("Cannot find turtle");
             expect(result).toBe("");
+        });
+
+        it("skips a trashed turtle, matching mouse count", () => {
+            turtles.getTurtle(1).inTrash = true;
+            logo.parseArg.mockReturnValue(2);
+            expect(nthTurtleNameBlock.arg(logo, 0, blk, null)).toBe("Turtle2");
+        });
+
+        it("errors past the countable turtles even if a trashed one exists", () => {
+            turtles.getTurtle(2).inTrash = true;
+            logo.parseArg.mockReturnValue(3);
+            expect(nthTurtleNameBlock.arg(logo, 0, blk, null)).toBe("");
+            expect(activity.errorMsg).toHaveBeenCalledWith("Cannot find turtle");
+        });
+
+        it("skips a companion turtle, matching mouse count", () => {
+            turtles.getTurtle(0).companionTurtle = 1;
+            logo.parseArg.mockReturnValue(2);
+            expect(nthTurtleNameBlock.arg(logo, 0, blk, null)).toBe("Turtle2");
         });
 
         it("should return error if index is not a number", () => {
@@ -1336,7 +1373,6 @@ describe("setupEnsembleBlocks", () => {
             activity.blocks.loadNewBlocks = jest.fn();
             activity.turtles.getTurtle = jest.fn(() => ({ x: 0, y: 0 }));
 
-            logo.parseArg.mockReturnValue("BrandNewTurtle");
             newTurtleBlock.flow(["BrandNewTurtle"], logo, 0, 0, null);
 
             activity.blocks.blockList[2] = { value: 0 };

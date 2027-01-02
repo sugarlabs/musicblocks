@@ -352,6 +352,60 @@ describe("processABCNotes - Chords", () => {
         processABCNotes(logo, "0");
         expect(logo.notationNotes["0"]).toBe("!accent![C E]4 ");
     });
+
+    it("should leave a rest out of a chord that has real pitches", () => {
+        logo.notation.notationStaging["0"] = [[["C4", "R", "E4"], 4, 0, null, null, -1, false]];
+
+        processABCNotes(logo, "0");
+        expect(logo.notationNotes["0"]).toBe("[CE]4 ");
+    });
+
+    it("should leave a rest entry out of a chord that has real pitches", () => {
+        const chordID = 77;
+        logo.notation.notationStaging["0"] = [
+            [["C4"], 4, 0, null, null, chordID, false],
+            [["R"], 4, 0, null, null, chordID, false],
+            [["E4"], 4, 0, null, null, chordID, false]
+        ];
+
+        processABCNotes(logo, "0");
+        expect(logo.notationNotes["0"]).not.toContain("z");
+        expect(logo.notationNotes["0"]).toContain("[C");
+        expect(logo.notationNotes["0"]).toContain("E]4");
+    });
+
+    it("should leave a leading rest entry out of a chord that has real pitches", () => {
+        const chordID = 78;
+        logo.notation.notationStaging["0"] = [
+            [["R"], 4, 0, null, null, chordID, false],
+            ["C4", 4, 0, null, null, chordID, false],
+            [["E4"], 4, 0, null, null, chordID, false]
+        ];
+
+        processABCNotes(logo, "0");
+        expect(logo.notationNotes["0"]).not.toContain("z");
+        expect(logo.notationNotes["0"]).toContain("[C");
+        expect(logo.notationNotes["0"]).toContain("E]4");
+    });
+
+    it("should write one rest for a chord of only rest entries", () => {
+        const chordID = 79;
+        logo.notation.notationStaging["0"] = [
+            [["R"], 4, 0, null, null, chordID, false],
+            [["R"], 4, 0, null, null, chordID, false]
+        ];
+
+        processABCNotes(logo, "0");
+        expect(logo.notationNotes["0"]).toContain("z");
+        expect(logo.notationNotes["0"]).not.toContain("[zz]");
+    });
+
+    it("should write one rest for a chord of only rests", () => {
+        logo.notation.notationStaging["0"] = [[["R", "R"], 4, 0, null, null, -1, false]];
+
+        processABCNotes(logo, "0");
+        expect(logo.notationNotes["0"]).toBe("z4 ");
+    });
 });
 
 describe("processABCNotes - Tuplet Handling", () => {
@@ -1545,6 +1599,53 @@ describe("saveAbcOutput - forever repeats", () => {
 
     it("writes no repeat bars without a forever", () => {
         expect(notesOf([note("C4"), note("G4")])).toBe("C4 G4 ");
+    });
+
+    it("collapses twenty identical written passes into a repeat", () => {
+        const Notation = require("../notation");
+        const notation = new Notation({});
+        notation._notationStaging = {
+            0: ["begin forever", ...Array.from({ length: 20 }, () => note("G4"))]
+        };
+        notation._notationDrumStaging = {};
+        const result = saveAbcOutput({
+            logo: {
+                notationOutput: "",
+                notationNotes: { 0: "" },
+                notation
+            },
+            turtles: { ithTurtle: () => ({ singer: { keySignature: "C major" } }) }
+        });
+
+        expect(result).toContain("|: G4 :|");
+    });
+
+    it("writes out twenty passes when they change", () => {
+        const Notation = require("../notation");
+        const notation = new Notation({});
+        notation._notationStaging = {
+            0: ["begin forever", ...Array.from({ length: 20 }, (_, i) => note(i % 2 ? "G4" : "E4"))]
+        };
+        notation._notationDrumStaging = {};
+        const result = saveAbcOutput({
+            logo: {
+                notationOutput: "",
+                notationNotes: { 0: "" },
+                notation
+            },
+            turtles: { ithTurtle: () => ({ singer: { keySignature: "C major" } }) }
+        });
+
+        const openRepeat = result.indexOf("|:");
+        const closeRepeat = result.indexOf(":|");
+        const firstNote = Math.min(result.indexOf("E4"), result.indexOf("G4"));
+        const lastNote = Math.max(result.lastIndexOf("E4"), result.lastIndexOf("G4"));
+
+        expect(openRepeat).toBeGreaterThanOrEqual(0);
+        expect(openRepeat).toBeLessThan(firstNote);
+        expect(closeRepeat).toBeGreaterThan(lastNote);
+        expect(result.split("G4").length - 1).toBe(10);
+        expect(result.split("E4").length - 1).toBe(10);
     });
 });
 

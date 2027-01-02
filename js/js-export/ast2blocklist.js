@@ -45,6 +45,30 @@ class AST2BlockList {
     }
 
     /**
+     * Returns whether a value can be shown by the picker block of an argument type. The
+     * accidentalname and invertmode blocks only know the values in their pie menus.
+     *
+     * @param {String} type - argument type, which is also the name of its block
+     * @param {*} value - candidate value
+     * @returns {Boolean} false if the block is a picker that does not have the value
+     */
+    static _isPickerValue(type, value) {
+        if (type === "accidentalname") {
+            const constants =
+                (typeof window !== "undefined" && window.MusicUtilsConstants) ||
+                require("../utils/musicutils-constants");
+            return constants.ACCIDENTALNAMES.includes(value);
+        }
+        if (type === "invertmode") {
+            const i18n =
+                (typeof window !== "undefined" && window.MusicUtilsI18n) ||
+                require("../utils/musicutils-i18n");
+            return i18n.INVERTMODES.some(mode => mode[1] === value);
+        }
+        return true;
+    }
+
+    /**
      * Returns whether a pitch name is solfege (sol, ti♭, ...) rather than a note name (G, B♭, ...),
      * using the same test as the rest of Music Blocks. Microtonal prefixes (e.g. "^C", "vvD♭")
      * are stripped first, so a note name keeps its block.
@@ -151,6 +175,65 @@ class AST2BlockList {
     }
 
     /**
+     * Whether control can't run past the end of a statement: it is a break, return,
+     * continue or throw, or a block or if/else whose every path ends in one. Only an
+     * if/else with a block on each side counts, as that is the only form converted.
+     *
+     * @param {Object} statement - Acorn-generated AST statement, or undefined
+     * @returns {Boolean}
+     */
+    static _endsWithExit(statement) {
+        if (!statement) return false;
+        if (statement.type === "BlockStatement") {
+            return AST2BlockList._endsWithExit(statement.body[statement.body.length - 1]);
+        }
+        if (statement.type === "IfStatement") {
+            return (
+                statement.consequent.type === "BlockStatement" &&
+                statement.alternate !== null &&
+                statement.alternate.type === "BlockStatement" &&
+                AST2BlockList._endsWithExit(statement.consequent) &&
+                AST2BlockList._endsWithExit(statement.alternate)
+            );
+        }
+        return [
+            "BreakStatement",
+            "ReturnStatement",
+            "ContinueStatement",
+            "ThrowStatement"
+        ].includes(statement.type);
+    }
+
+    /**
+     * Whether a node holds an unlabeled `break` that would leave the switch around it, that
+     * is, one not inside a loop, a switch or a function of its own.
+     *
+     * @param {Object} node - Acorn-generated AST (or part of one)
+     * @returns {Boolean}
+     */
+    static _hasSwitchBreak(node) {
+        if (node === null || typeof node !== "object") return false;
+        if (Array.isArray(node)) return node.some(child => AST2BlockList._hasSwitchBreak(child));
+        if (node.type === "BreakStatement") return node.label === null;
+        if (
+            [
+                "ForStatement",
+                "ForInStatement",
+                "ForOfStatement",
+                "WhileStatement",
+                "DoWhileStatement",
+                "SwitchStatement",
+                "FunctionDeclaration",
+                "FunctionExpression",
+                "ArrowFunctionExpression"
+            ].includes(node.type)
+        ) {
+            return false;
+        }
+        return Object.values(node).some(child => AST2BlockList._hasSwitchBreak(child));
+    }
+
+    /**
      * Rewrites, in place, the code JSGenerate writes for Stop blocks back to
      * plain `break` statements, which the config maps to the Stop block:
      * - `{ let f = false; loop { ...; f = true; ...; if (f) break; } }` becomes
@@ -182,6 +265,39 @@ class AST2BlockList {
         const isStopFlag = declaration =>
             declaration.kind === "let" &&
             /^(?:_*stopLoop|stop\d+)$/.test(declaration.declarations[0].id.name);
+
+        // A Case block never falls through: only the matching Case runs. A JavaScript case
+        // that falls into the next one would lose that code, so report it as unsupported.
+        if (node.type === "SwitchStatement") {
+            for (const switchCase of node.cases.slice(0, -1)) {
+                const lastStatement = switchCase.consequent[switchCase.consequent.length - 1];
+                if (!AST2BlockList._endsWithExit(lastStatement)) {
+                    throw {
+                        prefix: "Unsupported statement: ",
+                        start: switchCase.start,
+                        end: switchCase.end
+                    };
+                }
+            }
+            // A `break` nested in a case (in an if, say) only leaves the switch, but it would
+            // become a Stop block, which ends the loop or stack around the Switch. The exporter
+            // never writes one there: a Stop in a case is a flag, a return or a labeled break.
+            for (const switchCase of node.cases) {
+                if (
+                    switchCase.consequent.some(
+                        statement =>
+                            statement.type !== "BreakStatement" &&
+                            AST2BlockList._hasSwitchBreak(statement)
+                    )
+                ) {
+                    throw {
+                        prefix: "Unsupported statement: ",
+                        start: switchCase.start,
+                        end: switchCase.end
+                    };
+                }
+            }
+        }
 
         const isFunction = ["ArrowFunctionExpression", "FunctionExpression"].includes(node.type);
         if (isFunction) AST2BlockList._dropInLoopParam(node);
@@ -493,6 +609,8 @@ class AST2BlockList {
         // Normalize a copy, so the caller's AST is untouched and converting it
         // again gives the same blocks.
         AST = AST2BlockList._copyAST(AST);
+        // A rejected conversion throws before its functions pop their Stop flags.
+        AST2BlockList._declaredStopFlags = [];
         AST2BlockList._normalizeStops(AST);
         let trees = _astToTree(AST, config);
         return _treeToBlockList(trees, config);
@@ -677,6 +795,23 @@ class AST2BlockList {
             }
 
             function _createNodeAndAddToTree(bodyAST, parent) {
+                // The config only reads the first variable of a declaration, so handle
+                // `let a = 1, b = 2;` as `let a = 1; let b = 2;`.
+                if (bodyAST.type === "VariableDeclaration" && bodyAST.declarations.length > 1) {
+                    for (const declaration of bodyAST.declarations) {
+                        _createNodeAndAddToTree(
+                            {
+                                ...bodyAST,
+                                start: declaration.start,
+                                end: declaration.end,
+                                declarations: [declaration]
+                            },
+                            parent
+                        );
+                    }
+                    return;
+                }
+
                 let pair = _matchBody(bodyAST);
                 if (pair === null) {
                     throw {
@@ -731,6 +866,15 @@ class AST2BlockList {
                                   };
                     }
                     let args = _createArgNode(argArray);
+                    // `incrementBox(name, delta)` takes a name, but the `increment` block takes
+                    // the box itself, so a computed name goes in a `box` block.
+                    if (
+                        bodyAST.expression?.argument?.callee?.property?.name === "incrementBox" &&
+                        args[0] !== null &&
+                        typeof args[0] === "object"
+                    ) {
+                        args[0] = { name: "box", arguments: [args[0]] };
+                    }
                     if (args.length > 0) {
                         node["arguments"] = args;
                     }
@@ -1106,8 +1250,9 @@ class AST2BlockList {
                             blockList,
                             parentBlockNumber
                         );
-                    } else if (argConfig.type === "ValueExpression") {
-                        // Handle value expressions (like storein2)
+                    } else if (argConfig.type === "ValueExpression" || arg.name === "box") {
+                        // Handle value expressions (like storein2), and a box block, which can
+                        // supply the value of any argument
                         vspaces += _addNthValueArgToBlockList(
                             arg,
                             i + 1,
@@ -1131,9 +1276,12 @@ class AST2BlockList {
                             argConfig.type === "IntervalExpression"
                         );
                     } else {
+                        // A value its picker block does not have stays editable as text.
                         vspaces += _addNthArgToBlockList(
                             [
-                                argConfig.type,
+                                AST2BlockList._isPickerValue(argConfig.type, arg)
+                                    ? argConfig.type
+                                    : "text",
                                 { value: typeof arg === "object" ? arg.identifier : arg }
                             ],
                             i + 1,

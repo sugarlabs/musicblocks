@@ -3313,6 +3313,69 @@ describe("Block Foundation", () => {
         });
     });
 
+    describe("electronic drum labels", () => {
+        let block;
+        let savedGlobals;
+
+        beforeEach(() => {
+            const names = ["DRUMNAMES", "EFFECTSNAMES", "getDrumName", "piemenuVoices"];
+            savedGlobals = Object.fromEntries(names.map(name => [name, global[name]]));
+            const kicks = ["soft kick", "hollow kick"].map(label => {
+                const id = `electronic ${label}`;
+                return [id, id, "", "bd", "electronic", label];
+            });
+            global.DRUMNAMES = [...kicks, ["snare drum", "snare drum", "", "sn", "drum"]];
+            global.EFFECTSNAMES = [];
+            global.getDrumName = jest.fn(value => value);
+            global.piemenuVoices = jest.fn();
+            mockBlocks.activity.canvas = { offsetLeft: 0, offsetTop: 0 };
+            mockBlocks.activity.blocksContainer = { y: 0 };
+            mockBlocks.blockScale = 1;
+            mockBlocks.cleanupAfterLoad = jest.fn();
+            block = new Block({ ...mockProtoBlock, name: "drumname" }, mockBlocks);
+            block.value = "electronic hollow kick";
+            block.container = new global.createjs.Container();
+            block.text = { text: "" };
+        });
+
+        afterEach(() => {
+            Object.assign(global, savedGlobals);
+        });
+
+        it("renders the compact label on the block while retaining the drum ID", () => {
+            block.hasValueDrivenLabel = () => true;
+            block.hasWideLabel = () => true;
+            block._positionText = jest.fn();
+
+            block._finishImageLoad();
+
+            expect(block.text.text).toBe("hollow kick");
+            expect(block.value).toBe("electronic hollow kick");
+
+            block.value = "snare drum";
+            block._finishImageLoad();
+            expect(block.text.text).toBe("snare drum");
+        });
+
+        it("passes distinct compact labels and the original IDs to the picker", () => {
+            global.getTextWidth
+                .mockReturnValueOnce(70)
+                .mockReturnValueOnce(90)
+                .mockReturnValueOnce(95);
+            block._usePiemenu = () => true;
+
+            block._changeLabel();
+
+            expect(global.piemenuVoices).toHaveBeenCalledWith(
+                block,
+                ["soft kick", "hollow kick", "snare drum"],
+                ["electronic soft kick", "electronic hollow kick", "snare drum"],
+                [0, 0, 1],
+                "electronic hollow kick"
+            );
+        });
+    });
+
     describe("Coverage for slice migration in block.js", () => {
         let block;
         let mockBlocksForRename;
@@ -3470,6 +3533,41 @@ describe("Block Foundation", () => {
             block._changeLabel();
             expect(global.piemenuVoices).toHaveBeenCalled();
             expect(global.piemenuVoices.mock.calls[0][1]).toEqual(["voice1..."]);
+        });
+
+        it("_changeLabel includes pluck in voicename pie menu for normal and beginner mode", () => {
+            const origVoices = global.VOICENAMES;
+            const origPie = global.piemenuVoices;
+            try {
+                global.VOICENAMES = require("../utils/synthutils").VOICENAMES;
+                global.piemenuVoices = jest.fn();
+                global.getTextWidth.mockReturnValue(20);
+                block.name = "voicename";
+                block.value = "guitar";
+                block.activity = {
+                    beginnerMode: true,
+                    canvas: { offsetLeft: 0, offsetTop: 0 },
+                    blocksContainer: { y: 0 }
+                };
+                block.blocks = { blockScale: 1 };
+                block.container = { x: 0, y: 0 };
+                block.piemenuOKtoLaunch = jest.fn().mockReturnValue(true);
+                block._usePiemenu = jest.fn().mockReturnValue(true);
+
+                block._changeLabel();
+
+                expect(global.piemenuVoices).toHaveBeenCalled();
+                const [, voiceLabels, voiceValues, categories] = global.piemenuVoices.mock.calls[0];
+                const pluckIdx = voiceValues.indexOf("pluck");
+                const sineIdx = voiceValues.indexOf("sine");
+                expect(pluckIdx).toBeGreaterThan(-1);
+                expect(voiceLabels[pluckIdx]).toBe("pluck");
+                expect(categories[pluckIdx]).toBe(categories[sineIdx]);
+                expect(voiceValues).not.toContain("custom");
+            } finally {
+                global.VOICENAMES = origVoices;
+                global.piemenuVoices = origPie;
+            }
         });
 
         it("_changeLabel noiseLabels truncation", () => {

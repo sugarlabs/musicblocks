@@ -1194,7 +1194,7 @@ describe("Utility Functions (logic-only)", () => {
                 rampTime = 5;
             rampTo(turtle, instrumentName, oldVol, volume, rampTime);
 
-            expect(Tone.gainToDb).toHaveBeenCalledWith(0.92);
+            expect(Tone.gainToDb).toHaveBeenCalledWith(1.08);
             expect(Tone.now).toHaveBeenCalled();
             expect(instruments.turtle1.flute.volume.linearRampToValueAtTime).toHaveBeenCalledWith(
                 4,
@@ -1252,7 +1252,7 @@ describe("Utility Functions (logic-only)", () => {
 
             // Volume 100
             rampTo("turtle1", "flute", 50, 100, rampTime);
-            expect(Tone.gainToDb).toHaveBeenCalledWith(1);
+            expect(Tone.gainToDb).toHaveBeenCalledWith(1.8);
             expect(instruments.turtle1.flute.volume.linearRampToValueAtTime).toHaveBeenCalledWith(
                 4,
                 now + rampTime
@@ -1302,12 +1302,12 @@ describe("Utility Functions (logic-only)", () => {
         test("should set the volume for an instrument using DEFAULTSYNTHVOLUME", () => {
             setVolume("turtle1", "flute", 80);
 
-            const sv = DEFAULTSYNTHVOLUME.piano;
-            const d = 100 - sv;
+            const sv = DEFAULTSYNTHVOLUME.flute;
+            const d = Math.max(100 - sv, sv);
             const nv = ((80 - 50) / 50) * d + sv;
             const expectedDb = Tone.gainToDb(nv / 100);
 
-            expect(Tone.gainToDb).toHaveBeenCalledWith(0.96);
+            expect(Tone.gainToDb).toHaveBeenCalledWith(1.44);
             expect(instruments.turtle1.flute.volume.value).toBe(expectedDb);
         });
 
@@ -1348,7 +1348,7 @@ describe("Utility Functions (logic-only)", () => {
             // Volume 100
             fluteSynth.volume.value = 10;
             setVolume("turtle1", "flute", 100);
-            expect(Tone.gainToDb).toHaveBeenCalledWith(1);
+            expect(Tone.gainToDb).toHaveBeenCalledWith(1.8);
             expect(fluteSynth.volume.cancelScheduledValues).toHaveBeenCalledWith(now);
             expect(fluteSynth.volume.setValueAtTime).toHaveBeenCalledWith(10, now);
             expect(fluteSynth.volume.linearRampToValueAtTime).toHaveBeenCalledWith(4, now + 0.01);
@@ -1418,10 +1418,10 @@ describe("Utility Functions (logic-only)", () => {
             });
 
             test("calculates volume at 100 (maximum calibrated level)", () => {
-                // at vol 100, nv is ((100-50)/50)*(100-90) + 90 = 100, gain = 1.0
+                // Above 50 it rises as it does below: 90 at 50, so 180 at 100, gain = 1.8
                 const db = calculateInstrumentVolumeDb("flute", 100);
-                expect(Tone.gainToDb).toHaveBeenCalledWith(1);
-                expect(db).toBe(Tone.gainToDb(1));
+                expect(Tone.gainToDb).toHaveBeenCalledWith(1.8);
+                expect(db).toBe(Tone.gainToDb(1.8));
             });
 
             test("calculates calibrated volume with different default volumes (sv = 20, sv = 100)", () => {
@@ -1438,6 +1438,21 @@ describe("Utility Functions (logic-only)", () => {
                 // piano has default volume 100
                 calculateInstrumentVolumeDb("piano", 50);
                 expect(Tone.gainToDb).toHaveBeenCalledWith(1);
+            });
+
+            test("every calibrated instrument gets louder at each step of a crescendo", () => {
+                const gainAt = (name, volume) => {
+                    Tone.gainToDb.mockClear();
+                    calculateInstrumentVolumeDb(name, volume);
+                    return Tone.gainToDb.mock.calls[0][0];
+                };
+                for (const name of Object.keys(DEFAULTSYNTHVOLUME)) {
+                    for (let volume = 50; volume < 100; volume += 5) {
+                        const ratio = gainAt(name, volume + 5) / gainAt(name, volume);
+                        // At least as much as an instrument with no calibration gets.
+                        expect(ratio).toBeGreaterThanOrEqual((volume + 5) / volume - 1e-9);
+                    }
+                }
             });
         });
 
@@ -1470,9 +1485,9 @@ describe("Utility Functions (logic-only)", () => {
                 expect(Tone.gainToDb).toHaveBeenCalledWith(0.0001);
             });
 
-            test("clamps volume above 100 to 100 (gain 1.0)", () => {
+            test("clamps volume above 100 to 100", () => {
                 calculateInstrumentVolumeDb("flute", 150);
-                expect(Tone.gainToDb).toHaveBeenCalledWith(1);
+                expect(Tone.gainToDb).toHaveBeenCalledWith(1.8);
 
                 calculateInstrumentVolumeDb("synth", 200);
                 expect(Tone.gainToDb).toHaveBeenCalledWith(1);
@@ -2944,6 +2959,10 @@ describe("Utility Functions (logic-only)", () => {
 
         it("should return the internal key for a raw internal voice name", () => {
             expect(resolveInstrumentName("electric guitar")).toBe("electric guitar");
+        });
+
+        it("should resolve built-in pluck synth in VOICENAMES", () => {
+            expect(resolveInstrumentName("pluck")).toBe("pluck");
         });
 
         it("should return the internal key for a drum name", () => {
@@ -6083,6 +6102,22 @@ describe("Use-after-dispose race in Synth.trigger async path", () => {
             expect(synth.analyser).toBeNull();
         });
 
+        test("disposeAllInstruments keeps the settings of a custom timbre (#9043)", () => {
+            const synth = new SynthClass();
+            const effects = { chorusActive: true, chorusRate: 1, delayTime: 2, chorusDepth: 0.3 };
+            const filters = [{ filterType: "highpass", filterRolloff: -24, filterFrequency: 1000 }];
+            global.instrumentsEffects["turtleTest"] = { custom: effects };
+            global.instrumentsFilters["turtleTest"] = { custom: filters, plain: [] };
+
+            synth.disposeAllInstruments();
+
+            expect(global.instrumentsEffects["turtleTest"]).toEqual({ custom: effects });
+            expect(global.instrumentsFilters["turtleTest"]).toEqual({
+                custom: filters,
+                plain: []
+            });
+        });
+
         test("disposeOwnedInstruments releases only instruments created by that Synth instance", () => {
             const projectSynth = new SynthClass();
             const legoSynth = new SynthClass();
@@ -7187,6 +7222,98 @@ describe("DRUMNAMES Lilypond symbols", () => {
         for (let i = 1; i < cymbalIndices.length; i++) {
             expect(cymbalIndices[i]).toBe(cymbalIndices[i - 1] + 1);
         }
+
+        const electronicDrums = [
+            "electronic soft kick",
+            "electronic hollow kick",
+            "electronic snare",
+            "electronic hi snare",
+            "electronic cymbal",
+            "electronic triangle",
+            "electronic blip",
+            "electronic tick"
+        ];
+        const electronicIndices = electronicDrums.map(name => drumNames.indexOf(name));
+        for (let i = 1; i < electronicIndices.length; i++) {
+            expect(electronicIndices[i]).toBe(electronicIndices[i - 1] + 1);
+        }
+    });
+
+    it("registers all 8 Sonic Pi electronic percussion samples with correct metadata and symbols", () => {
+        const expectedElectronics = [
+            {
+                name: "electronic soft kick",
+                symbol: "bd",
+                category: "electronic",
+                global: "ELECTRONIC_SOFT_KICK_SAMPLE",
+                file: "electronic_soft_kick"
+            },
+            {
+                name: "electronic hollow kick",
+                symbol: "bd",
+                category: "electronic",
+                global: "ELECTRONIC_HOLLOW_KICK_SAMPLE",
+                file: "electronic_hollow_kick"
+            },
+            {
+                name: "electronic snare",
+                symbol: "sn",
+                category: "electronic",
+                global: "ELECTRONIC_SNARE_SAMPLE",
+                file: "electronic_snare"
+            },
+            {
+                name: "electronic hi snare",
+                symbol: "sn",
+                category: "electronic",
+                global: "ELECTRONIC_HI_SNARE_SAMPLE",
+                file: "electronic_hi_snare"
+            },
+            {
+                name: "electronic cymbal",
+                symbol: "hh",
+                category: "electronic",
+                global: "ELECTRONIC_CYMBAL_SAMPLE",
+                file: "electronic_cymbal"
+            },
+            {
+                name: "electronic triangle",
+                symbol: "tri",
+                category: "electronic",
+                global: "ELECTRONIC_TRIANGLE_SAMPLE",
+                file: "electronic_triangle"
+            },
+            {
+                name: "electronic blip",
+                symbol: "hh",
+                category: "electronic",
+                global: "ELECTRONIC_BLIP_SAMPLE",
+                file: "electronic_blip"
+            },
+            {
+                name: "electronic tick",
+                symbol: "hh",
+                category: "electronic",
+                global: "ELECTRONIC_TICK_SAMPLE",
+                file: "electronic_tick"
+            }
+        ];
+
+        const { SAMPLE_INFO, DEFAULTSYNTHVOLUME } = synthutilsModule;
+
+        expectedElectronics.forEach(({ name, symbol, category, global: globalVar, file }) => {
+            const entry = DRUMNAMES.find(d => d[1] === name);
+            expect(entry).toBeDefined();
+            expect(entry[3]).toBe(symbol);
+            expect(entry[4]).toBe(category);
+
+            expect(SAMPLE_INFO.drum[name]).toEqual({
+                path: `samples/${file}`,
+                global: globalVar
+            });
+
+            expect(DEFAULTSYNTHVOLUME[name]).toBeGreaterThan(0);
+        });
     });
 });
 
@@ -7217,5 +7344,19 @@ describe("DRUMNAMES MIDI notes", () => {
         ["splash", 55]
     ])("writes the %s as MIDI note %i", (name, note) => {
         expect(DRUM_MIDI_MAP[name]).toBe(note);
+    });
+});
+
+describe("VOICENAMES built-in pluck synth", () => {
+    const { VOICENAMES } = synthutilsModule;
+    const { MIDI_INSTRUMENTS } = require("../musicutils-constants");
+
+    it("exposes pluck in VOICENAMES under the electronic synth category", () => {
+        const entry = VOICENAMES.find(([, name]) => name === "pluck");
+        expect(entry).toEqual(["pluck", "pluck", "images/synth.svg", "electronic"]);
+    });
+
+    it("maps pluck to General MIDI Pizzicato Strings (45)", () => {
+        expect(MIDI_INSTRUMENTS.pluck).toBe(45);
     });
 });

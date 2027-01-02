@@ -19,7 +19,7 @@
    DEFAULTDRUM, getOscillatorTypes, numberToPitch, platform,
    getArticulation, stripMicrotonalPrefix,
    DEFAULTVOICE, normalizeNoteAccidentals, parseNoteString, clampNumber, debugLog,
-   EQUIVALENTFLATS, EQUIVALENTSHARPS
+   EQUIVALENTFLATS, EQUIVALENTSHARPS, LETTER_SEMITONES
 */
 
 /*
@@ -141,6 +141,8 @@ const VOICENAMES = [
     [_("sawtooth"), "sawtooth", "images/synth.svg", "electronic"],
     //.TRANS: triangle wave
     [_("triangle"), "triangle", "images/synth.svg", "electronic"],
+    //.TRANS: Karplus-Strong plucked string synthesizer
+    [_("pluck"), "pluck", "images/synth.svg", "electronic"],
     //.TRANS: customize voice
     [_("custom"), "custom", "images/synth.svg", "electronic"],
     //.TRANS: vibraphone musical instrument
@@ -150,7 +152,7 @@ const VOICENAMES = [
 // drum symbols are from
 // http://lilypond.org/doc/v2.18/Documentation/notation/percussion-notes
 /**
- * Array of names and details for various drum instruments.
+ * Drum entries contain a label, ID, icon, LilyPond symbol, category, and optional compact label.
  * @constant
  * @type {Array<Array<string>>}
  */
@@ -209,6 +211,78 @@ const DRUMNAMES = [
     [_("chime"), "chime", "images/chime.svg", "cymca", "bell"],
     //.TRANS: a musical instrument
     [_("gong"), "gong", "images/gong.svg", "cymca", "bell"],
+    //.TRANS: electronic drum
+    [
+        _("electronic soft kick"),
+        "electronic soft kick",
+        "images/synth.svg",
+        "bd",
+        "electronic",
+        _("soft kick")
+    ],
+    //.TRANS: electronic drum
+    [
+        _("electronic hollow kick"),
+        "electronic hollow kick",
+        "images/synth.svg",
+        "bd",
+        "electronic",
+        _("hollow kick")
+    ],
+    //.TRANS: electronic drum
+    [
+        _("electronic snare"),
+        "electronic snare",
+        "images/synth.svg",
+        "sn",
+        "electronic",
+        _("synth snare")
+    ],
+    //.TRANS: electronic drum
+    [
+        _("electronic hi snare"),
+        "electronic hi snare",
+        "images/synth.svg",
+        "sn",
+        "electronic",
+        _("high snare")
+    ],
+    //.TRANS: electronic percussion
+    [
+        _("electronic cymbal"),
+        "electronic cymbal",
+        "images/synth.svg",
+        "hh",
+        "electronic",
+        _("synth cymbal")
+    ],
+    //.TRANS: electronic percussion
+    [
+        _("electronic triangle"),
+        "electronic triangle",
+        "images/synth.svg",
+        "tri",
+        "electronic",
+        _("synth triangle")
+    ],
+    //.TRANS: electronic percussion sound
+    [
+        _("electronic blip"),
+        "electronic blip",
+        "images/synth.svg",
+        "hh",
+        "electronic",
+        _("synth blip")
+    ],
+    //.TRANS: electronic percussion sound
+    [
+        _("electronic tick"),
+        "electronic tick",
+        "images/synth.svg",
+        "hh",
+        "electronic",
+        _("synth tick")
+    ],
     //.TRANS: sound effect
     [_("clang"), "clang", "images/clang.svg", "cymca", "effect"],
     //.TRANS: sound effect
@@ -314,6 +388,29 @@ const SAMPLE_INFO = {
         "cymbal pedal": { path: "samples/cymbal_pedal", global: "CYMBAL_PEDAL_SAMPLE" },
         "ride bell": { path: "samples/ridebell", global: "RIDEBELL_SAMPLE" },
         "sonic cowbell": { path: "samples/sonic_cowbell", global: "SONIC_COWBELL_SAMPLE" },
+        "electronic soft kick": {
+            path: "samples/electronic_soft_kick",
+            global: "ELECTRONIC_SOFT_KICK_SAMPLE"
+        },
+        "electronic hollow kick": {
+            path: "samples/electronic_hollow_kick",
+            global: "ELECTRONIC_HOLLOW_KICK_SAMPLE"
+        },
+        "electronic snare": { path: "samples/electronic_snare", global: "ELECTRONIC_SNARE_SAMPLE" },
+        "electronic hi snare": {
+            path: "samples/electronic_hi_snare",
+            global: "ELECTRONIC_HI_SNARE_SAMPLE"
+        },
+        "electronic cymbal": {
+            path: "samples/electronic_cymbal",
+            global: "ELECTRONIC_CYMBAL_SAMPLE"
+        },
+        "electronic triangle": {
+            path: "samples/electronic_triangle",
+            global: "ELECTRONIC_TRIANGLE_SAMPLE"
+        },
+        "electronic blip": { path: "samples/electronic_blip", global: "ELECTRONIC_BLIP_SAMPLE" },
+        "electronic tick": { path: "samples/electronic_tick", global: "ELECTRONIC_TICK_SAMPLE" },
         "triangle bell": { path: "samples/triangle", global: "TRIANGLE_SAMPLE" },
         "chime": { path: "samples/chime", global: "CHIME_SAMPLE" },
         "gong": { path: "samples/gong", global: "GONG_SAMPLE" },
@@ -379,7 +476,15 @@ const DEFAULTSYNTHVOLUME = {
     "cymbal closed": 100,
     "cymbal open": 90,
     "cymbal pedal": 90,
-    "sonic cowbell": 100
+    "sonic cowbell": 100,
+    "electronic soft kick": 100,
+    "electronic hollow kick": 100,
+    "electronic snare": 100,
+    "electronic hi snare": 100,
+    "electronic cymbal": 90,
+    "electronic triangle": 100,
+    "electronic blip": 100,
+    "electronic tick": 100
 };
 
 /**
@@ -801,7 +906,9 @@ function calculateInstrumentVolumeDb(instrumentName, volume, resolveFn) {
     if (Object.hasOwn(DEFAULTSYNTHVOLUME, instrumentName)) {
         const sv = DEFAULTSYNTHVOLUME[instrumentName];
         if (volume > 50) {
-            const d = 100 - sv;
+            // An instrument at 100 for the default volume of 50 has no room left below 100, so let
+            // it go on rising as it does below 50. Otherwise a crescendo on a piano is silent.
+            const d = Math.max(100 - sv, sv);
             nv = ((volume - 50) / 50) * d + sv;
         } else {
             nv = (volume / 50) * sv;
@@ -1941,7 +2048,6 @@ function Synth() {
     this._parseSampleCenterNo = (solfege, octave) => {
         // const pitchName = "C4";
         const solfegeDict = { do: 0, re: 2, mi: 4, fa: 5, sol: 7, la: 9, ti: 11 };
-        const letterDict = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
         const note = stripMicrotonalPrefix(solfege);
         const articulation = getArticulation(note);
@@ -1960,8 +2066,8 @@ function Synth() {
         let chromaticNumber = 0;
         if (fragment in solfegeDict) {
             chromaticNumber = solfegeDict[fragment];
-        } else if (fragment in letterDict) {
-            chromaticNumber = letterDict[fragment];
+        } else if (fragment in LETTER_SEMITONES) {
+            chromaticNumber = LETTER_SEMITONES[fragment];
         } else {
             console.debug("Cannot parse " + fragment);
         }
@@ -3745,10 +3851,15 @@ function Synth() {
             }
         }
 
+        // A custom timbre's settings are plain values, not audio nodes. The open Timbre
+        // widget and Set Timbre in later runs still read them, so they are kept.
+        const holdsAudioNodes = entry =>
+            Array.isArray(entry) && entry.some(node => typeof node?.dispose === "function");
+
         for (const turtle in instrumentsFilters) {
             for (const instrumentName in instrumentsFilters[turtle]) {
                 const filters = instrumentsFilters[turtle][instrumentName];
-                if (Array.isArray(filters)) {
+                if (holdsAudioNodes(filters)) {
                     filters.forEach(f => {
                         if (f && typeof f.dispose === "function") {
                             try {
@@ -3758,15 +3869,15 @@ function Synth() {
                             }
                         }
                     });
+                    delete instrumentsFilters[turtle][instrumentName];
                 }
-                delete instrumentsFilters[turtle][instrumentName];
             }
         }
 
         for (const turtle in instrumentsEffects) {
             for (const instrumentName in instrumentsEffects[turtle]) {
                 const effects = instrumentsEffects[turtle][instrumentName];
-                if (Array.isArray(effects)) {
+                if (holdsAudioNodes(effects)) {
                     effects.forEach(fx => {
                         if (fx && typeof fx.dispose === "function") {
                             try {
@@ -3776,8 +3887,8 @@ function Synth() {
                             }
                         }
                     });
+                    delete instrumentsEffects[turtle][instrumentName];
                 }
-                delete instrumentsEffects[turtle][instrumentName];
             }
         }
         ownedInstruments.clear();

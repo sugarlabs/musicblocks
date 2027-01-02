@@ -212,7 +212,6 @@ function createTurtle() {
             noteHertz: {},
             noteDrums: {},
             embeddedGraphics: {},
-            inDuplicate: false,
             backward: [],
             suppressOutput: true,
             drumStyle: [],

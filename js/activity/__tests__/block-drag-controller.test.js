@@ -1078,11 +1078,18 @@ describe("BlockDragController", () => {
             });
 
             const blocks = makeBlocks([target, moving]);
+            blocks.actionHistory = [];
+            blocks.dragStartX = 0;
+            blocks.dragStartY = 10;
 
             await blocks.blockMoved(1);
 
             expect(moving.connections[0]).toBeNull();
             expect(moving.container).toEqual({ x: 42, y: 75 });
+            // Redo goes back to where the block ended up, not to where it was dropped.
+            expect(blocks.actionHistory).toEqual([
+                expect.objectContaining({ oldX: 0, oldY: 10, newX: 42, newY: 75 })
+            ]);
         });
 
         it("warns when the resulting stack exceeds the long-stack threshold", async () => {
