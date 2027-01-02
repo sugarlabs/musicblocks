@@ -140,6 +140,27 @@ describe("CallGraphWidget", () => {
         }
     });
 
+    test.each([
+        ["start", "iniciar", "Iniciar"],
+        ["drum", "tambor", "Tambor"],
+        ["status", "estatus", "Estatus"],
+        ["oscilloscope", "osciloscopio", "Osciloscopio"]
+    ])("shows a %s block by its translated name", (name, translated, label) => {
+        const identity = global._;
+        // The locale files have these names in lowercase only.
+        global._ = msg => (msg === name ? translated : msg);
+        try {
+            activity.blocks.blockList[0].name = name;
+            const widget = new CallGraphWidget(activity);
+
+            const node = widget.graphRoot.querySelector('[data-node-id="start:0"]');
+            expect(node.getAttribute("aria-label")).toBe(`${translated}: ${label}`);
+            expect(node.querySelector(".codemap-node-text").textContent).toBe(`▶ ${label}`);
+        } finally {
+            global._ = identity;
+        }
+    });
+
     test("initializes window, toolbar controls, and renders nodes", () => {
         const widget = new CallGraphWidget(activity);
         expect(widget.isOpen).toBe(true);

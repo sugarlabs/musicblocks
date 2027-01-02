@@ -11,14 +11,14 @@
 
 /* exported CallGraphAnalyzer */
 
-// Blocks that run the blocks inside them when clicked: block name -> name to show, which
-// for the widget blocks is the (translated) name on the block. Temperament is left out
-// because it reads its pitch block directly and does not run its contents.
+// Blocks that run the blocks inside them when clicked: block name -> name to show, spelled
+// as in the locale files so that it can be translated. Temperament is left out because it
+// reads its pitch block directly and does not run its contents.
 const ROOT_BLOCK_NAMES = new Map([
-    ["start", "Start"],
-    ["drum", "Drum"],
-    ["status", "Status"],
-    ["oscilloscope", "Oscilloscope"],
+    ["start", "start"],
+    ["drum", "drum"],
+    ["status", "status"],
+    ["oscilloscope", "oscilloscope"],
     ["matrix", "phrase maker"],
     ["rhythmruler2", "rhythm maker"],
     ["pitchdrummatrix", "pitch drum"],
