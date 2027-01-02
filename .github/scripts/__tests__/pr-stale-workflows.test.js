@@ -1120,6 +1120,394 @@ describe("stale.yml decision regressions", () => {
         "A human code push or moving it from Draft to Ready for Review resets the clock. " +
         "It will be closed after 3 additional days without new activity.";
 
+    describe("historical PRs without push records", () => {
+        const age = days => new Date(Date.now() - days * DAY_MS).toISOString();
+        const tracked = () => ({
+            512: { sha: "historical-head", pushedAt: age(90) }
+        });
+        const commit = date => ({ data: { commit: { committer: { date } } } });
+
+        beforeEach(() => {
+            jest.useFakeTimers();
+            jest.setSystemTime(new Date("2026-11-15T00:00:00Z"));
+        });
+
+        afterEach(() => jest.useRealTimers());
+
+        function fixture({
+            created = age(90),
+            labeled = false,
+            warning = age(4),
+            state = {}
+        } = {}) {
+            const pr = {
+                number: 512,
+                state: "open",
+                draft: false,
+                created_at: created,
+                updated_at: age(1),
+                user: { login: "contributor", type: "User" },
+                head: { sha: "historical-head" },
+                labels: labeled ? [{ name: "stale" }] : []
+            };
+            const { github, spies } = createStaleGithub({
+                prs: [pr],
+                state,
+                timelineEventsByPr: {
+                    512: [{ event: "labeled", label: { name: "stale" }, created_at: age(5) }]
+                }
+            });
+            const getCommit = jest.fn().mockResolvedValue(commit(age(90)));
+            github.rest.repos.getCommit = getCommit;
+            github.rest.issues.listComments.mockResolvedValue(
+                labeled
+                    ? [
+                          {
+                              user: { login: "github-actions[bot]" },
+                              body: FULL_STALE_MESSAGE,
+                              created_at: warning
+                          }
+                      ]
+                    : []
+            );
+            const run = () =>
+                runWorkflowScript("stale.yml", "Process stale pull requests", {
+                    github,
+                    context: { repo: { owner: "sugarlabs", repo: "musicblocks" } }
+                });
+            return { pr, github, spies, getCommit, run };
+        }
+
+        function expectNoChanges(spies) {
+            for (const method of ["addLabels", "removeLabel", "createComment", "updatePull"]) {
+                expect(spies[method]).not.toHaveBeenCalled();
+            }
+        }
+
+        it("does not count time before the PR opened, even for a pre-tracking PR", async () => {
+            const { run, spies, getCommit } = fixture({ created: age(59) });
+            await run();
+            expect(getCommit).toHaveBeenCalledTimes(1);
+            expectNoChanges(spies);
+        });
+
+        it("labels at 60 days and checks the same head again before writing", async () => {
+            const { run, spies, getCommit } = fixture({ created: age(60) });
+            await run();
+            expect(getCommit).toHaveBeenCalledTimes(2);
+            expect(getCommit).toHaveBeenCalledWith(
+                expect.objectContaining({ ref: "historical-head" })
+            );
+            expect(spies.addLabels).toHaveBeenCalledTimes(1);
+            expect(spies.updatePull).not.toHaveBeenCalled();
+        });
+
+        it.each([1, 16, 17])("waits for the tracker for a PR opened %i days ago", async days => {
+            const { run, spies, getCommit } = fixture({ created: age(days) });
+            await run();
+            expect(getCommit).not.toHaveBeenCalled();
+            expectNoChanges(spies);
+        });
+
+        it("defers even an old post-cutoff PR until a push record arrives", async () => {
+            jest.setSystemTime(new Date("2027-02-01T00:00:00Z"));
+            const { run, spies, getCommit } = fixture({ labeled: true });
+            await run();
+            expect(getCommit).not.toHaveBeenCalled();
+            expectNoChanges(spies);
+        });
+
+        it.each([false, true])("skips on a failed lookup (labeled=%s)", async labeled => {
+            const { run, spies, getCommit } = fixture({ labeled });
+            getCommit.mockRejectedValue(new Error("503"));
+            await run();
+            expect(getCommit).toHaveBeenCalledTimes(1);
+            expectNoChanges(spies);
+        });
+
+        it.each([false, true])("skips if the final lookup fails (labeled=%s)", async labeled => {
+            const { run, spies, getCommit } = fixture({ labeled });
+            getCommit
+                .mockResolvedValueOnce(commit(age(90)))
+                .mockRejectedValueOnce(new Error("503"));
+            await run();
+            expect(getCommit).toHaveBeenCalledTimes(2);
+            expectNoChanges(spies);
+        });
+
+        it.each([{}, { data: {} }, commit("invalid"), commit(null)])(
+            "defers incomplete commit data %j",
+            async response => {
+                const { run, spies, getCommit } = fixture({ labeled: true });
+                getCommit.mockResolvedValue(response);
+                await run();
+                expectNoChanges(spies);
+            }
+        );
+
+        it.each(["committer", "author"])("removes stale for a recent %s date", async field => {
+            const { run, spies, getCommit } = fixture({ labeled: true });
+            getCommit.mockResolvedValue({ data: { commit: { [field]: { date: age(1) } } } });
+            await run();
+            expect(spies.removeLabel).toHaveBeenCalledTimes(1);
+            expect(spies.updatePull).not.toHaveBeenCalled();
+        });
+
+        it("respects a recent human ready event on an old head", async () => {
+            const { run, spies } = fixture();
+            spies.listEvents.mockResolvedValue([
+                { event: "ready_for_review", actor: { login: "contributor" }, created_at: age(1) }
+            ]);
+            await run();
+            expectNoChanges(spies);
+        });
+
+        it.each([undefined, "invalid"])(
+            "never closes after grace with only an estimated date (pushedAt=%s)",
+            async pushedAt => {
+                const { run, spies, getCommit } = fixture({
+                    labeled: true,
+                    state: { 512: { sha: "historical-head", pushedAt } }
+                });
+                await run();
+                expect(getCommit).toHaveBeenCalledTimes(2);
+                expectNoChanges(spies);
+            }
+        );
+
+        it("warns once but does not close on an estimate after the warning expires", async () => {
+            const { run, spies, github } = fixture({ labeled: true, warning: null });
+            await run();
+            expect(spies.createComment).toHaveBeenCalledTimes(1);
+            const { body } = spies.createComment.mock.calls[0][0];
+            expect(body).toContain("closure requires verified inactivity");
+            github.rest.issues.listComments.mockResolvedValue([
+                { user: { login: "github-actions[bot]" }, body, created_at: age(4) }
+            ]);
+            await run();
+            expect(spies.createComment).toHaveBeenCalledTimes(1);
+            expect(spies.updatePull).not.toHaveBeenCalled();
+        });
+
+        it("honors a verified old push that arrives during confirmation", async () => {
+            const { run, spies, github } = fixture({ labeled: true });
+            github.rest.repos.getContent
+                .mockResolvedValueOnce({ data: { content: encodeJsonContent({}) } })
+                .mockResolvedValue({ data: { content: encodeJsonContent(tracked()) } });
+            await run();
+            expect(spies.updatePull).toHaveBeenCalledTimes(1);
+        });
+
+        it("does not close if tracking disappears during the closure notice", async () => {
+            const { run, spies, github } = fixture({ labeled: true, state: tracked() });
+            spies.createComment.mockImplementationOnce(async () => {
+                github.rest.repos.getContent.mockResolvedValue({
+                    data: { content: encodeJsonContent({}) }
+                });
+            });
+            await run();
+            expect(spies.createComment).toHaveBeenCalledTimes(1);
+            expect(spies.updatePull).not.toHaveBeenCalled();
+        });
+
+        it.each([2, 3])("checks the warning age before closing (%i days)", async days => {
+            const { run, spies } = fixture({ state: tracked(), labeled: true, warning: age(days) });
+            await run();
+            expect(spies.updatePull).toHaveBeenCalledTimes(days === 3 ? 1 : 0);
+        });
+
+        it.each([false, true])(
+            "skips if the head changes before the write (labeled=%s)",
+            async labeled => {
+                const { run, spies, github, pr } = fixture({ labeled });
+                github.rest.pulls.get.mockResolvedValue({
+                    data: { ...pr, head: { sha: "new-head" } }
+                });
+                await run();
+                expectNoChanges(spies);
+            }
+        );
+
+        it.each(["sha", "observedBotSha"])(
+            "never uses a different recorded %s to close",
+            async key => {
+                const { run, spies } = fixture({
+                    labeled: true,
+                    state: { 512: { [key]: "other" } }
+                });
+                await run();
+                expectNoChanges(spies);
+            }
+        );
+
+        it.each([undefined, "invalid"])("skips an unknown creation date (%s)", async created => {
+            const { run, spies, getCommit, pr } = fixture({ labeled: true });
+            pr.created_at = created;
+            await run();
+            expect(getCommit).not.toHaveBeenCalled();
+            expectNoChanges(spies);
+        });
+
+        it("does not close on a partial record with a timestamp but no SHA", async () => {
+            const { run, spies, getCommit } = fixture({
+                labeled: true,
+                state: { 512: { pushedAt: age(90) } }
+            });
+            await run();
+            expect(getCommit).not.toHaveBeenCalled();
+            expectNoChanges(spies);
+        });
+
+        it("uses a new tracking record found at confirmation instead of closing", async () => {
+            const { run, spies, getCommit, github } = fixture({ labeled: true });
+            github.rest.repos.getContent
+                .mockResolvedValueOnce({ data: { content: encodeJsonContent({}) } })
+                .mockResolvedValue({
+                    data: {
+                        content: encodeJsonContent({
+                            512: { sha: "historical-head", pushedAt: age(1) }
+                        })
+                    }
+                });
+            await run();
+            expect(getCommit).toHaveBeenCalledTimes(1);
+            expectNoChanges(spies);
+        });
+
+        it("preserves the label if a recent head cannot be confirmed", async () => {
+            const { run, spies, getCommit } = fixture({ labeled: true });
+            getCommit.mockResolvedValueOnce(commit(age(1))).mockRejectedValueOnce(new Error("503"));
+            await run();
+            expect(getCommit).toHaveBeenCalledTimes(2);
+            expectNoChanges(spies);
+        });
+
+        it("uses the committer date before the author date", async () => {
+            const { run, spies, getCommit } = fixture();
+            getCommit.mockResolvedValue({
+                data: { commit: { committer: { date: age(2) }, author: { date: age(90) } } }
+            });
+            await run();
+            expectNoChanges(spies);
+        });
+
+        it("skips an unavailable head without requesting a commit", async () => {
+            const { run, spies, getCommit, pr } = fixture({ labeled: true });
+            pr.head = null;
+            await run();
+            expect(getCommit).not.toHaveBeenCalled();
+            expectNoChanges(spies);
+        });
+
+        it("falls back to the author date when the committer date is unparsable", async () => {
+            const { run, spies, getCommit } = fixture({ labeled: true });
+            getCommit.mockResolvedValue({
+                data: { commit: { committer: { date: "invalid" }, author: { date: age(2) } } }
+            });
+            await run();
+            expect(spies.removeLabel).toHaveBeenCalledTimes(1);
+            expect(spies.updatePull).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            [true, true],
+            [true, false],
+            [false, true],
+            [false, false]
+        ])(
+            "skips a label change during the ready check (tracked=%s, labeled=%s)",
+            async (tracked, labeled) => {
+                const state = tracked ? { 512: { sha: "historical-head", pushedAt: age(90) } } : {};
+                const { run, spies, github, pr } = fixture({ state, labeled });
+                spies.listEvents.mockResolvedValueOnce([]).mockImplementationOnce(async () => {
+                    github.rest.pulls.get.mockResolvedValue({
+                        data: { ...pr, labels: labeled ? [] : [{ name: "stale" }] }
+                    });
+                    return [];
+                });
+                await run();
+                expect(spies.listEvents).toHaveBeenCalledTimes(2);
+                expectNoChanges(spies);
+            }
+        );
+
+        it("skips closure when the final PR read fails", async () => {
+            const { run, spies, github, pr } = fixture({ labeled: true });
+            github.rest.pulls.get
+                .mockResolvedValueOnce({ data: pr })
+                .mockRejectedValueOnce(new Error("503"));
+            await run();
+            expect(github.rest.pulls.get).toHaveBeenCalledTimes(2);
+            expectNoChanges(spies);
+        });
+
+        it.each(["ready", "push", "unavailable"])(
+            "rechecks activity after the closure comment (%s)",
+            async change => {
+                const { run, spies, github, pr } = fixture({ state: tracked(), labeled: true });
+                spies.createComment.mockImplementationOnce(async () => {
+                    if (change === "ready") {
+                        spies.listEvents.mockResolvedValue([
+                            {
+                                event: "ready_for_review",
+                                actor: pr.user,
+                                created_at: age(0)
+                            }
+                        ]);
+                    } else if (change === "push") {
+                        const state = { 512: { sha: pr.head.sha, pushedAt: age(0) } };
+                        github.rest.repos.getContent.mockResolvedValue({
+                            data: { content: encodeJsonContent(state) }
+                        });
+                    } else {
+                        spies.listEvents.mockRejectedValue(new Error("503"));
+                    }
+                });
+                await run();
+                expect(spies.createComment).toHaveBeenCalledTimes(1);
+                expect(spies.updatePull).not.toHaveBeenCalled();
+                expect(spies.createComment.mock.calls[0][0].body).not.toMatch(/closed due/i);
+            }
+        );
+
+        it("does not repeat the grace-period notice when a deferred closure is retried", async () => {
+            const { run, spies, github } = fixture({ state: tracked(), labeled: true });
+            spies.createComment.mockImplementationOnce(async ({ body }) => {
+                const comments = await github.rest.issues.listComments();
+                github.rest.issues.listComments.mockResolvedValue([
+                    ...comments,
+                    { user: { login: "github-actions[bot]" }, body, created_at: age(0) }
+                ]);
+                spies.listEvents.mockRejectedValueOnce(new Error("503"));
+            });
+            await run();
+            expect(spies.updatePull).not.toHaveBeenCalled();
+            await run();
+            expect(spies.createComment).toHaveBeenCalledTimes(1);
+            expect(spies.updatePull).toHaveBeenCalledTimes(1);
+        });
+
+        it("does not close if the label is removed while the closure comment is posted", async () => {
+            const { run, spies, github, pr } = fixture({ state: tracked(), labeled: true });
+            spies.createComment.mockImplementationOnce(async () => {
+                github.rest.pulls.get.mockResolvedValue({ data: { ...pr, labels: [] } });
+            });
+            await run();
+            expect(spies.createComment).toHaveBeenCalledTimes(1);
+            expect(spies.updatePull).not.toHaveBeenCalled();
+        });
+
+        it("skips closing if the head changes while the confirmation commit lookup is pending", async () => {
+            const { run, spies, github, pr } = fixture({ labeled: true });
+            const movedHeadPr = { ...pr, head: { sha: "moved-head" } };
+            github.rest.pulls.get
+                .mockResolvedValueOnce({ data: pr })
+                .mockResolvedValueOnce({ data: movedHeadPr });
+            await run();
+            expect(spies.updatePull).not.toHaveBeenCalled();
+        });
+    });
+
     it("still skips closing a stale PR when head SHA is unrecorded and no newer activity exists", async () => {
         const now = Date.now();
         const oldPush = new Date(now - 75 * DAY_MS).toISOString();
