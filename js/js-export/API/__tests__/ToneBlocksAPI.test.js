@@ -221,11 +221,15 @@ describe("ToneBlocksAPI", () => {
             listeners: {},
             singer: { pitchShift: [5] }
         };
+        const { Logo } = require("../../../logo");
         const activity = {
             turtles: { ithTurtle: () => turtle },
             blocks: { blockList: {} },
             logo: {
                 stage,
+                turtles: { ithTurtle: () => turtle },
+                blockList: {},
+                setClampListener: Logo.prototype.setClampListener,
                 constructListenerName: jest.fn((prefix, blk, idx) => `_${prefix}_${idx}_${blk}`),
                 setTurtleListener: jest.fn((idx, name, listener) => {
                     turtle.listeners[name] = listener;
