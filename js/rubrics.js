@@ -110,6 +110,7 @@ const TACAT = {
     rhythm2: "rhythm",
     timbre: "ignore",
     modewidget: "ignore",
+    score: "ignore",
     tempo: "ignore",
     temperament: "ignore",
     pitchdrummatrix: "ignore",
