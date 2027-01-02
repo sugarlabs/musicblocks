@@ -4842,6 +4842,588 @@ describe("PhraseMaker Pie Submenus, Export, and Grid Interactions", () => {
             expect(first).not.toHaveBeenCalled();
             expect(second).toHaveBeenCalledTimes(1);
         });
+
+        test("handleClose cancels pending _addRhythmBlock connection timer (vspace branch)", async () => {
+            phraseMaker.blockNo = 0;
+            phraseMaker.blockConnection = jest.fn();
+            phraseMaker._deps = { toFraction: jest.fn(() => [1, 4]) };
+            const loadedRoot = { name: "rhythm2" };
+            const sendStackToTrash = jest.fn();
+            phraseMaker.activity = {
+                blocks: {
+                    blockList: [{ connections: [null, 1] }, { name: "vspace" }],
+                    findBottomBlock: jest.fn(() => 1),
+                    loadNewBlocks: jest.fn(() => {
+                        phraseMaker.activity.blocks.blockList.push(loadedRoot);
+                    }),
+                    sendStackToTrash
+                },
+                refreshCanvas: jest.fn(),
+                hideMsgs: jest.fn(),
+                logo: { synth: { stopSound: jest.fn(), stop: jest.fn() } }
+            };
+
+            const pending = phraseMaker._addRhythmBlock(0.25, 1);
+            phraseMaker.handleClose();
+            const result = await pending;
+            jest.runAllTimers();
+
+            expect(result).toBe(false);
+            expect(phraseMaker.blockConnection).not.toHaveBeenCalled();
+            expect(sendStackToTrash).toHaveBeenCalledWith(loadedRoot, false);
+        });
+
+        test("handleClose cancels pending _addRhythmBlock connection timer (non-vspace branch)", async () => {
+            phraseMaker.blockNo = 0;
+            phraseMaker.blockConnection = jest.fn();
+            phraseMaker._deps = { toFraction: jest.fn(() => [1, 4]) };
+            const loadedRoot = { name: "vspace" };
+            const sendStackToTrash = jest.fn();
+            phraseMaker.activity = {
+                blocks: {
+                    blockList: [{ connections: [null, 1] }, { name: "pitch" }],
+                    findBottomBlock: jest.fn(() => 1),
+                    loadNewBlocks: jest.fn(() => {
+                        phraseMaker.activity.blocks.blockList.push(loadedRoot);
+                    }),
+                    sendStackToTrash
+                },
+                refreshCanvas: jest.fn(),
+                hideMsgs: jest.fn(),
+                logo: { synth: { stopSound: jest.fn(), stop: jest.fn() } }
+            };
+
+            const pending = phraseMaker._addRhythmBlock(0.25, 1);
+            phraseMaker.handleClose();
+            const result = await pending;
+            jest.runAllTimers();
+
+            expect(result).toBe(false);
+            expect(phraseMaker.blockConnection).not.toHaveBeenCalled();
+            expect(sendStackToTrash).toHaveBeenCalledWith(loadedRoot, false);
+        });
+
+        test("_addRhythmBlock resolves true and removes cleanup when attached before close", async () => {
+            phraseMaker.blockNo = 0;
+            phraseMaker.blockConnection = jest.fn();
+            phraseMaker._deps = { toFraction: jest.fn(() => [1, 4]) };
+            const sendStackToTrash = jest.fn();
+            phraseMaker.activity = {
+                blocks: {
+                    blockList: [{ connections: [null, 1] }, { name: "vspace" }],
+                    findBottomBlock: jest.fn(() => 1),
+                    loadNewBlocks: jest.fn(() => {
+                        phraseMaker.activity.blocks.blockList.push({ name: "rhythm2" });
+                    }),
+                    sendStackToTrash
+                },
+                refreshCanvas: jest.fn(),
+                hideMsgs: jest.fn(),
+                logo: { synth: { stopSound: jest.fn(), stop: jest.fn() } }
+            };
+
+            const pending = phraseMaker._addRhythmBlock(0.25, 1);
+            jest.advanceTimersByTime(500);
+            const result = await pending;
+            phraseMaker.handleClose();
+
+            expect(result).toBe(true);
+            expect(phraseMaker.blockConnection).toHaveBeenCalledWith(6, 1, 2);
+            expect(sendStackToTrash).not.toHaveBeenCalled();
+        });
+
+        test("_readjustNotesBlocks stops and returns false when _addRhythmBlock is canceled", async () => {
+            phraseMaker._mapNotesBlocks = jest.fn(() => []);
+            phraseMaker.recalculateBlocks = jest.fn(() => [
+                [[1, 4], 1],
+                [[1, 4], 1]
+            ]);
+            phraseMaker._update = jest.fn();
+            phraseMaker._deleteRhythmBlock = jest.fn();
+            phraseMaker._addRhythmBlock = jest.fn().mockResolvedValue(false);
+
+            const completed = await phraseMaker._readjustNotesBlocks();
+
+            expect(completed).toBe(false);
+            expect(phraseMaker._addRhythmBlock).toHaveBeenCalledTimes(1);
+        });
+
+        test.each([
+            ["_addNotes", pm => pm._addNotes(0, 1)],
+            ["_deleteNotes", pm => pm._deleteNotes(0)],
+            ["_divideNotes", pm => pm._divideNotes(0, 2)],
+            ["_tieNotes", pm => pm._tieNotes({ id: "0" }, { id: "1" })]
+        ])(
+            "%s aborts without restarting grid and restores rhythms when readjustment is canceled",
+            async (_name, invoke) => {
+                const originalRhythms = [
+                    ["simple", 0, 4],
+                    ["simple", 1, 4]
+                ];
+                const originalMapHelper = [["existing"]];
+                phraseMaker.activity = {
+                    logo: { tupletRhythms: originalRhythms }
+                };
+                phraseMaker._colBlocks = [
+                    [10, 0],
+                    [11, 0]
+                ];
+                phraseMaker._blockMapHelper = originalMapHelper;
+                phraseMaker._readjustNotesBlocks = jest.fn().mockResolvedValue(false);
+                phraseMaker._syncMarkedBlocks = jest.fn();
+                phraseMaker._restartGrid = jest.fn();
+
+                const result = await invoke(phraseMaker);
+
+                expect(result).toBe(false);
+                expect(phraseMaker._syncMarkedBlocks).not.toHaveBeenCalled();
+                expect(phraseMaker._restartGrid).not.toHaveBeenCalled();
+                expect(phraseMaker.activity.logo.tupletRhythms).toBe(originalRhythms);
+                expect(phraseMaker._blockMapHelper).toBe(originalMapHelper);
+            }
+        );
+
+        test("handleClose runs pending note-row cleanup and discards detached block", () => {
+            const detachedBlock = { name: "pitch" };
+            const sendStackToTrash = jest.fn();
+            phraseMaker.activity = {
+                blocks: {
+                    blockList: [detachedBlock],
+                    sendStackToTrash
+                },
+                refreshCanvas: jest.fn(),
+                hideMsgs: jest.fn(),
+                logo: { synth: { stopSound: jest.fn(), stop: jest.fn() } }
+            };
+            phraseMaker._pendingBlockCleanups.add(() => phraseMaker._discardDetachedBlock(0));
+
+            phraseMaker.handleClose();
+
+            expect(sendStackToTrash).toHaveBeenCalledWith(detachedBlock, false);
+            expect(phraseMaker._pendingBlockCleanups.size).toBe(0);
+        });
+
+        test("Play -> Stop -> Edit completes rhythm edit when widget stays open", async () => {
+            phraseMaker._stopOrCloseClicked = true;
+            phraseMaker._isClosed = false;
+            phraseMaker.activity = {
+                logo: {
+                    tupletRhythms: [
+                        ["simple", 0, 4],
+                        ["simple", 1, 4]
+                    ]
+                }
+            };
+            phraseMaker._colBlocks = [
+                [10, 0],
+                [11, 0]
+            ];
+            phraseMaker._mapNotesBlocks = jest.fn(() => []);
+            phraseMaker.recalculateBlocks = jest.fn(() => [[[1, 4], 1]]);
+            phraseMaker._update = jest.fn();
+            phraseMaker._addRhythmBlock = jest.fn().mockResolvedValue(true);
+            phraseMaker._deleteRhythmBlock = jest.fn();
+            phraseMaker._syncMarkedBlocks = jest.fn();
+            phraseMaker._restartGrid = jest.fn();
+
+            const result = await phraseMaker._deleteNotes(0);
+
+            expect(result).toBe(true);
+            expect(phraseMaker._addRhythmBlock).toHaveBeenCalledTimes(1);
+            expect(phraseMaker._syncMarkedBlocks).toHaveBeenCalledTimes(1);
+            expect(phraseMaker._restartGrid).toHaveBeenCalledTimes(1);
+        });
+
+        test("_trackLoadedBlock discards only the matching loadToken root and ignores unrelated occupants", () => {
+            const listeners = {};
+            const mockBus = {
+                on: jest.fn((event, cb) => {
+                    listeners[event] = listeners[event] || [];
+                    listeners[event].push(cb);
+                }),
+                off: jest.fn((event, cb) => {
+                    if (listeners[event]) {
+                        listeners[event] = listeners[event].filter(fn => fn !== cb);
+                    }
+                })
+            };
+            const unrelatedBlock = { name: "unrelated" };
+            const ownBlock = { name: "rhythm2" };
+            const sendStackToTrash = jest.fn();
+            phraseMaker._getPubsub = jest.fn(() => mockBus);
+            phraseMaker.activity = {
+                blocks: {
+                    blockList: [{ name: "existing" }, unrelatedBlock],
+                    sendStackToTrash
+                },
+                refreshCanvas: jest.fn()
+            };
+
+            const tracker = phraseMaker._trackLoadedBlock(42, 1);
+            tracker.cancel();
+
+            expect(sendStackToTrash).not.toHaveBeenCalled();
+
+            listeners.finishedLoading.slice().forEach(cb => cb({ token: 41, firstBlock: 1 }));
+            expect(sendStackToTrash).not.toHaveBeenCalled();
+
+            phraseMaker.activity.blocks.blockList.push(ownBlock);
+            listeners.finishedLoading.slice().forEach(cb => cb({ token: 42, firstBlock: 2 }));
+            expect(sendStackToTrash).toHaveBeenCalledTimes(1);
+            expect(sendStackToTrash).toHaveBeenCalledWith(ownBlock, false);
+        });
+
+        test("handleClose cancels fallback setTimeout note-row cleanup without calling _addNotesBlockBetween", () => {
+            phraseMaker._timerManager = null;
+            const originalManagedTimer = global.ManagedTimer;
+            global.ManagedTimer = undefined;
+            phraseMaker._getTimerManager = jest.fn(() => null);
+            phraseMaker._addNotesBlockBetween = jest.fn();
+            const pendingRow = { name: "pitch" };
+            const sendStackToTrash = jest.fn();
+            phraseMaker.activity = {
+                blocks: {
+                    blockList: [pendingRow],
+                    sendStackToTrash
+                },
+                refreshCanvas: jest.fn(),
+                hideMsgs: jest.fn(),
+                logo: { synth: { stopSound: jest.fn(), stop: jest.fn() } }
+            };
+
+            const tracker = phraseMaker._trackLoadedBlock(undefined, 0);
+            let rowSettled = false;
+            let rowTimerId = null;
+            const cleanupNoteRow = () => {
+                if (rowSettled) {
+                    return;
+                }
+                rowSettled = true;
+                if (rowTimerId !== null) {
+                    phraseMaker._clearManagedTimeout(rowTimerId);
+                    rowTimerId = null;
+                }
+                tracker.cancel();
+            };
+            phraseMaker._pendingBlockCleanups.add(cleanupNoteRow);
+            rowTimerId = phraseMaker._setManagedTimeout(() => {
+                rowTimerId = null;
+                phraseMaker._pendingBlockCleanups.delete(cleanupNoteRow);
+                if (rowSettled) {
+                    return;
+                }
+                rowSettled = true;
+                tracker.settle();
+                phraseMaker._addNotesBlockBetween(0, 0, true);
+            }, 500);
+
+            try {
+                phraseMaker.handleClose();
+                jest.runAllTimers();
+            } finally {
+                global.ManagedTimer = originalManagedTimer;
+            }
+
+            expect(sendStackToTrash).toHaveBeenCalledWith(pendingRow, false);
+            expect(phraseMaker._addNotesBlockBetween).not.toHaveBeenCalled();
+        });
+
+        test("Close -> Reopen -> Edit resets _isClosed via init() while keeping prior-session edits canceled", async () => {
+            phraseMaker.handleClose();
+            expect(phraseMaker._isClosed).toBe(true);
+            const closedSessionId = phraseMaker._sessionId;
+
+            const originalWidgetWindows = window.widgetWindows;
+            const originalResetMatrix = global.PhraseMakerUI && global.PhraseMakerUI.resetMatrix;
+            const widgetWindow = {
+                clear: jest.fn(),
+                show: jest.fn(),
+                addButton: jest.fn(() => ({
+                    onclick: null,
+                    innerHTML: "",
+                    style: {},
+                    setAttribute: jest.fn()
+                })),
+                getWidgetBody: jest.fn(() => ({
+                    appendChild: jest.fn(),
+                    append: jest.fn()
+                })),
+                sendToCenter: jest.fn(),
+                destroy: jest.fn(),
+                onclose: null
+            };
+            window.widgetWindows = { windowFor: jest.fn(() => widgetWindow) };
+            global.PhraseMakerUI = {
+                ...(global.PhraseMakerUI || {}),
+                resetMatrix: jest.fn(),
+                stylePhraseMaker: jest.fn(),
+                calculateNoteWidth: jest.fn(() => 80)
+            };
+            const reopenActivity = {
+                beginnerMode: false,
+                turtles: {
+                    ithTurtle: jest.fn(() => ({
+                        singer: { beatsPerMeasure: 4, noteValuePerBeat: 4 }
+                    }))
+                },
+                blocks: { blockList: [] },
+                logo: {
+                    tupletRhythms: [
+                        ["simple", 0, 4],
+                        ["simple", 1, 4]
+                    ]
+                }
+            };
+            phraseMaker.isInitial = false;
+            phraseMaker.sorted = true;
+            phraseMaker.rowLabels = [];
+            phraseMaker.rowArgs = [];
+            phraseMaker._ = jest.fn(label => label);
+            phraseMaker._mapNotesBlocks = jest.fn(() => []);
+            phraseMaker._lookForNoteBlocksOrRepeat = jest.fn();
+            phraseMaker.makeTable = jest.fn();
+            phraseMaker.stylePhraseMaker = jest.fn();
+            phraseMaker.docById = jest.fn(() => ({
+                innerHTML: "",
+                textContent: "",
+                style: {},
+                appendChild: jest.fn(),
+                addEventListener: jest.fn(),
+                getBoundingClientRect: jest.fn(() => ({ width: 100, height: 100 }))
+            }));
+
+            try {
+                phraseMaker.init(reopenActivity, 0);
+            } finally {
+                window.widgetWindows = originalWidgetWindows;
+                if (global.PhraseMakerUI) {
+                    global.PhraseMakerUI.resetMatrix = originalResetMatrix;
+                }
+            }
+
+            expect(widgetWindow.show).toHaveBeenCalled();
+            expect(phraseMaker._isClosed).toBe(false);
+            expect(phraseMaker._sessionId).toBeGreaterThan(closedSessionId);
+
+            // Reopened session edits succeed normally
+            phraseMaker.activity = reopenActivity;
+            phraseMaker._colBlocks = [
+                [10, 0],
+                [11, 0]
+            ];
+            phraseMaker._mapNotesBlocks = jest.fn(() => []);
+            phraseMaker.recalculateBlocks = jest.fn(() => [[[1, 4], 1]]);
+            phraseMaker._update = jest.fn();
+            phraseMaker._addRhythmBlock = jest.fn().mockResolvedValue(true);
+            phraseMaker._deleteRhythmBlock = jest.fn();
+            phraseMaker._syncMarkedBlocks = jest.fn();
+            phraseMaker._restartGrid = jest.fn();
+
+            const result = await phraseMaker._deleteNotes(0);
+
+            expect(result).toBe(true);
+            expect(phraseMaker._syncMarkedBlocks).toHaveBeenCalledTimes(1);
+            expect(phraseMaker._restartGrid).toHaveBeenCalledTimes(1);
+        });
+
+        test("_addRhythmBlock passes tracked firstBlock index to blockConnection even after interleaved loads", async () => {
+            const listeners = {};
+            const mockBus = {
+                on: jest.fn((event, cb) => {
+                    listeners[event] = listeners[event] || [];
+                    listeners[event].push(cb);
+                }),
+                off: jest.fn((event, cb) => {
+                    if (listeners[event]) {
+                        listeners[event] = listeners[event].filter(fn => fn !== cb);
+                    }
+                })
+            };
+            phraseMaker._getPubsub = jest.fn(() => mockBus);
+            phraseMaker.blockNo = 0;
+            phraseMaker.blockConnection = jest.fn();
+            phraseMaker._deps = { toFraction: jest.fn(() => [1, 4]) };
+            phraseMaker.activity = {
+                blocks: {
+                    blockList: [{ connections: [null, 1] }, { name: "vspace" }],
+                    findBottomBlock: jest.fn(() => 1),
+                    loadNewBlocks: jest.fn(() => 99),
+                    sendStackToTrash: jest.fn()
+                },
+                refreshCanvas: jest.fn()
+            };
+
+            const pending = phraseMaker._addRhythmBlock(0.25, 1);
+            // Interleaved load adds an unrelated block at index 2; our tracked root lands at index 3.
+            phraseMaker.activity.blocks.blockList.push({ name: "unrelated" });
+            phraseMaker.activity.blocks.blockList.push({ name: "rhythm2" });
+            listeners.finishedLoading.slice().forEach(cb => cb({ token: 99, firstBlock: 3 }));
+
+            jest.advanceTimersByTime(500);
+            const result = await pending;
+
+            expect(result).toBe(true);
+            expect(phraseMaker.blockConnection).toHaveBeenCalledWith(6, 1, 3);
+        });
+
+        test("overlapping rhythm edits restore the first edit baseline when canceled", async () => {
+            const baselineRhythms = [
+                ["simple", 0, 4],
+                ["simple", 1, 4],
+                ["simple", 2, 4]
+            ];
+            const baselineMapHelper = [["baseline"]];
+            phraseMaker.activity = { logo: { tupletRhythms: baselineRhythms } };
+            phraseMaker._colBlocks = [
+                [10, 0],
+                [11, 0],
+                [12, 0]
+            ];
+            phraseMaker._blockMapHelper = baselineMapHelper;
+            phraseMaker._syncMarkedBlocks = jest.fn();
+            phraseMaker._restartGrid = jest.fn();
+
+            const resolvers = [];
+            phraseMaker._readjustNotesBlocks = jest.fn(
+                () =>
+                    new Promise(resolve => {
+                        resolvers.push(resolve);
+                    })
+            );
+
+            const edit1 = phraseMaker._deleteNotes(0);
+            const edit2 = phraseMaker._deleteNotes(0);
+
+            resolvers[0](false);
+            resolvers[1](false);
+            const [res1, res2] = await Promise.all([edit1, edit2]);
+
+            expect(res1).toBe(false);
+            expect(res2).toBe(false);
+            expect(phraseMaker.activity.logo.tupletRhythms).toBe(baselineRhythms);
+            expect(phraseMaker._blockMapHelper).toBe(baselineMapHelper);
+            expect(phraseMaker._activeRhythmEdits).toBe(0);
+            expect(phraseMaker._rhythmEditBaseline).toBeNull();
+            expect(phraseMaker._syncMarkedBlocks).not.toHaveBeenCalled();
+            expect(phraseMaker._restartGrid).not.toHaveBeenCalled();
+        });
+
+        test("canceling a second overlapping edit preserves an earlier completed edit", async () => {
+            const baselineRhythms = [
+                ["simple", 0, 4],
+                ["simple", 1, 4],
+                ["simple", 2, 4]
+            ];
+            phraseMaker.activity = { logo: { tupletRhythms: baselineRhythms } };
+            phraseMaker._colBlocks = [
+                [10, 0],
+                [11, 0],
+                [12, 0]
+            ];
+            phraseMaker._blockMapHelper = [["baseline"]];
+            phraseMaker._syncMarkedBlocks = jest.fn();
+            phraseMaker._restartGrid = jest.fn();
+
+            const resolvers = [];
+            phraseMaker._readjustNotesBlocks = jest.fn(
+                () =>
+                    new Promise(resolve => {
+                        resolvers.push(resolve);
+                    })
+            );
+
+            const edit1 = phraseMaker._deleteNotes(0);
+            const edit2 = phraseMaker._deleteNotes(0);
+
+            resolvers[0](true);
+            const res1 = await edit1;
+            const afterEdit1Rhythms = phraseMaker.activity.logo.tupletRhythms;
+
+            resolvers[1](false);
+            const res2 = await edit2;
+
+            expect(res1).toBe(true);
+            expect(res2).toBe(false);
+            expect(phraseMaker.activity.logo.tupletRhythms).toBe(afterEdit1Rhythms);
+            expect(phraseMaker._activeRhythmEdits).toBe(0);
+            expect(phraseMaker._rhythmEditBaseline).toBeNull();
+        });
+
+        test("rejected _readjustNotesBlocks releases edit tracking state", async () => {
+            const baselineRhythms = [
+                ["simple", 0, 4],
+                ["simple", 1, 4]
+            ];
+            phraseMaker.activity = { logo: { tupletRhythms: baselineRhythms } };
+            phraseMaker._colBlocks = [
+                [10, 0],
+                [11, 0]
+            ];
+            phraseMaker._blockMapHelper = [["baseline"]];
+            phraseMaker._readjustNotesBlocks = jest
+                .fn()
+                .mockRejectedValue(new Error("loadNewBlocks failed"));
+
+            await expect(phraseMaker._deleteNotes(0)).rejects.toThrow("loadNewBlocks failed");
+
+            expect(phraseMaker._activeRhythmEdits).toBe(0);
+            expect(phraseMaker._rhythmEditBaseline).toBeNull();
+            expect(phraseMaker.activity.logo.tupletRhythms).toBe(baselineRhythms);
+        });
+
+        test("prior-session edit stays canceled if widget closes and reopens mid-await", async () => {
+            const originalRhythms = [
+                ["simple", 0, 4],
+                ["simple", 1, 4]
+            ];
+            const originalMapHelper = [["existing"]];
+            phraseMaker.activity = { logo: { tupletRhythms: originalRhythms } };
+            phraseMaker._colBlocks = [
+                [10, 0],
+                [11, 0]
+            ];
+            phraseMaker._blockMapHelper = originalMapHelper;
+            phraseMaker._syncMarkedBlocks = jest.fn();
+            phraseMaker._restartGrid = jest.fn();
+            let resolveReadjust;
+            phraseMaker._readjustNotesBlocks = jest.fn(
+                () =>
+                    new Promise(resolve => {
+                        resolveReadjust = resolve;
+                    })
+            );
+
+            const pendingEdit = phraseMaker._deleteNotes(0);
+            // Close and reopen before the old edit settles
+            phraseMaker.handleClose();
+            phraseMaker._isClosed = false;
+            phraseMaker._sessionId += 1;
+            resolveReadjust(true);
+
+            const result = await pendingEdit;
+
+            expect(result).toBe(false);
+            expect(phraseMaker._syncMarkedBlocks).not.toHaveBeenCalled();
+            expect(phraseMaker._restartGrid).not.toHaveBeenCalled();
+            expect(phraseMaker.activity.logo.tupletRhythms).toBe(originalRhythms);
+            expect(phraseMaker._blockMapHelper).toBe(originalMapHelper);
+        });
+
+        test("_discardDetachedBlock skips blocks that are already connected", () => {
+            const connectedBlock = { name: "rhythm2", connections: [3, null] };
+            const sendStackToTrash = jest.fn();
+            phraseMaker.activity = {
+                blocks: {
+                    blockList: [connectedBlock],
+                    sendStackToTrash
+                },
+                refreshCanvas: jest.fn()
+            };
+
+            phraseMaker._discardDetachedBlock(connectedBlock);
+
+            expect(sendStackToTrash).not.toHaveBeenCalled();
+        });
     });
 
     describe("_createMatrixGraphics2PieSubmenu", () => {
