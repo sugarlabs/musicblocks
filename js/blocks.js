@@ -6202,6 +6202,20 @@ class Blocks {
                     ].includes(myBlock.name)
                 ) {
                     blockItem = [b, [myBlock.name, { value: myBlock.privateData }], x, y, []];
+                } else if (myBlock.name === "chordbuilder") {
+                    blockItem = [
+                        b,
+                        [
+                            myBlock.name,
+                            {
+                                collapsed: myBlock.collapsed,
+                                chordProgression: myBlock.chordProgression
+                            }
+                        ],
+                        x,
+                        y,
+                        []
+                    ];
                 } else if (myBlock.name === "customsample" && Array.isArray(myBlock.value)) {
                     const value = myBlock.value.slice();
                     const fileBlock = this.blockList[myBlock.connections[1]];
@@ -6890,7 +6904,7 @@ class Blocks {
                         name = blkData[1][0];
                     }
 
-                    if (!(name in this.protoBlockDict)) {
+                    if (!this.protoBlockDict[name]) {
                         switch (name) {
                             case "hat":
                                 name = "action";
@@ -8569,7 +8583,7 @@ class Blocks {
                         break;
                     default:
                         /** Check that name is in the proto list */
-                        if (!(name in this.protoBlockDict) || this.protoBlockDict[name] === null) {
+                        if (!this.protoBlockDict[name]) {
                             if (this._unsupportedBlocksInCurrentLoad) {
                                 this._unsupportedBlocksInCurrentLoad.add(name);
                             }
@@ -8683,6 +8697,16 @@ class Blocks {
                                 blkData[4],
                                 postProcessUnknownBlock,
                                 [thisBlock, name]
+                            );
+                        } else if (name === "chordbuilder") {
+                            this._makeNewBlockWithConnections(
+                                name,
+                                blockOffset,
+                                blkData[4],
+                                ([index, progression]) => {
+                                    that.blockList[index].chordProgression = progression;
+                                },
+                                [thisBlock, blkInfo[1]?.chordProgression]
                             );
                         } else {
                             this._makeNewBlockWithConnections(name, blockOffset, blkData[4], null);

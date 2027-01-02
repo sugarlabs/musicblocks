@@ -50,11 +50,9 @@ const CLOSE_BUTTON = '[role="button"][aria-label="Close window"]';
  * Uses the stable-observation pattern (5 consecutive passing checks)
  * to filter the transient _loadCounter=0 that the chunked loader emits.
  */
-const loadChordBuilderFixture = () => {
+const loadChordBuilderFixture = (file = "cypress/fixtures/chord-builder-widget-minimal.tb") => {
     cy.get("#load").click();
-    cy.get("#myOpenFile").selectFile("cypress/fixtures/chord-builder-widget-minimal.tb", {
-        force: true
-    });
+    cy.get("#myOpenFile").selectFile(file, { force: true });
 
     let stableObservations = 0;
     cy.window({ timeout: 30000 }).should(win => {
@@ -96,7 +94,7 @@ describe("Chord Builder widget", () => {
     beforeEach(() => {
         // Each test gets a fresh app load to prevent Music Blocks localStorage
         // auto-save from re-triggering the widget on subsequent test runs.
-        cy.visit("http://127.0.0.1:3000");
+        cy.visit(Cypress.config("baseUrl") || "http://127.0.0.1:3000");
         cy.clearLocalStorage();
         cy.reload();
         cy.waitForAppReady();
@@ -141,6 +139,46 @@ describe("Chord Builder widget", () => {
             .find("#chordModeDisplay")
             .should("be.visible")
             .and("have.text", "Major");
+    });
+
+    it("opens saved project chords in Live play and lets the learner return to editing", () => {
+        openChordBuilderWidget();
+        chordBuilderFrame().find("#chordPresetSelect").select("pop");
+        cy.window().then(win => {
+            const activity = win.ActivityContext.getActivity();
+            const contents = Cypress.Buffer.from(activity.prepareExport());
+            cy.reload();
+            cy.waitForAppReady();
+            loadChordBuilderFixture({
+                contents,
+                fileName: "saved-live-chords.tb"
+            });
+        });
+        cy.window().should(win => {
+            const { blocks } = win.ActivityContext.getActivity();
+            const builder = blocks.blockList.find(
+                block => !block.trash && block.name === "chordbuilder"
+            );
+            expect(builder.chordProgression.degrees).to.deep.equal([0, 4, 5, 3]);
+        });
+
+        cy.get("#play").click();
+        chordBuilderFrame().should("have.css", "min-height", "0px");
+        chordBuilderFrame().find("#chordBarGrid").should("not.be.visible");
+        chordBuilderFrame().find('button[aria-label="Sustain C (1)"]').click();
+        chordBuilderFrame().find('button[aria-label="Release C (1)"]').click();
+        chordBuilderFrame().find('[aria-label="Roll up window"]').click();
+        chordBuilderFrame().find('button[aria-label="Play G (2)"]').should("not.be.visible");
+        cy.window().should(win => {
+            expect(win.ActivityContext.getActivity().turtles.running()).to.be.false;
+        });
+        cy.get("#play")
+            .should(play => expect(play[0].onclick).to.be.a("function"))
+            .click();
+        chordBuilderFrame().find('button[aria-label="Play G (2)"]').should("be.visible");
+        chordBuilderFrame().contains("button", "Edit progression").click();
+        chordBuilderFrame().find("#chordBarGrid").should("be.visible");
+        chordBuilderFrame().find("#chordBarGrid tbody tr").first().should("contain.text", "Am");
     });
 
     // -- Test 2: Diatonic chords grid rendering ------------------------------

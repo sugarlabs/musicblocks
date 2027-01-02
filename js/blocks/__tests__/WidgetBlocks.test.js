@@ -751,29 +751,18 @@ describe("setupWidgetBlocks", () => {
             expect(result).toEqual(["childBlk", 1]);
         });
 
-        it("shows existing widget window if widget already exists", () => {
+        it("opens an existing widget for the source block", () => {
             const chordBuilder = getBlock("chordbuilder");
+            const source = { name: "chordbuilder", chordProgression: { degrees: [0, 4] } };
+            activity.blocks.blockList.chordBlk = source;
             chordBuilder.flow(["childBlk"], logo, 0, "chordBlk");
 
-            const showMock = jest.fn();
-            logo.chordBuilderWidget = { widgetWindow: { show: showMock } };
+            const openForBlock = jest.fn();
+            logo.chordBuilderWidget = { openForBlock };
             const listener = logo.setTurtleListener.mock.calls[0][2];
 
             listener();
-            expect(showMock).toHaveBeenCalled();
-            expect(logo.insideChordBuilder).toBe(false);
-        });
-
-        it("does not trigger second load and resets flag if widget is loading", () => {
-            const chordBuilder = getBlock("chordbuilder");
-            chordBuilder.flow(["childBlk"], logo, 0, "chordBlk");
-
-            logo.chordBuilderWidget = "loading";
-            const listener = logo.setTurtleListener.mock.calls[0][2];
-            global.ChordBuilderWidget.mockClear();
-
-            listener();
-            expect(global.ChordBuilderWidget).not.toHaveBeenCalled();
+            expect(openForBlock).toHaveBeenCalledWith(0, source);
             expect(logo.insideChordBuilder).toBe(false);
         });
 
@@ -1174,14 +1163,43 @@ describe("setupWidgetBlocks", () => {
                 expect(global.Oscilloscope).not.toHaveBeenCalled();
             });
 
-            it("lets the Chord Builder load again after a load from a stopped run", () => {
-                getBlock("chordbuilder").flow(["childBlk"], logo, 0, "chordBlk");
+            it("opens the latest saved chords when a project restarts during a widget load", () => {
+                const chordBuilder = getBlock("chordbuilder");
+                const source = { name: "chordbuilder", chordProgression: { degrees: [0, 4] } };
+                activity.blocks.blockList.savedChords = source;
+                chordBuilder.flow(["childBlk"], logo, 0, "chordBlk");
                 logo.setTurtleListener.mock.calls[0][2]();
                 logo.runGeneration += 1;
+                chordBuilder.flow(["childBlk"], logo, 0, "savedChords");
+                logo.setTurtleListener.mock.calls[1][2]();
                 loads[0].done();
 
                 expect(global.ChordBuilderWidget).not.toHaveBeenCalled();
-                expect(logo.chordBuilderWidget).toBeNull();
+                loads[1].done();
+                expect(global.ChordBuilderWidget).toHaveBeenCalledTimes(1);
+                expect(global.ChordBuilderWidget).toHaveBeenCalledWith(activity, {
+                    turtle: 0,
+                    sourceBlock: source
+                });
+            });
+
+            it("reuses the Chord Builder when two saved blocks finish loading", () => {
+                const chordBuilder = getBlock("chordbuilder");
+                const firstBlock = { name: "chordbuilder", chordProgression: { degrees: [0] } };
+                const secondBlock = { name: "chordbuilder", chordProgression: { degrees: [4] } };
+                activity.blocks.blockList.firstChord = firstBlock;
+                activity.blocks.blockList.secondChord = secondBlock;
+                const openForBlock = jest.fn();
+                global.ChordBuilderWidget.mockImplementationOnce(() => ({ openForBlock }));
+
+                chordBuilder.flow(["childBlk"], logo, 0, "firstChord");
+                logo.setTurtleListener.mock.calls[0][2]();
+                chordBuilder.flow(["childBlk"], logo, 0, "secondChord");
+                logo.setTurtleListener.mock.calls[1][2]();
+                loads.forEach(load => load.done());
+
+                expect(global.ChordBuilderWidget).toHaveBeenCalledTimes(1);
+                expect(openForBlock).toHaveBeenCalledWith(0, secondBlock);
             });
         });
     });

@@ -22,6 +22,7 @@ const constants = require("../../utils/musicutils-constants");
 
 global.NOTENAMES = constants.NOTENAMES;
 global.ACCIDENTAL_SEMITONE_MAP = constants.ACCIDENTAL_SEMITONE_MAP;
+global.normalizeNoteAccidentals = require("../../utils/musicutils-pitch").normalizeNoteAccidentals;
 
 const ChordBuilderAudio = require("../ChordBuilderAudio.js");
 
@@ -48,8 +49,64 @@ describe("ChordBuilderAudio", () => {
     });
 
     afterEach(() => {
+        delete global.Tone;
         jest.clearAllTimers();
         jest.useRealTimers();
+    });
+
+    it("keeps sustained notes and one-shot notes on independent voices", async () => {
+        const createVoice = () => ({
+            toDestination() {
+                return this;
+            },
+            set: jest.fn(),
+            triggerAttack: jest.fn(),
+            triggerAttackRelease: jest.fn(),
+            triggerRelease: jest.fn(),
+            dispose: jest.fn()
+        });
+        const held = createVoice();
+        const oneShot = createVoice();
+        global.Tone = { PolySynth: jest.fn().mockReturnValueOnce(held).mockReturnValue(oneShot) };
+        mockSynth.startAudio = jest.fn().mockResolvedValue();
+        const chord = { notes: ["G", "B♭", "D"] };
+        const onError = jest.fn();
+
+        const release = audio.playLiveChord(chord, 4, undefined, onError);
+        audio.playLiveChord(chord, 4, 0.4, onError);
+        await Promise.resolve();
+        expect(held.triggerAttack).toHaveBeenCalledWith(["G4", "Bb4", "D5"]);
+        expect(oneShot.triggerAttackRelease).toHaveBeenCalledWith(["G4", "Bb4", "D5"], 0.4);
+
+        release();
+        expect(held.triggerRelease).toHaveBeenCalledWith(["G4", "Bb4", "D5"]);
+        expect(oneShot.triggerRelease).not.toHaveBeenCalled();
+        jest.runAllTimers();
+        expect(held.dispose).toHaveBeenCalledTimes(1);
+        expect(oneShot.dispose).toHaveBeenCalledTimes(1);
+        expect(mockSynth.stop).not.toHaveBeenCalled();
+        expect(onError).not.toHaveBeenCalled();
+    });
+
+    it("cancels live audio still waiting for the audio context when stopped", async () => {
+        global.Tone = { PolySynth: jest.fn() };
+        mockSynth.startAudio = jest.fn().mockResolvedValue();
+        audio.playLiveChord({ notes: ["C", "E", "G"] }, 4, undefined, jest.fn());
+        audio.stopLiveChords();
+        await Promise.resolve();
+        expect(Tone.PolySynth).not.toHaveBeenCalled();
+    });
+
+    it("reports a rejected audio start and removes the pending live voice", async () => {
+        mockSynth.startAudio = jest.fn().mockRejectedValue(new Error("Audio unavailable"));
+        const onError = jest.fn();
+        audio.playLiveChord({ notes: ["C", "E", "G"] }, 4, undefined, onError);
+
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(onError).toHaveBeenCalledTimes(1);
+        expect(audio.liveVoices.size).toBe(0);
     });
 
     describe("Constructor", () => {
@@ -379,6 +436,18 @@ describe("ChordBuilderAudio", () => {
 
             audio.stop();
 
+            expect(mockSynth.stop).not.toHaveBeenCalled();
+        });
+
+        it("cancels the preview without stopping the synth during a project run", () => {
+            mockActivity.turtles = { running: () => true };
+            audio.playProgression([{ notes: ["C", "E", "G"] }]);
+
+            audio.stop();
+            jest.runAllTimers();
+
+            expect(audio.isPlaying).toBe(false);
+            expect(mockSynth.trigger).not.toHaveBeenCalled();
             expect(mockSynth.stop).not.toHaveBeenCalled();
         });
 
