@@ -113,6 +113,23 @@ describe("RhythmRulerSave", () => {
             global.rationalToFraction = require("../../utils/utils-logic.js").rationalToFraction;
         });
 
+        test("records the load token returned by loadNewBlocks for undo", () => {
+            const loadNewBlocks = jest.fn(() => 17);
+            const recordLoadUndo = jest.fn();
+            const widget = {
+                activity: {
+                    palettes: { dict: {} },
+                    refreshCanvas: jest.fn(),
+                    blocks: { loadNewBlocks, recordLoadUndo },
+                    textMsg: jest.fn()
+                }
+            };
+
+            RhythmRulerSave.prototype._saveTupletsMerged.call(widget, [4, 4]);
+
+            expect(recordLoadUndo).toHaveBeenCalledWith(17);
+        });
+
         test("merges repeated note values into one rhythm block without global activity", () => {
             const loadNewBlocks = jest.fn();
             const textMsg = jest.fn();

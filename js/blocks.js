@@ -6508,6 +6508,48 @@ class Blocks {
         };
 
         /**
+         * Records a finished loadNewBlocks() call as a single "restore" undo step.
+         * Callers pass the token returned by loadNewBlocks(), keeping project loads
+         * and other callers outside the undo history.
+         *
+         * @param {number} loadToken - Token returned by loadNewBlocks().
+         * @param {{before: Array, after: Array}} [customChord] - The custom chord
+         *     the save replaced and the one it set.
+         * @returns {void}
+         */
+        this.recordLoadUndo = (loadToken, customChord) => {
+            if (loadToken === null || loadToken === undefined) {
+                return;
+            }
+            const stopWaiting = () => {
+                pubsub.off("finishedLoading", onFinished);
+                pubsub.off("loadFailed", onFailed);
+            };
+            const onFinished = data => {
+                if (!data || data.token !== loadToken) return;
+                stopWaiting();
+                if (
+                    !this.isUndoingOrRedoing &&
+                    this.actionHistory &&
+                    data.firstBlock !== null &&
+                    data.firstBlock !== undefined &&
+                    this.blockList &&
+                    this.blockList[data.firstBlock]
+                ) {
+                    const action = { type: "restore", blockId: data.firstBlock };
+                    if (customChord) action.customChord = customChord;
+                    this.actionHistory.push(action);
+                    this.redoActionHistory = [];
+                }
+            };
+            const onFailed = data => {
+                if (data && data.token === loadToken) stopWaiting();
+            };
+            pubsub.on("finishedLoading", onFinished);
+            pubsub.on("loadFailed", onFailed);
+        };
+
+        /**
          * Drops callbacks waiting for a successful load and notifies callers that
          * supplied a failure callback.
          * @private
@@ -9695,6 +9737,7 @@ class Blocks {
             } else if (action.type === "restore") {
                 const block = this.blockList[action.blockId];
                 if (block) this.sendStackToTrash(block);
+                if (action.customChord) setCustomChord(action.customChord.before);
             } else if (action.type === "value_change") {
                 applyValueChange(
                     action.blockId,
@@ -9745,6 +9788,7 @@ class Blocks {
                 const dock = this.trashPositions[action.blockId]?.dock;
                 this.activity._restoreTrashById(action.blockId);
                 if (dock) await this.reconnectFromTrash(action.blockId, dock);
+                if (action.customChord) setCustomChord(action.customChord.after);
             } else if (action.type === "value_change") {
                 applyValueChange(
                     action.blockId,

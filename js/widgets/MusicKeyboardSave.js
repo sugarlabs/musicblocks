@@ -367,7 +367,8 @@ const MusicKeyboardSave = {
                         }
                     }
                 }
-                this.activity.blocks.loadNewBlocks(newStack);
+                const loadToken = this.activity.blocks.loadNewBlocks(newStack);
+                this.activity.blocks.recordLoadUndo?.(loadToken);
             }
 
             if (actionGroups > 1) activity.textMsg(_("New action blocks generated."), 3000);

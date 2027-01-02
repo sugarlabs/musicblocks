@@ -1821,14 +1821,17 @@ describe("PhraseMaker Widget", () => {
         phraseMaker._outputAsTuplet = Array(2).fill([1, 4]);
         phraseMaker.lyricsON = false;
         phraseMaker._deps.getDrumName = jest.fn(() => null);
+        const recordLoadUndo = jest.fn();
         phraseMaker.activity = {
-            blocks: { palettes: { dict: {} }, loadNewBlocks: jest.fn() },
+            blocks: { palettes: { dict: {} }, loadNewBlocks: jest.fn(() => 61), recordLoadUndo },
             refreshCanvas: jest.fn(),
             textMsg: jest.fn(),
             logo: { synth: { inTemperament: "equal" } }
         };
 
         phraseMaker._save();
+
+        expect(recordLoadUndo).toHaveBeenCalledWith(61);
 
         const stack = phraseMaker.activity.blocks.loadNewBlocks.mock.calls[0][0];
         const graphics = stack

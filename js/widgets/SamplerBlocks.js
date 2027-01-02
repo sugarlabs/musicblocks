@@ -168,7 +168,9 @@ const SamplerBlocks = {
                     [5, "hidden", 0, 0, [0, null]]
                 ];
 
-                that.activity.blocks.loadNewBlocks(newStack);
+                const loadToken = that.activity.blocks.loadNewBlocks(newStack);
+
+                that.activity.blocks.recordLoadUndo?.(loadToken);
                 const msgTarget =
                     that.activity && typeof that.activity.textMsg === "function"
                         ? that.activity

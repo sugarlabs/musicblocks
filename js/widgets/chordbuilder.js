@@ -695,7 +695,9 @@ class ChordBuilderWidget {
             lastFlowConnIndex = 1;
         });
 
-        this.blocks.loadNewBlocks(newStack);
+        const loadToken = this.blocks.loadNewBlocks(newStack);
+
+        this.blocks.recordLoadUndo?.(loadToken);
         this.textMsg(_("New chord progression blocks generated."), 3000);
     }
 

@@ -81,7 +81,10 @@ class MeterWidgetSave {
             n += 3;
         }
 
-        this.activity.blocks.loadNewBlocks(newStack);
+        const loadToken = this.activity.blocks.loadNewBlocks(newStack);
+        if (newStack.length > 0) {
+            this.activity.blocks.recordLoadUndo?.(loadToken);
+        }
     }
 }
 

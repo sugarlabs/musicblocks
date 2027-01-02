@@ -5424,7 +5424,8 @@ class PhraseMaker {
         }
 
         // Create a new stack for the chunk.
-        this.activity.blocks.loadNewBlocks(newStack);
+        const loadToken = this.activity.blocks.loadNewBlocks(newStack);
+        this.activity.blocks.recordLoadUndo?.(loadToken);
         this.activity.textMsg(this._("New action block generated."), 3000);
     }
 }

@@ -1812,13 +1812,18 @@ describe("ModeWidget", () => {
                 modeWidget._rotateRight();
                 jest.runAllTimers();
                 modeWidget.blocks.loadNewBlocks = jest.fn();
+                const recordLoadUndo = jest.fn();
+                modeWidget.blocks.loadNewBlocks.mockReturnValueOnce(51).mockReturnValueOnce(52);
+                modeWidget.blocks.recordLoadUndo = recordLoadUndo;
                 modeWidget._save();
                 expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+                expect(recordLoadUndo).toHaveBeenNthCalledWith(1, 51);
 
                 modeWidget._undo();
                 jest.advanceTimersByTime(2000);
 
                 expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(2);
+                expect(recordLoadUndo).toHaveBeenNthCalledWith(2, 52);
                 const exported = modeWidget.blocks.loadNewBlocks.mock.calls[1][0];
                 expect(exported[0][1][0]).toBe("definemode");
             }

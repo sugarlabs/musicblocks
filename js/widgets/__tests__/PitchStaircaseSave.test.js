@@ -81,6 +81,17 @@ describe("PitchStaircaseSave", () => {
         expect(psc.activity.textMsg).not.toHaveBeenCalled();
     });
 
+    test("records the load token returned by loadNewBlocks for undo", () => {
+        const recordLoadUndo = jest.fn();
+        psc.activity.blocks.loadNewBlocks.mockReturnValue(31);
+        psc.activity.blocks.recordLoadUndo = recordLoadUndo;
+        psc.addStair("A", 3, 220, 1);
+
+        psc._save();
+
+        expect(recordLoadUndo).toHaveBeenCalledWith(31);
+    });
+
     test("hides the palettes and starts the stack with an action named stair", () => {
         psc.addStair("A", 3, 220, 1);
 
