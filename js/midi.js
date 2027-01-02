@@ -530,10 +530,15 @@ class MidiTranscriber {
         return seg.normSeconds + ((ticks - seg.ticks) / this.midi.header.ppq) * (60 / seg.normBpm);
     }
 
-    splitAtChanges(schedule) {
-        const changes = [
-            ...new Set([...this.meterSegments, ...this.tempoSegments].map(segment => segment.start))
-        ].sort((a, b) => a - b);
+    splitAtChanges(schedule, isPercussionTrack) {
+        // A key can change more than once before the next attack. Give each
+        // change a place in the flow, using the same ties as tempo and meter.
+        const segments = [
+            ...this.meterSegments,
+            ...this.tempoSegments,
+            ...(isPercussionTrack ? [] : this.keySegments)
+        ];
+        const changes = [...new Set(segments.map(segment => segment.start))].sort((a, b) => a - b);
         const fragments = [];
         const budget = (this.maxNoteBlocks ?? Infinity) - this.totalnoteblockCount;
         for (const note of schedule) {
@@ -926,7 +931,8 @@ class MidiTranscriber {
 
     processTrack(track, sched, trackName, preserveDuration) {
         if (!sched.length || this.atNoteLimit()) return;
-        const { fragments, truncated } = this.splitAtChanges(sched);
+        const isPercussionTrack = this.isPercussionTrack(track);
+        const { fragments, truncated } = this.splitAtChanges(sched, isPercussionTrack);
         sched = fragments;
         if (!sched.length) {
             if (truncated) this.atNoteLimit(this.maxNoteBlocks + 1);
@@ -943,7 +949,6 @@ class MidiTranscriber {
         // SaveInterface titles each drum track "Track <number> - <drum>".
         this.titleDrum = /^Track \d+ - (.+)$/.exec(track.name)?.[1];
         const r = this.jsONON.length;
-        const isPercussionTrack = this.isPercussionTrack(track);
         let instrument = "electronic synth";
         if (track.instrument && !track.instrument.percussion && !isPercussionTrack) {
             const midiInstruments =

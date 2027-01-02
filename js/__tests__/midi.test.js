@@ -3123,6 +3123,48 @@ describe("transcribeMidi", () => {
             expect(flow).toEqual(["C#", "A#"]);
         });
 
+        it("keeps key changes inside a held note without changing its pitch or re-attacking it", async () => {
+            const file = midiFile({
+                names: ["C#4", "C#4"],
+                keySignatures: [
+                    [PPQ, "F", "major"],
+                    [2 * PPQ, "Bb", "major"]
+                ]
+            });
+            file.tracks[0].notes[0].duration = 1.5;
+            file.tracks[0].notes[1].time = 1.5;
+            const { blocks, flow } = await importFlow(file);
+            expect(flow).toEqual(["C#", "key F major", "C#", "key B♭ major", "C#", "D♭"]);
+            expect(
+                readPlayback(blocks).map(({ start, end, pitches }) => [start, end, pitches])
+            ).toEqual([
+                [0, 1.5, ["C#4"]],
+                [1.5, 2, ["D♭4"]]
+            ]);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        });
+
+        it("keeps a key change inside a rest without tying the rest", async () => {
+            const file = midiFile({ names: ["A#4"], keySignatures: [[PPQ, "F", "major"]] });
+            file.tracks[0].notes[0].time = 1;
+            const { blocks } = await importFlow(file);
+            expect(
+                blocks.map(blockName).filter(n => ["rest2", "tie", "setkey2", "pitch"].includes(n))
+            ).toEqual(["rest2", "setkey2", "rest2", "pitch"]);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        });
+
+        it("does not split drums at a key change", async () => {
+            const file = midiFile({
+                names: ["C4"],
+                percussion: true,
+                keySignatures: [[PPQ, "F", "major"]]
+            });
+            file.tracks[0].notes[0].duration = 1;
+            const { flow } = await importFlow(file);
+            expect(flow).toEqual(["drum"]);
+        });
+
         it("sets no key before a file's first key signature", async () => {
             const { flow } = await importFlow(
                 midiFile({ names: ["A#4", "A#4"], keySignatures: [[PPQ, "F", "major"]] })
