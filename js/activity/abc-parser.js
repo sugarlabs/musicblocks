@@ -849,6 +849,74 @@ function _closeSegment(actionBlock, blockId, voiceNumber, staffRecord) {
 }
 
 /**
+ * Folds each tied note into the note it continues, summing their durations,
+ * so "C2- | C2" plays one held C rather than striking it twice. abcjs marks
+ * the tie on each pitch (startTie on the first note, endTie on the next).
+ * A note continues the tie only when every one of its pitches ends a tie
+ * from the same pitch; a repeat bar line in between, or a triplet on either
+ * side, leaves the two notes as they are. So does anything that belongs to the
+ * second note alone: a mark such as !f!, a slur starting there, a tempo change.
+ *
+ * The first note is lengthened in place, since slurEdges looks notes up by object.
+ *
+ * @param {Array} voice - The voice's abcjs elements.
+ * @param {{starts: Set, ends: Set}} slurEdges - The notes slurs start and end on.
+ * @returns {Array} The elements with tied continuations folded in.
+ */
+function _mergeTies(voice, slurEdges) {
+    const merged = [];
+    let held = null;
+    let inTriplet = false;
+
+    voice.forEach(element => {
+        if (element.el_type !== "note") {
+            if (element.el_type === "bar" && _ABC_REPEAT_BARS.includes(element.type)) {
+                held = null;
+            }
+            merged.push(element);
+            return;
+        }
+
+        if (element.startTriplet !== null && element.startTriplet !== undefined) {
+            inTriplet = true;
+        }
+        const pitches = element.pitches ?? [];
+        const open = held === null ? null : merged[held];
+        const continues =
+            open !== null &&
+            !inTriplet &&
+            !element.decoration?.length &&
+            !element.sharedTempoSplit &&
+            !open.sharedTempoSplit &&
+            !slurEdges.starts.has(element) &&
+            pitches.length === open.pitches.length &&
+            pitches.every((pitch, i) => pitch.endTie && pitch.pitch === open.pitches[i].pitch);
+
+        if (continues) {
+            open.duration += element.duration;
+            if (slurEdges.ends.has(element)) {
+                slurEdges.ends.add(open);
+            }
+            if (!pitches.every(pitch => pitch.startTie)) {
+                held = null;
+            }
+        } else {
+            merged.push(element);
+            held =
+                !inTriplet && pitches.length > 0 && pitches.every(pitch => pitch.startTie)
+                    ? merged.length - 1
+                    : null;
+        }
+
+        if (element.endTriplet !== null && element.endTriplet !== undefined) {
+            inTriplet = false;
+        }
+    });
+
+    return merged;
+}
+
+/**
  * Processes one voice: iterates all elements, builds pitch blocks for notes,
  * setkey2 and meter blocks for key and meter changes, and updates repeat
  * markers for bars. The notes become one action block per
@@ -891,7 +959,7 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
         blockId += _createMeterBlocks(_meterOf(staff), blockId, actionBlock, staffRecord);
     }
 
-    voice.forEach(element => {
+    _mergeTies(voice, staffRecord.slurEdges).forEach(element => {
         if (element.el_type === "note") {
             if (element?.startTriplet !== null && element?.startTriplet !== undefined) {
                 // abcjs supplies the ratio, including explicit p:q:r tuplets.
