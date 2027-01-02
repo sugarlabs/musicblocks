@@ -1737,6 +1737,19 @@ describe("Blocks Foundation", () => {
                         expect(root.connections[0]).toBeNull();
                     });
 
+                    it("keeps the blocks below when the block above was taken away", async () => {
+                        // Extract took 0 off the top, so 1 now heads the stack 1 -> 2.
+                        parent.connections[1] = null;
+                        root.connections[0] = null;
+
+                        await blocks.undoAction();
+
+                        expect(root.trash).toBe(true);
+                        expect(child.trash).toBe(false);
+                        expect(root.connections[1]).toBeNull();
+                        expect(child.connections[0]).toBeNull();
+                    });
+
                     it("leaves it loose on redo when its old place is collapsed", async () => {
                         await blocks.undoAction();
                         parent.collapsed = true;

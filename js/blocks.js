@@ -9698,12 +9698,19 @@ class Blocks {
                 const block = this.blockList[action.blockId];
                 const bottom = this.blockList[action.bottom];
                 const below = bottom ? last(bottom.connections) : null;
-                if (block && below !== null && block.connections[0] !== null) {
-                    // It was added between two blocks. Take it out first, so the
-                    // blocks that were below it close the gap instead of going to
-                    // the trash with it.
+                if (block && below !== null) {
+                    // It was added above other blocks. Take it off them first, so
+                    // they stay instead of going to the trash with it.
                     const from = this.dockOf(block);
-                    await this._moveStack(action, {}, block.container.x, block.container.y);
+                    if (from.parent !== null) {
+                        // Between two blocks: the blocks below close the gap.
+                        await this._moveStack(action, {}, block.container.x, block.container.y);
+                    } else {
+                        // The block above it was taken away since: the blocks
+                        // below become a stack of their own.
+                        bottom.connections.splice(-1, 1, null);
+                        this.blockList[below].connections[0] = null;
+                    }
                     action.below = below;
                     this.sendStackToTrash(block, true, from);
                 } else if (block) {
