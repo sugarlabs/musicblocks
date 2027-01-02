@@ -750,9 +750,9 @@ describe("setupPitchBlocks", () => {
             // Branch: inLegoWidget
             logo.inMatrix = false;
             logo.inLegoWidget = true;
-            // legoWidget mocks in beforeEach
+            global.Singer.PitchActions.playHertz.mockClear();
             block.flow([440], logo, 0, 10);
-            expect(logo.legoWidget.addRowBlock).toHaveBeenCalled();
+            expect(global.Singer.PitchActions.playHertz).toHaveBeenCalledWith(440, 0, 10);
 
             // Branch: inPitchStaircase
             logo.inLegoWidget = false;
@@ -910,23 +910,12 @@ describe("setupPitchBlocks", () => {
             expect(singer.lastNoteScalarTransposition).toBe(0);
         });
 
-        it("resets transposition metadata in LEGO Widget (inLegoWidget)", () => {
+        it("leaves the LEGO Widget row to playHertz, with the exact frequency", () => {
             logo.inLegoWidget = true;
-            logo.pitchBlocks = [];
-            block().flow([440], logo, 0, 10);
-
-            expect(singer.lastNotePlayed).toEqual(["A4", 4]);
-            expect(singer.lastNoteTransposition).toBe(0);
-            expect(singer.lastNoteScalarTransposition).toBe(0);
-        });
-
-        it("keeps the exact frequency in the LEGO Widget row", () => {
-            logo.inLegoWidget = true;
-            logo.pitchBlocks = [];
-            logo.legoWidget.rowArgs = [];
+            global.Singer.PitchActions.playHertz.mockClear();
             block().flow([55.5], logo, 0, 10);
 
-            expect(logo.legoWidget.rowArgs).toEqual([55.5]);
+            expect(global.Singer.PitchActions.playHertz).toHaveBeenCalledWith(55.5, 0, 10);
         });
 
         it("resets transposition metadata in Music Keyboard (inMusicKeyboard)", () => {

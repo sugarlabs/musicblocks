@@ -6407,6 +6407,56 @@ describe("Issue #9379 — Arpeggio Transposition and Widget Pitch Capture", () =
         global.getSolfege = origGetSolfege;
     });
 
+    describe("Hertz rows in the LEGO widget", () => {
+        const savedPitchToFrequency = global.pitchToFrequency;
+
+        beforeEach(() => {
+            global.pitchToFrequency = musicUtils.pitchToFrequency;
+            activityMock.logo.inLegoWidget = true;
+            activityMock.logo.synth.inTemperament = "equal";
+            turtleMock.singer.keySignature = "C major";
+        });
+
+        afterEach(() => {
+            global.pitchToFrequency = savedPitchToFrequency;
+        });
+
+        const addHertzRow = hertz => {
+            const [note, octave, cents] = musicUtils.frequencyToPitch(hertz);
+            Singer.processPitch(activityMock, note, octave, cents, 0, 10, hertz);
+            return activityMock.logo.legoWidget;
+        };
+
+        test.each([55.5, 155.5, 261.63, 450])("keeps %s Hz exact when nothing moves it", hertz => {
+            const widget = addHertzRow(hertz);
+
+            expect(widget.addRowBlock).toHaveBeenCalledWith(10);
+            expect(widget.rowLabels).toEqual(["hertz"]);
+            expect(widget.rowArgs).toEqual([hertz]);
+        });
+
+        test.each([
+            [440, 12, 880],
+            [450, 12, 900],
+            [450, -12, 225],
+            [440, 7, 659.255114]
+        ])("moves %s Hz by %s semitones to %s Hz", (hertz, semitones, expected) => {
+            turtleMock.singer.transposition = semitones;
+            const widget = addHertzRow(hertz);
+
+            expect(widget.rowLabels).toEqual(["hertz"]);
+            expect(widget.rowArgs).toEqual([expected]);
+        });
+
+        test("adds a drum row inside Set Drum", () => {
+            turtleMock.singer.drumStyle = ["snare drum"];
+            const widget = addHertzRow(440);
+
+            expect(widget.rowLabels).toEqual(["snare drum"]);
+            expect(widget.rowArgs).toEqual([-1]);
+        });
+    });
+
     describe("Singer.resolveArpeggio unit behavior", () => {
         test("returns 0 transposition and original note when arpeggio is empty", () => {
             turtleMock.singer.arpeggio = [];
