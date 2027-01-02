@@ -134,7 +134,7 @@ const SamplerPlayback = {
             finalCenter += isNaN(this.accidentalCenter) ? 0 : this.accidentalCenter - 2;
 
             const netChange = finalCenter - 57;
-            const reffinalpitch = Math.floor(440 * Math.pow(2, netChange / currentEDO));
+            const reffinalpitch = 440 * Math.pow(2, netChange / currentEDO);
 
             this.activity.logo.synth.trigger(
                 0,
