@@ -2691,6 +2691,142 @@ describe("processNote — nestedNoteTime reset on zero-duration tied notes (#817
     });
 });
 
+describe("processNote starts the music clock with the time already waited", () => {
+    let activityMock;
+    let turtles;
+    let now;
+    let savedTone;
+    let savedGetNote;
+
+    const addTurtle = () => {
+        const turtle = createTurtleMock();
+        turtle.singer = new Singer(turtle);
+        turtle.singer.bpm = [60];
+        turtle.singer.instrumentNames = ["flute"];
+        turtle.doWait = jest.fn();
+        turtle.blink = jest.fn();
+        turtles.push(turtle);
+        return turtles.length - 1;
+    };
+
+    // What the Wait block does with the clock of its turtle.
+    const wait = (turtle, seconds) => {
+        turtles[turtle].singer.turtleTime += seconds;
+    };
+
+    // Plays a note of one second and returns how late its sound is.
+    const playNote = turtle => {
+        const { singer } = turtles[turtle];
+        const blk = `note${turtle}`;
+        singer.inNoteBlock = [blk];
+        singer.notePitches[blk] = ["C"];
+        singer.noteOctaves[blk] = [4];
+        singer.noteCents[blk] = [0];
+        singer.noteHertz[blk] = [0];
+        singer.oscList[blk] = [];
+        singer.noteBeat[blk] = 1;
+        singer.noteBeatValues[blk] = 1;
+        singer.noteDrums[blk] = [];
+        singer.embeddedGraphics[blk] = [];
+        activityMock.blocks.blockList[blk] = { name: "newnote", connections: [null] };
+        activityMock.logo.synth.trigger.mockClear();
+        Singer.processNote(activityMock, 1, false, blk, turtle, jest.fn());
+        expect(activityMock.logo.synth.trigger).toHaveBeenCalledTimes(1);
+        return activityMock.logo.synth.trigger.mock.calls[0][7];
+    };
+
+    beforeEach(() => {
+        turtles = [];
+        const first = addTurtle();
+        activityMock = createActivityMock(turtles[first]);
+        activityMock.turtles.ithTurtle = jest.fn(i => turtles[i]);
+        activityMock.logo.specialArgs = [];
+        activityMock.logo.time = 1000000;
+        activityMock.logo.firstNoteAudioTime = null;
+        activityMock.logo.dispatchTurtleSignals = jest.fn();
+        activityMock.logo.synth.start = jest.fn();
+        activityMock.stage = { update: jest.fn() };
+        savedGetNote = global.getNote;
+        global.getNote = jest.fn().mockReturnValue(["C", 4]);
+
+        // The program starts at 1000 seconds, and at 7 seconds on the audio clock.
+        now = 0;
+        jest.useFakeTimers();
+        jest.setSystemTime(1000000);
+        savedTone = global.Tone;
+        global.Tone = { now: () => 7 + now };
+    });
+
+    afterEach(() => {
+        global.Tone = savedTone;
+        global.getNote = savedGetNote;
+        jest.useRealTimers();
+        jest.restoreAllMocks();
+    });
+
+    const passTime = seconds => {
+        now += seconds;
+        jest.setSystemTime(1000000 + now * 1000);
+    };
+
+    test("plays the first note right after a wait, not the length of the wait later", () => {
+        wait(0, 3);
+        passTime(3);
+        expect(playNote(0)).toBeCloseTo(0);
+
+        // The turtle isn't late either, so the note keeps its full length.
+        expect(turtles[0].doWait).toHaveBeenCalledTimes(1);
+        expect(turtles[0].doWait.mock.calls[0][0]).toBeCloseTo(1);
+
+        // The next note is a tenth of a second late, and the turtle still catches up.
+        passTime(1.1);
+        expect(playNote(0)).toBeCloseTo(0);
+        expect(turtles[0].doWait.mock.calls[1][0]).toBeCloseTo(0.9);
+    });
+
+    test("keeps turtles that wait for different times in step", () => {
+        addTurtle();
+        wait(0, 1);
+        wait(1, 4);
+        passTime(1);
+        expect(playNote(0)).toBeCloseTo(0);
+        passTime(3);
+        expect(playNote(1)).toBeCloseTo(0);
+        expect(turtles[1].doWait.mock.calls[0][0]).toBeCloseTo(1);
+    });
+
+    test("does not count other work before the first note as a wait", () => {
+        passTime(5);
+        expect(playNote(0)).toBeCloseTo(0);
+        expect(turtles[0].doWait.mock.calls[0][0]).toBeCloseTo(1);
+        expect(activityMock.logo.firstNoteTime).toBe(1005000);
+        expect(activityMock.logo.firstNoteAudioTime).toBe(12);
+    });
+
+    test("does not count a wait inside a Note counter, which takes no time", () => {
+        // The counting run moves the turtle's clock and starts the music clock, all at once.
+        turtles[0].singer.suppressOutput = true;
+        wait(0, 5);
+        const blk = "counted";
+        turtles[0].singer.inNoteBlock = [blk];
+        Singer.processNote(activityMock, 1, false, blk, 0, jest.fn());
+        turtles[0].singer.suppressOutput = false;
+        turtles[0].singer.turtleTime = 0;
+
+        expect(playNote(0)).toBeCloseTo(0);
+        expect(turtles[0].doWait.mock.calls[0][0]).toBeCloseTo(1);
+    });
+
+    test("starts the clock now when the wait was not a number, so other turtles keep time", () => {
+        addTurtle();
+        turtles[0].singer.turtleTime = NaN;
+        playNote(0);
+        expect(activityMock.logo.firstNoteTime).toBe(1000000);
+        expect(playNote(1)).toBeCloseTo(0);
+        expect(turtles[1].doWait.mock.calls[0][0]).toBeCloseTo(1);
+    });
+});
+
 describe("processNote — nested tie note pairing and duration semantics (MB-010)", () => {
     let turtleMock;
     let activityMock;
