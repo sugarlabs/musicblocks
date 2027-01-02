@@ -3826,6 +3826,7 @@ describe("Block Foundation", () => {
             expect(container).not.toBeNull();
             expect(container.id).toBe("accessibleBlocks");
             expect(container.className).toBe("visually-hidden");
+            expect(container.style.cssText).toBe("");
             expect(container.getAttribute("role")).toBe("region");
             expect(container.getAttribute("aria-label")).toBe("Workspace Blocks");
             expect(container.parentNode.id).toBe("canvasContainer");

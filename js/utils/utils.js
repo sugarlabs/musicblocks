@@ -493,8 +493,7 @@ const announceToScreenReader = (msg, { interrupt = false, source = null } = {}) 
         region.setAttribute("role", "status");
         region.setAttribute("aria-live", "polite");
         region.setAttribute("aria-atomic", "true");
-        region.style.cssText =
-            "position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;";
+        region.className = "visually-hidden";
         document.body.appendChild(region);
     }
 

@@ -5709,8 +5709,6 @@ class Block {
             container.id = "accessibleBlocks";
             container.className = "visually-hidden";
             container.setAttribute("role", "region");
-            container.style.cssText =
-                "position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;";
             const parent = document.getElementById("canvasContainer") || document.body;
             if (parent && typeof parent.appendChild === "function") {
                 parent.appendChild(container);

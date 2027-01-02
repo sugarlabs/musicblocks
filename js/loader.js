@@ -723,7 +723,13 @@ const startMusicBlocks = function (i18next, i18nextHttpBackend) {
         // that is actually shown (a browser language with no locale file falls back
         // to English). Locale files use underscores (zh_CN); lang needs hyphens.
         if (i18next.resolvedLanguage) {
-            document.documentElement.lang = i18next.resolvedLanguage.replace(/_/g, "-");
+            const resolvedLanguage = i18next.resolvedLanguage.replace(/_/g, "-");
+            document.documentElement.lang = resolvedLanguage;
+
+            const primaryLanguage = resolvedLanguage.split("-")[0].toLowerCase();
+            const rtlLanguages = ["ar", "he", "fa", "ur"];
+
+            document.documentElement.dir = rtlLanguages.includes(primaryLanguage) ? "rtl" : "ltr";
         }
         const elements = document.querySelectorAll("[data-i18n]");
         elements.forEach(element => {
