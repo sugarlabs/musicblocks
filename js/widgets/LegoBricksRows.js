@@ -226,9 +226,8 @@ function LegoBricksRows() {
             labelCell.style.fontSize = "13px";
             labelCell.style.fontWeight = "bold";
             labelCell.style.border = "none"; // Remove default borders
-            labelCell.style.backgroundColor = rowData.type === "pitch" ? "#77C428" : "#87ceeb";
-            // The background is the same in every theme, so the text must be too.
-            labelCell.style.color = "#282828";
+            labelCell.classList.add("lego-row-header");
+            if (rowData.type === "pitch") labelCell.classList.add("lego-row-header-pitch");
             labelCell.style.gap = "8px";
             labelCell.style.height = "40px"; // LegoWidget.ROW_HEIGHT + "px";
             labelCell.style.lineHeight = "40px"; // LegoWidget.ROW_HEIGHT + "px";

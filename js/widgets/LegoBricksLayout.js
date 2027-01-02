@@ -382,14 +382,13 @@ function LegoBricksLayout() {
      */
     this.createZoomControls = function () {
         this.zoomControls = document.createElement("div");
+        this.zoomControls.classList.add("lego-zoom-controls");
         Object.assign(this.zoomControls.style, {
             position: "absolute", // Changed to absolute positioning
             bottom: "0",
             left: "180px", // Align with image area
             right: "0",
             padding: "10px",
-            backgroundColor: "#f0f0f0",
-            color: "#282828", // The bar is light in every theme, so its text must stay dark
             borderTop: "1px solid #888",
             display: "flex",
             alignItems: "center",

@@ -13,6 +13,9 @@
  * MA 02110-1335 USA.
  */
 
+const fs = require("fs");
+const path = require("path");
+
 global.LegoBricksRows = require("../LegoBricksRows");
 global.LegoBricksLayout = require("../LegoBricksLayout");
 global.LegoBricksExport = require("../LegoBricksExport");
@@ -26,6 +29,10 @@ global.announceToScreenReader = jest.fn();
 
 const LegoWidget = global.LegoWidget;
 const LegoBricksLayout = global.LegoBricksLayout;
+const legoCss = fs
+    .readFileSync(path.join(__dirname, "..", "..", "..", "css", "activities.css"), "utf8")
+    .match(/^\.lego-[^{}]*\{[^}]*\}/gm)
+    .join("\n");
 const METHODS = [
     "_createWidgetWindow",
     "_createToolbarButtons",
@@ -251,9 +258,19 @@ describe("LegoBricksLayout", () => {
             expect(widget.backgroundColorDisplay.textContent).toBe("green");
         });
 
-        test("keeps its text dark, as the bar is light in every theme", () => {
-            expect(widget.zoomControls.style.backgroundColor).toBe("rgb(240, 240, 240)");
-            expect(widget.zoomControls.style.color).toBe("rgb(40, 40, 40)");
+        test("takes its colors from CSS and keeps its text dark in every theme", () => {
+            const style = document.createElement("style");
+            style.textContent = legoCss;
+            // The dark themes give the widget body light text, which the bar would inherit.
+            const body = document.createElement("div");
+            body.style.color = "rgb(255, 255, 255)";
+            body.append(style, widget.zoomControls);
+            document.body.appendChild(body);
+
+            const bar = window.getComputedStyle(widget.zoomControls);
+            expect(bar.color).toBe("rgb(40, 40, 40)");
+            expect(bar.backgroundColor).toBe("rgb(240, 240, 240)");
+            body.remove();
         });
 
         test("the zoom buttons step the slider and stay inside its range", () => {
