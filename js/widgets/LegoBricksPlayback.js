@@ -16,7 +16,7 @@
 /*
    global
 
-   _, piemenuVoices, LegoWidget
+   _, piemenuVoices, LegoWidget, SOLFEGENAMES
 */
 /*
     Globals location
@@ -26,6 +26,8 @@
         piemenuVoices
     - js/widgets/legobricks.js
         LegoWidget
+    - js/utils/musicutils-constants.js
+        SOLFEGENAMES
 */
 
 /* exported LegoBricksPlayback */
@@ -658,6 +660,17 @@ function LegoBricksPlayback() {
         const columnBoundaries = this._analyzeColumnBoundaries();
         const filteredBoundaries = this._filterSmallSegments(columnBoundaries);
 
+        // Synth converts solfege to a frequency on attack, but stopSound uses its
+        // argument directly. Use the same frequency for both and keep the row for Save.
+        const playbackNotes = colorData.map(row => {
+            const note = row?.note;
+            if (typeof note !== "string" || !SOLFEGENAMES.some(name => note.startsWith(name))) {
+                return note;
+            }
+            const frequency = this.synth.getFrequency(note, this.synth.changeInTemperament);
+            return Number.isFinite(frequency) && frequency > 0 ? frequency : note;
+        });
+
         // Build timeline using filtered boundaries instead of raw segments
         let events = [];
 
@@ -701,13 +714,13 @@ function LegoBricksPlayback() {
                         events.push({
                             time: startTime,
                             type: "on",
-                            note: rowData.note,
+                            note: playbackNotes[rowIndex],
                             rowIdx: rowIndex
                         });
                         events.push({
                             time: endTime,
                             type: "off",
-                            note: rowData.note,
+                            note: playbackNotes[rowIndex],
                             rowIdx: rowIndex
                         });
                     }

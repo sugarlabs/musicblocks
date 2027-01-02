@@ -416,6 +416,37 @@ describe("LegoBricksPlayback", () => {
             expect(widget._playingNotes.size).toBe(0);
         });
 
+        test("releases a solfege row at the frequency it started without changing the saved note", async () => {
+            widget.synth.getFrequency = jest.fn().mockReturnValue(261.63);
+            widget.colorData = [{ note: "do4", colorSegments: [{ color: "red", duration: 2000 }] }];
+
+            const done = widget.playColorMusicPolyphonic(widget.colorData);
+            expect(widget.synth.trigger.mock.calls[0][1]).toBe(261.63);
+            await jest.advanceTimersByTimeAsync(2000);
+            await done;
+
+            expect(widget.synth.stopSound).toHaveBeenCalledWith(0, "electronic synth", 261.63);
+            expect(widget.colorData[0].note).toBe("do4");
+        });
+
+        test("stopping early releases each held solfege note once", async () => {
+            const frequencies = { "sol4": 392, "fa♯4": 369.99 };
+            widget.synth.getFrequency = jest.fn(note => frequencies[note]);
+            widget.colorData = Object.keys(frequencies).map(note => ({
+                note,
+                colorSegments: [{ color: "red", duration: 2000 }]
+            }));
+
+            const done = widget.playColorMusicPolyphonic(widget.colorData);
+            await jest.advanceTimersByTimeAsync(500);
+            widget._stopPolyphonicPlayback();
+            await done;
+
+            expect(widget.synth.stopSound).toHaveBeenCalledTimes(2);
+            expect(widget.synth.stopSound).toHaveBeenCalledWith(0, "electronic synth", 392);
+            expect(widget.synth.stopSound).toHaveBeenCalledWith(0, "electronic synth", 369.99);
+        });
+
         test("plays nothing for a row that only shows the background", async () => {
             const colorData = [{ note: "C4", colorSegments: [{ color: "green", duration: 3000 }] }];
             widget.colorData = colorData;
