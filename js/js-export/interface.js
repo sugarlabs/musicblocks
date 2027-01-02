@@ -441,6 +441,15 @@ class JSInterface {
                         JSEditor.logConsole(error, "maroon");
                         throw error;
                     }
+                    // Reject invalid durations before a clamp can consume its parent's listener.
+                    if (
+                        props["constraints"].requirePositiveDuration &&
+                        (arg <= 0 || !Number.isFinite(1 / arg))
+                    ) {
+                        const error = `Expected a positive duration with a finite reciprocal in "${methodName}"`;
+                        JSEditor.logConsole(error, "maroon");
+                        throw error;
+                    }
                     if (arg < props["constraints"]["min"]) {
                         JSEditor.logConsole(
                             `${arg} in "${methodName}" reset to ${props["constraints"]["min"]}`
