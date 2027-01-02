@@ -1162,11 +1162,7 @@ function setupPitchBlocks(activity) {
             } else {
                 tur.singer.invertList.push([args[0], args[1], "odd"]);
             }
-            const listenerName = "_invert_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
-
-            const __listener = event => tur.singer.invertList.pop();
-            logo.setTurtleListener(turtle, listenerName, __listener);
+            logo.setClampListener("invert", blk, turtle, () => tur.singer.invertList.pop());
 
             return [args[2], 1];
         }
@@ -1701,13 +1697,9 @@ function setupPitchBlocks(activity) {
             const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle));
             tur.singer.transposition += tur.singer.invertList.length > 0 ? 1 : -1;
 
-            const listenerName = "_flat_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
-
-            const __listener = event =>
-                (tur.singer.transposition += tur.singer.invertList.length > 0 ? -1 : 1);
-
-            logo.setTurtleListener(turtle, listenerName, __listener);
+            logo.setClampListener("flat", blk, turtle, () => {
+                tur.singer.transposition += tur.singer.invertList.length > 0 ? -1 : 1;
+            });
 
             return [args[0], 1];
         }
@@ -1741,13 +1733,9 @@ function setupPitchBlocks(activity) {
             const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle));
             tur.singer.transposition += tur.singer.invertList.length > 0 ? -1 : 1;
 
-            const listenerName = "_sharp_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
-
-            const __listener = event =>
-                (tur.singer.transposition += tur.singer.invertList.length > 0 ? 1 : -1);
-
-            logo.setTurtleListener(turtle, listenerName, __listener);
+            logo.setClampListener("sharp", blk, turtle, () => {
+                tur.singer.transposition += tur.singer.invertList.length > 0 ? 1 : -1;
+            });
 
             return [args[0], 1];
         }

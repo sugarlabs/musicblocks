@@ -695,10 +695,7 @@ function setupRhythmBlockPaletteBlocks(activity) {
                 }
             }
 
-            const listenerName = "_tuplet_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
-
-            const __listener = event => {
+            logo.setClampListener("tuplet", blk, turtle, () => {
                 if (logo.inMatrix) {
                     if (
                         typeof logo.tuplet === "object" &&
@@ -719,9 +716,7 @@ function setupRhythmBlockPaletteBlocks(activity) {
                         logo.addingNotesToTuplet = false;
                     }
                 }
-            };
-
-            logo.setTurtleListener(turtle, listenerName, __listener);
+            });
 
             return [args[2], 1];
         }
@@ -901,10 +896,7 @@ function setupRhythmBlockPaletteBlocks(activity) {
                 logo.tupletParams.push(tupletParamItem);
             }
 
-            const listenerName = "_tuplet_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
-
-            const __listener = event => {
+            logo.setClampListener("tuplet", blk, turtle, () => {
                 const tur = activity.turtles.ithTurtle(turtle);
 
                 if (
@@ -1012,9 +1004,7 @@ function setupRhythmBlockPaletteBlocks(activity) {
                         tur.doWait(0);
                     }
                 }
-            };
-
-            logo.setTurtleListener(turtle, listenerName, __listener);
+            });
 
             return [args[1], 1];
         }

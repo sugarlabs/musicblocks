@@ -27,6 +27,8 @@ const SHARP = "\u266F";
 const FLAT = "\u266D";
 const CENTSSYMBOL = "\u00A2";
 
+const { Logo } = require("../../logo");
+
 describe("setupPitchBlocks", () => {
     let activity, logo, createdBlocks, turtles;
 
@@ -248,6 +250,12 @@ describe("setupPitchBlocks", () => {
             statusFields: [],
             stopTurtle: false,
             doBreak: jest.fn(),
+            constructListenerName: Logo.constructListenerName,
+            setClampListener(...args) {
+                this.turtles ||= activity.turtles;
+                this.blockList = activity.blocks.blockList;
+                Logo.prototype.setClampListener.apply(this, args);
+            },
             setDispatchBlock: jest.fn(),
             setTurtleListener: jest.fn(),
             pitchBlocks: [],
@@ -2056,6 +2064,31 @@ describe("setupPitchBlocks", () => {
                 if (block && block.flow) {
                     block.flow([], logo, 0, 10);
                 }
+            });
+
+            it.each([
+                ["sharp", 1],
+                ["flat", -1]
+            ])("%s inside itself: each clamp undoes its own half step once", (name, step) => {
+                const block = createdBlocks[name];
+                const tur = activity.turtles.ithTurtle(0);
+                tur.singer.invertList = [];
+                tur.singer.transposition = 0;
+                logo.setTurtleListener.mockClear();
+
+                block.flow(["child"], logo, 0, 10);
+                block.flow(["child"], logo, 0, 10);
+                expect(tur.singer.transposition).toBe(2 * step);
+
+                const [[, outerName, outerEnd], [, innerName, innerEnd]] =
+                    logo.setTurtleListener.mock.calls;
+                expect(outerName).not.toBe(innerName);
+                expect([outerEnd.clampBlock, innerEnd.clampBlock]).toEqual([10, 10]);
+                innerEnd();
+                innerEnd();
+                expect(tur.singer.transposition).toBe(step);
+                outerEnd();
+                expect(tur.singer.transposition).toBe(0);
             });
 
             it("AccidentalNameBlock arg", () => {

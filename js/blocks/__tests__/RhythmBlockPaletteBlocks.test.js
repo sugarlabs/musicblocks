@@ -123,6 +123,8 @@ dummyActivity.turtles = {
     }
 };
 
+const { Logo } = require("../../logo");
+
 const dummyLogo = {
     inMatrix: false,
     inRhythmRuler: false,
@@ -132,6 +134,13 @@ const dummyLogo = {
     phraseMaker: { addColBlock: jest.fn() },
     clearNoteParams: jest.fn(),
     clearTurtleRun: jest.fn(),
+    // The real one appends a counter; the old fixed name keeps these lookups readable.
+    constructListenerName: (prefix, blk, turtle) => `_${prefix}_${turtle}_${blk}`,
+    setClampListener(...args) {
+        this.turtles ||= dummyActivity.turtles;
+        this.blockList = dummyActivity.blocks.blockList;
+        Logo.prototype.setClampListener.apply(this, args);
+    },
     setDispatchBlock: jest.fn(),
     setTurtleListener: jest.fn(),
     addingNotesToTuplet: false,
@@ -613,6 +622,46 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             expect(ret).toEqual([99, 1]);
             expect(logo.setDispatchBlock).toHaveBeenCalled();
             expect(logo.setTurtleListener).toHaveBeenCalled();
+        });
+    });
+
+    describe("the end of a tuplet", () => {
+        it.each([
+            ["tuplet2", [3, 4, 99]],
+            ["tuplet4", [1 / 4, 99]]
+        ])("%s stops adding notes, once, and removes its listener", (name, args) => {
+            const saved = {
+                stage: logo.stage,
+                tuplet: logo.tuplet,
+                adding: logo.addingNotesToTuplet
+            };
+            const turtle = activity.turtles.ithTurtle(turtleIndex);
+            turtle.listeners = {};
+            activity.blocks.blockList["blk"] = { name };
+            logo.inMatrix = true;
+            logo.stage = { removeEventListener: jest.fn() };
+            logo.setTurtleListener.mockClear();
+            DummyFlowBlock.createdBlocks[name].flow(args, logo, turtleIndex, "blk");
+
+            const [, listenerName, end] = logo.setTurtleListener.mock.calls[0];
+            // Logo ends one run per visit by the block the listener belongs to.
+            expect(end.clampBlock).toBe("blk");
+            turtle.listeners[listenerName] = end;
+            logo.tuplet = true;
+            logo.addingNotesToTuplet = true;
+            end();
+            expect([logo.tuplet, logo.addingNotesToTuplet]).toEqual([false, false]);
+            expect(turtle.listeners).toEqual({});
+
+            // A second call does nothing.
+            logo.tuplet = true;
+            end();
+            expect(logo.tuplet).toBe(true);
+            expect(logo.stage.removeEventListener).toHaveBeenCalledTimes(1);
+
+            logo.stage = saved.stage;
+            logo.tuplet = saved.tuplet;
+            logo.addingNotesToTuplet = saved.adding;
         });
     });
 
