@@ -92,7 +92,7 @@ describe("processABCNotes - Basic Note Processing", () => {
         expect(logo.notationNotes["0"]).toBe("z4 ");
     });
 
-    it("should insert a newline after every 8 notes", () => {
+    it("should insert a newline after two measures of 4/4", () => {
         const notes = [];
         // Add 9 notes
         for (let i = 0; i < 9; i++) {
@@ -1530,7 +1530,12 @@ describe("saveAbcOutput - one voice per turtle", () => {
         // bare [V:1] it would move these notes onto the first turtle's staff.
         expect(result).toContain("[V:t2v1]");
         expect(result).not.toContain("[V:1]");
-        expect(result.split("\n").filter(line => line.startsWith("V:"))).toEqual(["V:t1", "V:t2"]);
+        // The second V:t2 holds the place of the turtle's own voice, which has no notes.
+        expect(result.split("\n").filter(line => line.startsWith("V:"))).toEqual([
+            "V:t1",
+            "V:t2",
+            "V:t2"
+        ]);
     });
 
     it("returns to the turtle's own voice when the nesting ends", () => {
@@ -1552,6 +1557,113 @@ describe("saveAbcOutput - one voice per turtle", () => {
         const result = saveAbcOutput(build({ 0: [note("C4")], 1: [note("D4")] }));
 
         expect(result).not.toMatch(/\S +V:/);
+    });
+});
+
+describe("saveAbcOutput - lines of music", () => {
+    const abcjs = require("abcjs");
+
+    const note = (pitch, noteValue = 4) => [[pitch], noteValue, 0, null, null, -1, false];
+    const notes = (pitch, count, noteValue) =>
+        Array.from({ length: count }, () => note(pitch, noteValue));
+
+    const save = staging =>
+        saveAbcOutput({
+            logo: {
+                notationOutput: "",
+                notationNotes: Object.fromEntries(Object.keys(staging).map(t => [t, ""])),
+                notation: { notationStaging: staging }
+            }
+        });
+
+    // The notes abcjs reads on each line, staff by staff.
+    const readLines = staging => {
+        const [tune] = abcjs.parseOnly(save(staging));
+        return tune.lines.map(line =>
+            line.staff.map(staff =>
+                staff.voices[0]
+                    .filter(element => element.pitches)
+                    .map(element => element.pitches[0].name)
+                    .join(" ")
+            )
+        );
+    };
+    const line = (name, count) => Array(count).fill(name).join(" ");
+
+    it("breaks the lines of every voice at the same barlines", () => {
+        // Four measures each: whole notes in the first voice, quarter notes in the second.
+        expect(readLines({ 0: notes("C3", 4, 1), 1: notes("C4", 16) })).toEqual([
+            [line("C,", 2), line("C", 8)],
+            [line("C,", 2), line("C", 8)]
+        ]);
+    });
+
+    it("keeps a voice on its own staff after the ones before it end", () => {
+        expect(readLines({ 0: notes("C4", 8), 1: notes("E4", 16), 2: notes("G4", 24) })).toEqual([
+            [line("C", 8), line("E", 8), line("G", 8)],
+            ["", line("E", 8), line("G", 8)],
+            ["", "", line("G", 8)]
+        ]);
+    });
+
+    it("keeps the voices of a note inside a note apart from the next turtle", () => {
+        const nested = ["voice two", note("E4"), "voice one", note("G4"), "one voice"];
+        const staging = { 0: [note("C4"), ...nested, note("D4")], 1: notes("A4", 24) };
+
+        // abcjs starts another line when the music returns to a voice.
+        expect(readLines(staging)).toEqual([
+            ["C", "E", "G", line("A", 8)],
+            ["D", "", "", line("A", 8)],
+            ["", "", "", line("A", 8)]
+        ]);
+    });
+
+    it("keeps the spacers of a voice in its own key and meter", () => {
+        const waltz = ["key", "G", "major", "meter", 3, 4, ...notes("G4", 18)];
+        const [tune] = abcjs.parseOnly(save({ 0: notes("C4", 4), 1: waltz }));
+
+        const [spacers] = tune.lines[1].staff;
+        expect(spacers.voices[0].map(element => element.rest?.type)).toEqual(["spacer"]);
+        expect(spacers.key.root).toBe("C");
+        expect(spacers.meter).toBeUndefined();
+    });
+
+    it("adds no spacers when no later voice is longer", () => {
+        expect(save({ 0: notes("C4", 24), 1: notes("E4", 8) })).not.toMatch(/^y$/m);
+    });
+
+    it.each([
+        [2, 4, 8],
+        [3, 4, 9],
+        [4, 4, 8],
+        [5, 4, 10],
+        [6, 8, 18]
+    ])("fills a line with whole measures of %i/%i", (beats, noteValue, perLine) => {
+        const staged = ["meter", beats, noteValue, ...notes("C4", 2 * perLine, noteValue)];
+
+        expect(readLines({ 0: staged })).toEqual([[line("C", perLine)], [line("C", perLine)]]);
+    });
+
+    it("starts the next line right after a note that runs over the end of one", () => {
+        const dottedHalf = [["D4"], 2, 1, null, null, -1, false];
+        const staged = [...notes("C4", 6), dottedHalf, ...notes("E4", 8)];
+
+        // The third line starts with the fifth measure, as if no note had run over.
+        expect(readLines({ 0: staged })).toEqual([[line("C", 6) + " D"], [line("E", 7)], ["E"]]);
+    });
+
+    it("counts the measures of a line from the end of a pickup", () => {
+        expect(readLines({ 0: ["pickup", "4", note("C4"), ...notes("D4", 16)] })).toEqual([
+            ["C " + line("D", 8)],
+            [line("D", 8)]
+        ]);
+    });
+
+    it("keeps a crescendo that starts on a new line", () => {
+        const swell = ["begin crescendo", note("D4"), "end crescendo", note("E4")];
+        const [tune] = abcjs.parseOnly(save({ 0: [...notes("C4", 8), ...swell] }));
+
+        expect(tune.lines[1].staff[0].voices[0][0].decoration).toEqual(["crescendo("]);
     });
 });
 
