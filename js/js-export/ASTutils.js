@@ -1106,7 +1106,22 @@ class ASTUtils {
                     );
                 }
             } else if (typeof arg === "object") {
-                if (JSInterface.isGetter(arg[0])) {
+                if (
+                    typeof arg[0] === "string" &&
+                    (arg[0].startsWith("namedcalc_") || arg[0].startsWith("namedcalcArg_"))
+                ) {
+                    const actionName = arg[0].slice(arg[0].indexOf("_") + 1);
+                    if (actionName.length > 0) {
+                        ASTs.push(
+                            ASTUtils._getMethodCallAST(actionName, arg[1], {
+                                action: true,
+                                statement: false
+                            })
+                        );
+                    } else {
+                        ASTs.push({ type: "Literal", value: null });
+                    }
+                } else if (JSInterface.isGetter(arg[0])) {
                     ASTs.push(ASTUtils._getGetAST(JSInterface.getGetterName(arg[0])));
                 } else {
                     ASTs.push(

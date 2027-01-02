@@ -1473,4 +1473,85 @@ describe("JSGenerate Class", () => {
             ["repeat", [["arg", [0]]], []]
         ]);
     });
+
+    test("exports namedcalc and namedcalcArg blocks using privateData action names", () => {
+        globalActivity.blocks.stackList = [0];
+        globalActivity.blocks.blockList = {
+            0: {
+                name: "start",
+                trash: false,
+                connections: [null, 1, null],
+                protoblock: { style: "hat" }
+            },
+            1: {
+                name: "forward",
+                connections: [0, 2, 3],
+                protoblock: { style: "command", args: 1 }
+            },
+            2: {
+                name: "namedcalc",
+                value: null,
+                privateData: "getVal",
+                connections: [1],
+                protoblock: { style: "value", args: 0 }
+            },
+            3: {
+                name: "forward",
+                connections: [1, 4, 6],
+                protoblock: { style: "command", args: 1 }
+            },
+            4: {
+                name: "namedcalcArg",
+                value: null,
+                privateData: "double",
+                connections: [3, 5],
+                protoblock: { style: "arg", args: 1 }
+            },
+            5: {
+                name: "number",
+                value: 5,
+                connections: [4],
+                protoblock: { style: "value" }
+            },
+            6: {
+                name: "forward",
+                connections: [3, 7, 8],
+                protoblock: { style: "command", args: 1 }
+            },
+            7: {
+                name: "namedcalc",
+                value: null,
+                privateData: "",
+                connections: [6],
+                protoblock: { style: "value", args: 0 }
+            },
+            8: {
+                name: "forward",
+                connections: [6, 9, null],
+                protoblock: { style: "command", args: 1 }
+            },
+            9: {
+                name: "namedcalcArg",
+                value: null,
+                privateData: null,
+                connections: [8, 10],
+                protoblock: { style: "arg", args: 1 }
+            },
+            10: {
+                name: "number",
+                value: 7,
+                connections: [9],
+                protoblock: { style: "value" }
+            }
+        };
+
+        JSGenerate.generateStacksTree();
+
+        expect(JSGenerate.startTrees[0]).toEqual([
+            ["forward", [["namedcalc_getVal", null]], null],
+            ["forward", [["namedcalcArg_double", [5]]], null],
+            ["forward", [null], null],
+            ["forward", [["namedcalcArg", [7]]], null]
+        ]);
+    });
 });

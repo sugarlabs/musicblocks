@@ -1669,4 +1669,20 @@ describe("ASTUtils", () => {
             expect(printed).toEqual(["hello", "hello", "hello", "hello", "hello", "hello"]);
         });
     });
+
+    describe("namedcalc and namedcalcArg expression calls", () => {
+        test("converts namedcalc_ and namedcalcArg_ into action call await expressions", () => {
+            ASTUtils.setActionNames(["getVal", "double"]);
+            const result = ASTUtils._getArgsAST([
+                ["namedcalc_getVal", null],
+                ["namedcalcArg_double", [5]],
+                ["namedcalc_", null]
+            ]);
+
+            expect(result).toHaveLength(3);
+            expect(astring.generate(result[0])).toBe("await getVal(mouse)");
+            expect(astring.generate(result[1])).toBe("await double(mouse, [null, 5])");
+            expect(astring.generate(result[2])).toBe("null");
+        });
+    });
 });
