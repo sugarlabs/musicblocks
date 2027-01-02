@@ -189,6 +189,29 @@ describe("setupIntervalsActions", () => {
             global.MUSICALMODES = originalModes;
             global._ = x => x;
         });
+
+        test("ignores enumerable inherited properties on MUSICALMODES prototype", () => {
+            const proto = Object.getPrototypeOf(global.MUSICALMODES);
+            proto.leaked = [2, 2, 1];
+            try {
+                expect(Singer.IntervalsActions.GetModename("leaked")).toBe("major");
+            } finally {
+                delete proto.leaked;
+            }
+        });
+
+        test("ignores enumerable inherited properties even when their translation matches", () => {
+            const proto = Object.getPrototypeOf(global.MUSICALMODES);
+            const originalTranslate = global._;
+            proto.leaked = [2, 2, 1];
+            global._ = x => (x === "leaked" ? "faux" : originalTranslate(x));
+            try {
+                expect(Singer.IntervalsActions.GetModename("faux")).toBe("major");
+            } finally {
+                delete proto.leaked;
+                global._ = originalTranslate;
+            }
+        });
     });
 
     test("GetIntervalNumber base case", () => {
