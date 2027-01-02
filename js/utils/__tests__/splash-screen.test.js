@@ -125,25 +125,25 @@ describe("splash-screen", () => {
         expect(document.getElementById("loadingText").textContent).toBe("two");
     });
 
-    test("writes the new language preference when a different language is picked", () => {
+    test("does not intercept #languagedropdown clicks or reload the page", () => {
+        // jsdom's location.reload() is a non-configurable own property, so it
+        // cannot be mocked directly. It logs jsdom's "Not implemented:
+        // navigation" error via console.error whenever it actually runs, so a
+        // silent console.error confirms splash-screen.js never calls reload().
+        const setItemSpy = jest.spyOn(Storage.prototype, "setItem");
+        const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
         require("../splash-screen");
         domContentLoadedCallback();
 
         document.getElementById("frFR").click();
 
-        expect(localStorage.getItem("languagePreference")).toBe("frFR");
-    });
-
-    test("leaves the stored preference untouched when the same language is clicked again", () => {
-        localStorage.setItem("languagePreference", "enUS");
-        const setItemSpy = jest.spyOn(Storage.prototype, "setItem");
-
-        require("../splash-screen");
-        domContentLoadedCallback();
-
-        document.getElementById("enUS").click();
-
+        expect(localStorage.getItem("languagePreference")).toBeNull();
         expect(setItemSpy).not.toHaveBeenCalledWith("languagePreference", expect.anything());
+        expect(errorSpy).not.toHaveBeenCalled();
+
+        setItemSpy.mockRestore();
+        errorSpy.mockRestore();
     });
 
     test("a saved Japanese preference overrides an English browser language", () => {
@@ -186,28 +186,6 @@ describe("splash-screen", () => {
         expect(document.getElementById("loadingText").textContent).toBe("translated:one");
 
         delete window.i18next;
-    });
-
-    test("does not reload when writing the new language preference throws", () => {
-        // jsdom's location.reload() is a non-configurable own property, so it
-        // cannot be mocked directly. It throws jsdom's "Not implemented:
-        // navigation" error through console.error whenever it actually runs,
-        // and splash-screen.js never calls console.error itself, so a silent
-        // console.error is a reliable signal that reload was never reached.
-        const setItemSpy = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-            throw new Error("storage unavailable");
-        });
-        const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-
-        require("../splash-screen");
-        domContentLoadedCallback();
-
-        document.getElementById("frFR").click();
-
-        expect(errorSpy).not.toHaveBeenCalled();
-
-        setItemSpy.mockRestore();
-        errorSpy.mockRestore();
     });
 
     test("stopSplashLoadingText cancels pending timeout before 3s so no interval starts later", () => {

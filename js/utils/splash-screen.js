@@ -19,14 +19,6 @@ document.addEventListener("DOMContentLoaded", function () {
             return null;
         }
     };
-    const writeStorage = (key, value) => {
-        try {
-            localStorage.setItem(key, value);
-            return true;
-        } catch (e) {
-            return false;
-        }
-    };
     let loadL10nSplashScreen = function () {
         console.debug("The browser is set to " + navigator.language);
         let lang = navigator.language;
@@ -122,22 +114,4 @@ document.addEventListener("DOMContentLoaded", function () {
             }, 1500);
         }, 3000);
     });
-
-    const languageDropdown = document.getElementById("languagedropdown");
-    if (languageDropdown) {
-        const langLinks = languageDropdown.querySelectorAll("a");
-        langLinks.forEach(link => {
-            link.addEventListener("click", function (e) {
-                e.preventDefault(); // prevent default <a> behavior
-                const selectedLang = this.id; // ID corresponds to language code
-                const currentLang = readStorage("languagePreference");
-                if (
-                    currentLang !== selectedLang &&
-                    writeStorage("languagePreference", selectedLang)
-                ) {
-                    location.reload(); // automatically reload
-                }
-            });
-        });
-    }
 });
