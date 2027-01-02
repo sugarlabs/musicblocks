@@ -163,6 +163,90 @@ describe("capNotesFile", () => {
         expect(capNotesFile(file, urlFor)).toEqual({ text: file, version: "3.9.0", dropped: 0 });
     });
 
+    // With separate-pull-requests: true and one package, release-please writes
+    // the notes without a <details> block (PullRequestBody.toString()).
+    const singleReleaseFile = body =>
+        [
+            ":robot: I have created a release *beep* *boop*",
+            "---",
+            "",
+            "",
+            body,
+            "",
+            "---",
+            "This PR was generated with [Release Please](https://github.com/googleapis/release-please)."
+        ].join("\n");
+
+    it("caps a single release written without <details>", () => {
+        const file = singleReleaseFile(notes(2000));
+        expect(file.length).toBeGreaterThan(GITHUB_RELEASE_BODY_LIMIT);
+
+        const { text, version, dropped } = capNotesFile(file, urlFor);
+
+        expect(version).toBe("3.9.0");
+        expect(dropped).toBeGreaterThan(0);
+        expect(
+            text.startsWith(
+                ":robot: I have created a release *beep* *boop*\n---\n\n\n## 3.9.0 (2026-10-26)"
+            )
+        ).toBe(true);
+        expect(text).toContain("](https://example.test/blob/v3.9.0/CHANGELOG.md).");
+        expect(text).toContain("## New Contributors");
+        expect(
+            text.endsWith(
+                "**Full Changelog**: https://github.com/sugarlabs/musicblocks/compare/v3.8.0...v3.9.0\n\n---\n" +
+                    "This PR was generated with [Release Please](https://github.com/googleapis/release-please)."
+            )
+        ).toBe(true);
+        const lines = text.split("\n");
+        const inside = lines
+            .slice(lines.indexOf("---") + 1, lines.lastIndexOf("---"))
+            .join("\n")
+            .trim();
+        expect(inside.length).toBeLessThanOrEqual(LIMIT);
+        expect(capNotesFile(text, urlFor)).toEqual({ text, version: "3.9.0", dropped: 0 });
+    });
+
+    it("returns a single release that fits unchanged", () => {
+        const file = singleReleaseFile(notes(10));
+        expect(capNotesFile(file, urlFor)).toEqual({ text: file, version: "3.9.0", dropped: 0 });
+    });
+
+    describe("with CRLF line endings", () => {
+        const crlf = text => text.replace(/\n/g, "\r\n");
+
+        it("caps a single release and writes it back with LF", () => {
+            const lf = singleReleaseFile(notes(5000));
+            const lfCapped = capNotesFile(lf, urlFor);
+
+            const capped = capNotesFile(crlf(lf), urlFor);
+
+            expect(capped.version).toBe("3.9.0");
+            expect(capped.dropped).toBe(lfCapped.dropped);
+            expect(capped.text).toBe(lfCapped.text);
+            expect(capped.text).not.toContain("\r");
+        });
+
+        it("caps the notes inside <details>", () => {
+            const lf = notesFile(notes(5000));
+
+            const capped = capNotesFile(crlf(lf), urlFor);
+
+            expect(capped.version).toBe("3.9.0");
+            expect(capped.dropped).toBeGreaterThan(0);
+            expect(capped.text).toBe(capNotesFile(lf, urlFor).text);
+        });
+
+        it("returns a file that fits unchanged", () => {
+            const file = crlf(singleReleaseFile(notes(10)));
+            expect(capNotesFile(file, urlFor)).toEqual({
+                text: file,
+                version: "3.9.0",
+                dropped: 0
+            });
+        });
+    });
+
     it("leaves a file without a release block alone", () => {
         expect(capNotesFile("no details here", urlFor)).toEqual({
             text: "no details here",

@@ -151,5 +151,17 @@ describe("releaseconfig globals", () => {
             expect(releasePleaseConfig.packages["."]["changelog-type"]).toBe("github");
             expect(visibleSections).toEqual(["feat"]);
         });
+
+        // release-please gives the root package the component "musicblocks"
+        // (from package-name). With separate-pull-requests off, the release
+        // branch has no component, so when the release PR is merged
+        // release-please reports "PR component: undefined does not match
+        // configured component: musicblocks" and creates no tag or release.
+        test("names the release branch after the package so merging it creates the release", () => {
+            const rootPackage = releasePleaseConfig.packages["."];
+
+            expect(rootPackage["package-name"]).toBe("musicblocks");
+            expect(releasePleaseConfig["separate-pull-requests"]).toBe(true);
+        });
     });
 });
