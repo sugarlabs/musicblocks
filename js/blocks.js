@@ -9766,7 +9766,28 @@ class Blocks {
                 const dock = this.trashPositions[action.blockId]?.dock;
                 this.activity._restoreTrashById(action.blockId);
                 // Undo may have left the blocks that were below it in its place.
-                if (dock) await this.reconnectFromTrash(action.blockId, dock, action.below);
+                if (dock) {
+                    await this.reconnectFromTrash(action.blockId, dock, action.below);
+                } else if (action.below !== undefined) {
+                    // Undo split it off the top of the blocks below it. Put them back
+                    // under it if they are still on their own.
+                    const bottom = this.blockList[action.bottom];
+                    const below = this.blockList[action.below];
+                    if (
+                        bottom &&
+                        !bottom.trash &&
+                        last(bottom.connections) === null &&
+                        below &&
+                        !below.trash &&
+                        below.connections[0] === null
+                    ) {
+                        await this._dockStack(action.below, {
+                            parent: action.bottom,
+                            slot: bottom.connections.length - 1,
+                            exact: true
+                        });
+                    }
+                }
             } else if (action.type === "value_change") {
                 applyValueChange(
                     action.blockId,

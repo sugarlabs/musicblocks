@@ -1748,6 +1748,29 @@ describe("Blocks Foundation", () => {
                         expect(child.trash).toBe(false);
                         expect(root.connections[1]).toBeNull();
                         expect(child.connections[0]).toBeNull();
+
+                        await blocks.redoAction();
+
+                        expect(root.trash).toBe(false);
+                        expect(root.connections).toEqual([null, 2]);
+                        expect(child.connections[0]).toBe(1);
+                        expect(parent.connections[1]).toBeNull();
+                    });
+
+                    it("leaves the blocks below alone on redo once they joined another stack", async () => {
+                        parent.connections[1] = null;
+                        root.connections[0] = null;
+                        await blocks.undoAction();
+                        // 2 was then dropped under 0
+                        parent.connections[1] = 2;
+                        child.connections[0] = 0;
+
+                        await blocks.redoAction();
+
+                        expect(root.trash).toBe(false);
+                        expect(root.connections).toEqual([null, null]);
+                        expect(parent.connections[1]).toBe(2);
+                        expect(child.connections[0]).toBe(0);
                     });
 
                     it("leaves it loose on redo when its old place is collapsed", async () => {
