@@ -451,24 +451,18 @@ function setupActionBlocks(activity) {
                 if (tur.singer.backward.length > 0) {
                     childFlow = activity.blocks.findBottomBlock(logo.actions[name]);
                     const actionBlk = activity.blocks.findTopBlock(logo.actions[name]);
-                    tur.singer.backward.push(actionBlk);
 
+                    const savedBackwardLength = tur.singer.backward.length;
                     const listenerName = "_backward_action_" + turtle + "_" + blk;
                     logo.setDispatchBlock(blk, turtle, listenerName);
 
-                    const nextBlock = activity.blocks.blockList[actionBlk].connections[2];
+                    tur.singer.backward.push(actionBlk);
 
-                    if (nextBlock === null) {
-                        tur.singer.backward.pop();
-                    } else {
-                        if (nextBlock in tur.endOfClampSignals) {
-                            tur.endOfClampSignals[nextBlock].push(listenerName);
-                        } else {
-                            tur.endOfClampSignals[nextBlock] = [listenerName];
+                    const __listener = event => {
+                        if (tur.singer.backward.length > savedBackwardLength) {
+                            tur.singer.backward.length = savedBackwardLength;
                         }
-                    }
-
-                    const __listener = event => tur.singer.backward.pop();
+                    };
 
                     logo.setTurtleListener(turtle, listenerName, __listener);
                 } else {
@@ -1459,24 +1453,18 @@ function setupActionBlocks(activity) {
             if (tur.singer.backward.length > 0) {
                 childFlow = activity.blocks.findBottomBlock(logo.actions[name]);
                 const actionBlk = activity.blocks.findTopBlock(logo.actions[name]);
-                tur.singer.backward.push(actionBlk);
 
+                const savedBackwardLength = tur.singer.backward.length;
                 const listenerName = "_backward_action_" + turtle + "_" + blk;
                 logo.setDispatchBlock(blk, turtle, listenerName);
 
-                const nextBlock = activity.blocks.blockList[actionBlk].connections[2];
+                tur.singer.backward.push(actionBlk);
 
-                if (nextBlock === null) {
-                    tur.singer.backward.pop();
-                } else {
-                    if (nextBlock in tur.endOfClampSignals) {
-                        tur.endOfClampSignals[nextBlock].push(listenerName);
-                    } else {
-                        tur.endOfClampSignals[nextBlock] = [listenerName];
+                const __listener = event => {
+                    if (tur.singer.backward.length > savedBackwardLength) {
+                        tur.singer.backward.length = savedBackwardLength;
                     }
-                }
-
-                const __listener = event => tur.singer.backward.pop();
+                };
 
                 logo.setTurtleListener(turtle, listenerName, __listener);
             } else {
