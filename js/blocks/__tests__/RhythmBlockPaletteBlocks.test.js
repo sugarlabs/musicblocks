@@ -1513,4 +1513,139 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             }
         });
     });
+
+    describe("Rhythm2Block on the Tone.Transport clock", () => {
+        let events, transport, tur;
+
+        beforeEach(() => {
+            jest.useFakeTimers();
+            logo._timerManager = new ManagedTimer();
+            logo.stopTurtle = false;
+            logo.turtleDelay = 0;
+            logo.clearNoteParams = (t, blk, drums) => {
+                t.singer.notePitches[blk] = [];
+                t.singer.noteDrums[blk] = drums;
+            };
+            // Like Tone.Transport: events that fall due together run in the order they
+            // were scheduled.
+            events = [];
+            transport = {
+                isAvailable: true,
+                isClockRunning: true,
+                seconds: 0,
+                schedule: (callback, time) => {
+                    events.push({ callback, time, order: events.length });
+                    return events.length;
+                }
+            };
+            logo.synth = { transport };
+            tur = activity.turtles.ithTurtle(turtleIndex);
+            tur.singer.noteValue = {};
+            tur.runGeneration = 0;
+            tur._transportTime = 0;
+            tur.doWait = jest.fn(secs => {
+                tur.waitTime = Number(secs) * 1000;
+            });
+        });
+
+        afterEach(() => {
+            jest.useRealTimers();
+        });
+
+        // Timers that are due run first, then the transport events in time order.
+        const runAll = () => {
+            jest.advanceTimersByTime(0);
+            while (events.length > 0) {
+                events.sort((a, b) => a.time - b.time || a.order - b.order);
+                const event = events.shift();
+                transport.seconds = event.time;
+                event.callback();
+                jest.advanceTimersByTime(0);
+            }
+            jest.runAllTimers();
+        };
+
+        it("plays a pass's last note before the next pass of a Repeat", () => {
+            const rhythm2Block = DummyFlowBlock.createdBlocks["rhythm2"];
+            activity.blocks.blockList["blkLoop"] = { name: "rhythm2", connections: [] };
+            const played = [];
+            Singer.processNote = jest.fn((act, beat, flag, blk, turtle, callback) => {
+                played.push({
+                    inNoteBlock: [...tur.singer.inNoteBlock],
+                    drums: tur.singer.noteDrums[blk]
+                });
+                if (callback) callback();
+            });
+
+            // Repeat 2 [Rhythm 2 of 1/4]. After each pass the turtle waits on the
+            // transport and runs the next pass, as Logo.runFromBlock does.
+            const runPass = passesLeft => {
+                rhythm2Block.flow([2, 0.25], logo, turtleIndex, "blkLoop");
+                const delay = tur.waitTime;
+                const time = tur._transportTime + delay / 1000;
+                transport.schedule(() => {
+                    tur._transportTime = time;
+                    if (passesLeft > 1) runPass(passesLeft - 1);
+                }, time);
+            };
+            runPass(2);
+            runAll();
+
+            // Each note finds only its own pass in the Rhythm block, with the block's
+            // drums still set.
+            expect(played).toHaveLength(4);
+            for (const note of played) {
+                expect(note.inNoteBlock).toEqual(["blkLoop"]);
+                expect(note.drums).toEqual([]);
+            }
+            expect(tur.singer.inNoteBlock).toEqual([]);
+        });
+
+        it("plays the first note before a short note due in the same transport batch", () => {
+            const rhythm2Block = DummyFlowBlock.createdBlocks["rhythm2"];
+            activity.blocks.blockList["blkShort"] = { name: "rhythm2", connections: [] };
+            const played = [];
+            Singer.processNote = jest.fn((act, beat, flag, blk, turtle, callback) => {
+                played.push({ last: Boolean(callback), inNoteBlock: [...tur.singer.inNoteBlock] });
+                if (callback) callback();
+            });
+
+            rhythm2Block.flow([2, 1 / 64], logo, turtleIndex, "blkShort");
+            // Tone can run the second note in the same batch, before any timer fires.
+            events.sort((a, b) => a.time - b.time || a.order - b.order);
+            events.splice(0).forEach(event => event.callback());
+            jest.runAllTimers();
+
+            expect(played).toEqual([
+                { last: false, inNoteBlock: ["blkShort"] },
+                { last: true, inNoteBlock: ["blkShort"] }
+            ]);
+        });
+
+        it("still plays its notes when the end of the run cancels the transport", () => {
+            const rhythm2Block = DummyFlowBlock.createdBlocks["rhythm2"];
+            activity.blocks.blockList["blkEnd"] = { name: "rhythm2", connections: [] };
+
+            // The Rhythm block ends the stack, so the run's cleanup cancels the transport
+            // before its later notes are due.
+            rhythm2Block.flow([3, 0.25], logo, turtleIndex, "blkEnd");
+            events.length = 0;
+            jest.runAllTimers();
+
+            expect(Singer.processNote).toHaveBeenCalledTimes(3);
+            expect(tur.singer.inNoteBlock).toEqual([]);
+        });
+
+        it("plays no note that falls due after Stop", () => {
+            const rhythm2Block = DummyFlowBlock.createdBlocks["rhythm2"];
+            activity.blocks.blockList["blkStop"] = { name: "rhythm2", connections: [] };
+
+            rhythm2Block.flow([3, 0.25], logo, turtleIndex, "blkStop");
+            expect(Singer.processNote).toHaveBeenCalledTimes(1);
+
+            logo.stopTurtle = true;
+            runAll();
+            expect(Singer.processNote).toHaveBeenCalledTimes(1);
+        });
+    });
 });
