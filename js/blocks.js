@@ -9641,8 +9641,15 @@ class Blocks {
                         action.to?.parent
                     ].some(id => id !== null && id !== undefined && evictedIds.has(String(id)));
 
-                this.actionHistory = this.actionHistory.filter(isStillRestorable);
-                this.redoActionHistory = this.redoActionHistory.filter(isStillRestorable);
+                // Filter in place: an undo or redo step holds on to these arrays while it runs.
+                for (const history of [this.actionHistory, this.redoActionHistory]) {
+                    // Compacted by hand: these histories have no size limit, so spreading them can throw.
+                    let kept = 0;
+                    for (const action of history) {
+                        if (isStillRestorable(action)) history[kept++] = action;
+                    }
+                    history.length = kept;
+                }
 
                 // A move outlives an argument its saved slots name; only the slots go.
                 for (const action of [...this.actionHistory, ...this.redoActionHistory]) {
