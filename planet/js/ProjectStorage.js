@@ -561,9 +561,10 @@ class ProjectStorage {
 
     async _commitToStorage(existing) {
         // Write backup of current persisted data before overwriting primary.
-        // Best-effort: if the backup slot hits quota, do not block saving
-        // the primary library or locking out startup recovery.
-        if (existing !== null) {
+        // Only back up structurally valid data so a corrupted primary cannot
+        // replace a healthy backup. Best-effort: if the backup slot hits quota,
+        // do not block saving the primary library or locking out startup recovery.
+        if (this._isValidStorageData(existing)) {
             try {
                 await this.set(this.BackupStorageKey, existing);
             } catch (backupErr) {
@@ -606,38 +607,191 @@ class ProjectStorage {
         });
     }
 
-    async restore() {
-        let currentData = await this.get(this.LocalStorageKey);
+    _isValidProjectEntry(entry) {
+        return entry !== null && typeof entry === "object" && !Array.isArray(entry);
+    }
 
+    _isValidStorageContainer(data) {
+        return (
+            data !== null &&
+            typeof data === "object" &&
+            !Array.isArray(data) &&
+            data.Projects !== null &&
+            typeof data.Projects === "object" &&
+            !Array.isArray(data.Projects)
+        );
+    }
+
+    _isValidStorageData(data) {
+        if (!this._isValidStorageContainer(data)) {
+            return false;
+        }
+        return Object.values(data.Projects).every(entry => this._isValidProjectEntry(entry));
+    }
+
+    _retireDamagedEntrySyncState(project) {
+        if (!this._isValidProjectEntry(project)) return;
+        if (project.pendingRepoCreation) {
+            project.pendingRepoCreation = null;
+        }
+        if (Array.isArray(project.commitDrafts)) {
+            project.commitDrafts = project.commitDrafts.map(draft =>
+                draft && draft.status === "pending" ? { ...draft, status: "recovered" } : draft
+            );
+        }
+    }
+
+    _retireDamagedRecoverySyncState(data) {
+        for (const project of Object.values(data.Projects || {})) {
+            this._retireDamagedEntrySyncState(project);
+        }
+    }
+
+    async _persistRecoveredPrimary() {
+        // Re-persist recovered data as primary. Best-effort so a primary
+        // write failure does not discard already-recovered in-memory data.
         try {
-            this.data = typeof currentData === "string" ? JSON.parse(currentData) : currentData;
-        } catch (e) {
-            console.error("[ProjectStorage] Primary data corrupted, attempting backup restore:", e);
-            this.data = null;
+            await this.set(this.LocalStorageKey, this.data);
+        } catch (persistError) {
+            console.warn(
+                "[ProjectStorage] Failed to re-persist recovered data to primary:",
+                persistError
+            );
+        }
+    }
+
+    async _repairInvalidProjectEntries(invalidEntryIds) {
+        console.error(
+            "[ProjectStorage] Primary data has invalid project entries, attempting selective backup restore."
+        );
+        let parsedBackup = null;
+        try {
+            const backupData = await this.get(this.BackupStorageKey);
+            if (backupData !== null && backupData !== undefined) {
+                parsedBackup = typeof backupData === "string" ? JSON.parse(backupData) : backupData;
+            }
+        } catch (backupError) {
+            console.error("[ProjectStorage] Backup restore also failed:", backupError);
         }
 
-        // If primary data is missing or corrupted, attempt recovery from backup.
-        if (this.data === null || this.data === undefined) {
-            try {
-                const backupData = await this.get(this.BackupStorageKey);
-                if (backupData !== null && backupData !== undefined) {
-                    this.data =
-                        typeof backupData === "string" ? JSON.parse(backupData) : backupData;
-                    console.warn("[ProjectStorage] Restored from backup successfully.");
-                    // Re-persist recovered data as primary.
-                    await this.set(this.LocalStorageKey, this.data);
-                }
-            } catch (backupError) {
-                console.error("[ProjectStorage] Backup restore also failed:", backupError);
-                this.data = null;
+        const hasBackupContainer = this._isValidStorageContainer(parsedBackup);
+        let recoveredAny = false;
+        for (const id of invalidEntryIds) {
+            if (
+                hasBackupContainer &&
+                Object.prototype.hasOwnProperty.call(parsedBackup.Projects, id) &&
+                this._isValidProjectEntry(parsedBackup.Projects[id])
+            ) {
+                const recovered = parsedBackup.Projects[id];
+                this._retireDamagedEntrySyncState(recovered);
+                this.data.Projects[id] = recovered;
+                recoveredAny = true;
+            } else {
+                delete this.data.Projects[id];
             }
         }
 
-        if (this.data) {
-            this.baseData = JSON.parse(JSON.stringify(this.data));
-        } else {
-            this.baseData = null;
+        if (recoveredAny) {
+            console.warn("[ProjectStorage] Restored from backup successfully.");
         }
+        await this._persistRecoveredPrimary();
+    }
+
+    async restore() {
+        await this._withCrossTabLock(async () => {
+            let currentData = await this.get(this.LocalStorageKey);
+            let primaryDamaged = false;
+
+            try {
+                this.data = typeof currentData === "string" ? JSON.parse(currentData) : currentData;
+            } catch (e) {
+                console.error(
+                    "[ProjectStorage] Primary data corrupted, attempting backup restore:",
+                    e
+                );
+                this.data = null;
+                primaryDamaged = true;
+            }
+
+            if (this.data === null || this.data === undefined) {
+                // this.get() catches JSON syntax errors and returns null, so inspect the
+                // raw entry to distinguish a missing key from a corrupted primary payload.
+                if (
+                    !primaryDamaged &&
+                    this.LocalStorage &&
+                    typeof this.LocalStorage.getItem === "function"
+                ) {
+                    try {
+                        const rawPrimary = await this.LocalStorage.getItem(this.LocalStorageKey);
+                        if (rawPrimary !== null && rawPrimary !== undefined && rawPrimary !== "") {
+                            primaryDamaged = true;
+                        }
+                    } catch {
+                        // Ignore raw probe failures; missing vs damaged falls back cleanly.
+                    }
+                }
+            } else if (!this._isValidStorageContainer(this.data)) {
+                console.error(
+                    "[ProjectStorage] Primary data has invalid structure, attempting backup restore."
+                );
+                this.data = null;
+                primaryDamaged = true;
+            } else {
+                const invalidEntryIds = Object.keys(this.data.Projects).filter(
+                    id => !this._isValidProjectEntry(this.data.Projects[id])
+                );
+                if (invalidEntryIds.length > 0) {
+                    await this._repairInvalidProjectEntries(invalidEntryIds);
+                }
+            }
+
+            // If primary data is missing or corrupted, attempt recovery from backup.
+            if (this.data === null || this.data === undefined) {
+                try {
+                    const backupData = await this.get(this.BackupStorageKey);
+                    if (backupData !== null && backupData !== undefined) {
+                        const parsedBackup =
+                            typeof backupData === "string" ? JSON.parse(backupData) : backupData;
+                        if (this._isValidStorageContainer(parsedBackup)) {
+                            const backupIds = Object.keys(parsedBackup.Projects);
+                            for (const id of backupIds) {
+                                if (!this._isValidProjectEntry(parsedBackup.Projects[id])) {
+                                    delete parsedBackup.Projects[id];
+                                }
+                            }
+                            if (
+                                backupIds.length > 0 &&
+                                Object.keys(parsedBackup.Projects).length === 0
+                            ) {
+                                console.error(
+                                    "[ProjectStorage] Backup data has invalid structure."
+                                );
+                                this.data = null;
+                            } else {
+                                if (primaryDamaged) {
+                                    this._retireDamagedRecoverySyncState(parsedBackup);
+                                }
+                                this.data = parsedBackup;
+                                console.warn("[ProjectStorage] Restored from backup successfully.");
+                                await this._persistRecoveredPrimary();
+                            }
+                        } else {
+                            console.error("[ProjectStorage] Backup data has invalid structure.");
+                            this.data = null;
+                        }
+                    }
+                } catch (backupError) {
+                    console.error("[ProjectStorage] Backup restore also failed:", backupError);
+                    this.data = null;
+                }
+            }
+
+            if (this.data) {
+                this.baseData = JSON.parse(JSON.stringify(this.data));
+            } else {
+                this.baseData = null;
+            }
+        });
     }
 
     async initialiseStorage() {

@@ -286,6 +286,282 @@ describe("ProjectStorage", () => {
             const primaryAfterRestore = await storage.get(storage.LocalStorageKey);
             expect(primaryAfterRestore).toEqual(backupData);
         });
+
+        it.each([
+            ["null Projects", { Projects: null }],
+            ["array Projects", { Projects: [] }],
+            ["string Projects", { Projects: "invalid" }],
+            ["missing Projects", { LikedProjects: {} }],
+            ["array root", []],
+            ["primitive root", 123]
+        ])("should restore from backup when primary has %s", async (_label, invalidPrimary) => {
+            const warnSpy = jest.spyOn(console, "warn").mockImplementation();
+            const errorSpy = jest.spyOn(console, "error").mockImplementation();
+
+            const backupData = {
+                Projects: { 999: { ProjectName: "Safe Song" } },
+                LikedProjects: {},
+                ReportedProjects: {}
+            };
+            await storage.set(storage.BackupStorageKey, backupData);
+            await storage.set(storage.LocalStorageKey, invalidPrimary);
+
+            await storage.restore();
+
+            expect(storage.data).toEqual(backupData);
+            expect(await storage.get(storage.LocalStorageKey)).toEqual(backupData);
+            expect(errorSpy).toHaveBeenCalledWith(
+                "[ProjectStorage] Primary data has invalid structure, attempting backup restore."
+            );
+            expect(warnSpy).toHaveBeenCalledWith(
+                "[ProjectStorage] Restored from backup successfully."
+            );
+        });
+
+        it("should set data to null when both primary and backup have invalid structure", async () => {
+            const errorSpy = jest.spyOn(console, "error").mockImplementation();
+
+            await storage.set(storage.LocalStorageKey, { Projects: null });
+            await storage.set(storage.BackupStorageKey, { Projects: [] });
+
+            await storage.restore();
+
+            expect(storage.data).toBeNull();
+            expect(errorSpy).toHaveBeenCalledWith(
+                "[ProjectStorage] Backup data has invalid structure."
+            );
+        });
+
+        it("should keep recovered in-memory data when re-persisting to primary fails", async () => {
+            const warnSpy = jest.spyOn(console, "warn").mockImplementation();
+            jest.spyOn(console, "error").mockImplementation();
+
+            const backupData = {
+                Projects: { 555: { ProjectName: "Recovered Project" } },
+                LikedProjects: {},
+                ReportedProjects: {}
+            };
+            await storage.set(storage.BackupStorageKey, backupData);
+            await storage.set(storage.LocalStorageKey, { Projects: null });
+
+            const origSet = storage.set.bind(storage);
+            jest.spyOn(storage, "set").mockImplementation(async (key, value) => {
+                if (key === storage.LocalStorageKey) {
+                    throw new Error("QuotaExceededError");
+                }
+                return origSet(key, value);
+            });
+
+            await storage.restore();
+
+            expect(storage.data).toEqual(backupData);
+            expect(storage.baseData).toEqual(backupData);
+            expect(warnSpy).toHaveBeenCalledWith(
+                "[ProjectStorage] Failed to re-persist recovered data to primary:",
+                expect.any(Error)
+            );
+        });
+
+        it("should retire stale pendingRepoCreation and pending draft sync when primary is damaged", async () => {
+            jest.spyOn(console, "warn").mockImplementation();
+            jest.spyOn(console, "error").mockImplementation();
+
+            const backupData = {
+                Projects: {
+                    p1: {
+                        ProjectName: "Backed Up Song",
+                        GitRepoData: { repoName: "song-repo", hashedKey: "key-1" },
+                        pendingRepoCreation: { repoName: "song-repo", status: "pending" },
+                        commitDrafts: [
+                            { id: "d1", status: "pending", data: "blocks-1", timestamp: 10 },
+                            { id: "d2", status: "synced", data: "blocks-0", timestamp: 5 }
+                        ]
+                    }
+                },
+                LikedProjects: {},
+                ReportedProjects: {}
+            };
+            await storage.set(storage.BackupStorageKey, backupData);
+            await storage.set(storage.LocalStorageKey, { Projects: null });
+
+            await storage.restore();
+
+            expect(storage.data.Projects.p1.ProjectName).toBe("Backed Up Song");
+            expect(storage.data.Projects.p1.pendingRepoCreation).toBeNull();
+            expect(storage.data.Projects.p1.commitDrafts).toEqual([
+                { id: "d1", status: "recovered", data: "blocks-1", timestamp: 10 },
+                { id: "d2", status: "synced", data: "blocks-0", timestamp: 5 }
+            ]);
+        });
+
+        it("should preserve pendingRepoCreation and pending drafts when primary is missing", async () => {
+            jest.spyOn(console, "warn").mockImplementation();
+
+            const backupData = {
+                Projects: {
+                    p1: {
+                        ProjectName: "Offline Song",
+                        pendingRepoCreation: { repoName: "offline-repo", status: "pending" },
+                        commitDrafts: [
+                            { id: "d1", status: "pending", data: "blocks-1", timestamp: 10 }
+                        ]
+                    }
+                },
+                LikedProjects: {},
+                ReportedProjects: {}
+            };
+            await storage.set(storage.BackupStorageKey, backupData);
+
+            await storage.restore();
+
+            expect(storage.data.Projects.p1.pendingRepoCreation).toEqual({
+                repoName: "offline-repo",
+                status: "pending"
+            });
+            expect(storage.data.Projects.p1.commitDrafts).toEqual([
+                { id: "d1", status: "pending", data: "blocks-1", timestamp: 10 }
+            ]);
+        });
+
+        it("handles unparseable string primary and failing backup read safely", async () => {
+            const errorSpy = jest.spyOn(console, "error").mockImplementation();
+
+            jest.spyOn(storage, "get").mockImplementation(async key => {
+                if (key === storage.LocalStorageKey) {
+                    return "{bad primary json";
+                }
+                throw new Error("IndexedDB read failure");
+            });
+
+            await storage.restore();
+
+            expect(storage.data).toBeNull();
+            expect(errorSpy).toHaveBeenCalledWith(
+                "[ProjectStorage] Primary data corrupted, attempting backup restore:",
+                expect.any(SyntaxError)
+            );
+            expect(errorSpy).toHaveBeenCalledWith(
+                "[ProjectStorage] Backup restore also failed:",
+                expect.any(Error)
+            );
+        });
+
+        it("ignores raw primary probe errors when storage.get returns null", async () => {
+            jest.spyOn(console, "warn").mockImplementation();
+            await storage.set(storage.BackupStorageKey, {
+                Projects: { p1: { ProjectName: "Safe Song" } }
+            });
+            jest.spyOn(storage, "get").mockImplementation(async key => {
+                if (key === storage.LocalStorageKey) return null;
+                return { Projects: { p1: { ProjectName: "Safe Song" } } };
+            });
+            jest.spyOn(storage.LocalStorage, "getItem").mockRejectedValueOnce(
+                new Error("probe failed")
+            );
+
+            await storage.restore();
+
+            expect(storage.data.Projects.p1.ProjectName).toBe("Safe Song");
+        });
+
+        it("recovers null/invalid project entries from backup while preserving newer valid projects", async () => {
+            const warnSpy = jest.spyOn(console, "warn").mockImplementation();
+            const errorSpy = jest.spyOn(console, "error").mockImplementation();
+
+            const backupData = {
+                Projects: {
+                    songA: {
+                        ProjectName: "Old Song A",
+                        ProjectData: "old-a"
+                    },
+                    songB: {
+                        ProjectName: "Saved Song B",
+                        ProjectData: "precious-b",
+                        pendingRepoCreation: { repoName: "b-repo", status: "pending" },
+                        commitDrafts: [{ id: "d1", status: "pending", data: "b-draft" }]
+                    }
+                },
+                LikedProjects: {},
+                ReportedProjects: {}
+            };
+            const primaryData = {
+                Projects: {
+                    songA: {
+                        ProjectName: "Latest Song A",
+                        ProjectData: "latest-a"
+                    },
+                    songB: null,
+                    orphanBad: "not-an-object"
+                },
+                LikedProjects: {},
+                ReportedProjects: {}
+            };
+
+            await storage.set(storage.BackupStorageKey, backupData);
+            await storage.set(storage.LocalStorageKey, primaryData);
+
+            await storage.restore();
+
+            expect(storage.data.Projects.songA).toEqual({
+                ProjectName: "Latest Song A",
+                ProjectData: "latest-a"
+            });
+            expect(storage.data.Projects.songB).toEqual({
+                ProjectName: "Saved Song B",
+                ProjectData: "precious-b",
+                pendingRepoCreation: null,
+                commitDrafts: [{ id: "d1", status: "recovered", data: "b-draft" }]
+            });
+            expect(storage.data.Projects.orphanBad).toBeUndefined();
+            expect(errorSpy).toHaveBeenCalledWith(
+                "[ProjectStorage] Primary data has invalid project entries, attempting selective backup restore."
+            );
+            expect(warnSpy).toHaveBeenCalledWith(
+                "[ProjectStorage] Restored from backup successfully."
+            );
+        });
+
+        it("strips invalid entries when backup read fails during selective repair or when backup mixes valid and null entries", async () => {
+            jest.spyOn(console, "warn").mockImplementation();
+            const errorSpy = jest.spyOn(console, "error").mockImplementation();
+
+            await storage.set(storage.LocalStorageKey, {
+                Projects: { songA: { ProjectName: "Latest A" }, songB: null }
+            });
+            const origGet = storage.get.bind(storage);
+            jest.spyOn(storage, "get").mockImplementation(async key => {
+                if (key === storage.BackupStorageKey) {
+                    throw new Error("Backup read failed");
+                }
+                return origGet(key);
+            });
+
+            await storage.restore();
+
+            expect(storage.data.Projects).toEqual({ songA: { ProjectName: "Latest A" } });
+            expect(errorSpy).toHaveBeenCalledWith(
+                "[ProjectStorage] Backup restore also failed:",
+                expect.any(Error)
+            );
+
+            jest.restoreAllMocks();
+            jest.spyOn(console, "warn").mockImplementation();
+            jest.spyOn(console, "error").mockImplementation();
+
+            await storage.set(storage.LocalStorageKey, { Projects: null });
+            await storage.set(storage.BackupStorageKey, {
+                Projects: { validProj: { ProjectName: "Recovered" }, badProj: null }
+            });
+            await storage.restore();
+            expect(storage.data.Projects).toEqual({ validProj: { ProjectName: "Recovered" } });
+
+            await storage.set(storage.LocalStorageKey, { Projects: null });
+            await storage.set(storage.BackupStorageKey, {
+                Projects: { badProj: null }
+            });
+            await storage.restore();
+            expect(storage.data).toBeNull();
+        });
     });
 
     describe("port()", () => {
@@ -1722,6 +1998,100 @@ describe("ProjectStorage", () => {
             // Data should be recovered
             expect(storage.data.Projects["xyz"].ProjectName).toBe("Precious Project");
         });
+
+        it("should not overwrite healthy backup when primary has null Projects", async () => {
+            jest.spyOn(console, "warn").mockImplementation();
+            jest.spyOn(console, "error").mockImplementation();
+
+            const backupData = {
+                Projects: { xyz: { ProjectName: "Precious Project" } },
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "student"
+            };
+            await storage.set(storage.BackupStorageKey, backupData);
+            await storage.set(storage.LocalStorageKey, { Projects: null });
+
+            await storage.restore();
+            await storage.initialiseStorage();
+
+            const backup = await storage.get(storage.BackupStorageKey);
+            expect(backup.Projects["xyz"].ProjectName).toBe("Precious Project");
+            expect(storage.data.Projects["xyz"].ProjectName).toBe("Precious Project");
+        });
+
+        it("should not overwrite healthy backup on save() when primary has invalid structure", async () => {
+            const backupData = {
+                Projects: { xyz: { ProjectName: "Precious Project" } },
+                LikedProjects: {},
+                ReportedProjects: {}
+            };
+            await storage.set(storage.BackupStorageKey, backupData);
+            await storage.set(storage.LocalStorageKey, { Projects: null });
+
+            storage.data = {
+                Projects: { newProj: { ProjectName: "New Project" } },
+                LikedProjects: {},
+                ReportedProjects: {}
+            };
+            storage.baseData = null;
+
+            await storage.save();
+
+            const backup = await storage.get(storage.BackupStorageKey);
+            expect(backup).toEqual(backupData);
+        });
+
+        it("preserves latest changes to other projects and keeps backup intact when one project entry is null", async () => {
+            jest.spyOn(console, "warn").mockImplementation();
+            jest.spyOn(console, "error").mockImplementation();
+
+            const backupData = {
+                Projects: {
+                    songA: { ProjectName: "Old Song A", ProjectData: "old-a" },
+                    songB: { ProjectName: "Saved Song B", ProjectData: "precious-b" }
+                },
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "student"
+            };
+            const primaryData = {
+                Projects: {
+                    songA: { ProjectName: "Edited Song A", ProjectData: "latest-a" },
+                    songB: null
+                },
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "student"
+            };
+            await storage.set(storage.BackupStorageKey, backupData);
+            await storage.set(storage.LocalStorageKey, primaryData);
+
+            await storage.restore();
+            await storage.initialiseStorage();
+
+            expect(storage.data.Projects.songA.ProjectName).toBe("Edited Song A");
+            expect(storage.data.Projects.songB.ProjectName).toBe("Saved Song B");
+
+            const persistedPrimary = await storage.get(storage.LocalStorageKey);
+            const persistedBackup = await storage.get(storage.BackupStorageKey);
+            expect(persistedPrimary.Projects.songA.ProjectName).toBe("Edited Song A");
+            expect(persistedPrimary.Projects.songB.ProjectName).toBe("Saved Song B");
+            expect(persistedBackup.Projects.songB.ProjectName).toBe("Saved Song B");
+
+            // Also verify direct save() never backs up a raw primary containing a null project entry.
+            await storage.set(storage.LocalStorageKey, primaryData);
+            storage.data = {
+                Projects: { songA: { ProjectName: "Another Save", ProjectData: "a-2" } },
+                LikedProjects: {},
+                ReportedProjects: {}
+            };
+            storage.baseData = null;
+            await storage.save();
+
+            const backupAfterDirectSave = await storage.get(storage.BackupStorageKey);
+            expect(backupAfterDirectSave.Projects.songB.ProjectName).toBe("Saved Song B");
+        });
     });
     describe("exportBackup and importBackup", () => {
         it("exports all projects in a versioned backup payload", async () => {
@@ -2246,6 +2616,60 @@ describe("ProjectStorage", () => {
                     "d4",
                     "d5"
                 ]);
+            });
+        });
+
+        it("serializes restore() with concurrent cross-tab save() via navigator.locks", async () => {
+            await withMockWebLocks(async () => {
+                jest.spyOn(console, "warn").mockImplementation();
+                jest.spyOn(console, "error").mockImplementation();
+
+                const sharedStore = createMockLocalforage();
+                const oldBackup = {
+                    Projects: { oldProj: { ProjectName: "Old Backup" } },
+                    LikedProjects: {},
+                    ReportedProjects: {}
+                };
+                await sharedStore.setItem("ProjectData", JSON.stringify({ Projects: null }));
+                await sharedStore.setItem("ProjectData_backup", JSON.stringify(oldBackup));
+
+                const tabA = new ProjectStorage(createMockPlanet());
+                tabA.LocalStorage = sharedStore;
+
+                const tabB = new ProjectStorage(createMockPlanet());
+                tabB.LocalStorage = sharedStore;
+                tabB.data = {
+                    Projects: { freshProj: { ProjectName: "Fresh Tab B Save" } },
+                    LikedProjects: {},
+                    ReportedProjects: {}
+                };
+
+                let releaseTabBWrite;
+                const origSetItem = sharedStore.setItem.bind(sharedStore);
+                let held = false;
+                sharedStore.setItem = async (key, val) => {
+                    if (!held && key === tabB.LocalStorageKey) {
+                        held = true;
+                        await new Promise(resolve => {
+                            releaseTabBWrite = resolve;
+                        });
+                    }
+                    return origSetItem(key, val);
+                };
+
+                const savePromise = tabB.save();
+                while (!releaseTabBWrite) {
+                    await Promise.resolve();
+                }
+
+                // Start restore() in Tab A while Tab B holds the cross-tab lock mid-save.
+                const restorePromise = tabA.restore();
+                releaseTabBWrite();
+                await Promise.all([savePromise, restorePromise]);
+
+                const persistedPrimary = await tabA.get(tabA.LocalStorageKey);
+                expect(persistedPrimary.Projects.freshProj.ProjectName).toBe("Fresh Tab B Save");
+                expect(tabA.data.Projects.freshProj.ProjectName).toBe("Fresh Tab B Save");
             });
         });
     });
