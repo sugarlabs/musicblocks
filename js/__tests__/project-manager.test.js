@@ -1926,22 +1926,57 @@ describe("newProject / _afterDelete", () => {
         }
     });
 
-    it("saves a project named 'My Project' and starts the new one in its own slot", () => {
+    it("saves a project named 'My Project' and starts the new one in its own slot", async () => {
         const calls = [];
         const planet = {
             planet: {},
             getCurrentProjectName: jest.fn(() => "My Project"),
-            saveLocally: jest.fn(() => calls.push("save")),
-            initialiseNewProject: jest.fn(() => calls.push("initialise"))
+            saveLocally: jest.fn(async () => calls.push("save")),
+            initialiseNewProject: jest.fn(async () => calls.push("initialise"))
         };
         const activity = makeActivity({ planet });
         const pm = new ProjectManager(activity);
-        pm._loadStart = jest.fn(() => calls.push("load"));
+        pm._loadStart = jest.fn(async () => {
+            await Promise.resolve();
+            calls.push("load");
+        });
 
         pm._afterDelete();
+        await new Promise(resolve => setTimeout(resolve, 0));
 
-        expect(calls.slice(0, 3)).toEqual(["save", "initialise", "load"]);
+        // The last save puts the starter blocks in the new project.
+        expect(calls).toEqual(["save", "initialise", "load", "save"]);
     });
+
+    it.each(["resolves", "rejects"])(
+        "ignores New project until the one being started %s",
+        async outcome => {
+            const planet = {
+                planet: {},
+                getCurrentProjectName: jest.fn(() => "My Project"),
+                saveLocally: jest.fn(async () => {}),
+                initialiseNewProject: jest.fn(async () => "id")
+            };
+            const pm = new ProjectManager(makeActivity({ planet }));
+            let finishLoad;
+            pm._loadStart = jest.fn(
+                () =>
+                    new Promise((resolve, reject) => {
+                        finishLoad = outcome === "resolves" ? resolve : reject;
+                    })
+            );
+
+            pm.newProject();
+            pm.newProject();
+            expect(planet.initialiseNewProject).toHaveBeenCalledTimes(1);
+            expect(pm._loadStart).toHaveBeenCalledTimes(1);
+
+            finishLoad();
+            await new Promise(resolve => setTimeout(resolve, 0));
+            pm.newProject();
+            expect(pm._loadStart).toHaveBeenCalledTimes(2);
+        }
+    );
 });
 
 // ---------------------------------------------------------------------------

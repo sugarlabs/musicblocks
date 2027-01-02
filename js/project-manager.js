@@ -481,6 +481,7 @@ class ProjectManager {
         this._loadAnimationIntervalId = null;
         this._saveAfterLoad = () => this.saveLocally();
         this._startNewProject = () => this._afterDelete();
+        this._startingNewProject = false;
     }
 
     // -----------------------------------------------------------------------
@@ -1062,7 +1063,11 @@ class ProjectManager {
             // event fires so we capture the fresh start blocks, not stale data.
             const loadPromise = pm._loadStart(that);
             if (loadPromise && typeof loadPromise.then === "function") {
+                pm._startingNewProject = true;
                 loadPromise
+                    .finally(() => {
+                        pm._startingNewProject = false;
+                    })
                     .then(() => {
                         that.planet.saveLocally();
                     })
@@ -1084,6 +1089,9 @@ class ProjectManager {
     }
 
     newProject() {
+        // Starting twice would put two sets of starter blocks on the canvas.
+        if (this._startingNewProject) return;
+
         const { blocks } = this.activity;
         if (blocks.isLoading()) {
             // The project being loaded can't be saved until it is complete.
