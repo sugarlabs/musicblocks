@@ -38,79 +38,42 @@ Note: If you want to customise an existing theme, just put your changes in the d
     <ul style="display: none;" id="themedropdown" class="dropdown-content">
         <a id="light" class="tooltipped" data-tooltip="Light Mode"><i class='material-icons'>brightness_7</i></a>
         <a id="dark" class="tooltipped" data-tooltip="Dark Mode"><i class='material-icons'>brightness_4</i></a>
+        <a id="highcontrast" class="tooltipped" data-tooltip="High Contrast Mode"><i class='material-icons'>brightness_6</i></a>
         <a id="custom" class="tooltipped" data-tooltip="Custom Theme"><i class='material-icons'>choose_your_material_icon</i></a>
     </ul>
     ```
 
-2.  **Now go to js/toolbar.js, find init(activity){...}**
+2.  **Now go to js/toolbar-ui.js, find init(activity){...}**
 
-    There will be 4 arrays named string (two in an if statement, rest two in the else statement).
-    Add your theme's name to the bottom of the pre-existing themes.
-
+    There are two arrays named `strings`, one in the `if` branch and one in the `else` branch. Each contains the toolbar labels for Music Blocks or Turtle Blocks. The built-in theme identifiers are `light`, `dark`, and `highcontrast`. Add an entry for your new theme to both arrays:
 
     ```javascript
-    string = [[...],
-        ["light", _("Light Mode")],
-        ["dark", _("Dark Mode")],
-        ["custom", _("Custom Theme")]];
+    ["custom", _("Custom Theme")],
     ```
 
-    ```javascript
-    string = [_(...),
-    _("Light Mode"),
-    _("Dark Mode"),
-    _("Custom Theme")];
-    ```
-
-    There will be two same arrays in the else statement, repeat the process. This is to display your theme's name in the dropdown menu item you created in Step 1.
+    Here, `custom` is an example identifier for the new theme, not a built-in theme.
 
 3.  **Understanding the process a little bit**
 
-    There is a renderThemeSelectIcon function in js/toolbar.js
-
-    ```javascript
-    renderThemeSelectIcon(themeBox, themes) {
-        const themeSelectIcon = docById("themeSelectIcon");
-        let themeList = themes;
-        themeSelectIcon.onclick = () => {
-            themeList.forEach((theme) => {
-                docById(theme).onclick = () => themeBox[`${theme}_onclick`](this.activity);
-            });
-        };
-    }
-    ```
-
-    and it is called in js/activity.js
+    The `renderThemeSelectIcon` method is in `js/toolbar-ui.js`. It wires the theme options to their matching handlers in `ThemeBox`. It is called in `js/activity.js`:
 
     ```javascript
     this.toolbar.renderThemeSelectIcon(this.themeBox, this.themes);
     ```
 
-    This adds functionality to our options of themes using the themeBox object but leave themeBox for now. Let's get to the this.themes part which is an array in the Activity class in js/activity.js.
+    `Activity` keeps the built-in theme identifiers (`light`, `dark`, and `highcontrast`) in its `this.themes` array. Add the new theme identifier to this list:
 
     ```javascript
     class Activity {
         constructor(
             ...
-            this.themes = ["light", "dark", "custom"];
+            this.themes = ["light", "dark", "highcontrast", "custom"];
             ...
         )
     }
     ```
 
-    Add your theme here too. In activity.js, you will find just below there is this "for" loop, this checks for all the themes in the themes array we just saw above and then add the theme class in themes.css (which you will add in later steps) which matches the themePreference object in localStorage.
-
-    ```javascript
-    for (let i = 0; i < this.themes.length; i++) {
-        if (this.themes[i] === this.storage.themePreference) {
-            body.classList.add(this.themes[i]);
-        } else {
-            body.classList.remove(this.themes[i]);
-        }
-    }
-    ```
-
-    If no theme has been selected (i.e., themePreference has not been defined in localStorage), the styles will default to "light". Otherwise, the theme defined in themePreference will be applied.
+    `ThemeBox` also tracks theme identifiers and applies their body classes. Add the new identifier to its `_themes` list as described in Step 5.
 
 4.  **Adding your theme to the planet page**
 
@@ -118,7 +81,7 @@ Note: If you want to customise an existing theme, just put your changes in the d
 
     ```javascript
     document.addEventListener("DOMContentLoaded", function () {
-        let themes = ["light", "dark", "custom"];
+        let themes = ["light", "dark", "highcontrast", "custom"];
         for (let i = 0; i < themes.length; i++) {
             if (themes[i] === localStorage.getItem("themePreference")) {
                 document.body.classList.add(themes[i]);
@@ -134,42 +97,39 @@ Note: If you want to customise an existing theme, just put your changes in the d
 
 5.  **Using themeBox to add functionality to your options in the dropdown menu**
 
-    Go to js/themebox.js,
+    In `js/themebox.js`, add your theme to the `_themes` list in the `ThemeBox` constructor and add a matching handler method:
 
     ```javascript
     class ThemeBox {
-    ...
-    /**
-     * @public
-     * @returns {void}
-     */
-    light_onclick() {
-        this._theme = "light";
-        this.setPreference();
-    }
+        constructor(activity) {
+            ...
+            this._themes = ["light", "dark", "highcontrast", "custom"];
+            ...
+        }
 
-    /**
-     * @public
-     * @returns {void}
-     */
-    dark_onclick() {
-        this._theme = "dark";
-        this.setPreference();
-    }
+        light_onclick() {
+            this._theme = "light";
+            this.setPreference();
+        }
 
-    /**
-     * @public
-     * @returns {void}
-     */
-    custom_onclick() {
-        this._theme = "custom";
-        this.setPreference();
-    }
-    ...
+        dark_onclick() {
+            this._theme = "dark";
+            this.setPreference();
+        }
+
+        highcontrast_onclick() {
+            this._theme = "highcontrast";
+            this.setPreference();
+        }
+
+        custom_onclick() {
+            this._theme = "custom";
+            this.setPreference();
+        }
     }
     ```
 
-    Add your function about your theme just like the example shown above. renderSelectThemeIcon function in step 3 will call this theme function, setPreference function will set themepreference in localStorage and then reload the page
+    The toolbar calls the handler whose name matches the theme identifier. `setPreference()` saves the preference and reloads the page.
 
 6.  **Now to add styling for your theme**
 
@@ -187,6 +147,7 @@ Note: If you want to customise an existing theme, just put your changes in the d
         let platformThemes = {
         dark: {...},
         light: {...},
+        highcontrast: {...},
         custom: {Your Styling}
         }
         ```
