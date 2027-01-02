@@ -782,13 +782,17 @@ class ServerInterface {
                 return;
             }
 
-            const projectId = this.Planet?.ProjectStorage?.getCurrentProjectID();
+            const projectId =
+                projectObj.ProjectID ?? this.Planet?.ProjectStorage?.getCurrentProjectID();
             if (!projectId) {
                 callback({ success: false, error: "NO_CURRENT_PROJECT_ID" });
                 return;
             }
 
             const result = await this.offlineManager.queueRepoCreation(projectId, {
+                ...(Object.hasOwn(projectObj, "ProjectData")
+                    ? { selectedProjectData: projectObj.ProjectData }
+                    : {}),
                 projectName: projectObj.ProjectName || projectObj.projectName || "Untitled",
                 description: projectObj.ProjectDescription || projectObj.description || "",
                 tags: projectObj.ProjectTags || [],
@@ -1210,10 +1214,10 @@ class ServerInterface {
         // or a pending offline repo creation (repoName set by queueRepoCreation).
         // We only block if the project was never registered at all —
         // an empty hashedKey is fine here because it's filled on reconnect.
-        const gitData = this.Planet?.ProjectStorage?.data?.Projects?.[projectId]?.GitRepoData;
-        const hasPendingRepo =
-            !!this.Planet?.ProjectStorage?.data?.Projects?.[projectId]?.pendingRepoCreation;
-        if (!gitData?.repoName && !repoName && !hasPendingRepo) {
+        const project = this.Planet?.ProjectStorage?.data?.Projects?.[projectId];
+        const intendedRepo =
+            repoName || project?.GitRepoData?.repoName || project?.pendingRepoCreation?.repoName;
+        if (!intendedRepo) {
             callback({
                 success: false,
                 offline: true,
@@ -1224,10 +1228,27 @@ class ServerInterface {
             return;
         }
 
-        const result = await this.offlineManager.saveDraft(projectId, projectData, commitMessage);
+        let result;
+        try {
+            result = await this.offlineManager.saveDraft(
+                projectId,
+                projectData,
+                commitMessage,
+                intendedRepo
+            );
+        } catch {
+            callback({ success: false, offline: true, error: "OFFLINE_SAVE_FAILED" });
+            return;
+        }
 
         if (result.saved) {
-            callback({ success: true, offline: true });
+            callback({
+                success: true,
+                offline: true,
+                ...(result.localCopy ? { localCopy: true } : {})
+            });
+        } else if (result.reason === "local-copy-cap") {
+            callback({ success: false, offline: true, error: "OFFLINE_LOCAL_COPY_CAP_REACHED" });
         } else if (result.reason === "cap") {
             callback({
                 success: false,

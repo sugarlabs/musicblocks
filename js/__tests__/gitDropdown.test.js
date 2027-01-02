@@ -2695,6 +2695,53 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
     // ── 6. Iframe Message Handlers ──────────────────────────────────────────
     describe("Iframe Message Listeners", () => {
+        test("ignores a background creation confirmation when live Git state is unavailable", () => {
+            localStorage.setItem("mbGitRepoName", "current-repo");
+            localStorage.setItem("mbGitHashedKey", "current-key");
+            localStorage.setItem("mbGitCurrentProjectId", "current-id");
+            window.dispatchEvent(
+                new MessageEvent("message", {
+                    data: {
+                        type: "MB_GIT_CREATION_CONFIRMED",
+                        projectId: "background-id",
+                        repoName: "background",
+                        hashedKey: "other"
+                    },
+                    origin: window.location.origin,
+                    source: mockIframe.contentWindow
+                })
+            );
+            expect(localStorage.getItem("mbGitRepoName")).toBe("current-repo");
+            expect(localStorage.getItem("mbGitHashedKey")).toBe("current-key");
+            expect(localStorage.getItem("mbGitCurrentProjectId")).toBe("current-id");
+        });
+
+        test.each([
+            ["active-id", true],
+            ["other-id", false],
+            [undefined, false]
+        ])("applies a repository confirmation for the open project: %s", (projectId, applies) => {
+            jest.spyOn(gitDropdown, "_getProjectGitData").mockReturnValue({
+                projectId: "active-id"
+            });
+            localStorage.setItem("mbGitRepoName", "previous");
+            localStorage.setItem("mbGitHashedKey", "old-key");
+            window.dispatchEvent(
+                new MessageEvent("message", {
+                    data: {
+                        type: "MB_GIT_CREATION_CONFIRMED",
+                        projectId,
+                        repoName: "confirmed",
+                        hashedKey: "new-key"
+                    },
+                    origin: window.location.origin,
+                    source: mockIframe.contentWindow
+                })
+            );
+            expect(localStorage.getItem("mbGitRepoName")).toBe(applies ? "confirmed" : "previous");
+            expect(localStorage.getItem("mbGitHashedKey")).toBe(applies ? "new-key" : "old-key");
+        });
+
         test("MB_GIT_STATE updates active repo credentials and syncs menu", () => {
             window.dispatchEvent(
                 new MessageEvent("message", {

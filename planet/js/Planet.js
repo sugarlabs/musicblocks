@@ -497,7 +497,7 @@ class Planet {
                     });
                     // Persist the git repo data so _postGitState reports the offline repo name
                     if (result.success) {
-                        await this.ProjectStorage.addGitRepoData(
+                        const placeholder = await this.ProjectStorage.addGitRepoData(
                             id,
                             result.repository,
                             description || "",
@@ -505,6 +505,10 @@ class Planet {
                             ""
                         );
                         this._postGitState(id);
+                        if (placeholder === false) {
+                            result.success = false;
+                            result.error = "REPO_CREATION_RETIRED";
+                        }
                         if (this.LocalPlanet) this.LocalPlanet.updateProjects();
                     }
                     e.source?.postMessage(

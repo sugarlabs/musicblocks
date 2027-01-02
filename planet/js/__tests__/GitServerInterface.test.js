@@ -62,6 +62,27 @@ describe("ServerInterface - Git Endpoints & Integration", () => {
         server.cacheInitialized = true;
     });
 
+    test("queues the selected Local Planet card and its snapshot while offline", async () => {
+        mockOfflineManager.isOnline = false;
+        mockOfflineManager.queueRepoCreation = jest.fn().mockResolvedValue({ success: true });
+        mockPlanet.ProjectStorage.getCurrentProjectID = jest.fn(() => "current");
+        const cb = jest.fn();
+        await server.addProject(
+            JSON.stringify({
+                ProjectID: "selected",
+                ProjectName: "Selected",
+                ProjectData: { blocks: ["selected"] }
+            }),
+            cb
+        );
+
+        expect(mockOfflineManager.queueRepoCreation).toHaveBeenCalledWith(
+            "selected",
+            expect.objectContaining({ selectedProjectData: { blocks: ["selected"] } })
+        );
+        expect(cb).toHaveBeenCalledWith({ success: true });
+    });
+
     describe("editProject", () => {
         test("calls PUT /edit and invalidates project cache on success", async () => {
             const mockPost = jest
@@ -205,6 +226,51 @@ describe("ServerInterface - Git Endpoints & Integration", () => {
             expect(cb).toHaveBeenCalledWith({ success: true });
         });
 
+        test("reports an offline draft write rejection through the callback", async () => {
+            mockOfflineManager.isOnline = false;
+            mockOfflineManager.saveDraft.mockRejectedValueOnce(new Error("Disk full"));
+            const callback = jest.fn();
+            await server.commitProject(
+                "p1",
+                "test-org/my-song",
+                "key-abc",
+                {},
+                "Offline save",
+                callback,
+                true
+            );
+            expect(callback).toHaveBeenCalledTimes(1);
+            expect(callback).toHaveBeenCalledWith({
+                success: false,
+                offline: true,
+                error: "OFFLINE_SAVE_FAILED"
+            });
+        });
+
+        test("reports the recovered local-copy limit separately from pending drafts", async () => {
+            mockOfflineManager.isOnline = false;
+            mockOfflineManager.saveDraft.mockResolvedValueOnce({
+                saved: false,
+                reason: "local-copy-cap"
+            });
+            const callback = jest.fn();
+            await server.commitProject(
+                "p1",
+                "test-org/my-song",
+                "key-abc",
+                { blocks: [4] },
+                "Offline snapshot",
+                callback,
+                true
+            );
+            expect(callback).toHaveBeenCalledTimes(1);
+            expect(callback).toHaveBeenCalledWith({
+                success: false,
+                offline: true,
+                error: "OFFLINE_LOCAL_COPY_CAP_REACHED"
+            });
+        });
+
         test("routes to OfflineCommitManager.saveDraft when offline", async () => {
             mockOfflineManager.isOnline = false;
 
@@ -222,7 +288,8 @@ describe("ServerInterface - Git Endpoints & Integration", () => {
             expect(mockOfflineManager.saveDraft).toHaveBeenCalledWith(
                 "p1",
                 { blocks: [4] },
-                "Offline snapshot"
+                "Offline snapshot",
+                "test-org/my-song"
             );
         });
     });
