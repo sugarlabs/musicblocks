@@ -101,6 +101,22 @@ class AST2BlockList {
     }
 
     /**
+     * Returns the block that holds a pitch name. The exporter writes a scale degree block as a
+     * string ("5", "3♭"), and a number block as a number.
+     *
+     * @param {String} pitch - pitch name or scale degree
+     * @returns {[String, Object]} name and value of the block
+     */
+    static _pitchBlock(pitch) {
+        // A scale degree block does not play the ASCII accidentals ("3#", "5b").
+        const degree = pitch.replace(/^([1-7])#$/, "$1♯").replace(/^([1-7])b$/, "$1♭");
+        if (/^[1-7](?:♯|♭|𝄪|𝄫|♮)?$/u.test(degree)) {
+            return ["scaledegree2", { value: degree }];
+        }
+        return [AST2BlockList._isSolfege(pitch) ? "solfege" : "notename", { value: pitch }];
+    }
+
+    /**
      * Returns a deep copy of an AST. Regular expression literal values are
      * shared, since nothing here changes them.
      *
@@ -1239,13 +1255,10 @@ class AST2BlockList {
                         throw new Error(`Missing argument configuration for: ${block_name}`);
                     }
                     if (argConfig.type === "note_or_solfege" && typeof arg === "string") {
-                        // Handle pitch notes (solfege or note names). A pitch read from a box
-                        // or computed is handled below like any other value.
+                        // Handle pitch notes (solfege, note names or scale degrees). A pitch read
+                        // from a box or computed is handled below like any other value.
                         vspaces += _addNthArgToBlockList(
-                            [
-                                AST2BlockList._isSolfege(arg) ? "solfege" : "notename",
-                                { value: arg }
-                            ],
+                            AST2BlockList._pitchBlock(arg),
                             i + 1,
                             blockList,
                             parentBlockNumber

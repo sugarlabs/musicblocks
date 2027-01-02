@@ -1954,7 +1954,7 @@ describe("AST2BlockList Class", () => {
             [20, ["number", { value: 4 }], 0, 0, [18]],
             [21, "vspace", 0, 0, [17, 22]],
             [22, "pitch", 0, 0, [21, 23, 24, null]],
-            [23, ["solfege", { value: "5" }], 0, 0, [22]],
+            [23, ["scaledegree2", { value: "5" }], 0, 0, [22]],
             [24, ["number", { value: 4 }], 0, 0, [22]],
             [25, "newnote", 0, 0, [17, 26, 29, 32]],
             [26, "divide", 0, 0, [25, 27, 28]],
@@ -2211,7 +2211,7 @@ describe("AST2BlockList Class", () => {
             [91, ["number", { value: 4 }], 0, 0, [89]],
             [92, "vspace", 0, 0, [88, 93]],
             [93, "pitch", 0, 0, [92, 94, 95, null]],
-            [94, ["solfege", { value: "5" }], 0, 0, [93]],
+            [94, ["scaledegree2", { value: "5" }], 0, 0, [93]],
             [95, ["number", { value: 4 }], 0, 0, [93]]
         ];
 
@@ -2363,6 +2363,37 @@ describe("AST2BlockList Class", () => {
             [14, ["notename", { value: "C𝄪" }], 0, 0, [13]],
             [15, ["number", { value: 4 }], 0, 0, [13]]
         ]);
+    });
+
+    test("should import scale degrees as scale degree blocks", () => {
+        const nameBlockOf = pitch => {
+            const code = `
+            new Mouse(async mouse => {
+                await mouse.playPitch(${JSON.stringify(pitch)}, 4);
+                return mouse.ENDMOUSE;
+            });
+            MusicBlocks.run();`;
+            const AST = acorn.parse(code, { ecmaVersion: 2020 });
+            return AST2BlockList.toBlockList(AST, config)[2][1];
+        };
+
+        for (const degree of ["1", "2", "3", "4", "5", "6", "7", "3♭", "4♯", "5𝄪", "6𝄫", "5♮"]) {
+            expect(nameBlockOf(degree)).toEqual(["scaledegree2", { value: degree }]);
+        }
+
+        // The block only plays the Unicode signs, so the ASCII ones are converted.
+        expect(nameBlockOf("3#")).toEqual(["scaledegree2", { value: "3♯" }]);
+        expect(nameBlockOf("5b")).toEqual(["scaledegree2", { value: "5♭" }]);
+
+        // Strings that are not a degree from 1 to 7 with one accidental are left as they were.
+        for (const pitch of ["", "0", "8", "15", "5♯♭", "8#"]) {
+            expect(nameBlockOf(pitch)).toEqual(["solfege", { value: pitch }]);
+        }
+
+        // A number is not a scale degree, and other names keep their blocks.
+        expect(nameBlockOf(5)).toEqual(["number", { value: 5 }]);
+        expect(nameBlockOf("sol♯")).toEqual(["solfege", { value: "sol♯" }]);
+        expect(nameBlockOf("G♯")).toEqual(["notename", { value: "G♯" }]);
     });
 
     test("should convert a pitch that isn't a note name literal", () => {
