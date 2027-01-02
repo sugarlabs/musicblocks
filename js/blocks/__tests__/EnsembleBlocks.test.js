@@ -810,6 +810,27 @@ describe("setupEnsembleBlocks", () => {
             expect(activity.errorMsg.mock.calls.map(([message]) => message)).toEqual(errors);
         });
 
+        it.each([
+            ["the named mouse", "Yertle", ["Invalid pitch"]],
+            [
+                "the current mouse when none matches",
+                "Missing",
+                ["Cannot find turtle Missing", "Invalid pitch"]
+            ]
+        ])("should use G4 when the note of %s has no pitch yet", (_description, name, errors) => {
+            const { singer } = turtles.ithTurtle(0);
+            singer.lastNotePlayed = null;
+            singer.inNoteBlock = [3, 7];
+            singer.notePitches = { 3: ["D"], 7: [] };
+            singer.noteOctaves = { 3: [4], 7: [] };
+            logo.parseArg.mockReturnValue(name);
+
+            turtlePitchBlock.arg(logo, 0, blk, null);
+            expect(getNote).not.toHaveBeenCalled();
+            expect(pitchToNumber).toHaveBeenLastCalledWith("G", 4, "C", "equal");
+            expect(activity.errorMsg.mock.calls.map(([message]) => message)).toEqual(errors);
+        });
+
         it("should return default pitch if no notes available", () => {
             const tur = turtles.ithTurtle(0);
             tur.singer.lastNotePlayed = null;
