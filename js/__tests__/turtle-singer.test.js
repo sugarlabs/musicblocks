@@ -1324,11 +1324,15 @@ describe("numberOfNotes — state restoration and tally logic", () => {
             stroke: 3,
             canvasAlpha: 1,
             penState: true,
+            font: "sans-serif",
             doPenUp: jest.fn(() => {
                 turtleMock.painter.penState = false;
             }),
             doSetXY: jest.fn(),
-            doSetHeading: jest.fn()
+            doSetHeading: jest.fn(),
+            doSetFont: jest.fn(font => {
+                turtleMock.painter.font = font;
+            })
         };
 
         activityMock = {
@@ -1375,6 +1379,18 @@ describe("numberOfNotes — state restoration and tally logic", () => {
 
         expect(logoMock.runWithoutNotation).toHaveBeenCalledWith(0, expect.any(Function));
         expect(logoMock.runFromBlockNow).not.toHaveBeenCalled();
+    });
+
+    test("should restore painter font if changed inside counted stack", () => {
+        logoMock.runFromBlockNow = jest.fn(() => {
+            turtleMock.painter.doSetFont("Courier New");
+            turtleMock.singer.tallyNotes += 1;
+        });
+
+        Singer.numberOfNotes(logoMock, 0, 123);
+
+        expect(turtleMock.painter.font).toBe("sans-serif");
+        expect(turtleMock.painter.doSetFont).toHaveBeenLastCalledWith("sans-serif");
     });
 
     test("should return tally difference and restore state", () => {
@@ -2165,9 +2181,13 @@ describe("noteCounter regression behavior", () => {
             stroke: 1,
             canvasAlpha: 1,
             penState: true,
+            font: "sans-serif",
             doPenUp: jest.fn(),
             doSetXY: jest.fn(),
-            doSetHeading: jest.fn()
+            doSetHeading: jest.fn(),
+            doSetFont: jest.fn(font => {
+                turtleMock.painter.font = font;
+            })
         };
 
         turtleMock.x = 0;
@@ -2229,6 +2249,17 @@ describe("noteCounter regression behavior", () => {
         expect(singer.suppressOutput).toBe(originalSuppress);
         expect(singer.turtleTime).toBe(originalTime);
         expect(singer.previousTurtleTime).toBe(originalPrevTime);
+    });
+
+    test("should restore painter font if changed inside counted stack", () => {
+        activityMock.logo.runFromBlockNow = jest.fn(() => {
+            turtleMock.painter.doSetFont("Courier New");
+        });
+
+        Singer.noteCounter(logoMock, 0, 1);
+
+        expect(turtleMock.painter.font).toBe("sans-serif");
+        expect(turtleMock.painter.doSetFont).toHaveBeenLastCalledWith("sans-serif");
     });
 
     describe.each(NOTE_HISTORY_CASES)("note history with %s", (_label, last, previous) => {

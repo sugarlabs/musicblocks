@@ -1010,6 +1010,7 @@ class Singer {
         const saveCanvasAlpha = tur.painter.canvasAlpha;
         const saveOrientation = tur.orientation;
         const savePenState = tur.painter.penState;
+        const saveFont = tur.painter.font;
 
         const saveWhichNoteToCount = tur.singer.whichNoteToCount;
 
@@ -1079,6 +1080,7 @@ class Singer {
         tur.painter.canvasAlpha = saveCanvasAlpha;
         tur.painter.doSetHeading(saveOrientation);
         tur.painter.penState = savePenState;
+        tur.painter.doSetFont(saveFont);
 
         tur.singer.previousTurtleTime = savePrevTurtleTime;
         tur.singer.turtleTime = saveTurtleTime;
@@ -1133,6 +1135,7 @@ class Singer {
             canvasAlpha: tur.painter.canvasAlpha,
             orientation: tur.orientation,
             penState: tur.painter.penState,
+            font: tur.painter.font,
             whichNoteToCount: tur.singer.whichNoteToCount,
             prevTurtleTime: tur.singer.previousTurtleTime,
             turtleTime: tur.singer.turtleTime,
@@ -1190,6 +1193,7 @@ class Singer {
         tur.painter.doPenUp();
         tur.painter.doSetXY(saveState.x, saveState.y);
         tur.painter.doSetHeading(saveState.orientation);
+        tur.painter.doSetFont(saveState.font);
 
         Object.assign(tur.painter, {
             color: saveState.color,
