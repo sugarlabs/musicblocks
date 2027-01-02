@@ -272,7 +272,7 @@ describe("ActionBlocks", () => {
             expect(mockHttp.send).toHaveBeenCalledWith('{"result":100}');
         });
 
-        test("handles URL without outurl param", () => {
+        test("reports Invalid URL and does not send request when outurl param is missing", () => {
             const mockHttp = {
                 open: jest.fn(),
                 send: jest.fn(),
@@ -285,7 +285,50 @@ describe("ActionBlocks", () => {
 
             block.flow([42]);
 
-            expect(mockHttp.open).toHaveBeenCalledWith("POST", undefined, true);
+            expect(activity.errorMsg).toHaveBeenCalledWith("Invalid URL");
+            expect(global.XMLHttpRequest).not.toHaveBeenCalled();
+            expect(mockHttp.open).not.toHaveBeenCalled();
+            expect(mockHttp.send).not.toHaveBeenCalled();
+        });
+
+        test("reports Invalid URL and does not send request when outurl param is empty", () => {
+            const mockHttp = {
+                open: jest.fn(),
+                send: jest.fn(),
+                onreadystatechange: null
+            };
+            global.XMLHttpRequest.mockImplementation(() => mockHttp);
+
+            const block = getBlock("returnToUrl");
+            jest.spyOn(block, "getURL").mockReturnValue("http://localhost?outurl=");
+
+            block.flow([42]);
+
+            expect(activity.errorMsg).toHaveBeenCalledWith("Invalid URL");
+            expect(global.XMLHttpRequest).not.toHaveBeenCalled();
+            expect(mockHttp.open).not.toHaveBeenCalled();
+            expect(mockHttp.send).not.toHaveBeenCalled();
+        });
+
+        test("reports Invalid URL and does not send request when outurl param is unsafe", () => {
+            const mockHttp = {
+                open: jest.fn(),
+                send: jest.fn(),
+                onreadystatechange: null
+            };
+            global.XMLHttpRequest.mockImplementation(() => mockHttp);
+
+            const block = getBlock("returnToUrl");
+            jest.spyOn(block, "getURL").mockReturnValue(
+                "http://localhost?outurl=javascript:alert(1)"
+            );
+
+            block.flow([42]);
+
+            expect(activity.errorMsg).toHaveBeenCalledWith("Invalid URL");
+            expect(global.XMLHttpRequest).not.toHaveBeenCalled();
+            expect(mockHttp.open).not.toHaveBeenCalled();
+            expect(mockHttp.send).not.toHaveBeenCalled();
         });
     });
 

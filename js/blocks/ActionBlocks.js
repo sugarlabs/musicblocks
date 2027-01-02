@@ -176,12 +176,9 @@ function setupActionBlocks(activity) {
          */
         flow(args) {
             const currentUrl = new URL(this.getURL());
-            let outurl = currentUrl.searchParams.get("outurl");
+            const outurl = currentUrl.searchParams.get("outurl");
 
-            if (outurl === null) {
-                outurl = undefined;
-            }
-            if (outurl && !isSafeUrl(outurl)) {
+            if (!outurl || !isSafeUrl(outurl)) {
                 activity.errorMsg(_("Invalid URL"));
                 return;
             }
