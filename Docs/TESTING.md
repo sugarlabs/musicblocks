@@ -4,7 +4,11 @@ How to write unit tests for block files.
 
 ## Running Tests
 
-Running the full test suite (`npm test`) requires Node.js dependencies (`npm ci`) and Python 3 with the `python3` executable on `PATH` (used by `scripts/__tests__/analyze-dependencies.test.js`).
+Running the Jest test suite (`npm test`) requires Node.js dependencies (`npm ci`). The Python dependency analyzer unit tests run separately with Python 3:
+
+```bash
+python3 -m unittest discover -s scripts/__tests__ -p "test_*.py" -v
+```
 
 By default, `jest.config.js` enables coverage collection (`collectCoverage: true`), so `npm test` collects coverage on every run:
 
