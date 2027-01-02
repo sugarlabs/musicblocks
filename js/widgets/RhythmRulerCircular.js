@@ -40,10 +40,11 @@
  */
 class RhythmRulerCircular {
     /**
-     * Toggles between linear (table) and circular (canvas) views.
+     * Refreshes the shared cycle label and redraws the circular view when active.
      * @private
      */
     _refreshCircularView() {
+        this._updateSharedCycleLabel();
         if (this._circularView && this._circularCanvas) {
             this._drawCircularView();
         }
@@ -98,6 +99,9 @@ class RhythmRulerCircular {
                 );
                 this._circularCanvas.addEventListener("pointerleave", this._circularDragEndHandler);
                 this.widgetWindow.getWidgetBody().append(this._circularCanvas);
+                this.widgetWindow.onresize = () => {
+                    if (this._circularView) this._drawCircularView();
+                };
             }
             this._circularCanvas.style.display = "block";
             this._drawCircularView();
@@ -163,20 +167,24 @@ class RhythmRulerCircular {
      * @private
      * @param {number} size - The (square) canvas size in pixels.
      * @param {number} rulerCount - Number of rulers (rings) to lay out.
-     * @returns {{innerHoleRadius: number, outerLimit: number, ringGap: number, ringThickness: number}}
+     * @returns {{innerHoleRadius: number, outerLimit: number, ringGap: number,
+     *     ringThickness: number, markerSize: number, markerStroke: number}}
      */
     _getRingGeometry(size, rulerCount) {
-        // Leave a hole in the center and space for labels.
         const innerHoleRadius = size * 0.1;
-        const outerLimit = size * 0.47;
-        const ringGap = 2;
+        // Reserve room above the rings for the triangle and its stroke.
+        const markerSize = Math.min(5, size * 0.08);
+        const markerStroke = Math.min(1, size * 0.025);
+        const markerHeadroom = 2 * (markerSize + markerStroke);
+        const outerLimit = Math.min(size * 0.47, size / 2 - markerHeadroom);
         const totalRingSpace = outerLimit - innerHoleRadius;
+        const ringGap = Math.min(2, totalRingSpace / (2 * Math.max(1, rulerCount)));
         const ringThickness =
             rulerCount > 0
                 ? (totalRingSpace - ringGap * (rulerCount - 1)) / rulerCount
                 : totalRingSpace;
 
-        return { innerHoleRadius, outerLimit, ringGap, ringThickness };
+        return { innerHoleRadius, outerLimit, ringGap, ringThickness, markerSize, markerStroke };
     }
 
     /**
@@ -190,11 +198,26 @@ class RhythmRulerCircular {
         if (!canvas) return;
 
         const body = this.widgetWindow.getWidgetBody();
-        const bodyW = body.clientWidth || 400;
-        const bodyH = body.clientHeight || 400;
-        // Keep the canvas a perfect square so slices stay circular.
-        // Use the smaller dimension (minus padding) so the circle always fits.
-        const size = Math.max(Math.min(bodyW, bodyH) - 20, 200);
+        const bodyStyle = getComputedStyle(body);
+        const width =
+            body.clientWidth -
+            parseFloat(bodyStyle.paddingLeft) -
+            parseFloat(bodyStyle.paddingRight);
+        let height =
+            body.clientHeight -
+            parseFloat(bodyStyle.paddingTop) -
+            parseFloat(bodyStyle.paddingBottom);
+        const label = this._sharedCycleLabel;
+        if (label && !label.hidden) {
+            const labelStyle = getComputedStyle(label);
+            height -=
+                label.getBoundingClientRect().height +
+                parseFloat(labelStyle.marginTop) +
+                parseFloat(labelStyle.marginBottom);
+        }
+
+        // Leave space around a square canvas without exceeding the content area.
+        const size = Math.max(0, Math.floor(Math.min(width, height) - 20));
         canvas.width = size;
         canvas.height = size;
         // Lock the CSS display size to match so the browser does not scale
@@ -209,10 +232,8 @@ class RhythmRulerCircular {
         const centerY = size / 2;
         const rulerCount = this.Rulers.length;
 
-        const { innerHoleRadius, outerLimit, ringGap, ringThickness } = this._getRingGeometry(
-            size,
-            rulerCount
-        );
+        const { innerHoleRadius, outerLimit, ringGap, ringThickness, markerSize, markerStroke } =
+            this._getRingGeometry(size, rulerCount);
 
         const colors = [platformColor.selectorBackground, platformColor.selectorSelected];
 
@@ -296,7 +317,7 @@ class RhythmRulerCircular {
 
         // Draw center hole (clear it).
         ctx.beginPath();
-        ctx.arc(centerX, centerY, innerHoleRadius - 1, 0, 2 * Math.PI);
+        ctx.arc(centerX, centerY, Math.max(0, innerHoleRadius - 1), 0, 2 * Math.PI);
         ctx.fillStyle =
             getComputedStyle(canvas.parentNode).backgroundColor ||
             platformColor.background ||
@@ -306,17 +327,17 @@ class RhythmRulerCircular {
         // Draw a "start here, plays clockwise" indicator at 12 o'clock.
         // A small triangle pointing clockwise (to the right) sits just above
         // the outer edge of the rings.
-        const indicatorY = centerY - outerLimit - 6;
-        const arrowSize = Math.max(6, size * 0.02);
+        const indicatorY = centerY - outerLimit - markerSize - markerStroke;
         ctx.beginPath();
-        ctx.moveTo(centerX - arrowSize, indicatorY - arrowSize);
-        ctx.lineTo(centerX + arrowSize, indicatorY);
-        ctx.lineTo(centerX - arrowSize, indicatorY + arrowSize);
+        ctx.moveTo(centerX - markerSize, indicatorY - markerSize);
+        ctx.lineTo(centerX + markerSize, indicatorY);
+        ctx.lineTo(centerX - markerSize, indicatorY + markerSize);
         ctx.closePath();
         ctx.fillStyle = platformColor.rulerHighlight || "#FFEB3B";
         ctx.fill();
         ctx.strokeStyle = platformColor.textColor || "#000000";
-        ctx.lineWidth = 1;
+        ctx.lineWidth = markerStroke;
+        ctx.lineJoin = "round";
         ctx.stroke();
     }
 

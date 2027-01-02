@@ -71,7 +71,13 @@ global.platformColor = {
 global.DRUMNAMES = [];
 global.VOICENAMES = [];
 global.EFFECTSNAMES = [];
-global.getComputedStyle = jest.fn().mockReturnValue({ backgroundColor: "#303030" });
+global.getComputedStyle = jest.fn().mockReturnValue({
+    backgroundColor: "#303030",
+    paddingTop: "0px",
+    paddingRight: "0px",
+    paddingBottom: "0px",
+    paddingLeft: "0px"
+});
 global.ManagedTimer = ManagedTimer;
 global.clampNumber = require("../../utils/utils-logic.js").clampNumber;
 
@@ -2051,7 +2057,11 @@ describe("RhythmRuler _getDrumName safety and _saveMachine coverage", () => {
             mockCtx = {
                 clearRect: jest.fn(),
                 beginPath: jest.fn(),
-                arc: jest.fn(),
+                arc: jest.fn((_x, _y, radius) => {
+                    if (!Number.isFinite(radius) || radius < 0) {
+                        throw new RangeError("Canvas arc requires a finite, nonnegative radius");
+                    }
+                }),
                 fill: jest.fn(),
                 stroke: jest.fn(),
                 closePath: jest.fn(),
@@ -2239,6 +2249,55 @@ describe("RhythmRuler _getDrumName safety and _saveMachine coverage", () => {
             expect(mockCtx.beginPath).toHaveBeenCalled();
             expect(mockCtx.arc).toHaveBeenCalled();
             expect(mockCtx.fill).toHaveBeenCalled();
+        });
+
+        test("resizes the canvas to fit below the visible shared-cycle label", () => {
+            const body = rhythmRuler.widgetWindow.getWidgetBody();
+            rhythmRuler._circularView = true;
+            global.document.createElement = jest.fn(() => mockCanvas);
+            rhythmRuler.widgetWindow.getWidgetBody.mockReturnValue(body);
+            rhythmRuler._toggleCircularView();
+            rhythmRuler._sharedCycleLabel = {
+                hidden: false,
+                getBoundingClientRect: () => ({ height: 32 })
+            };
+            body.clientHeight = 160;
+
+            getComputedStyle
+                .mockReturnValueOnce({
+                    paddingTop: "5px",
+                    paddingRight: "10px",
+                    paddingBottom: "5px",
+                    paddingLeft: "10px"
+                })
+                .mockReturnValueOnce({ marginTop: "4px", marginBottom: "4px" });
+            rhythmRuler.widgetWindow.onresize();
+            expect([mockCanvas.width, mockCanvas.height]).toEqual([90, 90]);
+            const [, markerTop] = mockCtx.moveTo.mock.lastCall;
+            const [, markerBottom] = mockCtx.lineTo.mock.lastCall;
+            const [, , outerRadius] = mockCtx.arc.mock.calls.at(-3);
+            expect(markerTop).toBeGreaterThanOrEqual(1);
+            expect(markerBottom).toBeLessThan(45 - outerRadius);
+        });
+
+        test.each([
+            ["a zero-size canvas", 0, 2],
+            ["a dense set of rings", 12, 24]
+        ])("draws only valid arc radii for %s", (_name, size, rulerCount) => {
+            const body = rhythmRuler.widgetWindow.getWidgetBody();
+            body.clientHeight = size + 20;
+            rhythmRuler.widgetWindow.getWidgetBody.mockReturnValue(body);
+            rhythmRuler._circularCanvas = mockCanvas;
+            rhythmRuler.Rulers = Array.from({ length: rulerCount }, () => [[4], []]);
+
+            rhythmRuler._drawCircularView();
+
+            expect([mockCanvas.width, mockCanvas.height]).toEqual([size, size]);
+            expect(mockCtx.arc).toHaveBeenCalledTimes(2 * rulerCount + 1);
+            for (const [, , radius] of mockCtx.arc.mock.calls) {
+                expect(Number.isFinite(radius)).toBe(true);
+                expect(radius).toBeGreaterThanOrEqual(0);
+            }
         });
 
         test("_refreshCircularView skips render when circular canvas is null", () => {

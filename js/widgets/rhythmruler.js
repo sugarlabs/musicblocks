@@ -732,7 +732,9 @@ class RhythmRuler {
 
         const widgetWindow = this._createWidgetWindow();
         this._buildRulerTable(widgetWindow);
+        this._sharedCycleLabel = null;
         this._restoreDissectHistory();
+        this._createSharedCycleLabel();
 
         activity.textMsg(_("Click on the ruler to divide it."), 3000);
     }

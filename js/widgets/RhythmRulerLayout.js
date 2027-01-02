@@ -19,14 +19,16 @@
    global
 
    _, delayExecution, docById, calcNoteValueToDisplay, platformColor, EIGHTHNOTEWIDTH,
-   clampNumber, announceToScreenReader, RhythmRuler
+   clampNumber, announceToScreenReader, RhythmRuler, MathUtility, rationalToFraction
 */
 /*
     Globals location
     - js/utils/utils.js
         _, docById, delayExecution, announceToScreenReader
     - js/utils/utils-logic.js
-        clampNumber
+        clampNumber, rationalToFraction
+    - js/utils/mathutils.js
+        MathUtility
     - js/utils/musicutils.js
         calcNoteValueToDisplay, EIGHTHNOTEWIDTH
     - js/utils/platformstyle.js
@@ -46,6 +48,104 @@
  * RhythmRuler.prototype (see RhythmRuler.installModules), so `this` is still the widget.
  */
 class RhythmRulerLayout {
+    /**
+     * Finds the first shared cycle in whole notes as a reduced fraction.
+     * Returns null when multiple complete, reliably representable rulers are unavailable.
+     */
+    static sharedCycle(rulers) {
+        if (rulers.length < 2) return null;
+
+        let firstCycle;
+        let different = false;
+        let cycleNumerator = 1;
+        let cycleDenominator = 0;
+        for (const ruler of rulers) {
+            const values = ruler?.[0];
+            if (!Array.isArray(values) || !values.length) return null;
+
+            let numerator = 0;
+            let denominator = 1;
+            for (const value of values) {
+                if (!Number.isFinite(value) || value === 0) return null;
+
+                // Recover the note value before taking its reciprocal, as in _mergeRulers.
+                const magnitude = Math.abs(value);
+                const tolerance = 8 * Number.EPSILON * magnitude;
+                const [cellDenominator, cellNumerator] = rationalToFraction(magnitude, tolerance);
+                // Accept round-off from ties and taps, but reject a merely nearby fraction.
+                if (
+                    !Number.isSafeInteger(cellDenominator) ||
+                    !Number.isSafeInteger(cellNumerator) ||
+                    Math.abs(cellDenominator / cellNumerator - magnitude) > tolerance
+                ) {
+                    return null;
+                }
+
+                const common = MathUtility.doGcd(denominator, cellDenominator);
+                numerator =
+                    numerator * (cellDenominator / common) + cellNumerator * (denominator / common);
+                denominator *= cellDenominator / common;
+                if (!Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator)) {
+                    return null;
+                }
+
+                const divisor = MathUtility.doGcd(numerator, denominator);
+                numerator /= divisor;
+                denominator /= divisor;
+            }
+
+            if (!firstCycle) {
+                firstCycle = [numerator, denominator];
+            } else if (numerator !== firstCycle[0] || denominator !== firstCycle[1]) {
+                different = true;
+            }
+
+            // For reduced fractions, the shared period is LCM of numerators over GCD of denominators.
+            cycleNumerator = MathUtility.doLcm(cycleNumerator, numerator);
+            if (!Number.isSafeInteger(cycleNumerator)) return null;
+            cycleDenominator = MathUtility.doGcd(cycleDenominator, denominator);
+        }
+
+        return { numerator: cycleNumerator, denominator: cycleDenominator, different };
+    }
+
+    _createSharedCycleLabel() {
+        const label = document.createElement("p");
+        label.className = "rhythm-ruler-shared-cycle";
+        label.style.margin = "4px 8px";
+        label.style.overflowWrap = "anywhere";
+        label.hidden = true;
+        this._sharedCycleLabel = label;
+        this.widgetWindow.getWidgetBody().prepend(label);
+        this._updateSharedCycleLabel();
+    }
+
+    _updateSharedCycleLabel() {
+        const label = this._sharedCycleLabel;
+        if (!label) return;
+
+        const cycle = RhythmRulerLayout.sharedCycle(this.Rulers);
+        let text = "";
+        if (cycle?.different) {
+            const { numerator, denominator } = cycle;
+            const quarterNotes = 4 % denominator === 0 ? numerator * (4 / denominator) : NaN;
+            if (quarterNotes === 1) {
+                text = _("Rhythms realign every quarter note");
+            } else if (Number.isSafeInteger(quarterNotes)) {
+                text = _("Rhythms realign every %s quarter notes").replace("%s", quarterNotes);
+            } else if (denominator === 1) {
+                text = _("Rhythms realign every %s whole notes").replace("%s", numerator);
+            } else {
+                text = _("Rhythms realign every %s of a whole note").replace(
+                    "%s",
+                    `${numerator}/${denominator}`
+                );
+            }
+        }
+        if (label.textContent !== text) label.textContent = text;
+        label.hidden = !text;
+    }
+
     /**
      * Creates the widget window, wires its close/maximize handlers, and adds
      * the toolbar buttons (play all, save rhythms, save drum machine, dissect
@@ -103,6 +203,7 @@ class RhythmRulerLayout {
             this._circularView = false;
             announceToScreenReader(_("Rhythm Maker closed"));
 
+            this._sharedCycleLabel = null;
             this.widgetWindow.destroy();
         };
 

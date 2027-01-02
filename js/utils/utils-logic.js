@@ -316,8 +316,10 @@ var isInt = value => {
  * Returns a reduced [numerator, denominator] pair with a positive denominator.
  * Uses continued fraction expansion to converge in logarithmic steps rather than
  * linear brute-force stepping.
+ * @param {number} d - The value to convert.
+ * @param {number} [tolerance=1e-7] - Absolute error allowed when stopping early.
  */
-function rationalToFraction(d) {
+function rationalToFraction(d, tolerance = 1e-7) {
     if (d === 0 || isNaN(d) || !isFinite(d)) {
         return [0, 1];
     }
@@ -325,7 +327,6 @@ function rationalToFraction(d) {
     const sign = Math.sign(d);
     d = Math.abs(d);
 
-    const tolerance = 1e-7;
     const maxDenominator = 20000;
 
     let h0 = 0;
@@ -352,7 +353,7 @@ function rationalToFraction(d) {
         k1 = k2;
 
         const diff = b - a;
-        if (Math.abs(d - h1 / k1) <= tolerance || Math.abs(diff) < 1e-12) {
+        if (Math.abs(d - h1 / k1) <= tolerance || diff === 0) {
             break;
         }
 
