@@ -941,7 +941,7 @@ msgstr "चमगादड़"
 #: js/blocks/RhythmBlocks.js:839
 #: js/widgets/phrasemaker.js:1464
 msgid "drum"
-msgstr "ढोल"
+msgstr "ड्रम"
 
 #: js/lilypond.js:1022
 #: js/block.js:1893
@@ -2222,7 +2222,7 @@ msgstr "आपने यात्रा पूरी कर ली है। क
 #: js/widgets/modewidget.js:795
 #: js/widgets/modewidget.js:796
 msgid "temperament"
-msgstr "स्वभाव"
+msgstr "टेम्पेरमेंट"
 
 #: js/block.js:1900
 #: js/blocks/WidgetBlocks.js:1922
@@ -2323,7 +2323,7 @@ msgstr "मिलीसेकंड"
 #: js/block.js:3030
 #: js/block.js:3055
 msgid "scalar interval %s"
-msgstr "अदिश अंतराल %s"
+msgstr "स्केलर इंटरवल %s"
 
 #: js/block.js:3107
 #: js/block.js:3111
@@ -2726,7 +2726,7 @@ msgstr "आप केवल एक ही पिच के नोट्स ब�
 
 #: js/turtle-singer.js:3393
 msgid "synth cannot play chords."
-msgstr "सिंथ कोड नहीं बजा सकता है।"
+msgstr "सिंथ कॉर्ड नहीं बजा सकता है।"
 
 #: js/turtles.js:1284
 #: js/widgets/widgetWindows.js:1392
@@ -3319,7 +3319,7 @@ msgstr "फ़ुलस्क्रीन से बाहर निकलें
 #: js/widgets/PitchDrumMatrixGrid.js:67
 #: js/widgets/MusicKeyboardRendering.js:994
 msgid "rest"
-msgstr "आराम"
+msgstr "विराम"
 
 #: js/utils/musicutils-i18n.js:108
 msgid "Perfect unison"
@@ -4392,7 +4392,7 @@ msgstr "समान (31EDO)"
 #: js/utils/musicutils-temperament.js:295
 #: js/utils/musicutils-temperament.js:312
 msgid "5-limit Just Intonation"
-msgstr "5-सीमा सही स्वर ताल"
+msgstr "5-सीमा जस्ट इंटोनेशन"
 
 #: js/utils/musicutils-temperament.js:296
 #: js/utils/musicutils-temperament.js:313
@@ -4434,7 +4434,7 @@ msgstr "अज्ञात"
 #: js/utils/musicutils-pitchscale.js:1055
 #: js/widgets/temperament.js:2314
 msgid "Invalid temperament. Falling back to equal temperament."
-msgstr "अमान्य स्वभाव। समान स्वभाव में वापस आना।"
+msgstr "अमान्य टेम्पेरमेंट। समान टेम्पेरमेंट में वापस आना।"
 
 #: js/utils/synthutils.js:131
 #. TRANS: simple monotone synthesizer
@@ -4672,7 +4672,7 @@ msgstr "भरना शुरू करें"
 
 #: js/blocks/PenBlocks.js:190
 msgid "end fill"
-msgstr "अंत भरें"
+msgstr "भरना समाप्त करें"
 
 #: js/blocks/PenBlocks.js:212
 #: js/blocks/PenBlocks.js:561
@@ -4912,7 +4912,7 @@ msgstr "शोर नाम ब्लॉक का उपयोग शोर स
 #: js/blocks/DrumBlocks.js:78
 #: js/activity/search-controller.js:120
 msgid "drum name"
-msgstr "ढोल का नाम"
+msgstr "ड्रम का नाम"
 
 #: js/blocks/DrumBlocks.js:108
 msgid "The Drum name block is used to select a drum."
@@ -6243,7 +6243,7 @@ msgstr "टेम्पो ब्लॉक एक मेट्रोनोम �
 
 #: js/blocks/WidgetBlocks.js:1185
 msgid "The Arpeggio Widget is used to compose chord sequences."
-msgstr "आरपेजियो विजेट का उपयोग एकॉर्ड सीक्वेंस कंपोज करने के लिए किया जाता है।"
+msgstr "आरपेजियो विजेट का उपयोग कॉर्ड सीक्वेंस कंपोज करने के लिए किया जाता है।"
 
 #: js/blocks/WidgetBlocks.js:1191
 #: js/blocks/IntervalsBlocks.js:814
@@ -6871,7 +6871,7 @@ msgstr "विब्रेटो तीव्रता"
 #: js/widgets/TimbrePanels.js:171
 #. TRANS: AM (amplitude modulation) synthesizer
 msgid "AM synth"
-msgstr "ए।एम। सिंथ"
+msgstr "एएम सिंथ"
 
 #: js/blocks/ToneBlocks.js:203
 msgid "The AM synth block is an amplitude modulator used to define a timbre."
@@ -6881,7 +6881,7 @@ msgstr "ए।एम। सिंथ ब्लॉक एक एम्प्ल�
 #: js/widgets/TimbrePanels.js:172
 #. TRANS: FM (frequency modulation) synthesizer
 msgid "FM synth"
-msgstr "एफ।एम। सिंथ"
+msgstr "एफएम सिंथ"
 
 #: js/blocks/ToneBlocks.js:242
 msgid "The FM synth block is a frequency modulator used to define a timbre."
@@ -7641,7 +7641,7 @@ msgstr "क्विंटुप्लेट"
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:1078
 msgid "triplet"
-msgstr "त्रैपलेट"
+msgstr "ट्रिपलेट"
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:1105
 msgid "simple tuplet"
@@ -7934,24 +7934,24 @@ msgstr "तुम किसी क्रिया ब्लॉक का ना�
 
 #: js/blocks/ActionBlocks.js:1519
 msgid "define temperament"
-msgstr "ताम्बुल निर्धारित करें"
+msgstr "टेम्पेरमेंट निर्धारित करें"
 
 #: js/blocks/IntervalsBlocks.js:47
 msgid "set temperament"
-msgstr "ताम्बुल सेट करें"
+msgstr "टेम्पेरमेंट सेट करें"
 
 #: js/blocks/IntervalsBlocks.js:55
 msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
-msgstr "सेट ताम्बुल ब्लॉक का उपयोग म्यूज़िक ब्लॉक्स द्वारा उपयोग किए जाने वाले सुर सिस्टम को चुनने के लिए किया जाता है।"
+msgstr "सेट टेम्पेरमेंट ब्लॉक का उपयोग म्यूज़िक ब्लॉक्स द्वारा उपयोग किए जाने वाले सुर सिस्टम को चुनने के लिए किया जाता है।"
 
 #: js/blocks/IntervalsBlocks.js:96
 #: js/activity/search-controller.js:96
 msgid "temperament name"
-msgstr "स्वभाव नाम"
+msgstr "टेम्पेरमेंट का नाम"
 
 #: js/blocks/IntervalsBlocks.js:104
 msgid "The Temperament name block is used to select a tuning method."
-msgstr "ताम्बुल नाम ब्लॉक का उपयोग एक सुर की विधि का चयन करने के लिए किया जाता है।"
+msgstr "टेम्पेरमेंट नाम ब्लॉक का उपयोग एक सुर की विधि का चयन करने के लिए किया जाता है।"
 
 #: js/blocks/IntervalsBlocks.js:172
 msgid "doubly"
@@ -8010,7 +8010,7 @@ msgstr "चित्र में, हम sol# को sol में जोड़
 
 #: js/blocks/IntervalsBlocks.js:803
 msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
-msgstr "आर्पेजियो ब्लॉक हर नोट ब्लॉक को कई बार चलाएगा, जिसमें निर्दिष्ट किए गए स्वर के आधार पर एक ट्रांसपोज़िशन जोड़ा जाएगा।"
+msgstr "आरपेजियो ब्लॉक प्रत्येक नोट ब्लॉक को कई बार चलाएगा और निर्दिष्ट कॉर्ड के आधार पर हर बार नोट की पिच में बदलाव करेगा।"
 
 #: js/blocks/IntervalsBlocks.js:807
 msgid "The output of the example is: do, mi, sol, sol, ti, mi"
@@ -8106,11 +8106,11 @@ msgstr "सेट कुंजी ब्लॉक का उपयोग कु�
 #: js/blocks/IntervalsBlocks.js:1602
 #. TRANS: the number of pitches in the current temperament system
 msgid "temperament length"
-msgstr "स्वभाव की लंबाई"
+msgstr "टेम्पेरमेंट की लंबाई"
 
 #: js/blocks/IntervalsBlocks.js:1607
 msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
-msgstr "टेम्परामेंट लेंथ ब्लॉक वर्तमान टेम्परामेंट प्रणाली में पिचों की संख्या लौटाता है। उदाहरण के लिए, मानक समान स्वभाव के लिए 12 या 31-टोन स्वभाव के लिए 31।"
+msgstr "टेम्पेरमेंट लेंथ ब्लॉक वर्तमान टेम्पेरमेंट प्रणाली में पिचों की संख्या लौटाता है। उदाहरण के लिए, मानक समान टेम्पेरमेंट के लिए 12 या 31-टोन टेम्पेरमेंट के लिए 31।"
 
 #: js/blocks/PitchBlocks.js:143
 #. TRANS: musical transposition (adjustment of pitch up or down)
@@ -8358,7 +8358,7 @@ msgstr "ट्रांसपोज़ बाय रेशियो ब्लॉ
 #: js/blocks/PitchBlocks.js:1315
 #. TRANS: adjust the amount of shift (up or down) of a pitch
 msgid "transpose by ratio"
-msgstr "मात्रा के अनुसार समायोजित करें"
+msgstr "अनुपात के अनुसार स्थानांतरण"
 
 #: js/blocks/PitchBlocks.js:1356
 msgid "Ratio must be greater than 0"
@@ -8521,7 +8521,7 @@ msgstr "अधिकतम"
 
 #: js/turtleactions/MeterActions.js:72
 msgid "beats per minute is %s"
-msgstr "प्रति मिनट धड़कन %s है"
+msgstr "बीट्स प्रति मिनट %s है"
 
 #: js/turtleactions/MeterActions.js:77
 msgid "beats per minute must be greater than %s"
@@ -8649,7 +8649,7 @@ msgstr "कस्टम मोड नई ट्यूनिंग से मे�
 
 #: js/turtleactions/PitchActions.js:368
 msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
-msgstr "कस्टम स्वभाव के लिए स्केलर ट्रांसपोज़िशन सेमिटोन ट्रांसपोज़िशन के बराबर हैं।"
+msgstr "कस्टम टेम्पेरमेंट के लिए स्केलर ट्रांसपोज़िशन सेमिटोन ट्रांसपोज़िशन के बराबर हैं।"
 
 #: js/turtleactions/ToneActions.js:62
 msgid "The input cannot be negative."
@@ -9587,7 +9587,7 @@ msgstr "टेम्पो बंद किया गया"
 
 #: js/widgets/TempoWindow.js:99
 msgid "Save tempo"
-msgstr "ताल सहेजें"
+msgstr "लय सहेजें"
 
 #: js/widgets/TempoWindow.js:116
 #: js/widgets/TempoTap.js:42
@@ -9940,7 +9940,7 @@ msgstr "कृपया 1 से बड़ा ऑक्टेव अनुपा
 
 #: js/widgets/TemperamentUI.js:1153
 msgid "The octave ratio has changed. This changes temperament significantly."
-msgstr "ऑक्टेव अनुपात बदल गया है। यह स्वभाव को काफी बदल देता है।"
+msgstr "ऑक्टेव अनुपात बदल गया है। यह टेम्पेरमेंट को काफी बदल देता है।"
 
 #: js/widgets/temperament.js:91
 msgid "Maximum 57 divisions. For larger, use a dedicated tool."
@@ -10016,7 +10016,7 @@ msgstr "12-EDO पर रीसेट करें"
 
 #: js/widgets/temperament.js:1564
 msgid "Invalid temperament: %s. Skipping to next temperament."
-msgstr "अमान्य स्वभाव: %s. अगले स्वभाव पर जाना।"
+msgstr "अमान्य टेम्पेरमेंट: %s. अगले टेम्पेरमेंट पर जाना।"
 
 #: js/widgets/temperament.js:1615
 msgid "No temperament to export."
@@ -10106,7 +10106,7 @@ msgstr "चुनी हुई पिच हटाएं"
 
 #: js/widgets/temperament.js:2375
 msgid "Invalid temperament interval data. Skipping note %s."
-msgstr "अमान्य स्वभाव अंतराल डेटा। नोट %s को छोड़ा जा रहा है।"
+msgstr "अमान्य टेम्पेरमेंट अंतराल डेटा। नोट %s को छोड़ा जा रहा है।"
 
 #: js/widgets/temperament.js:2417
 msgid "Create new temperament"
@@ -10636,7 +10636,7 @@ msgstr "आकस्मिक नाम"
 
 #: js/activity/search-controller.js:102
 msgid "chord name"
-msgstr "छोड़ का नाम"
+msgstr "कॉर्ड का नाम"
 
 #: js/activity/search-controller.js:108
 msgid "filter type"
