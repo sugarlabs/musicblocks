@@ -48,9 +48,6 @@
     "js/widgets/LegoBricksLayout.js": {
         "50px": 1
     },
-    "js/widgets/LegoBricksMedia.js": {
-        "Capture": 1
-    },
     "js/widgets/MusicKeyboardRendering.js": {
         "HZ": 1,
         "pitchblocks": 1,
@@ -59,18 +56,11 @@
     "js/widgets/SamplerPitch.js": {
         "Hz": 1
     },
-    "js/widgets/SamplerTuner.js": {
-        "(Perfect) , off by cents": 1
-    },
     "js/widgets/SamplerUI.js": {
         "261 Hz": 1
     },
     "js/widgets/help.js": {
         "icon": 1
-    },
-    "js/widgets/jseditor.js": {
-        "Add breakpoint to line": 1,
-        "Remove debugger from line": 1
     },
     "js/widgets/modewidget.js": {
         "-EDO)": 1
@@ -81,8 +71,5 @@
         "graphicsblocks2": 2,
         "pitchblocks": 1,
         "synthsblocks": 1
-    },
-    "js/widgets/tuner.js": {
-        "0 cents cents": 1
     }
 }

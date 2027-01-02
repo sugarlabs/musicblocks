@@ -1325,6 +1325,8 @@ describe("PitchSlider Widget", () => {
             expect(createdSynths[0].triggerAttack).toHaveBeenCalledWith(440);
             expect(createdSynths[1].triggerAttack).toHaveBeenCalledWith(440);
             expect(slider._beatStatusLabel.textContent).toContain("Ref: 440 Hz | Beat: 0 Hz");
+            // White text can't be read on the light theme's toolbar, so it follows the theme.
+            expect(slider._beatStatusLabel.style.color).toBe("var(--color-text-primary, #1f2937)");
 
             amSynth.triggerAttack.mockClear();
             amSynth.triggerAttackRelease.mockClear();

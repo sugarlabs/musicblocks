@@ -94,14 +94,14 @@ describe("semi-tone transposition in 1/4-comma meantone", () => {
         expect(transpose("mi", 4, 4, QUARTER, "G major", true)).toEqual(["D♯", 4, 0]);
     });
 
-    test("the octave stays between 1 and 10", () => {
+    test("the octave stays between 0 and 10", () => {
         expect(transpose("C", 10, 12, QUARTER)).toEqual(["C", 10, 0]);
-        expect(transpose("C", 1, -12, QUARTER)).toEqual(["C", 1, 0]);
+        expect(transpose("C", 0, -12, QUARTER)).toEqual(["C", 0, 0]);
     });
 
     test("a huge transposition still ends", () => {
         expect(transpose("C", 4, 1e20, QUARTER)[1]).toBe(10);
-        expect(transpose("C", 4, -1e20, QUARTER)[1]).toBe(1);
+        expect(transpose("C", 4, -1e20, QUARTER)[1]).toBe(0);
     });
 
     test("no transposition leaves the note alone", () => {
@@ -128,6 +128,14 @@ describe("semi-tone transposition in 1/3-comma meantone", () => {
 
     test("half a semitone more is cents on G, not on G♯", () => {
         expect(transpose("C", 4, 7.5, THIRD)).toEqual(["G", 4, 50]);
+    });
+});
+
+describe("semi-tone transposition below C1", () => {
+    test.each([QUARTER, THIRD])("a note moved down reaches octave 0 in %s", temperament => {
+        expect(transpose("C", 1, -12, temperament)).toEqual(["C", 0, 0]);
+        expect(transpose("C", 1, -2, temperament)).toEqual(["B♭", 0, 0]);
+        expect(transpose("C", 2, -14, temperament)).toEqual(["B♭", 0, 0]);
     });
 });
 

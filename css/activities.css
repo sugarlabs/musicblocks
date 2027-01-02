@@ -1410,9 +1410,19 @@ body.highcontrast #themedropdown li > a:hover {
         gap: 6px !important;
     }
 
-    /* Allow the Help dropdown to escape toolbar overflow clipping. */
-    #toolbars .toolbar-pill-group > li:has(> [data-activates="helpdropdown"]) {
+    /* Allow the Help and Save dropdowns to escape toolbar overflow clipping. */
+    #toolbars .toolbar-pill-group > li:has(> [data-activates="helpdropdown"]),
+    #toolbars .toolbar-pill-group > li:has(> [data-activates="saveddropdownbeg"]),
+    #toolbars .toolbar-pill-group > li:has(> [data-activates="saveddropdown"]) {
         position: static !important;
+    }
+    #saveddropdownbeg[style*="display: block"],
+    #saveddropdown[style*="display: block"] {
+        left: auto !important;
+        right: 8px !important;
+        transform: none !important;
+        max-height: min(380px, calc(100vh - 80px)) !important;
+        overflow-y: auto !important;
     }
 
     #toolbars .main-nav-container::-webkit-scrollbar {
@@ -1466,6 +1476,19 @@ body.highcontrast #themedropdown li > a:hover {
         max-height: min(380px, calc(100vh - 120px)) !important;
         overflow-y: auto !important;
     }
+
+    /* Allow the theme dropdown to escape toolbar overflow clipping. It is then
+       placed against #aux-toolbar, so anchor it to the right edge, where the
+       theme button sits. */
+    #aux-toolbar .aux-group > li:has(> [data-activates="themedropdown"]) {
+        position: static !important;
+    }
+    #themedropdown[style*="display: block"] {
+        left: auto !important;
+        right: 8px !important;
+        transform: none !important;
+    }
+
     #aux-toolbar .aux-nav-container::-webkit-scrollbar {
         display: none;
     }
@@ -3291,7 +3314,7 @@ input.timbreName {
     height: 350px;
     width: 350px;
     margin: auto;
-    z-index: 10;
+    z-index: 10000;
     background: #f2f2f2;
     border-radius: 50%;
     position: fixed;
@@ -3305,7 +3328,7 @@ input.timbreName {
 
 #movable {
     margin: auto;
-    z-index: 10;
+    z-index: 10000;
     position: fixed;
     display: none;
     background: #f2f2f2;

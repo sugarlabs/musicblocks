@@ -399,6 +399,30 @@ describe("setupDictActions", () => {
                 global._ = originalI18n;
             }
         });
+
+        it("should ignore inherited prototype properties and unsafe keys", () => {
+            const inherited = Object.create({ leaked: "bad" });
+            inherited.custom = 42;
+            inherited.constructor = "unsafe";
+            inherited.prototype = "unsafe";
+            let protoGetterCalled = false;
+            Object.defineProperty(inherited, "__proto__", {
+                enumerable: true,
+                get() {
+                    protoGetterCalled = true;
+                    throw new Error("Unsafe __proto__ getter accessed");
+                }
+            });
+            activity.logo.turtleDicts[turtle] = { 0: inherited };
+
+            const serialized = JSON.parse(Turtle.DictActions.SerializeDict(0, turtle));
+            expect(protoGetterCalled).toBe(false);
+            expect(serialized.custom).toBe(42);
+            expect(Object.prototype.hasOwnProperty.call(serialized, "leaked")).toBe(false);
+            expect(Object.prototype.hasOwnProperty.call(serialized, "__proto__")).toBe(false);
+            expect(Object.prototype.hasOwnProperty.call(serialized, "constructor")).toBe(false);
+            expect(Object.prototype.hasOwnProperty.call(serialized, "prototype")).toBe(false);
+        });
     });
 
     describe("getDict", () => {

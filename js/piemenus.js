@@ -4575,14 +4575,41 @@ const piemenuKey = activity => {
     modenameWheel.animatetime = 0;
     modenameWheel.createWheel(modes);
 
-    // Fit each label to its slice arc; default font overflows on ~40 thin slices.
-    for (let i = 0; i < modenameWheel.navItems.length; i++) {
-        const font = getModeSliceFont(modenameWheel.wheelRadius, modes.length, modes[i].length);
-        ["titleAttr", "titleHoverAttr", "titleSelectedAttr"].forEach(
-            k => (modenameWheel.navItems[i][k].font = font)
+    // These labels run radially. Limit their height by the space between spokes
+    // and their length by the width of the mode ring (0.2 to 0.6 of the radius).
+    const radius = modenameWheel.wheelRadius;
+    const maxLabelWidth = 0.36 * radius;
+    const spokeSpacing = (2 * Math.PI * 0.3 * radius) / modes.length;
+    for (const [i, item] of modenameWheel.navItems.entries()) {
+        const size = Math.max(
+            1,
+            Math.floor(
+                Math.min(
+                    0.06 * radius,
+                    spokeSpacing * 0.9,
+                    maxLabelWidth / (0.55 * modes[i].length)
+                )
+            )
         );
+        const font = `normal ${size}px sans-serif`;
+        // Let the slice handle hover and clicks even over the SVG text spans.
+        item.navTitle.node.style.pointerEvents = "none";
+        item.titleAttr.font = font;
+        item.titleHoverAttr.font = font;
+        item.titleSelectedAttr.font = font;
     }
     modenameWheel.refreshWheel();
+    // Wide glyphs can exceed the estimate and spill into the clickable key ring.
+    const overflowing = modenameWheel.navItems.filter(
+        item =>
+            typeof item.navTitle.node.getComputedTextLength === "function" &&
+            item.navTitle.node.getComputedTextLength() > maxLabelWidth
+    );
+    for (const item of overflowing) {
+        item.navTitle.node.setAttribute("lengthAdjust", "spacingAndGlyphs");
+        item.navTitle.node.setAttribute("textLength", maxLabelWidth);
+    }
+    modenameWheel.setTooltips(modes);
 
     const exitWheel = new wheelnav("exitWheel", keyNameWheel.raphael);
     exitWheel.slicePathFunction = slicePath().DonutSlice;
@@ -4595,6 +4622,7 @@ const piemenuKey = activity => {
     exitWheel.clickModeRotate = false;
     exitWheel.colors = platformColor.exitWheelcolors;
     exitWheel.animatetime = 0;
+    exitWheel.titleFont = "bold 80px sans-serif";
     exitWheel.createWheel(["×", " "]);
     configureExitWheel(exitWheel);
 
@@ -4609,9 +4637,10 @@ const piemenuKey = activity => {
             : null;
     const movableHeight = movableDiv.offsetHeight || (movableRect && movableRect.height) || 0;
     const availableHeight = bounds.bottomBound - bounds.safeTop - movableHeight - 8;
+    const preferredSize = Math.max(350, Math.min(520, modes.length * 12));
     const wheelSize = Math.max(
         0,
-        Math.min(350, bounds.rightBound - bounds.safeLeft - 8, availableHeight)
+        Math.min(preferredSize, bounds.rightBound - bounds.safeLeft - 8, availableHeight)
     );
     chooseKeyDiv.style.width = wheelSize + "px";
     chooseKeyDiv.style.height = wheelSize + "px";

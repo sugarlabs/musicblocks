@@ -526,6 +526,7 @@ const TemperamentUI = {
                 slider.step = "0.01";
                 slider.className = "sliders temperament-slider";
                 slider.id = "frequencySlider";
+                slider.setAttribute("aria-label", _("frequency"));
                 slider.setAttribute("min", frequencies[i]);
                 const upperRatio = ratios[i + 1] ?? tw.powerBase;
                 slider.dataset.lowerRatio = String(ratios[i]);
@@ -736,6 +737,7 @@ const TemperamentUI = {
         const octaveIn = document.createElement("input");
         octaveIn.type = "text";
         octaveIn.id = "octaveIn";
+        octaveIn.setAttribute("aria-label", _("from pitch number"));
         octaveIn.value = "0";
         equalEdit.appendChild(octaveIn);
         equalEdit.appendChild(
@@ -744,6 +746,7 @@ const TemperamentUI = {
         const octaveOut = document.createElement("input");
         octaveOut.type = "text";
         octaveOut.id = "octaveOut";
+        octaveOut.setAttribute("aria-label", _("to pitch number"));
         octaveOut.value = "0";
         equalEdit.appendChild(octaveOut);
         equalEdit.appendChild(document.createElement("br"));
@@ -754,6 +757,7 @@ const TemperamentUI = {
         const divisions = document.createElement("input");
         divisions.type = "number";
         divisions.id = "divisions";
+        divisions.setAttribute("aria-label", _("number of divisions"));
         divisions.min = "1";
         divisions.max = String(tw.MAX_DIVISIONS);
         divisions.step = "1";
@@ -899,12 +903,14 @@ const TemperamentUI = {
         const ratioIn = document.createElement("input");
         ratioIn.type = "text";
         ratioIn.id = "ratioIn";
+        ratioIn.setAttribute("aria-label", _("ratio numerator"));
         ratioIn.value = "1";
         ratioEdit.appendChild(ratioIn);
         ratioEdit.appendChild(document.createTextNode(" \u00A0\u00A0 : \u00A0\u00A0 "));
         const ratioOut = document.createElement("input");
         ratioOut.type = "text";
         ratioOut.id = "ratioOut";
+        ratioOut.setAttribute("aria-label", _("ratio denominator"));
         ratioOut.value = "1";
         ratioEdit.appendChild(ratioOut);
         ratioEdit.appendChild(document.createElement("br"));
@@ -917,6 +923,7 @@ const TemperamentUI = {
         recursion.min = "1";
         recursion.max = "56";
         recursion.id = "recursion";
+        recursion.setAttribute("aria-label", _("recursion"));
         recursion.value = "1";
         ratioEdit.appendChild(recursion);
         ratioEdit.style.paddingLeft = RATIO_EDIT_INSET;
@@ -1119,6 +1126,7 @@ const TemperamentUI = {
         const startNote = document.createElement("input");
         startNote.type = "text";
         startNote.id = "startNote";
+        startNote.setAttribute("aria-label", _("octave space numerator"));
         startNote.value = octaveRatio;
         startNote.className = "temperament-octave-input";
         octaveSpaceEdit.appendChild(startNote);
@@ -1126,6 +1134,7 @@ const TemperamentUI = {
         const endNote = document.createElement("input");
         endNote.type = "text";
         endNote.id = "endNote";
+        endNote.setAttribute("aria-label", _("octave space denominator"));
         endNote.value = "1";
         endNote.className = "temperament-octave-input";
         octaveSpaceEdit.appendChild(endNote);

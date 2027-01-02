@@ -52,23 +52,6 @@ const MAX_HARMONIC = 1222;
  * @returns {void}
  */
 function setupToneActions(activity) {
-    // Each run of an effect clamp gets its own listener, which removes itself when the clamp
-    // ends. With one name per block, a block that runs inside itself (an action that calls
-    // itself) would hand the outer run's cleanup to the inner one.
-    const setClampListener = (tur, turtle, blk, listenerName, cleanup) => {
-        let cleanedUp = false;
-        const listener = () => {
-            if (cleanedUp) return;
-            cleanedUp = true;
-            activity.logo.stage?.removeEventListener?.(listenerName, listener, false);
-            if (tur.listeners?.[listenerName] === listener) delete tur.listeners[listenerName];
-            cleanup();
-        };
-        // Lets Logo.dispatchClampSignals end one run per visit to the end block.
-        listener.clampBlock = blk;
-        activity.logo.setTurtleListener(turtle, listenerName, listener);
-    };
-
     const sanitizeNonNegativeSynthParam = (value, fallback, blk, warnNegative = true) => {
         if (value === null || typeof value !== "number" || !Number.isFinite(value)) {
             activity.errorMsg(NOINPUTERRORMSG, blk);
@@ -198,15 +181,7 @@ function setupToneActions(activity) {
             // One listener per run: nested Set Instrument blocks, or one block running
             // inside itself, would otherwise share a name, and the inner run's cleanup
             // (with its own `pushed`) would replace the outer one's.
-            const listenerName = activity.logo.constructListenerName("settimbre", blk, turtle);
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            setClampListener(tur, turtle, blk, listenerName, () => {
+            activity.logo.setClampListener("settimbre", blk, turtle, () => {
                 tur.inSetTimbre = wasInSetTimbre;
                 if (pushed) {
                     tur.singer.instrumentNames.pop();
@@ -255,15 +230,7 @@ function setupToneActions(activity) {
             tur.singer.vibratoIntensity.push(intensity / 100);
             tur.singer.vibratoRate.push(1 / rate);
 
-            const listenerName = activity.logo.constructListenerName("vibrato", blk, turtle);
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            setClampListener(tur, turtle, blk, listenerName, () => {
+            activity.logo.setClampListener("vibrato", blk, turtle, () => {
                 tur.singer.vibratoIntensity.pop();
                 tur.singer.vibratoRate.pop();
             });
@@ -329,15 +296,7 @@ function setupToneActions(activity) {
             tur.singer.delayTime.push(delayTime);
             tur.singer.chorusDepth.push(chorusDepth);
 
-            const listenerName = activity.logo.constructListenerName("chorus", blk, turtle);
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            setClampListener(tur, turtle, blk, listenerName, () => {
+            activity.logo.setClampListener("chorus", blk, turtle, () => {
                 tur.singer.chorusRate.pop();
                 tur.singer.delayTime.pop();
                 tur.singer.chorusDepth.pop();
@@ -420,15 +379,7 @@ function setupToneActions(activity) {
             tur.singer.octaves.push(octaves);
             tur.singer.baseFrequency.push(baseFrequency);
 
-            const listenerName = activity.logo.constructListenerName("phaser", blk, turtle);
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            setClampListener(tur, turtle, blk, listenerName, () => {
+            activity.logo.setClampListener("phaser", blk, turtle, () => {
                 tur.singer.rate.pop();
                 tur.singer.octaves.pop();
                 tur.singer.baseFrequency.pop();
@@ -482,15 +433,7 @@ function setupToneActions(activity) {
             tur.singer.tremoloFrequency.push(frequency);
             tur.singer.tremoloDepth.push(depth);
 
-            const listenerName = activity.logo.constructListenerName("tremolo", blk, turtle);
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            setClampListener(tur, turtle, blk, listenerName, () => {
+            activity.logo.setClampListener("tremolo", blk, turtle, () => {
                 tur.singer.tremoloFrequency.pop();
                 tur.singer.tremoloDepth.pop();
             });
@@ -530,15 +473,7 @@ function setupToneActions(activity) {
 
             tur.singer.distortionAmount.push(distortion);
 
-            const listenerName = activity.logo.constructListenerName("distortion", blk, turtle);
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            setClampListener(tur, turtle, blk, listenerName, () =>
+            activity.logo.setClampListener("distortion", blk, turtle, () =>
                 tur.singer.distortionAmount.pop()
             );
         }
@@ -586,15 +521,7 @@ function setupToneActions(activity) {
             tur.singer.partials[n].push(1);
             activity.logo.notation.notationBeginHarmonics(turtle);
 
-            const listenerName = activity.logo.constructListenerName("harmonic", blk, turtle);
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            setClampListener(tur, turtle, blk, listenerName, () => {
+            activity.logo.setClampListener("harmonic", blk, turtle, () => {
                 tur.singer.inHarmonic.pop();
                 tur.singer.partials.pop();
                 activity.logo.notation.notationEndHarmonics(turtle);

@@ -27,7 +27,7 @@
    EMPTYHEAPERRORMSG, INVALIDPITCH, POSNUMBER, NOTATIONNOTE, NOTATIONDURATION,
    NOTATIONDOTCOUNT, NOTATIONTUPLETVALUE, NOTATIONROUNDDOWN,
    NOTATIONINSIDECHORD, NOTATIONSTACCATO, ManagedTimer,
-   EmbeddedGraphicsScheduler, KokoroSpeech
+   EmbeddedGraphicsScheduler, KokoroSpeech, MusicBlocks, Mouse
  */
 
 /*
@@ -1253,6 +1253,40 @@ class Logo {
     }
 
     /**
+     * Runs a cleanup once, when this run of a clamp block ends. Each run gets its own
+     * listener, so a block that runs inside itself (an action that calls itself) ends one
+     * run at a time.
+     *
+     * @param {string} prefix - Action or block identifier, used in the listener name.
+     * @param {number|undefined} blk - Clamp block index, or `undefined` in exported JS.
+     * @param {number} turtle - Turtle index in turtles.turtleList
+     * @param {Function} cleanup - Undoes what the clamp set up.
+     * @returns {void}
+     */
+    setClampListener(prefix, blk, turtle, cleanup) {
+        const tur = this.turtles.ithTurtle(turtle);
+        const listenerName = this.constructListenerName(prefix, blk, turtle);
+        if (blk !== undefined && blk in this.blockList) {
+            this.setDispatchBlock(blk, turtle, listenerName);
+        } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
+            const mouse = Mouse.getMouseFromTurtle(tur);
+            if (mouse !== null) mouse.MB.listeners.push(listenerName);
+        }
+
+        let cleanedUp = false;
+        const listener = () => {
+            if (cleanedUp) return;
+            cleanedUp = true;
+            this.stage?.removeEventListener?.(listenerName, listener, false);
+            if (tur.listeners?.[listenerName] === listener) delete tur.listeners[listenerName];
+            cleanup();
+        };
+        // Lets dispatchClampSignals end one run per visit to the end block.
+        listener.clampBlock = blk;
+        this.setTurtleListener(turtle, listenerName, listener);
+    }
+
+    /**
      * Sets a named listener after removing any existing listener in the same place.
      *
      * @param {Number} turtle - Turtle index in turtles.turtleList
@@ -1743,9 +1777,11 @@ class Logo {
      * @param {{note: number, drums: Object<string, number>}} [volume] - The volume (0 to 100)
      *     the note's pitches play at, and each of its drums.
      * @param {string} [key] - The key at the time of the note, e.g. "F major".
+     * @param {boolean} [tied] - True when this is the second half of a Tie, so the export
+     *     holds the note from the entry before instead of playing it again.
      * @returns {void}
      */
-    notationMIDI(note, drum, duration, turtle, bpm, instrument, meter, volume, key) {
+    notationMIDI(note, drum, duration, turtle, bpm, instrument, meter, volume, key, tied = false) {
         if (!this._midiData[turtle]) {
             this._midiData[turtle] = [];
         }
@@ -1767,6 +1803,7 @@ class Logo {
             meter,
             volume,
             key,
+            tied,
             sounding: articulation > duration ? duration / articulation : undefined
         });
     }

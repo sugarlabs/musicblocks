@@ -423,7 +423,7 @@ class PitchSlider {
         beatBar.style.boxSizing = "border-box";
         const beatStatusLabel = document.createElement("span");
         beatStatusLabel.className = "pitchSliderBeatLabel";
-        beatStatusLabel.style.color = "#ffffff";
+        beatStatusLabel.style.color = "var(--color-text-primary, #1f2937)";
         beatStatusLabel.style.fontSize = "13px";
         beatStatusLabel.style.whiteSpace = "nowrap";
         if (typeof beatStatusLabel.setAttribute === "function") {

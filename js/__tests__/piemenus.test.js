@@ -94,7 +94,7 @@ global.wheelnav = jest.fn().mockImplementation(function (div) {
         selectedNavTitleMax: {},
         selectedNavTitleMin: {},
         initNavTitle: {},
-        navTitle: { attr: jest.fn() }
+        navTitle: { attr: jest.fn(), node: { style: {} } }
     });
     this.navItems = Array.from({ length: 40 }, navItemTemplate);
     this.selectedNavItemIndex = 0;
@@ -106,6 +106,15 @@ global.wheelnav = jest.fn().mockImplementation(function (div) {
             this.navItems = labels.map((l, i) => {
                 const item = navItemTemplate();
                 item.title = l;
+                if (div === "modenameWheel") {
+                    const isImage = l.startsWith("imgsrc:");
+                    const node = document.createElementNS(
+                        "http://www.w3.org/2000/svg",
+                        isImage ? "image" : "text"
+                    );
+                    if (!isImage) node.getComputedTextLength = () => l.length * 12;
+                    item.navTitle.node = node;
+                }
                 return item;
             });
         }
@@ -1154,6 +1163,42 @@ describe("piemenuKey behavioral tests", () => {
         expect(titles).toContain("dorian");
         expect(titles).not.toContain("phrygian");
         expect(titles.length).toBe(4);
+    });
+
+    test("fits a crowded key menu and keeps full mode names on hover", () => {
+        const original = global.MODE_PIE_MENUS;
+        const names = Array.from({ length: 44 }, (_, i) => "mode " + i);
+        names[0] = "minor pentatonic";
+        names[1] = "a".repeat(60);
+        names[2] = "W".repeat(24);
+        names[3] = "imgsrc:icons/mode.svg";
+        try {
+            global.MODE_PIE_MENUS = { 7: names };
+            piemenuKey(mockActivity);
+            const ring = global.wheelnav.mock.instances.find(w => w.id === "modenameWheel");
+            expect(ring.setTooltips).toHaveBeenCalledWith(names);
+            const wideLabel = ring.navItems[2].navTitle.node;
+            expect(wideLabel.getAttribute("textLength")).toBe(String(0.36 * ring.wheelRadius));
+            expect(wideLabel.getAttribute("lengthAdjust")).toBe("spacingAndGlyphs");
+            expect(ring.navItems[0].navTitle.node.hasAttribute("textLength")).toBe(false);
+            const image = ring.navItems[3].navTitle.node;
+            expect(image.localName).toBe("image");
+            expect(image.hasAttribute("textLength")).toBe(false);
+            expect(ring.navItems[3].navigateFunction).toEqual(expect.any(Function));
+            for (const item of ring.navItems) {
+                expect(item.navTitle.node.style.pointerEvents).toBe("none");
+                const size = Number(item.titleAttr.font.match(/(\d+)px/)[1]);
+                expect(size).toBeGreaterThan(0);
+                expect(size * 0.55 * item.title.length).toBeLessThanOrEqual(
+                    0.36 * ring.wheelRadius
+                );
+                expect(size).toBeLessThan((2 * Math.PI * 0.3 * ring.wheelRadius) / names.length);
+                expect(item.titleHoverAttr.font).toBe(item.titleAttr.font);
+                expect(item.titleSelectedAttr.font).toBe(item.titleAttr.font);
+            }
+        } finally {
+            global.MODE_PIE_MENUS = original;
+        }
     });
 
     test("opens clear of the palette", () => {

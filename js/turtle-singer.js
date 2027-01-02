@@ -423,7 +423,7 @@ class Singer {
         // Running crescendo and set relative volume clamps, outermost first (see VolumeActions)
         this.volumeClamps = [];
         this.crescendoInitialVolume = {
-            DEFAULTVOICE: [typeof DEFAULTVOLUME !== "undefined" ? DEFAULTVOLUME : 50]
+            [DEFAULTVOICE]: [typeof DEFAULTVOLUME !== "undefined" ? DEFAULTVOLUME : 50]
         };
         this.intervals = []; // relative interval (based on scale degree)
         this.semitoneIntervals = []; // absolute interval (based on semitones)
@@ -643,7 +643,7 @@ class Singer {
         // the power block, which passes the finite checks in the step-pitch
         // and scalar-transpose actions) would hang the main thread. Cap the
         // walk at 1000 steps as a performance guard only: it is NOT
-        // musically neutral — getNote clamps the octave to 1..10 but the
+        // musically neutral — getNote clamps the octave to 0..10 but the
         // note letter keeps cycling, so e.g. 1000 steps up from C in
         // C major lands on B while an uncapped 1001 would land on C.
         // Treat an overflowed Infinity the same way as a huge finite
@@ -1006,6 +1006,7 @@ class Singer {
         const saveValue = tur.painter.value;
         const saveChroma = tur.painter.chroma;
         const saveStroke = tur.painter.stroke;
+        const saveFont = tur.painter._font;
         const saveCanvasAlpha = tur.painter.canvasAlpha;
         const saveOrientation = tur.orientation;
         const savePenState = tur.painter.penState;
@@ -1074,6 +1075,7 @@ class Singer {
         tur.painter.value = saveValue;
         tur.painter.chroma = saveChroma;
         tur.painter.stroke = saveStroke;
+        tur.painter._font = saveFont;
         tur.painter.canvasAlpha = saveCanvasAlpha;
         tur.painter.doSetHeading(saveOrientation);
         tur.painter.penState = savePenState;
@@ -1127,6 +1129,7 @@ class Singer {
             value: tur.painter.value,
             chroma: tur.painter.chroma,
             stroke: tur.painter.stroke,
+            font: tur.painter._font,
             canvasAlpha: tur.painter.canvasAlpha,
             orientation: tur.orientation,
             penState: tur.painter.penState,
@@ -1193,6 +1196,7 @@ class Singer {
             value: saveState.value,
             chroma: saveState.chroma,
             stroke: saveState.stroke,
+            _font: saveState.font,
             canvasAlpha: saveState.canvasAlpha,
             penState: saveState.penState
         });
@@ -1326,6 +1330,35 @@ class Singer {
     // ========= Action =======================================================
 
     /**
+     * A Tie replays its held first note when the tie ends or the next note does not match.
+     * That note is already in the MIDI data, so the replay writes it a second time. Keeps the
+     * replayed copy, since only it has the note's drums, and drops the first one when it is
+     * the same note, the replay has drums, or only the replay sounds. Otherwise drops the
+     * replay.
+     * @param {Object} logo
+     * @param {number} turtle
+     * @param {number} countBefore - how many MIDI entries the turtle had before the replay
+     * @returns {void}
+     */
+    static dropReplayedTieNote(logo, turtle, countBefore) {
+        const midiNotes = logo._midiData?.[turtle];
+        if (!midiNotes || midiNotes.length <= countBefore) return;
+        const first = midiNotes[countBefore - 1];
+        const replay = midiNotes[countBefore];
+        const sameNote = JSON.stringify(first?.note) === JSON.stringify(replay.note);
+        const isRest = entry => Array.isArray(entry?.note) && entry.note.every(n => n === "R");
+        // Inside Set Drum the replay is written as a rest with the drum, so its notes never
+        // match the first copy. It is what plays, so keep it. The same goes for a replay of a
+        // note that Skip Notes silenced the first time.
+        const onlyReplaySounds = isRest(first) && !isRest(replay);
+        if (countBefore > 0 && (sameNote || replay.drum?.length > 0 || onlyReplaySounds)) {
+            midiNotes.splice(countBefore - 1, 1);
+        } else {
+            midiNotes.length = countBefore;
+        }
+    }
+
+    /**
      * Resolves the arpeggio interval for the current execution visit.
      * Advances tur.singer.arpeggioIndex and wraps around at the end of the chord.
      *
@@ -1437,7 +1470,7 @@ class Singer {
 
         if (semitones !== 0 && getTemperament(temperament)?.isEDO === false) {
             // Whole octaves go with the semitones, so that an octave up and twelve
-            // semitones down cancel before the octave is limited to 1 to 10.
+            // semitones down cancel before the octave is limited to 0 to 10.
             const edo = getCurrentEDO(temperament);
             const octaves = Math.trunc(steps / edo);
             const from = shift(steps - octaves * edo, true);
@@ -2353,6 +2386,8 @@ class Singer {
             tur.singer.bpm.length > 0 ? last(tur.singer.bpm) : Singer.masterBPM
         );
         let bpmFactor = savedBpmFactor ?? TONEBPM / bpmValue;
+        // A note replayed by a Tie plays at the tempo it was held at, so MIDI writes that one.
+        const playedBpm = savedBpmFactor ? TONEBPM / savedBpmFactor : bpmValue;
 
         let noteBeatValue = isOsc
             ? noteValue === 0
@@ -2779,6 +2814,7 @@ class Singer {
                         tieDelay = 0;
 
                         const pendingBpmFactor = tur.singer.tieNoteExtras[8] ?? bpmFactor;
+                        const saveMidiCount = activity.logo._midiData?.[turtle]?.length ?? 0;
                         const nested = tur.singer.nestedNoteTime;
                         const innerDepth = tur.singer.inNoteBlock.length - 1;
                         const innerTime = nested[innerDepth] ?? 0;
@@ -2791,6 +2827,7 @@ class Singer {
                             undefined,
                             pendingBpmFactor
                         );
+                        Singer.dropReplayedTieNote(activity.logo, turtle, saveMidiCount);
                         // It was played inside the current note, but it comes before it.
                         nested[innerDepth - 1] =
                             (nested[innerDepth - 1] ?? 0) +
@@ -3165,6 +3202,9 @@ class Singer {
                     courtesy.push(thisCourtesy);
                 }
 
+                // A note silenced by Skip notes plays no drums, so the exports get none.
+                const notationDrums = forceSilence ? [] : tur.singer.noteDrums[thisBlk];
+
                 // Process pitches
                 let noteObj, note;
                 if (tur.singer.notePitches[thisBlk].length > 0) {
@@ -3258,19 +3298,23 @@ class Singer {
                                             chordDrums.push(drum);
                                         }
                                     }
-                                } else if (tur.singer.noteDrums[thisBlk].length > 0) {
+                                } else if (notationDrums.length > 0) {
                                     if (!chordNotes.includes(notationNote)) {
                                         chordNotes.push(notationNote);
                                     }
 
-                                    for (const drum of tur.singer.noteDrums[thisBlk]) {
+                                    for (const drum of notationDrums) {
                                         if (!chordDrums.includes(drum)) {
                                             chordDrums.push(drum);
                                         }
                                     }
                                 } else {
-                                    // A frequency (cents or hertz) has no accidental to restate.
-                                    if (courtesy[i] && typeof notationNote !== "number") {
+                                    // A frequency (cents or hertz) or a rest has no accidental to restate.
+                                    if (
+                                        courtesy[i] &&
+                                        typeof notationNote !== "number" &&
+                                        notationNote !== "R"
+                                    ) {
                                         if (!chordNotes.includes(notationNote + "♮")) {
                                             chordNotes.push(notationNote + "♮");
                                         }
@@ -3363,6 +3407,19 @@ class Singer {
                                         last(tur.singer.instrumentNames) ||
                                         (tur.singer.voices.length > 0 && last(tur.singer.voices)) ||
                                         DEFAULTVOICE;
+                                    // A Harmonic plays a multiple of the note's frequency, but a
+                                    // Neighbor plays its notes as they are written.
+                                    const harmonic = doNeighbor
+                                        ? 1
+                                        : Math.max(partials.indexOf(1), 0) + 1;
+                                    const nearestMidiNote = frequency => {
+                                        // The highest MIDI note is G9, at 12543.85 Hz.
+                                        const [name, octave] = frequencyToPitch(
+                                            Math.min(frequency * harmonic, 12543.85),
+                                            "equal"
+                                        );
+                                        return name + octave;
+                                    };
                                     // A note with cents or set in hertz is a frequency; MIDI
                                     // takes the nearest 12-EDO note name. Notes played outside
                                     // 12-EDO are also converted to their nearest 12-EDO note so
@@ -3373,8 +3430,10 @@ class Singer {
                                             if (
                                                 note !== "R" &&
                                                 activity.logo.synth &&
-                                                activity.logo.synth.inTemperament &&
-                                                activity.logo.synth.inTemperament !== "equal"
+                                                (harmonic > 1 ||
+                                                    (activity.logo.synth.inTemperament &&
+                                                        activity.logo.synth.inTemperament !==
+                                                            "equal"))
                                             ) {
                                                 const cleanNote =
                                                     typeof note === "string"
@@ -3394,26 +3453,21 @@ class Singer {
                                                         isFinite(freq) &&
                                                         freq > 0
                                                     ) {
-                                                        const [name12, octave12] = frequencyToPitch(
-                                                            freq,
-                                                            "equal"
-                                                        );
-                                                        return name12 + octave12;
+                                                        return nearestMidiNote(freq);
                                                     }
                                                 }
                                             }
                                             return note;
                                         }
-                                        const [name, octave] = frequencyToPitch(note, "equal");
-                                        return name + octave;
+                                        return nearestMidiNote(note);
                                     };
-                                    const writeMIDI = (pitches, drums, noteValue) =>
+                                    const writeMIDI = (pitches, drums, noteValue, tied = false) =>
                                         activity.logo.notationMIDI(
                                             pitches,
                                             drums,
                                             noteValue,
                                             turtle,
-                                            bpmValue || 90,
+                                            playedBpm || 90,
                                             last(tur.singer.instrumentNames),
                                             [
                                                 tur.singer.beatsPerMeasure,
@@ -3425,7 +3479,8 @@ class Singer {
                                                     drums.map(drum => [drum, volumeOf(drum)])
                                                 )
                                             },
-                                            tur.singer.keySignature
+                                            tur.singer.keySignature,
+                                            tied
                                         );
                                     const midiNotes = playedBySetDrum
                                         ? ["R"]
@@ -3461,7 +3516,7 @@ class Singer {
                                         );
                                         writeMIDI(midiNotes, [], neighborLastNoteValue);
                                     } else {
-                                        writeMIDI(midiNotes, playedDrums, d);
+                                        writeMIDI(midiNotes, playedDrums, d, carry > 0);
                                     }
                                 }
                                 if (exporting || tur.singer.recordingNotation) {

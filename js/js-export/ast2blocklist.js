@@ -101,6 +101,22 @@ class AST2BlockList {
     }
 
     /**
+     * Returns the block that holds a pitch name. The exporter writes a scale degree block as a
+     * string ("5", "3♭"), and a number block as a number.
+     *
+     * @param {String} pitch - pitch name or scale degree
+     * @returns {[String, Object]} name and value of the block
+     */
+    static _pitchBlock(pitch) {
+        // A scale degree block does not play the ASCII accidentals ("3#", "5b").
+        const degree = pitch.replace(/^([1-7])#$/, "$1♯").replace(/^([1-7])b$/, "$1♭");
+        if (/^[1-7](?:♯|♭|𝄪|𝄫|♮)?$/u.test(degree)) {
+            return ["scaledegree2", { value: degree }];
+        }
+        return [AST2BlockList._isSolfege(pitch) ? "solfege" : "notename", { value: pitch }];
+    }
+
+    /**
      * Returns a deep copy of an AST. Regular expression literal values are
      * shared, since nothing here changes them.
      *
@@ -795,6 +811,23 @@ class AST2BlockList {
             }
 
             function _createNodeAndAddToTree(bodyAST, parent) {
+                // The config only reads the first variable of a declaration, so handle
+                // `let a = 1, b = 2;` as `let a = 1; let b = 2;`.
+                if (bodyAST.type === "VariableDeclaration" && bodyAST.declarations.length > 1) {
+                    for (const declaration of bodyAST.declarations) {
+                        _createNodeAndAddToTree(
+                            {
+                                ...bodyAST,
+                                start: declaration.start,
+                                end: declaration.end,
+                                declarations: [declaration]
+                            },
+                            parent
+                        );
+                    }
+                    return;
+                }
+
                 let pair = _matchBody(bodyAST);
                 if (pair === null) {
                     throw {
@@ -849,6 +882,15 @@ class AST2BlockList {
                                   };
                     }
                     let args = _createArgNode(argArray);
+                    // `incrementBox(name, delta)` takes a name, but the `increment` block takes
+                    // the box itself, so a computed name goes in a `box` block.
+                    if (
+                        bodyAST.expression?.argument?.callee?.property?.name === "incrementBox" &&
+                        args[0] !== null &&
+                        typeof args[0] === "object"
+                    ) {
+                        args[0] = { name: "box", arguments: [args[0]] };
+                    }
                     if (args.length > 0) {
                         node["arguments"] = args;
                     }
@@ -1213,19 +1255,17 @@ class AST2BlockList {
                         throw new Error(`Missing argument configuration for: ${block_name}`);
                     }
                     if (argConfig.type === "note_or_solfege" && typeof arg === "string") {
-                        // Handle pitch notes (solfege or note names). A pitch read from a box
-                        // or computed is handled below like any other value.
+                        // Handle pitch notes (solfege, note names or scale degrees). A pitch read
+                        // from a box or computed is handled below like any other value.
                         vspaces += _addNthArgToBlockList(
-                            [
-                                AST2BlockList._isSolfege(arg) ? "solfege" : "notename",
-                                { value: arg }
-                            ],
+                            AST2BlockList._pitchBlock(arg),
                             i + 1,
                             blockList,
                             parentBlockNumber
                         );
-                    } else if (argConfig.type === "ValueExpression") {
-                        // Handle value expressions (like storein2)
+                    } else if (argConfig.type === "ValueExpression" || arg.name === "box") {
+                        // Handle value expressions (like storein2), and a box block, which can
+                        // supply the value of any argument
                         vspaces += _addNthValueArgToBlockList(
                             arg,
                             i + 1,

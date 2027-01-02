@@ -151,7 +151,8 @@ class ASTUtils {
      * Finds the boxes that can't be a `var` in a single flow. A box is shared by every stack in
      * the program, but a `var` is only visible in the action or mouse that declares it, so a box
      * used in more than one stack, or read in a stack that never stores it, is exported through
-     * setBox/getBox instead.
+     * setBox/getBox instead. A name computed at run time can be the name of any box, so a program
+     * that computes one has no box that is safe to keep as a `var`.
      *
      * @static
      * @param {Object[]} trees - every action and start stack tree, as built by JSGenerate
@@ -160,6 +161,7 @@ class ASTUtils {
     static setSharedBoxes(trees) {
         const users = new Map();
         const local = new Set();
+        let computesName = false;
         trees.forEach((tree, index) => {
             const used = new Set();
             const walk = node => {
@@ -173,6 +175,13 @@ class ASTUtils {
                     typeof node[1][0] === "string"
                 ) {
                     used.add(node[1][0]);
+                } else if (
+                    ["box", "storein"].includes(node[0]) &&
+                    Array.isArray(node[1]) &&
+                    Array.isArray(node[1][0]) &&
+                    !["text", "bool"].includes(node[1][0][0])
+                ) {
+                    computesName = true;
                 }
                 node.forEach(walk);
             };
@@ -187,7 +196,7 @@ class ASTUtils {
         });
         ASTUtils._sharedBoxes = new Set(
             [...users]
-                .filter(([name, stacks]) => stacks.size > 1 || !local.has(name))
+                .filter(([name, stacks]) => computesName || stacks.size > 1 || !local.has(name))
                 .map(([n]) => n)
         );
     }
@@ -972,9 +981,6 @@ class ASTUtils {
 
         if (methodName === "box") {
             const nameAst = ASTUtils._getArgsAST(args)[0];
-            if (nameAst && nameAst.type === "Identifier") {
-                return nameAst;
-            }
             if (nameAst && nameAst.type === "Literal" && typeof nameAst.value === "string") {
                 if (ASTUtils._isBoxVariable(nameAst.value)) {
                     return {

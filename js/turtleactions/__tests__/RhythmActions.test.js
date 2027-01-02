@@ -32,7 +32,8 @@ describe("setupRhythmActions", () => {
         global.getMeasurePosition = getMeasurePosition;
 
         global.Singer = {
-            processNote: jest.fn()
+            processNote: jest.fn(),
+            dropReplayedTieNote: jest.fn()
         };
 
         global.MusicBlocks = { isRun: false };
