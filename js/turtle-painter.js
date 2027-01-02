@@ -1509,7 +1509,7 @@ class Painter {
      * Takes in turtle functions to reset the turtle position, pen, skin, media.
      *
      * @param resetPen - boolean value regarding whether the pen's properties
-     * (color, value etc) should be reset
+     * (color, value, translucency etc) should be reset
      * @param resetSkin - boolean value regarding whether the turtle's 'skin'
      * (color, blockname etc) should be reset
      * @param resetPosition - boolean value regarding whether the turtle's
@@ -1537,6 +1537,7 @@ class Painter {
             this.chroma = DEFAULTCHROMA;
             this.stroke = DEFAULTSTROKE;
             this._font = DEFAULTFONT;
+            this.canvasAlpha = 1.0;
         }
 
         this.turtle.container.x = turtles.turtleX2screenX(this.turtle.x);

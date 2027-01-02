@@ -2778,6 +2778,18 @@ describe("Canvas color representation (regression: turtle colors lost on Run)", 
         expect(mockTurtle.ctx.fillStyle).toBe("rgba(176,109,0,1)");
     });
 
+    test("doClear makes the pen opaque again when it resets the pen", () => {
+        painter.doSetTranslucency(80);
+        painter.doClear(false, false, true);
+        expect(painter.canvasAlpha).toBeCloseTo(0.2);
+
+        painter.doClear(true, true, true);
+        painter._processColor();
+
+        expect(painter.canvasAlpha).toBe(1);
+        expect(mockTurtle.ctx.strokeStyle).toBe("rgba(176,109,0,1)");
+    });
+
     test("doClear leaves _canvasColor in the same hex form the doSet* methods use", () => {
         painter.turtles.c1ctx = { beginPath: jest.fn(), clearRect: jest.fn() };
         painter.doClear(true, false, false);
