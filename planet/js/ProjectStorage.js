@@ -27,6 +27,7 @@ class ProjectStorage {
         this.LocalStorage = null;
         this.data = null;
         this.baseData = null;
+        this._deletedProjects = new Set();
         this.LocalStorageKey = "ProjectData";
         this.BackupStorageKey = "ProjectData_backup";
         this.VersionKey = "StorageVersion";
@@ -227,7 +228,9 @@ class ProjectStorage {
                 DateLastModified: Date.now()
             };
         }
-        this.data.Projects[id].GitRepoData = {
+        const project = this.data.Projects[id];
+        if (project.GitRepoData?.repoName !== repoName) project.cachedCommits = [];
+        project.GitRepoData = {
             repoName,
             description: description || "",
             tags: tags || [],
@@ -280,8 +283,8 @@ class ProjectStorage {
      * @returns {number}
      */
     getPendingDraftCount(id) {
-        const drafts = this.data.Projects[id]?.commitDrafts || [];
-        return drafts.filter(d => d.status === "pending").length;
+        const drafts = this.data.Projects[id]?.commitDrafts;
+        return Array.isArray(drafts) ? drafts.filter(d => d.status === "pending").length : 0;
     }
 
     /**
@@ -303,6 +306,7 @@ class ProjectStorage {
             }
 
             this._mergeCommitDrafts(existing);
+            if (!this.data.Projects[id]) return false;
 
             const pendingCount = this.getPendingDraftCount(id);
             if (pendingCount >= 5) {
@@ -310,8 +314,11 @@ class ProjectStorage {
                 return false;
             }
 
-            this.data.Projects[id].commitDrafts.push(draft);
-            await this._commitToStorage(existing);
+            // Publish a draft to replay only after its write has succeeded.
+            const project = this.data.Projects[id];
+            await this._commitToStorage(existing, undefined, { id, draft });
+            if (this.data.Projects[id] !== project) return false;
+            project.commitDrafts.push(draft);
             return true;
         });
     }
@@ -331,7 +338,20 @@ class ProjectStorage {
      * @param {Array}  commits  array of { sha, message, author, date }
      * @returns {Promise<void>}
      */
-    async setCachedCommits(id, commits) {
+    async setCachedCommits(id, commits, repoName) {
+        if (repoName !== undefined) {
+            return this._enqueueWrite(async existing => {
+                this._mergeCommitDrafts(existing);
+                const project = this.data.Projects[id];
+                if (
+                    !project ||
+                    (project.GitRepoData?.repoName && project.GitRepoData.repoName !== repoName)
+                )
+                    return;
+                project.cachedCommits = commits.slice(0, 3);
+                await this._commitToStorage(existing);
+            });
+        }
         if (!this.data.Projects[id]) return;
         if (!Array.isArray(this.data.Projects[id].cachedCommits)) {
             this.data.Projects[id].cachedCommits = [];
@@ -347,15 +367,17 @@ class ProjectStorage {
      * @param {string} draftId   the draft's uuid
      * @param {string} status    new status string
      * @param {string} [sha]     GitHub commit SHA (set after successful sync)
+     * @param {object} [outcome] Confirmed attempt to reconcile in the backup.
      * @returns {Promise<void>}
      */
-    async updateDraftStatus(id, draftId, status, sha) {
-        if (!this.data.Projects[id]) return;
-        const draft = (this.data.Projects[id].commitDrafts || []).find(d => d.id === draftId);
-        if (!draft) return;
-        draft.status = status;
-        if (sha) draft.sha = sha;
-        await this.save();
+    async updateDraftStatus(id, draftId, status, sha, outcome) {
+        const draft = this.data.Projects[id]?.commitDrafts?.find(d => d.id === draftId);
+        if (draft) {
+            draft.status = status;
+            if (sha) draft.sha = sha;
+        }
+        // Deleting the project during upload can leave the attempt in the backup.
+        if (draft || outcome) return this.save(outcome);
     }
 
     /**
@@ -367,13 +389,14 @@ class ProjectStorage {
      * commit without a readable date matches nothing.
      * @param {string} id  project ID
      * @param {Array<{message: string, date: string}>} commits  cached commits, newest first
+     * @param {string} [repoName] repository whose history is being reconciled
      * @returns {Promise<void>}
      */
-    async removeSyncedDrafts(id, commits) {
+    async removeSyncedDrafts(id, commits, repoName) {
         const drafts = this.data.Projects[id]?.commitDrafts;
         if (!Array.isArray(drafts) || !Array.isArray(commits) || commits.length === 0) return;
         const synced = drafts
-            .filter(d => d.status === "synced")
+            .filter(d => d.status === "synced" && (!repoName || d.repoName === repoName))
             .sort((a, b) => b.timestamp - a.timestamp);
         const remove = new Set();
         let before = Infinity;
@@ -417,6 +440,7 @@ class ProjectStorage {
         if (!this.data || !this.data.Projects) return;
 
         const deletedCurrentProject = this.data.CurrentProject === id;
+        this._deletedProjects.add(id);
         delete this.data.Projects[id];
 
         if (deletedCurrentProject) {
@@ -513,16 +537,74 @@ class ProjectStorage {
     }
 
     _mergeCommitDrafts(existing) {
-        if (!existing || !existing.Projects) return;
+        if (
+            !existing?.Projects ||
+            typeof existing.Projects !== "object" ||
+            Array.isArray(existing.Projects)
+        )
+            return;
+
+        const isProject = project =>
+            project !== null && typeof project === "object" && !Array.isArray(project);
+
+        // Adopt projects created after this tab loaded its baseline.
+        for (const [id, project] of Object.entries(existing.Projects)) {
+            if (
+                isProject(project) &&
+                !this._deletedProjects.has(id) &&
+                !Object.hasOwn(this.data.Projects, id) &&
+                !Object.hasOwn(this.baseData?.Projects || {}, id)
+            ) {
+                Object.defineProperty(this.data.Projects, id, {
+                    value: JSON.parse(JSON.stringify(project)),
+                    writable: true,
+                    enumerable: true,
+                    configurable: true
+                });
+            }
+        }
 
         for (const [id, proj] of Object.entries(this.data.Projects || {})) {
-            const existingProj = existing.Projects[id];
+            if (!isProject(proj)) continue;
+            const storedProject = existing.Projects[id];
+            const existingProj = isProject(storedProject) ? storedProject : undefined;
             const baseProj = this.baseData?.Projects?.[id];
 
-            if (existingProj && existingProj.commitDrafts) {
+            if (baseProj && !Object.hasOwn(existing.Projects, id)) {
+                delete this.data.Projects[id];
+                if (this.data.CurrentProject === id) delete this.data.CurrentProject;
+                continue;
+            }
+
+            if (baseProj && existingProj) {
+                for (const field of Object.keys(existingProj)) {
+                    if (["commitDrafts", "GitRepoData", "cachedCommits"].includes(field)) continue;
+                    if (JSON.stringify(proj[field]) === JSON.stringify(baseProj[field])) {
+                        proj[field] = JSON.parse(JSON.stringify(existingProj[field]));
+                    }
+                }
+            }
+            const stored = existingProj?.GitRepoData;
+            const base = baseProj?.GitRepoData;
+            const local = proj.GitRepoData;
+            if (
+                baseProj &&
+                existingProj &&
+                local?.repoName === base?.repoName &&
+                local?.hashedKey === base?.hashedKey
+            ) {
+                if (stored?.repoName !== base?.repoName || stored?.hashedKey !== base?.hashedKey) {
+                    proj.GitRepoData = stored;
+                    proj.cachedCommits = existingProj.cachedCommits || [];
+                } else if (JSON.stringify(local) === JSON.stringify(base)) {
+                    proj.GitRepoData = stored;
+                }
+            }
+
+            if (Array.isArray(existingProj?.commitDrafts)) {
                 const merged = new Map();
                 const baseDrafts = baseProj?.commitDrafts || [];
-                const localDrafts = proj.commitDrafts || [];
+                const localDrafts = Array.isArray(proj.commitDrafts) ? proj.commitDrafts : [];
 
                 existingProj.commitDrafts.forEach(remoteDraft => {
                     const inBase = baseDrafts.some(d => d.id === remoteDraft.id);
@@ -534,17 +616,22 @@ class ProjectStorage {
                 });
 
                 localDrafts.forEach(localDraft => {
-                    const inBase = baseDrafts.some(d => d.id === localDraft.id);
+                    const baseDraft = baseDrafts.find(d => d.id === localDraft.id);
                     const remoteDraft = existingProj.commitDrafts.find(d => d.id === localDraft.id);
 
-                    if (inBase && !remoteDraft) {
+                    if (baseDraft && !remoteDraft) {
                         return;
                     }
 
                     if (
                         remoteDraft &&
-                        remoteDraft.status === "synced" &&
-                        localDraft.status !== "synced"
+                        ((remoteDraft.status === "synced" && localDraft.status !== "synced") ||
+                            (remoteDraft.attemptId === localDraft.attemptId &&
+                                localDraft.reconcileBeforeRetry &&
+                                !remoteDraft.reconcileBeforeRetry) ||
+                            (baseDraft &&
+                                remoteDraft.attemptId !== baseDraft.attemptId &&
+                                localDraft.attemptId === baseDraft.attemptId))
                     ) {
                         merged.set(localDraft.id, remoteDraft);
                     } else {
@@ -559,7 +646,88 @@ class ProjectStorage {
         }
     }
 
-    async _commitToStorage(existing) {
+    // Reconcile only the matching attempt in a project snapshot.
+    _applyDraftOutcome(library, outcome) {
+        const drafts = library.Projects?.[outcome.projectId]?.commitDrafts;
+        if (!Array.isArray(drafts)) return;
+        const index = drafts.findIndex(draft => {
+            if (draft.id !== outcome.id || draft.status !== "pending") return false;
+            if (draft.attemptId || !outcome.attemptId)
+                return draft.reconcileBeforeRetry && draft.attemptId === outcome.attemptId;
+            // A restored backup can predate the attempt. Only its independent
+            // replay marker can identify the upload in that case.
+            return (
+                outcome.replayKey && localStorage.getItem(outcome.replayKey) === outcome.attemptId
+            );
+        });
+        if (index < 0) return;
+        if (outcome.outcome === "reject") {
+            const project = library.Projects[outcome.projectId];
+            const draft = drafts[index];
+            const copyId = "rejected-save:" + outcome.projectId + ":" + draft.id;
+            // The primary and backup can apply the same receipt independently.
+            library.Projects[copyId] ??= {
+                ProjectName:
+                    (project.ProjectName || this.defaultProjectName) + " - " + _("Rejected save"),
+                ProjectData:
+                    typeof draft.data === "string" ? draft.data : JSON.stringify(draft.data),
+                ProjectImage: null,
+                PublishedData: null,
+                GitRepoData: null,
+                commitDrafts: [],
+                cachedCommits: [],
+                pendingRepoCreation: null,
+                DateLastModified: draft.timestamp
+            };
+        }
+        if (outcome.outcome === "remove" || outcome.outcome === "reject") {
+            drafts.splice(index, 1);
+            return;
+        }
+        const draft = drafts[index];
+        delete draft.reconcileBeforeRetry;
+        delete draft.attemptId;
+        if (outcome.outcome === "synced") {
+            draft.status = "synced";
+            draft.sha = outcome.sha || null;
+            if (outcome.repoName) draft.repoName = outcome.repoName;
+        }
+    }
+
+    async _commitToStorage(existing, outcome, append) {
+        const allowBackupFailure = outcome?.journaled && outcome.outcome !== "pending";
+        let backupWritten = true;
+        if (existing === null && outcome && outcome.outcome !== "pending") {
+            try {
+                existing = await this.get(this.BackupStorageKey);
+            } catch (error) {
+                if (!allowBackupFailure) throw error;
+                backupWritten = false;
+                console.warn("[ProjectStorage] Failed to read backup:", error);
+            }
+        }
+        if (outcome?.outcome === "pending") {
+            const hasLibrary = data =>
+                data?.Projects &&
+                typeof data.Projects === "object" &&
+                !Array.isArray(data.Projects);
+            if (!hasLibrary(existing)) existing = await this.get(this.BackupStorageKey);
+            if (!hasLibrary(existing)) existing = JSON.parse(JSON.stringify(this.data));
+            const project = (existing.Projects[outcome.projectId] ??= {
+                ...this.data.Projects[outcome.projectId],
+                commitDrafts: []
+            });
+            project.commitDrafts ??= [];
+            if (!project.commitDrafts.some(d => d.id === outcome.id)) {
+                const intent = { ...outcome };
+                delete intent.projectId;
+                delete intent.outcome;
+                project.commitDrafts.push(intent);
+            }
+        }
+        if (existing && outcome && outcome.outcome !== "pending") {
+            this._applyDraftOutcome(existing, outcome);
+        }
         // Write backup of current persisted data before overwriting primary.
         // Best-effort: if the backup slot hits quota, do not block saving
         // the primary library or locking out startup recovery.
@@ -567,14 +735,25 @@ class ProjectStorage {
             try {
                 await this.set(this.BackupStorageKey, existing);
             } catch (backupErr) {
+                if (outcome && !allowBackupFailure) throw backupErr;
+                backupWritten = false;
                 console.warn("[ProjectStorage] Failed to update backup:", backupErr);
             }
         }
 
         const writtenData = JSON.parse(JSON.stringify(this.data));
-        await this.set(this.LocalStorageKey, writtenData);
+        if (append) {
+            const project = writtenData.Projects[append.id];
+            if (!project) return;
+            project.commitDrafts.push(JSON.parse(JSON.stringify(append.draft)));
+            // A failed read-back must not hide an already persisted draft from the queue.
+            await this.LocalStorage.setItem(this.LocalStorageKey, JSON.stringify(writtenData));
+        } else {
+            await this.set(this.LocalStorageKey, writtenData);
+        }
         this.baseData = writtenData;
         this.TimeLastSaved = Date.now();
+        if (allowBackupFailure && !backupWritten) return false;
     }
 
     _enqueueWrite(fn) {
@@ -599,10 +778,34 @@ class ProjectStorage {
         return run;
     }
 
-    async save() {
-        return this._enqueueWrite(async existing => {
+    async refreshDraftAttempt(id, draft) {
+        return this._enqueueWrite(existing => {
             this._mergeCommitDrafts(existing);
-            await this._commitToStorage(existing);
+            return this.data.Projects[id]?.commitDrafts?.find(entry => entry.id === draft.id);
+        });
+    }
+
+    async save(outcome) {
+        return this._enqueueWrite(async existing => {
+            if (outcome?.outcome === "pending") {
+                const id = outcome.projectId;
+                const stored = existing?.Projects?.[id];
+                const local = this.data.Projects[id]?.GitRepoData;
+                if (
+                    (!stored && this.baseData?.Projects?.[id]) ||
+                    (stored &&
+                        (stored.GitRepoData?.repoName !== local?.repoName ||
+                            stored.GitRepoData?.hashedKey !== local?.hashedKey))
+                ) {
+                    throw Object.assign(new Error("Repository changed in another tab"), {
+                        code: "SAVE_REPOSITORY_CHANGED"
+                    });
+                }
+            }
+            this._mergeCommitDrafts(existing);
+            if (outcome?.outcome === "remove" || outcome?.outcome === "reject")
+                this._applyDraftOutcome(this.data, outcome);
+            return this._commitToStorage(existing, outcome);
         });
     }
 

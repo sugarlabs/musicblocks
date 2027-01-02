@@ -434,38 +434,62 @@ class Planet {
             // ── Offline commit — save draft when server is unreachable ────
             // Posted by gitDropdown.js when it detects the backend is down.
             // Payload: { type, projectId, repoName, hashedKey, projectData, commitMessage }
-            if (e.data.type === "MB_OFFLINE_COMMIT") {
-                const { projectId, repoName, hashedKey, projectData, commitMessage } = e.data;
-                const id = projectId || this.ProjectStorage.getCurrentProjectID();
-                if (!id || !this.ServerInterface) {
-                    e.source?.postMessage(
-                        {
-                            type: "MB_OFFLINE_COMMIT_RESULT",
-                            success: false,
-                            error: "NO_PROJECT_ID"
-                        },
-                        window.location.origin
-                    );
-                    return;
-                }
-                this.ServerInterface.commitProject(
-                    id,
+            const onlineCommit = e.data.type === "MB_ONLINE_COMMIT";
+            if (
+                onlineCommit ||
+                e.data.type === "MB_OFFLINE_COMMIT" ||
+                e.data.type === "MB_OFFLINE_COMMIT_HELD"
+            ) {
+                if (e.source !== window.parent) return;
+                const {
+                    projectId,
                     repoName,
                     hashedKey,
                     projectData,
                     commitMessage,
-                    result => {
-                        try {
-                            e.source?.postMessage(
-                                { type: "MB_OFFLINE_COMMIT_RESULT", ...result },
-                                window.location.origin
-                            );
-                        } catch (_) {
-                            /* cross-origin guard */
-                        }
-                    },
-                    true // forceOffline = true
-                );
+                    saveOrder,
+                    requestId
+                } = e.data;
+                const id = onlineCommit
+                    ? projectId
+                    : projectId || this.ProjectStorage.getCurrentProjectID();
+                let replied = false;
+                const reply = result => {
+                    if (replied) return;
+                    replied = true;
+                    e.source?.postMessage(
+                        { ...result, type: "MB_OFFLINE_COMMIT_RESULT", requestId },
+                        window.location.origin
+                    );
+                };
+                if (!id || !this.ServerInterface) {
+                    reply({ success: false, error: "NO_PROJECT_ID" });
+                    return;
+                }
+                if (
+                    onlineCommit &&
+                    this.ProjectStorage.data?.Projects?.[id]?.GitRepoData?.repoName !== repoName
+                ) {
+                    reply({ success: false, error: "SAVE_REPOSITORY_CHANGED" });
+                    return;
+                }
+                try {
+                    await this.ServerInterface.commitProject(
+                        id,
+                        repoName,
+                        hashedKey,
+                        projectData,
+                        commitMessage,
+                        reply,
+                        !onlineCommit,
+                        saveOrder,
+                        e.data.type === "MB_OFFLINE_COMMIT_HELD" ||
+                            e.data.reconcileBeforeRetry === true,
+                        ...(onlineCommit ? [{ thumbnail: e.data.thumbnail }] : [])
+                    );
+                } catch (_) {
+                    reply({ success: false, error: "LOCAL_SAVE_FAILED" });
+                }
                 return;
             }
 
