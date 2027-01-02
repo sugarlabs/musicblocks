@@ -127,7 +127,8 @@ describe("setupVolumeActions", () => {
                     2: { connections: [{}] },
                     testBlock: { connections: [null, 2] },
                     emptyBlock: { connections: [] },
-                    oneConnectionBlock: { connections: [3] }
+                    oneConnectionBlock: { connections: [3] },
+                    loneBlock: { connections: [null, 1, 2, null] }
                 }
             },
             errorMsg: jest.fn()
@@ -1379,7 +1380,7 @@ describe("setupVolumeActions", () => {
         });
 
         it("should trigger tone when firstConnection and lastConnection are null", () => {
-            Singer.VolumeActions.setSynthVolume(DEFAULTVOICE, 70, 0, null);
+            Singer.VolumeActions.setSynthVolume(DEFAULTVOICE, 70, 0, "loneBlock");
 
             jest.advanceTimersByTime(250);
 
@@ -1395,7 +1396,7 @@ describe("setupVolumeActions", () => {
         });
 
         it("should trigger tone with resolved synth when firstConnection and lastConnection are null", () => {
-            Singer.VolumeActions.setSynthVolume("Piano", 70, 0, null);
+            Singer.VolumeActions.setSynthVolume("Piano", 70, 0, "loneBlock");
 
             jest.advanceTimersByTime(250);
 
@@ -1403,11 +1404,19 @@ describe("setupVolumeActions", () => {
         });
 
         it("should trigger tone for target turtle when turtle index is non-zero", () => {
-            Singer.VolumeActions.setSynthVolume("Piano", 70, 2, null);
+            Singer.VolumeActions.setSynthVolume("Piano", 70, 2, "loneBlock");
 
             jest.advanceTimersByTime(250);
 
             expect(triggerSpy).toHaveBeenCalledWith(2, "G4", 1 / 4, "piano", null, null, false);
+        });
+
+        it("does not trigger tone when no block is provided", () => {
+            Singer.VolumeActions.setSynthVolume(DEFAULTVOICE, 70, 0);
+
+            jest.advanceTimersByTime(250);
+
+            expect(triggerSpy).not.toHaveBeenCalled();
         });
 
         it("should not trigger tone when connections exist", () => {
