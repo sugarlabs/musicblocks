@@ -74,7 +74,16 @@ var fileExt = file => {
         return "";
     }
 
-    const parts = file.split(".");
+    let filename = file;
+    if (/^https?:\/\//i.test(file)) {
+        try {
+            filename = new URL(file).pathname.split("/").pop();
+        } catch {
+            return "";
+        }
+    }
+
+    const parts = filename.split(".");
     if (parts.length === 1 || (parts[0] === "" && parts.length === 2)) {
         return "";
     }
