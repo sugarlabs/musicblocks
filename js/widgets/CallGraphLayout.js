@@ -26,7 +26,7 @@ class CallGraphLayout {
      * @returns {Object} Layout with positionedNodes, routedEdges, and bounds.
      */
     static compute(graphData, options = {}) {
-        const { nodes = [], edges = [] } = graphData || {};
+        const { nodes = [], edges: calls = [] } = graphData || {};
         if (nodes.length === 0) {
             return {
                 positionedNodes: [],
@@ -35,9 +35,24 @@ class CallGraphLayout {
             };
         }
 
+        // Route each directed pair once. Keep the original call sites for tooltips
+        // and leave the analyzer's per-block edges and totals untouched.
+        const connections = new Map();
+        for (const call of calls) {
+            const key = JSON.stringify([call.source, call.target]);
+            if (!connections.has(key)) {
+                connections.set(key, { ...call, calls: [] });
+            }
+            connections.get(key).calls.push(call);
+        }
+        const edges = Array.from(connections.values());
+
         const nodeHeight = options.nodeHeight || 44;
         const rankGap = options.rankGap || 80;
-        const colGap = options.colGap || 32;
+        // A self-loop peaks 27px beyond the card. Leave room for its badge
+        // before the next card in the same row.
+        const hasLoopCount = edges.some(e => e.source === e.target && e.calls.length > 1);
+        const colGap = Math.max(options.colGap || 32, hasLoopCount ? 56 : 0);
         const padding = options.padding || 48;
 
         const nodeMap = new Map();
