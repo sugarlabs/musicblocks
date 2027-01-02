@@ -2713,3 +2713,155 @@ describe("global scope compatibility", () => {
         }).not.toThrow();
     });
 });
+
+describe("LilyPond escaping and validation (#12100)", () => {
+    const makeNote = () => [["C4"], 4, 0, null, 0, -1, false];
+
+    const makeLogo = (staging, inTemperament = "12-EDO") => ({
+        notation: { notationStaging: { 0: staging } },
+        notationNotes: {},
+        synth: { inTemperament }
+    });
+
+    test("neutralizes %} inside embedded project JSON while keeping it losslessly parseable", () => {
+        const payload = [
+            ["text", { value: "%} #(display 42) %{" }],
+            ["text", { value: "%%} \\%} %{ %}" }],
+            ["%}", 1]
+        ];
+        const turtleList = { 0: { name: "mouse" } };
+        const activity = {
+            logo: {
+                notation: {
+                    notationStaging: { 0: [makeNote()] },
+                    notationDrumStaging: {}
+                },
+                notationNotes: {},
+                notationOutput: "",
+                guitarOutputHead: "",
+                guitarOutputEnd: "",
+                MIDIOutput: "",
+                synth: { inTemperament: "12-EDO" }
+            },
+            turtles: { turtleList, getTurtle: t => turtleList[t] },
+            prepareExport: () => JSON.stringify(payload)
+        };
+
+        const output = saveLilypondOutput(activity);
+        const start = output.lastIndexOf("%{\n\n") + 4;
+        const end = output.lastIndexOf("\n%}");
+        const embedded = output.slice(start, end);
+
+        expect(embedded).not.toContain("%}");
+        expect(JSON.parse(embedded)).toEqual(payload);
+    });
+
+    test("keeps non-12-EDO custom mode comments on a single line", () => {
+        const prevGetCurrentEDO = global.getCurrentEDO;
+        global.getCurrentEDO = () => 19;
+        try {
+            const logo = makeLogo(
+                ["key", "C", "custom\r\n#(display 42)\u2028\u2029\u0085%", makeNote()],
+                "19-EDO"
+            );
+            processLilypondNotes({ freygish: "" }, logo, "0");
+
+            const commentLine = logo.notationNotes["0"]
+                .split("\n")
+                .find(line => line.startsWith("% Custom mode"));
+            expect(commentLine).toBe(
+                '% Custom mode "custom #(display 42) %" not supported in 19-EDO'
+            );
+            expect(logo.notationNotes["0"]).not.toContain("\n#(display 42)");
+        } finally {
+            global.getCurrentEDO = prevGetCurrentEDO;
+        }
+    });
+
+    test.each([
+        'c\n\\version "2.18.2"\n%',
+        'c\\include "/etc/passwd"',
+        "c #(display 42)",
+        "h",
+        "",
+        null,
+        undefined
+    ])("omits invalid key pitch %p without emitting injected directives", badKey => {
+        const logo = makeLogo(["key", badKey, "major", makeNote()]);
+        processLilypondNotes({ freygish: "" }, logo, "0");
+
+        expect(logo.notationNotes["0"]).not.toContain("\\key");
+        expect(logo.notationNotes["0"]).not.toContain("version");
+        expect(logo.notationNotes["0"]).not.toContain("include");
+        expect(logo.notationNotes["0"]).not.toContain("display");
+    });
+
+    test("resets to C major when an invalid key follows a valid key", () => {
+        const logo = makeLogo([
+            "key",
+            "G",
+            "major",
+            makeNote(),
+            "key",
+            'c\n\\version "2.18.2"\n%',
+            "major",
+            makeNote()
+        ]);
+        processLilypondNotes({ freygish: "" }, logo, "0");
+
+        expect(logo.notationNotes["0"].match(/\\key .*/g)).toEqual([
+            "\\key g \\major",
+            "\\key c \\major"
+        ]);
+    });
+
+    test.each([
+        ["4/4\n#(display 42)\n%", "4"],
+        ["4", "4\n#(display 42)\n%"],
+        ["0", "4"],
+        ["4", "0"],
+        ["-3", "4"],
+        ["3.5", "4"],
+        ["1e5", "4"],
+        [Number.MAX_SAFE_INTEGER + 1, 4],
+        [4, Number.MAX_SAFE_INTEGER + 1],
+        [String(Number.MAX_SAFE_INTEGER + 1), "4"],
+        ["4", String(Number.MAX_SAFE_INTEGER + 1)],
+        [true, 4],
+        [4, null],
+        [NaN, 4]
+    ])("omits invalid meter %p/%p while keeping following notes", (num, den) => {
+        const logo = makeLogo(["meter", num, den, makeNote()]);
+        processLilypondNotes({ freygish: "" }, logo, "0");
+
+        expect(logo.notationNotes["0"]).toBe("\\meter\nc'4 ");
+    });
+
+    test("accepts numeric and digit-string meters", () => {
+        const maxSafe = Number.MAX_SAFE_INTEGER;
+        const logo = makeLogo([
+            "meter",
+            3,
+            4,
+            makeNote(),
+            "meter",
+            " 6 ",
+            "08",
+            makeNote(),
+            "meter",
+            maxSafe,
+            4,
+            makeNote(),
+            "meter",
+            4,
+            String(maxSafe),
+            makeNote()
+        ]);
+        processLilypondNotes({ freygish: "" }, logo, "0");
+
+        expect(logo.notationNotes["0"]).toContain(" \\time 3/4\n");
+        expect(logo.notationNotes["0"]).toContain(" \\time 6/8\n");
+        expect(logo.notationNotes["0"]).toContain(` \\time ${maxSafe}/4\n`);
+        expect(logo.notationNotes["0"]).toContain(` \\time 4/${maxSafe}\n`);
+    });
+});

@@ -39,7 +39,7 @@
         NOTATIONDOTCOUNT
  */
 
-/* exported saveLilypondOutput, escapeLilypondString */
+/* exported saveLilypondOutput, escapeLilypondString, escapeLilypondComment, escapeLilypondBlockComment */
 
 // Lilypond has no limit, but a larger count is what is left of a note at a bar line.
 const LILYPOND_MAX_TUPLET = 32;
@@ -67,6 +67,27 @@ const getLilypondHeader = () => {
 // Inside a double-quoted LilyPond string only \ and " are special, so
 // quoting user text keeps characters like { } # % from being parsed.
 const escapeLilypondString = text => String(text).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+
+// Keeps text placed inside a % line comment on a single line (CR, LF, NEL, LS, PS).
+const escapeLilypondComment = text => String(text).replace(/[\r\n\u0085\u2028\u2029]+/g, " ");
+
+// Neutralizes %} inside a %{ ... %} block comment using JSON's Unicode escape so
+// embedded project JSON stays valid and lossless while the comment cannot close early.
+const escapeLilypondBlockComment = text => String(text).replace(/%}/g, "%\\u007d");
+
+const parsePositiveInt = value => {
+    if (typeof value === "number") {
+        return Number.isSafeInteger(value) && value > 0 ? value : null;
+    }
+    if (typeof value === "string") {
+        const trimmed = value.trim();
+        if (/^\d+$/.test(trimmed)) {
+            const parsed = Number(trimmed);
+            return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+        }
+    }
+    return null;
+};
 
 const toLilypondString = text => '"' + escapeLilypondString(text) + '"';
 
@@ -647,7 +668,7 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                 case "key": {
                     let wroteKey = false;
                     // Preserve the leading note letter (e.g., "b" in "Bb") before replacing accidentals.
-                    const rawKey = staging[turtle][i + 1].toLowerCase();
+                    const rawKey = String(staging[turtle][i + 1] ?? "").toLowerCase();
                     key =
                         rawKey.slice(0, 1) +
                         rawKey
@@ -659,55 +680,59 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                             .replaceAll(NATURAL, "")
                             .replaceAll("b", "es")
                             .replaceAll("#", "is");
+                    const validKeyPitch = /^[a-g](?:is|es)*$/.test(key);
                     mode = staging[turtle][i + 2];
-                    // Lilypond knows about common modes.
-                    if (
-                        [
-                            "major",
-                            "minor",
-                            "ionian",
-                            "dorian",
-                            "phrygian",
-                            "lydian",
-                            "mixolydian",
-                            "aeolian",
-                            "locrian"
-                        ].includes(mode)
-                    ) {
-                        logo.notationNotes[turtle] += " \\key " + key + " \\" + mode + "\n";
-                        wroteKey = true;
-                    } else {
-                        const currentEDO = getCurrentEDO(logo.synth.inTemperament);
-                        if (currentEDO !== 12) {
-                            logo.notationNotes[turtle] +=
-                                '% Custom mode "' +
-                                mode +
-                                '" not supported in ' +
-                                currentEDO +
-                                "-EDO\n";
+                    if (validKeyPitch) {
+                        // Lilypond knows about common modes.
+                        if (
+                            [
+                                "major",
+                                "minor",
+                                "ionian",
+                                "dorian",
+                                "phrygian",
+                                "lydian",
+                                "mixolydian",
+                                "aeolian",
+                                "locrian"
+                            ].includes(mode)
+                        ) {
+                            logo.notationNotes[turtle] += " \\key " + key + " \\" + mode + "\n";
+                            wroteKey = true;
                         } else {
-                            // Lilypond reads a custom mode as a scale on C and moves it
-                            // to the key, so spell the mode on C whatever the key is: with
-                            // flats, or with sharps where flats repeat a letter, or with
-                            // one letter a step where both do.
-                            const scaleOnC = getScaleAndHalfSteps("C " + mode);
-                            const lettered = sevenLetterNames(scaleOnC[1]);
-                            const steps =
-                                customModeSteps(scaleOnC[0], scaleOnC[1]) ??
-                                customModeSteps(NOTESSHARP, scaleOnC[1]) ??
-                                (lettered && customModeSteps(lettered, scaleOnC[1]));
-                            if (steps !== null) {
-                                let scale = "#`(" + steps + ")";
-                                // A saved mode can have any name, such as "my mode 1", which
-                                // Lilypond can't read, or "my_mode" next to "my mode", so its
-                                // steps go in the key itself.
-                                if (isBuiltInLilypondMode(mode)) {
-                                    const name = mode.replace(/ /g, "_");
-                                    lilypond.freygish += "\n" + name + " = " + scale + "\n";
-                                    scale = "\\" + name;
+                            const currentEDO = getCurrentEDO(logo.synth.inTemperament);
+                            if (currentEDO !== 12) {
+                                logo.notationNotes[turtle] +=
+                                    '% Custom mode "' +
+                                    escapeLilypondComment(mode) +
+                                    '" not supported in ' +
+                                    escapeLilypondComment(currentEDO) +
+                                    "-EDO\n";
+                            } else {
+                                // Lilypond reads a custom mode as a scale on C and moves it
+                                // to the key, so spell the mode on C whatever the key is: with
+                                // flats, or with sharps where flats repeat a letter, or with
+                                // one letter a step where both do.
+                                const scaleOnC = getScaleAndHalfSteps("C " + mode);
+                                const lettered = sevenLetterNames(scaleOnC[1]);
+                                const steps =
+                                    customModeSteps(scaleOnC[0], scaleOnC[1]) ??
+                                    customModeSteps(NOTESSHARP, scaleOnC[1]) ??
+                                    (lettered && customModeSteps(lettered, scaleOnC[1]));
+                                if (steps !== null) {
+                                    let scale = "#`(" + steps + ")";
+                                    // A saved mode can have any name, such as "my mode 1", which
+                                    // Lilypond can't read, or "my_mode" next to "my mode", so its
+                                    // steps go in the key itself.
+                                    if (isBuiltInLilypondMode(mode)) {
+                                        const name = mode.replace(/ /g, "_");
+                                        lilypond.freygish += "\n" + name + " = " + scale + "\n";
+                                        scale = "\\" + name;
+                                    }
+                                    logo.notationNotes[turtle] +=
+                                        " \\key " + key + " " + scale + "\n";
+                                    wroteKey = true;
                                 }
-                                logo.notationNotes[turtle] += " \\key " + key + " " + scale + "\n";
-                                wroteKey = true;
                             }
                         }
                     }
@@ -719,11 +744,15 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     i += 2;
                     break;
                 }
-                case "meter":
-                    logo.notationNotes[turtle] +=
-                        " \\time " + staging[turtle][i + 1] + "/" + staging[turtle][i + 2] + "\n";
+                case "meter": {
+                    const count = parsePositiveInt(staging[turtle][i + 1]);
+                    const value = parsePositiveInt(staging[turtle][i + 2]);
+                    if (count !== null && value !== null) {
+                        logo.notationNotes[turtle] += " \\time " + count + "/" + value + "\n";
+                    }
                     i += 2;
                     break;
+                }
                 case "pickup": {
                     // \partial takes a duration, so a tied beat goes in as that many of
                     // the note it divides into: five sixteenths is "\partial 16*5".
@@ -1381,7 +1410,9 @@ const saveLilypondOutput = function (activity) {
         "% Below is the code for the Music Blocks project that generated this Lilypond file.\n%{\n\n";
     // prepareExport() returns json-encoded project data.
     const projectData = activity.prepareExport();
-    activity.logo.notationOutput += projectData.replace(/]],/g, "]],\n");
+    activity.logo.notationOutput += escapeLilypondBlockComment(
+        String(projectData ?? "").replace(/]],/g, "]],\n")
+    );
     activity.logo.notationOutput += "\n%}\n\n";
     return activity.logo.notationOutput;
 };
@@ -1391,6 +1422,8 @@ if (typeof module !== "undefined" && module.exports) {
         LILYPONDHEADER,
         getLilypondHeader,
         escapeLilypondString,
+        escapeLilypondComment,
+        escapeLilypondBlockComment,
         processLilypondNotes,
         saveLilypondOutput
     };
