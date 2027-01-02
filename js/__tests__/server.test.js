@@ -3,6 +3,7 @@
  */
 
 const http = require("http");
+const { PassThrough } = require("stream");
 const app = require("../../index");
 
 describe("Express server static file access control (SEC-04)", () => {
@@ -151,6 +152,84 @@ describe("Express server static file access control (SEC-04)", () => {
         test("rejects null byte in path with 400 Bad Request", async () => {
             const status = await sendRawRequest("/js/%00/test.js");
             expect(status).toBe(400);
+        });
+    });
+
+    describe("Baseline HTTP security headers", () => {
+        test.each(["/", "/env.js", "/healthz", "/js/gitDropdown.js", "/package.json"])(
+            "sets baseline security headers and omits X-Powered-By on %s",
+            async route => {
+                const res = await fetch(`${baseUrl}${route}`);
+                expect(res.headers.get("x-powered-by")).toBeNull();
+                expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+                expect(res.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+                expect(res.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+                expect(res.headers.get("strict-transport-security")).toBeNull();
+            }
+        );
+
+        test("sets baseline security headers on 400 Bad Request responses", async () => {
+            const res = await new Promise((resolve, reject) => {
+                const req = http.request(
+                    { hostname: "127.0.0.1", port: serverPort, path: "/%FF%FE", method: "GET" },
+                    response => {
+                        response.resume();
+                        resolve(response);
+                    }
+                );
+                req.on("error", reject);
+                req.end();
+            });
+            expect(res.statusCode).toBe(400);
+            expect(res.headers["x-powered-by"]).toBeUndefined();
+            expect(res.headers["x-content-type-options"]).toBe("nosniff");
+            expect(res.headers["x-frame-options"]).toBe("SAMEORIGIN");
+            expect(res.headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+            expect(res.headers["strict-transport-security"]).toBeUndefined();
+        });
+
+        test("emits HSTS only for direct HTTPS requests in production mode", async () => {
+            const originalEnv = process.env.NODE_ENV;
+            const requestHealthz = (nodeEnv, encrypted) =>
+                new Promise((resolve, reject) => {
+                    process.env.NODE_ENV = nodeEnv;
+                    let isolatedApp;
+                    jest.isolateModules(() => {
+                        isolatedApp = require("../../index");
+                    });
+                    const socket = new PassThrough();
+                    socket.encrypted = encrypted;
+                    socket.remoteAddress = "127.0.0.1";
+                    const req = new http.IncomingMessage(socket);
+                    req.method = "GET";
+                    req.url = "/healthz";
+                    req.headers = { host: "127.0.0.1" };
+                    const res = new http.ServerResponse(req);
+                    res.assignSocket(socket);
+                    res.on("finish", () => {
+                        const headers = res.getHeaders();
+                        socket.destroy();
+                        resolve(headers);
+                    });
+                    res.on("error", reject);
+                    isolatedApp(req, res, reject);
+                });
+
+            try {
+                expect(
+                    (await requestHealthz("development", true))["strict-transport-security"]
+                ).toBeUndefined();
+
+                expect(
+                    (await requestHealthz("production", false))["strict-transport-security"]
+                ).toBeUndefined();
+
+                expect(
+                    (await requestHealthz("production", true))["strict-transport-security"]
+                ).toBe("max-age=31536000; includeSubDomains");
+            } finally {
+                process.env.NODE_ENV = originalEnv;
+            }
         });
     });
 });

@@ -54,6 +54,39 @@ Copy this into `/etc/apache2/sites-enabled/turtlejs.conf`
 Then, restart apache.
 ```sudo service apache2 restart```
 
+Recommended HTTP Security Headers (Apache)
+------------------------------------------
+
+Enable `mod_headers` so Apache sends baseline security headers on static responses:
+
+```
+sudo a2enmod headers
+```
+
+Inside your `<VirtualHost>` block, add:
+
+```
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+```
+
+Inside the HTTPS virtual host (`<VirtualHost *:443>`) only (never on plain HTTP), also add:
+
+```
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+```
+
+After enabling `mod_headers` and updating the virtual host, test the config and restart Apache:
+
+```
+sudo apache2ctl configtest && sudo service apache2 restart
+```
+
+Before enforcing a `Content-Security-Policy` header, start in `Content-Security-Policy-Report-Only` mode: `index.html` still contains inline `onload`/`onclick` handlers, plugins execute via `blob:` URLs (see issue `#7046`), and external stylesheets are loaded from CDNs (`code.jquery.com` and `cdnjs.cloudflare.com`).
+
+*(Note: when running the Node/Express server in `index.js`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `X-Powered-By` removal are applied automatically, and `Strict-Transport-Security` is emitted on direct HTTPS requests when `NODE_ENV=production`.)*
+
 Now, you need to run the TurtleJS server.
 
 ```
