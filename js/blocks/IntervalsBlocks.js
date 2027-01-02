@@ -958,6 +958,7 @@ function setupIntervalsBlocks(activity) {
                 }
             };
 
+            __listener.clampBlock = blk;
             logo.setTurtleListener(turtle, listenerName, __listener);
 
             logo.connectionStoreLock = true;

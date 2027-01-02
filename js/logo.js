@@ -1219,24 +1219,17 @@ class Logo {
     }
 
     static dispatchClampSignals(signals, stage, listeners) {
-        // Recursive Duplicate calls share an end block. Each visit ends one call.
-        let finishedDuplicate = false;
-        let visitedClamps;
+        const visitedClamps = new Set();
         while (signals.length > 0) {
             const signal = signals[signals.length - 1];
-            if (typeof signal === "string" && signal.startsWith("_duplicate_")) {
-                if (finishedDuplicate) break;
-                finishedDuplicate = true;
-            }
             // Unique names distinguish callbacks. A shared exit visits each block once.
             const clamp = listeners?.[signal]?.clampBlock;
             if (clamp !== undefined) {
-                if (!visitedClamps) visitedClamps = new Set();
                 if (visitedClamps.has(clamp)) break;
                 visitedClamps.add(clamp);
             }
             signals.pop();
-            if (signal !== null && signal !== undefined) stage.dispatchEvent(signal);
+            if (signal !== null && signal !== undefined && stage) stage.dispatchEvent(signal);
         }
     }
 
@@ -1261,13 +1254,15 @@ class Logo {
      * @param {number|undefined} blk - Clamp block index, or `undefined` in exported JS.
      * @param {number} turtle - Turtle index in turtles.turtleList
      * @param {Function} cleanup - Undoes what the clamp set up.
-     * @returns {void}
+     * @param {boolean} requireExit - Require a queued exit for a workspace clamp.
+     * @returns {boolean} Whether the listener was registered.
      */
-    setClampListener(prefix, blk, turtle, cleanup) {
+    setClampListener(prefix, blk, turtle, cleanup, requireExit = false) {
         const tur = this.turtles.ithTurtle(turtle);
         const listenerName = this.constructListenerName(prefix, blk, turtle);
         if (blk !== undefined && blk in this.blockList) {
-            this.setDispatchBlock(blk, turtle, listenerName);
+            const queued = this.setDispatchBlock(blk, turtle, listenerName);
+            if (requireExit && !queued) return false;
         } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
             const mouse = Mouse.getMouseFromTurtle(tur);
             if (mouse !== null) mouse.MB.listeners.push(listenerName);
@@ -1284,6 +1279,7 @@ class Logo {
         // Lets dispatchClampSignals end one run per visit to the end block.
         listener.clampBlock = blk;
         this.setTurtleListener(turtle, listenerName, listener);
+        return true;
     }
 
     /**
@@ -1336,7 +1332,7 @@ class Logo {
      * @param blk
      * @param turtle
      * @param {string} listenerName
-     * @returns {void}
+     * @returns {boolean} Whether the exit signal was queued.
      */
     setDispatchBlock(blk, turtle, listenerName) {
         const tur = this.turtles.ithTurtle(turtle);
@@ -1361,13 +1357,14 @@ class Logo {
             nextBlock = this.deps.utils.last(this.blockList[blk].connections);
         }
 
-        if (nextBlock !== null) {
+        if (nextBlock !== null && nextBlock !== undefined && nextBlock !== -1) {
             if (nextBlock in tur.endOfClampSignals) {
                 tur.endOfClampSignals[nextBlock].push(listenerName);
             } else {
                 tur.endOfClampSignals[nextBlock] = [listenerName];
             }
         }
+        return nextBlock !== null && nextBlock !== undefined && nextBlock !== -1;
     }
 
     /**
