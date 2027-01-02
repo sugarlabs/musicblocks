@@ -85,7 +85,28 @@ describe("AST2BlockList Class", () => {
         const blocks = AST2BlockList.toBlockList(AST, config);
         const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
 
-        expect(blocks.map(nameOf)).toContain(name);
+        const key = blocks.find(block => nameOf(block) === name);
+        const setter = blocks.find(block => nameOf(block) === "setDict2");
+
+        expect(setter[4][1]).toBe(key[0]);
+        expect(key[4][0]).toBe(setter[0]);
+    });
+
+    test("should keep a computed dictionary key that reads the heap", () => {
+        const code = `
+        new Mouse(async mouse => {
+            await mouse.setValue((await mouse.popHeap()) + 1, 4);
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+
+        const AST = acorn.parse(code, { ecmaVersion: 2020 });
+        const blocks = AST2BlockList.toBlockList(AST, config);
+        const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+        const setter = blocks.find(block => nameOf(block) === "setDict2");
+
+        expect(nameOf(blocks[setter[4][1]])).toBe("plus");
+        expect(blocks.map(nameOf)).toContain("pop");
     });
 
     // Test calling unsupported function should throw an error.
@@ -187,6 +208,23 @@ describe("AST2BlockList Class", () => {
         } catch (e) {
             expect(e.prefix + code.substring(e.start, e.end)).toEqual("Unsupported operator ~: ~2");
         }
+    });
+
+    test("should keep a computed dictionary key that reads the heap", () => {
+        const code = `
+        new Mouse(async mouse => {
+            await mouse.setValue((await mouse.popHeap()) + 1, 4);
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+
+        const AST = acorn.parse(code, { ecmaVersion: 2020 });
+        const blocks = AST2BlockList.toBlockList(AST, config);
+        const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+        const setter = blocks.find(block => nameOf(block) === "setDict2");
+
+        expect(nameOf(blocks[setter[4][1]])).toBe("plus");
+        expect(blocks.map(nameOf)).toContain("pop");
     });
 
     // Test calling unsupported function should throw an error.

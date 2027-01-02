@@ -1265,9 +1265,10 @@ class AST2BlockList {
                         );
                     } else if (
                         argConfig.type === "ValueExpression" ||
-                        ["box", "pop", "indexHeap"].includes(arg.name)
+                        arg.name === "box" ||
+                        /"name":"(pop|indexHeap)"/.test(JSON.stringify(arg))
                     ) {
-                        // Handle value expressions (like storein2), and a box or heap block,
+                        // Handle value expressions (like storein2), and a box or a heap read,
                         // which can supply the value of any argument
                         vspaces += _addNthValueArgToBlockList(
                             arg,
