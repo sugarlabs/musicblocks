@@ -653,21 +653,26 @@ class AbcExporter {
                 if (this.queueSlur > 0) {
                     // No note since the slur began, so there is nothing to slur.
                     this.queueSlur--;
-                } else if (this.parts.length > 0 && this.parts[this.parts.length - 1] === "| ") {
-                    if (this.parts.length > 1 && this.parts[this.parts.length - 2].endsWith(" ")) {
-                        const last = this.parts[this.parts.length - 2];
-                        this.parts[this.parts.length - 2] = last.slice(0, -1) + ") ";
-                    } else {
-                        this.parts.splice(this.parts.length - 1, 0, ")");
-                    }
-                } else if (
-                    this.parts.length > 0 &&
-                    this.parts[this.parts.length - 1].endsWith(" ")
-                ) {
-                    const last = this.parts[this.parts.length - 1];
-                    this.parts[this.parts.length - 1] = last.slice(0, -1) + ") ";
                 } else {
-                    this.parts.push(")");
+                    let at = this.prefixStart === null ? this.parts.length : this.prefixStart;
+                    while (
+                        at > 0 &&
+                        (this.parts[at - 1] === "| " ||
+                            this.parts[at - 1] === "\n" ||
+                            /^\[[A-Z]:.*\]$/.test(this.parts[at - 1]) ||
+                            /^M:.*\n$/.test(this.parts[at - 1]))
+                    ) {
+                        at--;
+                    }
+                    if (at > 0 && this.parts[at - 1].endsWith(" ")) {
+                        const last = this.parts[at - 1];
+                        this.parts[at - 1] = last.slice(0, -1) + ") ";
+                    } else {
+                        this.parts.splice(at, 0, ")");
+                        if (this.prefixStart !== null && at <= this.prefixStart) {
+                            this.prefixStart++;
+                        }
+                    }
                 }
                 break;
             case "tie":
