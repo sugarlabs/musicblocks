@@ -156,9 +156,11 @@ describe("RhythmRulerHistory", () => {
                 rulerBlock: 5,
                 activity: { blocks: { blockList: { 5: { rulerHistory } } } }
             };
-            // Like the real one, it refuses to divide a cell past 1/256.
-            widget.__dissectByNumber = jest.fn((cell, inputNum) => {
-                if (inputNum * widget.Rulers[0][0][0] <= 256) {
+            // Like the real one, it refuses to divide a positive cell past 1/256.
+            widget.__dissectByNumber = jest.fn((cell, inputNum, addToUndoList = true) => {
+                const noteValue = widget.Rulers[0][0][0];
+                const effectiveNoteValue = addToUndoList ? Math.abs(noteValue) : noteValue;
+                if (inputNum * effectiveNoteValue <= 256) {
                     widget.Rulers[0][1].push([0, inputNum]);
                 }
             });

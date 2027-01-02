@@ -254,7 +254,7 @@ function LegoBricksColor() {
                     // Increased from 200ms for consistency
                     if (line.currentColor && line.colorStartTime) {
                         const duration = now - line.colorStartTime;
-                        if (duration > 1000) {
+                        if (duration >= 1000) {
                             // Increased from 400ms to match main detection
                             this._addColorSegment(line.rowIndex, line.currentColor, duration);
                         }
@@ -267,37 +267,10 @@ function LegoBricksColor() {
             return; // Don't sample pixels, just use the bound color
         }
 
-        // Resolve the shared off-screen canvas (pre-built in _activateMediaDisplay /
-        // img.onload). Rebuild lazily if it was cleared, if the media element changed,
-        // or if video dimensions updated once metadata loaded.
-        const needsRebuild =
-            !this._offscreenCanvas ||
-            this._offscreenMediaElement !== mediaElement ||
-            (this._offscreenIsVideo &&
-                mediaElement.videoWidth > 0 &&
-                (this._offscreenCanvas.width !== mediaElement.videoWidth ||
-                    this._offscreenCanvas.height !== mediaElement.videoHeight));
-        if (needsRebuild) {
-            this._buildOffscreenCanvas();
-        }
-        if (!this._offscreenCanvas) {
-            console.warn("No off-screen canvas available for color sampling");
-            return;
-        }
+        if (!this._refreshOffscreenCanvas(mediaElement)) return;
 
         const tempCanvas = this._offscreenCanvas;
         const ctx = this._offscreenCtx;
-
-        // For live video, capture the current webcam frame into the shared canvas.
-        // Static <img> pixels do not change between frames — no redraw needed.
-        if (this._offscreenIsVideo) {
-            try {
-                ctx.drawImage(mediaElement, 0, 0, tempCanvas.width, tempCanvas.height);
-            } catch (e) {
-                console.error("Error updating off-screen canvas for video frame:", e);
-                return;
-            }
-        }
 
         // Single layout-flush for both the media bounds and the overlay bounds.
         const mediaRect = mediaElement.getBoundingClientRect();
@@ -393,7 +366,7 @@ function LegoBricksColor() {
                 // Color changed - save previous segment if it existed
                 if (line.currentColor && line.colorStartTime) {
                     const duration = now - line.colorStartTime;
-                    if (duration > 1000) {
+                    if (duration >= 1000) {
                         // Increased minimum duration from 400ms to 1000ms
                         this._addColorSegment(line.rowIndex, line.currentColor, duration);
                     }

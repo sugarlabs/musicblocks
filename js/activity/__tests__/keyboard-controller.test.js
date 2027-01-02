@@ -79,6 +79,7 @@ const makeActivity = (overrides = {}) => ({
     inTempoWidget: false,
     scrollBlockContainer: false,
     turtleBlocksScale: 1,
+    getStageScale: () => 1,
     update: false,
     stageDirty: false,
     paste: { style: { visibility: "hidden" }, value: "", focus: jest.fn() },
@@ -98,10 +99,12 @@ const makeActivity = (overrides = {}) => ({
     },
     blocks: {
         activeBlock: null,
+        blockList: [{ container: { x: 100, y: 50 } }],
         extract: jest.fn(),
         moveStackRelative: jest.fn(),
         blockMoved: jest.fn(),
         adjustDocks: jest.fn(),
+        _queueHistoryStep: jest.fn(),
         prepareStackForCopy: jest.fn(),
         pasteStack: jest.fn(),
         bottomMostBlock: jest.fn(() => 100)
@@ -269,7 +272,7 @@ describe("KeyboardController", () => {
     describe("arrow key navigation", () => {
         it("moves the active block up/down/left/right by half a block height", () => {
             const activity = makeActivity();
-            activity.blocks.activeBlock = { id: "block-1" };
+            activity.blocks.activeBlock = 0;
             const controller = createController(activity);
 
             controller.__keyPressed(makeEvent({ keyCode: KEYCODE.UP }));
@@ -302,6 +305,87 @@ describe("KeyboardController", () => {
 
             expect(activity.blocks.blockMoved).toHaveBeenCalledTimes(4);
             expect(activity.blocks.adjustDocks).toHaveBeenCalledTimes(4);
+        });
+
+        it("gives blockMoved the start position it needs to record the move for undo", () => {
+            const activity = makeActivity();
+            const { blocks } = activity;
+            blocks.activeBlock = 0;
+            blocks.moveStackRelative.mockImplementation((blk, dx, dy) => {
+                blocks.blockList[blk].container.x += dx;
+                blocks.blockList[blk].container.y += dy;
+            });
+            let start;
+            blocks.blockMoved.mockImplementation(() => {
+                start = [blocks.dragStartX, blocks.dragStartY];
+            });
+            const controller = createController(activity);
+
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.RIGHT }));
+
+            expect(blocks.blockList[0].container.x).toBe(110);
+            expect(start).toEqual([100, 50]);
+        });
+
+        it("skips arrow keys until the previous move is recorded", async () => {
+            const activity = makeActivity();
+            const { blocks } = activity;
+            blocks.activeBlock = 0;
+            let finish;
+            blocks.blockMoved.mockReturnValueOnce(new Promise(resolve => (finish = resolve)));
+            const controller = createController(activity);
+
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.RIGHT }));
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.RIGHT }));
+            expect(blocks.blockMoved).toHaveBeenCalledTimes(1);
+            // Undo and redo run in the same queue, so they wait for the move as well.
+            expect(blocks._queueHistoryStep.mock.calls[0][0]()).toBe(
+                blocks.blockMoved.mock.results[0].value
+            );
+
+            finish();
+            await new Promise(resolve => setTimeout(resolve, 0));
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.RIGHT }));
+            expect(blocks.blockMoved).toHaveBeenCalledTimes(2);
+        });
+
+        it("skips arrow keys while an undo or redo is running", () => {
+            const activity = makeActivity();
+            const { blocks } = activity;
+            blocks.activeBlock = 0;
+            blocks.isUndoingOrRedoing = true;
+            const controller = createController(activity);
+
+            for (const keyCode of [KEYCODE.UP, KEYCODE.DOWN, KEYCODE.LEFT, KEYCODE.RIGHT]) {
+                controller.__keyPressed(makeEvent({ keyCode }));
+            }
+            expect(blocks.moveStackRelative).not.toHaveBeenCalled();
+            expect(blocks.blockMoved).not.toHaveBeenCalled();
+
+            blocks.isUndoingOrRedoing = false;
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.DOWN }));
+            expect(blocks.blockMoved).toHaveBeenCalledTimes(1);
+        });
+
+        it("skips arrow keys while the block is being dragged", () => {
+            const activity = makeActivity();
+            const { blocks } = activity;
+            blocks.activeBlock = 0;
+            blocks.dragStartX = 10;
+            blocks.dragStartY = 20;
+            blocks.blockList[0]._dragPointerDown = true;
+            const controller = createController(activity);
+
+            for (const keyCode of [KEYCODE.UP, KEYCODE.DOWN, KEYCODE.LEFT, KEYCODE.RIGHT]) {
+                controller.__keyPressed(makeEvent({ keyCode }));
+            }
+            expect(blocks.moveStackRelative).not.toHaveBeenCalled();
+            expect(blocks.blockMoved).not.toHaveBeenCalled();
+            expect([blocks.dragStartX, blocks.dragStartY]).toEqual([10, 20]);
+
+            blocks.blockList[0]._dragPointerDown = false;
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.DOWN }));
+            expect(blocks.blockMoved).toHaveBeenCalledTimes(1);
         });
 
         it("scrolls the stage container when there is no active block or palette", () => {
@@ -538,6 +622,20 @@ describe("KeyboardController", () => {
             expect(activity.blocks.pasteStack).toHaveBeenCalled();
         });
 
+        it("Alt+V does not paste while blocks are loading and resumes once idle", () => {
+            let loading = true;
+            const activity = makeActivity();
+            activity.blocks.isLoading = jest.fn(() => loading);
+            const controller = createController(activity);
+
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.V, altKey: true }));
+            expect(activity.blocks.pasteStack).not.toHaveBeenCalled();
+
+            loading = false;
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.V, altKey: true }));
+            expect(activity.blocks.pasteStack).toHaveBeenCalledTimes(1);
+        });
+
         it("Ctrl+V opens the paste box at the current scale", () => {
             const activity = makeActivity();
             const controller = createController(activity);
@@ -551,6 +649,46 @@ describe("KeyboardController", () => {
             );
             expect(activity.pasteBox.show).toHaveBeenCalled();
             expect(activity.paste.style.visibility).toBe("visible");
+        });
+
+        it("RETURN does not submit the paste box while loading and resumes once idle", () => {
+            let loading = true;
+            const activity = makeActivity();
+            activity.blocks.isLoading = jest.fn(() => loading);
+            activity.paste.style.visibility = "visible";
+            activity.paste.value = '[[0, "start"]]';
+            const controller = createController(activity);
+            const event = makeEvent({ keyCode: KEYCODE.RETURN });
+
+            controller.__keyPressed(event);
+            expect(activity.pasted).not.toHaveBeenCalled();
+            expect(activity.paste.style.visibility).toBe("visible");
+            expect(event.preventDefault).toHaveBeenCalledTimes(1);
+
+            loading = false;
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.RETURN }));
+            expect(activity.pasted).toHaveBeenCalledTimes(1);
+            expect(activity.paste.style.visibility).toBe("hidden");
+        });
+
+        it("RETURN keeps an empty paste box visible while blocks are loading", () => {
+            let loading = true;
+            const activity = makeActivity();
+            activity.blocks.isLoading = jest.fn(() => loading);
+            activity.paste.style.visibility = "visible";
+            activity.paste.value = "";
+            const controller = createController(activity);
+            const event = makeEvent({ keyCode: KEYCODE.RETURN });
+
+            controller.__keyPressed(event);
+            expect(activity.pasted).not.toHaveBeenCalled();
+            expect(activity.paste.style.visibility).toBe("visible");
+            expect(event.preventDefault).toHaveBeenCalledTimes(1);
+
+            loading = false;
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.RETURN }));
+            expect(activity.pasted).not.toHaveBeenCalled();
+            expect(activity.paste.style.visibility).toBe("hidden");
         });
     });
     it("Cmd+V opens the paste box at the current scale", () => {
@@ -634,7 +772,7 @@ describe("KeyboardController", () => {
 
         it("resets inTempoWidget and moves blocks when tempo widget is closed", () => {
             const activity = makeActivity();
-            activity.blocks.activeBlock = { id: "block-1" };
+            activity.blocks.activeBlock = 0;
             const controller = createController(activity);
 
             // First simulate tempo widget open
@@ -919,6 +1057,33 @@ describe("KeyboardController", () => {
             expect(activity.blocksContainer.y).toBe(0);
         });
 
+        it("scrolls by CSS pixels at device pixel ratio 2", () => {
+            // Same 800x600 CSS canvas with a 1600x1200 backing store.
+            const activity = makeActivity({
+                turtleBlocksScale: 2,
+                canvas: { width: 1600, height: 1200 }
+            });
+            const controller = createController(activity);
+
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.PAGE_UP }));
+            expect(activity.blocksContainer.y).toBe(300);
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.PAGE_DOWN }));
+            expect(activity.blocksContainer.y).toBe(0);
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.END }));
+            expect(activity.blocksContainer.y).toBe(-100 + 300);
+
+            const savedDisplay = disableHorizScrollIcon.style.display;
+            disableHorizScrollIcon.style.display = "block";
+            try {
+                controller.__keyPressed(makeEvent({ keyCode: 220, key: "\\" }));
+                expect(activity.blocksContainer.x).toBe(-80);
+                controller.__keyPressed(makeEvent({ keyCode: 191, key: "/" }));
+                expect(activity.blocksContainer.x).toBe(0);
+            } finally {
+                disableHorizScrollIcon.style.display = savedDisplay;
+            }
+        });
+
         it("brings all blocks home when there is no active block or palette", () => {
             const activity = makeActivity();
             const controller = createController(activity);
@@ -948,6 +1113,91 @@ describe("KeyboardController", () => {
             expect(() => {
                 controller.__keyPressed(makeEvent({ keyCode: KEYCODE.UP }));
             }).not.toThrow();
+        });
+    });
+
+    describe.each([
+        ["Ctrl+F", "ctrlKey"],
+        ["Cmd+F", "metaKey"]
+    ])("block search shortcut (%s)", (_shortcut, modifier) => {
+        let activity, controller;
+
+        beforeEach(() => {
+            activity = makeActivity();
+            activity.searchWidget.focus = jest.fn();
+            activity.searchController = { showSearchWidget: jest.fn() };
+            controller = createController(activity);
+        });
+
+        it("opens Block Search when it is hidden", () => {
+            const event = makeEvent({ keyCode: 70, [modifier]: true });
+
+            controller.__keyPressed(event);
+
+            expect(event.preventDefault).toHaveBeenCalledTimes(1);
+            expect(activity.searchController.showSearchWidget).toHaveBeenCalledTimes(1);
+        });
+
+        it("focuses Block Search when it is visible", () => {
+            activity.searchWidget.style.visibility = "visible";
+            const event = makeEvent({ keyCode: 70, [modifier]: true });
+
+            controller.__keyPressed(event);
+
+            expect(event.preventDefault).toHaveBeenCalledTimes(1);
+            expect(activity.searchWidget.focus).toHaveBeenCalledTimes(1);
+            expect(activity.searchController.showSearchWidget).not.toHaveBeenCalled();
+        });
+
+        describe.each(["hidden", "visible"])("when Block Search is %s", visibility => {
+            it.each([
+                [
+                    "Alt is held",
+                    event => {
+                        event.altKey = true;
+                    }
+                ],
+                [
+                    "Shift is held",
+                    event => {
+                        event.shiftKey = true;
+                    }
+                ],
+                [
+                    "the keyboard is disabled",
+                    () => {
+                        activity.keyboardEnableFlag = false;
+                    }
+                ],
+                [
+                    "a modal is visible",
+                    () => {
+                        elementRegistry.lilypondModal.style.display = "block";
+                    }
+                ],
+                [
+                    "a text input is active",
+                    () => {
+                        activity.isInputON = true;
+                    }
+                ],
+                [
+                    "a widget window is open",
+                    () => {
+                        window.widgetWindows.openWindows = { tempo: true };
+                    }
+                ]
+            ])("leaves browser find available when %s", (_condition, setUp) => {
+                activity.searchWidget.style.visibility = visibility;
+                const event = makeEvent({ keyCode: 70, [modifier]: true });
+                setUp(event);
+
+                controller.__keyPressed(event);
+
+                expect(event.preventDefault).not.toHaveBeenCalled();
+                expect(activity.searchController.showSearchWidget).not.toHaveBeenCalled();
+                expect(activity.searchWidget.focus).not.toHaveBeenCalled();
+            });
         });
     });
 });

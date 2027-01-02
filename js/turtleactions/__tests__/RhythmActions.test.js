@@ -32,7 +32,8 @@ describe("setupRhythmActions", () => {
         global.getMeasurePosition = getMeasurePosition;
 
         global.Singer = {
-            processNote: jest.fn()
+            processNote: jest.fn(),
+            dropReplayedTieNote: jest.fn()
         };
 
         global.MusicBlocks = { isRun: false };
@@ -87,6 +88,10 @@ describe("setupRhythmActions", () => {
                 dispatchEvent: jest.fn()
             },
             logo: {
+                constructListenerName: Logo.constructListenerName,
+                stage: {
+                    removeEventListener: jest.fn()
+                },
                 clearNoteParams: jest.fn(),
                 setDispatchBlock: jest.fn(),
                 setTurtleListener: jest.fn(),
@@ -100,6 +105,19 @@ describe("setupRhythmActions", () => {
 
         setupRhythmActions(activity);
     });
+
+    const getDotListenerName = (blk, occurrence = 0) => {
+        const prefix = `_dot_0_${blk === undefined ? "none" : blk}_`;
+
+        return activity.logo.setTurtleListener.mock.calls
+            .map(call => call[1])
+            .filter(
+                name =>
+                    typeof name === "string" &&
+                    name.startsWith(prefix) &&
+                    /^\d+$/.test(name.slice(prefix.length))
+            )[occurrence];
+    };
 
     it("sets beat and measure to 0 when pickup not crossed", () => {
         Singer.RhythmActions.playNote(1, "note", 0, 1);
@@ -362,6 +380,16 @@ describe("setupRhythmActions", () => {
         Singer.RhythmActions.playNote(4, "note", 0, 1);
 
         expect(targetTurtle.singer.noteValue[1]).toBeCloseTo(0.125);
+    });
+
+    it.each([
+        ["Dot", "doRhythmicDot", 1, 750],
+        ["Multiply note value", "multiplyNoteValue", 2, 1000]
+    ])("makes a Milliseconds note longer inside %s", (_name, action, factor, milliseconds) => {
+        Singer.RhythmActions[action](factor, 0, 1);
+        Singer.RhythmActions.playNote(500, "osctime", 0, 2);
+
+        expect(1 / targetTurtle.singer.noteValue[2]).toBeCloseTo(milliseconds);
     });
 
     it("pushes to both neighbor beat arrays with correct values when nextBeat is valid", () => {
@@ -760,32 +788,32 @@ describe("setupRhythmActions", () => {
         expect(targetTurtle.singer.dotCount).toBe(1);
         const outerBeatFactor = targetTurtle.singer.beatFactor;
         expect(outerBeatFactor).not.toBe(1);
-        const outerListener = listeners["_dot_0_1"];
+        const outerListener = listeners[getDotListenerName(1)];
         expect(outerListener).toBeDefined();
 
         // Clear recorded listener so we can check if invalid inner block registers one
-        delete listeners["_dot_0_1"];
+        delete listeners[getDotListenerName(1)];
 
         // Invalid inner block 2 with Infinity
         Singer.RhythmActions.doRhythmicDot(Infinity, 0, 2);
         expect(activity.errorMsg).toHaveBeenCalledWith("Dot value must be a finite number.", 2);
         expect(targetTurtle.singer.dotCount).toBe(1);
         expect(targetTurtle.singer.beatFactor).toBe(outerBeatFactor);
-        expect(listeners["_dot_0_2"]).toBeUndefined();
+        expect(activity.logo.setTurtleListener).toHaveBeenCalledTimes(1);
 
         // Invalid inner block 3 with NaN
         Singer.RhythmActions.doRhythmicDot(NaN, 0, 3);
         expect(activity.errorMsg).toHaveBeenCalledWith("Dot value must be a finite number.", 3);
         expect(targetTurtle.singer.dotCount).toBe(1);
         expect(targetTurtle.singer.beatFactor).toBe(outerBeatFactor);
-        expect(listeners["_dot_0_3"]).toBeUndefined();
+        expect(activity.logo.setTurtleListener).toHaveBeenCalledTimes(1);
 
         // Invalid inner block 4 with -Number.MIN_VALUE
         Singer.RhythmActions.doRhythmicDot(-Number.MIN_VALUE, 0, 4);
         expect(activity.errorMsg).toHaveBeenCalledWith("Dot value must be a finite number.", 4);
         expect(targetTurtle.singer.dotCount).toBe(1);
         expect(targetTurtle.singer.beatFactor).toBe(outerBeatFactor);
-        expect(listeners["_dot_0_4"]).toBeUndefined();
+        expect(activity.logo.setTurtleListener).toHaveBeenCalledTimes(1);
 
         // Teardown outer block
         outerListener();
@@ -806,20 +834,20 @@ describe("setupRhythmActions", () => {
         Singer.RhythmActions.doRhythmicDot(1, 0, 1);
         expect(targetTurtle.singer.dotCount).toBe(2);
         const intermediateBeatFactor = targetTurtle.singer.beatFactor;
-        expect(listeners["_dot_0_1"]).toBeDefined();
+        expect(listeners[getDotListenerName(1)]).toBeDefined();
 
         // Inner dot block: +2
         Singer.RhythmActions.doRhythmicDot(2, 0, 2);
         expect(targetTurtle.singer.dotCount).toBe(4);
-        expect(listeners["_dot_0_2"]).toBeDefined();
+        expect(listeners[getDotListenerName(2)]).toBeDefined();
 
         // Teardown inner dot block
-        listeners["_dot_0_2"]();
+        listeners[getDotListenerName(2)]();
         expect(targetTurtle.singer.dotCount).toBe(2);
         expect(targetTurtle.singer.beatFactor).toBeCloseTo(intermediateBeatFactor);
 
         // Teardown outer dot block
-        listeners["_dot_0_1"]();
+        listeners[getDotListenerName(1)]();
         expect(targetTurtle.singer.dotCount).toBe(1);
         expect(targetTurtle.singer.beatFactor).toBeCloseTo(2);
     });
@@ -865,6 +893,12 @@ describe("setupRhythmActions", () => {
                 }
             });
 
+            activity.logo.stage.removeEventListener.mockImplementation((name, callback) => {
+                if (stageEvents[name] === callback) {
+                    delete stageEvents[name];
+                }
+            });
+
             // Faithful implementation of stage.dispatchEvent
             activity.stage.dispatchEvent = jest.fn(signal => {
                 if (typeof signal === "string" && stageEvents[signal]) {
@@ -873,16 +907,8 @@ describe("setupRhythmActions", () => {
             });
         });
 
-        // Simulates clamp-end execution from logo.runStack (lines 2392-2400)
         function triggerClampEnd(hiddenBlockId) {
-            if (hiddenBlockId in endOfClampSignals) {
-                while (endOfClampSignals[hiddenBlockId].length > 0) {
-                    const signal = endOfClampSignals[hiddenBlockId].pop();
-                    if (signal !== null && signal !== undefined) {
-                        activity.stage.dispatchEvent(signal);
-                    }
-                }
-            }
+            Logo.dispatchClampSignals(endOfClampSignals[hiddenBlockId], activity.stage, listeners);
         }
 
         it("assigns distinct block-specific listener names preventing callback overwriting and ensures each clamp executes its own cleanup once", () => {
@@ -893,44 +919,52 @@ describe("setupRhythmActions", () => {
 
             // Outer Dot block (blk 10): 1 dot
             Singer.RhythmActions.doRhythmicDot(1, 0, 10);
-            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(10, 0, "_dot_0_10");
+            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(
+                10,
+                0,
+                getDotListenerName(10)
+            );
             expect(activity.logo.setTurtleListener).toHaveBeenCalledWith(
                 0,
-                "_dot_0_10",
+                getDotListenerName(10),
                 expect.any(Function)
             );
-            expect(listeners["_dot_0_10"]).toBeDefined();
-            expect(endOfClampSignals[11]).toEqual(["_dot_0_10"]);
+            expect(listeners[getDotListenerName(10)]).toBeDefined();
+            expect(endOfClampSignals[11]).toEqual([getDotListenerName(10)]);
             expect(targetTurtle.singer.dotCount).toBe(1);
             const outerBeatFactor = targetTurtle.singer.beatFactor;
 
             // Inner Dot block (blk 20): 2 dots
             Singer.RhythmActions.doRhythmicDot(2, 0, 20);
-            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(20, 0, "_dot_0_20");
+            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(
+                20,
+                0,
+                getDotListenerName(20)
+            );
             expect(activity.logo.setTurtleListener).toHaveBeenCalledWith(
                 0,
-                "_dot_0_20",
+                getDotListenerName(20),
                 expect.any(Function)
             );
 
             // CRITICAL: Outer listener must NOT be replaced/removed by inner listener registration
-            expect(listeners["_dot_0_10"]).toBeDefined();
-            expect(listeners["_dot_0_20"]).toBeDefined();
-            expect(endOfClampSignals[21]).toEqual(["_dot_0_20"]);
+            expect(listeners[getDotListenerName(10)]).toBeDefined();
+            expect(listeners[getDotListenerName(20)]).toBeDefined();
+            expect(endOfClampSignals[21]).toEqual([getDotListenerName(20)]);
             expect(targetTurtle.singer.dotCount).toBe(3);
 
             // Trigger inner clamp end (block 21)
             triggerClampEnd(21);
-            expect(activity.stage.dispatchEvent).toHaveBeenCalledWith("_dot_0_20");
+            expect(activity.stage.dispatchEvent).toHaveBeenCalledWith(getDotListenerName(20));
             expect(targetTurtle.singer.dotCount).toBe(1);
             expect(targetTurtle.singer.beatFactor).toBeCloseTo(outerBeatFactor);
 
             // Outer listener must remain registered and intact
-            expect(listeners["_dot_0_10"]).toBeDefined();
+            expect(listeners[getDotListenerName(10)]).toBeDefined();
 
             // Trigger outer clamp end (block 11)
             triggerClampEnd(11);
-            expect(activity.stage.dispatchEvent).toHaveBeenCalledWith("_dot_0_10");
+            expect(activity.stage.dispatchEvent).toHaveBeenCalledWith(getDotListenerName(10));
             expect(targetTurtle.singer.dotCount).toBe(0);
             expect(targetTurtle.singer.beatFactor).toBeCloseTo(1);
             expect(Number.isFinite(targetTurtle.singer.beatFactor)).toBe(true);
@@ -948,25 +982,22 @@ describe("setupRhythmActions", () => {
             Singer.RhythmActions.doRhythmicDot(2, 0, 20);
 
             // Names are distinct
-            expect(Object.keys(listeners)).toContain("_dot_0_10");
-            expect(Object.keys(listeners)).toContain("_dot_0_20");
+            expect(Object.keys(listeners)).toContain(getDotListenerName(10));
+            expect(Object.keys(listeners)).toContain(getDotListenerName(20));
             expect(Object.keys(listeners)).toHaveLength(2);
 
             // Dispatches are isolated: invoking inner signal does not invoke outer listener
-            const outerSpy = jest.fn(listeners["_dot_0_10"]);
-            const innerSpy = jest.fn(listeners["_dot_0_20"]);
-            listeners["_dot_0_10"] = outerSpy;
-            listeners["_dot_0_20"] = innerSpy;
-            stageEvents["_dot_0_10"] = outerSpy;
-            stageEvents["_dot_0_20"] = innerSpy;
+            const outerName = getDotListenerName(10);
+            const innerName = getDotListenerName(20);
 
             triggerClampEnd(21);
-            expect(innerSpy).toHaveBeenCalledTimes(1);
-            expect(outerSpy).not.toHaveBeenCalled();
+            expect(activity.stage.dispatchEvent.mock.calls).toEqual([[innerName]]);
+            expect(listeners[innerName]).toBeUndefined();
+            expect(listeners[outerName]).toBeDefined();
 
             triggerClampEnd(11);
-            expect(innerSpy).toHaveBeenCalledTimes(1);
-            expect(outerSpy).toHaveBeenCalledTimes(1);
+            expect(activity.stage.dispatchEvent.mock.calls).toEqual([[innerName], [outerName]]);
+            expect(listeners[outerName]).toBeUndefined();
         });
 
         it("unwinds deeply nested dot blocks (3 levels) sequentially restoring state at each level", () => {
@@ -994,7 +1025,11 @@ describe("setupRhythmActions", () => {
             expect(targetTurtle.singer.dotCount).toBe(3);
 
             expect(Object.keys(listeners)).toEqual(
-                expect.arrayContaining(["_dot_0_1", "_dot_0_2", "_dot_0_3"])
+                expect.arrayContaining([
+                    getDotListenerName(1),
+                    getDotListenerName(2),
+                    getDotListenerName(3)
+                ])
             );
 
             // Unwind level 3
@@ -1013,7 +1048,7 @@ describe("setupRhythmActions", () => {
             expect(targetTurtle.singer.beatFactor).toBeCloseTo(1);
         });
 
-        it("handles recursive re-entry into the same Dot block ID with distinct listener names, preventing listener overwriting and correctly unwinding nested execution", () => {
+        it("keeps the outer Dot active until the shared exit is revisited", () => {
             activity.blocks.blockList = {
                 10: { connections: [null, 1, 2, 11] } // Dot block 10 with hidden clamp-end block 11
             };
@@ -1023,64 +1058,65 @@ describe("setupRhythmActions", () => {
 
             // Outer execution of Dot block 10 (+1 dot)
             Singer.RhythmActions.doRhythmicDot(1, 0, 10);
-            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(10, 0, "_dot_0_10");
+            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(
+                10,
+                0,
+                getDotListenerName(10)
+            );
             expect(activity.logo.setTurtleListener).toHaveBeenCalledWith(
                 0,
-                "_dot_0_10",
+                getDotListenerName(10),
                 expect.any(Function)
             );
-            expect(listeners["_dot_0_10"]).toBeDefined();
-            expect(endOfClampSignals[11]).toEqual(["_dot_0_10"]);
+            expect(listeners[getDotListenerName(10)]).toBeDefined();
+            expect(endOfClampSignals[11]).toEqual([getDotListenerName(10)]);
             expect(targetTurtle.singer.dotCount).toBe(1);
             const outerBeatFactor = targetTurtle.singer.beatFactor;
 
             // Recursive re-entry into the SAME Dot block 10 (+2 dots) before outer clamp ends
             Singer.RhythmActions.doRhythmicDot(2, 0, 10);
-            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(10, 0, "_dot_0_10_1");
+            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(
+                10,
+                0,
+                getDotListenerName(10, 1)
+            );
             expect(activity.logo.setTurtleListener).toHaveBeenCalledWith(
                 0,
-                "_dot_0_10_1",
+                getDotListenerName(10, 1),
                 expect.any(Function)
             );
 
             // CRITICAL: Both outer and inner listeners are retained; outer is NOT replaced
-            expect(listeners["_dot_0_10"]).toBeDefined();
-            expect(listeners["_dot_0_10_1"]).toBeDefined();
-            expect(endOfClampSignals[11]).toEqual(["_dot_0_10", "_dot_0_10_1"]);
+            expect(listeners[getDotListenerName(10)]).toBeDefined();
+            expect(listeners[getDotListenerName(10, 1)]).toBeDefined();
+            expect(endOfClampSignals[11]).toEqual([
+                getDotListenerName(10),
+                getDotListenerName(10, 1)
+            ]);
             expect(targetTurtle.singer.dotCount).toBe(3);
 
-            // Spy on both listeners to verify exact call counts and isolation
-            const outerSpy = jest.fn(listeners["_dot_0_10"]);
-            const innerSpy = jest.fn(listeners["_dot_0_10_1"]);
-            listeners["_dot_0_10"] = outerSpy;
-            listeners["_dot_0_10_1"] = innerSpy;
-            stageEvents["_dot_0_10"] = outerSpy;
-            stageEvents["_dot_0_10_1"] = innerSpy;
-
-            // Trigger clamp end of inner block (LIFO pop from endOfClampSignals[11])
-            const innerSignal = endOfClampSignals[11].pop();
-            expect(innerSignal).toBe("_dot_0_10_1");
-            activity.stage.dispatchEvent(innerSignal);
-
-            expect(innerSpy).toHaveBeenCalledTimes(1);
-            expect(outerSpy).not.toHaveBeenCalled();
+            const outerName = getDotListenerName(10);
+            const innerName = getDotListenerName(10, 1);
+            triggerClampEnd(11);
+            expect(endOfClampSignals[11]).toEqual([outerName]);
+            expect(activity.stage.dispatchEvent.mock.calls).toEqual([[innerName]]);
+            expect(listeners[innerName]).toBeUndefined();
+            expect(listeners[outerName]).toBeDefined();
             expect(targetTurtle.singer.dotCount).toBe(1);
             expect(targetTurtle.singer.beatFactor).toBeCloseTo(outerBeatFactor);
 
             // Trigger clamp end of outer block
-            const outerSignal = endOfClampSignals[11].pop();
-            expect(outerSignal).toBe("_dot_0_10");
-            activity.stage.dispatchEvent(outerSignal);
-
-            expect(innerSpy).toHaveBeenCalledTimes(1);
-            expect(outerSpy).toHaveBeenCalledTimes(1);
+            triggerClampEnd(11);
+            expect(endOfClampSignals[11]).toEqual([]);
+            expect(activity.stage.dispatchEvent.mock.calls).toEqual([[innerName], [outerName]]);
+            expect(listeners[outerName]).toBeUndefined();
             expect(targetTurtle.singer.dotCount).toBe(0);
             expect(targetTurtle.singer.beatFactor).toBeCloseTo(1);
             expect(Number.isFinite(targetTurtle.singer.dotCount)).toBe(true);
             expect(Number.isFinite(targetTurtle.singer.beatFactor)).toBe(true);
         });
 
-        it("unwinds deeply recursive executions (3 levels) of the same Dot block ID sequentially restoring state at each level", () => {
+        it("restores one of three Dot activations per visit to the same exit", () => {
             activity.blocks.blockList = {
                 5: { connections: [null, null, null, 55] }
             };
@@ -1103,58 +1139,62 @@ describe("setupRhythmActions", () => {
             expect(targetTurtle.singer.dotCount).toBe(3);
 
             expect(Object.keys(listeners)).toEqual(
-                expect.arrayContaining(["_dot_0_5", "_dot_0_5_1", "_dot_0_5_2"])
+                expect.arrayContaining([
+                    getDotListenerName(5),
+                    getDotListenerName(5, 1),
+                    getDotListenerName(5, 2)
+                ])
             );
-            expect(endOfClampSignals[55]).toEqual(["_dot_0_5", "_dot_0_5_1", "_dot_0_5_2"]);
+            expect(endOfClampSignals[55]).toEqual([
+                getDotListenerName(5),
+                getDotListenerName(5, 1),
+                getDotListenerName(5, 2)
+            ]);
 
             // Unwind level 3
-            const sig3 = endOfClampSignals[55].pop();
-            expect(sig3).toBe("_dot_0_5_2");
-            activity.stage.dispatchEvent(sig3);
+            triggerClampEnd(55);
             expect(targetTurtle.singer.dotCount).toBe(2);
             expect(targetTurtle.singer.beatFactor).toBeCloseTo(level2BeatFactor);
 
             // Unwind level 2
-            const sig2 = endOfClampSignals[55].pop();
-            expect(sig2).toBe("_dot_0_5_1");
-            activity.stage.dispatchEvent(sig2);
+            triggerClampEnd(55);
             expect(targetTurtle.singer.dotCount).toBe(1);
             expect(targetTurtle.singer.beatFactor).toBeCloseTo(level1BeatFactor);
 
             // Unwind level 1
-            const sig1 = endOfClampSignals[55].pop();
-            expect(sig1).toBe("_dot_0_5");
-            activity.stage.dispatchEvent(sig1);
+            triggerClampEnd(55);
             expect(targetTurtle.singer.dotCount).toBe(0);
             expect(targetTurtle.singer.beatFactor).toBeCloseTo(1);
         });
 
-        it("uses fallback listener name _dot_<turtle>_<blk> when blk is omitted or undefined and avoids collisions for concurrent invocations", () => {
+        it("uses unique dot listener names when blk is omitted, without reusing completed names", () => {
             Singer.RhythmActions.doRhythmicDot(1, 0, undefined);
-            expect(activity.logo.setTurtleListener).toHaveBeenCalledWith(
-                0,
-                "_dot_0_undefined",
-                expect.any(Function)
-            );
-
-            // Concurrent re-entry without blk yields a distinct suffixed name
             Singer.RhythmActions.doRhythmicDot(1, 0, undefined);
-            expect(activity.logo.setTurtleListener).toHaveBeenCalledWith(
-                0,
-                "_dot_0_undefined_1",
-                expect.any(Function)
-            );
 
-            // Once prior listeners are cleared, the base name is available again
-            delete targetTurtle.listeners["_dot_0_undefined"];
-            delete targetTurtle.listeners["_dot_0_undefined_1"];
+            const first = getDotListenerName(undefined);
+            const second = getDotListenerName(undefined, 1);
+
+            expect(first).toBeDefined();
+            expect(second).toBeDefined();
+            expect(first).not.toBe(second);
+
+            listeners[second]();
+            listeners[first]();
+
+            expect(Object.keys(listeners)).toHaveLength(0);
+            expect(targetTurtle.singer.dotCount).toBe(0);
 
             Singer.RhythmActions.doRhythmicDot(1, 0, undefined);
-            expect(activity.logo.setTurtleListener).toHaveBeenCalledWith(
-                0,
-                "_dot_0_undefined",
-                expect.any(Function)
-            );
+
+            const third = getDotListenerName(undefined, 2);
+
+            expect(third).toBeDefined();
+            expect(new Set([first, second, third]).size).toBe(3);
+
+            listeners[third]();
+
+            expect(targetTurtle.singer.dotCount).toBe(0);
+            expect(targetTurtle.singer.beatFactor).toBeCloseTo(1);
         });
     });
 
@@ -1213,12 +1253,12 @@ describe("setupRhythmActions", () => {
 
         // Nested context: valid outer dot, rejected inner dot, subsequent note calculation
         Singer.RhythmActions.doRhythmicDot(1, 0, 6);
-        const outerListener = listeners["_dot_0_6"];
+        const outerListener = listeners[getDotListenerName(6)];
         expect(outerListener).toBeDefined();
-        delete listeners["_dot_0_6"];
+        delete listeners[getDotListenerName(6)];
 
         Singer.RhythmActions.doRhythmicDot(NaN, 0, 7);
-        expect(listeners["_dot_0_7"]).toBeUndefined();
+        expect(listeners[getDotListenerName(7)]).toBeUndefined();
 
         Singer.RhythmActions.playNote(1, "note", 0, 8);
         // beatFactor is 2/3 (for 1 dot, duration factor 1.5), noteValue is 1 / (1 * (2/3)) = 1.5
@@ -1272,6 +1312,574 @@ describe("setupRhythmActions", () => {
             Singer.RhythmActions.multiplyNoteValue(factor, 0, 1);
             expect(targetTurtle.singer.beatFactor).toBe(2);
         });
+    });
+
+    it("restores the next note's timing after a nonzero subnormal beat factor", () => {
+        Singer.RhythmActions.multiplyNoteValue(1e200, 0, 1);
+        Singer.RhythmActions.multiplyNoteValue(1e123, 0, 2);
+        expect(targetTurtle.singer.beatFactor).toBe(1e-323);
+
+        const exit = activity.logo.setTurtleListener.mock.calls[1][2];
+        exit();
+        expect(targetTurtle.singer.beatFactor).toBe(1e-200);
+        exit();
+        expect(targetTurtle.singer.beatFactor).toBe(1);
+        expect(targetTurtle.singer.beatFactorValues).toEqual([]);
+
+        Singer.RhythmActions.playNote(4, "note", 0, 3);
+        expect(targetTurtle.singer.noteValue[3]).toBe(0.25);
+    });
+
+    it("preserves a Beat Factor edit made inside a multiplier", () => {
+        Singer.RhythmActions.multiplyNoteValue(2, 0, 1);
+        targetTurtle.singer.beatFactor = 0.75;
+        activity.logo.setTurtleListener.mock.calls[0][2]();
+        expect(targetTurtle.singer.beatFactor).toBe(1.5);
+    });
+
+    it.each([true, false])("restores timing when Stop closes Multiply first: %p", first => {
+        Singer.RhythmActions.multiplyNoteValue(2, 0, 1);
+        Singer.RhythmActions.doRhythmicDot(1, 0, 2);
+        const [multiply, dot] = activity.logo.setTurtleListener.mock.calls.map(call => call[2]);
+        const exits = first ? [multiply, dot] : [dot, multiply];
+        for (const exit of exits) exit();
+
+        expect(targetTurtle.singer.dotCount).toBe(0);
+        expect(targetTurtle.singer.beatFactor).toBe(1);
+        Singer.RhythmActions.playNote(4, "note", 0, 3);
+        expect(targetTurtle.singer.noteValue[3]).toBe(0.25);
+    });
+
+    it("preserves a Beat Factor edit when a Dot exits before Multiply", () => {
+        Singer.RhythmActions.doRhythmicDot(1, 0, 1);
+        Singer.RhythmActions.multiplyNoteValue(2, 0, 2);
+        const [dot, multiply] = activity.logo.setTurtleListener.mock.calls.map(call => call[2]);
+        targetTurtle.singer.beatFactor = 0.25;
+        dot();
+        multiply();
+        expect(targetTurtle.singer.beatFactor).toBe(0.75);
+    });
+
+    function setupStopMouse(exitBlocks, initial = 1) {
+        const { singer } = targetTurtle;
+        singer.beatFactor = initial;
+        singer.backward = [];
+        singer.dropPendingNotes = jest.fn();
+        targetTurtle.endOfClampSignals = {};
+        targetTurtle.butNotThese = {};
+        targetTurtle.listeners = {};
+        activity.blocks.blockList = {};
+        exitBlocks.forEach((exit, index) => {
+            activity.blocks.blockList[index + 1] = {
+                connections: [index || null, null, index + 2, exit]
+            };
+        });
+        Object.assign(activity.logo, {
+            turtles: activity.turtles,
+            blockList: activity.blocks.blockList,
+            deps: { utils: { last: global.last } },
+            stage: {
+                addEventListener: jest.fn(),
+                removeEventListener: jest.fn(),
+                dispatchEvent: name => targetTurtle.listeners[name]()
+            },
+            stepQueue: {},
+            _invalidateTurtleRun: jest.fn(),
+            setDispatchBlock: Logo.prototype.setDispatchBlock,
+            setTurtleListener: Logo.prototype.setTurtleListener,
+            dispatchUnissuedSignals: Logo.prototype.dispatchUnissuedSignals
+        });
+        return singer;
+    }
+
+    function expectStopRestoresTiming(singer, initial = 1) {
+        expect(singer.beatFactor).toBe(Number.MIN_VALUE);
+        Logo.prototype.stopTurtleRun.call(activity.logo, 0);
+        expect(singer.dotCount).toBe(0);
+        expect(singer.beatFactorValues).toEqual([]);
+        expect(singer.beatFactor).toBe(initial);
+        Singer.RhythmActions.playNote(4, "note", 0, 5);
+        expect(singer.noteValue[5]).toBe(1 / (4 * initial));
+    }
+
+    it.each([
+        [10, 1],
+        [10, 1.25],
+        [30, 1],
+        [50, 1]
+    ])(
+        "Stop Mouse restores timing with a half-dot exit at %i and initial beat factor %p",
+        (dotExit, initial) => {
+            const singer = setupStopMouse([dotExit, 40, 20], initial);
+            Singer.RhythmActions.doRhythmicDot(0.5, 0, 1);
+            Singer.RhythmActions.multiplyNoteValue(2 ** 600, 0, 2);
+            Singer.RhythmActions.multiplyNoteValue(2 ** 474, 0, 3);
+            expectStopRestoresTiming(singer, initial);
+        }
+    );
+
+    it("Stop Mouse restores timing when two half-dots exit before both multipliers", () => {
+        const singer = setupStopMouse([10, 20, 40, 30]);
+        Singer.RhythmActions.doRhythmicDot(0.5, 0, 1);
+        Singer.RhythmActions.doRhythmicDot(0.5, 0, 2);
+        Singer.RhythmActions.multiplyNoteValue(2 ** 600, 0, 3);
+        Singer.RhythmActions.multiplyNoteValue(2 ** 474, 0, 4);
+        expectStopRestoresTiming(singer);
+    });
+
+    it("Stop Mouse restores timing when Multiply exits before an inner Dot at the minimum", () => {
+        const singer = setupStopMouse([40, 30, 10, 20]);
+        Singer.RhythmActions.multiplyNoteValue(2 ** 600, 0, 1);
+        Singer.RhythmActions.multiplyNoteValue(2 ** 474, 0, 2);
+        Singer.RhythmActions.multiplyNoteValue(0.625, 0, 3);
+        expect(singer.beatFactor).toBe(2 * Number.MIN_VALUE);
+        Singer.RhythmActions.doRhythmicDot(54, 0, 4);
+        expectStopRestoresTiming(singer);
+    });
+
+    it("Stop Mouse preserves a Beat Factor edit when both multipliers exit before Dot", () => {
+        const singer = setupStopMouse([10, 20, 30]);
+        Singer.RhythmActions.multiplyNoteValue(2, 0, 1);
+        Singer.RhythmActions.multiplyNoteValue(4, 0, 2);
+        Singer.RhythmActions.doRhythmicDot(1, 0, 3);
+        singer.beatFactor = 0.25;
+        Logo.prototype.stopTurtleRun.call(activity.logo, 0);
+        expect(singer.beatFactorValues).toEqual([]);
+        expect(singer.dotCount).toBe(0);
+        expect(singer.beatFactor).toBe(3);
+    });
+
+    it("ignores a repeated multiply exit after the saved beat factors are exhausted", () => {
+        Singer.RhythmActions.multiplyNoteValue(2, 0, 1);
+        const exit = activity.logo.setTurtleListener.mock.calls[0][2];
+        exit();
+        exit();
+        expect(targetTurtle.singer.beatFactor).toBe(1);
+    });
+
+    it("rejects a nested multiplier that would round beatFactor to zero", () => {
+        activity.errorMsg = jest.fn();
+        activity.blocks.blockList = { 1: {}, 2: {} };
+        Singer.RhythmActions.multiplyNoteValue(1e200, 0, 1);
+        const outerExit = activity.logo.setTurtleListener.mock.calls[0][2];
+
+        Singer.RhythmActions.multiplyNoteValue(1e200, 0, 2);
+
+        expect(targetTurtle.singer.beatFactor).toBe(1e-200);
+        expect(targetTurtle.singer.beatFactorValues).toHaveLength(1);
+        expect(activity.logo.setDispatchBlock).toHaveBeenCalledTimes(1);
+        expect(activity.logo.setTurtleListener).toHaveBeenCalledTimes(1);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "The number in the Multiply note value block is too large. Try a smaller number.",
+            2
+        );
+
+        outerExit();
+        expect(targetTurtle.singer.beatFactor).toBe(1);
+        expect(targetTurtle.singer.beatFactorValues).toEqual([]);
+        Singer.RhythmActions.playNote(4, "note", 0, 3);
+        expect(targetTurtle.singer.noteValue[3]).toBe(0.25);
+    });
+
+    it("allows a multiplier that leaves the smallest positive beatFactor", () => {
+        targetTurtle.singer.beatFactor = 2 * Number.MIN_VALUE;
+        Singer.RhythmActions.multiplyNoteValue(2, 0, 1);
+        expect(targetTurtle.singer.beatFactor).toBe(Number.MIN_VALUE);
+        const exit = activity.logo.setTurtleListener.mock.calls[0][2];
+        exit();
+        expect(targetTurtle.singer.beatFactor).toBe(2 * Number.MIN_VALUE);
+    });
+
+    it("rejects a denormal factor that would make beatFactor Infinity", () => {
+        activity.errorMsg = jest.fn();
+
+        // 1 / 5e-324 overflows to Infinity, and the clamp-exit listener
+        // could then never restore beatFactor (Infinity * 5e-324 is
+        // still Infinity), poisoning the turtle clock permanently.
+        Singer.RhythmActions.multiplyNoteValue(5e-324, 0, 1);
+
+        expect(targetTurtle.singer.beatFactor).toBe(1);
+        expect(targetTurtle.singer.beatFactorValues).toEqual([]);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "The number in the Multiply note value block is too small. Try a bigger number.",
+            1
+        );
+        expect(activity.logo.setTurtleListener).not.toHaveBeenCalled();
+    });
+
+    it("rejects a tiny factor that would overflow ordinary note values", () => {
+        activity.errorMsg = jest.fn();
+
+        // 1 / 1e-308 leaves beatFactor at 1e308, where an ordinary
+        // quarter note overflows (4 * 1e308 === Infinity) so its note
+        // value reaches processNote as Infinity and the clock stalls.
+        Singer.RhythmActions.multiplyNoteValue(1e-308, 0, 1);
+
+        expect(targetTurtle.singer.beatFactor).toBe(1);
+        expect(targetTurtle.singer.beatFactorValues).toEqual([]);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "The number in the Multiply note value block is too small. Try a bigger number.",
+            1
+        );
+
+        // A quarter note played after the refused clamp still has a
+        // finite note value and reaches processNote finite.
+        Singer.RhythmActions.playNote(4, "note", 0, 1);
+        expect(targetTurtle.singer.noteValue[1]).toBe(0.25);
+        const callsBefore = global.Singer.processNote.mock.calls.length;
+        const listener = activity.logo.setTurtleListener.mock.calls[0][2];
+        listener();
+        expect(global.Singer.processNote.mock.calls).toHaveLength(callsBefore + 1);
+        expect(global.Singer.processNote.mock.calls[callsBefore][1]).toBe(4);
+    });
+
+    it("still accepts a factor that leaves headroom for ordinary note values", () => {
+        activity.errorMsg = jest.fn();
+
+        Singer.RhythmActions.multiplyNoteValue(1e-300, 0, 1);
+
+        expect(Number.isFinite(targetTurtle.singer.beatFactor)).toBe(true);
+        expect(targetTurtle.singer.beatFactor).toBeGreaterThan(9.9e299);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+    });
+
+    it("accepts a factor whose resulting beatFactor equals the cutoff exactly", () => {
+        activity.errorMsg = jest.fn();
+
+        // (MAX_VALUE / 512) / 2 is exactly Number.MAX_VALUE / 1024 (both
+        // divisions are by powers of two, so nothing rounds): the guard
+        // rejects only results strictly above the cutoff.
+        targetTurtle.singer.beatFactor = Number.MAX_VALUE / 512;
+        Singer.RhythmActions.multiplyNoteValue(2, 0, 1);
+
+        expect(targetTurtle.singer.beatFactor).toBe(Number.MAX_VALUE / 1024);
+        expect(targetTurtle.singer.beatFactorValues).toHaveLength(1);
+        activity.logo.setTurtleListener.mock.calls[0][2]();
+        expect(targetTurtle.singer.beatFactor).toBe(Number.MAX_VALUE / 512);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(activity.logo.setTurtleListener).toHaveBeenCalledTimes(1);
+    });
+
+    it("rejects a factor whose resulting beatFactor is just above the cutoff", () => {
+        activity.errorMsg = jest.fn();
+
+        // The factor just below 2 pushes the result one step past
+        // Number.MAX_VALUE / 1024, so the clamp is refused outright.
+        targetTurtle.singer.beatFactor = Number.MAX_VALUE / 512;
+        Singer.RhythmActions.multiplyNoteValue(2 - Number.EPSILON, 0, 1);
+
+        expect(targetTurtle.singer.beatFactor).toBe(Number.MAX_VALUE / 512);
+        expect(targetTurtle.singer.beatFactorValues).toEqual([]);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "The number in the Multiply note value block is too small. Try a bigger number.",
+            1
+        );
+        expect(activity.logo.setDispatchBlock).not.toHaveBeenCalled();
+        expect(activity.logo.setTurtleListener).not.toHaveBeenCalled();
+    });
+
+    it("asks for a smaller Multiply note value when a Milliseconds note overflows", () => {
+        activity.errorMsg = jest.fn();
+
+        // Multiply note value 1e306 makes 500 ms longer than a number can hold.
+        targetTurtle.singer.beatFactor = 1e-306;
+        Singer.RhythmActions.playNote(500, "osctime", 0, 1);
+
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block.",
+            1
+        );
+        expect(activity.logo.setTurtleListener).not.toHaveBeenCalled();
+    });
+
+    it("rejects a note whose scaled value overflows at a huge beatFactor", () => {
+        activity.errorMsg = jest.fn();
+
+        // A beatFactor the multiply guard accepts (below its cutoff) can
+        // still overflow a 1/2000 note: 2000 * 1.5e305 is
+        // Infinity, which would store a note value of 1 / Infinity === 0
+        // and hand processNote a zero beat duration.
+        targetTurtle.singer.beatFactor = 1.5e305;
+        Singer.RhythmActions.playNote(2000, "note", 0, 1);
+
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block.",
+            1
+        );
+        expect(targetTurtle.singer.inNoteBlock).toEqual([]);
+        expect(targetTurtle.singer.noteValue).toEqual({});
+        expect(activity.logo.setTurtleListener).not.toHaveBeenCalled();
+
+        // The same note at an ordinary beatFactor is stored finite.
+        targetTurtle.singer.beatFactor = 1;
+        expect(Singer.RhythmActions.playNote(2000, "note", 0, 1)).toBe(true);
+        expect(targetTurtle.singer.noteValue[1]).toBe(1 / 2000);
+        expect(activity.logo.setTurtleListener).toHaveBeenCalledTimes(1);
+    });
+
+    it("dispatches no beat actions for a note the scaled-value guard rejects", () => {
+        activity.errorMsg = jest.fn();
+
+        // Same overflowing note as above, but with an everybeat stack
+        // registered: validation runs before the beat dispatch, so a
+        // rejected note triggers no beat actions and leaves the beat
+        // position untouched.
+        targetTurtle.singer.beatList = ["everybeat"];
+        targetTurtle.singer.beatFactor = 1.5e305;
+        Singer.RhythmActions.playNote(2000, "note", 0, 1);
+
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block.",
+            1
+        );
+        expect(activity.stage.dispatchEvent).not.toHaveBeenCalled();
+        expect(activity.logo.clearNoteParams).not.toHaveBeenCalled();
+        expect(targetTurtle.singer.currentBeat).toBeNull();
+        expect(targetTurtle.singer.inNoteBlock).toEqual([]);
+    });
+
+    it("rejects a note whose stored reciprocal overflows when handed off", () => {
+        activity.errorMsg = jest.fn();
+
+        // 2048 * (MAX_VALUE / 2048) is exactly Number.MAX_VALUE: finite,
+        // so a finiteness check alone accepts it. But the stored
+        // reciprocal 1 / MAX_VALUE is subnormal, and reciprocating it
+        // when the note is handed to processNote gives Infinity, which
+        // converts back to a zero beat duration.
+        targetTurtle.singer.beatFactor = Number.MAX_VALUE / 2048;
+        Singer.RhythmActions.playNote(2048, "note", 0, 1);
+
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block.",
+            1
+        );
+        expect(targetTurtle.singer.inNoteBlock).toEqual([]);
+        expect(targetTurtle.singer.noteValue).toEqual({});
+        expect(activity.logo.setTurtleListener).not.toHaveBeenCalled();
+    });
+
+    it("rejects a note whose stored value is Infinity from a subnormal scaled value", () => {
+        activity.errorMsg = jest.fn();
+
+        // multiplyNoteValue accepts 1e308 (beatFactor becomes 1e-308,
+        // inside the cap). A new note of value 4 then scales to
+        // 0.25 * 1e-308 = 2.5e-309, subnormal, so the stored reciprocal
+        // 1 / 2.5e-309 is Infinity. The reciprocal check alone misses
+        // this: 1 / Infinity is 0, which is finite.
+        Singer.RhythmActions.multiplyNoteValue(1e308, 0, 1);
+        expect(targetTurtle.singer.beatFactor).toBe(1e-308);
+        activity.logo.setTurtleListener.mockClear();
+        expect(Singer.RhythmActions.playNote(4, "newnote", 0, 1)).toBe(false);
+
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block.",
+            1
+        );
+        expect(targetTurtle.singer.inNoteBlock).toEqual([]);
+        expect(targetTurtle.singer.noteValue).toEqual({});
+        expect(activity.logo.setTurtleListener).not.toHaveBeenCalled();
+    });
+
+    it("registers unique listeners for repeated swing activations", () => {
+        targetTurtle.singer.suppressOutput = false;
+        targetTurtle.singer.swing = [];
+        targetTurtle.singer.swingTarget = [];
+
+        Singer.RhythmActions.addSwing(1 / 24, 1 / 8, 0, 1);
+        Singer.RhythmActions.addSwing(1 / 16, 1 / 8, 0, 1);
+
+        const listeners = activity.logo.setTurtleListener.mock.calls;
+        expect(listeners).toHaveLength(2);
+        expect(listeners[0][1]).not.toBe(listeners[1][1]);
+    });
+
+    it("keeps the outer Swing active until the shared exit is revisited", () => {
+        const singer = setupStopMouse([11]);
+        singer.swing = [];
+        singer.swingTarget = [];
+        Singer.RhythmActions.addSwing(1 / 24, 1 / 8, 0, 1);
+        Singer.RhythmActions.addSwing(1 / 16, 1 / 8, 0, 1);
+
+        const signals = targetTurtle.endOfClampSignals[11];
+        const [outerName, innerName] = signals;
+        const outerListener = targetTurtle.listeners[outerName];
+        const innerListener = targetTurtle.listeners[innerName];
+        expect(singer.swing).toEqual([24, 16]);
+
+        Logo.dispatchClampSignals(signals, activity.logo.stage, targetTurtle.listeners);
+        innerListener();
+        expect(signals).toEqual([outerName]);
+        expect(singer.swing).toEqual([24]);
+        expect(singer.swingTarget).toEqual([8]);
+        expect(targetTurtle.listeners[innerName]).toBeUndefined();
+        expect(targetTurtle.listeners[outerName]).toBe(outerListener);
+
+        Logo.dispatchClampSignals(signals, activity.logo.stage, targetTurtle.listeners);
+        expect(singer.swing).toEqual([]);
+        expect(singer.swingTarget).toEqual([]);
+        expect(targetTurtle.listeners).toEqual({});
+        expect(activity.logo.stage.removeEventListener.mock.calls).toEqual([
+            [innerName, innerListener, false],
+            [outerName, outerListener, false]
+        ]);
+    });
+
+    it.each([false, true])(
+        "restores swing stacks and removes listeners when suppressOutput changes from %s",
+        initiallySuppressed => {
+            targetTurtle.singer.suppressOutput = initiallySuppressed;
+            targetTurtle.singer.swing = [32];
+            targetTurtle.singer.swingTarget = [8];
+            targetTurtle.listeners = {};
+            activity.logo.notation.notationSwing = jest.fn();
+            activity.logo.setTurtleListener.mockImplementation((_, name, callback) => {
+                targetTurtle.listeners[name] = callback;
+            });
+
+            Singer.RhythmActions.addSwing(1 / 24, 1 / 8, 0, 1);
+
+            targetTurtle.singer.suppressOutput = !initiallySuppressed;
+
+            const [, name, listener] = activity.logo.setTurtleListener.mock.calls[0];
+            listener();
+            listener();
+
+            expect(targetTurtle.singer.swing).toEqual([32]);
+            expect(targetTurtle.singer.swingTarget).toEqual([8]);
+            expect(targetTurtle.listeners[name]).toBeUndefined();
+            expect(activity.logo.stage.removeEventListener.mock.calls).toEqual([
+                [name, listener, false]
+            ]);
+        }
+    );
+
+    it("cleans modern dot listeners exactly once", () => {
+        targetTurtle.listeners = {};
+        targetTurtle.singer.dotCount = 0;
+        targetTurtle.singer.beatFactor = 1;
+
+        activity.logo.setTurtleListener.mockImplementation((_, name, callback) => {
+            targetTurtle.listeners[name] = callback;
+        });
+
+        Singer.RhythmActions.doRhythmicDot(1, 0, 10);
+        const outerBeatFactor = targetTurtle.singer.beatFactor;
+        Singer.RhythmActions.doRhythmicDot(2, 0, 10);
+
+        const [, outerName, outerListener] = activity.logo.setTurtleListener.mock.calls[0];
+        const [, innerName, innerListener] = activity.logo.setTurtleListener.mock.calls[1];
+
+        expect(outerName).not.toBe(innerName);
+
+        innerListener();
+        innerListener();
+
+        expect(targetTurtle.singer.dotCount).toBe(1);
+        expect(targetTurtle.singer.beatFactor).toBeCloseTo(outerBeatFactor);
+        expect(targetTurtle.listeners[innerName]).toBeUndefined();
+        expect(targetTurtle.listeners[outerName]).toBe(outerListener);
+
+        outerListener();
+
+        expect(targetTurtle.singer.dotCount).toBe(0);
+        expect(targetTurtle.singer.beatFactor).toBeCloseTo(1);
+        expect(Object.keys(targetTurtle.listeners)).toHaveLength(0);
+        expect(activity.logo.stage.removeEventListener.mock.calls).toEqual([
+            [innerName, innerListener, false],
+            [outerName, outerListener, false]
+        ]);
+    });
+
+    it.each(["swing", "dot"])("isolates concurrent %s listeners across two turtles", type => {
+        const makeTurtle = () => ({
+            listeners: {},
+            singer: {
+                suppressOutput: false,
+                swing: [],
+                swingTarget: [],
+                swingCarryOver: 0,
+                dotCount: 0,
+                beatFactorValues: [],
+                beatFactor: 1
+            }
+        });
+
+        const turtles = [makeTurtle(), makeTurtle()];
+
+        const stageEvents = new Map();
+        const stage = {
+            addEventListener: jest.fn((name, callback) => stageEvents.set(name, callback)),
+            removeEventListener: jest.fn((name, callback, capture) => {
+                if (capture === false && stageEvents.get(name) === callback) {
+                    stageEvents.delete(name);
+                }
+            }),
+            dispatchEvent: jest.fn(name => stageEvents.get(name)?.())
+        };
+
+        activity.stage = stage;
+        activity.logo.stage = stage;
+        activity.blocks.blockList = { 10: {} };
+        activity.turtles.ithTurtle.mockImplementation(index => turtles[index]);
+        activity.logo.setTurtleListener.mockImplementation(
+            Logo.prototype.setTurtleListener.bind({ turtles: activity.turtles, stage })
+        );
+
+        const activate = index => {
+            if (type === "swing") {
+                Singer.RhythmActions.addSwing(1 / 24, 1 / 8, index, 10);
+            } else {
+                Singer.RhythmActions.doRhythmicDot(1, index, 10);
+            }
+        };
+
+        activate(0);
+        activate(1);
+
+        const [firstName] = Object.keys(turtles[0].listeners);
+        const [secondName] = Object.keys(turtles[1].listeners);
+
+        expect(firstName).not.toBe(secondName);
+        const firstListener = turtles[0].listeners[firstName];
+        const secondListener = turtles[1].listeners[secondName];
+        expect(activity.logo.setDispatchBlock.mock.calls).toEqual([
+            [10, 0, firstName],
+            [10, 1, secondName]
+        ]);
+        expect(stage.addEventListener.mock.calls).toEqual([
+            [firstName, firstListener, false],
+            [secondName, secondListener, false]
+        ]);
+
+        const secondSwing = [...turtles[1].singer.swing];
+        const secondDotCount = turtles[1].singer.dotCount;
+        const secondBeatFactor = turtles[1].singer.beatFactor;
+
+        stage.dispatchEvent(firstName);
+        expect(stageEvents.has(firstName)).toBe(false);
+        expect(stageEvents.get(secondName)).toBe(secondListener);
+        stage.dispatchEvent(firstName);
+
+        expect(turtles[0].singer.swing).toEqual([]);
+        expect(turtles[0].singer.dotCount).toBe(0);
+        expect(turtles[0].singer.beatFactor).toBeCloseTo(1);
+        expect(turtles[1].singer.swing).toEqual(secondSwing);
+        expect(turtles[1].singer.dotCount).toBe(secondDotCount);
+        expect(turtles[1].singer.beatFactor).toBe(secondBeatFactor);
+        expect(turtles[1].listeners[secondName]).toBeDefined();
+
+        stage.dispatchEvent(secondName);
+        expect(stageEvents.size).toBe(0);
+        expect(stage.removeEventListener.mock.calls).toEqual([
+            [firstName, firstListener, false],
+            [secondName, secondListener, false]
+        ]);
+
+        expect(turtles[1].singer.swing).toEqual([]);
+        expect(turtles[1].singer.dotCount).toBe(0);
+        expect(turtles[1].singer.beatFactor).toBeCloseTo(1);
+        expect(Object.keys(turtles[0].listeners)).toHaveLength(0);
+        expect(Object.keys(turtles[1].listeners)).toHaveLength(0);
     });
 
     it("adds swing when not suppressed", () => {
@@ -1473,7 +2081,11 @@ describe("setupRhythmActions", () => {
 
             Singer.RhythmActions.doRhythmicDot(1, 0, 5);
 
-            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(5, 0, "_dot_0_5");
+            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(
+                5,
+                0,
+                getDotListenerName(5)
+            );
         });
         it("doRhythmicDot does not dispatch or register a mouse listener when blk is absent from blockList and MusicBlocks is not running", () => {
             activity.blocks.blockList = {};
@@ -1491,7 +2103,7 @@ describe("setupRhythmActions", () => {
 
             Singer.RhythmActions.doRhythmicDot(1, 0, undefined);
 
-            expect(mockMouse.MB.listeners).toContain("_dot_0_undefined");
+            expect(mockMouse.MB.listeners).toContain(getDotListenerName(undefined));
         });
         it("doRhythmicDot does not throw or dispatch when MusicBlocks.isRun and mouse is null", () => {
             global.MusicBlocks.isRun = true;
@@ -1522,16 +2134,87 @@ describe("setupRhythmActions", () => {
             global.MusicBlocks.isRun = true;
             global.Mouse.getMouseFromTurtle = jest.fn(() => mockMouse);
 
-            Singer.RhythmActions.multiplyNoteValue(2, 0, undefined);
+            expect(Singer.RhythmActions.multiplyNoteValue(2, 0, undefined)).toBe(true);
 
             expect(mockMouse.MB.listeners).toContain("_multiplybeat_0");
         });
+        it.each([
+            [107, 1000],
+            [1, 0]
+        ])(
+            "keeps %i outer JavaScript multipliers active when rejecting %p",
+            async (depth, factor) => {
+                const RhythmBlocksAPI = require("../../js-export/API/RhythmBlocksAPI");
+                const api = new RhythmBlocksAPI();
+                const listeners = [];
+                global.MusicBlocks.isRun = true;
+                global.Mouse.getMouseFromTurtle = () => ({ MB: { listeners } });
+                activity.errorMsg = jest.fn();
+                api.turIndex = 0;
+                api.runCommand = (name, args) => Singer.RhythmActions[name](...args);
+                api.ENDFLOW = "ENDFLOW";
+                Object.defineProperty(api, "ENDFLOWCOMMAND", { get: () => listeners.pop() });
+
+                for (let i = 0; i < depth; i++) {
+                    Singer.RhythmActions.multiplyNoteValue(1000, 0);
+                }
+                const outerBeat = targetTurtle.singer.beatFactor;
+                expect(outerBeat).toBeGreaterThan(0);
+                const flow = jest.fn();
+                const originalInterface = global.JSInterface;
+                global.JSInterface = { validateArgs: (_, args) => args };
+                try {
+                    const end = await api.multiplyNoteValue(factor, flow);
+                    expect(listeners).toHaveLength(depth);
+                    expect(end).toBe("ENDFLOW");
+                } finally {
+                    global.JSInterface = originalInterface;
+                }
+                expect(flow).toHaveBeenCalledTimes(1);
+                expect(targetTurtle.singer.beatFactor).toBe(outerBeat);
+                expect(targetTurtle.singer.beatFactorValues).toHaveLength(depth);
+            }
+        );
+
         it("multiplyNoteValue does not throw or dispatch when MusicBlocks.isRun and mouse is null", () => {
             global.MusicBlocks.isRun = true;
             global.Mouse.getMouseFromTurtle = jest.fn(() => null);
 
             expect(() => Singer.RhythmActions.multiplyNoteValue(2, 0, undefined)).not.toThrow();
             expect(activity.logo.setDispatchBlock).not.toHaveBeenCalled();
+        });
+
+        it("registers independent nested exported swing listeners", () => {
+            targetTurtle.singer.swing = [];
+            targetTurtle.singer.swingTarget = [];
+
+            const mouse = { MB: { listeners: [] } };
+
+            global.MusicBlocks.isRun = true;
+            global.Mouse.getMouseFromTurtle = jest.fn(() => mouse);
+
+            Singer.RhythmActions.addSwing(1 / 24, 1 / 8, 0, undefined);
+            Singer.RhythmActions.addSwing(1 / 16, 1 / 8, 0, undefined);
+
+            const [outerName, innerName] = mouse.MB.listeners;
+
+            expect(mouse.MB.listeners).toHaveLength(2);
+            expect(outerName).not.toBe(innerName);
+
+            const callbacks = new Map(
+                activity.logo.setTurtleListener.mock.calls.map(([, name, callback]) => [
+                    name,
+                    callback
+                ])
+            );
+
+            callbacks.get(mouse.MB.listeners.pop())();
+            expect(targetTurtle.singer.swing).toEqual([24]);
+
+            callbacks.get(mouse.MB.listeners.pop())();
+            expect(targetTurtle.singer.swing).toEqual([]);
+            expect(targetTurtle.singer.swingTarget).toEqual([]);
+            expect(mouse.MB.listeners).toEqual([]);
         });
 
         it("addSwing dispatches block listener when blk is present in blockList", () => {
@@ -1541,7 +2224,16 @@ describe("setupRhythmActions", () => {
 
             Singer.RhythmActions.addSwing(2, 4, 0, 5);
 
-            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(5, 0, "_swing_0");
+            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(
+                5,
+                0,
+                expect.stringMatching(/^_swing_0_5_\d+$/)
+            );
+            expect(activity.logo.setTurtleListener).toHaveBeenCalledWith(
+                0,
+                activity.logo.setDispatchBlock.mock.calls[0][2],
+                expect.any(Function)
+            );
         });
         it("addSwing does not dispatch or register a mouse listener when blk is absent from blockList and MusicBlocks is not running", () => {
             targetTurtle.singer.swing = [];
@@ -1563,7 +2255,9 @@ describe("setupRhythmActions", () => {
 
             Singer.RhythmActions.addSwing(2, 4, 0, undefined);
 
-            expect(mockMouse.MB.listeners).toContain("_swing_0");
+            expect(mockMouse.MB.listeners).toContainEqual(
+                expect.stringMatching(/^_swing_0_none_\d+$/)
+            );
         });
         it("addSwing does not throw or dispatch when MusicBlocks.isRun and mouse is null", () => {
             targetTurtle.singer.swing = [];
@@ -1703,14 +2397,48 @@ describe("setupRhythmActions", () => {
 
             listener();
 
-            expect(Singer.processNote).toHaveBeenCalled();
-            // bpmFactor = TONEBPM / masterBPM = 120 / 60 = 2; waitSeconds = bpmFactor / rawDuration = 2 / 2 = 1
-            expect(targetTurtle.doWait).toHaveBeenCalledWith(1);
-            expect(targetTurtle.singer.turtleTime).toBeCloseTo(6);
+            // bpmFactor = TONEBPM / masterBPM = 120 / 60 = 2
+            expect(Singer.processNote).toHaveBeenCalledWith(activity, 2, false, 5, 0, undefined, 2);
+            // processNote waits and advances turtleTime; doing it here too made the rest late.
+            expect(targetTurtle.doWait).not.toHaveBeenCalled();
+            expect(targetTurtle.singer.turtleTime).toBe(5);
             expect(targetTurtle.singer.tie).toBe(false);
             expect(targetTurtle.singer.tieNotePitches).toEqual([]);
             expect(targetTurtle.singer.tieNoteExtras).toEqual([]);
             expect(targetTurtle.singer.notePitches[5]).toBeUndefined();
+        });
+
+        it("does not double-advance turtleTime or overwrite lag-compensated doWait from processNote", () => {
+            let listener;
+            activity.logo.setTurtleListener = jest.fn((_, __, cb) => {
+                listener = cb;
+            });
+            targetTurtle.doWait = jest.fn();
+            activity.blocks.blockList[5] = { name: "note" };
+
+            Singer.RhythmActions.doTie(0, 1);
+
+            targetTurtle.singer.inNoteBlock = [];
+            targetTurtle.singer.justCounting = [];
+            targetTurtle.singer.tieCarryOver = 4;
+            targetTurtle.singer.tieNotePitches = [["C", 4, 0, 261.63]];
+            targetTurtle.singer.tieNoteExtras = [5, ["sine"], 1, [1], [], undefined, false, 4, 1];
+            targetTurtle.singer.bpm = [];
+            targetTurtle.singer.turtleTime = 0;
+
+            // Simulate Singer.processNote advancing turtleTime by bpmFactor/duration (0.25)
+            // and applying lag compensation (turtleLag = 0.25 -> doWait(0)).
+            Singer.processNote.mockImplementationOnce(() => {
+                targetTurtle.singer.turtleTime += 0.25;
+                targetTurtle.doWait(0);
+            });
+
+            listener();
+
+            expect(Singer.processNote).toHaveBeenCalledWith(activity, 4, false, 5, 0, undefined, 1);
+            expect(targetTurtle.singer.turtleTime).toBeCloseTo(0.25);
+            expect(targetTurtle.doWait).toHaveBeenCalledTimes(1);
+            expect(targetTurtle.doWait).toHaveBeenCalledWith(0);
         });
 
         it("does not count the replayed carried-over note twice", () => {
@@ -1764,12 +2492,21 @@ describe("setupRhythmActions", () => {
 
             listener();
 
-            // bpmFactor = 120 / 80 = 1.5; waitSeconds = 1.5 / 2 = 0.75
-            expect(targetTurtle.doWait).toHaveBeenCalledWith(0.75);
-            expect(targetTurtle.singer.turtleTime).toBeCloseTo(0.75);
+            // bpmFactor = 120 / 80 = 1.5; passed to Singer.processNote without double-waiting here.
+            expect(Singer.processNote).toHaveBeenCalledWith(
+                activity,
+                2,
+                false,
+                5,
+                0,
+                undefined,
+                1.5
+            );
+            expect(targetTurtle.doWait).not.toHaveBeenCalled();
+            expect(targetTurtle.singer.turtleTime).toBe(0);
         });
 
-        it("uses rawDuration/1000 (not the bpm factor) as the wait when the tied note was osctime", () => {
+        it("passes rawDuration and isOsc=true to processNote without double-waiting when tied note was osctime", () => {
             let listener;
             activity.logo.setTurtleListener = jest.fn((_, __, cb) => {
                 listener = cb;
@@ -1789,8 +2526,17 @@ describe("setupRhythmActions", () => {
 
             listener();
 
-            expect(targetTurtle.doWait).toHaveBeenCalledWith(0.5);
-            expect(targetTurtle.singer.turtleTime).toBeCloseTo(0.5);
+            expect(Singer.processNote).toHaveBeenCalledWith(
+                activity,
+                500,
+                true,
+                5,
+                0,
+                undefined,
+                expect.any(Number)
+            );
+            expect(targetTurtle.doWait).not.toHaveBeenCalled();
+            expect(targetTurtle.singer.turtleTime).toBe(0);
         });
 
         it("does not wait or advance turtleTime when output is suppressed", () => {
@@ -2183,6 +2929,9 @@ describe("setupRhythmActions", () => {
                     activity.logo
                 );
                 activity.logo.doStopTurtles = Logo.prototype.doStopTurtles.bind(activity.logo);
+                activity.logo._resetExportSteps = Logo.prototype._resetExportSteps.bind(
+                    activity.logo
+                );
                 activity.logo.dispatchUnissuedSignals = Logo.prototype.dispatchUnissuedSignals.bind(
                     activity.logo
                 );

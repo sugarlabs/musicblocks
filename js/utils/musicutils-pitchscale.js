@@ -20,7 +20,7 @@
 
    NOTESYMBOLS, keySignatureToMode, getScaleAndHalfSteps,
    getSharpFlatPreference, pitchToNumber, getNoteFromInterval, numberToPitch,
-   getNoteFromSolfege, getNote, MusicUtilsPitchScale
+   getNoteFromSolfege, getNote, transposeInRatioTable, MusicUtilsPitchScale
  */
 
 // var, not const or let: a hoisted var in musicutils.js cannot redeclare a top-level const or let.
@@ -54,7 +54,8 @@ if (typeof module !== "undefined" && module.exports) {
         EQUIVALENTFLATS,
         EQUIVALENTSHARPS,
         EQUIVALENTNATURALS,
-        FIXEDSOLFEGE
+        FIXEDSOLFEGE,
+        LETTER_SEMITONES
     } = MusicUtilsConstants;
     var MusicUtilsI18n =
         (typeof window !== "undefined" && window.MusicUtilsI18n) ||
@@ -72,7 +73,8 @@ if (typeof module !== "undefined" && module.exports) {
         isCustomTemperament,
         TEMPERAMENT,
         PreDefinedTemperaments,
-        isEquallyTempered
+        isEquallyTempered,
+        getTemperament
     } = MusicUtilsTemperament;
     var MusicUtilsPitch =
         (typeof window !== "undefined" && window.MusicUtilsPitch) ||
@@ -100,6 +102,10 @@ if (typeof module !== "undefined" && module.exports) {
         getArticulation,
         getCustomNote
     } = MusicUtilsModeCore;
+    var UtilsLogic =
+        (typeof window !== "undefined" && window.UtilsLogic) ||
+        (typeof require !== "undefined" ? require("./utils-logic") : {});
+    var { clampNumber } = UtilsLogic;
 }
 
 var NOTESYMBOLS = {
@@ -118,6 +124,24 @@ var NOTESYMBOLS = {
  * @param {string} keySignature - The key signature string.
  * @returns {Array} An array containing the key and mode.
  */
+/**
+ * The tonic a Set Key block plays for a letter with a double accidental, which no key
+ * signature uses: the same pitch named as a key in NOTESSHARP (for 𝄪) or NOTESFLAT (for 𝄫),
+ * e.g. C𝄪 is D and F𝄫 is E♭. Null for anything else.
+ * @param {string} name - A tonic such as "C𝄪", "Fbb" or "Gx".
+ * @returns {string|null}
+ */
+var _enharmonicKeyForDoubleAccidental = name => {
+    const match = /^([A-G])(𝄪|x|##|♯♯|𝄫|bb|♭♭)$/u.exec(name);
+    if (match === null) {
+        return null;
+    }
+    const sharp = ["𝄪", "x", "##", "♯♯"].includes(match[2]);
+    const natural = LETTER_SEMITONES[match[1]];
+    const pitchClass = (natural + (sharp ? 2 : -2) + 12) % 12;
+    return (sharp ? NOTESSHARP : NOTESFLAT)[pitchClass];
+};
+
 var keySignatureToMode = keySignature => {
     // Convert from "A Minor" to "A" and "MINOR"
     if (typeof keySignature !== "string" || keySignature.trim() === "") {
@@ -156,6 +180,14 @@ var keySignatureToMode = keySignature => {
     } else if (key === "F" + FLAT) {
         parts = keySignature.split(" ");
         key = "F" + FLAT;
+    } else if (key === "E" + SHARP) {
+        // Like B♯, C♭ and F♭: not in NOTESSHARP or NOTESFLAT, so it fell through to the
+        // "invalid key" branch below and E♯ major played C major.
+        parts = keySignature.split(" ");
+        key = "E" + SHARP;
+    } else if (_enharmonicKeyForDoubleAccidental(key) !== null) {
+        // C𝄪 major used to play C major too.
+        key = _enharmonicKeyForDoubleAccidental(key);
     } else if (SOLFEGENAMES1.includes(key)) {
         // This conversion will be a bit iffy depending upon the current mode.
 
@@ -249,11 +281,12 @@ var getScaleAndHalfSteps = (keySignature, edo = 12) => {
         }
     } else if (halfSteps.length > 7) {
         // If there are more than 7 notes, we need to add accidentals.
-        for (let i = 0; i < halfSteps.length; i++) {
-            if (!solfege.includes(SOLFMAPPER[i])) {
-                solfege.push(SOLFMAPPER[i]);
+        for (let i = 0; i < halfSteps.length && i < SOLFMAPPER.length; i++) {
+            const mapped = SOLFMAPPER[i];
+            if (!solfege.includes(mapped)) {
+                solfege.push(mapped);
             } else {
-                solfege.push(SOLFMAPPER[i] + SHARP);
+                solfege.push(mapped + SHARP);
             }
 
             for (let j = 1; j < halfSteps[i]; j++) {
@@ -265,10 +298,13 @@ var getScaleAndHalfSteps = (keySignature, edo = 12) => {
         let n;
         let solf;
         for (let i = 0; i < halfSteps.length; i++) {
+            if (solfege.length >= SOLFMAPPER.length) {
+                break;
+            }
             n = 0;
             solf = SOLFMAPPER[solfege.length];
-            // Ensure there are no duplicates.
-            while (solfege.includes(solf)) {
+            // Ensure there are no duplicates without indexing past SOLFMAPPER.
+            while (solfege.includes(solf) && solfege.length + n + 1 < SOLFMAPPER.length) {
                 n += 1;
                 solf = SOLFMAPPER[solfege.length + n];
             }
@@ -313,6 +349,43 @@ var getSharpFlatPreference = keySignature => {
 };
 
 /**
+ * Where a letter with one sharp or flat sits in an EDO name table that leaves it out, for a
+ * table that spaces sharps and flats as meantone does (X♯ one chromatic step above X, the
+ * step being C→D minus E→F). 19 EDO writes E♯ and B♯ but not F♭ and C♭, which are the
+ * same pitches there; the 12-EDO fallback played F♭ as E and C♭ as B instead.
+ * @param {Array<string>} edoNames - generateNoteNames(edo).
+ * @param {string} name - A letter with one ♯ or ♭, e.g. "F♭".
+ * @returns {Array|null} [the table's name for that pitch, octave shift], or null.
+ */
+var _edoEnharmonicSlot = (edoNames, name) => {
+    const match = /^([A-G])([♯♭])$/u.exec(name);
+    if (match === null) {
+        return null;
+    }
+    const n = edoNames.length;
+    const at = letter => edoNames.indexOf(letter);
+    const chromatic = at("D") - at("C") - (at("F") - at("E"));
+    if (["C", "D", "E", "F"].some(letter => at(letter) === -1) || chromatic < 1) {
+        return null;
+    }
+    const meantone = ["C", "D", "E", "F", "G", "A", "B"].every(letter => {
+        const sharp = at(letter + SHARP);
+        const flat = at(letter + FLAT);
+        return (
+            at(letter) !== -1 &&
+            (sharp === -1 || sharp === (at(letter) + chromatic) % n) &&
+            (flat === -1 || flat === (at(letter) - chromatic + n) % n)
+        );
+    });
+    if (!meantone) {
+        return null;
+    }
+    const position = at(match[1]) + (match[2] === SHARP ? chromatic : -chromatic);
+    const octaveShift = Math.floor(position / n);
+    return [edoNames[position - octaveShift * n], octaveShift];
+};
+
+/**
  * Convert a pitch, octave, and key signature to a numeric representation.
  * @function
  * @param {string} pitch - The pitch name (e.g., C, D, E).
@@ -331,6 +404,26 @@ var pitchToNumber = (pitch, octave, keySignature, temperament) => {
         return 0;
     }
     const originalPitch = pitch;
+    const temperamentData = getTemperament(temperament);
+    if (
+        temperamentData &&
+        !isTrueEDO(temperament) &&
+        temperamentData.noteLabels &&
+        temperamentData.ratios
+    ) {
+        const normalizedPitch = originalPitch
+            .replace(/^([a-g])/, letter => letter.toUpperCase())
+            .replaceAll("#", SHARP)
+            .replaceAll("b", FLAT);
+        const noteIndex = temperamentData.noteLabels.indexOf(normalizedPitch);
+        if (noteIndex !== -1) {
+            const aIndex = temperamentData.noteLabels.indexOf("A");
+            return (
+                octave * temperamentData.ratios.length + noteIndex - (aIndex !== -1 ? aIndex : 0)
+            );
+        }
+    }
+
     // Check for flat, sharp, double flat, or double sharp.
     let transposition = 0;
     if (pitch.length > 1) {
@@ -385,10 +478,46 @@ var pitchToNumber = (pitch, octave, keySignature, temperament) => {
         }
     }
 
+    // Outside 12 EDO a solfege name is not in the step-name table, and its place in a
+    // 12-note octave (sol is 7) used to be counted as steps of the temperament: sol 4
+    // was G♯4 in 19 EDO. Name it by the letter it stands for in the key, as 12 EDO
+    // does below, keep its own accidental, and count that letter instead.
+    if (currentEDO !== 12 && !/^[a-g]$/i.test(pitch)) {
+        const obj = getScaleAndHalfSteps(keySignature);
+        let index = obj[1].indexOf(pitch.toLowerCase());
+        if (index === -1 && pitch.toLowerCase() in FIXEDSOLFEGE1) {
+            index = obj[0].indexOf(FIXEDSOLFEGE1[pitch.toLowerCase()]);
+        }
+        const letter = index !== -1 ? obj[0][index] : null;
+        const net =
+            letter === null
+                ? null
+                : transposition + (letter.length > 1 ? (letter[1] === FLAT ? -1 : 1) : 0);
+        if (letter !== null && Math.abs(net) <= 2) {
+            // The tables list positions from C, so a key that spells position 11 as C♭
+            // (or 0 as B♯) means the letter of the next (or previous) octave.
+            const octaveShift = Math.round(
+                (index - PITCHES.indexOf("A") - pitchToNumber(letter, 0, "C major", "equal")) / 12
+            );
+            // One sign for the letter's accidental and the solfege's together (E♭ and ♭
+            // make E𝄫): the step tables only know single symbols.
+            const signs = { "-2": DOUBLEFLAT, "-1": FLAT, "0": "", "1": SHARP, "2": DOUBLESHARP };
+            return pitchToNumber(
+                letter[0] + signs[net],
+                octave + octaveShift,
+                keySignature,
+                temperament
+            );
+        }
+    }
+
     // For EDO > 12, use the EDO-specific name table for ALL pitches
     // (naturals and accidentals alike) so that the A reference is
     // consistent with the table's natural positions.
-    if (currentEDO !== 12) {
+    if (
+        currentEDO !== 12 &&
+        !(temperamentData && temperamentData.noteLabels && !isTrueEDO(temperament))
+    ) {
         const names = generateNoteNames(currentEDO);
         let aIndex = names.indexOf("A");
         if (aIndex === -1) {
@@ -396,6 +525,16 @@ var pitchToNumber = (pitch, octave, keySignature, temperament) => {
             // Use its proportional position from 12-EDO (A is at index 9).
             aIndex = Math.round((9 / 12) * currentEDO);
         }
+        // The generated 31-EDO table places C♭ one slot before C and B♯
+        // one slot after B, so single accidentals follow a one-slot delta.
+        const naturalPos = names.indexOf(pitch.toUpperCase());
+        if (naturalPos !== -1) {
+            const unwrappedPos = naturalPos + transposition;
+            const octaveShift = Math.floor(unwrappedPos / currentEDO);
+            const edoPos = ((unwrappedPos % currentEDO) + currentEDO) % currentEDO;
+            return (octave + octaveShift) * currentEDO + edoPos - aIndex;
+        }
+
         const normalizedPitch = originalPitch
             .replace(/^([a-g])/, (_, letter) => letter.toUpperCase())
             .replaceAll("#", SHARP)
@@ -472,13 +611,53 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
         interval = INTERVAL_ALIASES[interval];
     }
 
-    const pitch1 = pitch.substring(0, 1);
     const parsed = parseNoteString(pitch);
-    const note1 = parsed[0];
-    const octave1 = parsed[1];
+    const rawNote = typeof parsed[0] === "string" ? parsed[0].trim().replace(/^[v^]{1,2}/, "") : "";
+    const solfegeMatch = rawNote.match(/^(do|re|mi|fa|sol|la|ti|si|ut)(.*)$/i);
+    let note1;
+    if (solfegeMatch) {
+        const syllable = solfegeMatch[1].toLowerCase();
+        const baseLetter =
+            syllable === "ut" ? "C" : syllable === "si" ? "B" : FIXEDSOLFEGE[syllable];
+        note1 = baseLetter + solfegeMatch[2];
+    } else {
+        note1 = rawNote.replace(/^([a-g])/, (_, letter) => letter.toUpperCase());
+    }
+    const octave1 = Number.isFinite(parsed[1]) ? parsed[1] : 4;
+    const pitch1 = note1.substring(0, 1);
     const number = pitchToNumber(note1, octave1, "C major", temperament);
     const pitches = ["C", "D", "E", "F", "G", "A", "B"];
     const priorAttrs = [DOUBLEFLAT, FLAT, "", SHARP, DOUBLESHARP];
+    const naturalIndex = priorAttrs.indexOf("");
+
+    const offsetToAccidental = offset => {
+        if (!Number.isFinite(offset)) {
+            return "";
+        }
+        if (offset < -2) {
+            return DOUBLEFLAT + FLAT.repeat(-offset - 2);
+        }
+        if (offset > 2) {
+            return DOUBLESHARP + SHARP.repeat(offset - 2);
+        }
+        return priorAttrs[naturalIndex + offset];
+    };
+
+    const accidentalToOffset = acc => {
+        let offset = 0;
+        for (const char of acc) {
+            if (char === FLAT || char === "b") {
+                offset -= 1;
+            } else if (char === SHARP || char === "#") {
+                offset += 1;
+            } else if (char === DOUBLEFLAT) {
+                offset -= 2;
+            } else if (char === DOUBLESHARP || char === "x" || char === "*") {
+                offset += 2;
+            }
+        }
+        return offset;
+    };
 
     /**
      * Find the note that corresponds to a major interval.
@@ -502,25 +681,27 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
         let note = numberToPitch(number + halfSteps, temperament);
         const num = interval.split(" ");
         const pitchIndex = pitches.indexOf(pitch1);
+        if (pitchIndex === -1) {
+            return [note[0], note[1]];
+        }
         let index = pitchIndex + Number(num[num.length - 1]) - 1;
         let octave = octave1;
         if (index > 6) {
-            index = index - 7;
-            octave = octave1 + 1;
+            octave += Math.floor(index / 7);
+            index = index % 7;
         }
         const id = pitches[index];
         if (note[0].substring(0, 1) === id) {
             return [note[0], octave];
-        } else if (note[0].substring(0, 1) !== id) {
+        } else {
             note = numberToPitchSharp(number + halfSteps, temperament);
             if (note[0] === id) {
                 return [note[0], octave];
             } else {
-                const steps = getNumber(id, octave) - getNumber(note1, octave1);
-                const naturalIndex = priorAttrs.indexOf("");
-                const attr = priorAttrs[naturalIndex + halfSteps - steps];
-                note = id + attr + "";
-                return [note, octave];
+                const refOctave = 4;
+                const steps =
+                    getNumber(id, refOctave + (octave - octave1)) - getNumber(note1, refOctave);
+                return [id + offsetToAccidental(halfSteps - steps), octave];
             }
         }
     };
@@ -535,7 +716,8 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
         const num = interval.split(" ");
         let majorNote;
         let accidental;
-        let index1;
+        const shiftAccidental = (noteName, delta) =>
+            offsetToAccidental(accidentalToOffset(noteName.substring(1)) + delta);
 
         if (
             interval === "minor 2" ||
@@ -545,13 +727,7 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
         ) {
             //Major intervals lowered by a half step become minor.
             majorNote = findMajorInterval("major " + num[num.length - 1]);
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-            if (index1 === 0) {
-                accidental = priorAttrs[index1] + FLAT;
-            } else {
-                accidental = priorAttrs[index1 - 1];
-            }
+            accidental = shiftAccidental(majorNote[0], -1);
         }
 
         // Diminished intervals for perfect intervals (lowered by half step)
@@ -566,41 +742,39 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
             }
 
             // Lowering by one half step
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-            if (index1 === 0) {
-                accidental = priorAttrs[index1] + FLAT;
-            } else {
-                accidental = priorAttrs[index1 - 1];
-            }
+            accidental = shiftAccidental(majorNote[0], -1);
         }
 
         // Special case: doubly diminished 5th (very diminished)
         else if (interval === "down-diminished 5") {
             majorNote = findMajorInterval("perfect 5");
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-
             // Lowering by Two half steps for "very diminished"
-            if (index1 <= 1) {
-                // If already at flat or double flat, add another flat
-                accidental = priorAttrs[0] + FLAT;
-            } else {
-                // Go down two accidentals in the array
-                accidental = priorAttrs[index1 - 2];
-            }
+            accidental = shiftAccidental(majorNote[0], -2);
         }
 
-        // Special case: diminished 2nd (from unison)
+        // A diminished 2nd sounds the same as the unison but is a second, so it
+        // takes the next letter name spelled at the root's pitch: C to D𝄫, E to F♭,
+        // E𝄪 to F♯. Work this out from pitch numbers in a fixed reference octave
+        // (since getNumber clamps octaves outside 0..10) rather than from the major
+        // 2nd, which can need more accidentals than priorAttrs holds (F𝄪♯ from E𝄪).
         else if (interval === "diminished 2") {
-            majorNote = findMajorInterval("perfect 1");
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-            if (index1 === 0) {
-                accidental = priorAttrs[index1] + FLAT;
-            } else {
-                accidental = priorAttrs[index1 - 1];
+            const rootIndex = pitches.indexOf(pitch1);
+            if (rootIndex === -1) {
+                const fallback = numberToPitch(number, temperament);
+                return [fallback[0], fallback[1]];
             }
+            const letter = pitches[(rootIndex + 1) % 7];
+            const octave = letter === "C" ? octave1 + 1 : octave1;
+            const normalizedRoot = note1
+                .replaceAll(SHARP + SHARP, DOUBLESHARP)
+                .replaceAll(FLAT + FLAT, DOUBLEFLAT);
+            const refOctave = 4;
+            const nextRefOctave = letter === "C" ? refOctave + 1 : refOctave;
+            const offset =
+                getNumber(normalizedRoot, refOctave, "equal") -
+                getNumber(letter, nextRefOctave, "equal");
+            accidental = offsetToAccidental(offset);
+            majorNote = [letter, octave];
         }
 
         // Handle standard diminished intervals not covered by microtonal cases
@@ -609,17 +783,10 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
             const perfectBased = ["4", "5", "8"].includes(intervalNum);
 
             majorNote = findMajorInterval((perfectBased ? "perfect " : "major ") + intervalNum);
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-
             // A diminished interval is a half step below the perfect one, but a
             // whole step below the major one, because the minor sits between them.
             const steps = perfectBased ? 1 : 2;
-            if (index1 - steps < 0) {
-                accidental = priorAttrs[0] + FLAT.repeat(steps - index1);
-            } else {
-                accidental = priorAttrs[index1 - steps];
-            }
+            accidental = shiftAccidental(majorNote[0], -steps);
         }
 
         // Augmented intervals for perfect intervals (raised by half step)
@@ -632,25 +799,13 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
             }
 
             // Raise by one half step
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-            if (index1 === 4) {
-                accidental = priorAttrs[index1] + SHARP;
-            } else {
-                accidental = priorAttrs[index1 + 1];
-            }
+            accidental = shiftAccidental(majorNote[0], 1);
         }
 
         // Special case: augmented unison
         else if (interval === "augmented 1") {
             majorNote = findMajorInterval("perfect 1");
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-            if (index1 === 4) {
-                accidental = priorAttrs[index1] + SHARP;
-            } else {
-                accidental = priorAttrs[index1 + 1];
-            }
+            accidental = shiftAccidental(majorNote[0], 1);
         }
 
         // Standard augmented intervals
@@ -671,13 +826,7 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
                 // Major-based augmented intervals
                 majorNote = findMajorInterval("major " + intervalNum);
             }
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-            if (index1 === 4) {
-                accidental = priorAttrs[index1] + SHARP;
-            } else {
-                accidental = priorAttrs[index1 + 1];
-            }
+            accidental = shiftAccidental(majorNote[0], 1);
         }
 
         // Handle "up-major" intervals (raised major)
@@ -687,16 +836,9 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
             interval === "up-major 6" ||
             interval === "up-major 7"
         ) {
-            let intervalNum;
-            intervalNum = interval.split(" ")[1];
+            const intervalNum = interval.split(" ")[1];
             majorNote = findMajorInterval("major " + intervalNum);
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-            if (index1 === 4) {
-                accidental = priorAttrs[index1] + SHARP;
-            } else {
-                accidental = priorAttrs[index1 + 1];
-            }
+            accidental = shiftAccidental(majorNote[0], 1);
         }
 
         // Handle "down-minor" intervals (lowered minor - like diminished)
@@ -707,15 +849,8 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
         ) {
             const intervalNum = interval.split(" ")[1];
             majorNote = findMajorInterval("major " + intervalNum);
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-
             // Lower by an additional half step (total of two half steps below major)
-            if (index1 <= 1) {
-                accidental = priorAttrs[0] + FLAT;
-            } else {
-                accidental = priorAttrs[index1 - 2]; // Go down two accidentals
-            }
+            accidental = shiftAccidental(majorNote[0], -2);
         }
 
         // Handle neutral/mid intervals (between major and minor)
@@ -727,13 +862,7 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
         ) {
             const intervalNum = interval.split(" ")[1];
             majorNote = findMajorInterval("major " + intervalNum);
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-            if (index1 === 0) {
-                accidental = priorAttrs[index1] + FLAT;
-            } else {
-                accidental = priorAttrs[index1 - 1];
-            }
+            accidental = shiftAccidental(majorNote[0], -1);
         }
 
         return [majorNote[0].substring(0, 1) + accidental + "", majorNote[1]];
@@ -753,6 +882,48 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
     } else {
         return findOtherIntervals(interval);
     }
+};
+
+/**
+ * Names a step of an equally tempered custom temperament the way getNote
+ * spells it: with the EDO's own names, counted from the starting pitch.
+ * The name stored on each step is the nearest 12-EDO pitch, which getNote
+ * reads as a different step outside 12 (in 10 steps, step 3 is stored as E
+ * and E is step 4), so Pitch Number played the wrong step or nothing.
+ * @param {string} temperament - A custom temperament.
+ * @param {number} steps - Its steps per octave.
+ * @param {string} [startPitch] - Its starting pitch, e.g. "C4".
+ * @param {number} pitchNumber - Steps above the starting pitch.
+ * @returns {Array|null} [name, octave], or null to use the stored names.
+ */
+const equalCustomPitch = (temperament, steps, startPitch, pitchNumber) => {
+    steps = Number(steps);
+    if (
+        !Number.isInteger(steps) ||
+        steps < 1 ||
+        steps === 12 ||
+        !Number.isInteger(pitchNumber) ||
+        !isEquallyTempered(temperament)
+    ) {
+        return null;
+    }
+    const names = generateNoteNames(steps);
+    const spell = name =>
+        typeof name === "string"
+            ? name.charAt(0).toUpperCase() +
+              name.slice(1).replaceAll("#", SHARP).replaceAll("b", FLAT)
+            : name;
+    let start = typeof startPitch === "string" ? parseNoteString(startPitch) : null;
+    if (start === null || !Number.isFinite(start[1]) || names.indexOf(spell(start[0])) === -1) {
+        const first = TEMPERAMENT[temperament]["0"];
+        start = Array.isArray(first) ? [first[1], Number(first[2])] : null;
+    }
+    if (start === null || !Number.isFinite(start[1]) || names.indexOf(spell(start[0])) === -1) {
+        return null;
+    }
+    const position = start[1] * steps + names.indexOf(spell(start[0])) + pitchNumber;
+    const index = ((position % steps) + steps) % steps;
+    return [names[index], (position - index) / steps];
 };
 
 /**
@@ -818,7 +989,9 @@ var numberToPitch = (i, temperament, startPitch, offset, activity) => {
                     aIndex = Math.round((9 / 12) * currentEDO);
                 }
                 const nameIndex = (((i + aIndex) % currentEDO) + currentEDO) % currentEDO;
-                return [edoNames[nameIndex], Math.floor((i + aIndex) / currentEDO) - n];
+                const noteName = edoNames[nameIndex];
+                const noteOctave = Math.floor((i + aIndex) / currentEDO) - n;
+                return [noteName, noteOctave + (noteName === "C" + FLAT ? 1 : 0)];
             }
         } else {
             pitchNumber = Math.floor(i - offset);
@@ -838,7 +1011,9 @@ var numberToPitch = (i, temperament, startPitch, offset, activity) => {
                     aIndex = Math.round((9 / 12) * currentEDO);
                 }
                 const nameIndex = (((i + aIndex) % currentEDO) + currentEDO) % currentEDO;
-                return [edoNames[nameIndex], Math.floor((i + aIndex) / currentEDO)];
+                const noteName = edoNames[nameIndex];
+                const noteOctave = Math.floor((i + aIndex) / currentEDO);
+                return [noteName, noteOctave + (noteName === "C" + FLAT ? 1 : 0)];
             }
         } else {
             pitchNumber = Math.floor(i - offset);
@@ -860,8 +1035,14 @@ var numberToPitch = (i, temperament, startPitch, offset, activity) => {
             temperament = "equal";
         }
         const octaveLength = TEMPERAMENT[temperament]["pitchNumber"];
-        const pitchIdx = pitchNumber % octaveLength;
+        // A pitch number below the starting pitch counts down from the top of
+        // the octave below; % alone gave a negative step that isn't in the table.
+        const pitchIdx = ((pitchNumber % octaveLength) + octaveLength) % octaveLength;
         const octaveFactor = Math.floor(pitchNumber / octaveLength);
+        const edoPitch = equalCustomPitch(temperament, octaveLength, startPitch, pitchNumber);
+        if (edoPitch !== null) {
+            return edoPitch;
+        }
 
         pitchNumber = pitchIdx + "";
         if (TEMPERAMENT[temperament][pitchNumber] === undefined) {
@@ -903,7 +1084,8 @@ var numberToPitch = (i, temperament, startPitch, offset, activity) => {
                 startPitch = startPitch.slice(0, -octMatch[1].length);
             }
             const normalized = startPitch.replace(/#/g, SHARP).replace(/b/g, FLAT);
-            const pos = noteNames.indexOf(normalized);
+            // Just intonation and Pythagorean write their sharps as "C#".
+            const pos = noteNames.findIndex(name => name.replace(/#/g, SHARP) === normalized);
             if (pos !== -1) {
                 startPos = pos;
             }
@@ -1001,6 +1183,8 @@ var getNoteFromSolfege = (
         offset = 0;
     }
 
+    // The key's offset, before the syllable's own accidental is added to it.
+    const keyOffset = offset;
     if (sharpFlat) {
         if (doubleSharp) {
             offset += 2;
@@ -1063,12 +1247,28 @@ var getNoteFromSolfege = (
         }
 
         let note = thisScale[index];
-        // In non-12 EDO temperaments, enharmonic spellings are distinct
-        // pitches, so the resolved note must honor the input's accidental.
-        // Use the already-parsed doubleSharp/normalizedNoteArg values rather
-        // than re-checking the raw noteArg, so ASCII ("##") and Unicode
-        // (DOUBLESHARP) double-sharp spellings resolve the same way.
-        if (octaveLength !== 12 && sharpFlat) {
+        const degreeName =
+            octaveLength !== 12 && movable
+                ? _movableDegreeName(keySignature, octaveLength, solfegePart, offset - keyOffset)
+                : null;
+        if (degreeName !== null) {
+            // getScaleAndHalfSteps() hands every natural tonic the flat list, so ti in
+            // G major came out G♭. 12 EDO respells it by the key later; outside 12 EDO
+            // G♭ and F♯ are different pitches, so take the degree from the scale this EDO
+            // builds for the key, the one Scalar Step walks. Its octave is the one that
+            // puts its letter nearest the 12-EDO note: C♭ for a B goes up one, B♯ for a
+            // C down one, and a 5-EDO scale that runs out of letters carries on above.
+            const letterPosition = (name, oct) => 7 * oct + "CDEFGAB".indexOf(name[0]);
+            octave += Math.round(
+                (letterPosition(note, octave) - letterPosition(degreeName, octave)) / 7
+            );
+            note = degreeName;
+        } else if (octaveLength !== 12 && sharpFlat) {
+            // In non-12 EDO temperaments, enharmonic spellings are distinct
+            // pitches, so the resolved note must honor the input's accidental.
+            // Use the already-parsed doubleSharp/normalizedNoteArg values rather
+            // than re-checking the raw noteArg, so ASCII ("##") and Unicode
+            // (DOUBLESHARP) double-sharp spellings resolve the same way.
             if (
                 doubleSharp ||
                 normalizedNoteArg.slice(-1) === "#" ||
@@ -1089,6 +1289,142 @@ var getNoteFromSolfege = (
     }
 
     return null;
+};
+
+/**
+ * The name movable Do gives a syllable outside 12 EDO: the degree of the scale the
+ * temperament builds for the key, moved by the syllable's own accidental. ti♯ in G
+ * major is F𝄪, which 19 EDO plays as G♭, not the G the 12-EDO lists give.
+ * @param {string} keySignature - The key, e.g. "G major".
+ * @param {number} edo - Pitches per octave.
+ * @param {string} syllable - The natural syllable, do to ti.
+ * @param {number} accidental - Chromatic steps the syllable adds (♯ +1, 𝄫 -2, …).
+ * @returns {string|null} The note name, or null when the scale isn't seven notes
+ *     or the temperament has no name for the altered degree.
+ */
+const _movableDegreeName = (keySignature, edo, syllable, accidental) => {
+    const buildScaleFn =
+        typeof buildScale === "function"
+            ? buildScale
+            : typeof require !== "undefined"
+              ? require("./musicutils-buildscale").buildScale
+              : null;
+    const scale = buildScaleFn ? buildScaleFn(keySignature, edo)[0] : [];
+    const degree = SOLFEGENAMES.indexOf(syllable);
+    // Any seven-note scale names its degrees, even when an EDO without double
+    // sharps spells one with a letter twice: E♯ major in 19 EDO is E♯ G♭ A♭ A♯ B♯
+    // D♭ E♭ (F𝄪 is G♭ there), and the 12-EDO fallback, F G A A♯ C D E, is
+    // another set of pitches.
+    if (scale.length !== 8 || degree === -1) {
+        return null;
+    }
+
+    const name = scale[degree];
+    let alteration = accidental;
+    for (const sign of name.slice(1)) {
+        alteration += { [SHARP]: 1, [FLAT]: -1, [DOUBLESHARP]: 2, [DOUBLEFLAT]: -2 }[sign] || 0;
+    }
+
+    if (Math.abs(alteration) > 2) {
+        return null;
+    }
+
+    // The name as the temperament's own table spells it: 31 EDO writes a double
+    // sharp as ♯♯. 19 EDO has no double sharps, so F𝄪 is the step a sharp is
+    // above F♯ again: G♭ there.
+    const names = generateNoteNames(edo);
+    const letter = name[0];
+    const sign = alteration > 0 ? SHARP : FLAT;
+    const spellings =
+        alteration === 0
+            ? [""]
+            : Math.abs(alteration) === 1
+              ? [sign]
+              : [alteration > 0 ? DOUBLESHARP : DOUBLEFLAT, sign + sign];
+    for (const accidentals of spellings) {
+        if (names.includes(letter + accidentals)) {
+            return letter + accidentals;
+        }
+    }
+
+    // 19 EDO writes E♯ and B♯ but not F♭ and C♭, the same pitches there: do♭ in C
+    // major is B♯, as the note C♭ is, not the 12-EDO B a step below it.
+    if (Math.abs(alteration) === 1) {
+        const slot = _edoEnharmonicSlot(names, letter + sign);
+        return slot === null ? null : slot[0];
+    }
+
+    const natural = names.indexOf(letter);
+    const single = names.indexOf(letter + sign);
+    if (Math.abs(alteration) === 2 && natural !== -1 && single !== -1) {
+        const n = names.length;
+        return names[(((2 * single - natural) % n) + n) % n];
+    }
+
+    return null;
+};
+
+/**
+ * Whether a temperament is a table of ratios whose pitches are not evenly spaced and
+ * not twelve to the octave, so semitones can't be counted as steps of the table.
+ * @param {string} temperament
+ * @returns {Object|null} The temperament, or null.
+ */
+const _unevenRatioTable = temperament => {
+    const t = getTemperament(temperament);
+    if (
+        t &&
+        t.isEDO === false &&
+        t.pitchNumber !== 12 &&
+        Array.isArray(t.noteLabels) &&
+        Array.isArray(t.ratios) &&
+        t.noteLabels.length === t.pitchNumber &&
+        t.ratios.length === t.pitchNumber
+    ) {
+        return t;
+    }
+    return null;
+};
+
+/**
+ * The pitch nearest to a note moved by semitones, in a ratio temperament whose pitches
+ * are not evenly spaced (1/3- and 1/4-comma meantone). An octave is 1200 cents there as
+ * anywhere and a semitone 100 of them, so this is what rounding semitones * edo / 12 to
+ * steps does in an EDO. Counting steps of an uneven table instead lands on the wrong
+ * pitch: in 1/4-comma meantone, C up a fifth was G♭ and up a major third E♭.
+ * @param {string} temperament
+ * @param {string} note - A note name.
+ * @param {number} octave - The octave of the note.
+ * @param {number} semitones - Semitones to move by.
+ * @returns {Array|null} [note, octave], or null when the temperament is not one of these
+ * or the note is not in its table.
+ */
+var transposeInRatioTable = (temperament, note, octave, semitones) => {
+    const t = _unevenRatioTable(temperament);
+    const index = t === null ? -1 : t.noteLabels.indexOf(note);
+    if (index === -1) {
+        return null;
+    }
+
+    const centsOf = i => 1200 * Math.log2(t.ratios[i]);
+    // Whole octaves only change the octave, so the search stays within one either way.
+    const target = centsOf(index) + 100 * (semitones % 12);
+    const targetOctave = octave + Math.trunc(semitones / 12);
+    let nearest = null;
+    let nearestDistance = Infinity;
+    for (let o = -2; o <= 2; o++) {
+        for (let i = 0; i < t.noteLabels.length; i++) {
+            const distance = Math.abs(1200 * o + centsOf(i) - target);
+            // Of two pitches within a cent of each other take the higher one, as
+            // Math.round does with half a step in an EDO: 6 semitones are 9.5 steps of
+            // 1/3-comma meantone, whose table is up to 0.6 cents off 19 EDO.
+            if (distance <= nearestDistance + 1) {
+                nearestDistance = distance;
+                nearest = [t.noteLabels[i], clampNumber(targetOctave + o, 0, 10, NaN)];
+            }
+        }
+    }
+    return nearest;
 };
 
 /**
@@ -1121,6 +1457,7 @@ function getNote(
     if (typeof noteArg === "number") {
         noteArg = noteArg.toString();
     }
+    const asWritten = [noteArg, octave, transposition, keySignature, movable, direction];
     if (temperament === undefined) {
         temperament = "equal";
     }
@@ -1132,6 +1469,7 @@ function getNote(
 
     let rememberFlat = false;
     let rememberSharp = false;
+    let numericPitchInput = false;
     let transpositionFloor = 0;
     let transpositionCents = 0;
 
@@ -1158,6 +1496,30 @@ function getNote(
     // Skip this conversion if transposition is already in EDO steps (non-equal temperaments).
     if (octaveLength !== 12 && !isAlreadyEdoSteps) {
         transpositionFloor = Math.round((transposition * octaveLength) / 12);
+    }
+
+    // Whole semitones of the transposition (transpositionFloor is in steps by now).
+    const wholeSemitones =
+        transposition < 0 ? -Math.floor(-transposition) : Math.floor(transposition);
+    if (transposition !== 0 && !isAlreadyEdoSteps && _unevenRatioTable(temperament) !== null) {
+        // Resolve the note itself, then move it by the whole semitones to the table's
+        // nearest pitch; the fraction stays cents, as everywhere else.
+        const base = getNote(
+            noteArg,
+            octave,
+            0,
+            keySignature,
+            movable,
+            direction,
+            errorMsg,
+            temperament,
+            false,
+            clampIndex
+        );
+        const moved = transposeInRatioTable(temperament, base[0], base[1], wholeSemitones);
+        if (moved !== null) {
+            return [moved[0], moved[1], transpositionCents === 0 ? 0 : transpositionCents];
+        }
     }
 
     if (typeof noteArg !== "number") {
@@ -1195,6 +1557,7 @@ function getNote(
     octave = Math.round(octave);
 
     if (typeof noteArg === "number") {
+        numericPitchInput = true;
         // Assume it is a pitch number.
         if (!keySignature) {
             keySignature = "C major";
@@ -1235,7 +1598,7 @@ function getNote(
     let articulation;
 
     if (
-        temperament in PreDefinedTemperaments ||
+        Object.prototype.hasOwnProperty.call(PreDefinedTemperaments, temperament) ||
         (isCustomTemperament(temperament) && isEquallyTempered(temperament))
     ) {
         // Check for double flat or double sharp. Since bb and x behave
@@ -1297,11 +1660,25 @@ function getNote(
             // would prematurely convert them to enharmonic equivalents and corrupt
             // the octave calculation.
             const edoNames = generateNoteNames(octaveLength);
-            const normalizedName = noteArg.replaceAll("#", SHARP).replaceAll("b", FLAT);
+            let normalizedName = noteArg.replaceAll("#", SHARP).replaceAll("b", FLAT);
+            // Fixed Do with an accidental names a letter: mi♯ is E♯. Resolving it in
+            // 12-EDO semitones instead gave F, a different pitch in 19 and 31 EDO.
+            const solfegeLetter = /^(do|re|mi|fa|sol|la|ti|si)([♯♭])$/u.exec(normalizedName);
+            if (!movable && solfegeLetter !== null) {
+                normalizedName =
+                    { do: "C", re: "D", mi: "E", fa: "F", sol: "G", la: "A", ti: "B", si: "B" }[
+                        solfegeLetter[1]
+                    ] + solfegeLetter[2];
+            }
             const edoIdx = edoNames.indexOf(normalizedName);
             const keyTonic = keySignature ? keySignatureToMode(keySignature)[0] : null;
+            const enharmonicSlot =
+                edoIdx === -1 ? _edoEnharmonicSlot(edoNames, normalizedName) : null;
             if (edoIdx !== -1) {
                 note = edoNames[edoIdx];
+            } else if (enharmonicSlot !== null) {
+                note = enharmonicSlot[0];
+                octave += enharmonicSlot[1];
             } else if (
                 normalizedName === "C" + FLAT &&
                 keyTonic === "C" + FLAT &&
@@ -1390,6 +1767,10 @@ function getNote(
             transpositionFloor = solfegeNote[2];
         }
 
+        if (octaveLength === 31 && !numericPitchInput && note === "C" + FLAT) {
+            octave -= 1;
+        }
+
         if (transpositionFloor && transpositionFloor !== 0) {
             let deltaOctave, deltaNote;
             if (transpositionFloor < 0) {
@@ -1426,6 +1807,10 @@ function getNote(
                     console.debug("note not found in EDO table? " + note);
                 }
             }
+        }
+
+        if (note === "C" + FLAT && (numericPitchInput || octaveLength === 31)) {
+            octave += 1;
         }
 
         // Try to find a note in the current keySignature
@@ -1496,6 +1881,7 @@ function getNote(
         note = getCustomNote(noteArg);
         const cleanNote = typeof note === "string" ? note.replace(/\(.*?\)/g, "") : note;
         let pitchNumber = null;
+        let fromOctave = null;
         // Ensure the temperament exists before accessing it
         if (TEMPERAMENT[temperament]) {
             for (const number in TEMPERAMENT[temperament]) {
@@ -1519,6 +1905,7 @@ function getNote(
                         } else {
                             pitchNumber = number;
                         }
+                        fromOctave = Number(ele[2]);
                         break;
                     }
                 }
@@ -1563,10 +1950,20 @@ function getNote(
             inOctave = inOctave + 1;
         }
         pitchNumber = pitchNumber + "";
-        if (TEMPERAMENT[temperament][pitchNumber].length > 3) {
-            note = TEMPERAMENT[temperament][pitchNumber][3];
+        const target = TEMPERAMENT[temperament][pitchNumber];
+        if (target.length > 3) {
+            note = target[3];
         } else {
-            note = TEMPERAMENT[temperament][pitchNumber][1];
+            note = target[1];
+        }
+        // Each step is stored with the octave of its own name, and a step's
+        // frequency is worked out from that octave (Synth.getCustomFrequency),
+        // so moving to a step whose name is in another octave moves the
+        // octave with it: in a temperament that starts on A4, three steps up
+        // from A4 is C5, not C4.
+        const toOctave = Number(target[2]);
+        if (Number.isFinite(fromOctave) && Number.isFinite(toOctave)) {
+            inOctave += toOctave - fromOctave;
         }
         octave = inOctave;
     } else {
@@ -1647,16 +2044,26 @@ function getNote(
         }
     }
 
-    if (octave < 1) {
-        return [note, 1, transpositionCents];
-    } else if (octave > 10) {
-        return [note, 10, transpositionCents];
-    } else {
-        return [note, octave, transpositionCents];
+    // A 12-step custom temperament names its black keys as flats, but there a
+    // sharp is the same step and plays it (Synth.getCustomFrequency), so spell
+    // the note as 12 EDO does: F♯ a step above E in G major, not G♭.
+    if (
+        octaveLength === 12 &&
+        isCustomTemperament(temperament) &&
+        typeof note === "string" &&
+        note in EQUIVALENTSHARPS
+    ) {
+        const spelled = getNote(...asWritten, null);
+        if (spelled[0] === EQUIVALENTSHARPS[note] && spelled[1] === octave) {
+            note = spelled[0];
+        }
     }
+
+    return [note, clampNumber(octave, 0, 10, octave), transpositionCents];
 }
 
 var MusicUtilsPitchScale = {
+    _enharmonicKeyForDoubleAccidental,
     NOTESYMBOLS,
     keySignatureToMode,
     getScaleAndHalfSteps,
@@ -1665,7 +2072,9 @@ var MusicUtilsPitchScale = {
     getNoteFromInterval,
     numberToPitch,
     getNoteFromSolfege,
-    getNote
+    getNote,
+    transposeInRatioTable,
+    _edoEnharmonicSlot
 };
 
 if (typeof module !== "undefined" && module.exports) {

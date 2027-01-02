@@ -14,7 +14,7 @@ const HELP_SVG_DATA_PREFIX = "data:image/svg+xml;base64,";
 
 /* global
 
-   _, docById, getMacroExpansion, HELPCONTENT,
+   _, docById, getMacroExpansion, HELPCONTENT, announceToScreenReader
 */
 /*
      Globals locations
@@ -45,27 +45,46 @@ class HelpWidget {
         this.isOpen = true;
         this._keydownHandler = null;
         this._usesCustomCard = !!customCard || !!blockHelpName;
+        this._useActiveBlock = !!useActiveBlock;
         this._standaloneBlockHelp = false;
+        this._highlightedElement = null;
+        this._tourOpenedAux = false;
+        this._togglingAuxFromTour = false;
+        this._auxToggleBtn = null;
+        this._onManualAuxToggle = () => {
+            if (!this._togglingAuxFromTour) {
+                this._tourOpenedAux = false;
+                this._detachAuxListener();
+            }
+        };
+        this._mobileBoundsActive = false;
 
         const widgetWindow = window.widgetWindows.windowFor(this, "help", "help", false);
         //widgetWindow.getWidgetBody().style.overflowY = "auto";
         // const canvasHeight = docById("myCanvas").getBoundingClientRect().height;
         widgetWindow.getWidgetBody().style.maxHeight = "70vh";
-        this.widgetWindow = widgetWindow;
-        widgetWindow.clear();
-        widgetWindow.getWidgetFrame().classList.add("help-widget-frame");
-        widgetWindow.getWidgetBody().classList.add("help-widget-body");
+        this._prepareWidgetWindow(widgetWindow);
         widgetWindow.show();
+        this._syncMobileFrameBounds();
+        announceToScreenReader(_("Help opened"), { source: "help-tour" });
         widgetWindow.onclose = () => {
             this.isOpen = false;
+            this._markWelcomeTourSeen();
+            this._clearTourHighlight();
+            if (widgetWindow._helpOwner === this) {
+                widgetWindow._helpOwner = null;
+            }
+            widgetWindow.onresize = null;
             if (this._keydownHandler) {
                 document.removeEventListener("keydown", this._keydownHandler);
                 this._keydownHandler = null;
             }
+            announceToScreenReader(_("Help closed"), { interrupt: true, source: "help-tour" });
             widgetWindow.destroy();
             // Trigger the hint only if they were on the first page of the tour
             if (
                 !this._usesCustomCard &&
+                !this._useActiveBlock &&
                 this.index === 0 &&
                 typeof this.activity.textMsg === "function"
             ) {
@@ -97,7 +116,120 @@ class HelpWidget {
 
         // Position center
         // Read widgetWindow when the timer fires: the block-help path replaces it first.
-        setTimeout(() => this.widgetWindow.sendToCenter(), 50);
+        setTimeout(() => {
+            this.widgetWindow.sendToCenter();
+            this._syncMobileFrameBounds();
+        }, 50);
+    }
+
+    /**
+     * Remembers that the welcome tour was closed so it does not reopen on
+     * every page load. Custom/block help cards are not the tour, so closing
+     * one does not set the flag.
+     * @private
+     * @returns {void}
+     */
+    _markWelcomeTourSeen() {
+        if (this._usesCustomCard || this._useActiveBlock) {
+            return;
+        }
+        try {
+            const storage = (this.activity && this.activity.storage) || localStorage;
+            if (storage && typeof storage.setItem === "function") {
+                storage.setItem("welcomeTourSeen", "true");
+            } else if (storage) {
+                storage.welcomeTourSeen = "true";
+            }
+            if (this.activity) {
+                this.activity.firstTimeUser = false;
+            }
+        } catch (e) {
+            // Storage may be unavailable (e.g. private browsing); closing
+            // the tour must still work, it may just show again next visit.
+        }
+    }
+
+    /**
+     * Applies help widget styling classes and mobile bounds synchronization to a WidgetWindow.
+     * @private
+     * @param {WidgetWindow} widgetWindow
+     * @returns {void}
+     */
+    _prepareWidgetWindow(widgetWindow) {
+        const previousOwner = widgetWindow._helpOwner;
+        if (previousOwner && previousOwner !== this) {
+            previousOwner.isOpen = false;
+            if (typeof previousOwner._clearTourHighlight === "function") {
+                previousOwner._clearTourHighlight();
+            }
+            if (previousOwner._keydownHandler) {
+                document.removeEventListener("keydown", previousOwner._keydownHandler);
+                previousOwner._keydownHandler = null;
+            }
+        }
+        widgetWindow._helpOwner = this;
+        this.widgetWindow = widgetWindow;
+        widgetWindow.clear();
+        widgetWindow.getWidgetFrame().classList.add("help-widget-frame");
+        widgetWindow.getWidgetBody().classList.add("help-widget-body");
+        widgetWindow.onresize = () => this._syncMobileFrameBounds();
+    }
+
+    /**
+     * Keeps the mobile help frame positioned below the toolbar and bounded to the remaining viewport height.
+     * @private
+     * @returns {void}
+     */
+    _syncMobileFrameBounds() {
+        if (this.isOpen === false) {
+            return;
+        }
+        const frame = this.widgetWindow?.getWidgetFrame?.();
+        if (!frame || !frame.style) {
+            return;
+        }
+        const isMobile =
+            typeof window !== "undefined" &&
+            typeof window.innerWidth === "number" &&
+            window.innerWidth > 0 &&
+            window.innerWidth <= 600;
+        if (!isMobile) {
+            frame.style.removeProperty("--help-toolbar-bottom");
+            if (this._mobileBoundsActive) {
+                this._mobileBoundsActive = false;
+                if (!this.widgetWindow?._maximized) {
+                    if (!frame.style.minWidth || frame.style.minWidth === "0px") {
+                        frame.style.minWidth = "470px";
+                    }
+                    const fRect = frame.getBoundingClientRect?.();
+                    if (
+                        typeof this.widgetWindow?.setPosition === "function" &&
+                        typeof window.innerHeight === "number" &&
+                        window.innerHeight > 0 &&
+                        fRect &&
+                        fRect.width > 0 &&
+                        fRect.height > 0
+                    ) {
+                        const navHeight = document.querySelector("nav")?.offsetHeight ?? 64;
+                        this.widgetWindow.setPosition(
+                            Math.max(0, (window.innerWidth - fRect.width) / 2),
+                            (window.innerHeight - fRect.height + navHeight) / 2
+                        );
+                    } else {
+                        this.widgetWindow?.sendToCenter?.();
+                    }
+                }
+            }
+            return;
+        }
+        const rawBottom =
+            typeof window.widgetWindows?._getToolbarBottom === "function"
+                ? window.widgetWindows._getToolbarBottom()
+                : 64;
+        const toolbarBottom = Number.isFinite(rawBottom) && rawBottom >= 0 ? rawBottom : 64;
+        frame.style.setProperty("--help-toolbar-bottom", `${toolbarBottom}px`);
+        frame.style.top = `${toolbarBottom}px`;
+        this._mobileBoundsActive = true;
     }
 
     /**
@@ -552,6 +684,48 @@ class HelpWidget {
         count.textContent = pageCount;
         bodyFragment.append(count);
 
+        const helpButtons = docById("helpButtonsDiv");
+        if (helpButtons) {
+            const hadJumpFocus =
+                document.activeElement && document.activeElement.id === "helpTourJump";
+            helpButtons.replaceChildren();
+            if (totalPages > 1) {
+                const jumpSelect = document.createElement("select");
+                jumpSelect.id = "helpTourJump";
+                jumpSelect.className = "help-tour-jump";
+                jumpSelect.setAttribute("aria-label", _("Jump to tour slide"));
+                HELPCONTENT.forEach((entry, idx) => {
+                    const option = document.createElement("option");
+                    option.value = String(idx);
+                    option.textContent = `${idx + 1}/${totalPages}: ${entry[0]}`;
+                    jumpSelect.append(option);
+                });
+                jumpSelect.value = String(page);
+                jumpSelect.onchange = () => {
+                    const nextPage = Number(jumpSelect.value);
+                    if (
+                        !Number.isInteger(nextPage) ||
+                        nextPage < 0 ||
+                        nextPage >= HELPCONTENT.length
+                    ) {
+                        return;
+                    }
+                    const prevArrow = docById("left-arrow");
+                    if (prevArrow) {
+                        prevArrow.classList.toggle("disabled", nextPage === 0);
+                    }
+                    this.widgetWindow.updateTitle(
+                        nextPage === 0 ? _("Take a tour") : HELPCONTENT[nextPage][0]
+                    );
+                    this._showPage(nextPage);
+                };
+                helpButtons.append(jumpSelect);
+                if (hadJumpFocus && typeof jumpSelect.focus === "function") {
+                    jumpSelect.focus();
+                }
+            }
+        }
+
         if (HELPCONTENT[page].length > 3) {
             const link = HELPCONTENT[page][3];
             const linkParagraph = document.createElement("p");
@@ -564,16 +738,13 @@ class HelpWidget {
             bodyFragment.append(linkParagraph);
         }
 
+        const rightArrowCell = docById("right-arrow");
         if ([_("Congratulations.")].includes(HELPCONTENT[page][0])) {
-            const cell = docById("right-arrow");
-
-            cell.onclick = () => {
+            rightArrowCell.onclick = () => {
                 this._prepareBlockList();
             };
         } else {
-            const cell = docById("right-arrow");
-            const leftArrow = docById("left-arrow");
-            cell.onclick = () => {
+            rightArrowCell.onclick = () => {
                 if (page >= HELPCONTENT.length - 1) {
                     return;
                 }
@@ -584,27 +755,36 @@ class HelpWidget {
                 this.widgetWindow.updateTitle(HELPCONTENT[page][0]);
                 this._showPage(page);
             };
+        }
+        if (page === 0) {
+            leftArrow.classList.add("disabled");
+        }
+        leftArrow.onclick = () => {
+            if (page > 0) {
+                page = page - 1;
+                leftArrow.classList.remove("disabled");
+                if (page === 0) {
+                    this.widgetWindow.updateTitle(_("Take a tour"));
+                } else {
+                    this.widgetWindow.updateTitle(HELPCONTENT[page][0]);
+                }
+                this._showPage(page);
+            }
             if (page === 0) {
                 leftArrow.classList.add("disabled");
             }
-            leftArrow.onclick = () => {
-                if (page > 0) {
-                    page = page - 1;
-                    leftArrow.classList.remove("disabled");
-                    if (page === 0) {
-                        this.widgetWindow.updateTitle(_("Take a tour"));
-                    } else {
-                        this.widgetWindow.updateTitle(HELPCONTENT[page][0]);
-                    }
-                    this._showPage(page);
-                }
-                if (page === 0) {
-                    leftArrow.classList.add("disabled");
-                }
-            };
-        }
+        };
 
         helpBody.append(bodyFragment);
+        const highlightedTarget = this._highlightTourTarget(title, HELPCONTENT[page][1]);
+        if (typeof announceToScreenReader === "function") {
+            const label = highlightedTarget
+                ? // TRANS: Announced by screen readers on a Take a Tour slide when a UI control is highlighted. Example: "4/37: Play, highlighted"
+                  _("%1: %2, highlighted").replace("%1", pageCount).replace("%2", title)
+                : // TRANS: Announced by screen readers on a Take a Tour slide without a highlighted control. Example: "1/37: Welcome to Music Blocks"
+                  _("%1: %2").replace("%1", pageCount).replace("%2", title);
+            announceToScreenReader(label, { interrupt: true, source: "help-tour" });
+        }
 
         this.widgetWindow.takeFocus();
     }
@@ -615,6 +795,7 @@ class HelpWidget {
      * @returns {void}
      */
     _setupCustomCard(card) {
+        this._clearTourHighlight();
         this._helpDiv.style.width = 100 + "%";
         this._helpDiv.replaceChildren(
             (() => {
@@ -707,6 +888,7 @@ class HelpWidget {
      * @returns {void}
      */
     _showBlockHelp(blockName) {
+        this._clearTourHighlight();
         const block = this.activity.blocks.protoBlockDict[blockName];
         if (!block) return;
         this._standaloneBlockHelp = true;
@@ -807,6 +989,281 @@ class HelpWidget {
             _("Congratulations."),
             _("Congratulations!")
         ].includes(title);
+    }
+
+    /**
+     * Checks whether a candidate element is currently rendered in the layout.
+     * @private
+     * @param {HTMLElement|null} el
+     * @returns {boolean}
+     */
+    _isElementVisible(el) {
+        if (!el) return false;
+        let current = el;
+        while (current) {
+            if (current.id === "aux-toolbar") {
+                // Controls inside #aux-toolbar are revealed automatically by _highlightTourTarget.
+                break;
+            }
+            if (
+                current.style &&
+                (current.style.display === "none" || current.style.visibility === "hidden")
+            ) {
+                return false;
+            }
+            if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+                const computed = window.getComputedStyle(current);
+                if (
+                    computed &&
+                    (computed.display === "none" ||
+                        computed.visibility === "hidden" ||
+                        computed.visibility === "collapse")
+                ) {
+                    return false;
+                }
+            }
+            if (current === document.body) break;
+            current = current.parentElement;
+        }
+        return true;
+    }
+
+    /**
+     * Returns the first visible element from candidates, or null when all
+     * candidates are missing or hidden.
+     * @private
+     * @param {...(HTMLElement|null|undefined)} candidates
+     * @returns {HTMLElement|null}
+     */
+    _pickVisibleElement(...candidates) {
+        const existing = candidates.filter(Boolean);
+        if (existing.length === 0) return null;
+        return existing.find(el => this._isElementVisible(el)) || null;
+    }
+
+    /**
+     * Looks up a DOM element by id via docById when available.
+     * @private
+     * @param {string} id
+     * @returns {HTMLElement|null}
+     */
+    _byId(id) {
+        return typeof docById === "function" ? docById(id) : document.getElementById(id);
+    }
+
+    /**
+     * Resolves the UI control corresponding to a Take a Tour slide title.
+     * @private
+     * @param {string} title
+     * @param {string} [description]
+     * @returns {HTMLElement|null}
+     */
+    _resolveTourTarget(title, description) {
+        const byId = id => this._byId(id);
+        const activity = this.activity;
+        const turtles = activity && activity.turtles;
+        const saveSelector = () =>
+            this._pickVisibleElement(byId("saveButton"), byId("saveButtonAdvanced"));
+
+        // Some locales (e.g. French "Enregistrer", Thai) translate Record and Save identically.
+        if (
+            title === _("Record") &&
+            title === _("Save") &&
+            description &&
+            description !== _("Record your project as video.")
+        ) {
+            return saveSelector();
+        }
+
+        switch (title) {
+            case _("Play"):
+                return byId("play");
+            case _("Stop"):
+                return byId("stop");
+            case _("Record"):
+                return byId("record");
+            case _("Toggle Fullscreen"):
+                return byId("FullScreen");
+            case _("New project"):
+                return byId("newFile");
+            case _("Load project from file"):
+                return byId("load");
+            case _("Save"):
+            case _("Save project"):
+                return saveSelector();
+            case _("Load samples from server"):
+                return this._pickVisibleElement(byId("planetIcon"), byId("planetIconDisabled"));
+            case _("Expand/collapse option toolbar"):
+                return byId("toggleAuxBtn");
+            case _("Help"):
+                return byId("helpIcon");
+            case _("Run slowly"):
+                return byId("runSlowlyIcon");
+            case _("Run step by step"):
+                return byId("runStepByStepIcon");
+            case _("Display statistics"):
+                return byId("displayStatsIcon");
+            case _("Load plugin"):
+                return byId("loadPluginIcon");
+            case _("Delete plugin"):
+                return byId("delPluginIcon");
+            case _("Enable scrolling"):
+                return this._pickVisibleElement(
+                    byId("enableHorizScrollIcon"),
+                    byId("disableHorizScrollIcon")
+                );
+            case _("Change theme"):
+                return byId("themeSelectIcon");
+            case _("Merge with current project"):
+                return byId("mergeWithCurrentIcon");
+            case _("Wrap Turtle"):
+                return byId("wrapTurtle");
+            case _("Set Pitch Preview"):
+                return byId("chooseKeyIcon");
+            case _("JavaScript Editor"):
+                return byId("toggleJavaScriptIcon");
+            case _("Restore"):
+                return byId("restoreIcon");
+            case _("Switch mode"):
+                return this._pickVisibleElement(byId("advancedMode"), byId("beginnerMode"));
+            case _("Select language"):
+                return byId("languageSelectIcon");
+            case _("Palette buttons"):
+                return byId("palette");
+            case _("Grid"):
+                return (turtles && turtles.gridButton) || null;
+            case _("Clear"):
+                return (turtles && turtles._clearButton) || null;
+            case _("Collapse"):
+                return (turtles && turtles._collapseButton) || null;
+            case _("Home"):
+                return (activity && activity.homeButtonContainer) || null;
+            case _("Show/hide blocks"):
+                return (activity && activity.hideBlocksContainer) || null;
+            case _("Expand/collapse blocks"):
+                return (activity && activity.collapseBlocksContainer) || null;
+            case _("Decrease block size"):
+                return (activity && activity.smallerContainer) || null;
+            case _("Increase block size"):
+                return (activity && activity.largerContainer) || null;
+            default:
+                return null;
+        }
+    }
+
+    /**
+     * Detaches the manual-click listener from #toggleAuxBtn if attached.
+     * @private
+     * @returns {void}
+     */
+    _detachAuxListener() {
+        if (this._auxToggleBtn) {
+            this._auxToggleBtn.removeEventListener("click", this._onManualAuxToggle);
+            this._auxToggleBtn = null;
+        }
+    }
+
+    /**
+     * Returns true if the Set Pitch Preview panel or its wheel is currently open,
+     * so closing the tour does not abort an in-progress pitch-preview selection.
+     * @private
+     * @returns {boolean}
+     */
+    _isPitchPreviewOpen() {
+        const chooseKeyDiv = this._byId("chooseKeyDiv");
+        const movable = this._byId("movable");
+        return (
+            (chooseKeyDiv && chooseKeyDiv.style.display === "block") ||
+            (movable && movable.style.display === "block")
+        );
+    }
+
+    /**
+     * Toggles the auxiliary toolbar without stealing keyboard focus or leaving
+     * a focus ring on #toggleAuxBtn.
+     * @private
+     * @param {HTMLElement} toggleAuxBtn
+     * @returns {void}
+     */
+    _toggleAuxToolbarSilently(toggleAuxBtn) {
+        const previousActive = document.activeElement;
+        this._togglingAuxFromTour = true;
+        try {
+            toggleAuxBtn.click();
+        } finally {
+            this._togglingAuxFromTour = false;
+        }
+        toggleAuxBtn.classList.remove("toolbar-btn-focused");
+        if (
+            previousActive &&
+            previousActive !== toggleAuxBtn &&
+            typeof previousActive.focus === "function" &&
+            document.contains(previousActive)
+        ) {
+            previousActive.focus({ preventScroll: true });
+        }
+    }
+
+    /**
+     * Clears any active tour element highlight and optionally collapses the
+     * auxiliary toolbar if the tour temporarily opened it.
+     * @private
+     * @param {boolean} [restoreAux=true]
+     * @returns {void}
+     */
+    _clearTourHighlight(restoreAux = true) {
+        if (this._highlightedElement) {
+            this._highlightedElement.classList.remove("help-tour-highlighted");
+            this._highlightedElement = null;
+        }
+        if (restoreAux && this._tourOpenedAux) {
+            const auxToolbar = this._byId("aux-toolbar");
+            const toggleAuxBtn = this._byId("toggleAuxBtn");
+            if (
+                !this._isPitchPreviewOpen() &&
+                auxToolbar &&
+                auxToolbar.style.display === "block" &&
+                toggleAuxBtn &&
+                typeof toggleAuxBtn.click === "function"
+            ) {
+                this._toggleAuxToolbarSilently(toggleAuxBtn);
+            }
+            this._tourOpenedAux = false;
+            this._detachAuxListener();
+        }
+    }
+
+    /**
+     * Highlights the UI element associated with the active Take a Tour slide.
+     * Automatically expands the auxiliary toolbar while viewing controls inside it.
+     * @private
+     * @param {string} title
+     * @param {string} [description]
+     * @returns {void}
+     */
+    _highlightTourTarget(title, description) {
+        const resolved = this._resolveTourTarget(title, description);
+        const target = resolved && this._isElementVisible(resolved) ? resolved : null;
+        const auxToolbar = this._byId("aux-toolbar");
+        const needsAuxToolbar = !!(target && auxToolbar && auxToolbar.contains(target));
+
+        this._clearTourHighlight(!needsAuxToolbar);
+        if (!target) return null;
+
+        if (needsAuxToolbar && auxToolbar.style.display !== "block") {
+            const toggleAuxBtn = this._byId("toggleAuxBtn");
+            if (toggleAuxBtn && typeof toggleAuxBtn.click === "function") {
+                this._toggleAuxToolbarSilently(toggleAuxBtn);
+                this._tourOpenedAux = true;
+                this._detachAuxListener();
+                toggleAuxBtn.addEventListener("click", this._onManualAuxToggle);
+                this._auxToggleBtn = toggleAuxBtn;
+            }
+        }
+
+        target.classList.add("help-tour-highlighted");
+        this._highlightedElement = target;
+        return target;
     }
 
     /**
@@ -916,6 +1373,7 @@ class HelpWidget {
      * @returns {void}
      */
     _prepareBlockList() {
+        this._clearTourHighlight();
         for (const key in this.activity.blocks.protoBlockDict) {
             if (
                 this.activity.blocks.protoBlockDict[key].beginnerModeBlock === true &&
@@ -954,10 +1412,8 @@ class HelpWidget {
     _blockHelp(block) {
         if (!block) return;
         const widgetWindow = window.widgetWindows.windowFor(this, "help", "help");
-        this.widgetWindow = widgetWindow;
-        widgetWindow.clear();
-        widgetWindow.getWidgetFrame().classList.add("help-widget-frame");
-        widgetWindow.getWidgetBody().classList.add("help-widget-body");
+        this._prepareWidgetWindow(widgetWindow);
+        this._syncMobileFrameBounds();
         this._helpDiv = document.createElement("div");
         this._helpDiv.className = "help-widget-panel";
 
@@ -1033,10 +1489,8 @@ class HelpWidget {
             if (this._standaloneBlockHelp) return;
             if (this.index === 0) {
                 const widgetWindow = window.widgetWindows.windowFor(this, "help", "help");
-                this.widgetWindow = widgetWindow;
-                widgetWindow.clear();
-                widgetWindow.getWidgetFrame().classList.add("help-widget-frame");
-                widgetWindow.getWidgetBody().classList.add("help-widget-body");
+                this._prepareWidgetWindow(widgetWindow);
+                this._syncMobileFrameBounds();
                 this._helpDiv = document.createElement("div");
                 this._helpDiv.className = "help-widget-panel";
                 this._setup(false, HELPCONTENT.length - 1);

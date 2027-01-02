@@ -18,7 +18,7 @@
  * Internal functions' names are in PascalCase.
  */
 
-/* global JSEditor, last, importMembers, Singer, JSInterface, globalActivity, CAMERAVALUE, ManagedTimer */
+/* global JSEditor, last, importMembers, Singer, JSInterface, globalActivity, CAMERAVALUE, ManagedTimer, isUnsafeObjectKey, normalizeBoxName */
 
 /**
  * @class
@@ -435,7 +435,10 @@ class MusicBlocks {
     get ENDMOUSE() {
         return new Promise(resolve => {
             this.clearExecutionTimers();
-            Mouse.MouseList.splice(Mouse.MouseList.indexOf(this.mouse), 1);
+            const idx = Mouse.MouseList.indexOf(this.mouse);
+            if (idx !== -1) {
+                Mouse.MouseList.splice(idx, 1);
+            }
             if (Mouse.MouseList.length === 0) MusicBlocks.init(false);
 
             resolve();
@@ -462,7 +465,8 @@ class MusicBlocks {
     // ============================== BOXES ==================================
 
     getBox(name) {
-        if (name in globalActivity.logo.boxes) {
+        name = normalizeBoxName(name);
+        if (Object.prototype.hasOwnProperty.call(globalActivity.logo.boxes, name)) {
             return globalActivity.logo.boxes[name];
         }
         JSEditor.logConsole(`No box named "${name}"`, "maroon");
@@ -470,11 +474,23 @@ class MusicBlocks {
     }
 
     setBox(name, value) {
+        name = normalizeBoxName(name);
+        if (isUnsafeObjectKey(name)) {
+            JSEditor.logConsole("The box name is reserved.", "maroon");
+            return;
+        }
         globalActivity.logo.boxes[name] = value;
     }
 
     incrementBox(name, delta) {
-        const current = name in globalActivity.logo.boxes ? globalActivity.logo.boxes[name] : 0;
+        name = normalizeBoxName(name);
+        if (isUnsafeObjectKey(name)) {
+            JSEditor.logConsole("The box name is reserved.", "maroon");
+            return;
+        }
+        const current = Object.prototype.hasOwnProperty.call(globalActivity.logo.boxes, name)
+            ? globalActivity.logo.boxes[name]
+            : 0;
         globalActivity.logo.boxes[name] = current + delta;
     }
 
@@ -510,7 +526,7 @@ class MusicBlocks {
         if (!canvas || !canvas.height || !scale) {
             return 0;
         }
-        return -1 * (canvas.height / (2.0 * scale));
+        return -1 * (canvas.height / globalActivity.turtleBlocksScale / (2.0 * scale));
     }
 
     get CAMERA() {
@@ -547,12 +563,19 @@ class MusicBlocks {
             return;
         }
 
-        if (typeof index !== "number") {
+        if (!Number.isFinite(index)) {
             JSEditor.logConsole("Heap index must be a number.", "maroon");
             return;
         }
 
         let idx = Math.floor(index);
+        // Reject NaN / non-finite indices before < 1 and > 1000 checks,
+        // which both evaluate to false for NaN and would write heap["NaN"].
+        if (!Number.isFinite(idx)) {
+            JSEditor.logConsole("Index must be a finite number.", "maroon");
+            return;
+        }
+
         if (idx < 1) {
             JSEditor.logConsole("Index must be > 0.", "maroon");
             idx = 1;

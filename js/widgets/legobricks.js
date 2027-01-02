@@ -141,11 +141,63 @@ function LegoWidget() {
     this._notesToPlay = []; // Array to store notes for action block export
 
     /**
+     * Stops active playback, timers, media, and listeners, disposes synth instruments,
+     * and resets transient session state. Shared by window close and re-initialization.
+     *
+     * @private
+     * @returns {void}
+     */
+    this._cleanupResources = function () {
+        this._stopPlayback();
+        this._clearWidgetTimers();
+        this._stopWebcam();
+        this._deactivateEyeDropper();
+        this._cleanupDragListeners();
+        if (this._animationFrameId !== null) {
+            cancelAnimationFrame(this._animationFrameId);
+            this._animationFrameId = null;
+        }
+        if (this._fileInput !== null) {
+            if (this._fileInput.parentNode) {
+                this._fileInput.parentNode.removeChild(this._fileInput);
+            }
+            this._fileInput = null;
+        }
+        if (this.synth && typeof this.synth.disposeOwnedInstruments === "function") {
+            this.synth.disposeOwnedInstruments();
+        }
+        this.synth = null;
+        this.isDragging = false;
+        this.eyeDropperMode = false;
+        this.eyeDropperCursor = null;
+        this.imageWrapper = null;
+        this.webcamVideo = null;
+        this._offscreenCanvas = null;
+        this._offscreenCtx = null;
+        this._offscreenIsVideo = false;
+        this._offscreenMediaElement = null;
+        this.scanningLines = null;
+        this.colorData = [];
+        this._notesToPlay = [];
+        this.hasGeneratedVisualization = false;
+        if (this._playingNotes) {
+            this._playingNotes.clear();
+        }
+        if (this.matrixData && this.matrixData.selectedCells) {
+            this.matrixData.selectedCells.clear();
+        }
+    };
+
+    /**
      * Initializes the LEGO Widget with Phrase Maker functionality.
      * @param {object} activity - The activity object.
      * @returns {void}
      */
     this.init = function (activity) {
+        if (this.running) {
+            this._cleanupResources();
+        }
+
         this.activity = activity;
         this.running = true;
 
@@ -192,7 +244,7 @@ function LegoWidget() {
      */
     this.updateParams = function (params) {
         // Handle parameter updates if needed
-        if (params.zoom && this.zoomSlider) {
+        if (params && params.zoom && this.zoomSlider) {
             this.zoomSlider.value = params.zoom;
             this._handleZoom();
         }

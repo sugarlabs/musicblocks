@@ -479,7 +479,7 @@ function setupHeapBlocks(activity) {
                 return 0;
             }
             let a = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
-            if (typeof a === "number") {
+            if (Number.isFinite(a)) {
                 if (!(turtle in logo.turtleHeaps)) {
                     logo.turtleHeaps[turtle] = [];
                 }
@@ -503,7 +503,7 @@ function setupHeapBlocks(activity) {
                     activity.errorMsg(_("Index must be > 0."));
                 }
 
-                if (a > 1000) {
+                if (a > 1000 && a > heapLen) {
                     a = 1000;
                     activity.errorMsg(_("Maximum heap size is 1000."));
                 }
@@ -587,7 +587,7 @@ function setupHeapBlocks(activity) {
                 return;
             }
 
-            if (typeof args[0] !== "number") {
+            if (!Number.isFinite(args[0])) {
                 activity.errorMsg(NANERRORMSG, blk);
                 return;
             }
@@ -605,7 +605,7 @@ function setupHeapBlocks(activity) {
                 idx = 1;
             }
 
-            if (idx > 1000) {
+            if (idx > 1000 && idx > heapLen) {
                 activity.errorMsg(_("Maximum heap size is 1000."));
                 idx = 1000;
             }

@@ -21,6 +21,7 @@
 const ManagedTimer = require("../../utils/ManagedTimer");
 
 global._ = msg => msg;
+global.announceToScreenReader = jest.fn();
 global.TempoWindow = require("../TempoWindow.js");
 global.TempoRows = require("../TempoRows.js");
 global.TempoKeyboard = require("../TempoKeyboard.js");
@@ -31,7 +32,7 @@ global.TempoSave = require("../TempoSave.js");
 global.Tempo = require("../tempo.js");
 
 const TempoWindow = global.TempoWindow;
-const METHODS = ["_closeWindow", "_addToolbar", "togglePlayPause"];
+const METHODS = ["_closeWindow", "_addToolbar", "_updatePauseButton", "togglePlayPause"];
 
 // A widget window whose addButton returns real buttons, so the icons can be checked.
 const makeWidgetWindow = () => {
@@ -116,6 +117,7 @@ describe("TempoWindow", () => {
             let img = pauseBtn.querySelector("img");
             expect(img.src).toContain("header-icons/play-button.svg");
             expect(img.title).toBe("Play");
+            expect(pauseBtn.getAttribute("aria-label")).toBe("Play");
             expect(pauseBtn.querySelectorAll("img")).toHaveLength(1);
 
             pauseBtn.onclick();
@@ -125,6 +127,7 @@ describe("TempoWindow", () => {
             img = pauseBtn.querySelector("img");
             expect(img.src).toContain("header-icons/pause-button.svg");
             expect(img.title).toBe("Pause");
+            expect(pauseBtn.getAttribute("aria-label")).toBe("Pause");
             expect(pauseBtn.querySelectorAll("img")).toHaveLength(1);
         });
 
@@ -204,6 +207,7 @@ describe("TempoWindow", () => {
             expect(tempo._tapTimes).toEqual([]);
             expect(tempo._lastTapIndex).toBeNull();
             expect(widgetWindow.destroy).toHaveBeenCalledTimes(1);
+            expect(announceToScreenReader).toHaveBeenCalledWith("Tempo closed");
         });
 
         test("stops listening for the keyboard shortcuts", () => {

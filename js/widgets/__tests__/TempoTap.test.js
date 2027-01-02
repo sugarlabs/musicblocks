@@ -102,6 +102,22 @@ describe("TempoTap", () => {
             expect(tapAt(13000)).toBe(96);
         });
 
+        test("a three-second gap sets a half-note row to 20 BPM", () => {
+            tempo.beatValues = [0.5];
+            tapAt(10000);
+            expect(tapAt(13000)).toBe(20);
+            expect(tapAt(17001)).toBeNull();
+        });
+
+        test("half notes allow taps down to 15 BPM before the sequence resets", () => {
+            tempo.beatValues = [0.5];
+            tapAt(10000);
+            jest.advanceTimersByTime(4000);
+            expect(tempo.tapTempo()).toBe(15);
+            jest.advanceTimersByTime(4001);
+            expect(tempo._tapTimes).toEqual([]);
+        });
+
         test("a tap more than two seconds after the last starts again", () => {
             tapAt(10000);
 

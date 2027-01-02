@@ -98,15 +98,17 @@ class SaveInterface {
             );
         }
 
-        file = file
-            .replace(new RegExp("{{ project_description }}", "g"), () => escapeHTML(description))
-            .replace(new RegExp("{{ project_name }}", "g"), () => escapeHTML(name))
-            // Always render project data as text, never as HTML.
-            .replace(new RegExp("{{ data }}", "g"), () => escapeHTML(data))
-            .replace(new RegExp("{{ project_image }}", "g"), () =>
-                escapeHTML(sanitizeImageURL(image))
-            )
-            .replace(new RegExp("{{ project_button }}", "g"), () => id);
+        const values = {
+            project_description: escapeHTML(description),
+            project_name: escapeHTML(name),
+            data: escapeHTML(data),
+            project_image: escapeHTML(sanitizeImageURL(image)),
+            project_button: id
+        };
+        file = file.replace(
+            /{{ (project_description|project_name|data|project_image|project_button) }}/g,
+            (match, key) => values[key]
+        );
 
         return file;
     }
@@ -116,18 +118,10 @@ class SaveInterface {
             return;
         }
         const toast = document.createElement("div");
-        toast.className = "toast planet-toast";
+        toast.className = "planet-toast";
+        toast.setAttribute("role", isError ? "alert" : "status");
         toast.textContent = message;
-        toast.style.background = isError ? "#d32f2f" : "#323232";
-        toast.style.position = "fixed";
-        toast.style.bottom = "20px";
-        toast.style.left = "50%";
-        toast.style.transform = "translateX(-50%)";
-        toast.style.zIndex = "10000";
-        toast.style.padding = "10px 20px";
-        toast.style.borderRadius = "4px";
-        toast.style.color = "#fff";
-        toast.style.boxShadow = "0 2px 5px rgba(0,0,0,0.26)";
+        if (isError) toast.classList.add("planet-toast-error");
 
         document.body.appendChild(toast);
         setTimeout(() => {

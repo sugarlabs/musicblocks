@@ -50,6 +50,7 @@ class RhythmRulerPlayback {
      */
     __pause() {
         this._setButtonIcon(this._playAllCell, "play-button.svg", _("Play all"));
+        this._setPlayAllAccessibleName(_("Play all"));
         this._playing = false;
         this._playingAll = false;
         this._playingOne = false;
@@ -95,6 +96,7 @@ class RhythmRulerPlayback {
     __resume() {
         this._clearWidgetTimers();
         this._setButtonIcon(this._playAllCell, "pause-button.svg", _("Pause"));
+        this._setPlayAllAccessibleName(_("Pause"));
         this.activity.logo.turtleDelay = 0;
         this._playingAll = true;
         this._playing = true;
@@ -188,9 +190,13 @@ class RhythmRulerPlayback {
      * @returns {void}
      */
     __loop(noteTime, rulerNo, colIndex) {
-        const ruler = this._rulers[rulerNo];
-        if (ruler === null) {
-            // console.warn("Cannot find ruler " + rulerNo + ". Widget closed?");
+        const ruler = this._rulers && this._rulers[rulerNo];
+        const rulerData = this.Rulers && this.Rulers[rulerNo];
+        if (!ruler || !ruler.cells || !rulerData || !Array.isArray(rulerData[0])) {
+            return;
+        }
+
+        if (colIndex < 0 || colIndex >= ruler.cells.length || colIndex >= rulerData[0].length) {
             return;
         }
 
@@ -200,8 +206,11 @@ class RhythmRulerPlayback {
         }
 
         const cell = ruler.cells[colIndex];
-        const noteValues = this.Rulers[rulerNo][0];
+        const noteValues = rulerData[0];
         const noteValue = noteValues[colIndex];
+        if (!Number.isFinite(noteValue) || noteValue === 0) {
+            return;
+        }
 
         noteTime = Math.abs(1 / noteValue);
         let drum = this._getDrumName(rulerNo);

@@ -30,7 +30,9 @@ global.GlobalTag = jest.fn().mockImplementation(() => ({
     id: null
 }));
 global.GlobalCard = jest.fn().mockImplementation(() => ({
-    init: jest.fn(),
+    init: jest.fn(function (id) {
+        this.id = id;
+    }),
     render: jest.fn(),
     cleanup: jest.fn()
 }));
@@ -63,12 +65,9 @@ describe("GlobalPlanet", () => {
             <div id="tagscontainer" style="display:block;"></div>
             <select id="sort-select"><option value="RECENT">Recent</option></select>
             <input id="global-search" value="" />
-            <input id="global-search-2" value="" />
-            <div id="search-close" style="display:none;"></div>
-            <div id="search-close-2" style="display:none;"></div>
+            <button type="button" id="search-close" style="display:none;"></button>
             <div id="global-tab"></div>
             <div id="local-tab"></div>
-            <div id="searchcontainer-one" style="display:block;"></div>
             <div id="globaltitle"></div>
             <div id="globalcontents"></div>
         `;
@@ -118,12 +117,68 @@ describe("GlobalPlanet", () => {
             expect(gp.searching).toBe(false);
             expect(gp.searchString).toBe("");
             expect(gp.oldSearchString).toBe("");
+            expect(gp._offline).toBe(false);
         });
 
         it("should set remixPrefix from translation", () => {
             expect(gp.remixPrefix).toBe("Remix of");
         });
     });
+
+    describe("init startup recovery", () => {
+        it("preserves Global Planet controls when startup is offline and restores them later", () => {
+            const globalContents = document.getElementById("globalcontents");
+            globalContents.innerHTML = '<div id="preserved-control"></div>';
+
+            mockPlanet.ConnectedToServer = false;
+
+            gp.init();
+
+            expect(globalContents.style.display).toBe("none");
+            expect(document.getElementById("preserved-control")).not.toBeNull();
+            expect(document.getElementById("global-startup-offline")).not.toBeNull();
+            expect(document.getElementById("globaltitle").textContent).toBe(
+                "Cannot connect to server"
+            );
+
+            mockPlanet.ConnectedToServer = true;
+
+            jest.spyOn(gp, "initTagList").mockImplementation(() => {});
+
+            gp.init();
+
+            expect(globalContents.style.display).toBe("");
+            expect(document.getElementById("global-startup-offline")).toBeNull();
+            expect(document.getElementById("preserved-control")).not.toBeNull();
+            expect(document.getElementById("globaltitle").textContent).toBe("Explore Projects");
+        });
+    });
+
+    describe("recoverFromOffline", () => {
+        it("refreshes projects when recovering from the offline state", () => {
+            const refreshSpy = jest.spyOn(gp, "refreshProjects").mockImplementation(() => {});
+
+            gp.throwOfflineError();
+
+            expect(gp._offline).toBe(true);
+
+            const recovered = gp.recoverFromOffline();
+
+            expect(recovered).toBe(true);
+            expect(gp._offline).toBe(false);
+            expect(refreshSpy).toHaveBeenCalledTimes(1);
+        });
+
+        it("does not refresh projects when not in the offline state", () => {
+            const refreshSpy = jest.spyOn(gp, "refreshProjects").mockImplementation(() => {});
+
+            const recovered = gp.recoverFromOffline();
+
+            expect(recovered).toBe(false);
+            expect(refreshSpy).not.toHaveBeenCalled();
+        });
+    });
+
     describe("initTagList", () => {
         it("should read the selected sort option", () => {
             const sortSelect = document.getElementById("sort-select");
@@ -168,6 +223,70 @@ describe("GlobalPlanet", () => {
     });
 
     describe("refreshProjects", () => {
+        it.each([true, false])("restores pagination after overlapping refreshes (%s)", more => {
+            gp.cards = [{ id: "saved", cleanup: jest.fn() }];
+            gp.index = 48;
+            gp.loadButtonShown = more;
+            gp.refreshProjects({ preserveCards: true });
+            gp.refreshProjects({ preserveCards: true });
+            const calls = mockPlanet.ServerInterface.downloadProjectList.mock.calls;
+            calls[1][4]({ success: false });
+            calls[0][4]({ success: true, data: [] });
+            expect(gp.loadButtonShown).toBe(more);
+            expect(gp.cards[0].id).toBe("saved");
+            expect(gp.index).toBe(48);
+        });
+
+        it("allows retrying a page interrupted by a failed background refresh", () => {
+            gp.cards = [{ id: "saved", cleanup: jest.fn() }];
+            gp.index = 24;
+            gp.loadMoreProjects();
+            gp.refreshProjects({ preserveCards: true });
+            const calls = mockPlanet.ServerInterface.downloadProjectList.mock.calls;
+            calls[1][4]({ success: false });
+            expect(gp.loadButtonShown).toBe(true);
+            gp.loadMoreProjects();
+            expect(calls[2].slice(2, 4)).toEqual([24, 49]);
+        });
+
+        it.each(["", "drums"])("keeps loaded pages if an edit refresh fails (%s)", query => {
+            gp.oldSearchString = query;
+            gp.index = 48;
+            gp.loadButtonShown = true;
+            const card = { id: "saved", cleanup: jest.fn() };
+            gp.cards = [card];
+            const grid = document.getElementById("global-projects");
+            grid.textContent = "Saved song";
+            gp.refreshProjects({ preserveCards: true });
+            const api = mockPlanet.ServerInterface;
+            const request = query ? api.searchProjects : api.downloadProjectList;
+            expect(request.mock.calls[0].slice(2, 4)).toEqual([0, 25]);
+            expect(grid.textContent).toBe("Saved song");
+            request.mock.calls[0][4]({ success: false });
+            expect(gp.cards).toEqual([card]);
+            expect(card.cleanup).not.toHaveBeenCalled();
+            expect(grid.textContent).toBe("Saved song");
+            expect(gp.index).toBe(48);
+            expect(gp.loadButtonShown).toBe(true);
+            expect(document.getElementById("global-load").style.display).toBe("none");
+        });
+
+        it("replaces the previous pages only when the new first page arrives", () => {
+            gp.index = 48;
+            const card = { id: "saved", cleanup: jest.fn() };
+            gp.cards = [card];
+            gp.refreshProjects({ preserveCards: true });
+            expect(card.cleanup).not.toHaveBeenCalled();
+            gp.cache.updated = { ProjectLastUpdated: 3 };
+            mockPlanet.ServerInterface.downloadProjectList.mock.calls[0][4]({
+                success: true,
+                data: [["updated", 3]]
+            });
+            expect(card.cleanup).toHaveBeenCalledTimes(1);
+            expect(gp.cards.map(item => item.id)).toEqual(["updated"]);
+            expect(gp.index).toBe(gp.page);
+        });
+
         it("should reset index and clean up existing cards", () => {
             gp.index = 50;
             gp.cards = [{ cleanup: jest.fn() }];
@@ -207,6 +326,60 @@ describe("GlobalPlanet", () => {
                 expect.any(Function)
             );
         });
+
+        it("ignores a delayed search failure after a reconnect refresh", () => {
+            const callbacks = [];
+
+            mockPlanet.ServerInterface.searchProjects.mockImplementation(
+                (_query, _sort, _start, _end, callback) => {
+                    callbacks.push(callback);
+                }
+            );
+
+            gp.oldSearchString = "hello";
+            gp.searchString = "hello";
+            gp.sortBy = "RECENT";
+
+            // Original request starts before reconnect.
+            gp.refreshProjects();
+            const firstRequestId = gp._requestId;
+
+            // Reconnect triggers a fresh request.
+            gp.refreshProjects();
+
+            expect(gp._requestId).toBe(firstRequestId + 1);
+            expect(callbacks).toHaveLength(2);
+
+            // Original request reports failure after reconnect.
+            callbacks[0]({ success: false });
+
+            expect(gp._offline).toBe(false);
+            expect(document.getElementById("global-projects").textContent).not.toContain(
+                "Feature unavailable"
+            );
+
+            // The new request completes successfully.
+            callbacks[1]({ success: true, data: [] });
+
+            expect(gp._offline).toBe(false);
+            expect(document.getElementById("global-projects").textContent).toContain(
+                "No results found."
+            );
+        });
+
+        it("requests another recovery attempt when the project list fails", () => {
+            const scheduleRetry = jest.fn();
+            mockPlanet._scheduleReconnectRetry = scheduleRetry;
+
+            gp.refreshProjects();
+
+            const callback = mockPlanet.ServerInterface.downloadProjectList.mock.calls[0][4];
+
+            callback({ success: false });
+
+            expect(gp._offline).toBe(true);
+            expect(scheduleRetry).toHaveBeenCalledTimes(1);
+        });
     });
 
     describe("_cleanupCards", () => {
@@ -231,6 +404,112 @@ describe("GlobalPlanet", () => {
         it("should handle non-array cards gracefully", () => {
             gp.cards = null;
             expect(() => gp._cleanupCards()).not.toThrow();
+        });
+    });
+
+    describe("render", () => {
+        it("refetches stale display metadata for an owned project without a timestamp", () => {
+            gp.searchMode = "USER_PROJECTS";
+            gp.cache.repo = { visible: 1, ProjectLastUpdated: null, metadataStale: true };
+            gp.addProjects([["repo", null]]);
+            expect(mockPlanet.ServerInterface.getProjectDetails).toHaveBeenCalledWith(
+                "repo",
+                expect.any(Function)
+            );
+        });
+
+        it("replaces an overlapping card in place only for a newer version", () => {
+            gp.cache = { repo: { ProjectLastUpdated: 2 }, other: {} };
+            gp.render([
+                ["repo", 2],
+                ["other", 1]
+            ]);
+            const [original, other] = gp.cards;
+            original.ProjectData = gp.cache.repo;
+            original.element = document.createElement("div");
+            gp.render([["repo", 2]]);
+            expect(original.cleanup).not.toHaveBeenCalled();
+            gp.cache.repo = { ProjectLastUpdated: 3 };
+            gp.render([["repo", 3]]);
+            expect(original.cleanup).toHaveBeenCalledTimes(1);
+            expect(gp.cards).toHaveLength(2);
+            expect(gp.cards[1]).toBe(other);
+            const replacement = gp.cards[0];
+            expect(replacement.init).toHaveBeenCalledWith("repo");
+            expect(replacement.render).toHaveBeenCalledWith(original.element);
+            replacement.ProjectData = gp.cache.repo;
+            gp.cache.repo = { ProjectLastUpdated: 1 };
+            gp.render([["repo", 1]]);
+            expect(gp.cards[0]).toBe(replacement);
+        });
+
+        it("keeps backend order and removes duplicates within and across pages", () => {
+            gp.cache = { older: {}, newer: {}, third: {} };
+            gp.render([
+                ["older", 3],
+                ["older", 3],
+                ["newer", 2]
+            ]);
+            gp.render([
+                ["newer", 2],
+                ["third", 1]
+            ]);
+            expect(gp.cards.map(card => card.id)).toEqual(["older", "newer", "third"]);
+            expect(global.GlobalCard).toHaveBeenCalledTimes(3);
+        });
+
+        it("advances past a duplicate-only page without clearing existing cards", () => {
+            gp.cache = { repo: {} };
+            gp.render([["repo", 1]]);
+            const loadMore = jest.spyOn(gp, "loadMoreProjects").mockImplementation(() => {});
+            gp.render([["repo", 1]], true);
+            expect(gp.cards.map(card => card.id)).toEqual(["repo"]);
+            expect(gp.index).toBe(gp.page * 2);
+            expect(loadMore).toHaveBeenCalledTimes(1);
+        });
+
+        it("resets loaded pages and ignores an old page when an edited project moves first", () => {
+            gp.sortBy = "RECENT";
+            gp.searchMode = '["music"]';
+            gp.cache = { older: { ProjectLastUpdated: 1 }, newer: { ProjectLastUpdated: 2 } };
+            gp.render([
+                ["newer", 2],
+                ["older", 1]
+            ]);
+            const oldCards = [...gp.cards];
+            gp.loadMoreProjects();
+            const staleResponse = mockPlanet.ServerInterface.downloadProjectList.mock.calls[0][4];
+            gp.refreshProjects();
+            expect(gp.index).toBe(0);
+            expect(gp.cards).toEqual([]);
+            oldCards.forEach(card => expect(card.cleanup).toHaveBeenCalledTimes(1));
+            expect(mockPlanet.ServerInterface.downloadProjectList).toHaveBeenLastCalledWith(
+                '["music"]',
+                "RECENT",
+                0,
+                gp.page + 1,
+                expect.any(Function)
+            );
+            gp.cache.older.ProjectLastUpdated = 3;
+            const freshResponse = mockPlanet.ServerInterface.downloadProjectList.mock.calls[1][4];
+            freshResponse({
+                success: true,
+                data: [
+                    ["older", 3],
+                    ["newer", 2]
+                ]
+            });
+            staleResponse({ success: true, data: [["older", 1]] });
+            expect(gp.cards.map(card => card.id)).toEqual(["older", "newer"]);
+        });
+
+        it("should not initialize document-wide tooltips", () => {
+            gp.cache.project1 = { ProjectName: "Project 1" };
+            jest.spyOn(gp, "afterAddProjects").mockImplementation(() => {});
+
+            gp.render([["project1", 1]]);
+
+            expect(global.jQuery).not.toHaveBeenCalledWith(".tooltipped");
         });
     });
 
@@ -329,11 +608,110 @@ describe("GlobalPlanet", () => {
             expect(gp.cache.old).toBeUndefined();
             expect(gp.cache.new.ProjectName).toBe("New");
             expect(render).toHaveBeenCalledTimes(1);
-            expect(render).toHaveBeenCalledWith([["new", 2]]);
+            expect(render).toHaveBeenCalledWith([["new", 2]], false);
         });
     });
 
     describe("batch project offline error fix", () => {
+        it("shows the connection error when final-page metadata fails in My Projects", () => {
+            gp.searchMode = "USER_PROJECTS";
+            mockPlanet.ServerInterface.getProjectDetails.mockImplementation((id, callback) => {
+                callback({ success: false });
+            });
+
+            gp.addProjects([["unavailable", 1]]);
+
+            expect(document.getElementById("global-projects").innerHTML).toContain(
+                "Feature unavailable"
+            );
+        });
+
+        it.each([false, true])(
+            "starts a queued search once after a private page (more=%s)",
+            more => {
+                gp.searchMode = "USER_PROJECTS";
+                gp.page = 1;
+                gp.cache.private = { visible: 0, ProjectLastUpdated: 1 };
+                gp.cache.next = { visible: 1, ProjectLastUpdated: 1 };
+                const search = mockPlanet.ServerInterface.searchProjects;
+                gp.searchString = "first";
+                gp.search();
+                gp.searchString = "second";
+                gp.search();
+
+                const data = [["private", 1]];
+                if (more) data.push(["next", 1]);
+                search.mock.calls[0][4]({ success: true, data });
+
+                expect(search).toHaveBeenCalledTimes(2);
+                expect(search).toHaveBeenLastCalledWith(
+                    "second",
+                    gp.sortBy,
+                    0,
+                    2,
+                    expect.any(Function)
+                );
+            }
+        );
+
+        it("continues past private pages and shows a later published project", () => {
+            gp.page = 1;
+            gp.searchMode = "USER_PROJECTS";
+            gp.cache.private = { visible: 0, ProjectLastUpdated: 1 };
+            gp.cache.public = { visible: 1, ProjectLastUpdated: 1 };
+            mockPlanet.ServerInterface.downloadProjectList.mockImplementation(
+                (mode, sort, start, end, cb) => {
+                    cb({
+                        success: true,
+                        data:
+                            start === 0
+                                ? [
+                                      ["private", 1],
+                                      ["public", 1]
+                                  ]
+                                : [["public", 1]]
+                    });
+                }
+            );
+
+            gp.refreshProjects();
+
+            expect(mockPlanet.ServerInterface.downloadProjectList).toHaveBeenCalledTimes(2);
+            expect(mockPlanet.ServerInterface.downloadProjectList.mock.calls[1][2]).toBe(1);
+            expect(global.GlobalCard).toHaveBeenCalledTimes(1);
+            expect(document.getElementById("global-projects").innerHTML).not.toContain(
+                "No results"
+            );
+        });
+
+        it("shows the empty state after every page contains only private projects", () => {
+            gp.page = 1;
+            gp.searchMode = "USER_PROJECTS";
+            gp.cache.private = { visible: 0, ProjectLastUpdated: 1 };
+            gp.cache.private2 = { visible: 0, ProjectLastUpdated: 1 };
+            mockPlanet.ServerInterface.downloadProjectList.mockImplementation(
+                (mode, sort, start, end, cb) => {
+                    cb({
+                        success: true,
+                        data:
+                            start === 0
+                                ? [
+                                      ["private", 1],
+                                      ["private2", 1]
+                                  ]
+                                : [["private2", 1]]
+                    });
+                }
+            );
+
+            gp.refreshProjects();
+
+            expect(mockPlanet.ServerInterface.downloadProjectList).toHaveBeenCalledTimes(2);
+            expect(document.getElementById("global-projects").innerHTML).toContain(
+                "No results found."
+            );
+        });
+
         it("should preserve offline error when all project details fail", () => {
             // Provide a non-empty batch of projects
             const mockData = [
@@ -372,6 +750,47 @@ describe("GlobalPlanet", () => {
             expect(gp.batchHasOfflineError).toBe(false);
 
             gp.addProjectToCache.mockRestore();
+        });
+
+        it("does not let an old callback change pagination after starting a newer request", () => {
+            const hideLoadMore = jest.spyOn(gp, "hideLoadMore");
+            let callback;
+
+            jest.spyOn(gp, "downloadProjectsToCache").mockImplementation((data, cb) => {
+                callback = cb;
+            });
+
+            gp._requestId = 1;
+
+            gp.addProjects([["proj1", 123]], 1);
+
+            jest.spyOn(gp, "render").mockImplementation(() => {
+                gp._requestId = 2;
+            });
+
+            hideLoadMore.mockClear();
+
+            callback();
+
+            expect(hideLoadMore).not.toHaveBeenCalled();
+        });
+
+        it("does not update cached-result pagination after a newer request starts", () => {
+            gp.cache.proj1 = {
+                ProjectLastUpdated: 123
+            };
+
+            gp._requestId = 1;
+
+            const hideLoadMore = jest.spyOn(gp, "hideLoadMore");
+
+            jest.spyOn(gp, "render").mockImplementation(() => {
+                gp._requestId = 2;
+            });
+
+            gp.addProjects([["proj1", 123]], 1);
+
+            expect(hideLoadMore).not.toHaveBeenCalled();
         });
     });
     describe("addProjectToCache", () => {
@@ -499,6 +918,88 @@ describe("GlobalPlanet", () => {
         });
     });
 
+    describe("status messages", () => {
+        it("renders the offline message as a single container element", () => {
+            const el = document.getElementById("global-projects");
+            el.appendChild(document.createElement("span"));
+
+            gp.throwOfflineError();
+
+            expect(el.children).toHaveLength(1);
+            const message = el.firstElementChild;
+            expect(message.tagName).toBe("DIV");
+            expect(message.classList.contains("container")).toBe(true);
+            expect(message.classList.contains("center-align")).toBe(true);
+            expect(message.textContent).toBe(
+                "Feature unavailable - cannot connect to server. Reload Music Blocks to try again."
+            );
+        });
+
+        it("renders the no-projects message as a single container element", () => {
+            const el = document.getElementById("global-projects");
+            el.appendChild(document.createElement("span"));
+
+            gp.throwNoProjectsError();
+
+            expect(el.children).toHaveLength(1);
+            expect(el.firstElementChild.className).toBe("container center-align");
+            expect(el.firstElementChild.textContent).toBe("No results found.");
+        });
+
+        it("names Turtle Blocks in the offline message when not in Music Blocks", () => {
+            mockPlanet.IsMusicBlocks = false;
+            gp = new GlobalPlanet(mockPlanet);
+
+            gp.throwOfflineError();
+
+            expect(document.getElementById("global-projects").textContent).toContain(
+                "Reload Turtle Blocks"
+            );
+        });
+
+        it("inserts translated text as text, not markup", () => {
+            global._.mockImplementation(str =>
+                str === "No results found." ? "<b>No results</b>" : str
+            );
+            gp = new GlobalPlanet(mockPlanet);
+
+            gp.throwNoProjectsError();
+
+            const message = document.getElementById("global-projects").firstElementChild;
+            expect(message.querySelector("b")).toBeNull();
+            expect(message.textContent).toBe("<b>No results</b>");
+            global._.mockImplementation(str => str);
+        });
+
+        it("is removed by cleanContainer before cards render", () => {
+            gp.throwNoProjectsError();
+
+            gp.cleanContainer();
+
+            expect(document.getElementById("global-projects").children).toHaveLength(0);
+        });
+
+        it("shows the offline message without destroying globalcontents when init runs offline", () => {
+            mockPlanet.ConnectedToServer = false;
+            const contents = document.getElementById("globalcontents");
+            contents.appendChild(document.createElement("span"));
+
+            gp.init();
+
+            expect(document.getElementById("globaltitle").textContent).toBe(
+                "Cannot connect to server"
+            );
+
+            expect(contents.children).toHaveLength(1);
+            expect(contents.firstElementChild.tagName).toBe("SPAN");
+            expect(contents.style.display).toBe("none");
+
+            const offline = document.getElementById("global-startup-offline");
+            expect(offline.firstElementChild.className).toBe("container center-align");
+            expect(offline.textContent).toContain("Feature unavailable");
+        });
+    });
+
     describe("afterAddProjects", () => {
         it("should increment index by page size", () => {
             gp.index = 0;
@@ -546,6 +1047,24 @@ describe("GlobalPlanet", () => {
 
             gp.searchString = "piano";
             gp.search();
+
+            expect(mockPlanet.ServerInterface.searchProjects).toHaveBeenCalledTimes(2);
+            expect(mockPlanet.ServerInterface.searchProjects.mock.calls[1][0]).toBe("piano");
+        });
+
+        it("resumes a pending query when the active search fails", () => {
+            gp.searchString = "drums";
+            gp.search();
+
+            gp.searchString = "piano";
+            gp.search();
+
+            expect(mockPlanet.ServerInterface.searchProjects).toHaveBeenCalledTimes(1);
+
+            mockPlanet.ServerInterface.searchProjects.mock.calls[0][4]({
+                success: false,
+                error: "ERROR_CONNECTION_FAILURE"
+            });
 
             expect(mockPlanet.ServerInterface.searchProjects).toHaveBeenCalledTimes(2);
             expect(mockPlanet.ServerInterface.searchProjects.mock.calls[1][0]).toBe("piano");
@@ -698,6 +1217,263 @@ describe("GlobalPlanet", () => {
         });
     });
 
+    describe("global search interactions", () => {
+        beforeEach(() => {
+            jest.useFakeTimers();
+            jest.spyOn(gp, "initTagList").mockImplementation(() => {});
+            jest.spyOn(gp, "search").mockImplementation(() => {});
+            gp.init();
+        });
+
+        afterEach(() => {
+            jest.useRealTimers();
+        });
+
+        it("should debounce global search input", () => {
+            const input = document.getElementById("global-search");
+
+            input.value = " piano ";
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+
+            expect(gp.searchString).toBe("");
+            expect(gp.search).not.toHaveBeenCalled();
+
+            jest.advanceTimersByTime(300);
+
+            expect(gp.searchString).toBe("piano");
+            expect(gp.searchDebounce).toBeNull();
+            expect(gp.search).toHaveBeenCalledTimes(1);
+        });
+
+        it("should not let an in-flight search bypass the debounce", () => {
+            const input = document.getElementById("global-search");
+
+            gp.searchString = "old-query";
+            gp.oldSearchString = "old-query";
+            gp.searching = true;
+
+            input.value = "new-query";
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+
+            expect(gp.searchString).toBe("old-query");
+            expect(gp.search).not.toHaveBeenCalled();
+
+            gp.afterSearch();
+
+            expect(gp.searching).toBe(false);
+            expect(gp.search).not.toHaveBeenCalled();
+
+            jest.advanceTimersByTime(299);
+
+            expect(gp.searchString).toBe("old-query");
+            expect(gp.search).not.toHaveBeenCalled();
+
+            jest.advanceTimersByTime(1);
+
+            expect(gp.searchString).toBe("new-query");
+            expect(gp.searchDebounce).toBeNull();
+            expect(gp.search).toHaveBeenCalledTimes(1);
+        });
+
+        it("should not search while IME composition is in progress", () => {
+            const input = document.getElementById("global-search");
+
+            input.value = "ピ";
+
+            const composingInput = new Event("input", { bubbles: true });
+            Object.defineProperty(composingInput, "isComposing", {
+                value: true
+            });
+
+            input.dispatchEvent(composingInput);
+
+            expect(gp.searchString).toBe("");
+            expect(gp.search).not.toHaveBeenCalled();
+
+            jest.advanceTimersByTime(300);
+
+            expect(gp.search).not.toHaveBeenCalled();
+        });
+
+        it("should search once after IME composition ends", () => {
+            const input = document.getElementById("global-search");
+
+            input.value = "ピアノ";
+            input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+
+            expect(gp.searchString).toBe("");
+            expect(gp.search).not.toHaveBeenCalled();
+
+            jest.advanceTimersByTime(300);
+
+            expect(gp.searchString).toBe("ピアノ");
+            expect(gp.search).toHaveBeenCalledTimes(1);
+        });
+
+        it("should ignore Enter while IME composition is in progress", () => {
+            const input = document.getElementById("global-search");
+
+            input.value = "ピアノ";
+
+            const enter = new KeyboardEvent("keydown", {
+                key: "Enter",
+                bubbles: true
+            });
+
+            Object.defineProperty(enter, "isComposing", {
+                value: true
+            });
+
+            input.dispatchEvent(enter);
+
+            expect(gp.search).not.toHaveBeenCalled();
+        });
+
+        it("should cancel pending debounce when Enter is pressed", () => {
+            const input = document.getElementById("global-search");
+
+            input.value = " piano ";
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+
+            input.dispatchEvent(
+                new KeyboardEvent("keydown", {
+                    key: "Enter",
+                    bubbles: true
+                })
+            );
+
+            expect(gp.searchString).toBe("piano");
+            expect(gp.search).toHaveBeenCalledTimes(1);
+
+            jest.advanceTimersByTime(300);
+
+            expect(gp.search).toHaveBeenCalledTimes(1);
+        });
+
+        it("should cancel pending debounce when primary search is cleared", () => {
+            const input = document.getElementById("global-search");
+            const close = document.getElementById("search-close");
+
+            input.value = "piano";
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+
+            close.dispatchEvent(new Event("click", { bubbles: true }));
+
+            expect(input.value).toBe("");
+            expect(gp.searchString).toBe("");
+            expect(close.style.display).toBe("none");
+            expect(gp.search).toHaveBeenCalledTimes(1);
+
+            jest.advanceTimersByTime(300);
+
+            expect(gp.search).toHaveBeenCalledTimes(1);
+        });
+
+        it("should return focus to global search after clearing", () => {
+            const input = document.getElementById("global-search");
+            const close = document.getElementById("search-close");
+
+            input.value = "hello";
+            close.style.display = "block";
+            close.focus();
+
+            expect(document.activeElement).toBe(close);
+
+            close.click();
+
+            expect(input.value).toBe("");
+            expect(document.activeElement).toBe(input);
+            expect(close.style.display).toBe("none");
+            expect(gp.search).toHaveBeenCalledTimes(1);
+        });
+
+        it("should restore the browse view when live search is manually cleared", () => {
+            const input = document.getElementById("global-search");
+
+            gp.search.mockRestore();
+            const refreshSpy = jest.spyOn(gp, "refreshProjects").mockImplementation(() => {});
+
+            gp.searchString = "wrong-query";
+            gp.oldSearchString = "wrong-query";
+            gp.searching = false;
+
+            document.getElementById("tagscontainer").style.display = "none";
+
+            input.value = "";
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+
+            jest.advanceTimersByTime(300);
+
+            expect(gp.searchString).toBe("");
+            expect(gp.oldSearchString).toBe("");
+            expect(document.getElementById("tagscontainer").style.display).not.toBe("none");
+            expect(refreshSpy).toHaveBeenCalledTimes(1);
+        });
+
+        it("should cancel a pending debounce when IME composition starts", () => {
+            const input = document.getElementById("global-search");
+
+            input.value = "p";
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+
+            expect(gp.search).not.toHaveBeenCalled();
+
+            input.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+
+            expect(gp.searchDebounce).toBeNull();
+
+            jest.advanceTimersByTime(300);
+
+            expect(gp.search).not.toHaveBeenCalled();
+        });
+
+        it("should discard a queued query when composition starts during an active search", () => {
+            const input = document.getElementById("global-search");
+
+            gp.search.mockRestore();
+
+            // Search A is still running.
+            gp.searchString = "drums";
+            gp.search();
+
+            expect(mockPlanet.ServerInterface.searchProjects).toHaveBeenCalledTimes(1);
+
+            // Search B finishes debouncing but must wait for A.
+            input.value = "piano";
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+
+            jest.advanceTimersByTime(300);
+
+            expect(gp.searchString).toBe("piano");
+            expect(gp.searching).toBe(true);
+            expect(mockPlanet.ServerInterface.searchProjects).toHaveBeenCalledTimes(1);
+
+            // Composition begins: discard queued search B.
+            input.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+
+            expect(gp.searchString).toBe("drums");
+            expect(gp.searchDebounce).toBeNull();
+
+            // Search A finishes during composition.
+            mockPlanet.ServerInterface.searchProjects.mock.calls[0][4]({
+                success: true,
+                data: []
+            });
+
+            // Search B must not start.
+            expect(mockPlanet.ServerInterface.searchProjects).toHaveBeenCalledTimes(1);
+
+            // The final composed query should be the next search.
+            input.value = "ピアノ";
+            input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+
+            jest.advanceTimersByTime(300);
+
+            expect(mockPlanet.ServerInterface.searchProjects).toHaveBeenCalledTimes(2);
+            expect(mockPlanet.ServerInterface.searchProjects.mock.calls[1][0]).toBe("ピアノ");
+        });
+    });
+
     describe("destroy", () => {
         it("should call ProjectViewer.destroy() when ProjectViewer exists", () => {
             const mockDestroy = jest.fn();
@@ -706,6 +1482,23 @@ describe("GlobalPlanet", () => {
             gp.destroy();
 
             expect(mockDestroy).toHaveBeenCalled();
+        });
+
+        it("should cancel a pending search debounce timer", () => {
+            jest.useFakeTimers();
+
+            const delayedSearch = jest.fn();
+
+            gp.searchDebounce = setTimeout(delayedSearch, 300);
+
+            gp.destroy();
+
+            jest.advanceTimersByTime(300);
+
+            expect(delayedSearch).not.toHaveBeenCalled();
+            expect(gp.searchDebounce).toBeNull();
+
+            jest.useRealTimers();
         });
 
         it("should not throw when ProjectViewer is null", () => {
@@ -778,6 +1571,137 @@ describe("GlobalPlanet", () => {
             expect(mockPlanet.ServerInterface.getProjectDetails).toHaveBeenCalledWith(
                 "repo-1",
                 expect.any(Function)
+            );
+        });
+    });
+
+    describe("remix credit", () => {
+        const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
+        beforeEach(() => {
+            mockPlanet.ProjectStorage.initialiseNewProject = jest.fn(() =>
+                Promise.resolve("new-id")
+            );
+            mockPlanet.ProjectStorage.addGitRepoData = jest.fn(() => Promise.resolve());
+            mockPlanet.ProjectStorage.setRemixedFrom = jest.fn(() => Promise.resolve());
+            mockPlanet._postGitState = jest.fn();
+            gp.cache["guitar-song"] = { ProjectName: "Guitar Song", ProjectImage: null };
+        });
+
+        it("remembers the original project when a project is forked", async () => {
+            mockPlanet.ServerInterface.forkProject = jest.fn((id, callback) =>
+                callback({ success: true, repository: "remix-of-guitar-song", projectData: "data" })
+            );
+
+            gp.forkGlobalProject("guitar-song", null);
+            await flush();
+
+            expect(mockPlanet.ProjectStorage.setRemixedFrom).toHaveBeenCalledWith(
+                "new-id",
+                "guitar-song",
+                "Guitar Song"
+            );
+            expect(mockPlanet._postGitState).toHaveBeenCalledWith("new-id");
+        });
+
+        it("remembers the original project when the fork data is fetched separately", async () => {
+            mockPlanet.ServerInterface.forkProject = jest.fn((id, callback) =>
+                callback({ success: true, repository: "remix-of-guitar-song", projectData: null })
+            );
+            jest.spyOn(gp, "getData").mockImplementation((id, callback) => callback("data"));
+
+            gp.forkGlobalProject("guitar-song", null);
+            await flush();
+
+            expect(mockPlanet.ProjectStorage.setRemixedFrom).toHaveBeenCalledWith(
+                "new-id",
+                "guitar-song",
+                "Guitar Song"
+            );
+        });
+
+        it("remembers the original project when a Planet project is opened as a remix", async () => {
+            jest.spyOn(gp, "getData").mockImplementation((id, callback) => callback("data"));
+
+            gp.openGlobalProject("guitar-song");
+            await flush();
+
+            expect(mockPlanet.ProjectStorage.setRemixedFrom).toHaveBeenCalledWith(
+                "new-id",
+                "guitar-song",
+                "Guitar Song"
+            );
+            expect(mockPlanet._postGitState).toHaveBeenCalledWith("new-id");
+        });
+
+        it("saves an empty name, not the repo id, when a forked project isn't cached", async () => {
+            mockPlanet.ServerInterface.forkProject = jest.fn((id, callback) =>
+                callback({ success: true, repository: "remix-of-drum-beat", projectData: "data" })
+            );
+
+            gp.forkGlobalProject("drum-beat", null);
+            await flush();
+
+            expect(mockPlanet.ProjectStorage.setRemixedFrom).toHaveBeenCalledWith(
+                "new-id",
+                "drum-beat",
+                ""
+            );
+        });
+
+        it.each([
+            [
+                "forking",
+                () => {
+                    mockPlanet.ServerInterface.forkProject = jest.fn((id, callback) =>
+                        callback({
+                            success: true,
+                            repository: "remix-of-guitar-song",
+                            projectData: "data"
+                        })
+                    );
+                    gp.forkGlobalProject("guitar-song", null);
+                }
+            ],
+            [
+                "opening",
+                () => {
+                    jest.spyOn(gp, "getData").mockImplementation((id, callback) =>
+                        callback("data")
+                    );
+                    gp.openGlobalProject("guitar-song");
+                }
+            ]
+        ])(
+            "still sends the git state when saving the credit fails while %s",
+            async (_label, run) => {
+                const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+                mockPlanet.ProjectStorage.setRemixedFrom = jest.fn(() =>
+                    Promise.reject(new Error("quota exceeded"))
+                );
+
+                run();
+                await flush();
+
+                expect(mockPlanet._postGitState).toHaveBeenCalledWith("new-id");
+                expect(errorSpy).toHaveBeenCalledWith(
+                    "[GlobalPlanet] Could not save the remix credit:",
+                    expect.any(Error)
+                );
+                errorSpy.mockRestore();
+            }
+        );
+
+        it("still remembers the repo when the original name isn't cached", async () => {
+            jest.spyOn(gp, "getData").mockImplementation((id, callback) => callback("data"));
+
+            gp.openGlobalProject("drum-beat");
+            await flush();
+
+            expect(mockPlanet.ProjectStorage.setRemixedFrom).toHaveBeenCalledWith(
+                "new-id",
+                "drum-beat",
+                ""
             );
         });
     });

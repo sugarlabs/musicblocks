@@ -45,6 +45,7 @@ describe("LanguageBox Class", () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        localStorage.getItem.mockReset();
         // Reset storage to initial state
         mockActivity.storage.languagePreference = "enUS";
         mockActivity.storage.kanaPreference = null;
@@ -342,6 +343,17 @@ describe("LanguageBox Class", () => {
             expect(hideSpy).toHaveBeenCalled();
         });
 
+        it("should display the Hiragana refresh message when kana_onclick is called", () => {
+            localStorage.getItem.mockReturnValue("ja");
+
+            languageBox.kana_onclick();
+
+            expect(mockActivity.storage.kanaPreference).toBe("kana");
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                expect.stringContaining("げんごを かえるには、ブラウザを こうしんしてください。")
+            );
+        });
+
         it("should reset kana cache when kana_onclick is called and _resetKanaCache exists on window", () => {
             window._resetKanaCache = jest.fn();
             const hideSpy = jest.spyOn(languageBox, "hide").mockImplementation();
@@ -539,6 +551,349 @@ describe("LanguageBox Class", () => {
             expect(languageBox._language).toBe("es");
 
             expect(hideSpy).toHaveBeenCalledTimes(3);
+        });
+
+        it("should not throw when localStorage.getItem throws SecurityError", () => {
+            const getItemSpy = jest.spyOn(localStorage, "getItem").mockImplementation(() => {
+                throw new DOMException("Access is denied", "SecurityError");
+            });
+
+            languageBox._language = "es";
+            expect(() => languageBox.hide()).not.toThrow();
+            expect(mockActivity.storage.languagePreference).toBe("es");
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "<a href='#' class='language-link'>Actualice su navegador para cambiar su preferencia de idioma.</a>"
+            );
+
+            getItemSpy.mockRestore();
+        });
+
+        it("should not throw when window.localStorage getter throws SecurityError", () => {
+            const originalDescriptor = Object.getOwnPropertyDescriptor(global, "localStorage");
+            Object.defineProperty(global, "localStorage", {
+                configurable: true,
+                get() {
+                    throw new DOMException("Access is denied", "SecurityError");
+                }
+            });
+
+            try {
+                languageBox._language = "es";
+                expect(() => languageBox.hide()).not.toThrow();
+                expect(mockActivity.storage.languagePreference).toBe("es");
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                    "<a href='#' class='language-link'>Actualice su navegador para cambiar su preferencia de idioma.</a>"
+                );
+            } finally {
+                if (originalDescriptor) {
+                    Object.defineProperty(global, "localStorage", originalDescriptor);
+                }
+            }
+        });
+
+        it("should show storage error when both read and write throw SecurityError", () => {
+            const getItemSpy = jest.spyOn(localStorage, "getItem").mockImplementation(() => {
+                throw new DOMException("Access is denied", "SecurityError");
+            });
+            const originalStorage = mockActivity.storage;
+            mockActivity.storage = Object.defineProperty({}, "languagePreference", {
+                configurable: true,
+                set() {
+                    throw new DOMException("Access is denied", "SecurityError");
+                }
+            });
+
+            try {
+                languageBox._language = "es";
+                expect(() => languageBox.hide()).not.toThrow();
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                    "Could not save language preference."
+                );
+                expect(mockActivity.textMsg).toHaveBeenCalledTimes(1);
+            } finally {
+                mockActivity.storage = originalStorage;
+                getItemSpy.mockRestore();
+            }
+        });
+
+        it("should show storage error when write throws after successful read", () => {
+            const getItemSpy = jest.spyOn(localStorage, "getItem").mockReturnValue("en");
+            const originalStorage = mockActivity.storage;
+            mockActivity.storage = Object.defineProperty({}, "languagePreference", {
+                configurable: true,
+                set() {
+                    throw new DOMException("Access is denied", "SecurityError");
+                }
+            });
+
+            try {
+                languageBox._language = "es";
+                expect(() => languageBox.hide()).not.toThrow();
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                    "Could not save language preference."
+                );
+                expect(mockActivity.textMsg).toHaveBeenCalledTimes(1);
+            } finally {
+                mockActivity.storage = originalStorage;
+                getItemSpy.mockRestore();
+            }
+        });
+
+        it("should not throw when kanaPreference write throws SecurityError in ja_onclick and kana_onclick", () => {
+            const hideSpy = jest.spyOn(languageBox, "hide").mockImplementation();
+            const originalStorage = mockActivity.storage;
+            mockActivity.storage = Object.defineProperty({}, "kanaPreference", {
+                configurable: true,
+                set() {
+                    throw new DOMException("Access is denied", "SecurityError");
+                }
+            });
+
+            try {
+                expect(() => languageBox.ja_onclick()).not.toThrow();
+                expect(languageBox._language).toBe("ja-kanji");
+                expect(() => languageBox.kana_onclick()).not.toThrow();
+                expect(languageBox._language).toBe("ja-kana");
+                expect(hideSpy).toHaveBeenCalledTimes(2);
+            } finally {
+                mockActivity.storage = originalStorage;
+                hideSpy.mockRestore();
+            }
+        });
+
+        it("should show Hiragana message in hide() even when kanaPreference write throws", () => {
+            const originalStorage = mockActivity.storage;
+            mockActivity.storage = Object.defineProperty({}, "kanaPreference", {
+                configurable: true,
+                get() {
+                    return "kanji";
+                },
+                set() {
+                    throw new DOMException("Access is denied", "SecurityError");
+                }
+            });
+
+            try {
+                expect(() => languageBox.kana_onclick()).not.toThrow();
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                    "<a href='#' class='language-link'>げんごを かえるには、ブラウザを こうしんしてください。</a>"
+                );
+            } finally {
+                mockActivity.storage = originalStorage;
+            }
+        });
+
+        it("should show English message when switching from Hiragana to English", () => {
+            languageBox.kana_onclick();
+            mockActivity.textMsg.mockClear();
+
+            languageBox.enUS_onclick();
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "<a href='#' class='language-link'>Refresh your browser to change your language preference.</a>"
+            );
+        });
+
+        it("should report 'already set' when re-selecting Japanese Kanji after startup normalization", () => {
+            localStorage.getItem.mockReturnValue("ja");
+            mockActivity.storage.languagePreference = "ja";
+            mockActivity.storage.kanaPreference = "kanji";
+
+            languageBox.ja_onclick();
+
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "Music Blocks is already set to this language."
+            );
+            expect(localStorage.setItem).not.toHaveBeenCalled();
+            expect(mockActivity.storage.languagePreference).toBe("ja");
+        });
+
+        it("should report 'already set' when re-selecting Japanese Kana after startup normalization", () => {
+            localStorage.getItem.mockReturnValue("ja");
+            mockActivity.storage.languagePreference = "ja";
+            mockActivity.storage.kanaPreference = "kana";
+
+            languageBox.kana_onclick();
+
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "Music Blocks is already set to this language."
+            );
+            expect(localStorage.setItem).not.toHaveBeenCalled();
+            expect(mockActivity.storage.languagePreference).toBe("ja");
+        });
+
+        it("should still prompt to refresh when switching from Japanese Kanji to Japanese Kana", () => {
+            localStorage.getItem.mockReturnValue("ja");
+            mockActivity.storage.languagePreference = "ja";
+            mockActivity.storage.kanaPreference = "kanji";
+
+            languageBox.kana_onclick();
+
+            expect(mockActivity.storage.languagePreference).toBe("ja-kana");
+            expect(mockActivity.storage.kanaPreference).toBe("kana");
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "<a href='#' class='language-link'>げんごを かえるには、ブラウザを こうしんしてください。</a>"
+            );
+        });
+
+        it("should still prompt to refresh when switching from Japanese Kana to Japanese Kanji", () => {
+            localStorage.getItem.mockReturnValue("ja");
+            mockActivity.storage.languagePreference = "ja";
+            mockActivity.storage.kanaPreference = "kana";
+
+            languageBox.ja_onclick();
+
+            expect(mockActivity.storage.languagePreference).toBe("ja-kanji");
+            expect(mockActivity.storage.kanaPreference).toBe("kanji");
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "<a href='#' class='language-link'>言語を変えるには、ブラウザをこうしんしてください。</a>"
+            );
+        });
+
+        it("should not overwrite saved ja-kana with ja when re-selected before refresh", () => {
+            localStorage.getItem.mockReturnValue("ja-kana");
+            mockActivity.storage.languagePreference = "ja-kana";
+            mockActivity.storage.kanaPreference = "kana";
+
+            languageBox.kana_onclick();
+
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "Music Blocks is already set to this language."
+            );
+            expect(localStorage.setItem).not.toHaveBeenCalled();
+            expect(languageBox._language).toBe("ja-kana");
+        });
+
+        it("should fall back to the default refresh message for language codes not in MSG", () => {
+            localStorage.getItem.mockReturnValue("enUS");
+            languageBox._language = "zh_TW";
+
+            languageBox.hide();
+
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "<a href='#' class='language-link'>Refresh your browser to change your language preference.</a>"
+            );
+        });
+
+        it("should treat omitted kanaPreference as Kanji when languagePreference is 'ja'", () => {
+            localStorage.getItem.mockReturnValue("ja");
+            mockActivity.storage.languagePreference = "ja";
+            delete mockActivity.storage.kanaPreference;
+
+            languageBox.ja_onclick();
+
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "Music Blocks is already set to this language."
+            );
+            expect(localStorage.setItem).not.toHaveBeenCalled();
+            expect(mockActivity.storage.languagePreference).toBe("ja");
+            expect("kanaPreference" in mockActivity.storage).toBe(false);
+        });
+
+        it("should still request a refresh for Kana when languagePreference is 'ja' and kanaPreference is omitted", () => {
+            localStorage.getItem.mockReturnValue("ja");
+            mockActivity.storage.languagePreference = "ja";
+            delete mockActivity.storage.kanaPreference;
+
+            languageBox.kana_onclick();
+
+            expect(mockActivity.storage.languagePreference).toBe("ja-kana");
+            expect(mockActivity.storage.kanaPreference).toBe("kana");
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "<a href='#' class='language-link'>げんごを かえるには、ブラウザを こうしんしてください。</a>"
+            );
+        });
+
+        it("should restore previous kanaPreference if saving languagePreference fails and allow retry", () => {
+            localStorage.getItem.mockReturnValue("ja");
+            const originalStorage = mockActivity.storage;
+            let currentLanguage = "ja";
+            let currentKana = "kanji";
+            let failLanguageWrite = true;
+            mockActivity.storage = {
+                get languagePreference() {
+                    return currentLanguage;
+                },
+                set languagePreference(val) {
+                    if (failLanguageWrite) {
+                        throw new DOMException("Quota exceeded", "QuotaExceededError");
+                    }
+                    currentLanguage = val;
+                },
+                get kanaPreference() {
+                    return currentKana;
+                },
+                set kanaPreference(val) {
+                    currentKana = val;
+                }
+            };
+
+            try {
+                languageBox.kana_onclick();
+                expect(currentKana).toBe("kanji");
+                expect(currentLanguage).toBe("ja");
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                    "Could not save language preference."
+                );
+
+                failLanguageWrite = false;
+                mockActivity.textMsg.mockClear();
+
+                languageBox.kana_onclick();
+                expect(currentKana).toBe("kana");
+                expect(currentLanguage).toBe("ja-kana");
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                    "<a href='#' class='language-link'>げんごを かえるには、ブラウザを こうしんしてください。</a>"
+                );
+            } finally {
+                mockActivity.storage = originalStorage;
+            }
+        });
+
+        it("should repair conflicting kanaPreference when ja-kana is already set", () => {
+            localStorage.getItem.mockReturnValue("ja-kana");
+            mockActivity.storage.languagePreference = "ja-kana";
+            mockActivity.storage.kanaPreference = "kanji";
+            window._resetKanaCache = jest.fn();
+
+            try {
+                languageBox.kana_onclick();
+
+                expect(mockActivity.storage.kanaPreference).toBe("kana");
+                expect(mockActivity.storage.languagePreference).toBe("ja-kana");
+                expect(window._resetKanaCache).toHaveBeenCalledTimes(1);
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                    "Music Blocks is already set to this language."
+                );
+            } finally {
+                delete window._resetKanaCache;
+            }
+        });
+
+        it("should not write kanaPreference when ja-kana and kana already match", () => {
+            localStorage.getItem.mockReturnValue("ja-kana");
+            const originalStorage = mockActivity.storage;
+            const kanaSetter = jest.fn();
+            mockActivity.storage = {
+                languagePreference: "ja-kana",
+                get kanaPreference() {
+                    return "kana";
+                },
+                set kanaPreference(val) {
+                    kanaSetter(val);
+                }
+            };
+
+            try {
+                languageBox.kana_onclick();
+
+                expect(kanaSetter).not.toHaveBeenCalled();
+                expect(mockActivity.storage.languagePreference).toBe("ja-kana");
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                    "Music Blocks is already set to this language."
+                );
+            } finally {
+                mockActivity.storage = originalStorage;
+            }
         });
     });
 });

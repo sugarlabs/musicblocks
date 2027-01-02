@@ -120,10 +120,10 @@ describe("weak beat dispatch across meter changes", () => {
         setupRhythmActions(activity);
     });
 
-    function playFourQuarterNotes(startQuarter) {
+    function playQuarterNotes(startQuarter, count = 4) {
         const weakBeats = [];
 
-        for (let beat = 1; beat <= 4; beat++) {
+        for (let beat = 1; beat <= count; beat++) {
             turtle.singer.notesPlayed = [startQuarter + beat - 1, 4];
             turtle.singer.inNoteBlock = [];
             activity.stage.dispatchEvent.mockClear();
@@ -146,7 +146,7 @@ describe("weak beat dispatch across meter changes", () => {
         Singer.MeterActions.setMeter(4, 1 / 4, 0);
         Singer.MeterActions.onWeakBeatDo("testAction", false, null, 0, 1);
 
-        expect(playFourQuarterNotes(0)).toEqual([2, 4]);
+        expect(playQuarterNotes(0)).toEqual([2, 4]);
 
         // Move to the end of the first 4/4 measure before changing meter.
         turtle.singer.notesPlayed = [1, 1];
@@ -155,9 +155,25 @@ describe("weak beat dispatch across meter changes", () => {
         Singer.MeterActions.setMeter(4, 1 / 4, 0);
 
         expect(turtle.singer.beatList).toEqual(["offbeat", 1, 3]);
-        expect(playFourQuarterNotes(4)).toEqual([2, 4]);
+        expect(playQuarterNotes(4)).toEqual([2, 4]);
 
         // Two weak beats before and two after the meter transition.
         expect(turtle.queue).toHaveLength(4);
+        expect(turtle.queue.map(entry => entry.action)).toEqual(Array(4).fill("testAction"));
+    });
+    test("keeps weak beats after playing a full intervening 3/4 measure", () => {
+        Singer.MeterActions.setMeter(4, 1 / 4, 0);
+        Singer.MeterActions.onWeakBeatDo("testAction", false, null, 0, 1);
+        expect(playQuarterNotes(0)).toEqual([2, 4]);
+
+        turtle.singer.notesPlayed = [4, 4];
+        Singer.MeterActions.setMeter(3, 1 / 4, 0);
+        expect(playQuarterNotes(4, 3)).toEqual([2, 3]);
+
+        turtle.singer.notesPlayed = [7, 4];
+        Singer.MeterActions.setMeter(4, 1 / 4, 0);
+        expect(playQuarterNotes(7)).toEqual([2, 4]);
+        expect(turtle.queue).toHaveLength(6);
+        expect(turtle.queue.map(entry => entry.action)).toEqual(Array(6).fill("testAction"));
     });
 });

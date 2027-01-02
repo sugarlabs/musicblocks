@@ -18,6 +18,7 @@
  */
 
 const setupDrumActions = require("../DrumActions");
+const setupVolumeActions = require("../VolumeActions");
 
 describe("setupDrumActions", () => {
     let activity;
@@ -34,7 +35,8 @@ describe("setupDrumActions", () => {
             drum1: ["d1", "drum1"],
             drum2: ["d2", "drum2"],
             snaredrum: ["snare drum", "snare drum"],
-            kickdrum: ["kick drum", "kick drum"]
+            kickdrum: ["kick drum", "kick drum"],
+            floortom: ["floor tom", "floor tom"]
         };
         global.NOISENAMES = {
             noise1: ["n1", "noise1"],
@@ -78,6 +80,7 @@ describe("setupDrumActions", () => {
                 noteDrums: {},
                 synthVolume: {},
                 crescendoInitialVolume: {},
+                volumeClamps: [],
                 noteBeatValues: {},
                 beatFactor: 1,
                 pushedNote: false,
@@ -89,6 +92,7 @@ describe("setupDrumActions", () => {
         global.MusicBlocks.isRun = false;
         global.Mouse.getMouseFromTurtle.mockReturnValue(null);
         setupDrumActions(activity);
+        setupVolumeActions(activity);
     });
 
     describe("GetDrumname", () => {
@@ -119,6 +123,13 @@ describe("setupDrumActions", () => {
             expect(Singer.DrumActions.GetDrumname("snaredrum")).toBe("snare drum");
             expect(Singer.DrumActions.GetDrumname("KICKDRUM")).toBe("kick drum");
             expect(Singer.DrumActions.GetDrumname(null)).toBe(global.DEFAULTDRUM);
+        });
+
+        it("resolves canonical and legacy floor tom drum names", () => {
+            expect(Singer.DrumActions.GetDrumname("floor tom")).toBe("floor tom");
+            expect(Singer.DrumActions.GetDrumname("floor tom tom")).toBe("floor tom");
+            expect(Singer.DrumActions.GetDrumname("  Floor Tom Tom  ")).toBe("floor tom");
+            expect(Singer.DrumActions.GetDrumname("floortomtom")).toBe("floor tom");
         });
     });
 
@@ -483,6 +494,42 @@ describe("setupDrumActions", () => {
             expect(targetTurtle.singer.pushedNote).toBe(false);
         });
 
+        it("keeps a noise sample loaded from a URL, like Play Drum does", () => {
+            const url = "https://example.com/custom-noise.wav";
+            targetTurtle.singer.inNoteBlock.push(7);
+            targetTurtle.singer.noteDrums[7] = [];
+            targetTurtle.singer.noteBeatValues[7] = [];
+            Singer.DrumActions.playNoise(url, 0, 7);
+            expect(targetTurtle.singer.noteDrums[7]).toEqual([url]);
+        });
+
+        it("lowercases only the URL scheme, so the sample still loads", () => {
+            targetTurtle.singer.inNoteBlock.push(8);
+            targetTurtle.singer.noteDrums[8] = [];
+            targetTurtle.singer.noteBeatValues[8] = [];
+            Singer.DrumActions.playNoise("HTTPS://example.com/Custom-Noise.wav", 0, 8);
+            expect(targetTurtle.singer.noteDrums[8]).toEqual([
+                "https://example.com/Custom-Noise.wav"
+            ]);
+        });
+
+        it("ignores values that only start with http but are not a URL", () => {
+            targetTurtle.singer.inNoteBlock.push(9);
+            targetTurtle.singer.noteDrums[9] = [];
+            targetTurtle.singer.noteBeatValues[9] = [];
+            Singer.DrumActions.playNoise("http-invalid", 0, 9);
+            expect(targetTurtle.singer.noteDrums[9]).toHaveLength(0);
+        });
+
+        it("ignores a URL with no host, such as http://?", () => {
+            targetTurtle.singer.inNoteBlock.push(10);
+            targetTurtle.singer.noteDrums[10] = [];
+            targetTurtle.singer.noteBeatValues[10] = [];
+            Singer.DrumActions.playNoise("http://?", 0, 10);
+            expect(targetTurtle.singer.noteDrums[10]).toHaveLength(0);
+            expect(targetTurtle.singer.pushedNote).toBe(false);
+        });
+
         it("resolves noise names case-insensitively, with trimmed whitespace, or omitted spaces", () => {
             targetTurtle.singer.inNoteBlock.push(2);
             targetTurtle.singer.noteDrums[2] = [];
@@ -528,6 +575,23 @@ describe("setupDrumActions", () => {
             Singer.DrumActions.playNoise("n2", 0, 1);
             expect(targetTurtle.singer.noteDrums[2]).toContain("noise2");
             expect(targetTurtle.singer.noteDrums[2]).not.toContain("n2");
+        });
+    });
+
+    describe("playDrum cleanup", () => {
+        it("does not remove an unrelated block from inNoteBlock when blk is absent", () => {
+            let capturedCallback = null;
+            Singer.processNote.mockImplementation((act, beat, flag, blk, tur, cb) => {
+                capturedCallback = cb;
+            });
+            targetTurtle.singer.noteDrums[10] = [];
+            Singer.DrumActions.playDrum("d1", 0, 10);
+
+            expect(typeof capturedCallback).toBe("function");
+            targetTurtle.singer.inNoteBlock = [99];
+            capturedCallback();
+
+            expect(targetTurtle.singer.inNoteBlock).toEqual([99]);
         });
     });
 });

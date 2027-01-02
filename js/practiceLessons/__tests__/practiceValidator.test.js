@@ -628,6 +628,46 @@ describe("PracticeValidator chunk renaming", () => {
         expect(PracticeValidator.hasRenamedChunks(["A", "B"])).toBe(true);
     });
 
+    describe("when the lesson starts from the default action names", () => {
+        const defaultNames = ["action", "action1", "action2", "action3", "action4", "action5"];
+
+        afterEach(() => {
+            delete global._;
+        });
+
+        test("more saved actions than the lesson lists are not renames", () => {
+            useBlocks({ ...actionNamed("a1", "action5"), ...actionNamed("a2", "action6") });
+
+            expect(PracticeValidator.hasRenamedChunks(defaultNames)).toBe(false);
+        });
+
+        test("default names in the learner's language are not renames", () => {
+            global._ = text => (text === "action" ? "acción" : text);
+            useBlocks({ ...actionNamed("a1", "acción"), ...actionNamed("a2", "acción1") });
+
+            expect(PracticeValidator.hasRenamedChunks(defaultNames)).toBe(false);
+        });
+
+        test("a name of the learner's own still counts", () => {
+            global._ = text => (text === "action" ? "acción" : text);
+            useBlocks({ ...actionNamed("a1", "acción"), ...actionNamed("a2", "estribillo") });
+
+            expect(PracticeValidator.hasRenamedChunks(defaultNames)).toBe(true);
+        });
+
+        test("a name that only starts with the default word counts", () => {
+            useBlocks(actionNamed("a1", "actionVerse"));
+
+            expect(PracticeValidator.hasRenamedChunks(defaultNames)).toBe(true);
+        });
+    });
+
+    test("numbered names are still renames in a lesson that does not start from defaults", () => {
+        useBlocks(actionNamed("a1", "action1"));
+
+        expect(PracticeValidator.hasRenamedChunks(["A", "B"])).toBe(true);
+    });
+
     test("ignores an action that has been thrown away", () => {
         const blocks = actionNamed("a1", "Chorus");
         blocks.a1.trash = true;
@@ -1002,6 +1042,40 @@ describe("PracticeValidator rhythm maker workflow", () => {
         useBlocks({ ...rhythmAction, ...chunkFlow(["drumbeat"]) });
 
         expect(PracticeValidator.validate({ expected: { rhythmMakerWorkflow: true } })).toBe(true);
+    });
+
+    test("recognizes the rhythm action inside a set drum block", () => {
+        useBlocks({
+            ...rhythmAction,
+            start: { name: "start", trash: false, connections: [null, "drum", null] },
+            drum: {
+                name: "setdrum",
+                trash: false,
+                connections: ["start", "drumname", "call", null]
+            },
+            drumname: { name: "drumname", value: "kick drum", trash: false, connections: ["drum"] },
+            call: { name: "nameddo", value: "drumbeat", trash: false, connections: ["drum", null] }
+        });
+
+        expect(PracticeValidator.validate({ expected: { rhythmMakerWorkflow: true } })).toBe(true);
+    });
+
+    test("does not recognize a rhythm action inside a zero repeat in set drum", () => {
+        useBlocks({
+            ...rhythmAction,
+            start: { name: "start", trash: false, connections: [null, "drum", null] },
+            drum: {
+                name: "setdrum",
+                trash: false,
+                connections: ["start", "drumname", "rep", null]
+            },
+            drumname: { name: "drumname", value: "kick drum", trash: false, connections: ["drum"] },
+            rep: { name: "repeat", trash: false, connections: ["drum", "count", "call", null] },
+            count: { name: "number", value: 0, trash: false, connections: ["rep"] },
+            call: { name: "nameddo", value: "drumbeat", trash: false, connections: ["rep", null] }
+        });
+
+        expect(PracticeValidator.validate({ expected: { rhythmMakerWorkflow: true } })).toBe(false);
     });
 
     test("fails while the rhythm action is never played", () => {
@@ -1405,6 +1479,112 @@ describe("PracticeValidator piano keys", () => {
         expect(PracticeValidator.validate({ expected: { pianoKeysWorkflow: true } })).toBe(false);
     });
 
+    test("fails when the second mouse is an empty Start block", () => {
+        useBlocks({
+            ...piano(["sol"]),
+            empty: { name: "start", trash: false, connections: [null, null, null] }
+        });
+
+        expect(PracticeValidator.validate({ expected: { pianoKeysWorkflow: true } })).toBe(false);
+    });
+
+    test("fails when the second key's action makes no sound", () => {
+        useBlocks({
+            ...piano(["sol"]),
+            ...pianoKey("k1", "mi"),
+            ...noteAction("a1", "mi", "forward")
+        });
+
+        expect(PracticeValidator.validatePianoKeys()).toBe(false);
+    });
+
+    test("fails when both keys play the same action", () => {
+        useBlocks({ ...piano(["sol"]), ...pianoKey("k1", "sol") });
+
+        expect(PracticeValidator.validatePianoKeys()).toBe(false);
+    });
+
+    test("finds a key whose listen sits inside a forever clamp", () => {
+        const blocks = piano(["sol", "mi"]);
+        blocks["k1-name"].connections[2] = "k1-loop";
+        blocks["k1-loop"] = {
+            name: "forever",
+            trash: false,
+            connections: ["k1-name", "k1-listen", null]
+        };
+        blocks["k1-listen"].connections[0] = "k1-loop";
+        useBlocks(blocks);
+
+        expect(PracticeValidator.validatePianoKeys()).toBe(true);
+    });
+
+    test("finds a key whose listen sits inside an action the mouse calls", () => {
+        const blocks = piano(["sol", "mi"]);
+        blocks["k1-name"].connections[2] = "k1-call";
+        blocks["k1-call"] = {
+            name: "nameddo",
+            privateData: "setup",
+            trash: false,
+            connections: ["k1-name", null]
+        };
+        blocks.setup = {
+            name: "action",
+            trash: false,
+            connections: [null, "setup-label", "k1-listen", null]
+        };
+        blocks["setup-label"] = {
+            name: "text",
+            value: "setup",
+            trash: false,
+            connections: ["setup"]
+        };
+        blocks["k1-listen"].connections[0] = "setup";
+        useBlocks(blocks);
+
+        expect(PracticeValidator.validatePianoKeys()).toBe(true);
+    });
+
+    test("finds a key whose listen sits inside an action called with a do block", () => {
+        const blocks = piano(["sol", "mi"]);
+        blocks["k1-name"].connections[2] = "k1-call";
+        blocks["k1-call"] = {
+            name: "do",
+            trash: false,
+            connections: ["k1-name", "k1-call-name", null]
+        };
+        blocks["k1-call-name"] = {
+            name: "text",
+            value: "setup",
+            trash: false,
+            connections: ["k1-call"]
+        };
+        blocks.setup = {
+            name: "action",
+            trash: false,
+            connections: [null, "setup-label", "k1-listen", null]
+        };
+        blocks["setup-label"] = {
+            name: "text",
+            value: "setup",
+            trash: false,
+            connections: ["setup"]
+        };
+        blocks["k1-listen"].connections[0] = "setup";
+        useBlocks(blocks);
+
+        expect(PracticeValidator.validatePianoKeys()).toBe(true);
+    });
+
+    test("accepts a second key that plays a note by its frequency", () => {
+        useBlocks({
+            ...piano(["sol"]),
+            ...pianoKey("k1", "mi"),
+            ...noteAction("a1", "mi", "hertz")
+        });
+
+        expect(PracticeValidator.validatePianoKeys()).toBe(true);
+    });
+
     test("fails when nothing listens for a click", () => {
         useBlocks(piano(["sol", "mi"], { event: "keyboard" }));
 
@@ -1429,7 +1609,7 @@ describe("PracticeValidator piano keys", () => {
         blocks["k1-listen"].trash = true;
         useBlocks(blocks);
 
-        expect(PracticeValidator.hasClickListener()).toBe(false);
+        expect(PracticeValidator.validatePianoKeys()).toBe(false);
     });
 });
 

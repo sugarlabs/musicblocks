@@ -1,4 +1,4 @@
-/* global generateNoteNames */
+/* global generateNoteNames, clampNumber */
 
 /**
  * Copyright (c) 2025 Anvita Prasad DMP'25
@@ -146,7 +146,12 @@ const TunerUtils = {
     frequencyToPitch: function (frequency, edo) {
         const A4 = 440;
         const C0 = A4 * Math.pow(2, -4.75);
-        const currentEDO = edo || 12;
+        const numericEDO = Number(edo);
+        const clampedEDO = clampNumber(numericEDO, 1, 256, 12);
+        const currentEDO =
+            Number.isFinite(numericEDO) && Number.isInteger(numericEDO) && numericEDO === clampedEDO
+                ? clampedEDO
+                : 12;
         const noteNames = generateNoteNames(currentEDO);
 
         if (frequency < C0) {
@@ -525,7 +530,7 @@ function Tuner() {
                 noteDisplayContainer.style.top = "62%";
                 noteDisplayContainer.style.left = "50%";
                 noteDisplayContainer.style.transform = "translate(-50%, -50%)";
-                noteDisplayContainer.style.textAlign = "center";
+                noteDisplayContainer.classList.add("mb-text-center");
                 noteDisplayContainer.style.fontFamily = "Arial, sans-serif";
                 noteDisplayContainer.style.zIndex = "1000";
 
@@ -1004,25 +1009,29 @@ function Tuner() {
                             // Store the display text for the grey text display
                             let displayText = direction;
                             if (octaves > 0) {
-                                displayText += octaves + " octave" + (octaves > 1 ? "s" : "");
+                                displayText +=
+                                    octaves + " " + (octaves > 1 ? _("octaves") : _("octave"));
                                 if (remainingSemitones > 0) displayText += " ";
                             }
                             if (remainingSemitones > 0) {
                                 displayText +=
                                     remainingSemitones +
-                                    " semitone" +
-                                    (remainingSemitones > 1 ? "s" : "");
+                                    " " +
+                                    (remainingSemitones > 1 ? _("semitones") : _("semitone"));
                             }
                             this.displayText = displayText;
                         } else {
                             // Less than a semitone off - show cents
                             cents = Math.round(centsFromTarget);
-                            this.displayText = `${cents > 0 ? "+" : ""}${cents} cents`;
+                            this.displayText = _("%s cents").replace(
+                                /%s/g,
+                                `${cents > 0 ? "+" : ""}${cents}`
+                            );
                         }
                     } else {
                         // If we don't have valid frequencies, set defaults
                         cents = 0;
-                        this.displayText = "0 cents";
+                        this.displayText = _("%s cents").replace(/%s/g, 0);
                     }
                 }
 
@@ -1039,8 +1048,11 @@ function Tuner() {
                         centsText.textContent =
                             this.displayText ||
                             (tunerMode === "target"
-                                ? "0 cents"
-                                : `${cents > 0 ? "+" : ""}${Math.round(cents)} cents`);
+                                ? _("%s cents").replace(/%s/g, 0)
+                                : _("%s cents").replace(
+                                      /%s/g,
+                                      `${cents > 0 ? "+" : ""}${Math.round(cents)}`
+                                  ));
                     }
 
                     // Update target note selector visibility based on mode

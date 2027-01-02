@@ -69,6 +69,21 @@ describe("SaveInterface", () => {
             expect(html).toContain("A cool project");
         });
 
+        it("should not expand placeholders written inside project text", () => {
+            const html = saveInterface.prepareHTML(
+                "{{ data }} tune",
+                "Mock Data",
+                "mock-image.png",
+                "see {{ project_name }} and {{ project_button }}",
+                "abc-123"
+            );
+
+            expect(html).toContain("<title>{{ data }} tune</title>");
+            expect(html).toContain("<p>see {{ project_name }} and {{ project_button }}</p>");
+            expect(html.split("Mock Data")).toHaveLength(2);
+            expect(html.split("abc-123")).toHaveLength(2);
+        });
+
         it("should escape HTML to prevent script injection", () => {
             const html = saveInterface.prepareHTML('<script>alert("xss")</script>', "", "", "", "");
             expect(html).not.toContain("<script>");
@@ -204,18 +219,19 @@ describe("SaveInterface", () => {
             const toast = document.querySelector(".planet-toast");
             expect(toast).not.toBeNull();
             expect(toast.textContent).toBe("Test notification");
-            expect(toast.style.background).toBe("rgb(50, 50, 50)");
+            expect(toast.getAttribute("role")).toBe("status");
 
             jest.advanceTimersByTime(3000);
             expect(toast.parentNode).toBeNull();
         });
 
-        it("should render an error toast with red background", () => {
+        it("should render an error toast as an alert", () => {
             saveInterface.showToast("Error occurred", true);
             const toast = document.querySelector(".planet-toast");
             expect(toast).not.toBeNull();
             expect(toast.textContent).toBe("Error occurred");
-            expect(toast.style.background).toBe("rgb(211, 47, 47)");
+            expect(toast.getAttribute("role")).toBe("alert");
+            expect(toast.classList.contains("planet-toast-error")).toBe(true);
         });
     });
 });

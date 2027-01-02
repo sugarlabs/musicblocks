@@ -91,6 +91,24 @@ describe("PitchBlocksAPI", () => {
         ]);
     });
 
+    test.each([
+        [7.6, 8],
+        [7.4, 7],
+        [2.5, 3],
+        [-2.6, -3],
+        [-2.5, -2]
+    ])("playPitchNumber rounds %s to %s like the block does", (number, played) => {
+        JSInterface.validateArgs.mockReturnValue([number]);
+
+        pitchBlocksAPI.playPitchNumber(number);
+
+        expect(pitchBlocksAPI.runCommand).toHaveBeenCalledWith("playPitchNumber", [
+            played,
+            1,
+            MusicBlocks.BLK
+        ]);
+    });
+
     test("playHertz calls runCommand with validated arguments", () => {
         JSInterface.validateArgs.mockReturnValue([440]);
 
@@ -251,6 +269,66 @@ describe("PitchBlocksAPI", () => {
 
         test("rejects a null flow before inverting", async () => {
             await expect(pitchBlocksAPI.invert("sol", 4, "even", null)).rejects.toBeDefined();
+            expect(pitchBlocksAPI.runCommand).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("playHertz with the real argument validation", () => {
+        let mockedJSInterface;
+        let hadJSInterface;
+        let hadPendingConstraints;
+        let previousPendingConstraints;
+        let hadJSEditor;
+        let previousJSEditor;
+
+        beforeEach(() => {
+            mockedJSInterface = global.JSInterface;
+            hadJSInterface = Object.prototype.hasOwnProperty.call(global, "JSInterface");
+
+            hadPendingConstraints = Object.prototype.hasOwnProperty.call(
+                global,
+                "__MB_pending_methodArgConstraints"
+            );
+            previousPendingConstraints = global.__MB_pending_methodArgConstraints;
+
+            hadJSEditor = Object.prototype.hasOwnProperty.call(global, "JSEditor");
+            previousJSEditor = global.JSEditor;
+
+            global.JSEditor = { logConsole: jest.fn() };
+
+            // Clear the mocked JSInterface so constraints.js stashes pending constraints for interface.js to attach.
+            delete global.JSInterface;
+
+            jest.isolateModules(() => {
+                require("../../constraints.js");
+                global.JSInterface = require("../../interface");
+            });
+        });
+
+        afterEach(() => {
+            if (hadJSInterface) {
+                global.JSInterface = mockedJSInterface;
+            } else {
+                delete global.JSInterface;
+            }
+
+            if (hadPendingConstraints) {
+                global.__MB_pending_methodArgConstraints = previousPendingConstraints;
+            } else {
+                delete global.__MB_pending_methodArgConstraints;
+            }
+
+            if (hadJSEditor) {
+                global.JSEditor = previousJSEditor;
+            } else {
+                delete global.JSEditor;
+            }
+        });
+
+        test("rejects an empty string before calling runCommand", () => {
+            expect(() => pitchBlocksAPI.playHertz("")).toThrow(
+                'TypeMismatch error: expected "number" but found "string"'
+            );
             expect(pitchBlocksAPI.runCommand).not.toHaveBeenCalled();
         });
     });

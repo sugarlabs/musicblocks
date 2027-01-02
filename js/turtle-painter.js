@@ -116,16 +116,13 @@ class Painter {
         this._penDown = true;
         this.wrap = null;
 
-        // Performance optimizations: DOM caching and RAF-based updates
-        this._cachedCanvas = null;
-        this._cachedCanvasWidth = 0;
-        this._cachedCanvasHeight = 0;
+        // Performance optimization: RAF-based canvas updates
         this._pendingCanvasUpdate = false;
         this._rafId = null;
     }
 
     /**
-     * Resets transient bezier control-point state for consecutive runs.
+     * Resets transient bezier control-point and wrap state for consecutive runs.
      * Closes any open SVG path while preserving accumulated SVG output
      * and persistent pen styling attributes (color, value, chroma, stroke, font).
      *
@@ -139,6 +136,8 @@ class Painter {
         this.cp1y = 100;
         this.cp2x = 100;
         this.cp2y = 100;
+        this.wrap = null;
+        this._wrapStack = [];
     }
 
     // ========= Setters, Getters =============================================
@@ -284,25 +283,16 @@ class Painter {
     }
 
     /**
-     * Gets cached canvas dimensions, updating cache if canvas reference changed.
-     * Separates read operations to prevent layout thrashing.
+     * Gets the current canvas dimensions.
      *
      * @private
      * @returns {Object} Object with width and height properties
      */
     _getCanvasDimensions() {
-        const currentCanvas = this.turtle.ctx.canvas;
-
-        // Update cache if canvas reference changed or not yet cached
-        if (this._cachedCanvas !== currentCanvas) {
-            this._cachedCanvas = currentCanvas;
-            this._cachedCanvasWidth = currentCanvas.width;
-            this._cachedCanvasHeight = currentCanvas.height;
-        }
-
+        const canvas = this.turtle.ctx.canvas;
         return {
-            width: this._cachedCanvasWidth,
-            height: this._cachedCanvasHeight
+            width: canvas.width,
+            height: canvas.height
         };
     }
 
@@ -354,6 +344,13 @@ class Painter {
 
             // Save the current stroke width
             const savedStroke = this.stroke;
+
+            // Set XY can move in any direction and Back moves against the mouse's
+            // heading, so take the heading from the line itself.
+            const lineHeading =
+                nx === ox && ny === oy
+                    ? this.turtle.orientation
+                    : (Math.atan2(nx - ox, oy - ny) * 180) / Math.PI;
             this.stroke = 1;
             if (this.turtle.ctx.lineWidth !== this.stroke) {
                 this.turtle.ctx.lineWidth = this.stroke;
@@ -365,7 +362,7 @@ class Painter {
             // Draw a hollow line
             const step = savedStroke < 3 ? 0.5 : (savedStroke - 2) / 2;
 
-            let capAngleRadians = ((this.turtle.orientation - 90) * Math.PI) / 180.0;
+            let capAngleRadians = ((lineHeading - 90) * Math.PI) / 180.0;
             let dx = step * Math.sin(capAngleRadians);
             let dy = -step * Math.cos(capAngleRadians);
 
@@ -379,11 +376,11 @@ class Painter {
             let nyScaled = (ny + dy) * turtlesScale;
             this._svgOutput += nxScaled + "," + nyScaled + " ";
 
-            capAngleRadians = ((this.turtle.orientation + 90) * Math.PI) / 180.0;
+            capAngleRadians = ((lineHeading + 90) * Math.PI) / 180.0;
             dx = step * Math.sin(capAngleRadians);
             dy = -step * Math.cos(capAngleRadians);
 
-            let oAngleRadians = (this.turtle.orientation / 180) * Math.PI;
+            let oAngleRadians = (lineHeading / 180) * Math.PI;
             let cx = nx;
             let cy = ny;
             let sa = oAngleRadians - Math.PI;
@@ -397,11 +394,11 @@ class Painter {
             nyScaled = (oy + dy) * turtlesScale;
             this._svgOutput += nxScaled + "," + nyScaled + " ";
 
-            capAngleRadians = ((this.turtle.orientation - 90) * Math.PI) / 180.0;
+            capAngleRadians = ((lineHeading - 90) * Math.PI) / 180.0;
             dx = step * Math.sin(capAngleRadians);
             dy = -step * Math.cos(capAngleRadians);
 
-            oAngleRadians = ((this.turtle.orientation + 180) / 180) * Math.PI;
+            oAngleRadians = ((lineHeading + 180) / 180) * Math.PI;
             cx = ox;
             cy = oy;
             sa = oAngleRadians - Math.PI;
@@ -841,7 +838,7 @@ class Painter {
                 : "none;";
             this._svgOutput += "stroke:" + svgColor + "stroke-opacity:" + this._canvasAlpha + ";";
             const strokeScaled = this.stroke * this.turtles.scale;
-            this._svgOutput += "stroke-width:" + strokeScaled + 'pt;" />';
+            this._svgOutput += "stroke-width:" + strokeScaled + ';" />';
             this._svgPath = false;
         }
     }
@@ -877,21 +874,55 @@ class Painter {
         }
 
         const turtles = this.turtles;
-
-        // old turtle point
-        let ox = turtles.screenX2turtleX(this.turtle.container.x);
-        let oy = turtles.screenY2turtleY(this.turtle.container.y);
-
         const angleRadians = (this.turtle.orientation * Math.PI) / 180.0;
-
-        // new turtle point
-        let nx = ox + Number(steps) * Math.sin(angleRadians);
-        let ny = oy + Number(steps) * Math.cos(angleRadians);
 
         // Batch read operations: get canvas dimensions once
         const dimensions = this._getCanvasDimensions();
         const w = dimensions.width;
         const h = dimensions.height;
+
+        const wrap = this.wrap !== null ? this.wrap : WRAP;
+        const EPS = 1e-12;
+        let remaining = Math.abs(steps);
+
+        // If the turtle starts strictly outside the canvas in Wrap Mode (e.g., after a
+        // non-wrap move or canvas shrink), normalize it inside before computing endpoints
+        // so segments never draw off-canvas (skip for zero-step moves).
+        if (!this._fillState && wrap && remaining > EPS && w > EPS && h > EPS) {
+            let startSx = this.turtle.container.x;
+            let startSy = this.turtle.container.y;
+            if (startSx < 0 || startSx > w || startSy < 0 || startSy > h) {
+                if (Math.abs(totalSteps) > MAX_WRAP_STEPS) {
+                    this.turtles.activity.errorMsg(
+                        _("Steps must be within -%s to %s when Wrap Mode is on.").replace(
+                            /%s/g,
+                            MAX_WRAP_STEPS
+                        )
+                    );
+                    return;
+                }
+                if (startSx < 0 || startSx > w) {
+                    startSx = ((startSx % w) + w) % w;
+                }
+                if (startSy < 0 || startSy > h) {
+                    startSy = ((startSy % h) + h) % h;
+                }
+                this.turtle.container.x = startSx;
+                this.turtle.container.y = startSy;
+                this.turtle.x = turtles.screenX2turtleX(startSx);
+                this.turtle.y = turtles.screenY2turtleY(startSy);
+                this.turtle.ctx.moveTo(startSx, startSy);
+                this.closeSVG();
+            }
+        }
+
+        // old turtle point
+        let ox = turtles.screenX2turtleX(this.turtle.container.x);
+        let oy = turtles.screenY2turtleY(this.turtle.container.y);
+
+        // new turtle point
+        let nx = ox + Number(steps) * Math.sin(angleRadians);
+        let ny = oy + Number(steps) * Math.cos(angleRadians);
 
         const out = this._outOfBounds(
             turtles.turtleX2screenX(nx),
@@ -899,8 +930,6 @@ class Painter {
             w,
             h
         );
-
-        const wrap = this.wrap !== null ? this.wrap : WRAP;
 
         if (this._fillState || !wrap || !out) {
             this._move(ox, oy, nx, ny, true, linePart);
@@ -916,57 +945,103 @@ class Painter {
                 return;
             }
 
-            const stepUnit = 5;
-            let xIncrease, yIncrease;
-            if (steps > 0) {
-                xIncrease = stepUnit * Math.sin(angleRadians);
-                yIncrease = stepUnit * Math.cos(angleRadians);
+            if (remaining <= EPS) {
+                this._scheduleCanvasUpdate();
+            } else if (!(w > EPS) || !(h > EPS)) {
+                this._move(ox, oy, nx, ny, true, linePart);
+                this._scheduleCanvasUpdate();
             } else {
-                xIncrease = -stepUnit * Math.sin(angleRadians);
-                yIncrease = -stepUnit * Math.cos(angleRadians);
-                steps = -steps;
+                const dir = steps >= 0 ? 1 : -1;
+                const rawTurtleDx = dir * Math.sin(angleRadians);
+                const rawTurtleDy = dir * Math.cos(angleRadians);
+                const turtleDx = Math.abs(rawTurtleDx) <= EPS ? 0 : rawTurtleDx;
+                const turtleDy = Math.abs(rawTurtleDy) <= EPS ? 0 : rawTurtleDy;
+                const baseSx = turtles.turtleX2screenX(0);
+                const baseSy = turtles.turtleY2screenY(0);
+                const screenDx = turtles.turtleX2screenX(turtleDx) - baseSx;
+                const screenDy = turtles.turtleY2screenY(turtleDy) - baseSy;
+
+                if (Math.hypot(screenDx, screenDy) <= EPS) {
+                    this._move(ox, oy, nx, ny, true, linePart);
+                    this._scheduleCanvasUpdate();
+                } else {
+                    let sx = this.turtle.container.x;
+                    let sy = this.turtle.container.y;
+
+                    // Advance from edge to edge so every wrapped segment ends cleanly on the
+                    // canvas boundary and the total distance equals Math.abs(steps).
+                    while (remaining > EPS) {
+                        let wrapped = false;
+                        if (sx >= w - EPS && screenDx > EPS) {
+                            sx = 0;
+                            wrapped = true;
+                        } else if (sx <= EPS && screenDx < -EPS) {
+                            sx = w;
+                            wrapped = true;
+                        }
+                        if (sy >= h - EPS && screenDy > EPS) {
+                            sy = 0;
+                            wrapped = true;
+                        } else if (sy <= EPS && screenDy < -EPS) {
+                            sy = h;
+                            wrapped = true;
+                        }
+                        if (wrapped) {
+                            this.turtle.container.x = sx;
+                            this.turtle.container.y = sy;
+                            this.turtle.x = turtles.screenX2turtleX(sx);
+                            this.turtle.y = turtles.screenY2turtleY(sy);
+                            this.turtle.ctx.moveTo(sx, sy);
+                            this.closeSVG();
+                        }
+
+                        const tX =
+                            screenDx > EPS
+                                ? (w - sx) / screenDx
+                                : screenDx < -EPS
+                                  ? -sx / screenDx
+                                  : Infinity;
+                        const tY =
+                            screenDy > EPS
+                                ? (h - sy) / screenDy
+                                : screenDy < -EPS
+                                  ? -sy / screenDy
+                                  : Infinity;
+                        const tHit = Math.min(tX, tY);
+                        const segSteps = Math.min(remaining, tHit);
+
+                        // Start a new path for each segment; otherwise every stroke() redraws
+                        // all the earlier segments and the loop slows down quadratically.
+                        this.turtle.ctx.beginPath();
+                        this.turtle.ctx.moveTo(sx, sy);
+
+                        ox = turtles.screenX2turtleX(sx);
+                        oy = turtles.screenY2turtleY(sy);
+                        if (segSteps === tHit) {
+                            const hitX = tX <= tHit + EPS;
+                            const hitY = tY <= tHit + EPS;
+                            nx = hitX
+                                ? turtles.screenX2turtleX(screenDx > 0 ? w : 0)
+                                : ox + segSteps * turtleDx;
+                            ny = hitY
+                                ? turtles.screenY2turtleY(screenDy > 0 ? h : 0)
+                                : oy + segSteps * turtleDy;
+                        } else {
+                            nx = ox + segSteps * turtleDx;
+                            ny = oy + segSteps * turtleDy;
+                        }
+
+                        this._move(ox, oy, nx, ny, true);
+                        sx = this.turtle.container.x;
+                        sy = this.turtle.container.y;
+                        this.turtle.ctx.moveTo(sx, sy);
+
+                        remaining -= segSteps;
+                    }
+
+                    this._scheduleCanvasUpdate();
+                }
             }
-
-            while (steps >= 0) {
-                if (this.turtle.container.x > w) {
-                    this.turtle.container.x = 0;
-                    this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
-                }
-                if (this.turtle.container.x < 0) {
-                    this.turtle.container.x = w;
-                    this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
-                }
-                if (this.turtle.container.y > h) {
-                    this.turtle.container.y = 0;
-                    this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
-                }
-                if (this.turtle.container.y < 0) {
-                    this.turtle.container.y = h;
-                    this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
-                }
-
-                // Start a new path for each segment; otherwise every stroke() redraws
-                // all the earlier segments and the loop slows down quadratically.
-                this.turtle.ctx.beginPath();
-                this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
-
-                // Get old turtle point
-                oy = turtles.screenY2turtleY(this.turtle.container.y);
-                ox = turtles.screenX2turtleX(this.turtle.container.x);
-
-                // Increment new turtle point
-                nx = ox + xIncrease;
-                ny = oy + yIncrease;
-
-                this._move(ox, oy, nx, ny, true);
-                this.turtle.container.x = turtles.turtleX2screenX(nx);
-                this.turtle.container.y = turtles.turtleY2screenY(ny);
-                this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
-
-                steps -= stepUnit;
-            }
-
-            this._scheduleCanvasUpdate();
         }
         // Update media positions
         if (typeof this.turtle._updateMediaPositions === "function") {
@@ -1109,23 +1184,48 @@ class Painter {
     }
 
     /**
+     * Extracts and validates finite control-point coordinates.
+     *
+     * @param {Array|number} vector - [x coordinate, y coordinate] or x coordinate
+     * @param {number} [optY] - y coordinate if vector is a number
+     * @returns {number[]|null} [x, y] pair or null if invalid
+     */
+    _parseControlPoint(vector, optY) {
+        const x = Array.isArray(vector) ? vector[0] : vector;
+        const y = Array.isArray(vector) ? vector[1] : optY;
+        if (!Number.isFinite(x) || !Number.isFinite(y)) {
+            this.turtles.activity.errorMsg(NANERRORMSG);
+            return null;
+        }
+        return [x, y];
+    }
+
+    /**
      * Sets control point 1 for bezier curve.
      *
-     * @param {List} [x coordinate, y coordinate]
+     * @param {Array|number} vector - [x coordinate, y coordinate] or x coordinate
+     * @param {number} [optY] - y coordinate if vector is a number
      */
-    setControlPoint1(vector) {
-        this.cp1x = vector[0];
-        this.cp1y = vector[1];
+    setControlPoint1(vector, optY) {
+        const point = this._parseControlPoint(vector, optY);
+        if (!point) {
+            return;
+        }
+        [this.cp1x, this.cp1y] = point;
     }
 
     /**
      * Sets control point 2 for bezier curve.
      *
-     * @param {List} [x coordinate, y coordinate]
+     * @param {Array|number} vector - [x coordinate, y coordinate] or x coordinate
+     * @param {number} [optY] - y coordinate if vector is a number
      */
-    setControlPoint2(vector) {
-        this.cp2x = vector[0];
-        this.cp2y = vector[1];
+    setControlPoint2(vector, optY) {
+        const point = this._parseControlPoint(vector, optY);
+        if (!point) {
+            return;
+        }
+        [this.cp2x, this.cp2y] = point;
     }
 
     /**
@@ -1139,6 +1239,18 @@ class Painter {
         const cp1y = this.cp1y;
         const cp2x = this.cp2x;
         const cp2y = this.cp2y;
+
+        if (
+            !Number.isFinite(x2) ||
+            !Number.isFinite(y2) ||
+            !Number.isFinite(cp1x) ||
+            !Number.isFinite(cp1y) ||
+            !Number.isFinite(cp2x) ||
+            !Number.isFinite(cp2y)
+        ) {
+            this.turtles.activity.errorMsg(NANERRORMSG);
+            return;
+        }
 
         let fx, fy;
         let ax, ay, bx, by, cx, cy, dx, dy;
@@ -1370,6 +1482,7 @@ class Painter {
      * Clears the media layer
      */
     doClearMedia() {
+        this.turtle._imageRequestId++;
         if (!this.turtle.media || this.turtle.media.length === 0) {
             return;
         }
@@ -1388,6 +1501,8 @@ class Painter {
         }
 
         this.turtle.media = [];
+        this.turtle._activeGifId = null;
+        this.activity.refreshCanvas();
     }
 
     /**
@@ -1399,8 +1514,10 @@ class Painter {
      * (color, blockname etc) should be reset
      * @param resetPosition - boolean value regarding whether the turtle's
      * position (orientation, x, y etc) should be reset
+     * @param preserveScrollBuffer - boolean value; when true, keep canvas1
+     * pixels and scroll offsets intact (used during viewport resize)
      */
-    doClear(resetPen, resetSkin, resetPosition) {
+    doClear(resetPen, resetSkin, resetPosition, preserveScrollBuffer = false) {
         const turtles = this.turtles;
 
         // Reset turtle
@@ -1408,7 +1525,9 @@ class Painter {
             this.turtle.x = 0;
             this.turtle.y = 0;
             this.turtle.orientation = 0.0;
-            this._centerScroll();
+            if (!preserveScrollBuffer) {
+                this._centerScroll();
+            }
         }
 
         const i = turtles.getIndexOfTurtle(this.turtle) % 10;
@@ -1476,14 +1595,16 @@ class Painter {
         this.turtle.penstrokes.image = null;
         this.turtle.ctx.beginPath();
         this.turtle.ctx.clearRect(0, 0, this.turtle.canvas.width, this.turtle.canvas.height);
-        if (turtles.c1ctx) {
+        if (turtles.c1ctx && !preserveScrollBuffer) {
+            const clearWidth = turtles.canvas1
+                ? turtles.canvas1.width
+                : (SCROLL_CANVAS_SCALE - 1) * this.turtle.canvas.width;
+            const clearHeight = turtles.canvas1
+                ? turtles.canvas1.height
+                : (SCROLL_CANVAS_SCALE - 1) * this.turtle.canvas.height;
             turtles.c1ctx.beginPath();
-            turtles.c1ctx.clearRect(
-                0,
-                0,
-                SCROLL_CANVAS_SCALE * this.turtle.canvas.width,
-                SCROLL_CANVAS_SCALE * this.turtle.canvas.height
-            );
+            turtles.c1ctx.clearRect(0, 0, clearWidth, clearHeight);
+            turtles._scrollBufferRestorePending = false;
         }
         this.turtle.penstrokes.image = this.turtle.canvas;
         this._scheduleCanvasUpdate();
@@ -1504,79 +1625,337 @@ class Painter {
     }
 
     /**
+     * Creates a transient scratch canvas sized to (width, height) for shifting
+     * scroll buffer contents without CPU pixel readbacks. Callers must release
+     * its backing store (width = 0, height = 0) immediately after use.
+     *
+     * @param {number} width
+     * @param {number} height
+     * @returns {{ canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D }|null}
+     */
+    _createScrollScratch(width, height) {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+            canvas.width = 0;
+            canvas.height = 0;
+            return null;
+        }
+        return { canvas, ctx };
+    }
+
+    /**
+     * Releases a transient scratch canvas's backing store immediately.
+     *
+     * @param {HTMLCanvasElement} canvas
+     */
+    _releaseScrollScratch(canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+    }
+
+    /**
+     * Creates or enlarges the scroll buffer so it always holds at least
+     * (SCROLL_CANVAS_SCALE - 1)x the current visible canvas dimensions.
+     *
+     * @param {number} viewWidth
+     * @param {number} viewHeight
+     * @returns {boolean} true if the buffer is ready at the required size, false otherwise.
+     */
+    _ensureScrollBuffer(viewWidth, viewHeight) {
+        const turtles = this.turtles;
+        const requiredWidth = (SCROLL_CANVAS_SCALE - 1) * viewWidth;
+        const requiredHeight = (SCROLL_CANVAS_SCALE - 1) * viewHeight;
+
+        if (!turtles.canvas1) {
+            const canvas = document.createElement("canvas");
+            // Use 2x viewport instead of 3x to save ~40 MB of memory.
+            // At 1920x1080: 2x = 3840x2160x4 = 33 MB vs 3x = 5760x3240x4 = 75 MB.
+            canvas.width = requiredWidth;
+            canvas.height = requiredHeight;
+            const ctx = canvas.getContext("2d");
+            if (!ctx) {
+                canvas.width = 0;
+                canvas.height = 0;
+                return false;
+            }
+            turtles.canvas1 = canvas;
+            turtles.c1ctx = ctx;
+            this._centerScroll();
+            turtles.c1ctx.rect(0, 0, requiredWidth, requiredHeight);
+            turtles.c1ctx.fillStyle = "#F9F9F9";
+            turtles.c1ctx.fill();
+            return true;
+        }
+
+        const oldWidth = turtles.canvas1.width;
+        const oldHeight = turtles.canvas1.height;
+        if (oldWidth >= requiredWidth && oldHeight >= requiredHeight) {
+            return true;
+        }
+
+        const scratch = this._createScrollScratch(oldWidth, oldHeight);
+        if (!scratch) {
+            // Preserve the existing buffer instead of wiping it when no scratch context is available.
+            return false;
+        }
+
+        const nextWidth = Math.max(oldWidth, requiredWidth);
+        const nextHeight = Math.max(oldHeight, requiredHeight);
+        const offsetX = Math.floor((nextWidth - oldWidth) / 2);
+        const offsetY = Math.floor((nextHeight - oldHeight) / 2);
+
+        try {
+            const prevScratchSmoothing = scratch.ctx.imageSmoothingEnabled;
+            scratch.ctx.imageSmoothingEnabled = false;
+            try {
+                scratch.ctx.clearRect(0, 0, oldWidth, oldHeight);
+                scratch.ctx.drawImage(turtles.canvas1, 0, 0);
+            } finally {
+                scratch.ctx.imageSmoothingEnabled = prevScratchSmoothing;
+            }
+
+            turtles.canvas1.width = nextWidth;
+            turtles.canvas1.height = nextHeight;
+            turtles.c1ctx = turtles.canvas1.getContext("2d");
+            turtles.c1ctx.rect(0, 0, nextWidth, nextHeight);
+            turtles.c1ctx.fillStyle = "#F9F9F9";
+            turtles.c1ctx.fill();
+            const prevBufferSmoothing = turtles.c1ctx.imageSmoothingEnabled;
+            turtles.c1ctx.imageSmoothingEnabled = false;
+            try {
+                // Clear the old buffer region so #F9F9F9 stays only in new margins
+                // and transparent/semi-transparent pixels from scratch are preserved.
+                turtles.c1ctx.clearRect(offsetX, offsetY, oldWidth, oldHeight);
+                turtles.c1ctx.drawImage(scratch.canvas, offsetX, offsetY);
+            } finally {
+                turtles.c1ctx.imageSmoothingEnabled = prevBufferSmoothing;
+            }
+            turtles.gx += offsetX;
+            turtles.gy += offsetY;
+            return true;
+        } finally {
+            this._releaseScrollScratch(scratch.canvas);
+        }
+    }
+
+    /**
+     * Restores the visible region of the retained scroll buffer onto the current
+     * viewport canvas after a resize clears overlayCanvas.
+     *
+     * @returns {boolean} true if the buffer was restored, false if skipped or growth failed.
+     */
+    restoreScrollBuffer() {
+        const turtles = this.turtles;
+        if (!turtles.canvas1 || !turtles.c1ctx) {
+            return false;
+        }
+        const viewWidth = this.turtle.ctx.canvas.width;
+        const viewHeight = this.turtle.ctx.canvas.height;
+        if (!this._ensureScrollBuffer(viewWidth, viewHeight)) {
+            turtles._scrollBufferRestorePending = true;
+            return false;
+        }
+        turtles._scrollBufferRestorePending = false;
+
+        const readX = Math.trunc(turtles.gx);
+        const readY = Math.trunc(turtles.gy);
+        const prevComposite = this.turtle.ctx.globalCompositeOperation;
+        const prevSmoothing = this.turtle.ctx.imageSmoothingEnabled;
+        this.turtle.ctx.globalCompositeOperation = "copy";
+        this.turtle.ctx.imageSmoothingEnabled = false;
+        try {
+            this.turtle.ctx.drawImage(
+                turtles.canvas1,
+                readX,
+                readY,
+                viewWidth,
+                viewHeight,
+                0,
+                0,
+                viewWidth,
+                viewHeight
+            );
+        } finally {
+            this.turtle.ctx.globalCompositeOperation = prevComposite;
+            this.turtle.ctx.imageSmoothingEnabled = prevSmoothing;
+        }
+        return true;
+    }
+
+    /**
      * As the canvas scrolls the turtle is drawn under.
      *
      * @param dx - change in x coordinate
      * @param dy - change in y coordinate
      */
     doScrollXY(dx, dy) {
-        // Scroll canvas uses SCROLL_CANVAS_SCALE multiplier for buffer sizing
-
-        const imgData = this.turtle.ctx.getImageData(
-            0,
-            0,
-            this.turtle.ctx.canvas.width,
-            this.turtle.ctx.canvas.height
-        );
-
-        const turtles = this.turtles;
-        if (!turtles.canvas1) {
-            turtles.canvas1 = document.createElement("canvas");
-            // Use 2x viewport instead of 3x to save ~40 MB of memory.
-            // At 1920x1080: 2x = 3840x2160x4 = 33 MB vs 3x = 5760x3240x4 = 75 MB.
-            turtles.canvas1.width = (SCROLL_CANVAS_SCALE - 1) * this.turtle.ctx.canvas.width;
-            turtles.canvas1.height = (SCROLL_CANVAS_SCALE - 1) * this.turtle.ctx.canvas.height;
-            this._centerScroll();
-            turtles.c1ctx = turtles.canvas1.getContext("2d", { willReadFrequently: true });
-            turtles.c1ctx.rect(
-                0,
-                0,
-                (SCROLL_CANVAS_SCALE - 1) * this.turtle.ctx.canvas.width,
-                (SCROLL_CANVAS_SCALE - 1) * this.turtle.ctx.canvas.height
-            );
-            turtles.c1ctx.fillStyle = "#F9F9F9";
-            turtles.c1ctx.fill();
+        if (!Number.isFinite(dx) || !Number.isFinite(dy)) {
+            this.turtles.activity.errorMsg(NANERRORMSG);
+            return;
         }
 
-        turtles.c1ctx.putImageData(imgData, turtles.gx, turtles.gy);
+        const animator = this.activity && this.activity.gifAnimator;
+        const compositor =
+            animator && animator.getCompositor && animator.getCompositor(this.turtle.ctx.canvas);
+        const hasActiveGif = Boolean(compositor && compositor.active);
 
+        const turtles = this.turtles;
+        const viewWidth = this.turtle.ctx.canvas.width;
+        const viewHeight = this.turtle.ctx.canvas.height;
+        if (turtles._scrollBufferRestorePending) {
+            if (!this.restoreScrollBuffer()) {
+                return;
+            }
+        }
+        if (!this._ensureScrollBuffer(viewWidth, viewHeight)) {
+            return;
+        }
+
+        const gifPenImgData = hasActiveGif
+            ? (compositor.getPenImageData || compositor.getImageData).call(
+                  compositor,
+                  0,
+                  0,
+                  viewWidth,
+                  viewHeight
+              )
+            : null;
+
+        // Truncate blit coordinates to integers (matching putImageData/getImageData
+        // ToInt32 semantics) so repeated fractional scrolls stay pixel-crisp while
+        // preserving fractional logical state in turtles.gx / turtles.gy.
+        const writeX = Math.trunc(turtles.gx);
+        const writeY = Math.trunc(turtles.gy);
+
+        if (hasActiveGif) {
+            compositor.prepareScroll(turtles.canvas1, turtles.gx, turtles.gy);
+            turtles.c1ctx.putImageData(gifPenImgData, turtles.gx, turtles.gy);
+        } else {
+            // Clear the destination region before drawing with source-over so transparent
+            // pixels on overlayCanvas replace stale buffer pixels (exact putImageData
+            // replacement semantics) without wiping the rest of canvas1. Disable smoothing
+            // so Chrome/Skia cannot subpixel-filter 1:1 blits after vector stroke() calls.
+            const prevBufferComposite = turtles.c1ctx.globalCompositeOperation;
+            const prevBufferSmoothing = turtles.c1ctx.imageSmoothingEnabled;
+            turtles.c1ctx.globalCompositeOperation = "source-over";
+            turtles.c1ctx.imageSmoothingEnabled = false;
+            try {
+                turtles.c1ctx.clearRect(writeX, writeY, viewWidth, viewHeight);
+                turtles.c1ctx.drawImage(this.turtle.ctx.canvas, writeX, writeY);
+            } finally {
+                turtles.c1ctx.globalCompositeOperation = prevBufferComposite;
+                turtles.c1ctx.imageSmoothingEnabled = prevBufferSmoothing;
+            }
+        }
+
+        const prevGx = turtles.gx;
+        const prevGy = turtles.gy;
         turtles.gy -= dy;
         turtles.gx -= dx;
-        // Clamp scroll position so the visible area stays inside the buffer canvas
-        const maxScrollX = turtles.canvas1.width - this.turtle.ctx.canvas.width;
-        const maxScrollY = turtles.canvas1.height - this.turtle.ctx.canvas.height;
-        turtles.gx = clampNumber(turtles.gx, 0, maxScrollX);
-        turtles.gy = clampNumber(turtles.gy, 0, maxScrollY);
-
-        const newImgData = turtles.c1ctx.getImageData(
-            turtles.gx,
-            turtles.gy,
-            this.turtle.ctx.canvas.width,
-            this.turtle.ctx.canvas.height
-        );
-
-        this.turtle.ctx.putImageData(newImgData, 0, 0);
-
-        // Draw under the turtle as the canvas moves
-        for (let t = 0; t < turtles.getTurtleCount(); t++) {
-            const turtle = turtles.getTurtle(t);
-            if (turtle.inTrash) {
-                continue;
+        // When the visible area would leave the buffer canvas on an axis, move the
+        // buffer's contents by whole pixels so that axis is back in the middle,
+        // keeping its fraction, and keep scrolling
+        const maxScrollX = turtles.canvas1.width - viewWidth;
+        const maxScrollY = turtles.canvas1.height - viewHeight;
+        const recenterShift = (offset, max) =>
+            offset < 0 || offset > max ? Math.floor(max / 2) - Math.floor(offset) : 0;
+        const shiftX = recenterShift(turtles.gx, maxScrollX);
+        const shiftY = recenterShift(turtles.gy, maxScrollY);
+        let scrollApplied = true;
+        if (shiftX !== 0 || shiftY !== 0) {
+            const bufWidth = turtles.canvas1.width;
+            const bufHeight = turtles.canvas1.height;
+            const scratch = this._createScrollScratch(bufWidth, bufHeight);
+            if (scratch) {
+                try {
+                    const prevScratchSmoothing = scratch.ctx.imageSmoothingEnabled;
+                    scratch.ctx.imageSmoothingEnabled = false;
+                    try {
+                        scratch.ctx.clearRect(0, 0, bufWidth, bufHeight);
+                        scratch.ctx.drawImage(turtles.canvas1, 0, 0);
+                    } finally {
+                        scratch.ctx.imageSmoothingEnabled = prevScratchSmoothing;
+                    }
+                    const prevRecenterSmoothing = turtles.c1ctx.imageSmoothingEnabled;
+                    turtles.c1ctx.imageSmoothingEnabled = false;
+                    try {
+                        turtles.c1ctx.clearRect(0, 0, bufWidth, bufHeight);
+                        turtles.c1ctx.drawImage(scratch.canvas, shiftX, shiftY);
+                    } finally {
+                        turtles.c1ctx.imageSmoothingEnabled = prevRecenterSmoothing;
+                    }
+                    turtles.gx += shiftX;
+                    turtles.gy += shiftY;
+                } finally {
+                    this._releaseScrollScratch(scratch.canvas);
+                }
+            } else {
+                // Scratch allocation failed: restore offsets so the viewport read
+                // matches the buffer written above and stays within bounds.
+                turtles.gx = prevGx;
+                turtles.gy = prevGy;
+                scrollApplied = false;
             }
+        }
 
-            if (turtle.painter.penState) {
-                turtle.painter._processColor();
-                if (this.turtle.ctx.lineWidth !== turtle.painter.stroke) {
-                    this.turtle.ctx.lineWidth = turtle.painter.stroke;
+        if (hasActiveGif) {
+            const newImgData = turtles.c1ctx.getImageData(
+                turtles.gx,
+                turtles.gy,
+                viewWidth,
+                viewHeight
+            );
+            compositor.finishScroll(newImgData, turtles.gx, turtles.gy, shiftX, shiftY);
+        } else {
+            const readX = Math.trunc(turtles.gx);
+            const readY = Math.trunc(turtles.gy);
+            const prevComposite = this.turtle.ctx.globalCompositeOperation;
+            const prevSmoothing = this.turtle.ctx.imageSmoothingEnabled;
+            this.turtle.ctx.globalCompositeOperation = "copy";
+            this.turtle.ctx.imageSmoothingEnabled = false;
+            try {
+                this.turtle.ctx.drawImage(
+                    turtles.canvas1,
+                    readX,
+                    readY,
+                    viewWidth,
+                    viewHeight,
+                    0,
+                    0,
+                    viewWidth,
+                    viewHeight
+                );
+            } finally {
+                this.turtle.ctx.globalCompositeOperation = prevComposite;
+                this.turtle.ctx.imageSmoothingEnabled = prevSmoothing;
+            }
+        }
+
+        // Draw under the turtle as the canvas moves (skip if recenter was cancelled)
+        if (scrollApplied) {
+            for (let t = 0; t < turtles.getTurtleCount(); t++) {
+                const turtle = turtles.getTurtle(t);
+                if (turtle.inTrash) {
+                    continue;
                 }
-                if (this.turtle.ctx.lineCap !== "round") {
-                    this.turtle.ctx.lineCap = "round";
+
+                if (turtle.painter.penState) {
+                    turtle.painter._processColor();
+                    if (this.turtle.ctx.lineWidth !== turtle.painter.stroke) {
+                        this.turtle.ctx.lineWidth = turtle.painter.stroke;
+                    }
+                    if (this.turtle.ctx.lineCap !== "round") {
+                        this.turtle.ctx.lineCap = "round";
+                    }
+                    this.turtle.ctx.beginPath();
+                    this.turtle.ctx.moveTo(turtle.container.x + dx, turtle.container.y + dy);
+                    this.turtle.ctx.lineTo(turtle.container.x, turtle.container.y);
+                    this.turtle.ctx.stroke();
+                    this.turtle.ctx.closePath();
                 }
-                this.turtle.ctx.beginPath();
-                this.turtle.ctx.moveTo(turtle.container.x + dx, turtle.container.y + dy);
-                this.turtle.ctx.lineTo(turtle.container.x, turtle.container.y);
-                this.turtle.ctx.stroke();
-                this.turtle.ctx.closePath();
             }
         }
 
@@ -1729,6 +2108,7 @@ class Painter {
      */
     doStartFill() {
         /// Start tracking points here
+        this.closeSVG();
         this.turtle.ctx.beginPath();
         this._fillState = true;
     }

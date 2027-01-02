@@ -32,12 +32,12 @@ files are updated from this POT file.
 As per above, translators work with the PO files, either through the
 web interface or by making a pull request.
 
-The localization.ini file is compliled from the PO files. The INI file
+The localization.ini file is compiled from the PO files. The INI file
 is used by JavaScript to do the actual translation of the interface.
 
 There are instructions for adding a new language to the pull-down menu
 in the
-[README.md](https://github.com/sugarlabs/musicblocks/blob/master/README.md)
+[README.md](https://github.com/sugarlabs/musicblocks/blob/master/js/README.md)
 file found in the js directory.
 
 The tools for maintaining the POT, PO, and INI files are found in the

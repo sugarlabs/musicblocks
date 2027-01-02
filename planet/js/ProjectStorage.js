@@ -26,6 +26,7 @@ class ProjectStorage {
         this.defaultProjectName = _("My Project");
         this.LocalStorage = null;
         this.data = null;
+        this.baseData = null;
         this.LocalStorageKey = "ProjectData";
         this.BackupStorageKey = "ProjectData_backup";
         this.VersionKey = "StorageVersion";
@@ -68,7 +69,11 @@ class ProjectStorage {
                 this.data.Projects[projectId].ProjectData = data;
                 this.data.Projects[projectId].DateLastModified = Date.now();
             }
-            this.data.Projects[projectId].ProjectImage = image;
+            if (image === null) {
+                this.data.Projects[projectId].ProjectImage = null;
+            } else if (typeof image === "string" && image.trim().length > 0) {
+                this.data.Projects[projectId].ProjectImage = image;
+            }
             await this.save();
             return;
         }
@@ -94,7 +99,11 @@ class ProjectStorage {
             this.data.Projects[c].ProjectData = data;
             this.data.Projects[c].DateLastModified = Date.now();
         }
-        this.data.Projects[c].ProjectImage = image;
+        if (image === null) {
+            this.data.Projects[c].ProjectImage = null;
+        } else if (typeof image === "string" && image.trim().length > 0) {
+            this.data.Projects[c].ProjectImage = image;
+        }
         await this.save();
     }
 
@@ -105,8 +114,13 @@ class ProjectStorage {
             return;
         }
 
-        this.data.Projects[projectId].ProjectImage = image;
-        await this.save();
+        if (image === null) {
+            this.data.Projects[projectId].ProjectImage = null;
+            await this.save();
+        } else if (typeof image === "string" && image.trim().length > 0) {
+            this.data.Projects[projectId].ProjectImage = image;
+            await this.save();
+        }
     }
 
     async getCurrentProjectData() {
@@ -172,6 +186,21 @@ class ProjectStorage {
 
     async addPublishedData(id, data) {
         this.data.Projects[id].PublishedData = data;
+        await this.save();
+    }
+
+    /**
+     * Remembers which Planet project a remix was made from, so the remix
+     * can credit it. Kept outside GitRepoData because addGitRepoData()
+     * replaces that object whenever the repo link is updated.
+     * @param {string} id           project ID of the remix
+     * @param {string} repoName     repo slug of the original project
+     * @param {string} projectName  name of the original project
+     */
+    async setRemixedFrom(id, repoName, projectName) {
+        const project = this.data.Projects[id];
+        if (!project || !repoName) return;
+        project.RemixedFrom = { repoName, projectName: projectName || "" };
         await this.save();
     }
 
@@ -263,22 +292,28 @@ class ProjectStorage {
      * @returns {Promise<boolean>} true if saved, false if capped
      */
     async addCommitDraft(id, draft) {
-        if (!this.data.Projects[id]) return false;
+        if (!this.data?.Projects?.[id]) return false;
 
-        // Ensure the field exists on older project entries loaded from storage
-        if (!Array.isArray(this.data.Projects[id].commitDrafts)) {
-            this.data.Projects[id].commitDrafts = [];
-        }
+        return this._enqueueWrite(async existing => {
+            if (!this.data?.Projects?.[id]) return false;
 
-        const pendingCount = this.getPendingDraftCount(id);
-        if (pendingCount >= 5) {
-            // Cap reached — caller must show a blocking message to the student
-            return false;
-        }
+            // Ensure the field exists on older project entries loaded from storage
+            if (!Array.isArray(this.data.Projects[id].commitDrafts)) {
+                this.data.Projects[id].commitDrafts = [];
+            }
 
-        this.data.Projects[id].commitDrafts.push(draft);
-        await this.save();
-        return true;
+            this._mergeCommitDrafts(existing);
+
+            const pendingCount = this.getPendingDraftCount(id);
+            if (pendingCount >= 5) {
+                // Cap reached — caller must show a blocking message to the student
+                return false;
+            }
+
+            this.data.Projects[id].commitDrafts.push(draft);
+            await this._commitToStorage(existing);
+            return true;
+        });
     }
 
     /**
@@ -408,8 +443,9 @@ class ProjectStorage {
         return this.data.CurrentProject;
     }
 
-    setCurrentProjectID(id) {
+    async setCurrentProjectID(id) {
         this.data.CurrentProject = id;
+        await this.save();
     }
 
     encodeTB(tb) {
@@ -447,8 +483,9 @@ class ProjectStorage {
 
         //  prevent unnecessary crashing
 
-        // == null covers both null and undefined
-        if (savedjsonobj == null) throw new Error("Failed to save project data"); // eslint-disable-line eqeqeq
+        if (savedjsonobj === null || savedjsonobj === undefined) {
+            throw new Error("Failed to save project data");
+        }
     }
 
     async get(key) {
@@ -464,22 +501,94 @@ class ProjectStorage {
         }
     }
 
-    async save() {
-        const run = this._saveQueue.then(async () => {
-            this._saveInProgress = true;
-            try {
-                // Write backup of current persisted data before overwriting primary.
-                const existing = await this.get(this.LocalStorageKey);
-                if (existing !== null) {
-                    await this.set(this.BackupStorageKey, existing);
-                }
+    async _withCrossTabLock(fn) {
+        if (
+            typeof navigator !== "undefined" &&
+            navigator.locks &&
+            typeof navigator.locks.request === "function"
+        ) {
+            return navigator.locks.request("musicblocks-project-storage", fn);
+        }
+        return fn();
+    }
 
-                await this.set(this.LocalStorageKey, this.data);
-                this.TimeLastSaved = Date.now();
-            } finally {
-                this._saveInProgress = false;
+    _mergeCommitDrafts(existing) {
+        if (!existing || !existing.Projects) return;
+
+        for (const [id, proj] of Object.entries(this.data.Projects || {})) {
+            const existingProj = existing.Projects[id];
+            const baseProj = this.baseData?.Projects?.[id];
+
+            if (existingProj && existingProj.commitDrafts) {
+                const merged = new Map();
+                const baseDrafts = baseProj?.commitDrafts || [];
+                const localDrafts = proj.commitDrafts || [];
+
+                existingProj.commitDrafts.forEach(remoteDraft => {
+                    const inBase = baseDrafts.some(d => d.id === remoteDraft.id);
+                    const inLocal = localDrafts.some(d => d.id === remoteDraft.id);
+
+                    if (!inBase && !inLocal) {
+                        merged.set(remoteDraft.id, remoteDraft);
+                    }
+                });
+
+                localDrafts.forEach(localDraft => {
+                    const inBase = baseDrafts.some(d => d.id === localDraft.id);
+                    const remoteDraft = existingProj.commitDrafts.find(d => d.id === localDraft.id);
+
+                    if (inBase && !remoteDraft) {
+                        return;
+                    }
+
+                    if (
+                        remoteDraft &&
+                        remoteDraft.status === "synced" &&
+                        localDraft.status !== "synced"
+                    ) {
+                        merged.set(localDraft.id, remoteDraft);
+                    } else {
+                        merged.set(localDraft.id, localDraft);
+                    }
+                });
+
+                proj.commitDrafts = Array.from(merged.values()).sort(
+                    (a, b) => a.timestamp - b.timestamp
+                );
             }
-        });
+        }
+    }
+
+    async _commitToStorage(existing) {
+        // Write backup of current persisted data before overwriting primary.
+        // Best-effort: if the backup slot hits quota, do not block saving
+        // the primary library or locking out startup recovery.
+        if (existing !== null) {
+            try {
+                await this.set(this.BackupStorageKey, existing);
+            } catch (backupErr) {
+                console.warn("[ProjectStorage] Failed to update backup:", backupErr);
+            }
+        }
+
+        const writtenData = JSON.parse(JSON.stringify(this.data));
+        await this.set(this.LocalStorageKey, writtenData);
+        this.baseData = writtenData;
+        this.TimeLastSaved = Date.now();
+    }
+
+    _enqueueWrite(fn) {
+        const run = this._saveQueue.then(() =>
+            this._withCrossTabLock(async () => {
+                this._saveInProgress = true;
+                try {
+                    const existing = await this.get(this.LocalStorageKey);
+                    return await fn(existing);
+                } finally {
+                    this._saveInProgress = false;
+                }
+            })
+        );
 
         // Keep the queue chain alive for later saves; callers observe the
         // failure through the returned promise.
@@ -488,6 +597,13 @@ class ProjectStorage {
         });
 
         return run;
+    }
+
+    async save() {
+        return this._enqueueWrite(async existing => {
+            this._mergeCommitDrafts(existing);
+            await this._commitToStorage(existing);
+        });
     }
 
     async restore() {
@@ -515,6 +631,12 @@ class ProjectStorage {
                 console.error("[ProjectStorage] Backup restore also failed:", backupError);
                 this.data = null;
             }
+        }
+
+        if (this.data) {
+            this.baseData = JSON.parse(JSON.stringify(this.data));
+        } else {
+            this.baseData = null;
         }
     }
 
@@ -589,6 +711,152 @@ class ProjectStorage {
             clearInterval(this._autoSaveInterval);
             this._autoSaveInterval = null;
         }
+    }
+
+    async exportBackup() {
+        if (this.data === null && this.dataLoaded) {
+            await this.dataLoaded;
+        }
+        const projectsTable = (this.data && this.data.Projects) || {};
+        const projects = [];
+        for (const id of Object.keys(projectsTable)) {
+            const entry = projectsTable[id];
+            if (!entry || typeof entry !== "object") continue;
+            projects.push({
+                ProjectName: entry.ProjectName ?? this.defaultProjectName,
+                ProjectData: entry.ProjectData ?? null,
+                ProjectImage: entry.ProjectImage ?? null,
+                DateLastModified:
+                    typeof entry.DateLastModified === "number" &&
+                    Number.isFinite(entry.DateLastModified)
+                        ? entry.DateLastModified
+                        : Date.now()
+            });
+        }
+        return {
+            format: "musicblocks-planet-backup",
+            version: 1,
+            exportedAt: new Date().toISOString(),
+            projects
+        };
+    }
+
+    _normalizeBackupProjectData(data) {
+        if (data === null) {
+            return null;
+        }
+        if (Array.isArray(data)) {
+            return data.every(Array.isArray) ? JSON.stringify(data) : undefined;
+        }
+        if (typeof data !== "string") {
+            return undefined;
+        }
+        if (data === "undefined" || data === "null" || data.trim() === "") {
+            return data;
+        }
+        try {
+            const parsed = JSON.parse(data);
+            if (parsed === null) {
+                return data;
+            }
+            return Array.isArray(parsed) && parsed.every(Array.isArray) ? data : undefined;
+        } catch {
+            return undefined;
+        }
+    }
+
+    _sanitizeBackupImage(image) {
+        if (typeof image !== "string") {
+            return null;
+        }
+        const trimmed = image.trim();
+        return /^data:image\/[a-z0-9.+-]+(?:;|,)/i.test(trimmed) ? trimmed : null;
+    }
+
+    async importBackup(backup) {
+        if (
+            !backup ||
+            typeof backup !== "object" ||
+            backup.format !== "musicblocks-planet-backup" ||
+            backup.version !== 1 ||
+            !Array.isArray(backup.projects)
+        ) {
+            throw new Error("Invalid Music Blocks backup file");
+        }
+        if (this.data === null && this.dataLoaded) {
+            await this.dataLoaded;
+        }
+        // Drain any already-queued save before mutating this.data.Projects so an
+        // earlier save cannot persist uncommitted entries if this import's save fails.
+        if (this._saveQueue) {
+            await this._saveQueue;
+        }
+        if (!this.data || typeof this.data !== "object") {
+            this.data = {};
+        }
+        if (!this.data.Projects || typeof this.data.Projects !== "object") {
+            this.data.Projects = {};
+        }
+
+        let imported = 0;
+        let skipped = 0;
+        const insertedIds = [];
+        for (const entry of backup.projects) {
+            if (!entry || typeof entry !== "object" || typeof entry.ProjectName !== "string") {
+                skipped++;
+                continue;
+            }
+            const normalizedData = this._normalizeBackupProjectData(entry.ProjectData);
+            if (normalizedData === undefined) {
+                skipped++;
+                continue;
+            }
+            let newId = this.generateID();
+            let attempts = 0;
+            while (
+                Object.prototype.hasOwnProperty.call(this.data.Projects, newId) &&
+                attempts < 1000
+            ) {
+                newId = this.generateID();
+                attempts++;
+            }
+            if (Object.prototype.hasOwnProperty.call(this.data.Projects, newId)) {
+                newId = `${newId}_${Date.now()}_${imported}`;
+            }
+            const modified =
+                typeof entry.DateLastModified === "number" &&
+                Number.isFinite(entry.DateLastModified)
+                    ? entry.DateLastModified
+                    : Date.now();
+            const image = this._sanitizeBackupImage(entry.ProjectImage);
+            const projectName =
+                entry.ProjectName.trim().length > 0 ? entry.ProjectName : this.defaultProjectName;
+            this.data.Projects[newId] = {
+                ProjectName: projectName,
+                ProjectData: normalizedData,
+                ProjectImage: image,
+                PublishedData: null,
+                GitRepoData: null,
+                commitDrafts: [],
+                cachedCommits: [],
+                pendingRepoCreation: null,
+                DateLastModified: modified
+            };
+            insertedIds.push(newId);
+            imported++;
+        }
+
+        if (imported > 0) {
+            try {
+                await this.save();
+            } catch (err) {
+                for (const id of insertedIds) {
+                    delete this.data.Projects[id];
+                }
+                throw err;
+            }
+        }
+        return { imported, skipped };
     }
 
     async init() {

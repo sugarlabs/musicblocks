@@ -94,7 +94,7 @@ global.wheelnav = jest.fn().mockImplementation(function (div) {
         selectedNavTitleMax: {},
         selectedNavTitleMin: {},
         initNavTitle: {},
-        navTitle: { attr: jest.fn() }
+        navTitle: { attr: jest.fn(), node: { style: {} } }
     });
     this.navItems = Array.from({ length: 40 }, navItemTemplate);
     this.selectedNavItemIndex = 0;
@@ -106,6 +106,15 @@ global.wheelnav = jest.fn().mockImplementation(function (div) {
             this.navItems = labels.map((l, i) => {
                 const item = navItemTemplate();
                 item.title = l;
+                if (div === "modenameWheel") {
+                    const isImage = l.startsWith("imgsrc:");
+                    const node = document.createElementNS(
+                        "http://www.w3.org/2000/svg",
+                        isImage ? "image" : "text"
+                    );
+                    if (!isImage) node.getComputedTextLength = () => l.length * 12;
+                    item.navTitle.node = node;
+                }
                 return item;
             });
         }
@@ -126,6 +135,7 @@ global.slicePath = jest.fn().mockReturnValue({
     DonutSliceCustomization: jest.fn().mockReturnValue({ minRadiusPercent: 0, maxRadiusPercent: 0 })
 });
 global.platformColor = {
+    piemenuVoicesColors: ["#aa0000", "#00aa00"],
     pitchWheelcolors: ["#ff0000"],
     exitWheelcolors: ["#00ff00"],
     accidentalsWheelcolors: ["#0000ff"],
@@ -141,6 +151,7 @@ global._ = jest.fn(s => s);
 global.announceToScreenReader = jest.fn();
 global.Tone = {
     start: jest.fn().mockResolvedValue(),
+    ToneAudioBuffer: { loaded: jest.fn().mockResolvedValue() },
     context: { state: "running" }
 };
 global.last = arr => arr[arr.length - 1];
@@ -1100,6 +1111,7 @@ describe("piemenuKey behavioral tests", () => {
             storage: {},
             textMsg: jest.fn(),
             refreshCanvas: jest.fn(),
+            _refreshStaff: jest.fn(),
             turtles: { ithTurtle: jest.fn().mockReturnValue({ singer: { instrumentNames: [] } }) }
         };
         global.event = { clientX: 100, clientY: 100 };
@@ -1129,6 +1141,16 @@ describe("piemenuKey behavioral tests", () => {
         expect(mockActivity.blocks._makeNewBlockWithConnections).toHaveBeenCalled();
     });
 
+    test("refreshes the staff on screen when exiting", () => {
+        piemenuKey(mockActivity);
+        expect(mockActivity._refreshStaff).not.toHaveBeenCalled();
+
+        const exitWheel = global.wheelnav.mock.instances.find(w => w.id === "exitWheel");
+        exitWheel.navItems[0].navigateFunction();
+
+        expect(mockActivity._refreshStaff).toHaveBeenCalledTimes(1);
+    });
+
     test("mode ring is built from MODE_PIE_MENUS, not just the 7 church modes", () => {
         piemenuKey(mockActivity);
 
@@ -1141,6 +1163,42 @@ describe("piemenuKey behavioral tests", () => {
         expect(titles).toContain("dorian");
         expect(titles).not.toContain("phrygian");
         expect(titles.length).toBe(4);
+    });
+
+    test("fits a crowded key menu and keeps full mode names on hover", () => {
+        const original = global.MODE_PIE_MENUS;
+        const names = Array.from({ length: 44 }, (_, i) => "mode " + i);
+        names[0] = "minor pentatonic";
+        names[1] = "a".repeat(60);
+        names[2] = "W".repeat(24);
+        names[3] = "imgsrc:icons/mode.svg";
+        try {
+            global.MODE_PIE_MENUS = { 7: names };
+            piemenuKey(mockActivity);
+            const ring = global.wheelnav.mock.instances.find(w => w.id === "modenameWheel");
+            expect(ring.setTooltips).toHaveBeenCalledWith(names);
+            const wideLabel = ring.navItems[2].navTitle.node;
+            expect(wideLabel.getAttribute("textLength")).toBe(String(0.36 * ring.wheelRadius));
+            expect(wideLabel.getAttribute("lengthAdjust")).toBe("spacingAndGlyphs");
+            expect(ring.navItems[0].navTitle.node.hasAttribute("textLength")).toBe(false);
+            const image = ring.navItems[3].navTitle.node;
+            expect(image.localName).toBe("image");
+            expect(image.hasAttribute("textLength")).toBe(false);
+            expect(ring.navItems[3].navigateFunction).toEqual(expect.any(Function));
+            for (const item of ring.navItems) {
+                expect(item.navTitle.node.style.pointerEvents).toBe("none");
+                const size = Number(item.titleAttr.font.match(/(\d+)px/)[1]);
+                expect(size).toBeGreaterThan(0);
+                expect(size * 0.55 * item.title.length).toBeLessThanOrEqual(
+                    0.36 * ring.wheelRadius
+                );
+                expect(size).toBeLessThan((2 * Math.PI * 0.3 * ring.wheelRadius) / names.length);
+                expect(item.titleHoverAttr.font).toBe(item.titleAttr.font);
+                expect(item.titleSelectedAttr.font).toBe(item.titleAttr.font);
+            }
+        } finally {
+            global.MODE_PIE_MENUS = original;
+        }
     });
 
     test("opens clear of the palette", () => {
@@ -1592,6 +1650,102 @@ describe("piemenuVoices teardown on close", () => {
             jest.advanceTimersByTime(1000);
 
             expect(synth.trigger).toHaveBeenCalled();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test("selection and preview use selectedNavItemIndex directly to handle duplicate or truncated labels", () => {
+        jest.useFakeTimers();
+
+        try {
+            getDrumName.mockImplementation(name =>
+                name && name.startsWith("electronic") ? name : null
+            );
+
+            const { piemenuVoices } = require("../piemenus");
+            piemenuVoices(
+                mockBlock,
+                ["electron...", "electron..."],
+                ["electronic soft kick", "electronic hollow kick"],
+                [0, 0],
+                "electronic soft kick",
+                undefined
+            );
+
+            // Test navigation and selection at index 0
+            mockBlock._voiceWheel.selectedNavItemIndex = 0;
+            mockBlock._voiceWheel.navItems[0].navigateFunction();
+
+            expect(getDrumName).toHaveBeenCalledWith("electronic soft kick");
+            expect(getDrumSynthName).toHaveBeenCalledWith("electronic soft kick");
+            expect(synth.loadSynth).toHaveBeenCalledWith(0, "electronic soft kick");
+
+            jest.advanceTimersByTime(1000);
+
+            expect(synth.trigger).toHaveBeenCalledWith(
+                0,
+                "G4",
+                1 / 4,
+                "electronic soft kick",
+                null,
+                null,
+                false
+            );
+            expect(mockBlock.value).toBe("electronic soft kick");
+            expect(mockBlock.text.text).toBe("electron...");
+
+            // Test navigation and selection at index 1
+            mockBlock._voiceWheel.selectedNavItemIndex = 1;
+            mockBlock._voiceWheel.navItems[1].navigateFunction();
+
+            expect(getDrumName).toHaveBeenCalledWith("electronic hollow kick");
+            expect(getDrumSynthName).toHaveBeenCalledWith("electronic hollow kick");
+            expect(synth.loadSynth).toHaveBeenCalledWith(0, "electronic hollow kick");
+
+            jest.advanceTimersByTime(1000);
+
+            expect(synth.trigger).toHaveBeenCalledWith(
+                0,
+                "G4",
+                1 / 4,
+                "electronic hollow kick",
+                null,
+                null,
+                false
+            );
+            expect(mockBlock.value).toBe("electronic hollow kick");
+            expect(mockBlock.text.text).toBe("electron...");
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test("switching drums replaces the pending preview and closing cancels it", () => {
+        jest.useFakeTimers();
+
+        try {
+            const { piemenuVoices } = require("../piemenus");
+            const drums = ["electronic soft kick", "electronic hollow kick"];
+            getDrumName.mockImplementation(name => (drums.includes(name) ? name : null));
+            piemenuVoices(mockBlock, drums, drums, [0, 0], drums[0], undefined);
+
+            const wheel = mockBlock._voiceWheel;
+            wheel.selectedNavItemIndex = 0;
+            wheel.navItems[0].navigateFunction();
+            wheel.selectedNavItemIndex = 1;
+            wheel.navItems[1].navigateFunction();
+            jest.advanceTimersByTime(500);
+
+            expect(mockBlock.value).toBe(drums[1]);
+            expect(synth.trigger).toHaveBeenCalledTimes(1);
+            expect(synth.trigger.mock.calls[0][3]).toBe(drums[1]);
+
+            wheel.navItems[1].navigateFunction();
+            mockBlock._exitWheel.navItems[0].navigateFunction();
+            jest.runOnlyPendingTimers();
+
+            expect(synth.trigger).toHaveBeenCalledTimes(1);
         } finally {
             jest.useRealTimers();
         }
@@ -2134,6 +2288,36 @@ describe("pie-menu exit key listener reference regression coverage", () => {
                 expect.stringContaining("C")
             );
         });
+
+        test("opens safely without octave wheel and previews when connections is empty", async () => {
+            mockBlock.connections = [];
+
+            expect(() => {
+                piemenuCustomNotes(mockBlock, noteLabels, customLabels, "custom", "C");
+            }).not.toThrow();
+
+            expect(mockBlock._cusNoteWheel).toBeDefined();
+            expect(mockBlock._octavesWheel).toBeUndefined();
+            expect(mockBlock.blocks.findPitchOctave).not.toHaveBeenCalled();
+
+            mockBlock._cusNoteWheel.selectedNavItemIndex = 3; // D#
+            await mockBlock._cusNoteWheel.navItems[3].navigateFunction();
+
+            expect(mockBlock.value).toBe("D#");
+            expect(mockBlock.blocks.findPitchOctave).not.toHaveBeenCalled();
+            expect(mockBlock.activity.logo.synth.trigger).toHaveBeenCalled();
+        });
+
+        test("opens safely without octave wheel when parent block entry is missing", () => {
+            mockBlock.connections = ["missing-parent"];
+
+            expect(() => {
+                piemenuCustomNotes(mockBlock, noteLabels, customLabels, "custom", "C");
+            }).not.toThrow();
+
+            expect(mockBlock._cusNoteWheel).toBeDefined();
+            expect(mockBlock._octavesWheel).toBeUndefined();
+        });
     });
 });
 
@@ -2378,6 +2562,71 @@ describe("shared wheel safe positioning", () => {
         const br = positionWheelDiv(block, 400, 2000, 2000);
         expect(br.left).toBe(maxLeft);
         expect(br.top).toBe(maxTop);
+    });
+
+    test("the instrument wheel fits below the toolbar on a short landscape screen", () => {
+        window.innerWidth = 844;
+        window.innerHeight = 390;
+        toolbarsMock.getBoundingClientRect.mockReturnValue({ bottom: 64 });
+        const block = makeBlock(630, 150);
+        block.name = "voice";
+        piemenuVoices(block, ["piano", "guitar"], ["piano", "guitar"], [0, 1], "guitar", 0);
+
+        expect(wheelDivMock.style.width).toBe("310px");
+        expect(wheelDivMock.style.height).toBe("310px");
+        expectInsideSafeRect(block);
+    });
+
+    test("an open instrument wheel fits beside the palette and regains its size on resize", () => {
+        const block = makeBlock(400, 300);
+        block.name = "voice";
+        piemenuVoices(block, ["piano", "guitar"], ["piano", "guitar"], [0, 1], "guitar", 0);
+        const original = placedBox();
+        expect(original.size).toBe(400);
+
+        window.innerWidth = 390;
+        handleWheelResize();
+        expect(wheelDivMock.style.width).toBe("194px");
+        expect(wheelDivMock.style.height).toBe("194px");
+        expectInsideSafeRect(block);
+
+        window.innerWidth = 1400;
+        handleWheelResize();
+        expect(placedBox()).toEqual(original);
+    });
+
+    test("the wheel uses the viewport only on the axis exhausted by the palette or toolbar", () => {
+        const block = makeBlock(400, 300);
+        window.innerWidth = 192;
+        window.innerHeight = 320;
+        expect(positionWheelDiv(block, 400, 400, 0)).toMatchObject({
+            size: 176,
+            left: 8,
+            top: 78
+        });
+
+        window.innerWidth = 480;
+        window.innerHeight = 144;
+        toolbarsMock.getBoundingClientRect.mockReturnValue({ bottom: 128 });
+        handleWheelResize();
+        expect(placedBox()).toEqual({ size: 128, left: 344, top: 8 });
+
+        window.innerHeight = 480;
+        handleWheelResize();
+        expectInsideSafeRect(block);
+        expect(placedBox().size).toBe(284);
+    });
+
+    test("an invalid canvas width still respects the available viewport and toolbar", () => {
+        window.innerWidth = 390;
+        const block = makeBlock(400, 300);
+        const bounds = getWheelSafeBounds(block);
+        bounds.rightBound = NaN;
+        expect(positionWheelDiv(block, 400, 400, 0, bounds)).toMatchObject({
+            size: 194,
+            left: 188,
+            top: 78
+        });
     });
 
     test("positionWheelDiv uses the width setWheelSize applied on a narrower screen", () => {
@@ -2805,5 +3054,1139 @@ describe("shared wheel safe positioning", () => {
         expect(wheelDivMock.style.top).toBe(hiddenTop);
 
         jest.useRealTimers();
+    });
+});
+
+describe("pie menus when localStorage access is denied", () => {
+    const denyStorage = () => {
+        Object.defineProperty(global, "localStorage", {
+            configurable: true,
+            get() {
+                throw new DOMException("Access is denied", "SecurityError");
+            }
+        });
+    };
+
+    let originalDocById;
+    let originalGetDrumName;
+    let originalGetVoiceSynthName;
+    let originalGetDrumSynthName;
+    let originalPiemenuVoicesColors;
+    let originalLocalStorage;
+
+    beforeEach(() => {
+        originalDocById = global.docById;
+        originalGetDrumName = global.getDrumName;
+        originalGetVoiceSynthName = global.getVoiceSynthName;
+        originalGetDrumSynthName = global.getDrumSynthName;
+        originalPiemenuVoicesColors = global.platformColor.piemenuVoicesColors;
+        originalLocalStorage = Object.getOwnPropertyDescriptor(global, "localStorage");
+        document.body.innerHTML = "";
+        const byId = document.getElementById.bind(document);
+        global.docById = jest.fn(id => {
+            let el = byId(id);
+            if (!el) {
+                el = document.createElement("div");
+                el.id = id;
+                document.body.appendChild(el);
+            }
+            return el;
+        });
+        global.platformColor.piemenuVoicesColors = ["#aa0000", "#00aa00"];
+        global.getDrumName = jest.fn().mockReturnValue(null);
+        global.getVoiceSynthName = jest.fn(v => v);
+        global.getDrumSynthName = jest.fn(v => v);
+        global.wheelnav.mockClear();
+    });
+
+    afterEach(() => {
+        if (originalLocalStorage) {
+            Object.defineProperty(global, "localStorage", originalLocalStorage);
+        } else {
+            delete global.localStorage;
+        }
+        global.docById = originalDocById;
+        global.getDrumName = originalGetDrumName;
+        global.getVoiceSynthName = originalGetVoiceSynthName;
+        global.getDrumSynthName = originalGetDrumSynthName;
+        global.platformColor.piemenuVoicesColors = originalPiemenuVoicesColors;
+        document.body.innerHTML = "";
+    });
+
+    test("piemenuVoices still opens at the default size", () => {
+        const mockBlock = {
+            container: { x: 100, y: 100, setChildIndex: jest.fn(), children: [] },
+            blocks: {
+                stageClick: false,
+                blockScale: 1,
+                activeBlock: null,
+                turtles: { _canvas: { width: 1000, height: 1000 } }
+            },
+            activity: {
+                canvas: { offsetLeft: 0, offsetTop: 0 },
+                blocksContainer: { x: 0, y: 0 },
+                getStageScale: jest.fn().mockReturnValue(1),
+                turtles: {
+                    ithTurtle: jest.fn().mockReturnValue({ singer: { instrumentNames: [] } })
+                },
+                logo: {
+                    synth: {
+                        createDefaultSynth: jest.fn(),
+                        loadSynth: jest.fn(),
+                        trigger: jest.fn(),
+                        start: jest.fn()
+                    },
+                    errorMsg: jest.fn()
+                }
+            },
+            updateCache: jest.fn(),
+            text: { text: "" },
+            value: "guitar"
+        };
+
+        denyStorage();
+
+        expect(() =>
+            piemenuVoices(mockBlock, ["guitar", "piano"], ["guitar", "piano"], [0, 0], "guitar")
+        ).not.toThrow();
+        expect(global.wheelnav).toHaveBeenCalledWith("wheelDiv", null, 800, 800);
+    });
+
+    test("piemenuIntervals still opens at the default size", () => {
+        const mockBlock = {
+            blocks: {
+                stageClick: false,
+                blockScale: 1,
+                turtles: { _canvas: { width: 800, height: 600 } }
+            },
+            container: { x: 10, y: 10, setChildIndex: jest.fn(), children: [] },
+            activity: {
+                canvas: { offsetLeft: 0, offsetTop: 0 },
+                blocksContainer: { x: 0, y: 0 },
+                getStageScale: () => 1,
+                turtles: { ithTurtle: () => ({ singer: { instrumentNames: ["sine"] } }) },
+                logo: {
+                    synth: {
+                        createDefaultSynth: jest.fn(),
+                        loadSynth: jest.fn(),
+                        setMasterVolume: jest.fn(),
+                        trigger: jest.fn()
+                    }
+                }
+            },
+            text: { text: "" },
+            updateCache: jest.fn()
+        };
+
+        denyStorage();
+
+        expect(() => piemenuIntervals(mockBlock, "perfect 4")).not.toThrow();
+        expect(global.wheelnav).toHaveBeenCalledWith("wheelDiv", null, 800, 800);
+    });
+});
+
+describe("piemenuCustomNotes preview sound and frequency resolution", () => {
+    let mockBlock;
+    let synth;
+    let mockVoice;
+
+    beforeEach(() => {
+        document.body.innerHTML = "";
+        const byId = document.getElementById.bind(document);
+        global.docById = jest.fn(id => {
+            let el = byId(id);
+            if (!el) {
+                el = document.createElement("div");
+                el.id = id;
+                document.body.appendChild(el);
+            }
+            return el;
+        });
+
+        global.platformColor.intervalNameWheelcolors = ["#111111"];
+        global.platformColor.intervalWheelcolors = ["#222222"];
+        global.platformColor.octavesWheelcolors = ["#333333"];
+        global.platformColor.exitWheelcolors = ["#444444"];
+        global.setWheelSize = jest.fn();
+        global.configureExitWheel = jest.fn();
+
+        mockVoice = {
+            triggerAttackRelease: jest.fn()
+        };
+        global.instruments = [{ [global.DEFAULTVOICE]: mockVoice }];
+
+        synth = {
+            createDefaultSynth: jest.fn(),
+            loadSynth: jest.fn().mockResolvedValue(),
+            setMasterVolume: jest.fn(),
+            setVolume: jest.fn(),
+            getCustomFrequency: jest.fn().mockReturnValue([261.63]),
+            trigger: jest.fn().mockResolvedValue(),
+            newTone: jest.fn(),
+            tone: {}
+        };
+
+        mockBlock = {
+            blockIndex: 5,
+            container: {
+                x: 100,
+                y: 100,
+                setChildIndex: jest.fn(),
+                children: [{}]
+            },
+            connections: [null],
+            blocks: {
+                stageClick: false,
+                blockScale: 1,
+                activeBlock: null,
+                turtles: { _canvas: { width: 1000, height: 1000 } },
+                setPitchOctave: jest.fn(),
+                blockList: [{ name: "flow" }]
+            },
+            activity: {
+                canvas: { offsetLeft: 0, offsetTop: 0 },
+                blocksContainer: { x: 0, y: 0 },
+                getStageScale: jest.fn().mockReturnValue(1),
+                errorMsg: jest.fn(),
+                turtles: {
+                    ithTurtle: jest.fn().mockReturnValue({
+                        singer: { instrumentNames: [global.DEFAULTVOICE] }
+                    })
+                },
+                logo: { synth }
+            },
+            updateCache: jest.fn(),
+            text: { text: "" },
+            value: "C(+0¢)",
+            customID: null
+        };
+    });
+
+    afterEach(() => {
+        document.body.innerHTML = "";
+    });
+
+    test("plays preview and resolves customID fallback from customWheel label", async () => {
+        const noteLabels = {
+            my_temperament: {
+                pitchNumber: 1,
+                0: [1, "C(+0¢)", 4]
+            }
+        };
+        const customLabels = ["my_temperament"];
+
+        piemenuCustomNotes(mockBlock, noteLabels, customLabels, "my_temperament", "C(+0¢)");
+
+        // Simulate selection change on cusNoteWheel
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+        mockBlock._customWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.navItems[0].title = "C(+0¢)";
+        mockBlock._customWheel.navItems[0].title = "my_temperament";
+
+        await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+
+        expect(synth.getCustomFrequency).toHaveBeenCalledWith(["C4"], "my_temperament");
+        expect(synth.trigger).toHaveBeenCalledWith(
+            0,
+            [261.63],
+            1 / 8,
+            global.DEFAULTVOICE,
+            null,
+            null,
+            false
+        );
+    });
+
+    test("uses explicit customID when set on the block", async () => {
+        mockBlock.customID = "explicit_temperament";
+        const noteLabels = {
+            explicit_temperament: {
+                pitchNumber: 1,
+                0: [1, "D(+0¢)", 4]
+            }
+        };
+        const customLabels = ["explicit_temperament"];
+
+        piemenuCustomNotes(mockBlock, noteLabels, customLabels, "explicit_temperament", "D(+0¢)");
+
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+        mockBlock._customWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.navItems[0].title = "D(+0¢)";
+        mockBlock._customWheel.navItems[0].title = "explicit_temperament";
+
+        await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+
+        expect(synth.getCustomFrequency).toHaveBeenCalledWith(["D4"], "explicit_temperament");
+        expect(synth.trigger).toHaveBeenCalledWith(
+            0,
+            [261.63],
+            1 / 8,
+            global.DEFAULTVOICE,
+            null,
+            null,
+            false
+        );
+    });
+
+    test("does not attach octave wheel when connected to a block without octave, resolving octave via findPitchOctave", async () => {
+        mockBlock.connections = [0];
+        mockBlock.blocks.blockList = [{ name: "storein" }];
+        mockBlock.blocks.findPitchOctave = jest.fn().mockReturnValue(5);
+
+        const noteLabels = {
+            my_temperament: {
+                pitchNumber: 1,
+                0: [1, "C(+0¢)", 4]
+            }
+        };
+        const customLabels = ["my_temperament"];
+
+        piemenuCustomNotes(mockBlock, noteLabels, customLabels, "my_temperament", "C(+0¢)");
+
+        expect(mockBlock._octavesWheel).toBeUndefined();
+
+        mockBlock._triggerLock = false;
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+        mockBlock._customWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.navItems[0].title = "C(+0¢)";
+        mockBlock._customWheel.navItems[0].title = "my_temperament";
+
+        await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+
+        expect(mockBlock.blocks.findPitchOctave).toHaveBeenCalledWith(0);
+        expect(synth.getCustomFrequency).toHaveBeenCalledWith(["C5"], "my_temperament");
+    });
+
+    test("supports octave wheel and updates pitch octave when connected to pitch block", async () => {
+        mockBlock.connections = [0];
+        mockBlock.blocks.blockList = [{ name: "pitch" }];
+
+        const noteLabels = {
+            my_temperament: {
+                pitchNumber: 1,
+                0: [1, "C(+0¢)", 4]
+            }
+        };
+        const customLabels = ["my_temperament"];
+
+        piemenuCustomNotes(mockBlock, noteLabels, customLabels, "my_temperament", "C(+0¢)");
+
+        expect(mockBlock._octavesWheel).toBeDefined();
+
+        mockBlock._triggerLock = false;
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+        mockBlock._customWheel.selectedNavItemIndex = 0;
+        mockBlock._octavesWheel.selectedNavItemIndex = 2; // Octave 3 (index 2)
+        mockBlock._cusNoteWheel.navItems[0].title = "C(+0¢)";
+        mockBlock._customWheel.navItems[0].title = "my_temperament";
+        mockBlock._octavesWheel.navItems[2].title = "3";
+
+        await mockBlock._octavesWheel.navItems[2].navigateFunction();
+
+        expect(mockBlock.blocks.setPitchOctave).toHaveBeenCalledWith(0, 3);
+        expect(synth.getCustomFrequency).toHaveBeenCalledWith(["C3"], "my_temperament");
+    });
+
+    test("does not trigger audio preview if frequency is non-finite, zero, or negative", async () => {
+        synth.getCustomFrequency.mockReturnValue(["^^G♭"]); // unparsed string
+
+        const noteLabels = {
+            my_temperament: {
+                pitchNumber: 1,
+                0: [1, "^^G♭(+0¢)", 4]
+            }
+        };
+        const customLabels = ["my_temperament"];
+
+        piemenuCustomNotes(mockBlock, noteLabels, customLabels, "my_temperament", "^^G♭(+0¢)");
+
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+        mockBlock._customWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.navItems[0].title = "^^G♭(+0¢)";
+        mockBlock._customWheel.navItems[0].title = "my_temperament";
+
+        await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+
+        expect(synth.getCustomFrequency).toHaveBeenCalledWith(["^^G♭4"], "my_temperament");
+        expect(synth.trigger).not.toHaveBeenCalled();
+
+        synth.getCustomFrequency.mockReturnValue([0]);
+        mockBlock._triggerLock = false;
+        await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+        expect(synth.trigger).not.toHaveBeenCalled();
+
+        synth.getCustomFrequency.mockReturnValue([-440]);
+        mockBlock._triggerLock = false;
+        await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+        expect(synth.trigger).not.toHaveBeenCalled();
+    });
+
+    test("uses note value directly from currently selected rawNote", async () => {
+        mockBlock.value = "C(+14¢)";
+
+        const noteLabels = {
+            my_temperament: {
+                pitchNumber: 1,
+                0: [1, "D(+30¢)", 4]
+            }
+        };
+        const customLabels = ["my_temperament"];
+
+        piemenuCustomNotes(mockBlock, noteLabels, customLabels, "my_temperament", "D(+30¢)");
+
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+        mockBlock._customWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.navItems[0].title = "D(+30¢)";
+        mockBlock._customWheel.navItems[0].title = "my_temperament";
+
+        await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+
+        expect(mockBlock.value).toBe("D(+30¢)");
+        expect(mockBlock.text.text).toBe("D(+30¢)");
+        expect(synth.getCustomFrequency).toHaveBeenCalledWith(["D4"], "my_temperament");
+    });
+
+    test("handles rapid selections with delayed loadSynth by bailing out of stale requests", async () => {
+        // Start with empty instruments to force loadSynth path
+        global.instruments = [];
+
+        let resolveFirstLoad;
+        let resolveSecondLoad;
+        let loadCount = 0;
+
+        synth.loadSynth.mockImplementation(() => {
+            loadCount++;
+            if (loadCount === 1) {
+                return new Promise(resolve => {
+                    resolveFirstLoad = () => {
+                        global.instruments = [{ [global.DEFAULTVOICE]: mockVoice }];
+                        resolve();
+                    };
+                });
+            } else {
+                return new Promise(resolve => {
+                    resolveSecondLoad = () => {
+                        global.instruments = [{ [global.DEFAULTVOICE]: mockVoice }];
+                        resolve();
+                    };
+                });
+            }
+        });
+
+        const noteLabels = {
+            my_temperament: {
+                pitchNumber: 2,
+                0: [1, "C(+0¢)", 4],
+                1: [2, "D(+0¢)", 4]
+            }
+        };
+        const customLabels = ["my_temperament"];
+
+        piemenuCustomNotes(mockBlock, noteLabels, customLabels, "my_temperament", "C(+0¢)");
+
+        synth.getCustomFrequency.mockImplementation(notes => {
+            if (notes[0] === "C4") return [261.63];
+            if (notes[0] === "D4") return [293.66];
+            return [0];
+        });
+
+        mockBlock._customWheel.selectedNavItemIndex = 0;
+        mockBlock._customWheel.navItems[0].title = "my_temperament";
+        mockBlock._cusNoteWheel.navItems[0].title = "C(+0¢)";
+        mockBlock._cusNoteWheel.navItems[1].title = "D(+0¢)";
+
+        // Selection 1: select C(+0¢) (navItem 0)
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+        const promise1 = mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+
+        // Selection 2: immediately select D(+0¢) (navItem 1) before first loadSynth finishes
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 1;
+        const promise2 = mockBlock._cusNoteWheel.navItems[1].navigateFunction();
+
+        await Promise.resolve();
+        await Promise.resolve();
+
+        // First loadSynth finishes
+        resolveFirstLoad();
+        await promise1;
+
+        // Second loadSynth finishes
+        if (resolveSecondLoad) {
+            resolveSecondLoad();
+        }
+        await promise2;
+
+        // Verify only Selection 2 was played, and stale Selection 1 was dropped
+        expect(synth.trigger).toHaveBeenCalledTimes(1);
+        expect(synth.trigger).toHaveBeenCalledWith(
+            0,
+            [293.66],
+            1 / 8,
+            global.DEFAULTVOICE,
+            null,
+            null,
+            false
+        );
+        expect(synth.trigger).not.toHaveBeenCalledWith(
+            0,
+            [261.63],
+            1 / 8,
+            global.DEFAULTVOICE,
+            null,
+            null,
+            false
+        );
+    });
+
+    test("resets _triggerLock in finally block even when getCustomFrequency throws", async () => {
+        global.ErrorHandler.capture.mockClear();
+        jest.useFakeTimers();
+        try {
+            synth.getCustomFrequency.mockImplementation(() => {
+                throw new Error("Frequency resolution failure");
+            });
+            const noteLabels = {
+                my_temperament: {
+                    pitchNumber: 1,
+                    0: [1, "C(+0¢)", 4]
+                }
+            };
+            const customLabels = ["my_temperament"];
+
+            piemenuCustomNotes(mockBlock, noteLabels, customLabels, "my_temperament", "C(+0¢)");
+
+            mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+            mockBlock._customWheel.selectedNavItemIndex = 0;
+            mockBlock._cusNoteWheel.navItems[0].title = "C(+0¢)";
+            mockBlock._customWheel.navItems[0].title = "my_temperament";
+
+            await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+
+            expect(mockBlock._triggerLock).toBe(true);
+            jest.advanceTimersByTime(150);
+            expect(mockBlock._triggerLock).toBe(false);
+            expect(global.ErrorHandler.capture).toHaveBeenCalledWith(expect.any(Error), {
+                operation: "customNotePreview"
+            });
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test("logs warning and does not deadlock when loadSynth rejects", async () => {
+        global.instruments = [];
+        global.ErrorHandler.recoverable.mockClear();
+        synth.loadSynth.mockRejectedValue(new Error("Network sound load error"));
+
+        const noteLabels = {
+            my_temperament: {
+                pitchNumber: 1,
+                0: [1, "C(+0¢)", 4]
+            }
+        };
+        const customLabels = ["my_temperament"];
+
+        piemenuCustomNotes(mockBlock, noteLabels, customLabels, "my_temperament", "C(+0¢)");
+
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+        mockBlock._customWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.navItems[0].title = "C(+0¢)";
+        mockBlock._customWheel.navItems[0].title = "my_temperament";
+
+        await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+
+        expect(global.ErrorHandler.recoverable).toHaveBeenCalledWith(expect.any(Error), {
+            operation: "loadCustomNotePreviewSynth"
+        });
+    });
+
+    test("awaits audio readiness and plays sound right away on first preview after page load", async () => {
+        const mockUnloadedVoice = {
+            loaded: false,
+            triggerAttackRelease: jest.fn()
+        };
+        global.instruments = [{ [global.DEFAULTVOICE]: mockUnloadedVoice }];
+        let bufferLoadedResolved = false;
+        global.Tone.ToneAudioBuffer.loaded = jest.fn().mockImplementation(async () => {
+            bufferLoadedResolved = true;
+            mockUnloadedVoice.loaded = true;
+        });
+
+        const noteLabels = {
+            my_temperament: {
+                pitchNumber: 1,
+                0: [1, "C(+0¢)", 4]
+            }
+        };
+        const customLabels = ["my_temperament"];
+
+        piemenuCustomNotes(mockBlock, noteLabels, customLabels, "my_temperament", "C(+0¢)");
+
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+        mockBlock._customWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.navItems[0].title = "C(+0¢)";
+        mockBlock._customWheel.navItems[0].title = "my_temperament";
+
+        await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+
+        expect(global.Tone.start).toHaveBeenCalled();
+        expect(global.Tone.ToneAudioBuffer.loaded).toHaveBeenCalled();
+        expect(bufferLoadedResolved).toBe(true);
+        expect(synth.trigger).toHaveBeenCalledWith(
+            0,
+            [261.63],
+            1 / 8,
+            global.DEFAULTVOICE,
+            null,
+            null,
+            false
+        );
+    });
+
+    test("resets previous cents when selecting a wheel note without cents", async () => {
+        mockBlock.value = "C(+14¢)";
+        synth.getCustomFrequency.mockReturnValue([293.66]);
+
+        const noteLabels = {
+            my_temperament: {
+                pitchNumber: 1,
+                0: [1.125, "D", 4]
+            }
+        };
+        const customLabels = ["my_temperament"];
+
+        piemenuCustomNotes(mockBlock, noteLabels, customLabels, "my_temperament", "C(+14¢)");
+
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+        mockBlock._customWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.navItems[0].title = "D";
+        mockBlock._customWheel.navItems[0].title = "my_temperament";
+
+        await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+
+        expect(mockBlock.value).toBe("D");
+        expect(mockBlock.text.text).toBe("D");
+        expect(synth.getCustomFrequency).toHaveBeenCalledWith(["D4"], "my_temperament");
+        expect(synth.trigger).toHaveBeenCalledTimes(1);
+        const triggeredFreqs = synth.trigger.mock.calls[0][1];
+        expect(triggeredFreqs[0]).toBeCloseTo(293.66, 4);
+    });
+
+    test("preserves tuned cents on octave change and applies cents detune on preview", async () => {
+        mockBlock.connections = [0];
+        mockBlock.blocks.blockList = [{ name: "custompitch" }];
+        mockBlock.blocks.findPitchOctave = jest.fn().mockReturnValue(4);
+        mockBlock.value = "C(+14¢)";
+        synth.getCustomFrequency.mockReturnValue([523.25]);
+
+        const noteLabels = {
+            my_temperament: {
+                pitchNumber: 1,
+                0: [1, "C(+0¢)", 4]
+            }
+        };
+        const customLabels = ["my_temperament"];
+
+        piemenuCustomNotes(mockBlock, noteLabels, customLabels, "my_temperament", "C(+14¢)");
+
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+        mockBlock._customWheel.selectedNavItemIndex = 0;
+        mockBlock._octavesWheel.selectedNavItemIndex = 3; // Octave 5 (8 - 5)
+        mockBlock._cusNoteWheel.navItems[0].title = "C(+0¢)";
+        mockBlock._customWheel.navItems[0].title = "my_temperament";
+        mockBlock._octavesWheel.navItems[3].title = "5";
+
+        await mockBlock._octavesWheel.navItems[3].navigateFunction();
+
+        expect(mockBlock.value).toBe("C(+14¢)");
+        expect(mockBlock.text.text).toBe("C(+14¢)");
+        expect(mockBlock.blocks.setPitchOctave).toHaveBeenCalledWith(0, 5);
+        expect(synth.getCustomFrequency).toHaveBeenCalledWith(["C5"], "my_temperament");
+        const triggeredFreqs = synth.trigger.mock.calls[0][1];
+        expect(triggeredFreqs[0]).toBeCloseTo(523.25 * Math.pow(2, 14 / 1200), 4);
+    });
+
+    test("bails out of stale selections during Tone.start even when voice is already loaded", async () => {
+        const originalToneStart = global.Tone.start;
+        let resolveFirstStart;
+        let resolveSecondStart;
+        let startCount = 0;
+
+        try {
+            global.Tone.start = jest.fn().mockImplementation(() => {
+                startCount++;
+                if (startCount === 1) {
+                    return new Promise(resolve => {
+                        resolveFirstStart = resolve;
+                    });
+                }
+                return new Promise(resolve => {
+                    resolveSecondStart = resolve;
+                });
+            });
+
+            const noteLabels = {
+                my_temperament: {
+                    pitchNumber: 2,
+                    0: [1, "C", 4],
+                    1: [1.125, "D", 4]
+                }
+            };
+            const customLabels = ["my_temperament"];
+
+            piemenuCustomNotes(mockBlock, noteLabels, customLabels, "my_temperament", "C");
+
+            synth.getCustomFrequency.mockImplementation(notes => {
+                if (notes[0] === "C4") return [261.63];
+                if (notes[0] === "D4") return [293.66];
+                return [0];
+            });
+
+            mockBlock._customWheel.selectedNavItemIndex = 0;
+            mockBlock._customWheel.navItems[0].title = "my_temperament";
+            mockBlock._cusNoteWheel.navItems[0].title = "C";
+            mockBlock._cusNoteWheel.navItems[1].title = "D";
+
+            mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+            const promise1 = mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+
+            mockBlock._cusNoteWheel.selectedNavItemIndex = 1;
+            const promise2 = mockBlock._cusNoteWheel.navItems[1].navigateFunction();
+
+            resolveFirstStart();
+            await promise1;
+            resolveSecondStart();
+            await promise2;
+
+            expect(synth.trigger).toHaveBeenCalledTimes(1);
+            expect(synth.trigger).toHaveBeenCalledWith(
+                0,
+                [293.66],
+                1 / 8,
+                global.DEFAULTVOICE,
+                null,
+                null,
+                false
+            );
+        } finally {
+            global.Tone.start = originalToneStart;
+        }
+    });
+
+    test("resets previous temperament cents when switching temperament and selecting a new note", async () => {
+        mockBlock.value = "C(+14¢)";
+        mockBlock.text.text = "C(+14¢)";
+        mockBlock.customID = "temp_a";
+
+        const noteLabels = {
+            temp_a: {
+                pitchNumber: 2,
+                0: [1, "C(+14¢)", 4],
+                1: [1.125, "D", 4]
+            },
+            temp_b: {
+                pitchNumber: 2,
+                0: [1, "C", 4],
+                1: [1.125, "D(+30¢)", 4]
+            }
+        };
+        const customLabels = ["temp_a", "temp_b"];
+
+        synth.getCustomFrequency.mockImplementation(notes => {
+            if (notes[0] === "C4") return [261.63];
+            if (notes[0] === "D4") return [293.66];
+            return [0];
+        });
+
+        piemenuCustomNotes(mockBlock, noteLabels, customLabels, "temp_a", "C(+14¢)");
+
+        mockBlock._customWheel.selectedNavItemIndex = 1;
+        mockBlock._customWheel.navItems[1].title = "temp_b";
+        mockBlock._customWheel.navItems[1].navigateFunction();
+        await Promise.resolve();
+
+        expect(mockBlock.customID).toBe("temp_b");
+        expect(mockBlock._cusNoteWheel.refreshWheel).toHaveBeenCalled();
+
+        // Select "D(+30¢)" (index 0 since labelsDict is reversed: ["D(+30¢)", "C"])
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+        await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+
+        expect(mockBlock.value).toBe("D(+30¢)");
+        expect(mockBlock.text.text).toBe("D(+30¢)");
+        const lastFreqs = synth.trigger.mock.calls[synth.trigger.mock.calls.length - 1][1];
+        expect(lastFreqs[0]).toBeCloseTo(293.66 * Math.pow(2, 30 / 1200), 4);
+    });
+
+    test("matches full label with cents before stripped note letter so G(+14) and G(-14) stay distinct", () => {
+        const noteLabels = {
+            split_fifth: {
+                pitchNumber: 4,
+                0: [1.0, "C", 4],
+                1: [1.488, "G(-14)", 4],
+                2: [1.5, "E", 4],
+                3: [1.512, "G(+14)", 4]
+            }
+        };
+        const customLabels = ["split_fifth"];
+
+        // Reversed wheel order: ["G(+14)", "E", "G(-14)", "C"]
+        piemenuCustomNotes(mockBlock, noteLabels, customLabels, "split_fifth", "G(-14¢)");
+        expect(mockBlock._cusNoteWheel.navigateWheel).toHaveBeenCalledWith(2);
+        expect(mockBlock._cusNoteWheel.selectedNavItemIndex).toBe(2);
+
+        piemenuCustomNotes(mockBlock, noteLabels, customLabels, "split_fifth", "G(+14)");
+        expect(mockBlock._cusNoteWheel.navigateWheel).toHaveBeenCalledWith(0);
+    });
+
+    test("cancels pending audio preview and screen reader announcement when menu closes early", async () => {
+        const originalToneStart = global.Tone.start;
+        let resolveToneStart;
+        global.Tone.start = jest.fn().mockImplementation(
+            () =>
+                new Promise(resolve => {
+                    resolveToneStart = resolve;
+                })
+        );
+        synth.stopSound = jest.fn();
+        global.announceToScreenReader.mockClear();
+
+        try {
+            const noteLabels = {
+                my_temperament: {
+                    pitchNumber: 1,
+                    0: [1, "C(+14¢)", 4]
+                }
+            };
+            piemenuCustomNotes(
+                mockBlock,
+                noteLabels,
+                ["my_temperament"],
+                "my_temperament",
+                "C(+14¢)"
+            );
+
+            mockBlock._customWheel.selectedNavItemIndex = 0;
+            mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+            const pendingPreview = mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+
+            // Close menu via exit wheel (same handler invoked by Escape and outside click)
+            mockBlock._exitWheel.navItems[0].navigateFunction();
+            resolveToneStart();
+            await pendingPreview;
+
+            expect(synth.trigger).not.toHaveBeenCalled();
+            expect(global.announceToScreenReader).not.toHaveBeenCalled();
+            expect(synth.stopSound).toHaveBeenCalledWith(0, global.DEFAULTVOICE);
+            expect(mockBlock._triggerLock).toBe(false);
+        } finally {
+            global.Tone.start = originalToneStart;
+        }
+    });
+
+    test("rapid navigation always plays and announces latest note instead of skipping", async () => {
+        synth.stopSound = jest.fn();
+        global.announceToScreenReader.mockClear();
+
+        const noteLabels = {
+            my_temperament: {
+                pitchNumber: 2,
+                0: [1, "C(+0¢)", 4],
+                1: [1.125, "D(+30¢)", 4]
+            }
+        };
+        synth.getCustomFrequency.mockImplementation(notes => {
+            if (notes[0] === "C4") return [261.63];
+            if (notes[0] === "D4") return [293.66];
+            return [0];
+        });
+
+        piemenuCustomNotes(mockBlock, noteLabels, ["my_temperament"], "my_temperament", "C(+0¢)");
+
+        mockBlock._customWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.navItems[0].title = "D(+30¢)";
+        mockBlock._cusNoteWheel.navItems[1].title = "C(+0¢)";
+
+        // Select C(+0¢), which sets _triggerLock = true, then immediately select D(+30¢)
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 1;
+        await mockBlock._cusNoteWheel.navItems[1].navigateFunction();
+        expect(mockBlock._triggerLock).toBe(true);
+
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+        await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+
+        expect(synth.stopSound).toHaveBeenCalledWith(0, global.DEFAULTVOICE);
+        expect(synth.trigger).toHaveBeenCalledTimes(2);
+        expect(synth.trigger.mock.calls[1][1][0]).toBeCloseTo(293.66 * Math.pow(2, 30 / 1200), 4);
+        expect(global.announceToScreenReader).toHaveBeenLastCalledWith("played D(+30¢)4");
+    });
+
+    test("records undoable value_change and updates accessible ARIA label across wheel flow", async () => {
+        mockBlock.customID = "temp_a";
+        mockBlock.value = "C(+0¢)";
+        mockBlock.text.text = "C(+0¢)";
+        mockBlock._updateAccessibleElement = jest.fn();
+        mockBlock._recordValueChange = jest.fn();
+
+        const noteLabels = {
+            temp_a: {
+                pitchNumber: 2,
+                0: [1, "C(+0¢)", 4],
+                1: [1.125, "D(+14¢)", 4]
+            }
+        };
+
+        piemenuCustomNotes(mockBlock, noteLabels, ["temp_a"], "temp_a", "C(+0¢)");
+
+        mockBlock._customWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.navItems[0].title = "D(+14¢)";
+
+        await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+        expect(mockBlock._updateAccessibleElement).toHaveBeenCalled();
+
+        mockBlock._exitWheel.navItems[0].navigateFunction();
+        expect(mockBlock._recordValueChange).toHaveBeenCalledWith(
+            "C(+0¢)",
+            "D(+14¢)",
+            "C(+0¢)",
+            "D(+14¢)",
+            "temp_a",
+            "temp_a"
+        );
+        expect(mockBlock._cusNoteWheel.removeWheel).toHaveBeenCalled();
+        expect(mockBlock._exitWheel.removeWheel).toHaveBeenCalled();
+    });
+
+    test("clamps out-of-range octaves into [1, 8] and emits errorMsg warning", async () => {
+        mockBlock.connections = [0];
+        mockBlock.blocks.blockList = [{ name: "playnote" }];
+        mockBlock.blocks.findPitchOctave = jest.fn().mockReturnValue(12);
+        synth.getCustomFrequency.mockImplementation(notes => {
+            if (notes[0] === "C8") return [4186.01];
+            return [0];
+        });
+
+        const noteLabels = {
+            my_temperament: {
+                pitchNumber: 1,
+                0: [1, "C(+0¢)", 4]
+            }
+        };
+        piemenuCustomNotes(mockBlock, noteLabels, ["my_temperament"], "my_temperament", "C(+0¢)");
+
+        mockBlock._customWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.navItems[0].title = "C(+0¢)";
+
+        await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+
+        expect(mockBlock.activity.errorMsg).toHaveBeenCalledWith(
+            "Octave value must be between 1 and 8.",
+            5
+        );
+        expect(synth.getCustomFrequency).toHaveBeenCalledWith(["C8"], "my_temperament");
+        expect(synth.trigger).toHaveBeenCalledWith(
+            0,
+            [4186.01],
+            1 / 8,
+            global.DEFAULTVOICE,
+            null,
+            null,
+            false
+        );
+    });
+
+    test("emits translated invalid pitch error with blockIndex when frequency preview is invalid", async () => {
+        mockBlock.connections = [0];
+        mockBlock.blocks.blockList = [{ name: "playnote" }];
+        mockBlock.blocks.findPitchOctave = jest.fn().mockReturnValue(4);
+        synth.getCustomFrequency.mockReturnValue([0]);
+
+        const noteLabels = {
+            my_temperament: {
+                pitchNumber: 1,
+                0: [1, "C(+0¢)", 4]
+            }
+        };
+        piemenuCustomNotes(mockBlock, noteLabels, ["my_temperament"], "my_temperament", "C(+0¢)");
+
+        mockBlock._customWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.navItems[0].title = "C(+0¢)";
+
+        await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+
+        expect(mockBlock.activity.errorMsg).toHaveBeenCalledWith("Not a valid pitch name", 5);
+        expect(synth.trigger).not.toHaveBeenCalled();
+    });
+
+    test("opening menu on out-of-range octave does not emit error or mutate block octave", () => {
+        mockBlock.connections = [0];
+        mockBlock.blocks.blockList = [{ name: "custompitch" }];
+        mockBlock.blocks.findPitchOctave = jest.fn().mockReturnValue(9);
+
+        const noteLabels = {
+            my_temperament: {
+                pitchNumber: 1,
+                0: [1, "C", 4]
+            }
+        };
+        piemenuCustomNotes(mockBlock, noteLabels, ["my_temperament"], "my_temperament", "C");
+
+        expect(mockBlock.activity.errorMsg).not.toHaveBeenCalled();
+        expect(mockBlock.blocks.setPitchOctave).not.toHaveBeenCalled();
+        // Displays closest valid slice (8 -> index 0) without altering the stored block octave
+        expect(mockBlock._octavesWheel.navigateWheel).toHaveBeenCalledWith(0);
+    });
+
+    test("re-tapping the currently selected note preserves its cents offset", async () => {
+        mockBlock.value = "D♯(+14¢)";
+        mockBlock.text.text = "D♯(+14¢)";
+        synth.getCustomFrequency.mockReturnValue([311.13]);
+
+        const noteLabels = {
+            my_temperament: {
+                pitchNumber: 2,
+                0: [1, "C", 4],
+                1: [1.189, "D#", 4]
+            }
+        };
+        // Labels order is reversed: index 0 -> "D#", index 1 -> "C"
+        piemenuCustomNotes(mockBlock, noteLabels, ["my_temperament"], "my_temperament", "D♯(+14¢)");
+
+        mockBlock._customWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.navItems[0].title = "D#";
+        await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+
+        expect(mockBlock.value).toBe("D#(+14¢)");
+        expect(mockBlock.text.text).toBe("D#(+14¢)");
+        const triggeredFreqs = synth.trigger.mock.calls[0][1];
+        expect(triggeredFreqs[0]).toBeCloseTo(311.13 * Math.pow(2, 14 / 1200), 4);
+    });
+
+    test("cancelling menu without making a selection restores customID and records no undo step", () => {
+        mockBlock.customID = null;
+        mockBlock.value = "C";
+        mockBlock.text.text = "C";
+        mockBlock._recordValueChange = jest.fn();
+
+        const noteLabels = {
+            custom: {
+                pitchNumber: 2,
+                0: [1, "C", 4],
+                1: [1.189, "D#", 4]
+            }
+        };
+        piemenuCustomNotes(mockBlock, noteLabels, ["custom"], "custom", "C");
+
+        mockBlock._exitWheel.navItems[0].navigateFunction();
+
+        expect(mockBlock.customID).toBeNull();
+        expect(mockBlock._recordValueChange).not.toHaveBeenCalled();
+    });
+
+    test("records initialOctave and updated octave when octave wheel changes on close", async () => {
+        mockBlock.customID = "temp_a";
+        mockBlock.value = "C";
+        mockBlock.text.text = "C";
+        mockBlock.connections = [0];
+        mockBlock.blocks.blockList = [{ name: "custompitch" }];
+        mockBlock.blocks.findPitchOctave = jest.fn().mockReturnValue(4);
+        mockBlock._recordValueChange = jest.fn();
+        synth.getCustomFrequency.mockReturnValue([523.25]);
+
+        const noteLabels = {
+            temp_a: {
+                pitchNumber: 2,
+                0: [1, "C", 4],
+                1: [1.125, "D", 4]
+            }
+        };
+        piemenuCustomNotes(mockBlock, noteLabels, ["temp_a"], "temp_a", "C");
+
+        mockBlock._customWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 1;
+        mockBlock._octavesWheel.selectedNavItemIndex = 3; // "5"
+        await mockBlock._octavesWheel.navItems[3].navigateFunction();
+
+        mockBlock._exitWheel.navItems[0].navigateFunction();
+
+        expect(mockBlock._recordValueChange).toHaveBeenCalledWith(
+            "C",
+            "C",
+            "C",
+            "C",
+            "temp_a",
+            "temp_a",
+            4,
+            5
+        );
+    });
+
+    test("routes preview debug and error paths through debugLog and ErrorHandler", async () => {
+        const originalToneStart = global.Tone.start;
+        const originalBufferLoaded = global.Tone.ToneAudioBuffer.loaded;
+        const originalDebugLog = global.debugLog;
+        const originalInstruments = global.instruments;
+        const toneErr = new Error("audio blocked");
+        const bufferErr = new Error("buffer timeout");
+        const stopErr = new Error("stop failed");
+        const volErr = new Error("volume failed");
+        const triggerErr = new Error("trigger failed");
+
+        global.debugLog = jest.fn();
+        global.Tone.start = jest.fn().mockRejectedValue(toneErr);
+        global.Tone.ToneAudioBuffer.loaded = jest.fn().mockRejectedValue(bufferErr);
+        global.instruments = [{ [global.DEFAULTVOICE]: { loaded: false } }];
+        synth.stopSound = jest.fn(() => {
+            throw stopErr;
+        });
+        global.ErrorHandler.recoverable.mockClear();
+        global.ErrorHandler.capture.mockClear();
+
+        try {
+            const noteLabels = {
+                my_temperament: {
+                    pitchNumber: 1,
+                    0: [1, "C(+0¢)", 4]
+                }
+            };
+            piemenuCustomNotes(mockBlock, noteLabels, ["my_temperament"], "my_temperament", "C");
+            mockBlock._customWheel.selectedNavItemIndex = 0;
+            mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+            mockBlock._cusNoteWheel.navItems[0].title = "C(+0¢)";
+
+            // Volume setup throws -> logs Tone.start + buffer wait debug and reports recoverable error
+            synth.setVolume.mockImplementationOnce(() => {
+                throw volErr;
+            });
+            await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+            expect(global.debugLog).toHaveBeenCalledWith("Tone.start() skipped or failed", toneErr);
+            expect(global.debugLog).toHaveBeenCalledWith(
+                "Error waiting for buffer load:",
+                bufferErr
+            );
+            expect(global.ErrorHandler.recoverable).toHaveBeenCalledWith(volErr, {
+                operation: "setCustomNotePreviewVolume"
+            });
+
+            // stopSound + Trigger throw -> logs stop debug, captures error via ErrorHandler
+            synth.trigger.mockRejectedValueOnce(triggerErr);
+            await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+            expect(global.debugLog).toHaveBeenCalledWith(
+                "Failed to stop previous preview sound:",
+                stopErr
+            );
+            expect(global.ErrorHandler.capture).toHaveBeenCalledWith(triggerErr, {
+                operation: "triggerCustomNotePreview"
+            });
+        } finally {
+            global.Tone.start = originalToneStart;
+            global.Tone.ToneAudioBuffer.loaded = originalBufferLoaded;
+            global.debugLog = originalDebugLog;
+            global.instruments = originalInstruments;
+        }
     });
 });

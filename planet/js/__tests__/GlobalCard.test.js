@@ -28,6 +28,9 @@ global.ClipboardJS = jest.fn().mockImplementation(() => ({
     on: jest.fn(),
     destroy: jest.fn()
 }));
+global.jQuery = jest.fn(() => ({
+    tooltip: jest.fn()
+}));
 
 const { GlobalCard } = require("../GlobalCard");
 
@@ -45,6 +48,7 @@ describe("GlobalCard", () => {
                 like: jest.fn()
             },
             GlobalPlanet: {
+                pendingLikes: new Set(),
                 cache: {
                     "test-id-1": {
                         ProjectName: "Test Project",
@@ -82,8 +86,6 @@ describe("GlobalCard", () => {
             expect(card.Planet).toBe(mockPlanet);
             expect(card.ProjectData).toBeNull();
             expect(card.id).toBeNull();
-            expect(card.likeTimeout).toBeNull();
-            expect(card.likePending).toBe(false);
             expect(card.clipboard).toBeNull();
         });
 
@@ -132,12 +134,92 @@ describe("GlobalCard", () => {
     });
 
     describe("render", () => {
+        it("makes the share and copy actions named keyboard buttons without duplicate activation", () => {
+            const before = global.makeKeyboardAccessible;
+            global.makeKeyboardAccessible =
+                require("../../../js/utils/dom-helpers").makeKeyboardAccessible;
+            try {
+                card.init("test-id-1");
+                card.render();
+                const box = document.getElementById("global-sharebox-test-id-1");
+                const share = document.getElementById("global-project-share-test-id-1");
+                const copy = box.querySelector(".copyshareurl");
+                const press = (el, key, repeat = false) =>
+                    el.dispatchEvent(
+                        new KeyboardEvent("keydown", {
+                            key,
+                            repeat,
+                            bubbles: true,
+                            cancelable: true
+                        })
+                    );
+                for (const el of [share, copy]) {
+                    expect(el.getAttribute("role")).toBe("button");
+                    expect(el.tabIndex).toBe(0);
+                    expect(el.getAttribute("aria-label")).toBe(el.getAttribute("data-tooltip"));
+                }
+                press(share, "Enter");
+                expect(box.style.display).not.toBe("none");
+                const copied = jest.fn();
+                copy.addEventListener("click", copied);
+                press(copy, " ");
+                press(copy, " ", true);
+                press(copy, "a");
+                expect(copied).toHaveBeenCalledTimes(1);
+                press(share, " ");
+                expect(box.style.display).toBe("none");
+            } finally {
+                if (before === undefined) delete global.makeKeyboardAccessible;
+                else global.makeKeyboardAccessible = before;
+            }
+        });
+
+        it("replaces the old card with fresh metadata without moving its neighbours", () => {
+            card.init("test-id-1");
+            card.render();
+            const container = document.getElementById("global-projects");
+            const neighbour = document.createElement("div");
+            container.appendChild(neighbour);
+            mockPlanet.GlobalPlanet.cache["test-id-1"] = {
+                ...card.ProjectData,
+                ProjectName: "Updated project"
+            };
+            card.cleanup();
+            const replacement = new GlobalCard(mockPlanet);
+            replacement.init("test-id-1");
+            replacement.render(card.element);
+            expect(container.children).toHaveLength(2);
+            expect(container.firstElementChild.textContent).toContain("Updated project");
+            expect(container.lastElementChild).toBe(neighbour);
+        });
+
         it("should render card into global-projects container", () => {
             card.init("test-id-1");
             card.render();
 
             const container = document.getElementById("global-projects");
             expect(container.children.length).toBeGreaterThan(0);
+        });
+
+        it("should initialize tooltips only for the newly rendered card", () => {
+            const tooltip = jest.fn();
+            const previousJQuery = global.jQuery;
+            global.jQuery = jest.fn(() => ({ tooltip }));
+
+            try {
+                card.init("test-id-1");
+                card.render();
+
+                const initializedElements = global.jQuery.mock.calls[0][0];
+                expect(initializedElements).toBeInstanceOf(NodeList);
+                expect(initializedElements.length).toBeGreaterThan(0);
+                expect(Array.from(initializedElements).every(element => element.isConnected)).toBe(
+                    true
+                );
+                expect(tooltip).toHaveBeenCalledWith({ delay: 50 });
+            } finally {
+                global.jQuery = previousJQuery;
+            }
         });
 
         it("should set the project image from ProjectData", () => {
@@ -236,16 +318,146 @@ describe("GlobalCard", () => {
             expect(likeIcon.textContent).toBe("favorite_border");
         });
 
+        it.each([
+            [true, "Unlike project"],
+            [false, "Like project"]
+        ])("should set the like tooltip from the saved state (liked: %s)", (liked, text) => {
+            mockPlanet.ProjectStorage.isLiked.mockReturnValue(liked);
+            card.init("test-id-1");
+            card.render();
+
+            const button = document.getElementById("global-project-like-test-id-1");
+            expect(button.getAttribute("data-tooltip")).toBe(text);
+            expect(global._).toHaveBeenCalledWith(text);
+        });
+
         it("should call updateCheckboxes after rendering", () => {
             card.init("test-id-1");
             card.render();
             expect(global.updateCheckboxes).toHaveBeenCalledWith("global-sharebox-test-id-1");
         });
 
+        it("builds the share URL from the current host", () => {
+            card.init("test-id-1");
+            card.render();
+
+            const shareInput = document.querySelector("#global-sharebox-test-id-1 .shareurlinput");
+            const copyButton = document.querySelector("#global-sharebox-test-id-1 .copyshareurl");
+            const expectedBase = `${window.location.origin}/index.html?repo=test-id-1`;
+
+            expect(shareInput.getAttribute("data-originalurl")).toBe(expectedBase);
+            expect(copyButton.getAttribute("data-clipboard-text")).toBe(`${expectedBase}&run=True`);
+            expect(shareInput.getAttribute("data-originalurl")).not.toContain(
+                "musicblocks.sugarlabs.org"
+            );
+        });
+
+        describe("share URL when Planet is opened directly", () => {
+            const originalPath = window.location.pathname;
+
+            afterEach(() => window.history.replaceState(null, "", originalPath));
+
+            it.each([
+                ["/planet/index.html", "/index.html"],
+                ["/planet/", "/index.html"],
+                ["/planet", "/index.html"],
+                ["/musicblocks/planet/index.html", "/musicblocks/index.html"]
+            ])("maps the Planet path %s to %s", (pathname, expected) => {
+                window.history.replaceState(null, "", pathname);
+                card.init("test-id-1");
+
+                expect(card._getProjectShareUrl()).toBe(
+                    `${window.location.origin}${expected}?repo=test-id-1`
+                );
+            });
+        });
+
+        describe("share URL inside the Music Blocks iframe", () => {
+            const originalParent = Object.getOwnPropertyDescriptor(window, "parent");
+
+            afterEach(() => {
+                Object.defineProperty(window, "parent", originalParent);
+            });
+
+            function setParent(descriptor) {
+                Object.defineProperty(window, "parent", { configurable: true, ...descriptor });
+            }
+
+            it.each([
+                ["/", "/index.html"],
+                ["/index.html", "/index.html"],
+                ["/musicblocks", "/musicblocks/index.html"],
+                ["/musicblocks/index.html", "/musicblocks/index.html"],
+                ["", "/index.html"]
+            ])("maps the parent path %j to %s", (pathname, expected) => {
+                setParent({ value: { location: { origin: "https://example.org", pathname } } });
+                card.init("test-id-1");
+
+                expect(card._getProjectShareUrl()).toBe(
+                    `https://example.org${expected}?repo=test-id-1`
+                );
+            });
+
+            it("falls back to its own location when the parent's cannot be read", () => {
+                setParent({
+                    value: {
+                        get location() {
+                            throw new Error("Blocked a cross-origin frame");
+                        }
+                    }
+                });
+                card.init("test-id-1");
+
+                expect(card._getProjectShareUrl()).toBe(
+                    `${window.location.origin}/index.html?repo=test-id-1`
+                );
+            });
+        });
+
         it("should initialize ClipboardJS", () => {
             card.init("test-id-1");
             card.render();
             expect(global.ClipboardJS).toHaveBeenCalled();
+        });
+
+        it("sanitizes malicious project IDs to prevent DOM XSS and selector injection", () => {
+            const xssId = 'evil"><img src="x" onerror="alert(1)"><div data-x="';
+            mockPlanet.GlobalPlanet.cache[xssId] = {
+                ProjectName: "Evil Project",
+                ProjectImage: "test-image.png",
+                ProjectIsMusicBlocks: 1,
+                ProjectLikes: 0,
+                ProjectTags: []
+            };
+            card.init(xssId);
+            card.render();
+
+            const container = document.getElementById("global-projects");
+            expect(container.querySelectorAll('img[src="x"]')).toHaveLength(0);
+            expect(container.querySelectorAll("[onerror]")).toHaveLength(0);
+            expect(document.getElementById(`global-project-title-${xssId}`).textContent).toBe(
+                "Evil Project"
+            );
+            const passedTarget = global.ClipboardJS.mock.calls[0][0];
+            expect(passedTarget).toBeInstanceOf(HTMLElement);
+            expect(passedTarget.classList.contains("copyshareurl")).toBe(true);
+        });
+
+        it("preserves regex replacement tokens like $& literally in project IDs", () => {
+            const dollarId = "proj$&1";
+            mockPlanet.GlobalPlanet.cache[dollarId] = {
+                ProjectName: "Dollar Project",
+                ProjectImage: "test-image.png",
+                ProjectIsMusicBlocks: 1,
+                ProjectLikes: 2,
+                ProjectTags: []
+            };
+            card.init(dollarId);
+            card.render();
+
+            expect(document.getElementById(`global-project-title-${dollarId}`).textContent).toBe(
+                "Dollar Project"
+            );
         });
 
         it("should render advanced options toggle as a button without inline onclick and attach click listener", () => {
@@ -547,14 +759,6 @@ describe("GlobalCard", () => {
     });
 
     describe("cleanup", () => {
-        it("should clear likeTimeout", () => {
-            jest.useFakeTimers();
-            card.likeTimeout = setTimeout(() => {}, 1000);
-            card.cleanup();
-            expect(card.likeTimeout).toBeNull();
-            jest.useRealTimers();
-        });
-
         it("should destroy clipboard and nullify references", () => {
             const mockClipboard = { destroy: jest.fn() };
             card.clipboard = mockClipboard;
@@ -564,6 +768,18 @@ describe("GlobalCard", () => {
             expect(card.clipboard).toBeNull();
             expect(card.ProjectData).toBeNull();
             expect(card.Planet).toBeNull();
+        });
+
+        it("should remove tooltips initialized for the card", () => {
+            card.init("test-id-1");
+            card.render();
+            const tooltipped = card._tooltipped;
+
+            card.cleanup();
+
+            expect(global.jQuery).toHaveBeenLastCalledWith(tooltipped);
+            expect(global.jQuery.mock.results.at(-1).value.tooltip).toHaveBeenCalledWith("remove");
+            expect(card._tooltipped).toBeNull();
         });
 
         it("should handle cleanup when no clipboard or timeout exist", () => {
@@ -582,16 +798,48 @@ describe("GlobalCard", () => {
             jest.useRealTimers();
         });
 
-        it("should do nothing when likePending is true", () => {
-            card.likePending = true;
+        it("sends one queued like even when a replacement card is clicked", () => {
+            card.render();
             card.like();
+            card.cleanup();
+            const replacement = new GlobalCard(mockPlanet);
+            replacement.init("test-id-1");
+            replacement.render(card.element);
+            replacement.like();
             jest.advanceTimersByTime(1000);
-            expect(mockPlanet.ServerInterface.likeProject).not.toHaveBeenCalled();
+            expect(mockPlanet.ServerInterface.likeProject).toHaveBeenCalledTimes(1);
+            expect(mockPlanet.ProjectStorage.like).toHaveBeenCalledTimes(1);
         });
 
-        it("should set likePending to true and schedule server call", () => {
+        it.each([true, false])("settles an in-flight like after replacement (%s)", success => {
+            card.render();
             card.like();
-            expect(card.likePending).toBe(true);
+            jest.advanceTimersByTime(500);
+            const complete = mockPlanet.ServerInterface.likeProject.mock.calls[0][2];
+            const gallery = mockPlanet.GlobalPlanet;
+            gallery.cache[card.id] = { ...card.ProjectData, ProjectLikes: 8 };
+            card.cleanup();
+            const replacement = new GlobalCard(mockPlanet);
+            replacement.init("test-id-1");
+            replacement.render(card.element);
+            complete({ success, likes: 9 });
+            expect(gallery.pendingLikes.size).toBe(0);
+            expect(replacement.ProjectData.ProjectLikes).toBe(success ? 9 : 8);
+            expect(document.getElementById("global-project-likes-test-id-1").textContent).toBe(
+                success ? "9" : "8"
+            );
+            expect(mockPlanet.ProjectStorage.like).toHaveBeenLastCalledWith("test-id-1", success);
+        });
+
+        it("rolls back a failed like after a refresh removes the card", () => {
+            card.render();
+            card.like();
+            card.cleanup();
+            document.getElementById("global-projects").replaceChildren();
+            jest.advanceTimersByTime(500);
+            mockPlanet.ServerInterface.likeProject.mock.calls[0][2]({ success: false });
+            expect(mockPlanet.ProjectStorage.like).toHaveBeenLastCalledWith("test-id-1", false);
+            expect(mockPlanet.GlobalPlanet.pendingLikes.size).toBe(0);
         });
 
         it("should call likeProject after 500ms delay", () => {
@@ -630,6 +878,11 @@ describe("GlobalCard", () => {
 
             expect(document.getElementById("global-project-likes-test-id-1").textContent).toBe("5");
             expect(mockPlanet.ProjectStorage.like).toHaveBeenLastCalledWith("test-id-1", false);
+            expect(
+                document
+                    .getElementById("global-project-like-test-id-1")
+                    .getAttribute("data-tooltip")
+            ).toBe("Like project");
         });
 
         it("should unlike when project is already liked", () => {
@@ -682,6 +935,15 @@ describe("GlobalCard", () => {
             const icon = document.getElementById("global-like-icon-test-id-1");
             expect(likes.textContent).toBe("4");
             expect(icon.textContent).toBe("favorite_border");
+        });
+
+        it("should update the like tooltip when the state changes", () => {
+            const button = document.getElementById("global-project-like-test-id-1");
+            card.setLike(true);
+            expect(button.getAttribute("data-tooltip")).toBe("Unlike project");
+            expect(global.jQuery).toHaveBeenLastCalledWith(button);
+            card.setLike(false);
+            expect(button.getAttribute("data-tooltip")).toBe("Like project");
         });
     });
 });

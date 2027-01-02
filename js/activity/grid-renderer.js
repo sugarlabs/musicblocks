@@ -80,7 +80,7 @@ class GridRenderer {
         } else {
             bitmap.filters = [];
         }
-        bitmap.cache(0, 0, GRID_WIDTH, GRID_HEIGHT);
+        bitmap.cache(0, 0, GRID_WIDTH, GRID_HEIGHT, this.activity.turtleBlocksScale);
     }
 
     /*
@@ -131,6 +131,23 @@ class GridRenderer {
         staffBitmap.uncache();
         this.hideAccidentals();
         this._requestUpdate();
+    }
+
+    /*
+     * Redraws the staff on screen, if there is one, so it shows the current key.
+     */
+    refreshStaff() {
+        for (const staff of ["treble", "grand", "soprano", "alto", "tenor", "bass"]) {
+            if (this.activity[staff + "Bitmap"].visible) {
+                this._showStaff(
+                    this.activity[staff + "Bitmap"],
+                    this.activity[staff + "SharpBitmap"],
+                    this.activity[staff + "FlatBitmap"]
+                );
+                // Setting activity.update alone waits for the next mouse move.
+                this.activity.refreshCanvas();
+            }
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -386,6 +403,7 @@ const setupGridRenderer = activity => {
     activity._showTenor = () => renderer.showTenor();
     activity._hideBass = () => renderer.hideBass();
     activity._showBass = () => renderer.showBass();
+    activity._refreshStaff = () => renderer.refreshStaff();
 };
 
 // All browser execution goes through RequireJS (AMD). The module.exports branch
