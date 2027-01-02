@@ -476,7 +476,7 @@ function _staffOneTranspose(attributesEl) {
  * @param {Element} pitchEl - a MusicXML <pitch> element
  * @param {{diatonic: number, chromatic: number}|null} [interval] - from
  *     _transposeInterval
- * @returns {{name: string, octave: number}}
+ * @returns {{name: string, octave: number, custom?: boolean}}
  */
 function _pitchToNoteName(pitchEl, interval = null) {
     let step = _text(pitchEl, "step") ?? "C";
@@ -489,18 +489,25 @@ function _pitchToNoteName(pitchEl, interval = null) {
         // Move the letter by the diatonic steps, then make up the semitones
         // with the accidental, so D written for a B-flat clarinet reads C
         // and C reads B-flat, not A-sharp.
-        const semitones =
-            octave * 12 + LETTER_SEMITONES[step] + normalizedAlter + interval.chromatic;
+        const semitones = octave * 12 + LETTER_SEMITONES[step];
         const steps = octave * 7 + _MXML_STEPS.indexOf(step) + interval.diatonic;
         step = _MXML_STEPS[((steps % 7) + 7) % 7];
         octave = Math.floor(steps / 7);
-        normalizedAlter = semitones - (octave * 12 + LETTER_SEMITONES[step]);
+        normalizedAlter += semitones - (octave * 12 + LETTER_SEMITONES[step]) + interval.chromatic;
     }
-    const suffix =
-        Number.isInteger(normalizedAlter) && normalizedAlter in _MXML_ALTER_SUFFIX
-            ? _MXML_ALTER_SUFFIX[normalizedAlter]
-            : "";
-    return { name: step + suffix, octave };
+    const suffix = _MXML_ALTER_SUFFIX[normalizedAlter];
+    const cents = normalizedAlter * 100;
+    if (suffix === undefined && Number.isFinite(cents)) {
+        // Custom pitch uses signed decimal cents. Including them in the name
+        // also keeps distinct alterations separate in the chord and tie checks.
+        const signedCents = cents.toLocaleString("en-US", {
+            signDisplay: "always",
+            useGrouping: false,
+            maximumSignificantDigits: 15
+        });
+        return { name: `${step}(${signedCents}¢)`, octave, custom: true };
+    }
+    return { name: step + (suffix ?? ""), octave };
 }
 
 // General MIDI kit pieces that REVERSE_DRUM_MIDI_MAP leaves out, each paired
@@ -1106,8 +1113,8 @@ function _mergeLyrics(existing, incoming) {
  * (divide/number/number for the fraction, vspace), then the note's content,
  * then a trailing hidden spacer.
  *
- * The content is pitch/notename/number for a pitched note, playdrum/drumname
- * for a drum hit -- js/blocks/DrumBlocks.js's PlayDrumBlock help string says
+ * Pitched notes use pitch/notename/number or custompitch/customNote/number.
+ * A drum hit uses playdrum/drumname. The PlayDrumBlock help string says
  * directly "You can use multiple Drum blocks within a Note block", and
  * js/midi.js's own importer nests playdrum inside newnote's clamp the same
  * way (patching the drum block's prev to the newnote's vspace) -- or just
@@ -1186,7 +1193,7 @@ function _createNoteBlocks(
     const blocks = [
         [
             blockId,
-            ["newnote", { collapsed: true }],
+            ["newnote", { collapsed: !members.some(member => member.custom) }],
             0,
             0,
             [prevId, blockId + 1, blockId + 4, hiddenId]
@@ -1215,9 +1222,11 @@ function _createNoteBlocks(
             const prev = i === 0 ? contentPrevId : id - perMember;
             const next = i === members.length - 1 ? null : id + perMember;
             if (content.type === "pitch") {
+                const pitchBlock = member.custom ? "custompitch" : "pitch";
+                const noteBlock = member.custom ? "customNote" : "notename";
                 blocks.push(
-                    [id, "pitch", 0, 0, [prev, id + 1, id + 2, next]],
-                    [id + 1, ["notename", { value: member.name }], 0, 0, [id]],
+                    [id, pitchBlock, 0, 0, [prev, id + 1, id + 2, next]],
+                    [id + 1, [noteBlock, { value: member.name }], 0, 0, [id]],
                     [id + 2, ["number", { value: member.octave }], 0, 0, [id]]
                 );
             } else {

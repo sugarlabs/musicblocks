@@ -216,7 +216,7 @@ function noteValues(blocks) {
 function pitches(blocks) {
     const byIndex = new Map(blocks.map(block => [block[0], block]));
     return blocks
-        .filter(b => blockName(b) === "pitch")
+        .filter(b => ["pitch", "custompitch"].includes(blockName(b)))
         .map(b => ({
             name: byIndex.get(b[4][1])[1][1].value,
             octave: byIndex.get(b[4][2])[1][1].value
@@ -269,6 +269,77 @@ describe("Test 1: A single pitched note", () => {
         expect(noteValues(blocks)).toEqual([[1, 4]]);
         expect(pitches(blocks)).toEqual([{ name: "C", octave: 4 }]);
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it("imports fractional alterations as custom pitches alongside ordinary pitches", async () => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                SIMPLE_NOTE("C", 4, "quarter") +
+                    SIMPLE_NOTE("C", 4, "quarter", "<alter>0.5</alter>") +
+                    SIMPLE_NOTE("C", 4, "quarter", "<alter>-0.5</alter>") +
+                    SIMPLE_NOTE("C", 4, "quarter", "<alter>1.0</alter>")
+            )
+        );
+
+        expect(pitches(blocks)).toEqual([
+            { name: "C", octave: 4 },
+            { name: "C(+50¢)", octave: 4 },
+            { name: "C(-50¢)", octave: 4 },
+            { name: "C♯", octave: 4 }
+        ]);
+        const customPitches = blocks.filter(block => blockName(block) === "custompitch");
+        expect(customPitches.map(block => blockName(blocks[block[4][1]]))).toEqual([
+            "customNote",
+            "customNote"
+        ]);
+        expect(
+            blocks
+                .filter(block => blockName(block) === "newnote")
+                .map(block => block[1][1].collapsed)
+        ).toEqual([true, false, false, true]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it("keeps differently altered notes of the same step in a chord", async () => {
+        const chordTone = alter =>
+            `<note><chord/><pitch><step>C</step><alter>${alter}</alter><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>`;
+        const { blocks } = await parseAndCapture(
+            scorePartwise(SIMPLE_NOTE("C", 4, "quarter") + chordTone("0.5") + chordTone("-0.5"))
+        );
+
+        expect(noteValues(blocks)).toEqual([[1, 4]]);
+        expect(blocks.find(block => blockName(block) === "newnote")[1][1].collapsed).toBe(false);
+        expect(pitches(blocks)).toEqual([
+            { name: "C", octave: 4 },
+            { name: "C(+50¢)", octave: 4 },
+            { name: "C(-50¢)", octave: 4 }
+        ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it("ties the same fractional pitch but keeps differently altered pitches separate", async () => {
+        const tiedNote = (alter, tie) =>
+            `<note><pitch><step>C</step><alter>${alter}</alter><octave>4</octave></pitch><duration>1</duration><tie type="${tie}"/><type>quarter</type></note>`;
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                tiedNote("0.5", "start") +
+                    tiedNote("+0.50", "stop") +
+                    tiedNote("0.5", "start") +
+                    tiedNote("-0.5", "stop"),
+                "<divisions>1</divisions>"
+            )
+        );
+
+        expect(noteValues(blocks)).toEqual([
+            [1, 2],
+            [1, 4],
+            [1, 4]
+        ]);
+        expect(pitches(blocks)).toEqual([
+            { name: "C(+50¢)", octave: 4 },
+            { name: "C(+50¢)", octave: 4 },
+            { name: "C(-50¢)", octave: 4 }
+        ]);
     });
 
     it("connects the note's top dock to settimbre, and settimbre's third dock to the note", async () => {
@@ -4444,6 +4515,21 @@ describe("Test 20: Lyrics", () => {
 describe("Test 18: Transposing parts are imported at sounding pitch", () => {
     const BB_CLARINET = "<transpose><diatonic>-1</diatonic><chromatic>-2</chromatic></transpose>";
 
+    it("preserves a fractional alteration at the sounding pitch", async () => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                SIMPLE_NOTE("D", 5, "quarter", "<alter>0.123</alter>") +
+                    SIMPLE_NOTE("C", 5, "quarter", "<alter>-0.5</alter>"),
+                "<divisions>8</divisions>" + BB_CLARINET
+            )
+        );
+
+        expect(pitches(blocks)).toEqual([
+            { name: "C(+12.3¢)", octave: 5 },
+            { name: "B(-150¢)", octave: 4 }
+        ]);
+    });
+
     it("moves a B-flat clarinet's written notes down a major second", async () => {
         const { blocks } = await parseAndCapture(
             scorePartwise(
@@ -4460,6 +4546,22 @@ describe("Test 18: Transposing parts are imported at sounding pitch", () => {
             { name: "E", octave: 5 },
             { name: "B♭", octave: 3 },
             { name: "A♭", octave: 4 }
+        ]);
+    });
+
+    it("keeps whole alterations beyond the accidental table at the sounding pitch", async () => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                SIMPLE_NOTE("F", 4, "quarter", "<alter>-2</alter>") +
+                    SIMPLE_NOTE("F", 4, "quarter", "<alter>-1</alter>") +
+                    SIMPLE_NOTE("D", 4, "quarter", "<alter>3</alter>"),
+                "<divisions>8</divisions>" + BB_CLARINET
+            )
+        );
+        expect(pitches(blocks)).toEqual([
+            { name: "E(-300¢)", octave: 4 },
+            { name: "E𝄫", octave: 4 },
+            { name: "C(+300¢)", octave: 4 }
         ]);
     });
 
