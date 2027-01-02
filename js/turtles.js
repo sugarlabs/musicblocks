@@ -597,8 +597,12 @@ Turtles.TurtlesModel = class {
             // the turtle drew or displayed also stays on screen.
             const turtlesStage = this._stage;
             if (turtlesStage) {
+                // The drawing layer is shared; keep it while another turtle uses it.
+                const shared = this._turtleList.some(
+                    other => other !== turtle && other.penstrokes === turtle.penstrokes
+                );
                 for (const child of [turtle.imageContainer, turtle.penstrokes, turtle.container]) {
-                    if (child) {
+                    if (child && !(shared && child === turtle.penstrokes)) {
                         turtlesStage.removeChild(child);
                     }
                 }
@@ -641,11 +645,22 @@ Turtles.TurtlesModel = class {
 
         const turtlesStage = this._stage;
 
-        // Each turtle needs its own canvas
+        // Every turtle draws on the one overlay canvas, so they share one layer
+        // to show it, under all the turtles. A layer per turtle would show the
+        // drawing again above every earlier turtle, hiding it. Shown images stay
+        // under the drawing.
         turtle.imageContainer = new createjs.Container();
-        turtlesStage.addChild(turtle.imageContainer);
-        turtle.penstrokes = new createjs.Bitmap();
-        turtlesStage.addChild(turtle.penstrokes);
+        if (!this._sharedPenstrokes || this._sharedPenstrokes.parent !== turtlesStage) {
+            turtlesStage.addChild(turtle.imageContainer);
+            this._sharedPenstrokes = new createjs.Bitmap();
+            turtlesStage.addChild(this._sharedPenstrokes);
+        } else {
+            turtlesStage.addChildAt(
+                turtle.imageContainer,
+                turtlesStage.getChildIndex(this._sharedPenstrokes)
+            );
+        }
+        turtle.penstrokes = this._sharedPenstrokes;
 
         turtle.container = new createjs.Container();
         turtlesStage.addChild(turtle.container);

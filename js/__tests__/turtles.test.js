@@ -208,6 +208,43 @@ describe("Turtles Class", () => {
         expect(graphicTurtle.rename).not.toHaveBeenCalled();
     });
 
+    test("every turtle shares one drawing layer, under all the turtles", () => {
+        const realTurtles = new Turtles(activityMock);
+        realTurtles.activity = activityMock;
+        mixinPrototypes(realTurtles);
+        const children = [];
+        realTurtles._stage = {
+            addChild: jest.fn(child => {
+                child.parent = realTurtles._stage;
+                children.push(child);
+            }),
+            addChildAt: jest.fn((child, index) => {
+                child.parent = realTurtles._stage;
+                children.splice(index, 0, child);
+            }),
+            getChildIndex: child => children.indexOf(child)
+        };
+        realTurtles._canvas = { width: 1200, height: 900, style: {} };
+        realTurtles._scale = 1.0;
+
+        const first = { x: 0, y: 0 };
+        const second = { x: 0, y: 0 };
+        realTurtles.addTurtleStageProps(first, false, null);
+        realTurtles.addTurtleStageProps(second, false, null);
+
+        // Each turtle's drawing is on the same overlay canvas; shown twice, it
+        // would cover the first turtle.
+        expect(second.penstrokes).toBe(first.penstrokes);
+        expect(children.filter(child => child === first.penstrokes)).toHaveLength(1);
+        expect(children.indexOf(first.penstrokes)).toBeLessThan(children.indexOf(first.container));
+        expect(children.indexOf(first.penstrokes)).toBeLessThan(children.indexOf(second.container));
+        expect(children).toHaveLength(5);
+        // Shown images stay under the drawing, as with a layer per turtle.
+        expect(children.indexOf(second.imageContainer)).toBeLessThan(
+            children.indexOf(first.penstrokes)
+        );
+    });
+
     test("should toggle running state correctly", () => {
         turtles.markAllAsStopped();
         expect(activityMock.refreshCanvas).toHaveBeenCalled();
@@ -1587,6 +1624,21 @@ describe("TurtlesModel.removeTurtle", () => {
         expect(stage.removeChild).toHaveBeenCalledWith(turtle.penstrokes);
         expect(stage.removeChild).toHaveBeenCalledWith(turtle.container);
         expect(stage.removeChild).toHaveBeenCalledTimes(3);
+    });
+
+    it("keeps the shared drawing layer while another turtle uses it", () => {
+        const penstrokes = { id: "pen" };
+        const a = makeTurtle({ penstrokes });
+        const b = makeTurtle({ penstrokes });
+        model._turtleList = [a, b];
+
+        model.removeTurtle(0);
+        expect(stage.removeChild).toHaveBeenCalledWith(a.imageContainer);
+        expect(stage.removeChild).toHaveBeenCalledWith(a.container);
+        expect(stage.removeChild).not.toHaveBeenCalledWith(penstrokes);
+
+        model.removeTurtle(0);
+        expect(stage.removeChild).toHaveBeenCalledWith(penstrokes);
     });
 
     it("drops the turtle from the list", () => {
