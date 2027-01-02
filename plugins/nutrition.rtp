@@ -98,6 +98,19 @@ const food_block = function (blkname, name) {
     block.staticLabels.push(name);
     block.adjustWidthToLabel();
     block.mediaBlock();
+    block.arg = function () {
+        const data = globalActivity.logo.pluginVars['nutrition']['foodData'][blkname];
+        const value = data.slice();
+        Object.defineProperty(value, 'toString', {
+            value: function () {
+                const labels = [_('calories'), _('protein'), _('carbs'), _('fiber'), _('fat')];
+                return labels.map(function (label, i) {
+                    return label + ': ' + data[i];
+                }).join(', ');
+            }
+        });
+        return value;
+    };
 };
 
 //* block:get_calories *//
@@ -207,78 +220,6 @@ food_block('cookie', _('cookie'));
 
 //* block:water *//
 food_block('water', _('water'));
-
-//* flow:apple *//
-nutritionBlock.value = globalActivity.logo.pluginVars['nutrition']['foodData'][block.name];
-showMsg(nutritionBlock.value);
-
-//* flow:banana *//
-nutritionBlock.value = globalActivity.logo.pluginVars['nutrition']['foodData'][block.name];
-showMsg(nutritionBlock.value);
-
-//* flow:orange *//
-nutritionBlock.value = globalActivity.logo.pluginVars['nutrition']['foodData'][block.name];
-showMsg(nutritionBlock.value);
-
-//* flow:bread *//
-nutritionBlock.value = globalActivity.logo.pluginVars['nutrition']['foodData'][block.name];
-showMsg(nutritionBlock.value);
-
-//* flow:corn *//
-nutritionBlock.value = globalActivity.logo.pluginVars['nutrition']['foodData'][block.name];
-showMsg(nutritionBlock.value);
-
-//* flow:potato *//
-nutritionBlock.value = globalActivity.logo.pluginVars['nutrition']['foodData'][block.name];
-showMsg(nutritionBlock.value);
-
-//* flow:sweetpotato *//
-nutritionBlock.value = globalActivity.logo.pluginVars['nutrition']['foodData'][block.name];
-showMsg(nutritionBlock.value);
-
-//* flow:tomato *//
-nutritionBlock.value = globalActivity.logo.pluginVars['nutrition']['foodData'][block.name];
-showMsg(nutritionBlock.value);
-
-//* flow:broccoli *//
-nutritionBlock.value = globalActivity.logo.pluginVars['nutrition']['foodData'][block.name];
-showMsg(nutritionBlock.value);
-
-//* flow:riceandbeans *//
-nutritionBlock.value = globalActivity.logo.pluginVars['nutrition']['foodData'][block.name];
-showMsg(nutritionBlock.value);
-
-//* flow:tamale *//
-nutritionBlock.value = globalActivity.logo.pluginVars['nutrition']['foodData'][block.name];
-showMsg(nutritionBlock.value);
-
-//* flow:cheese *//
-nutritionBlock.value = globalActivity.logo.pluginVars['nutrition']['foodData'][block.name];
-showMsg(nutritionBlock.value);
-
-//* flow:chicken *//
-nutritionBlock.value = globalActivity.logo.pluginVars['nutrition']['foodData'][block.name];
-showMsg(nutritionBlock.value);
-
-//* flow:fish *//
-nutritionBlock.value = globalActivity.logo.pluginVars['nutrition']['foodData'][block.name];
-showMsg(nutritionBlock.value);
-
-//* flow:beef *//
-nutritionBlock.value = globalActivity.logo.pluginVars['nutrition']['foodData'][block.name];
-showMsg(nutritionBlock.value);
-
-//* flow:cake *//
-nutritionBlock.value = globalActivity.logo.pluginVars['nutrition']['foodData'][block.name];
-showMsg(nutritionBlock.value);
-
-//* flow:cookie *//
-nutritionBlock.value = globalActivity.logo.pluginVars['nutrition']['foodData'][block.name];
-showMsg(nutritionBlock.value);
-
-//* flow:water *//
-nutritionBlock.value = globalActivity.logo.pluginVars['nutrition']['foodData'][block.name];
-showMsg(nutritionBlock.value);
 
 //* flow:eat *//
 const blockFoodData = globalActivity.logo.pluginVars['nutrition']['foodData'][globalActivity.blocks.blockList[conns[1]].name];
