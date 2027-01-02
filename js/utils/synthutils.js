@@ -141,6 +141,8 @@ const VOICENAMES = [
     [_("sawtooth"), "sawtooth", "images/synth.svg", "electronic"],
     //.TRANS: triangle wave
     [_("triangle"), "triangle", "images/synth.svg", "electronic"],
+    //.TRANS: Karplus-Strong plucked string synthesizer
+    [_("pluck"), "pluck", "images/synth.svg", "electronic"],
     //.TRANS: customize voice
     [_("custom"), "custom", "images/synth.svg", "electronic"],
     //.TRANS: vibraphone musical instrument
@@ -904,7 +906,9 @@ function calculateInstrumentVolumeDb(instrumentName, volume, resolveFn) {
     if (Object.hasOwn(DEFAULTSYNTHVOLUME, instrumentName)) {
         const sv = DEFAULTSYNTHVOLUME[instrumentName];
         if (volume > 50) {
-            const d = 100 - sv;
+            // An instrument at 100 for the default volume of 50 has no room left below 100, so let
+            // it go on rising as it does below 50. Otherwise a crescendo on a piano is silent.
+            const d = Math.max(100 - sv, sv);
             nv = ((volume - 50) / 50) * d + sv;
         } else {
             nv = (volume / 50) * sv;
@@ -3847,10 +3851,15 @@ function Synth() {
             }
         }
 
+        // A custom timbre's settings are plain values, not audio nodes. The open Timbre
+        // widget and Set Timbre in later runs still read them, so they are kept.
+        const holdsAudioNodes = entry =>
+            Array.isArray(entry) && entry.some(node => typeof node?.dispose === "function");
+
         for (const turtle in instrumentsFilters) {
             for (const instrumentName in instrumentsFilters[turtle]) {
                 const filters = instrumentsFilters[turtle][instrumentName];
-                if (Array.isArray(filters)) {
+                if (holdsAudioNodes(filters)) {
                     filters.forEach(f => {
                         if (f && typeof f.dispose === "function") {
                             try {
@@ -3860,15 +3869,15 @@ function Synth() {
                             }
                         }
                     });
+                    delete instrumentsFilters[turtle][instrumentName];
                 }
-                delete instrumentsFilters[turtle][instrumentName];
             }
         }
 
         for (const turtle in instrumentsEffects) {
             for (const instrumentName in instrumentsEffects[turtle]) {
                 const effects = instrumentsEffects[turtle][instrumentName];
-                if (Array.isArray(effects)) {
+                if (holdsAudioNodes(effects)) {
                     effects.forEach(fx => {
                         if (fx && typeof fx.dispose === "function") {
                             try {
@@ -3878,8 +3887,8 @@ function Synth() {
                             }
                         }
                     });
+                    delete instrumentsEffects[turtle][instrumentName];
                 }
-                delete instrumentsEffects[turtle][instrumentName];
             }
         }
         ownedInstruments.clear();

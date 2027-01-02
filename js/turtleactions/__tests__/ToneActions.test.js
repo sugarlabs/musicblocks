@@ -18,6 +18,7 @@
  */
 
 const setupToneActions = require("../ToneActions");
+const { Logo } = require("../../logo");
 
 describe("setupToneActions", () => {
     let activity;
@@ -74,6 +75,9 @@ describe("setupToneActions", () => {
                 blockList: { 1: {}, 2: {} }
             },
             logo: {
+                turtles: { ithTurtle: () => targetTurtle },
+                blockList: { 1: {}, 2: {} },
+                setClampListener: Logo.prototype.setClampListener,
                 setDispatchBlock: jest.fn(_name => {}),
                 // The real one appends a counter; the old fixed name keeps these lookups readable.
                 constructListenerName: jest.fn(

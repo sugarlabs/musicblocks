@@ -128,12 +128,12 @@ function setupBoxesBlocks(activity) {
                 let value = args[0] + i;
 
                 // A special case for solfege stored in boxes.
-                if (activity.blocks.blockList[cblk].name === "namedbox") {
-                    let j = SOLFEGENAMES.indexOf(activity.blocks.blockList[cblk].value);
-                    if (j !== -1) {
+                if (["namedbox", "box"].includes(activity.blocks.blockList[cblk].name)) {
+                    let j = SOLFEGENAMES.indexOf(args[0]);
+                    if (j !== -1 && Number.isInteger(i)) {
                         // Use modular arithmetic to correctly wrap solfege values
                         // in both the increment and decrement directions.
-                        j = (j + i) % SOLFEGENAMES.length;
+                        j = (j + (i % SOLFEGENAMES.length)) % SOLFEGENAMES.length;
                         if (j < 0) j += SOLFEGENAMES.length;
                         value = SOLFEGENAMES[j];
                     }

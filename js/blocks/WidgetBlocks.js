@@ -1574,6 +1574,8 @@ function setupWidgetBlocks(activity) {
                             "widgets/MusicKeyboardRendering",
                             "widgets/MusicKeyboardPlayback",
                             "widgets/MusicKeyboardInput",
+                            "widgets/MusicKeyboardLayout",
+                            "widgets/MusicKeyboardSave",
                             "widgets/musickeyboard"
                         ]
                     ),

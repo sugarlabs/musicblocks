@@ -14,7 +14,7 @@
  * MA 02110-1335 USA.
  */
 
-/* global globalActivity, JSInterface, last, ASTUtils, astring, deepClone */
+/* global globalActivity, JSInterface, last, ASTUtils, astring, deepClone, BooleanBlock */
 
 /* exported JSGenerate */
 
@@ -106,7 +106,7 @@ class JSGenerate {
          * @param {Number} level - for clamp/doubleclamp blocks: 0/undefined for first flow, 1 for second flow
          * @returns {[*]} tree from blk
          */
-        function GenerateStackTree(blk, tree, level) {
+        function GenerateStackTree(blk, tree, level, inAction = false) {
             /**
              * Recursively generates a tree representation of the arguments starting with blk.
              *
@@ -161,8 +161,10 @@ class JSGenerate {
                         if (JSInterface.isGetter(arg.name)) {
                             args.push([arg.name, null]);
                         } else if (
-                            window.BooleanBlock &&
-                            arg.protoblock instanceof window.BooleanBlock
+                            // protoblocks.js is a classic script, so its top-level classes are
+                            // global bindings but never properties of window.
+                            typeof BooleanBlock !== "undefined" &&
+                            arg.protoblock instanceof BooleanBlock
                         ) {
                             if (arg.name === "boolean") {
                                 args.push(["bool", String(arg.value) === "true"]);
@@ -172,6 +174,16 @@ class JSGenerate {
                         } else {
                             if (arg.name === "namedbox") {
                                 args.push(["box", String(arg.privateData)]);
+                            } else if (arg.name === "namedarg" && inAction) {
+                                const isNumeric =
+                                    typeof arg.privateData === "number" ||
+                                    (typeof arg.privateData === "string" &&
+                                        arg.privateData.trim() !== "");
+                                const index = isNumeric ? Number(arg.privateData) : NaN;
+                                args.push([
+                                    "arg",
+                                    Number.isInteger(index) && index >= 0 ? [index] : []
+                                ]);
                             } else {
                                 args.push(arg.value);
                             }
@@ -221,10 +233,10 @@ class JSGenerate {
                     last(tree).push(args.length === 0 ? null : args);
 
                     if (nextBlk.protoblock && nextBlk.protoblock.style === "clamp") {
-                        last(tree).push(GenerateStackTree(nextBlk, []));
+                        last(tree).push(GenerateStackTree(nextBlk, [], 0, inAction));
                     } else if (nextBlk.protoblock && nextBlk.protoblock.style === "doubleclamp") {
-                        last(tree).push(GenerateStackTree(nextBlk, [], 1));
-                        last(tree).push(GenerateStackTree(nextBlk, [], 0));
+                        last(tree).push(GenerateStackTree(nextBlk, [], 1, inAction));
+                        last(tree).push(GenerateStackTree(nextBlk, [], 0, inAction));
                     } else {
                         last(tree).push(null);
                     }
@@ -242,7 +254,9 @@ class JSGenerate {
         }
 
         for (const blk of JSGenerate.startBlocks) {
-            JSGenerate.startTrees.push(GenerateStackTree(globalActivity.blocks.blockList[blk], []));
+            JSGenerate.startTrees.push(
+                GenerateStackTree(globalActivity.blocks.blockList[blk], [], 0, false)
+            );
         }
 
         for (const blk of JSGenerate.actionBlocks) {
@@ -251,7 +265,7 @@ class JSGenerate {
                     .value
             );
             JSGenerate.actionTrees.push(
-                GenerateStackTree(globalActivity.blocks.blockList[blk], [])
+                GenerateStackTree(globalActivity.blocks.blockList[blk], [], 0, true)
             );
         }
     }
@@ -354,14 +368,18 @@ class JSGenerate {
      * different Abstract Syntax Trees.
      *
      * @static
+     * @param {Object} [options] - generation options
+     * @param {Boolean} [options.skipUnsupportedBlocks=false] - skip unmapped blocks inside stacks
      * @returns {void}
      */
-    static generateCode() {
+    static generateCode(options = {}) {
+        const skipUnsupportedBlocks = Boolean(options?.skipUnsupportedBlocks);
         JSGenerate.generateFailed = false;
         JSGenerate.convertedStacks = [];
         JSGenerate.skippedStacks = [];
         JSGenerate.actionIdentifiers = new Map();
         JSGenerate.stackASTs = new Map();
+        ASTUtils.skippedBlocks?.clear?.();
 
         JSGenerate.AST = ASTUtils.BAREBONE_AST;
 
@@ -392,11 +410,19 @@ class JSGenerate {
             ASTUtils.setSharedBoxes([...JSGenerate.actionTrees, ...JSGenerate.startTrees]);
             JSGenerate.actionTrees.forEach((tree, i) =>
                 addStack(JSGenerate.actionBlocks[i], JSGenerate.actionNames[i], () =>
-                    ASTUtils.getMethodAST(JSGenerate.actionNames[i], tree)
+                    skipUnsupportedBlocks
+                        ? ASTUtils.getMethodAST(JSGenerate.actionNames[i], tree, {
+                              skipUnsupportedBlocks: true
+                          })
+                        : ASTUtils.getMethodAST(JSGenerate.actionNames[i], tree)
                 )
             );
             JSGenerate.startTrees.forEach((tree, i) =>
-                addStack(JSGenerate.startBlocks[i], null, () => ASTUtils.getMouseAST(tree))
+                addStack(JSGenerate.startBlocks[i], null, () =>
+                    skipUnsupportedBlocks
+                        ? ASTUtils.getMouseAST(tree, { skipUnsupportedBlocks: true })
+                        : ASTUtils.getMouseAST(tree)
+                )
             );
 
             // A stack calling a left out action stays as blocks with it, so the code calls
@@ -448,6 +474,11 @@ class JSGenerate {
             const AST = ASTUtils.BAREBONE_AST;
             AST["body"].splice(0, 0, ASTUtils.getMouseAST([]));
             JSGenerate.code = astring.generate(AST);
+        } else if (ASTUtils.skippedBlocks?.size > 0) {
+            console.warn(
+                "JAVASCRIPT EXPORT IS INCOMPLETE\nNo mapping for: " +
+                    [...ASTUtils.skippedBlocks].sort().join(", ")
+            );
         }
     }
 
@@ -484,9 +515,10 @@ class JSGenerate {
      * @param {Object} activity - the Activity object
      * @param {Boolean} printStacksTree - whether to print the stacks tree in the browser console
      * @param {Boolean} printCode - whether to print the generated code in the browser console
+     * @param {Object} [options] - options forwarded to JSGenerate.generateCode
      * @returns {void}
      */
-    static run(printStacksTree, printCode) {
+    static run(printStacksTree, printCode, options = {}) {
         JSGenerate.generateStacksTree();
         if (printStacksTree) {
             console.log(
@@ -496,7 +528,7 @@ class JSGenerate {
             JSGenerate.printStacksTree();
         }
 
-        JSGenerate.generateCode();
+        JSGenerate.generateCode(options);
 
         if (printStacksTree & printCode) {
             console.log("%c _______________________________________", "color: darkorange");

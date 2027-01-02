@@ -1624,6 +1624,11 @@ class BlockDragController {
         blocks.activity.refreshCanvas();
         if (move) {
             move.to = blocks.dockOf(myBlock);
+            if (move.to.parent === null) {
+                // An incompatible dock may have bounced the block away.
+                move.newX = myBlock.container.x;
+                move.newY = myBlock.container.y;
+            }
             if (move.argClampBefore) {
                 move.argClampAfter = blocks._snapshotArgSlots(move.argClampBefore.blk, thisBlock);
             }
