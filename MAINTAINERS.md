@@ -36,7 +36,7 @@ project's test practice.
 
 | Area | GitHub handles |
 | --- | --- |
-| Music & Pedagogy | [@021nirav-blip](https://github.com/021nirav-blip) |
+| Music & Pedagogy | [@021nirav-blip](https://github.com/021nirav-blip), [@aarav-pathak](https://github.com/aarav-pathak) |
 | UI/UX & Accessibility | [@abhnish](https://github.com/abhnish), [@Diwaspant132](https://github.com/Diwaspant132) |
 | Blocks & Runtime | [@kunalKumar-13](https://github.com/kunalKumar-13), [@rakshityadav1868](https://github.com/rakshityadav1868), [@Chaitu7032](https://github.com/Chaitu7032), [@kartikktripathi](https://github.com/kartikktripathi) |
 | Tests & CI | [@Jetshree](https://github.com/Jetshree), [@mahesh-09-12](https://github.com/mahesh-09-12) |
