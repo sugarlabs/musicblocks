@@ -494,6 +494,29 @@ a {
 	text-align: left;
 }
 
+.local-folder-row {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.local-folder-row label {
+    flex: 1 1 12rem;
+    max-width: 20rem;
+}
+
+.project-folder-field:not([hidden]) {
+    display: block;
+    margin-top: 8px;
+}
+
+.local-folder-row select,
+.project-folder-field select {
+    margin-top: 4px;
+}
+
 .reporttitle {
 	font-size: 1.2rem;
 	font-weight: 500;
