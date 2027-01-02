@@ -161,6 +161,46 @@ describe("GraphicsBlocksAPI", () => {
         expect([painter.cp1x, painter.cp1y, painter.cp2x, painter.cp2y]).toEqual([5, 10, 20, 30]);
     });
 
+    describe.each([
+        ["setBezierControlPoint1", "setControlPoint1"],
+        ["setBezierControlPoint2", "setControlPoint2"]
+    ])("%s with the real argument validation", (method, command) => {
+        let mockedJSInterface;
+
+        beforeEach(() => {
+            mockedJSInterface = global.JSInterface;
+            global.JSEditor = { logConsole: jest.fn() };
+            // constraints.js attaches to an existing JSInterface, so load it before the real one.
+            delete global.JSInterface;
+            jest.isolateModules(() => {
+                require("../../constraints.js");
+                global.JSInterface = require("../../interface");
+            });
+        });
+
+        afterEach(() => {
+            global.JSInterface = mockedJSInterface;
+            delete global.JSEditor;
+        });
+
+        test("converts numeric strings to numbers", () => {
+            graphicsBlocksAPI[method]("50", " -20 ");
+
+            expect(graphicsBlocksAPI.runCommand).toHaveBeenCalledWith(command, [[50, -20]]);
+        });
+
+        test("keeps the point inside the canvas limits", () => {
+            graphicsBlocksAPI[method](200000, -200000);
+
+            expect(graphicsBlocksAPI.runCommand).toHaveBeenCalledWith(command, [[100000, -100000]]);
+        });
+
+        test("rejects a value that is not a number", () => {
+            expect(() => graphicsBlocksAPI[method]("left", 0)).toThrow();
+            expect(graphicsBlocksAPI.runCommand).not.toHaveBeenCalled();
+        });
+    });
+
     test("clear calls runCommand with correct arguments", () => {
         graphicsBlocksAPI.clear();
 
