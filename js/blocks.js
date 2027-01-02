@@ -2483,8 +2483,24 @@ class Blocks {
                 }
             } else if (this.blockList[parentblk].isNoteContainer()) {
                 cblk = this.blockList[parentblk].connections[2];
-                if (cblk === null) {
+                const spare = this.blockList[parentblk].spareFiller;
+                if (
+                    cblk === null &&
+                    this.isUndoingOrRedoing &&
+                    spare?.every(id => this.blockList[id]?.trash)
+                ) {
+                    // Redo may dock onto the filler that undo took out, so bring back that one.
+                    const [vspace, silence] = spare;
+                    for (const id of spare) {
+                        this.blockList[id].trash = false;
+                        this.blockList[id].show();
+                    }
+                    this.blockList[parentblk].connections[2] = vspace;
+                    this.blockList[vspace].connections = [parentblk, silence];
+                    this.blockList[silence].connections = [vspace, null];
+                } else if (cblk === null) {
                     const newVspaceBlock = this.makeBlock("vspace", "__NOARG__");
+                    this.blockList[newVspaceBlock].fillsEmptyNote = true;
                     this.blockList[parentblk].connections[2] = newVspaceBlock;
                     this.blockList[newVspaceBlock].connections[0] = parentblk;
                     const newSilenceBlock = this.makeBlock("rest2", "__NOARG__");
@@ -9472,6 +9488,53 @@ class Blocks {
         };
 
         /**
+         * Take out the spacer and silence that addDefaultBlock put in a note
+         * when its contents left, before undo puts the contents back.
+         * @param {{parent: number|null, slot: number|null}} dock
+         * @private
+         * @returns {void}
+         */
+        this._removeNoteFiller = ({ parent, slot } = {}) => {
+            const note = this.blockList[parent];
+            const spacer = this.blockList[note?.connections[slot]];
+            const silence = this.blockList[spacer?.connections[1]];
+            if (
+                note?.trash ||
+                // Contents cannot dock into a collapsed note, so it keeps its filler.
+                note?.collapsed ||
+                note?.inCollapsed ||
+                !spacer?.fillsEmptyNote ||
+                silence?.name !== "rest2" ||
+                silence.connections[1] !== null
+            ) {
+                return;
+            }
+
+            const filler = [note.connections[slot], spacer.connections[1]];
+            for (const block of [spacer, silence]) {
+                block.hide();
+                block.trash = true;
+            }
+            note.connections[slot] = null;
+
+            // A later redo can still dock onto the filler, so keep it while history names it.
+            const named = [...this.actionHistory, ...this.redoActionHistory].some(action =>
+                [
+                    action.blockId,
+                    action.bottom,
+                    action.displaced,
+                    action.from?.parent,
+                    action.to?.parent
+                ].some(id => filler.includes(id))
+            );
+            if (named) {
+                note.spareFiller = filler;
+            } else {
+                filler.forEach(id => this.disposeBlock(id));
+            }
+        };
+
+        /**
          * Dock a loose stack onto a connection, wherever that connection is now.
          * @param {number} blk
          * @param {{parent: number|null, slot: number|null, exact?: boolean}} dock
@@ -9680,6 +9743,7 @@ class Blocks {
                 if (displaced && displaced.trash) {
                     this.activity._restoreTrashById(action.displaced);
                 }
+                this._removeNoteFiller(action.from);
                 await this._moveStack(
                     action,
                     action.from,
@@ -9691,6 +9755,7 @@ class Blocks {
                 this.activity.refreshCanvas();
             } else if (action.type === "trash") {
                 this.activity._restoreTrashById(action.blockId);
+                this._removeNoteFiller(action.from);
                 await this._dockStack(action.blockId, action.from);
             } else if (action.type === "restore") {
                 const block = this.blockList[action.blockId];

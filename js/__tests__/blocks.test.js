@@ -1699,6 +1699,157 @@ describe("Blocks Foundation", () => {
                 });
             });
 
+            describe("emptying a note", () => {
+                const named = (name, x, y, connections) => ({
+                    ...flow(x, y, connections),
+                    name,
+                    container: { x, y, uncache: jest.fn() },
+                    blockIndex: blocks.blockList.length,
+                    isNoteContainer: () => name === "newnote",
+                    isExpandableBlock: () => name === "newnote",
+                    hide: jest.fn()
+                });
+                const add = (...args) => blocks.blockList.push(named(...args)) - 1;
+                const contents = () => {
+                    const names = [];
+                    let blk = blocks.blockList[0].connections[2];
+                    while (blk !== null) {
+                        names.push(blocks.blockList[blk].name);
+                        blk = blocks.blockList[blk].connections[1];
+                    }
+                    return names;
+                };
+
+                beforeEach(() => {
+                    blocks = new Blocks(mockActivity);
+                    blocks.blockList = [];
+                    add("newnote", 100, 100, [null, null, 1, null]);
+                    blocks.blockList[0].docks = [
+                        [0, 0, "out"],
+                        [80, 20, "anyin"],
+                        [20, 40, "in"],
+                        [0, 120, "in"]
+                    ];
+                    blocks.moveBlock = jest.fn((blk, x, y) => {
+                        Object.assign(blocks.blockList[blk].container, { x, y });
+                    });
+                    blocks.captureStackPreview = jest.fn();
+                    blocks._cleanupStacks = jest.fn();
+                    blocks.makeBlock = name => add(name, 120, 140, [null, null]);
+                    blocks.adjustDocks = jest.fn();
+                    blocks.adjustExpandableClampBlock = jest.fn();
+                    blocks.insideExpandableBlock = jest.fn(blk =>
+                        blk !== 0 && blocks.blockList[blk].connections[0] !== null ? 0 : null
+                    );
+                    blocks.turtles = { turtleList: [] };
+                    blocks.activity.trashcan = { stopHighlightAnimation: jest.fn() };
+                    blocks.activity.refreshCanvas = jest.fn();
+                    blocks.activity._restoreTrashById = jest.fn(blk => {
+                        blocks.blockList[blk].trash = false;
+                    });
+                    dockForReal();
+                });
+
+                it("leaves no spacer behind when its deletion is undone", async () => {
+                    add("pitch", 120, 140, [0, null]);
+
+                    blocks.sendStackToTrash(blocks.blockList[1]);
+                    expect(contents()).toEqual(["vspace", "rest2"]);
+                    await blocks.undoAction();
+                    expect(contents()).toEqual(["pitch"]);
+                    await blocks.redoAction();
+                    expect(contents()).toEqual(["vspace", "rest2"]);
+                    await blocks.undoAction();
+                    expect(contents()).toEqual(["pitch"]);
+                    // The filler blocks are disposed of, not left hidden in the block list.
+                    expect(blocks.blockList.filter(Boolean).map(b => b.name)).toEqual([
+                        "newnote",
+                        "pitch"
+                    ]);
+                });
+
+                it("keeps a filler block that the redo history still names", async () => {
+                    add("pitch", 120, 140, [0, null]);
+                    blocks.sendStackToTrash(blocks.blockList[1]);
+                    const silence = blocks.blockList.findIndex(b => b.name === "rest2");
+                    blocks.redoActionHistory.push({
+                        type: "move",
+                        blockId: 1,
+                        to: { parent: silence }
+                    });
+                    const trashed = blocks.actionHistory.pop();
+
+                    blocks._removeNoteFiller(trashed.from);
+
+                    expect(blocks.blockList[silence].name).toBe("rest2");
+                });
+
+                it("redoes a deletion with the filler the redo history names", async () => {
+                    add("pitch", 120, 140, [0, null]);
+                    blocks.sendStackToTrash(blocks.blockList[1]);
+                    const filler = [blocks.blockList[0].connections[2]];
+                    filler.push(blocks.blockList[filler[0]].connections[1]);
+                    for (const id of filler) blocks.blockList[id].show = jest.fn();
+                    blocks.redoActionHistory.push({
+                        type: "move",
+                        blockId: 1,
+                        to: { parent: filler[1] }
+                    });
+
+                    await blocks.undoAction();
+                    await blocks.redoAction();
+
+                    expect(blocks.blockList[0].connections[2]).toBe(filler[0]);
+                    expect(blocks.blockList[filler[0]].connections[1]).toBe(filler[1]);
+                    expect(blocks.blockList[filler[1]].trash).toBe(false);
+                });
+
+                it("keeps the filler of a collapsed note", async () => {
+                    add("pitch", 120, 140, [0, null]);
+                    blocks.sendStackToTrash(blocks.blockList[1]);
+                    blocks.blockList[0].collapsed = true;
+                    // A collapsed note only accepts docks on its last connection.
+                    blocks.blockList[0].isInlineCollapsible = () => true;
+
+                    await blocks.undoAction();
+
+                    expect(contents()).toEqual(["vspace", "rest2"]);
+                });
+
+                it("leaves no spacer behind when moving the contents out is undone", async () => {
+                    add("pitch", 400, 400, [null, null]);
+                    blocks.blockList[0].connections[2] = null;
+                    blocks.addDefaultBlock(0, 1);
+                    expect(contents()).toEqual(["vspace", "rest2"]);
+                    blocks.actionHistory.push({
+                        type: "move",
+                        blockId: 1,
+                        oldX: 120,
+                        oldY: 140,
+                        newX: 400,
+                        newY: 400,
+                        from: { parent: 0, slot: 2 },
+                        bottom: 1,
+                        to: { parent: null, slot: null }
+                    });
+
+                    await blocks.undoAction();
+
+                    expect(contents()).toEqual(["pitch"]);
+                });
+
+                it("keeps a spacer that was there before", async () => {
+                    add("vspace", 120, 140, [0, 2]);
+                    add("pitch", 120, 180, [1, null]);
+
+                    blocks.sendStackToTrash(blocks.blockList[2]);
+                    expect(contents()).toEqual(["vspace", "rest2"]);
+                    await blocks.undoAction();
+
+                    expect(contents()).toEqual(["vspace", "pitch"]);
+                });
+            });
+
             it("gives a stack back the blocks that followed an insertion when it is undone", async () => {
                 // a -> b was dragged from under 0 and dropped between 2 and 5
                 blocks.blockList = [
