@@ -960,8 +960,22 @@ describe("State initialization — crescendo", () => {
 
     test("should initialize crescendoInitialVolume with DEFAULTVOICE at DEFAULTVOLUME", () => {
         expect(singer.crescendoInitialVolume).toEqual({
-            DEFAULTVOICE: [100]
+            [DEFAULTVOICE]: [100]
         });
+    });
+
+    test("should key crescendoInitialVolume by the value of DEFAULTVOICE, not the literal name", () => {
+        const previousDefaultVoice = global.DEFAULTVOICE;
+        global.DEFAULTVOICE = "piano";
+        try {
+            singer.reset();
+            expect(singer.crescendoInitialVolume).toEqual({
+                piano: [DEFAULTVOLUME]
+            });
+            expect(singer.crescendoInitialVolume.DEFAULTVOICE).toBeUndefined();
+        } finally {
+            global.DEFAULTVOICE = previousDefaultVoice;
+        }
     });
 });
 

@@ -423,7 +423,7 @@ class Singer {
         // Running crescendo and set relative volume clamps, outermost first (see VolumeActions)
         this.volumeClamps = [];
         this.crescendoInitialVolume = {
-            DEFAULTVOICE: [typeof DEFAULTVOLUME !== "undefined" ? DEFAULTVOLUME : 50]
+            [DEFAULTVOICE]: [typeof DEFAULTVOLUME !== "undefined" ? DEFAULTVOLUME : 50]
         };
         this.intervals = []; // relative interval (based on scale degree)
         this.semitoneIntervals = []; // absolute interval (based on semitones)
