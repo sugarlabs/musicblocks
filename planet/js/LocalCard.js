@@ -67,21 +67,21 @@ class LocalCard {
                             
                         <div class="card-action"> 
                             <div class="flexcontainer"> 
-                                <a class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
+                                <button type="button" class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
                                     "Edit project"
-                                )}" id="local-project-edit-{ID}"><i class="material-icons">edit</i></a> 
-                                <a class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
+                                )}" id="local-project-edit-{ID}"><i class="material-icons">edit</i></button>
+                                <button type="button" class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
                                     "Delete project"
-                                )}" id="local-project-delete-{ID}"><i class="material-icons">delete</i></a> 
-                                <a class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
+                                )}" id="local-project-delete-{ID}"><i class="material-icons">delete</i></button>
+                                <button type="button" class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
                                     "Download project"
-                                )}" id="local-project-download-{ID}"><i class="material-icons">file_download</i></a> 
-                                <a class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
+                                )}" id="local-project-download-{ID}"><i class="material-icons">file_download</i></button>
+                                <button type="button" class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
                                     "Merge with current project"
-                                )}" id="local-project-merge-{ID}"><i class="material-icons">merge_type</i></a> 
-                                <a class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
+                                )}" id="local-project-merge-{ID}"><i class="material-icons">merge_type</i></button>
+                                <button type="button" class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
                                     "Duplicate project"
-                                )}" id="local-project-duplicate-{ID}"><i class="material-icons">content_copy</i></a> 
+                                )}" id="local-project-duplicate-{ID}"><i class="material-icons">content_copy</i></button>
                             </div> 
                         </div> 
                     </div>  
@@ -199,6 +199,10 @@ class LocalCard {
                 ? createCardFragment
                 : require("./helper").createCardFragment;
         const frag = renderCardFragment(this.renderData, this.id);
+
+        for (const action of frag.querySelectorAll("button.project-icon")) {
+            action.setAttribute("aria-label", action.dataset.tooltip);
+        }
 
         // set image
         let imageSrc;

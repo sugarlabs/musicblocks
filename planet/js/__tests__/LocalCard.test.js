@@ -151,6 +151,48 @@ describe("LocalCard", () => {
             return card;
         }
 
+        it.each(["hover", "focus-visible"])("highlights dark project actions on %s", state => {
+            const css = document.createElement("style");
+            // jsdom does not reliably apply dynamic pseudo-classes on synthetic events.
+            // Start with Materialize's button:focus defaults so a missing override fails.
+            css.textContent = "button.focused { outline: 0; background-color: #2ab7a9; }";
+            css.textContent += require("fs")
+                .readFileSync(require("path").join(__dirname, "../../css/planetThemes.css"), "utf8")
+                .replaceAll(`:${state}`, ".active-action")
+                .replaceAll(":focus", ".focused");
+            document.head.appendChild(css);
+            document.body.classList.add("dark");
+            try {
+                prepareCard("dark").render();
+                const edit = document.getElementById("local-project-edit-dark");
+                edit.classList.add("active-action");
+                if (state === "focus-visible") edit.classList.add("focused");
+                const style = getComputedStyle(edit);
+                expect(style.color).toBe("rgb(255, 216, 166)");
+                if (state === "focus-visible") {
+                    expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+                    expect(style.outline).toMatch(/^2px solid currentcolor$/i);
+                    expect(style.outlineOffset).toBe("2px");
+                }
+            } finally {
+                document.body.classList.remove("dark");
+                css.remove();
+            }
+        });
+
+        it("renders keyboard-accessible project actions with translated names", () => {
+            prepareCard("actions").render();
+            const actions = document.querySelectorAll("#local-projects .card-action .project-icon");
+            expect(actions).toHaveLength(5);
+            for (const action of actions) {
+                expect(action.tagName).toBe("BUTTON");
+                expect(action.type).toBe("button");
+                expect(action.getAttribute("aria-label")).toBe(action.dataset.tooltip);
+                action.focus();
+                expect(document.activeElement).toBe(action);
+            }
+        });
+
         it("should append a card element to #local-projects", () => {
             const card = prepareCard("p1");
             card.render();
