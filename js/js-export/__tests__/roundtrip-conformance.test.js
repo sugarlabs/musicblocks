@@ -391,6 +391,179 @@ MusicBlocks.run();`;
             expect(normalizedRecovered).toEqual(normalizedOriginal);
         });
     });
+
+    // Exported code has to negate a value the way the Neg block does (#12111).
+    describe("Neg block export matches native execution", () => {
+        const MathUtility = require("../../utils/mathutils");
+        const { setupNumberBlocks } = require("../../blocks/NumberBlocks");
+
+        const nativeGlobals = {
+            MathUtility,
+            NANERRORMSG: "Not a number.",
+            NOINPUTERRORMSG: "Missing input."
+        };
+        const savedGlobals = {};
+        const numberBlocks = {};
+
+        beforeAll(() => {
+            class StubBlock {
+                constructor(name) {
+                    this.name = name;
+                }
+                setup() {
+                    numberBlocks[this.name] = this;
+                }
+            }
+            for (const method of [
+                "setPalette",
+                "setHelpString",
+                "beginnerBlock",
+                "formBlock",
+                "makeMacro",
+                "setCapability"
+            ]) {
+                StubBlock.prototype[method] = () => {};
+            }
+            Object.assign(nativeGlobals, { ValueBlock: StubBlock, LeftBlock: StubBlock });
+            for (const name of Object.keys(nativeGlobals)) {
+                savedGlobals[name] = global[name];
+                global[name] = nativeGlobals[name];
+            }
+        });
+
+        afterAll(() => {
+            Object.assign(global, savedGlobals);
+        });
+
+        const printNeg = input => [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, "print", 0, 0, [0, 2, null]],
+            [2, "neg", 0, 0, [1, 3]],
+            [3, [typeof input === "string" ? "text" : "number", { value: input }], 0, 0, [2]]
+        ];
+
+        /** Runs the block's own arg() on the program's Print input. */
+        const runNative = (blocks, boxes = {}) => {
+            const activity = loadBlockListIntoActivity(blocks);
+            const { blockList } = activity.blocks;
+            activity.errorMsg = jest.fn();
+            setupNumberBlocks(activity);
+
+            const logo = {
+                stopTurtle: false,
+                parseArg: (_logo, turtle, blk) => {
+                    const { name, value } = blockList[blk];
+                    if (name === "namedbox") return boxes[value];
+                    if (name in numberBlocks && name !== "number") {
+                        return numberBlocks[name].arg(logo, turtle, blk, null);
+                    }
+                    return value;
+                }
+            };
+            const print = Object.values(blockList).find(block => block.name === "print");
+            const value = logo.parseArg(logo, 0, print.connections[1]);
+            return { value, stopped: logo.stopTurtle, errorMsg: activity.errorMsg };
+        };
+
+        /** Runs the exported program and returns what it prints. */
+        const runExported = async blocks => {
+            let flow;
+            const Mouse = function (fn) {
+                flow = fn;
+            };
+            new Function("Mouse", "MusicBlocks", "MathUtility", exportBlocksToJS(blocks))(
+                Mouse,
+                { run: () => {} },
+                MathUtility
+            );
+            const printed = [];
+            await flow({ print: async value => printed.push(value) });
+            return printed;
+        };
+
+        test.each([
+            ["3.5", -3.5],
+            ["5", -5],
+            ["-3.5", 3.5],
+            ["  7.9  ", -7.9],
+            ["0", 0],
+            ["hello", "olleh"],
+            [3.5, -3.5],
+            [-3.5, 3.5],
+            [0, 0]
+        ])("negates %p as %p", async (input, expected) => {
+            const blocks = printNeg(input);
+            expect(runNative(blocks).value).toBe(expected);
+            expect(await runExported(blocks)).toEqual([expected]);
+        });
+
+        test("negates text held in a box", async () => {
+            const blocks = [
+                [0, "start", 200, 200, [null, 1, null]],
+                [1, ["storein2", { value: "box1" }], 0, 0, [0, 2, 3]],
+                [2, ["text", { value: "hello" }], 0, 0, [1]],
+                [3, "print", 0, 0, [1, 4, null]],
+                [4, "neg", 0, 0, [3, 5]],
+                [5, ["namedbox", { value: "box1" }], 0, 0, [4]]
+            ];
+            expect(runNative(blocks, { box1: "hello" }).value).toBe("olleh");
+            expect(await runExported(blocks)).toEqual(["olleh"]);
+        });
+
+        test("negates inside a larger expression", async () => {
+            // 10 - (-(-"3.5")) = 10 - 3.5 = 6.5
+            const blocks = [
+                [0, "start", 200, 200, [null, 1, null]],
+                [1, "print", 0, 0, [0, 2, null]],
+                [2, "minus", 0, 0, [1, 3, 4]],
+                [3, ["number", { value: 10 }], 0, 0, [2]],
+                [4, "neg", 0, 0, [2, 5]],
+                [5, "neg", 0, 0, [4, 6]],
+                [6, ["text", { value: "3.5" }], 0, 0, [5]]
+            ];
+            expect(runNative(blocks).value).toBe(6.5);
+            expect(await runExported(blocks)).toEqual([6.5]);
+        });
+
+        test.each(["12px", "", "   "])("stops on %p, which is not a number", async input => {
+            const blocks = printNeg(input);
+            const native = runNative(blocks);
+            expect(native.stopped).toBe(true);
+            expect(native.errorMsg).toHaveBeenCalledWith("Not a number.", 2);
+            await expect(runExported(blocks)).rejects.toThrow("NanError");
+        });
+
+        // Compares with the block itself, so a change to one without the other fails here.
+        test.each([
+            [null],
+            [undefined],
+            [true],
+            [NaN],
+            ["-0"],
+            [".5"],
+            ["+4"],
+            ["-1e3"],
+            ["0x10"],
+            ["Infinity"],
+            ["-.5x"],
+            ["3 apples"],
+            ["do re"]
+        ])("doNeg treats %p like the block does", input => {
+            const blocks = [
+                [0, "start", 200, 200, [null, 1, null]],
+                [1, "print", 0, 0, [0, 2, null]],
+                [2, "neg", 0, 0, [1, 3]],
+                [3, ["namedbox", { value: "box1" }], 0, 0, [2]]
+            ];
+            const native = runNative(blocks, { box1: input });
+            if (native.stopped) {
+                expect(() => MathUtility.doNeg(input)).toThrow("NanError");
+            } else {
+                expect(MathUtility.doNeg(input)).toBe(native.value);
+            }
+        });
+    });
+
     describe("Second-Export Stability and Fixed-Point Invariance", () => {
         test.each(allCorpusCases)("$description ($name)", ({ blocks, name }) => {
             const result = verifySecondExportStability(blocks);

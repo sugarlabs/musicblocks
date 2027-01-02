@@ -768,6 +768,36 @@ describe("MathUtility", () => {
         });
     });
 
+    describe("doNeg", () => {
+        test("negates numbers without rounding them", () => {
+            expect(MathUtility.doNeg(3.5)).toBe(-3.5);
+            expect(MathUtility.doNeg(-3.5)).toBe(3.5);
+            expect(MathUtility.doNeg(0)).toBe(0);
+        });
+
+        test("negates numbers given as text", () => {
+            expect(MathUtility.doNeg("3.5")).toBe(-3.5);
+            expect(MathUtility.doNeg(" -7 ")).toBe(7);
+            expect(MathUtility.doNeg("Infinity")).toBe(-Infinity);
+        });
+
+        test("reverses words", () => {
+            expect(MathUtility.doNeg("hello")).toBe("olleh");
+        });
+
+        test("throws NanError for blank text and text that only starts like a number", () => {
+            expect(() => MathUtility.doNeg("")).toThrow("NanError");
+            expect(() => MathUtility.doNeg("12px")).toThrow("NanError");
+        });
+
+        test("returns what the Neg block returns for other values", () => {
+            expect(MathUtility.doNeg(null)).toBe(0);
+            expect(MathUtility.doNeg(true)).toBe(true);
+            expect(MathUtility.doNeg(undefined)).toBeUndefined();
+            expect(MathUtility.doNeg(NaN)).toBeNaN();
+        });
+    });
+
     describe("doRepeatCount", () => {
         test("keeps whole counts", () => {
             expect(MathUtility.doRepeatCount(4)).toBe(4);

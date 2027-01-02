@@ -1014,7 +1014,7 @@ class ASTUtils {
             and: ["binexp", "&&"],
             xor: ["method", "MathUtility.doXor"],
             not: ["unexp", "!"],
-            neg: ["unexp", "-"],
+            neg: ["method", "MathUtility.doNeg"],
             abs: ["method", "Math.abs"],
             sqrt: ["method", "Math.sqrt"],
             power: ["method", "Math.pow"]
@@ -1050,6 +1050,11 @@ class ASTUtils {
                 },
                 arguments: ASTUtils._getArgsAST(args)
             };
+        }
+
+        // A positive number needs no conversion, so it stays readable as -5.
+        if (methodName === "neg" && typeof args[0] === "number" && args[0] > 0) {
+            return getUnaryExpAST("-", args[0]);
         }
 
         if (methodName in mathOps) {

@@ -205,6 +205,32 @@ const basicValuesAndExpressions = [
             [2, "not", 0, 0, [1, 3]],
             [3, ["boolean", { value: "false" }], 0, 0, [2]]
         ]
+    },
+    {
+        name: "negate_text",
+        description: "Prints the negation of a number given as text",
+        category: "basic_values",
+        blocks: [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, "print", 0, 0, [0, 2, null]],
+            [2, "neg", 0, 0, [1, 3]],
+            [3, ["text", { value: "3.5" }], 0, 0, [2]]
+        ]
+    },
+    {
+        name: "negate_expression",
+        description: "Prints a sum containing the negation of a product",
+        category: "basic_values",
+        blocks: [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, "print", 0, 0, [0, 2, null]],
+            [2, "plus", 0, 0, [1, 3, 4]],
+            [3, ["number", { value: 10 }], 0, 0, [2]],
+            [4, "neg", 0, 0, [2, 5]],
+            [5, "multiply", 0, 0, [4, 6, 7]],
+            [6, ["number", { value: 2 }], 0, 0, [5]],
+            [7, ["number", { value: 1.5 }], 0, 0, [5]]
+        ]
     }
 ];
 
