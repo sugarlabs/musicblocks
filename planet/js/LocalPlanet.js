@@ -20,6 +20,9 @@
    LocalPlanet
 */
 
+const LOCAL_SORT_ORDERS = ["RECENT", "OLDEST", "ALPHABETICAL", "ALPHABETICAL_DESC"];
+const LOCAL_SORT_STORAGE_KEY = "musicblocks-local-sort";
+
 class LocalPlanet {
     constructor(Planet) {
         this.Planet = Planet;
@@ -31,6 +34,58 @@ class LocalPlanet {
         this.currentProjectImage = null;
         this.currentProjectID = null;
         this.searchString = "";
+        this.sortOrder = "RECENT";
+    }
+
+    _normalizeSortOrder(order) {
+        return LOCAL_SORT_ORDERS.includes(order) ? order : "RECENT";
+    }
+
+    _flushPendingRenames() {
+        if (!Array.isArray(this.projects)) return;
+        for (let i = 0; i < this.projects.length; i++) {
+            const [projectId, card] = this.projects[i];
+            if (!card || !card._renameTimers || !card._renameTimers[projectId]) {
+                continue;
+            }
+            clearTimeout(card._renameTimers[projectId]);
+            delete card._renameTimers[projectId];
+
+            const input = document.getElementById(`local-project-input-${projectId}`);
+            if (!input) continue;
+
+            if (this.ProjectTable && this.ProjectTable[projectId]) {
+                this.ProjectTable[projectId].ProjectName = input.value;
+            }
+            if (
+                this.Planet.ProjectStorage &&
+                typeof this.Planet.ProjectStorage.renameProject === "function"
+            ) {
+                Promise.resolve(
+                    this.Planet.ProjectStorage.renameProject(projectId, input.value)
+                ).catch(err => {
+                    console.error("[LocalPlanet] Failed to save renamed project:", err);
+                    this._notify(_("Failed to save project name."), true);
+                });
+            }
+        }
+    }
+
+    setSortOrder(order) {
+        this.sortOrder = this._normalizeSortOrder(order);
+        try {
+            if (typeof localStorage !== "undefined") {
+                localStorage.setItem(LOCAL_SORT_STORAGE_KEY, this.sortOrder);
+            }
+        } catch (_err) {
+            // Best-effort persistence: ignore storage restrictions.
+        }
+        const sortSelect = document.getElementById("local-sort-select");
+        if (sortSelect && sortSelect.value !== this.sortOrder) {
+            sortSelect.value = this.sortOrder;
+        }
+        this._flushPendingRenames();
+        this.updateProjects();
     }
 
     updateProjects() {
@@ -56,10 +111,30 @@ class LocalPlanet {
             }
         }
 
+        const getModified = id => Number(this.ProjectTable[id]?.DateLastModified) || 0;
+        const getName = id => String(this.ProjectTable[id]?.ProjectName || "");
+
         this.projects.sort((a, b) => {
-            return (
-                this.ProjectTable[b[0]].DateLastModified - this.ProjectTable[a[0]].DateLastModified
-            );
+            const modDiffDesc = getModified(b[0]) - getModified(a[0]);
+            switch (this.sortOrder) {
+                case "OLDEST":
+                    return getModified(a[0]) - getModified(b[0]);
+                case "ALPHABETICAL":
+                    return (
+                        getName(a[0]).localeCompare(getName(b[0]), undefined, {
+                            sensitivity: "base"
+                        }) || modDiffDesc
+                    );
+                case "ALPHABETICAL_DESC":
+                    return (
+                        getName(b[0]).localeCompare(getName(a[0]), undefined, {
+                            sensitivity: "base"
+                        }) || modDiffDesc
+                    );
+                case "RECENT":
+                default:
+                    return modDiffDesc;
+            }
         });
     }
 
@@ -439,6 +514,17 @@ class LocalPlanet {
     init() {
         const Planet = this.Planet;
 
+        try {
+            if (typeof localStorage !== "undefined") {
+                const savedSort = localStorage.getItem(LOCAL_SORT_STORAGE_KEY);
+                if (savedSort) {
+                    this.sortOrder = this._normalizeSortOrder(savedSort);
+                }
+            }
+        } catch (_err) {
+            // Ignore storage access errors in restricted contexts.
+        }
+
         this.ProjectTable = Planet.ProjectStorage.data.Projects;
         this.refreshProjectArray();
         this.initDeleteModal();
@@ -472,6 +558,15 @@ class LocalPlanet {
                     await this.importBackupFile(file);
                 }
                 importInput.value = "";
+            });
+        }
+
+        const localSort = document.getElementById("local-sort-select");
+
+        if (localSort) {
+            localSort.value = this.sortOrder;
+            localSort.addEventListener("change", evt => {
+                this.setSortOrder(evt.target.value);
             });
         }
     }
