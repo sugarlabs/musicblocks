@@ -3733,9 +3733,14 @@ const piemenuIntervals = (block, selectedInterval) => {
     positionWheelDiv(block, 400, desiredLeft, desiredTop);
 
     let isInitialized = false;
+    let menuClosed = false;
+    let triggerLockTimer = null;
     // Add function to each main menu for show/hide sub menus
     const __setupAction = (i, activeTabs) => {
         that._intervalNameWheel.navItems[i].navigateFunction = () => {
+            if (menuClosed) {
+                return;
+            }
             for (let l = 0; l < labels.length; l++) {
                 for (let j = 0; j < 8; j++) {
                     if (l !== i || !activeTabs.includes(j + 1)) {
@@ -3785,11 +3790,36 @@ const piemenuIntervals = (block, selectedInterval) => {
     isInitialized = true;
 
     const __exitMenu = () => {
+        if (menuClosed) {
+            return;
+        }
+        menuClosed = true;
+        if (triggerLockTimer !== null) {
+            clearTimeout(triggerLockTimer);
+            triggerLockTimer = null;
+        }
+        that._triggerLock = false;
         that._piemenuExitTime = new Date().getTime();
         hideWheelDiv();
+        // Remove the wheels so wheelnav detaches the window keydown listener it
+        // installs for keynavigateEnabled. Without this the closed menu keeps
+        // responding to the arrow keys.
+        [that._intervalNameWheel, that._intervalWheel, that._exitWheel].forEach(wheel => {
+            if (wheel && typeof wheel.removeWheel === "function") {
+                wheel.removeWheel();
+            }
+        });
+        // The pie menu covers the canvas, so the block never receives the
+        // mouseout that would normally clear this.
+        if (that.blocks) {
+            that.blocks.activeBlock = null;
+        }
     };
 
     const __selectionChanged = () => {
+        if (menuClosed) {
+            return;
+        }
         const label =
             that._intervalNameWheel.navItems[that._intervalNameWheel.selectedNavItemIndex].title;
         const number = that._intervalWheel.navItems[that._intervalWheel.selectedNavItemIndex].title;
@@ -3832,11 +3862,12 @@ const piemenuIntervals = (block, selectedInterval) => {
                 null,
                 null
             );
-        }
 
-        setTimeout(() => {
-            that._triggerLock = false;
-        }, 125); // 1/8 second in milliseconds
+            triggerLockTimer = setTimeout(() => {
+                triggerLockTimer = null;
+                that._triggerLock = false;
+            }, 125); // 1/8 second in milliseconds
+        }
     };
 
     // Set up handlers for preview.
