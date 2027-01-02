@@ -1784,6 +1784,16 @@ class ModeWidget {
         const label = this._modeLabelCell.textContent;
         const modeName = label && label !== "\u00a0" ? label : _("custom");
 
+        // Both stacks below connect their first pitch block to a child block that
+        // is only created while walking the selected notes. With nothing selected
+        // that child is never created: loadNewBlocks threw "Cannot read properties
+        // of undefined (reading '1')" and the success message appeared anyway. Say
+        // what is missing and stop, as the Pitch Staircase save does (#9783).
+        if (!this._selectedNotes.some(selected => selected)) {
+            this.errorMsg(_("Select at least one note before saving the mode."));
+            return;
+        }
+
         // Save a stack of pitches to be used with the matrix.
         let newStack = [
             [0, ["action", { collapsed: true }], 150, 100, [null, 1, 2, null]],

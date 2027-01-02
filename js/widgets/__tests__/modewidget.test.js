@@ -1824,6 +1824,36 @@ describe("ModeWidget", () => {
             }
         );
 
+        test.each(["managed", "fallback"])(
+            "Save with no notes selected says so and loads nothing with %s timers",
+            timers => {
+                if (timers === "fallback") {
+                    modeWidget._timerManager = null;
+                }
+                // A save queued by an earlier test must not land in this one.
+                jest.clearAllTimers();
+                // Deselecting every note is the state the issue reports: both
+                // stacks then point at a child block that is never created, so
+                // loadNewBlocks threw while the success message still appeared.
+                modeWidget._selectedNotes = modeWidget._selectedNotes.map(() => false);
+                modeWidget.blocks.loadNewBlocks = jest.fn();
+                mockActivity.errorMsg.mockClear();
+                mockActivity.textMsg.mockClear();
+                modeWidget._save();
+                jest.runAllTimers();
+
+                expect(modeWidget.blocks.loadNewBlocks).not.toHaveBeenCalled();
+                // No success message either: the crash used to be reported as a save.
+                expect(mockActivity.textMsg).not.toHaveBeenCalledWith(
+                    "New action block generated.",
+                    3000
+                );
+                expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                    "Select at least one note before saving the mode."
+                );
+            }
+        );
+
         test("Undo preserves pointer restoration after scaling", () => {
             const svg = { style: {}, setAttribute: jest.fn() };
             modeWidget._meterWheelDiv = { querySelector: jest.fn().mockReturnValue(svg) };
