@@ -432,6 +432,7 @@ Music Blocks has handy widgets for various musical concepts to create musical co
 | Lute.html                                    | A 6-course Renaissance lute with frets placed by Galilei's 18:17 rule. It plays Francesco da Milano's Ricercar 84 from its tablature, then you can click the courses.                          |
 | Mbira.html                                   | A 24-key mbira dzavadzimu in Nyamaropa tuning with keys sized from their pitch. It plays the kushaura part of Nyamaropa, after Andrew Tracey and Paul Berliner.                                |
 | Sitar.html                                   | A sitar set up for raga Yaman, with frets placed from their pitch and taraf strings tuned to the raga. It plays the aroha, avaroha, pakad and a short alap, then you can click the frets.      |
+| solar-system.html                            | Draws a starry space scene with the Sun, orbit rings, and planets from Mercury to Neptune. Each planet plays a quarter-note solfege pitch, from do to ti, then a higher do.                    |
 | syntonic-comma-just-intonation-explorer.html | Interactive 2D isomorphic hexagonal Tonnetz explorer with live 5-Limit JI / Pythagorean / 12-EDO switching, 3-note chord hold, movable Sa, Sa-Pa-Sa' drone, and a guided Syntonic Comma demo.  |
 | web-harmonium.html                           | Interactive 25-key Web Harmonium with QWERTY bindings, movable Sa, bilingual Western + Sargam labels, raga presets (Yaman, Bhairav, Kafi, Malkauns, Bhimpalasi), chord hold, and Shruti drone. |
 
