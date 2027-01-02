@@ -47,16 +47,16 @@ There are currently 11 workflow files.
 | [`pr-category-check.yml`](../.github/workflows/pr-category-check.yml)         | Pull request opened, edited, reopened, or synchronized                           | Requires a pull-request category checkbox and applies category, size, and area labels.                                                                                                                                                        |
 | [`pr-title-check.yml`](../.github/workflows/pr-title-check.yml)               | Pull request opened, edited, reopened, or synchronized against `master`          | Checks the pull-request title against the repository’s Conventional Commit rules.                                                                                                                                                             |
 | [`release-please.yml`](../.github/workflows/release-please.yml)               | Push to `master`; manual dispatch                                                | Maintains the release pull request and changelog with Release Please. When a release is created, it reports the released version; production deployment remains manual.                                                                       |
-| [`stale.yml`](../.github/workflows/stale.yml)                                 | Daily schedule; manual dispatch                                                  | Marks eligible pull requests stale after 60 days without qualifying human activity, including a human code push or Draft-to-Ready transition, and closes them three days after a successful warning. Issues are not managed by this workflow. |
+| [`stale.yml`](../.github/workflows/stale.yml)                                 | Daily schedule; manual dispatch                                                  | Marks eligible pull requests stale after 60 days without qualifying human activity, including a human code push or Draft-to-Ready transition, and requires a push history to close after three days. Issues are not managed by this workflow. |
 
 ## Stale pull-request policy
 
 The stale workflow runs daily and supports manual dispatch. It measures
 inactivity by qualifying human activity. After 60 days without a human code
 push or a Draft-to-Ready transition, it adds the `stale` label and posts a
-warning. A successful warning
-starts a full three-day grace period; the pull request is closed afterward if
-no new human activity occurs. A human push resets the inactivity clock and
+warning. After three full days, the workflow may close the PR only if it can
+verify the push record and no new qualifying activity has occurred.
+A human push resets the inactivity clock and
 starts a new stale cycle. Moving a pull request from Draft to Ready for Review
 also records fresh human activity and starts a new inactivity period.
 
@@ -67,10 +67,85 @@ non-draft pull request from this inactivity policy.
 
 Warning delivery is retried on later workflow runs when necessary, and
 workflow-authored warnings are matched only within the current stale-label
-cycle to prevent duplicate notifications and reuse of older warnings. Legacy
-pull requests without reliable push-state history are not automatically
-closed until that history is available; commit author and committer dates are
-not treated as push timestamps.
+cycle to prevent duplicate notifications and reuse of older warnings.
+
+The workflow uses the recorded `pushedAt` timestamp when available. If a pull
+request opened on or after 29 October 2026 at 00:00 UTC has no usable push
+record, the workflow waits for the push tracker to reconcile it.
+
+For older pull requests without a usable push timestamp, the workflow estimates
+activity from the later of the pull request creation time and the current head
+commit's committer date. If the committer date is missing or invalid, it uses
+the author date for that comparison. A commit can be pushed long after it was
+created, so this estimate cannot establish the actual push time. The workflow
+can warn based on an estimate, but it now requires a recorded push before
+automatic closure. A historical PR can remain open until tracking catches up.
+Existing warnings still count toward the three-day grace period.
+
+If the lookup fails or neither commit date is usable, the workflow skips the
+pull request for that run. It rechecks tracking data and Ready for Review
+events after posting a closure notice. A changed head or stale label during
+confirmation also defers the action.
+
+### PR activity snapshot v1
+
+The daily stale scan writes `pr-activity-snapshot.json` to the existing
+`automation/pr-push-state` branch using the Contents API. The tracker owns
+`pr-push-state.json` separately. The stale job needs `contents: write` for
+this fixed path. It runs on schedule or manual dispatch and does not check
+out contributor code. The state branch and tracker file must already exist. A missing tracker file
+marks the scan incomplete rather than treating every PR as untracked.
+
+The dashboard should consume the result directly. Check the source repository
+(owner/name), version, scan completeness and UTC generation time before
+looking up a decimal PR number and comparing its head SHA with the live PR.
+A 36-hour freshness limit is suggested for the daily schedule. Treat missing,
+future, expired or mismatched data as unknown, with null closure eligibility.
+A missing head cannot be matched and produces no entry.
+
+```json
+{
+    "schemaVersion": 1,
+    "repository": "sugarlabs/musicblocks",
+    "generatedAt": "2026-12-29T19:30:00.000Z",
+    "scanComplete": true,
+    "scanReason": null,
+    "policy": { "staleDays": 60, "graceDays": 3 },
+    "pullRequests": {
+        "42": {
+            "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "lastActivityAt": "2026-09-01T00:00:00.000Z",
+            "activitySource": "head_commit",
+            "confidence": "estimated",
+            "status": "stale",
+            "reason": "ESTIMATED_ACTIVITY",
+            "staleSince": "2026-12-23T19:30:00.000Z",
+            "warningAt": "2026-12-23T19:30:01.000Z",
+            "eligibleForClosure": false,
+            "action": { "type": "none", "outcome": "skipped", "reason": "AWAITING_VERIFICATION" }
+        }
+    }
+}
+```
+
+- `scanComplete` means enumeration finished. Ignore the whole snapshot if false.
+  Reasons include `PR_LIST_FAILED`, `PUSH_STATE_UNAVAILABLE`, `OPERATION_LIMIT`
+  and `SCAN_INTERRUPTED`. A per-PR lookup failure affects only that row.
+- Activity comes from `push_record`, `ready_for_review`, `head_commit` or
+  `unknown`. Confidence is `verified`, `estimated` or `unknown`. A ready event
+  can establish recent activity without proving the last push time. For a draft
+  or bot, verified refers to the exemption. Its activity source remains unknown.
+- Status at decision time is `active`, `stale`, `grace_period`,
+  `closure_eligible`, `exempt` (bot or draft) or `unknown`. Missing timestamps
+  are null. The reason explains the decision. Do not infer closure from age.
+- The action reports the last attempted operation (`add_label`, `warn`,
+  `remove_label`, `close` or `none`). A warning can follow a successful label.
+  Only `succeeded` confirms the operation. Show `failed` as unknown with the
+  action reason, and treat `skipped` or any pending action as unconfirmed.
+  Always use GitHub for the current open or closed state.
+- Publication uses the snapshot file SHA. A write conflict or other publication
+  failure fails the job without replaying PR actions. A cancelled run may leave
+  the previous snapshot in place. Check freshness and workflow health.
 
 ## Pull-request checks
 
