@@ -1403,7 +1403,8 @@ class AST2BlockList {
                         arg.arguments,
                         blockList,
                         blockNumber,
-                        intervals
+                        // A box's name stays text even if it names an interval.
+                        intervals && arg.name !== "box"
                     );
                     if (arg.arguments.length === 0) {
                         vspaces += 1;

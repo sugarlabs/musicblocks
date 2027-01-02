@@ -113,6 +113,24 @@ describe("AST2BlockList Class", () => {
         expect(pop[4][0]).toBe(plus[0]);
     });
 
+    test("should keep a box name as text inside an interval argument", () => {
+        const code = `
+        new Mouse(async mouse => {
+            await mouse.setSemitoneInterval(mouse.getBox("major 3"), async () => {
+                return mouse.ENDFLOW;
+            });
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+
+        const AST = acorn.parse(code, { ecmaVersion: 2020 });
+        const blocks = AST2BlockList.toBlockList(AST, config);
+        const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+
+        expect(blocks.map(nameOf)).toContain("box");
+        expect(blocks.map(nameOf)).not.toContain("intervalname");
+    });
+
     // Test calling unsupported function should throw an error.
     test("should throw error for unsupported call", () => {
         const code = `
