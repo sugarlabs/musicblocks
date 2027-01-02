@@ -1625,7 +1625,7 @@ class JSEditor {
             if (lineContent === "") {
                 btnDiv.textContent = "\u00a0";
             } else if (hasDebugger) {
-                const removeLabel = `Remove debugger from line ${lineNumber + 1}`;
+                const removeLabel = _("Remove debugger from line %s").replace("%s", lineNumber + 1);
                 btnDiv.style.cursor = "pointer";
                 btnDiv.style.opacity = "1";
                 btnDiv.style.pointerEvents = "auto";
@@ -1639,7 +1639,7 @@ class JSEditor {
                 makeKeyboardAccessible(btnDiv, removeLabel);
                 btnDiv.setAttribute("aria-pressed", "true");
             } else {
-                const addLabel = `Add breakpoint to line ${lineNumber + 1}`;
+                const addLabel = _("Add breakpoint to line %s").replace("%s", lineNumber + 1);
                 btnDiv.style.cursor = "pointer";
                 btnDiv.style.opacity = "0";
                 btnDiv.style.transition = "opacity 0.2s ease-in-out";

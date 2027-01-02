@@ -2228,6 +2228,30 @@ describe("JSEditor", () => {
                 expect(editor._code).not.toContain("debugger;");
             });
 
+            test("_updateDebugButtons translates the breakpoint labels", () => {
+                const translations = {
+                    "Add breakpoint to line %s": "Agregar punto de interrupción a la línea %s",
+                    "Remove debugger from line %s": "Quitar depurador de la línea %s"
+                };
+                const originalTranslate = global._;
+                global._ = str => translations[str] || str;
+
+                try {
+                    editor._code = "let x = 1;\ndebugger;";
+                    editor._updateDebugButtons(editor._code);
+                } finally {
+                    global._ = originalTranslate;
+                }
+
+                const [addBtn, removeBtn] = document.getElementById("debugButtons").children;
+                const addLabel = "Agregar punto de interrupción a la línea 1";
+                const removeLabel = "Quitar depurador de la línea 2";
+                expect(addBtn.title).toBe(addLabel);
+                expect(addBtn.getAttribute("aria-label")).toBe(addLabel);
+                expect(removeBtn.title).toBe(removeLabel);
+                expect(removeBtn.getAttribute("aria-label")).toBe(removeLabel);
+            });
+
             test("_updateDebugButtons restores focus to nearby breakpoint control or editor when focused line is removed", () => {
                 // Case 1: Code ends in blank line after debugger removal -> fallback to line 0 control
                 editor._code = "let x = 1;\ndebugger;\n";
