@@ -186,8 +186,11 @@ def evaluate(pr, rules, order):
     conflict = pr["mergeable"] == "CONFLICTING"
     reviews = [r for r in pr["latestReviews"]["nodes"] if r["author"] and r["author"]["login"] != author]
     requested = []
+    requested_users = set()
     for rq in pr["reviewRequests"]["nodes"]:
         who = rq["requestedReviewer"] or {}
+        if who.get("login"):
+            requested_users.add(who["login"])
         login = who.get("login") or who.get("name")
         if login:
             requested.append(login)
@@ -262,6 +265,7 @@ def evaluate(pr, rules, order):
         "number": pr["number"], "title": " ".join(pr["title"].split()), "url": pr["url"], "author": author,
         "route": route, "waiting": waiting, "areas": areas,
         "bot": (pr["author"] or {}).get("__typename") == "Bot", "reviewers": reviewers, "hold": hold, "area_owners": area_owners, "requested": requested,
+        "requested_users": requested_users,
         "age": days(ts(pr["createdAt"])), "idle": days(last_author_activity), "kinds": kinds,
         "unassigned": route == "review" and not requested and not reviews,
         "stale": route == "author" and days(last_author_activity) >= STALE_DAYS,
@@ -414,9 +418,16 @@ def render(prs, source_repo, rules, order):
         owner_rows.append(f"| @{u} | {', '.join(areas_of[u])} | {load[u]} |")
     if unassigned:
         out += [f"**{unassigned}** with no reviewer requested.", ""]
-    out += ["\n".join(owner_rows), "",
-            subsections(review, lambda e: e["areas"], order, show_empty=True,
-                        last_col="Waiting", last_key="idle", mid_col="Requested")]
+    out += ["\n".join(owner_rows), ""]
+    # Count explicit user requests before splitting multi-area PRs into sections.
+    additional = Counter(u for e in review for u in e["requested_users"] if u not in areas_of)
+    if additional:
+        rows = ["| Additional reviewer | Requested on |", "|---|---:|"]
+        for u in sorted(additional, key=lambda u: (-additional[u], u)):
+            rows.append(f"| @{u} | {additional[u]} |")
+        out += ["\n".join(rows), ""]
+    out.append(subsections(review, lambda e: e["areas"], order, show_empty=True,
+                           last_col="Waiting", last_key="idle", mid_col="Requested"))
     unknown = sum(1 for pr in prs if pr["mergeable"] == "UNKNOWN")
     out += [
         "",
