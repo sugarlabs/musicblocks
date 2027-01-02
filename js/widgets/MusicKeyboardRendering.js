@@ -910,14 +910,18 @@ const MusicKeyboardRendering = {
                                 newel2,
                                 `${i18nSolfege(nname)}${FLAT}`,
                                 this.displayLayout[p].noteOctave,
-                                String.fromCharCode(BLACKKEYS[myrow2Id])
+                                myrow2Id < BLACKKEYS.length
+                                    ? String.fromCharCode(BLACKKEYS[myrow2Id])
+                                    : null
                             );
                         } else {
                             setKeyboardCellLabel(
                                 newel2,
                                 this.displayLayout[p].noteName,
                                 this.displayLayout[p].noteOctave,
-                                String.fromCharCode(BLACKKEYS[myrow2Id])
+                                myrow2Id < BLACKKEYS.length
+                                    ? String.fromCharCode(BLACKKEYS[myrow2Id])
+                                    : null
                             );
                         }
                     }

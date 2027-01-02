@@ -349,6 +349,23 @@ describe("MusicKeyboardRendering", () => {
             expect(keyboard.addKeyboardShortcuts).toHaveBeenCalled();
         });
 
+        test.each([
+            ["D♭", "E♭"],
+            ["re♭", "mi♭"]
+        ])("shows a shortcut for %s but omits it for unmapped %s", (first, second) => {
+            drawKeyboard(
+                [
+                    { noteName: first, noteOctave: 4, blockNumber: 5 },
+                    { noteName: second, noteOctave: 4, blockNumber: 6 }
+                ],
+                { BLACKKEYS: [81] }
+            );
+
+            expect(docById("blackRow0").textContent).toBe(`(Q)${first}4`);
+            expect(docById("blackRow1").textContent).toBe(`${second}4`);
+            expect(docById("blackRow1").querySelector("small")).toBeNull();
+        });
+
         test("shows the shortcut letter on white padding keys", () => {
             drawKeyboard([
                 { noteName: "G", noteOctave: 4, blockNumber: 5 },
