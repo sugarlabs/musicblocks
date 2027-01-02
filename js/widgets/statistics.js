@@ -241,6 +241,8 @@ class StatsWindow {
         }
         const lowestNote = stats["lowestNote"];
         const highestNote = stats["highestNote"];
+        const lowestFrequency = lowestNote?.[2];
+        const highestFrequency = highestNote?.[2];
         const lowestNoteLabel =
             lowestNote && Number.isFinite(lowestNote[2])
                 ? `${lowestNote[0]},${lowestNote[2].toFixed(0)}Hz`
@@ -249,6 +251,29 @@ class StatsWindow {
             highestNote && Number.isFinite(highestNote[2])
                 ? `${highestNote[0]},${highestNote[2].toFixed(0)}Hz`
                 : "N/A";
+        let pitchRange = _("N/A");
+        if (
+            Number.isFinite(lowestFrequency) &&
+            Number.isFinite(highestFrequency) &&
+            lowestFrequency > 0 &&
+            highestFrequency >= lowestFrequency
+        ) {
+            const ratio = highestFrequency / lowestFrequency;
+            const octaves = Number.isFinite(ratio)
+                ? Math.log2(ratio)
+                : Math.log2(highestFrequency) - Math.log2(lowestFrequency);
+            const semitones = (12 * octaves).toLocaleString(undefined, {
+                maximumSignificantDigits: 4
+            });
+            pitchRange = _("%s 12-TET semitones").replace("%s", semitones);
+            const wholeOctaves = Math.round(octaves);
+            if (wholeOctaves > 0 && Math.abs(octaves - wholeOctaves) < 1e-10) {
+                pitchRange +=
+                    wholeOctaves === 1
+                        ? ` ${_("(1 octave)")}`
+                        : ` ${_("(%s octaves)").replace("%s", wholeOctaves.toLocaleString())}`;
+            }
+        }
         const items = [
             ["duples", stats["duples"]],
             ["triplets", stats["triplets"]],
@@ -257,6 +282,7 @@ class StatsWindow {
             ["number of notes", stats["numberOfNotes"]],
             ["lowest note", lowestNoteLabel],
             ["highest note", highestNoteLabel],
+            [_("Pitch range"), pitchRange],
             ["rests used", stats["rests"]],
             ["ornaments used", stats["ornaments"]]
         ];
@@ -275,9 +301,12 @@ class StatsWindow {
             ...items.map(([label, value], index) => {
                 const li = document.createElement("li");
                 li.textContent = `${label}: ${value}`;
-                if (index === 3 || index === 5 || index === 6) {
+                if (index === 3 || index === 5 || index === 6 || index === 7) {
                     li.style.whiteSpace = "pre-wrap";
                     li.style.width = "150px";
+                }
+                if (index === 7) {
+                    li.style.overflowWrap = "anywhere";
                 }
                 return li;
             })
