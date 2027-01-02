@@ -1781,10 +1781,14 @@ function setupProgramBlocks(activity) {
                 return;
             }
 
-            const win = window.open(parsedUrl.href, "_blank", "noopener,noreferrer");
+            // window.open() always returns null when given "noopener" or "noreferrer",
+            // so a blocked popup could not be detected. Clear the opener instead.
+            const win = window.open(parsedUrl.href, "_blank");
             if (win === null) {
                 // Browser has blocked it.
-                activity.errorMsg(_("Please allow popups for this site"), 3000);
+                activity.errorMsg(_("Please allow popups for this site"), blk);
+            } else {
+                win.opener = null;
             }
         }
     }

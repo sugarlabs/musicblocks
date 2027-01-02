@@ -1667,7 +1667,21 @@ describe("ProgramBlocks", () => {
             const url = `${window.location.origin}/index.html?id=123&run=true`;
             block.flow([url], logo, 0, 5);
 
-            expect(window.open).toHaveBeenCalledWith(url, "_blank", "noopener,noreferrer");
+            expect(window.open).toHaveBeenCalledWith(url, "_blank");
+        });
+
+        test("shows no error and clears the opener when the project opens", () => {
+            const block = getBlock("openProject");
+            const win = { opener: window };
+            // Like a browser, return null when the opener is suppressed.
+            window.open = jest.fn((url, target, features = "") =>
+                /noopener|noreferrer/.test(features) ? null : win
+            );
+
+            block.flow([`${window.location.origin}/index.html?id=123&run=true`], logo, 0, 5);
+
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(win.opener).toBeNull();
         });
 
         test("opens valid https URL", () => {
@@ -1676,8 +1690,7 @@ describe("ProgramBlocks", () => {
 
             expect(window.open).toHaveBeenCalledWith(
                 "https://musicblocks.sugarlabs.org/index.html",
-                "_blank",
-                "noopener,noreferrer"
+                "_blank"
             );
         });
 
@@ -1751,10 +1764,7 @@ describe("ProgramBlocks", () => {
             block.flow([`${window.location.origin}/index.html?id=123&run=true`], logo, 0, 5);
 
             expect(window.open).toHaveBeenCalled();
-            expect(activity.errorMsg).toHaveBeenCalledWith(
-                "Please allow popups for this site",
-                3000
-            );
+            expect(activity.errorMsg).toHaveBeenCalledWith("Please allow popups for this site", 5);
         });
     });
 
