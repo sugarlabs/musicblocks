@@ -1864,7 +1864,8 @@ class Singer {
                 tur,
                 anote,
                 octave,
-                transposition + cents / 100 + arpeggioSemitones,
+                // The cents of a Hertz row are part of its frequency, added below.
+                transposition + (requestedHertz ? 0 : cents / 100) + arpeggioSemitones,
                 arpeggioSteps,
                 keySig
             );
@@ -1894,6 +1895,42 @@ class Singer {
             if (tur.singer.drumStyle.length > 0) {
                 activity.logo.legoWidget.rowLabels.push(last(tur.singer.drumStyle));
                 activity.logo.legoWidget.rowArgs.push(-1);
+            } else if (requestedHertz && anote !== "rest") {
+                // A Hertz row keeps the frequency it asked for, moved by however far the
+                // transformations above moved its note.
+                const [hertzNote, hertzOctave, hertzCents, requested] = requestedHertz;
+                const frequency = (name, register, noteCents) =>
+                    getCachedPitchToFrequency(
+                        name,
+                        register,
+                        noteCents,
+                        tur.singer.keySignature,
+                        activity.logo.synth
+                    );
+                // Keep the part of a fractional transposition lost to rounding.
+                const transformCents = Singer.fractionalTranspositionCents(
+                    activity,
+                    tur,
+                    anote,
+                    octave,
+                    transposition + arpeggioSemitones,
+                    arpeggioSteps,
+                    noteObj,
+                    null
+                );
+                const moved = frequency(
+                    noteObj[0],
+                    noteObj[1],
+                    (noteObj[2] || 0) + transformCents + cents
+                );
+                const original = frequency(hertzNote, hertzOctave, hertzCents);
+                activity.logo.legoWidget.rowLabels.push("hertz");
+                // Drop the floating-point noise, which Save would write into the block.
+                activity.logo.legoWidget.rowArgs.push(
+                    moved === original
+                        ? requested
+                        : Number((requested * (moved / original)).toFixed(6))
+                );
             } else {
                 // Don't bother with the name conversions.
                 activity.logo.legoWidget.rowLabels.push(noteObj[0]);

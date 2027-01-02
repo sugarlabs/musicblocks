@@ -78,6 +78,19 @@ function LegoBricksRows() {
             const pitchName = this.rowLabels[i];
             const octave = this.rowArgs[i];
 
+            // A Hertz row holds a frequency instead of an octave, so the number is its note
+            if (pitchName === "hertz") {
+                pitchEntries.push({
+                    frequency: octave,
+                    type: "pitch",
+                    label: "HERTZ (" + Number(octave.toFixed(2)) + ")",
+                    icon: "pitch.svg",
+                    color: "pitch-row",
+                    note: octave
+                });
+                continue;
+            }
+
             // Only process pitch blocks (skip drum blocks)
             if (octave !== -1) {
                 // This is a pitch block

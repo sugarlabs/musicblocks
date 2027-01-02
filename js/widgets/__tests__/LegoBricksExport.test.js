@@ -150,6 +150,39 @@ describe("LegoBricksExport", () => {
             expect(octave).toBe(expectedOctave);
         });
 
+        test("saves Hertz rows as hertz blocks connected to the other pitches", () => {
+            widget.colorData = [
+                row("sol4", [["red", 2000]]),
+                row(300.5, [["red", 2000]]),
+                row("do4", [["red", 2000]]),
+                row(55.5, [["red", 2000]])
+            ];
+
+            widget._savePhrase();
+
+            // Every block is stored at the position its connections refer to.
+            expect(loaded.map(block => block[0])).toEqual(loaded.map((block, i) => i));
+
+            const chain = [];
+            let previous = loaded.find(block => block[1] === "vspace");
+            let next = previous[4][1];
+            while (next !== null) {
+                const block = loaded[next];
+                expect(block[4][0]).toBe(previous[0]);
+                const args = block[4].slice(1, -1).map(i => loaded[i]);
+                args.forEach(arg => expect(arg[4]).toEqual([next]));
+                chain.push([block[1], ...args.map(arg => arg[1][1].value)]);
+                previous = block;
+                next = block[4][block[4].length - 1];
+            }
+            expect(chain).toEqual([
+                ["pitch", "sol", 4],
+                ["hertz", 300.5],
+                ["pitch", "do", 4],
+                ["hertz", 55.5]
+            ]);
+        });
+
         test("saves a column that only shows the background as a rest", () => {
             widget.colorData = [row("C4", [["green", 2000]])];
             widget._savePhrase();

@@ -132,43 +132,64 @@ function LegoBricksExport() {
                 // Add pitch blocks for each note
                 for (let j = 0; j < note.pitches.length; j++) {
                     const pitch = note.pitches[j];
+                    const isHertz = pitch.hertz !== undefined;
+                    // A hertz block has one argument, a pitch block has two
+                    const blockCount = isHertz ? 2 : 3;
 
                     // Determine if this is the last pitch block
                     if (j === note.pitches.length - 1) {
                         lastConnection = null;
                     } else {
-                        lastConnection = thisBlock + 3;
+                        lastConnection = thisBlock + blockCount;
                     }
 
-                    // Add pitch block
-                    newStack.push([
-                        thisBlock,
-                        "pitch",
-                        0,
-                        0,
-                        [previousBlock, thisBlock + 1, thisBlock + 2, lastConnection]
-                    ]);
+                    if (isHertz) {
+                        // Add hertz block and its frequency
+                        newStack.push([
+                            thisBlock,
+                            "hertz",
+                            0,
+                            0,
+                            [previousBlock, thisBlock + 1, lastConnection]
+                        ]);
+                        newStack.push([
+                            thisBlock + 1,
+                            ["number", { value: pitch.hertz }],
+                            0,
+                            0,
+                            [thisBlock]
+                        ]);
+                    } else {
+                        // Add pitch block
+                        newStack.push([
+                            thisBlock,
+                            "pitch",
+                            0,
+                            0,
+                            [previousBlock, thisBlock + 1, thisBlock + 2, lastConnection]
+                        ]);
 
-                    // Add pitch name
-                    newStack.push([
-                        thisBlock + 1,
-                        ["solfege", { value: pitch.solfege }],
-                        0,
-                        0,
-                        [thisBlock]
-                    ]);
+                        // Add pitch name
+                        newStack.push([
+                            thisBlock + 1,
+                            ["solfege", { value: pitch.solfege }],
+                            0,
+                            0,
+                            [thisBlock]
+                        ]);
 
-                    // Add octave number
-                    newStack.push([
-                        thisBlock + 2,
-                        ["number", { value: pitch.octave }],
-                        0,
-                        0,
-                        [thisBlock]
-                    ]);
+                        // Add octave number
+                        newStack.push([
+                            thisBlock + 2,
+                            ["number", { value: pitch.octave }],
+                            0,
+                            0,
+                            [thisBlock]
+                        ]);
+                    }
 
-                    thisBlock += 3;
-                    previousBlock = thisBlock - 3;
+                    previousBlock = thisBlock;
+                    thisBlock += blockCount;
                 }
             }
         }
@@ -254,7 +275,12 @@ function LegoBricksExport() {
                     const pitch = this._convertRowToPitch(rowData);
                     if (
                         pitch &&
-                        !pitches.some(p => p.solfege === pitch.solfege && p.octave === pitch.octave)
+                        !pitches.some(
+                            p =>
+                                p.solfege === pitch.solfege &&
+                                p.octave === pitch.octave &&
+                                p.hertz === pitch.hertz
+                        )
                     ) {
                         pitches.push(pitch);
                     }
@@ -354,10 +380,13 @@ function LegoBricksExport() {
      * Converts row data to pitch information.
      * @private
      * @param {Object} rowData - Row data containing note information
-     * @returns {Object} Pitch object with solfege and octave
+     * @returns {Object} Pitch object with solfege and octave, or with hertz for a Hertz row
      */
     this._convertRowToPitch = function (rowData) {
         if (!rowData.note) return null;
+
+        // The note of a Hertz row is its frequency
+        if (typeof rowData.note === "number") return { hertz: rowData.note };
 
         // Parse note string (e.g., "C4", "F♯4", "B♭3"). The rows come from getNote, which
         // writes accidentals as ♯ and ♭, so accept those as well as # and b. In C major a

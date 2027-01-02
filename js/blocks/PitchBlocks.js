@@ -1822,18 +1822,8 @@ function setupPitchBlocks(activity) {
                     tur.singer.lastNoteScalarTransposition = 0;
                 }
             } else if (logo.inLegoWidget) {
-                logo.legoWidget.addRowBlock(blk);
-                if (!logo.pitchBlocks.includes(blk)) {
-                    logo.pitchBlocks.push(blk);
-                }
-
-                logo.legoWidget.rowLabels.push(activity.blocks.blockList[blk].name);
-                logo.legoWidget.rowArgs.push(arg.toFixed(0));
-                // convert hertz to note/octave
-                const note = obj;
-                tur.singer.lastNotePlayed = [note[0] + note[1], 4];
-                tur.singer.lastNoteTransposition = 0;
-                tur.singer.lastNoteScalarTransposition = 0;
+                // processPitch adds the row, so that transpositions apply to it.
+                return Singer.PitchActions.playHertz(arg, turtle, blk);
             } else if (logo.inMusicKeyboard) {
                 const musicKeyboard = logo.musicKeyboardByTurtle?.[turtle] || logo.musicKeyboard;
                 musicKeyboard.instruments.push(last(tur.singer.instrumentNames));
