@@ -929,3 +929,12 @@ a {
         transition: none;
     }
 }
+.projects-title-row {
+    margin-top: 16px;
+}
+
+@media (max-width: 700px) {
+    .projects-title-row {
+        margin-top: 45px;
+    }
+}
