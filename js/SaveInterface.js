@@ -16,7 +16,7 @@
    fileExt, ABCHEADER, LILYPONDHEADER, platform, saveAbcOutput,
    saveLilypondOutput, escapeLilypondString, saveMxmlOutput, getMidiInstrument, getMidiDrum,
    Midi, activity, normalizeNoteAccidentals, debugLog, MIDI_MAJOR_KEY_SHARPS,
-   MIDI_MODE_SHARPS, MIDI_MINOR_MODES
+   MIDI_MODE_SHARPS, MIDI_MINOR_MODES, LETTER_SEMITONES
  */
 
 /**
@@ -871,6 +871,7 @@ class SaveInterface {
                         }
 
                         const instrumentTrack = instrumentTracks.get(instrument);
+                        const soundingDuration = duration * (noteData.sounding ?? 1);
 
                         pitches.forEach(pitch => {
                             let noteName = normalizeNoteAccidentals(pitch);
@@ -881,7 +882,7 @@ class SaveInterface {
                                 instrumentTrack.addNote({
                                     name: noteName,
                                     time: globalTime,
-                                    duration: duration,
+                                    duration: soundingDuration,
                                     velocity: noteVelocity(noteData.volume?.note, 0.8)
                                 });
                             } catch (e) {
@@ -894,17 +895,8 @@ class SaveInterface {
                                                     ? normalizeNoteAccidentals(parsed[0])
                                                     : String(parsed[0]);
                                             const letter = clean.charAt(0).toUpperCase();
-                                            const naturalSteps = {
-                                                C: 0,
-                                                D: 2,
-                                                E: 4,
-                                                F: 5,
-                                                G: 7,
-                                                A: 9,
-                                                B: 11
-                                            };
-                                            if (naturalSteps[letter] !== undefined) {
-                                                let semitones = naturalSteps[letter];
+                                            if (LETTER_SEMITONES[letter] !== undefined) {
+                                                let semitones = LETTER_SEMITONES[letter];
                                                 for (const char of clean.slice(1)) {
                                                     if (char === "#" || char === "♯")
                                                         semitones += 1;
@@ -940,7 +932,7 @@ class SaveInterface {
                                                 instrumentTrack.addNote({
                                                     name: fallbackName,
                                                     time: globalTime,
-                                                    duration: duration,
+                                                    duration: soundingDuration,
                                                     velocity: noteVelocity(
                                                         noteData.volume?.note,
                                                         0.8

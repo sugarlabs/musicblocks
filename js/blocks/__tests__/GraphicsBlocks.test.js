@@ -886,12 +886,41 @@ describe("GraphicsBlocks", () => {
             listener();
             expect(turtleObj.painter.wrap).toBe(false);
         });
+        test("nested WrapBlocks in a Note queue each change of wrap in turn with the graphics", () => {
+            activity.blocks.blockList[10] = { name: "wrap" };
+            activity.blocks.blockList[20] = { name: "wrap" };
+            turtleObj.painter.wrap = null;
+            turtleObj.singer.inNoteBlock = [0];
+            const wrap = new activity.blocks.wrap();
+            const forward = new activity.blocks.forward();
+            const end = blk =>
+                logo.setTurtleListener.mock.calls.find(
+                    call => call[1] === `_wrap_${turtle}_${blk}`
+                )[2]();
+
+            wrap.flow(["off", 2], logo, turtle, 10);
+            forward.flow([100], logo, turtle, 1);
+            wrap.flow(["on", 2], logo, turtle, 20);
+            forward.flow([100], logo, turtle, 2);
+            end(20);
+            end(10);
+
+            expect(turtleObj.singer.embeddedGraphics[0]).toEqual([
+                { blk: 10, wrap: false },
+                1,
+                { blk: 20, wrap: true },
+                2,
+                { blk: 20, wrap: false },
+                { blk: 10, wrap: null }
+            ]);
+            expect(turtleObj.painter.wrap).toBeNull();
+        });
         test("WrapBlock isolates listener names across different turtles", () => {
             activity.blocks.blockList[10] = { name: "wrap" };
             const otherTurtle = 1;
             const otherTurtleObj = {
                 painter: { wrap: null },
-                singer: { embeddedGraphics: {} }
+                singer: { inNoteBlock: [], embeddedGraphics: {} }
             };
             activity.turtles.ithTurtle = jest.fn(t =>
                 t === otherTurtle ? otherTurtleObj : turtleObj
@@ -1004,7 +1033,6 @@ describe("GraphicsBlocks", () => {
             return {
                 singer: {
                     inNoteBlock: [],
-                    inDuplicate: false,
                     backward: [],
                     suppressOutput: false,
                     justCounting: [],
@@ -1220,7 +1248,6 @@ describe("GraphicsBlocks", () => {
                     },
                     singer: {
                         inNoteBlock: [],
-                        inDuplicate: false,
                         backward: [],
                         suppressOutput: false,
                         justCounting: [],

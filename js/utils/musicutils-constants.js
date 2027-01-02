@@ -1195,6 +1195,7 @@ var MIDI_INSTRUMENTS = {
     "square": 80,
     "sawtooth": 81,
     "triangle": 81, // Approximate with Lead 2 (Sawtooth)
+    "pluck": 45, // Pizzicato Strings
     "vibraphone": 11
 };
 
@@ -1234,24 +1235,26 @@ var DRUM_MIDI_MAP = {
     "raindrop": 88 // Custom mapping (not in GM), can use melodic notes
 };
 
+// Import uses the first drum listed for a key. Where drums share a key, the one the
+// General MIDI key is named after comes first, then the drums it only stands in for.
 var REVERSE_DRUM_MIDI_MAP = {
     38: ["snare drum"],
     36: ["kick drum"],
     41: ["tom tom"],
     43: ["floor tom"],
-    47: ["cup drum"],
-    50: ["darbuka drum"],
-    56: ["japanese drum", "cow bell"],
+    47: ["tom mid", "cup drum"],
+    50: ["tom hi", "darbuka drum"],
+    56: ["cow bell", "japanese drum"],
     42: ["hi hat"],
     53: ["ride bell"],
     81: ["triangle bell"],
     69: ["finger cymbals"],
     82: ["chime"],
     52: ["gong"],
-    55: ["clang"],
+    55: ["splash", "clang"],
     49: ["crash"],
     39: ["clap"],
-    40: ["slap"],
+    40: ["snare hard", "slap"],
     88: ["raindrop"]
 };
 

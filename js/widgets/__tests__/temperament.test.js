@@ -650,11 +650,16 @@ describe("TemperamentWidget basic tests", () => {
         widget.pitchNumber = 5;
         widget.powerBase = 2;
 
+        const translate = jest.spyOn(global, "_");
         expect(() => widget._save()).not.toThrow();
         expect(widget.activity.errorMsg).toHaveBeenCalledWith(
-            expect.stringContaining("pitch 4 has no valid octave"),
-            3000
+            expect.stringContaining("pitch 4 has no valid octave")
         );
+        // The number is filled in after the lookup, so the message can be translated.
+        expect(translate).toHaveBeenCalledWith(
+            "Cannot save temperament: pitch %s has no valid octave."
+        );
+        translate.mockRestore();
         expect(global.addTemperamentToDictionary).not.toHaveBeenCalled();
     });
 
@@ -1543,6 +1548,25 @@ describe("TemperamentWidget basic tests", () => {
                 jest.useRealTimers();
             });
 
+            test("canvas centre label uses the translated temperament name", () => {
+                // inTemperament is the raw key "equal"; the label list maps it
+                // to the translated display name "Equal (12EDO)".
+                // Clear earlier draws (widget.init / beforeEach share this
+                // mocked context) so only this draw can satisfy the assertion.
+                ctx.fillText.mockClear();
+                widget._visualizerView();
+                expect(ctx.fillText).toHaveBeenCalledWith(
+                    "Equal (12EDO) vs 12-EDO",
+                    expect.any(Number),
+                    expect.any(Number)
+                );
+                expect(ctx.fillText).not.toHaveBeenCalledWith(
+                    "equal vs 12-EDO",
+                    expect.any(Number),
+                    expect.any(Number)
+                );
+            });
+
             test.each(["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"])(
                 "%s does not preview an empty temperament",
                 key => {
@@ -1886,10 +1910,7 @@ describe("TemperamentWidget basic tests", () => {
             seedEqualEdit(58);
             TemperamentUI.equalEdit(widget);
             widget.performEqualEdit({ target: { textContent: "preview" } });
-            expect(widget.activity.errorMsg).toHaveBeenCalledWith(
-                expect.stringContaining("57"),
-                3000
-            );
+            expect(widget.activity.errorMsg).toHaveBeenCalledWith(expect.stringContaining("57"));
         });
         const seedPartialTwelveEdo = (from, to, divisions) => {
             global.docById = id => document.getElementById(id);
@@ -1922,8 +1943,7 @@ describe("TemperamentWidget basic tests", () => {
                 widget.performEqualEdit({ target: { textContent: action } });
 
                 expect(widget.activity.errorMsg).toHaveBeenCalledWith(
-                    expect.stringContaining("57"),
-                    3000
+                    expect.stringContaining("57")
                 );
                 expect(widget.tempRatios).toEqual([]);
                 expect(widget.pitchNumber).toBe(12);
@@ -2127,7 +2147,7 @@ describe("TemperamentWidget export tests", () => {
         const data = widget._temperamentExportData();
 
         expect(data).toBeNull();
-        expect(widget.activity.errorMsg).toHaveBeenCalledWith("No temperament to export.", 3000);
+        expect(widget.activity.errorMsg).toHaveBeenCalledWith("No temperament to export.");
     });
 
     test("_exportJson downloads JSON with exact schema fields", () => {
@@ -2350,8 +2370,7 @@ describe("TemperamentWidget import tests", () => {
         widget._importFile();
 
         expect(widget.activity.errorMsg).toHaveBeenCalledWith(
-            expect.stringContaining("Invalid temperament name."),
-            3000
+            expect.stringContaining("Invalid temperament name.")
         );
         expect(global.addTemperamentToDictionary).not.toHaveBeenCalled();
     });

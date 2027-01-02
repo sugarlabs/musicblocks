@@ -18,6 +18,7 @@
 
 const { Mouse, MusicBlocks } = require("../export.js");
 
+global.normalizeBoxName = require("../../blocks/BoxesBlocks").normalizeBoxName;
 global.importMembers = jest.fn();
 global.JSInterface = {
     validateArgs: jest.fn((method, args) => args)
