@@ -1632,6 +1632,39 @@ describe("doSetXY operations", () => {
         expect(() => painter.doSetXY(100, 200)).not.toThrow();
     });
 
+    test.each([
+        ["doRight", [90]],
+        ["doSetHeading", [90]],
+        ["doArc", [90, 100]],
+        ["doBezier", [100, 50]]
+    ])("%s leaves the turtle's media at its final position and heading", (method, args) => {
+        let media = null;
+        mockTurtle._updateMediaPositions = jest.fn(() => {
+            media = {
+                x: mockTurtle.container.x,
+                y: mockTurtle.container.y,
+                rotation: mockTurtle.orientation
+            };
+        });
+
+        painter[method](...args);
+
+        expect(mockTurtle.orientation).not.toBe(0);
+        expect(media).toEqual({
+            x: mockTurtle.container.x,
+            y: mockTurtle.container.y,
+            rotation: mockTurtle.orientation
+        });
+    });
+
+    test.each([
+        ["doRight", [90]],
+        ["doSetHeading", [90]]
+    ])("%s does not throw when the turtle has no media hook", (method, args) => {
+        delete mockTurtle._updateMediaPositions;
+        expect(() => painter[method](...args)).not.toThrow();
+    });
+
     test("doSetXY should handle NaN or Infinity gracefully", () => {
         const moveSpy = jest.spyOn(painter, "_move");
 
