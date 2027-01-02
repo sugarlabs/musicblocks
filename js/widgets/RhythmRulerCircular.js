@@ -450,16 +450,14 @@ class RhythmRulerCircular {
         const hadHighlight = Boolean(down && this._circularDragTo);
         this._circularDownHit = null;
         this._circularDragTo = null;
+        if (hadHighlight) {
+            this._drawCircularView();
+        }
         if (this._playing) return;
         if (!down) return;
 
         const up = this._hitTestCircular(event);
-        if (!up) {
-            if (hadHighlight) {
-                this._drawCircularView();
-            }
-            return;
-        }
+        if (!up) return;
 
         if (this._tapMode) {
             const cell = this._rulers[down.rulerIndex].cells[down.cellIndex];

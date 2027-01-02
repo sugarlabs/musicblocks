@@ -244,17 +244,23 @@ describe("RhythmRulerCircular", () => {
         });
 
         test("cleanup, toggling off circular view, and pointerup during playback clear drag state", () => {
-            const widget = makeWidget({ rulerIndex: 0, cellIndex: 0 });
+            const widget = makeWidget(
+                { rulerIndex: 0, cellIndex: 0 },
+                { rulerIndex: 0, cellIndex: 1 }
+            );
             widget._circularView = false;
             widget._rhythmRulerTable = document.createElement("table");
             widget.Rulers = [];
             widget._calculateZebraStripes = jest.fn();
 
             RhythmRulerCircular.prototype._onCircularMouseDown.call(widget, {});
+            RhythmRulerCircular.prototype._onCircularMouseMove.call(widget, {});
+            widget._drawCircularView.mockClear();
             widget._playing = true;
             RhythmRulerCircular.prototype._onCircularMouseUp.call(widget, {});
             expect(widget._circularDownHit).toBeNull();
             expect(widget._circularDragTo).toBeNull();
+            expect(widget._drawCircularView).toHaveBeenCalledTimes(1);
 
             widget._playing = false;
             widget._circularDownHit = { rulerIndex: 0, cellIndex: 0 };
@@ -366,6 +372,24 @@ describe("RhythmRulerCircular", () => {
             expect(widget._tapCell).toBeNull();
             expect(jest.getTimerCount()).toBe(0);
             expect(widget._undoList).toEqual([]);
+        });
+
+        test("clears drag highlight when a tap-mode drag ends on a rest", () => {
+            widget.Rulers[0][0][0] = -2;
+            widget._hitTestCircular
+                .mockReturnValueOnce({ rulerIndex: 0, cellIndex: 0 })
+                .mockReturnValueOnce({ rulerIndex: 0, cellIndex: 1 })
+                .mockReturnValueOnce({ rulerIndex: 0, cellIndex: 1 });
+
+            widget._onCircularMouseDown({});
+            widget._onCircularMouseMove({});
+            widget._drawCircularView.mockClear();
+
+            widget._onCircularMouseUp({});
+            expect(widget._circularDownHit).toBeNull();
+            expect(widget._circularDragTo).toBeNull();
+            expect(widget._drawCircularView).toHaveBeenCalledTimes(1);
+            expect(widget._tapMode).toBe(false);
         });
     });
 });
