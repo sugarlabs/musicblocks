@@ -18,6 +18,7 @@
  */
 
 const setupMeterActions = require("../MeterActions");
+const { Logo } = require("../../logo");
 const { getMeasurePosition, getMeterAnchor } = require("../../utils/musicutils-rhythm");
 
 describe("setupMeterActions", () => {
@@ -55,6 +56,13 @@ describe("setupMeterActions", () => {
             },
             logo: {
                 actions: { testAction: "testAction" },
+                setClampListener(...args) {
+                    this.turtles ||= activity.turtles;
+                    this.blockList = activity.blocks.blockList;
+                    Logo.prototype.setClampListener.apply(this, args);
+                },
+                // The real one appends a counter; the old fixed name keeps these lookups readable.
+                constructListenerName: (prefix, blk, turtle) => `_${prefix}_${turtle}_${blk}`,
                 setDispatchBlock: jest.fn(),
                 setTurtleListener: jest.fn(),
                 initTurtle: jest.fn(),

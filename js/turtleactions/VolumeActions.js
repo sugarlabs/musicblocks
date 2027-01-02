@@ -17,7 +17,7 @@
  */
 
 /*
-   global Singer, MusicBlocks, Mouse, last, VOICENAMES, DRUMNAMES,
+   global Singer, last, VOICENAMES, DRUMNAMES,
    Tone, DEFAULTVOLUME, DEFAULTVOICE, clampNumber, instruments
 */
 
@@ -31,8 +31,6 @@
         VOICENAMES, DRUMNAMES, instruments
     js/logo.js
         DEFAULTVOLUME
-    js/js-export/export.js
-        MusicBlocks, Mouse
     index.html
         Tone
 */
@@ -99,16 +97,6 @@ function setupVolumeActions(activity) {
         return null;
     };
 
-    const cleanupTurtleListener = (tur, listenerName, listener) => {
-        if (activity.logo?.stage && typeof activity.logo.stage.removeEventListener === "function") {
-            activity.logo.stage.removeEventListener(listenerName, listener, false);
-        }
-
-        if (tur?.listeners && tur.listeners[listenerName] === listener) {
-            delete tur.listeners[listenerName];
-        }
-    };
-
     const removeVolumeClamp = (tur, clamp) => {
         const index = tur.singer.volumeClamps.indexOf(clamp);
         if (index !== -1) tur.singer.volumeClamps.splice(index, 1);
@@ -147,20 +135,7 @@ function setupVolumeActions(activity) {
 
             tur.singer.inCrescendo.push(true);
 
-            const listenerName = activity.logo.constructListenerName("crescendo", blk, turtle);
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            let cleanedUp = false;
-            const __listener = () => {
-                if (cleanedUp) return;
-                cleanedUp = true;
-                cleanupTurtleListener(tur, listenerName, __listener);
-
+            activity.logo.setClampListener("crescendo", blk, turtle, () => {
                 if (tur.singer.justCounting.length === 0) {
                     activity.logo.notation.notationEndCrescendo(
                         turtle,
@@ -186,9 +161,7 @@ function setupVolumeActions(activity) {
                     );
                 }
                 tur.singer.inCrescendo.pop();
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
         }
 
         /**
@@ -229,20 +202,7 @@ function setupVolumeActions(activity) {
                 activity.logo.notation.notationBeginArticulation(turtle);
             }
 
-            const listenerName = activity.logo.constructListenerName("articulation", blk, turtle);
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            let cleanedUp = false;
-            const __listener = () => {
-                if (cleanedUp) return;
-                cleanedUp = true;
-                cleanupTurtleListener(tur, listenerName, __listener);
-
+            activity.logo.setClampListener("articulation", blk, turtle, () => {
                 removeVolumeClamp(tur, clamp);
                 for (const synth of clamp.synths) {
                     tur.singer.synthVolume[synth].pop();
@@ -257,9 +217,7 @@ function setupVolumeActions(activity) {
                 if (tur.singer.justCounting.length === 0) {
                     activity.logo.notation.notationEndArticulation(turtle);
                 }
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
         }
 
         /**

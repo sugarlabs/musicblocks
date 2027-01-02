@@ -17,7 +17,7 @@
  */
 
 /*
-   global _, Singer, rationalToFraction, TONEBPM, Queue, last, MusicBlocks, Mouse,
+   global _, Singer, rationalToFraction, TONEBPM, Queue, last,
    getMeasurePosition, getMeterAnchor, clampNumber
 */
 
@@ -37,8 +37,6 @@
         getMeasurePosition, getMeterAnchor
     js/logo.js
         DEFAULTVOLUME, TONEBPM, Queue
-    js/js-export/export.js
-        MusicBlocks, Mouse
 */
 
 /* exported setupMeterActions */
@@ -562,19 +560,9 @@ function setupMeterActions(activity) {
 
             tur.singer.drift++;
 
-            const listenerName = "_drift_" + turtle + "_" + blk;
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            const __listener = () => {
+            activity.logo.setClampListener("drift", blk, turtle, () => {
                 if (tur.singer.drift > 0) tur.singer.drift--;
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
         }
 
         static getNotesPlayed(noteValue, turtle) {

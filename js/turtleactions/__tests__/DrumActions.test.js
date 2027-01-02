@@ -19,6 +19,7 @@
 
 const setupDrumActions = require("../DrumActions");
 const setupVolumeActions = require("../VolumeActions");
+const { Logo } = require("../../logo");
 
 describe("setupDrumActions", () => {
     let activity;
@@ -63,6 +64,13 @@ describe("setupDrumActions", () => {
                 blockList: { 1: {} }
             },
             logo: {
+                setClampListener(...args) {
+                    this.turtles ||= activity.turtles;
+                    this.blockList = activity.blocks.blockList;
+                    Logo.prototype.setClampListener.apply(this, args);
+                },
+                // The real one appends a counter; the old fixed name keeps these lookups readable.
+                constructListenerName: (prefix, blk, turtle) => `_${prefix}_${turtle}_${blk}`,
                 setDispatchBlock: jest.fn(),
                 setTurtleListener: jest.fn(),
                 clearNoteParams: jest.fn(),
@@ -202,7 +210,7 @@ describe("setupDrumActions", () => {
 
     const actionConfigs = [
         ["setDrum", blk => "_setdrum_0_" + blk, true],
-        ["mapPitchToDrum", () => "_mapdrum_0", false]
+        ["mapPitchToDrum", blk => "_mapdrum_0_" + blk, false]
     ];
     describe.each(actionConfigs)("%s", (actionName, listenerName, resetPitchDrumTable) => {
         beforeEach(() => {

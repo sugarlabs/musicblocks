@@ -16,7 +16,7 @@
  * MA 02110-1335 USA.
  */
 
-/* global _, Singer, MusicBlocks, Mouse, last, TONEBPM, getMeasurePosition */
+/* global _, Singer, last, TONEBPM, getMeasurePosition */
 
 /*
    Global Locations
@@ -28,8 +28,6 @@
         TONEBPM
     js/utils/musicutils-rhythm.js
         getMeasurePosition
-    js/js-export/export.js
-        MusicBlocks, Mouse
 */
 
 /* exported setupRhythmActions */
@@ -207,15 +205,7 @@ function setupRhythmActions(activity) {
             // Adjust the note value based on the beatFactor
             tur.singer.noteValue[last(tur.singer.inNoteBlock)] = storedNoteValue;
 
-            const listenerName = "_playnote_" + turtle + "_" + blk;
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            const __listener = () => {
+            activity.logo.setClampListener("playnote", blk, turtle, () => {
                 if (tur.singer.multipleVoices) {
                     activity.logo.notation.notationVoices(turtle, tur.singer.inNoteBlock.length);
                 }
@@ -272,9 +262,7 @@ function setupRhythmActions(activity) {
                     activity.logo.pitchBlocks = [];
                     activity.logo.drumBlocks = [];
                 }
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
             return true;
         }
 
@@ -348,30 +336,9 @@ function setupRhythmActions(activity) {
             const frame = enterTimingClamp(tur.singer, newBeatFactor);
             tur.singer.dotCount = newDotCount;
 
-            const listenerName = activity.logo.constructListenerName("dot", blk, turtle);
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            let cleanedUp = false;
-            const __listener = () => {
-                if (cleanedUp) return;
-                cleanedUp = true;
-
-                activity.logo.stage?.removeEventListener?.(listenerName, __listener, false);
-
-                if (tur.listeners?.[listenerName] === __listener) {
-                    delete tur.listeners[listenerName];
-                }
-
+            activity.logo.setClampListener("dot", blk, turtle, () => {
                 closeTimingClamp(tur.singer, frame);
-            };
-
-            __listener.clampBlock = blk;
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
         }
 
         /**
@@ -399,15 +366,7 @@ function setupRhythmActions(activity) {
             tur.singer.tieCarryOver = 0;
             tur.singer.tieFirstDrums = [];
 
-            const listenerName = "_tie_" + turtle;
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            const __listener = () => {
+            activity.logo.setClampListener("tie", blk, turtle, () => {
                 tur.singer.tie = false;
 
                 // If tieCarryOver > 0, we have one more note to play
@@ -494,9 +453,7 @@ function setupRhythmActions(activity) {
 
                 tur.singer.tieNotePitches = [];
                 tur.singer.tieNoteExtras = [];
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
             return true;
         }
 
@@ -547,28 +504,11 @@ function setupRhythmActions(activity) {
                 return false;
             }
 
-            enterTimingClamp(tur.singer, newBeatFactor, factor);
+            const frame = enterTimingClamp(tur.singer, newBeatFactor, factor);
 
-            const listenerName = "_multiplybeat_" + turtle;
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            const __listener = () => {
-                // All Multiply clamps on a turtle share a listener name.
-                const stack = tur.singer.beatFactorValues;
-                for (let i = stack.length - 1; i >= 0; i--) {
-                    if (stack[i].factor !== undefined && !stack[i].closed) {
-                        closeTimingClamp(tur.singer, stack[i]);
-                        return;
-                    }
-                }
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            activity.logo.setClampListener("multiplybeat", blk, turtle, () => {
+                closeTimingClamp(tur.singer, frame);
+            });
             return true;
         }
 
@@ -603,35 +543,14 @@ function setupRhythmActions(activity) {
 
             tur.singer.swingCarryOver = 0;
 
-            const listenerName = activity.logo.constructListenerName("swing", blk, turtle);
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            let cleanedUp = false;
-            const __listener = () => {
-                if (cleanedUp) return;
-                cleanedUp = true;
-
-                activity.logo.stage?.removeEventListener?.(listenerName, __listener, false);
-
-                if (tur.listeners?.[listenerName] === __listener) {
-                    delete tur.listeners[listenerName];
-                }
-
+            activity.logo.setClampListener("swing", blk, turtle, () => {
                 if (didPush) {
                     tur.singer.swingTarget.pop();
                     tur.singer.swing.pop();
                 }
 
                 tur.singer.swingCarryOver = 0;
-            };
-
-            __listener.clampBlock = blk;
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
             return true;
         }
 

@@ -1314,6 +1314,8 @@ describe("RhythmBlocks", () => {
                 stepQueue: {},
                 _invalidateTurtleRun: jest.fn(),
                 setDispatchBlock: Logo.prototype.setDispatchBlock,
+                constructListenerName: Logo.prototype.constructListenerName,
+                setClampListener: Logo.prototype.setClampListener,
                 setTurtleListener: Logo.prototype.setTurtleListener,
                 dispatchUnissuedSignals: Logo.prototype.dispatchUnissuedSignals
             });

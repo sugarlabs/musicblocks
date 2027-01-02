@@ -25,7 +25,7 @@
    nthDegreeToPitch, SHARP, FLAT, pitchToFrequency, SOLFEGENAMES1, SOLFEGECONVERSIONTABLE,
    numberToPitch, ACCIDENTALNAMES, ACCIDENTALVALUES, NOTESFLAT, NOTESSHARP, NOTESTEP,
    keySignatureToMode, getInterval, EFFECTSNAMES, NANERRORMSG, frequencyToPitch,
-   MusicBlocks, Mouse, isCustomTemperament, getCurrentEDO, getModeLength, noteToObj
+   isCustomTemperament, getCurrentEDO, getModeLength, noteToObj
 */
 
 /*
@@ -38,8 +38,6 @@
         last
     - js/utils/synthutils.js
         EFFECTSNAMES
-    - js/js-export/export.js
-        MusicBlocks, Mouse
     - js/utils/musicutils.js
         pitchToNumber, getStepSizeUp, getStepSizeDown, calcOctave, getNote, nthDegreeToPitch,
         SHARP, FLAT, pitchToFrequency, SOLFEGENAMES1, SOLFEGECONVERSIONTABLE, numberToPitch,
@@ -71,25 +69,6 @@ function setupPitchActions(activity) {
         // Adding 0 turns -0 into 0.
         return Math.abs(sum - whole) < 1e-9 ? whole + 0 : sum;
     };
-
-    /**
-     * Returns a unique stage listener name for a turtle by appending a numeric
-     * suffix if an active listener with the same base name already exists.
-     *
-     * @param {Object} tur - The turtle object.
-     * @param {string} baseName - The base name of the event listener.
-     * @returns {string} The unique listener name.
-     */
-    function getUniqueListenerName(tur, baseName) {
-        let name = baseName;
-        if (tur && tur.listeners) {
-            let suffix = 1;
-            while (name in tur.listeners) {
-                name = baseName + "_" + suffix++;
-            }
-        }
-        return name;
-    }
 
     /**
      * Returns [name, octave] for a played note, which is a pitch string or a
@@ -556,19 +535,9 @@ function setupPitchActions(activity) {
             const tur = activity.turtles.ithTurtle(turtle);
             tur.singer.transposition += tur.singer.invertList.length > 0 ? -value : value;
 
-            const listenerName = "_accidental_" + turtle + "_" + blk;
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            const __listener = () => {
+            activity.logo.setClampListener("accidental", blk, turtle, () => {
                 tur.singer.transposition += tur.singer.invertList.length > 0 ? value : -value;
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
         }
 
         /**
@@ -590,29 +559,7 @@ function setupPitchActions(activity) {
             );
             tur.singer.scalarTranspositionValues.push(transValue);
 
-            const baseListenerName = "_scalar_transposition_" + turtle + "_" + blk;
-            const listenerName = getUniqueListenerName(tur, baseListenerName);
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            let cleanedUp = false;
-            const __listener = () => {
-                if (cleanedUp) return;
-                cleanedUp = true;
-                if (tur && tur.listeners) {
-                    delete tur.listeners[listenerName];
-                }
-                if (
-                    activity &&
-                    activity.stage &&
-                    typeof activity.stage.removeEventListener === "function"
-                ) {
-                    activity.stage.removeEventListener(listenerName, __listener, false);
-                }
+            activity.logo.setClampListener("scalar_transposition", blk, turtle, () => {
                 const index = tur.singer.scalarTranspositionValues.lastIndexOf(transValue);
                 if (index !== -1) {
                     tur.singer.scalarTranspositionValues.splice(index, 1);
@@ -621,9 +568,7 @@ function setupPitchActions(activity) {
                     tur.singer.scalarTransposition,
                     -applied
                 );
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
         }
 
         /**
@@ -642,37 +587,13 @@ function setupPitchActions(activity) {
             tur.singer.transposition = _addTransposition(tur.singer.transposition, applied);
             tur.singer.transpositionValues.push(transValue);
 
-            const baseListenerName = "_transposition_" + turtle + "_" + blk;
-            const listenerName = getUniqueListenerName(tur, baseListenerName);
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            let cleanedUp = false;
-            const __listener = () => {
-                if (cleanedUp) return;
-                cleanedUp = true;
-                if (tur && tur.listeners) {
-                    delete tur.listeners[listenerName];
-                }
-                if (
-                    activity &&
-                    activity.stage &&
-                    typeof activity.stage.removeEventListener === "function"
-                ) {
-                    activity.stage.removeEventListener(listenerName, __listener, false);
-                }
+            activity.logo.setClampListener("transposition", blk, turtle, () => {
                 const index = tur.singer.transpositionValues.lastIndexOf(transValue);
                 if (index !== -1) {
                     tur.singer.transpositionValues.splice(index, 1);
                 }
                 tur.singer.transposition = _addTransposition(tur.singer.transposition, -applied);
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
         }
 
         /**
@@ -688,36 +609,12 @@ function setupPitchActions(activity) {
             const tur = activity.turtles.ithTurtle(turtle);
             tur.singer.transpositionRatios.push(value);
 
-            const baseListenerName = "_transposition_ratio_" + turtle + "_" + blk;
-            const listenerName = getUniqueListenerName(tur, baseListenerName);
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            let cleanedUp = false;
-            const __listener = () => {
-                if (cleanedUp) return;
-                cleanedUp = true;
-                if (tur && tur.listeners) {
-                    delete tur.listeners[listenerName];
-                }
-                if (
-                    activity &&
-                    activity.stage &&
-                    typeof activity.stage.removeEventListener === "function"
-                ) {
-                    activity.stage.removeEventListener(listenerName, __listener, false);
-                }
+            activity.logo.setClampListener("transposition_ratio", blk, turtle, () => {
                 const index = tur.singer.transpositionRatios.lastIndexOf(value);
                 if (index !== -1) {
                     tur.singer.transpositionRatios.splice(index, 1);
                 }
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
         }
 
         /**
@@ -774,37 +671,14 @@ function setupPitchActions(activity) {
                 tur.singer.invertList.push(invertEntry);
             }
 
-            const baseListenerName = "_invert_" + turtle + "_" + blk;
-            const listenerName = getUniqueListenerName(tur, baseListenerName);
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            let cleanedUp = false;
-            const __listener = () => {
-                if (cleanedUp) return;
-                cleanedUp = true;
-                if (tur && tur.listeners) {
-                    delete tur.listeners[listenerName];
-                }
-                if (
-                    activity &&
-                    activity.stage &&
-                    typeof activity.stage.removeEventListener === "function"
-                ) {
-                    activity.stage.removeEventListener(listenerName, __listener, false);
-                }
+            activity.logo.setClampListener("invert", blk, turtle, () => {
                 if (invertEntry !== null) {
                     const index = tur.singer.invertList.lastIndexOf(invertEntry);
                     if (index !== -1) {
                         tur.singer.invertList.splice(index, 1);
                     }
                 }
-            };
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
         }
 
         /**
