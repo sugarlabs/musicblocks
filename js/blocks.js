@@ -4695,6 +4695,9 @@ class Blocks {
                         if (block.value === oldName) {
                             block.value = newName;
                             block.text.text = newName;
+                            if (block.label) {
+                                block.label.value = newName;
+                            }
                             blocksToUpdate.push(block);
                             renamedIds.push(idx);
                         }
@@ -4744,6 +4747,9 @@ class Blocks {
                         if (block.value === oldName) {
                             block.value = newName;
                             block.text.text = newName;
+                            if (block.label) {
+                                block.label.value = newName;
+                            }
                             blocksToUpdate.push(block);
                             renamedIds.push(idx);
                         }
@@ -4926,6 +4932,9 @@ class Blocks {
                 const blockValue = myBlock.value;
                 if (blockValue === oldName) {
                     myBlock.value = newName;
+                    if (myBlock.label) {
+                        myBlock.label.value = newName;
+                    }
                     let label = myBlock.value;
                     if (getTextWidth(label, "bold 20pt Sans") > TEXTWIDTH) {
                         label = label.slice(0, STRINGLEN) + "...";
