@@ -159,7 +159,8 @@ class Publisher {
             // you have the added chip here
             let arr = jQuery(".chips-initial").material_chip("data");
 
-            if (!(chip.tag in this.ChipTags)) arr.splice(arr.length - 1, 1);
+            if (!Object.prototype.hasOwnProperty.call(this.ChipTags, chip.tag))
+                arr.splice(arr.length - 1, 1);
             else chip.id = this.findTagWithName(chip.tag);
 
             if (arr.length > maxLength) arr = arr.slice(0, maxLength);
@@ -167,11 +168,8 @@ class Publisher {
             this.setTagInput(arr);
         });
 
-        jQuery(".chips").on("chip.delete", (e, chip) => {
+        jQuery(".chips").on("chip.delete", () => {
             let arr = jQuery(".chips-initial").material_chip("data");
-
-            if (!(chip.tag in this.ChipTags)) arr.splice(arr.length - 1, 1);
-            else chip.id = this.findTagWithName(chip.tag);
 
             this.setTagInput(arr);
         });
