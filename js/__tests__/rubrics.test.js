@@ -76,6 +76,38 @@ describe("rubrics.js test suite", () => {
             expect(result[turtlepIndex]).toBe(8);
         });
 
+        it.each([
+            ["setbpm3", "notesp"],
+            ["everybeatdonew", "notesp"],
+            ["scaledegree2", "pitchp"],
+            ["mapdrum", "tonep"],
+            ["decrescendo", "tonep"],
+            ["staccatofactor", "tonep"],
+            ["scrollxy", "turtlep"],
+            ["xor", "numberp"],
+            ["decrementOne", "boxp"],
+            ["loadHeapFromApp", "boxp"],
+            ["setDict2", "boxp"],
+            ["input", "sensorp"],
+            ["erasemedia", "mediap"],
+            ["newturtle", "micep"]
+        ])("counts the %s block toward %s", (name, palette) => {
+            const scores = analyzeProject({
+                blocks: { blockList: [{ name, connections: [0, 1, 1, null] }] }
+            });
+            expect(scores[PALS_INDEX_MAP.get(palette)]).toBeGreaterThan(0);
+        });
+
+        it.each(["decrescendo", "mapdrum", "setscalartransposition", "setturtle", "wrap"])(
+            "does not count an empty %s block",
+            name => {
+                const scores = analyzeProject({
+                    blocks: { blockList: [{ name, connections: [0, 1, null, 2] }] }
+                });
+                expect(scores.every(score => score === 0)).toBe(true);
+            }
+        );
+
         it("should ignore blocks in trash", () => {
             const activity = {
                 blocks: {

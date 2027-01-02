@@ -79,6 +79,12 @@ const TACAT = {
     setpitchnumberoffset: "pitchfactor",
     number2pitch: "pitchfactor",
     number2octave: "pitchfactor",
+    deltapitch2: "pitchfactor",
+    currentpitch: "pitchfactor",
+    pitchinhertz: "pitchfactor",
+    outputtools: "pitchfactor",
+    ytopitch: "pitchfactor",
+    customNote: "ignore",
 
     accidentalname: "ignore",
     eastindiansolfege: "ignore",
@@ -88,12 +94,16 @@ const TACAT = {
     invert1: "transpose",
     register: "transpose",
     settransposition: "transpose",
+    setscalartransposition: "transpose",
     setratio: "transpose",
     accidental: "pitch",
     hertz: "pitch",
     pitchnumber: "pitch",
     scaledegree: "pitch",
     steppitch: "pitch",
+    scaledegree2: "pitch",
+    nthmodalpitch: "pitch",
+    custompitch: "pitch",
     pitch: "pitch",
 
     // matrix palette
@@ -118,6 +128,15 @@ const TACAT = {
     pitchstaircase: "ignore",
     rhythmruler2: "ignore",
     matrix: "ignore",
+    meterwidget: "ignore",
+    sampler: "ignore",
+    oscilloscope: "ignore",
+    chordbuilder: "ignore",
+    arpeggiomatrix: "ignore",
+    legobricks: "ignore",
+    reflection: "ignore",
+    aidebugger: "ignore",
+    aimusic: "ignore",
     status: "ignore",
 
     // rhythm palette
@@ -144,11 +163,16 @@ const TACAT = {
     notecounter: "rhythmfactor",
     elapsednotes: "rhythmfactor",
     elapsednotes2: "rhythmfactor",
+    notecounter2: "rhythmfactor",
+    currentmeter: "rhythmfactor",
     drift: "rhythmfactor",
     offbeatdo: "rhythm",
     onbeatdo: "rhythm",
+    everybeatdo: "rhythm",
+    everybeatdonew: "rhythm",
     setmasterbpm2: "rhythm",
     setmasterbpm: "rhythm",
+    setbpm3: "rhythm",
     setbpm2: "rhythm",
     setbpm: "rhythm",
     pickup: "rhythm",
@@ -156,8 +180,8 @@ const TACAT = {
 
     // tone palette
 
-    staccatofactor: "tonefactor",
-    slurfactor: "tonefactor",
+    staccatofactor: "tone",
+    slurfactor: "tone",
     amsynth: "ignore",
     fmsynth: "ignore",
     duosynth: "ignore",
@@ -177,6 +201,13 @@ const TACAT = {
     voicename: "tone",
     settimbre: "tone",
     settemperament: "tone",
+    setdefaultinstrument: "tone",
+    customsample: "tone",
+    audiofile: "ignore",
+    temperamentname: "ignore",
+    temperament1: "ignore",
+    octavespace: "ignore",
+    definefrequency: "ignore",
 
     // interval palette
 
@@ -196,15 +227,20 @@ const TACAT = {
     definemode: "pitchchord",
     movable: "pitchchord",
     modelength: "pitchfactor",
+    currentmode: "pitchfactor",
+    temperamentlength: "pitchfactor",
     key: "pitchchord",
     setkey2: "pitchchord",
 
     // drum palette
 
     drumname: "ignore",
+    noisename: "ignore",
     effectsname: "ignore",
     setdrum: "tone",
     playdrum: "tone",
+    playnoise: "tone",
+    mapdrum: "tone",
 
     // turtle palette
 
@@ -218,6 +254,9 @@ const TACAT = {
     arc: "arc",
     setheading: "setxy",
     setxy: "setxy",
+    scrollxy: "setxy",
+    wrap: "setxy",
+    wrapmode: "ignore",
     right: "forward",
     left: "forward",
     back: "forward",
@@ -254,6 +293,10 @@ const TACAT = {
     greater: "boolean",
     less: "boolean",
     equal: "boolean",
+    not_equal_to: "boolean",
+    less_than_or_equal_to: "boolean",
+    greater_than_or_equal_to: "boolean",
+    xor: "boolean",
     boolean: "boolean",
 
     // numbers palette
@@ -268,6 +311,8 @@ const TACAT = {
     neg: "number",
     minus: "number",
     plus: "number",
+    distance: "number",
+    clampNumber: "number",
     oneOf: "random",
     random: "random",
     number: "ignore",
@@ -276,6 +321,7 @@ const TACAT = {
 
     incrementOne: "box",
     increment: "box",
+    decrementOne: "box",
     box: "ignore",
     namedbox: "ignore",
     storein2: "box",
@@ -302,7 +348,7 @@ const TACAT = {
 
     // heap palette
 
-    loaHeapFromApp: "box",
+    loadHeapFromApp: "box",
     saveHeapToApp: "box",
     showHeap: "box",
     heapLength: "box",
@@ -314,10 +360,20 @@ const TACAT = {
     setHeapEntry: "box",
     pop: "box",
     push: "box",
+    heap: "box",
+    reverseHeap: "box",
+    setHeap: "programming",
 
     // dictionary palette
     getDict: "box",
     setDict: "box",
+    dictionary: "box",
+    getDict2: "box",
+    setDict2: "box",
+    turtlekey: "ignore",
+    loadDict: "programming",
+    saveDict: "programming",
+    setDictionary: "programming",
 
     // media palette
 
@@ -328,6 +384,7 @@ const TACAT = {
     width: "ignore",
     height: "ignore",
     stopplayback: "ignore",
+    erasemedia: "media",
     playback: "ignore",
     speak: "media",
     camera: "ignore",
@@ -367,6 +424,7 @@ const TACAT = {
     nopOneArgBlock: "ignore",
     nopTwoArgBlock: "ignore",
     nopThreeArgBlock: "ignore",
+    nopFourArgBlock: "ignore",
     openpalette: "programming",
     deleteblock: "programming",
     moveblock: "programming",
@@ -382,6 +440,11 @@ const TACAT = {
     wait: "ignore",
     comment: "ignore",
     print: "ignore",
+    debugger: "ignore",
+    grid: "ignore",
+    float2string: "ignore",
+    recordnotation: "ignore",
+    savemxml: "ignore",
 
     // sensors palette
 
@@ -398,6 +461,12 @@ const TACAT = {
     mousebutton: "sensor",
     toascii: "sensor",
     keyboard: "sensor",
+    input: "sensor",
+    inputvalue: "sensor",
+    mycursorover: "sensor",
+    mycursorout: "sensor",
+    mycursordown: "sensor",
+    mycursorup: "sensor",
 
     // mice palette
 
@@ -416,16 +485,26 @@ const TACAT = {
     turtlename: "ignore",
     setturtlename: "mice",
     setturtlename2: "mice",
+    newturtle: "mice",
+    foundturtle: "mice",
+    setturtle: "mice",
+    setturtlecolor: "mice",
+    nthturtle: "mice",
+    turtlecount: "mice",
+    turtleheap: "mice",
 
     // volume palette
 
     notevolumefactor: "tone",
+    synthvolumefactor: "tone",
+    setpanning: "tone",
     setsynthvolume2: "tone",
     setsynthvolume: "tone",
     setnotevolume: "tone",
     setnotevolume2: "tone",
     articulation: "tone",
-    crescendo: "tone"
+    crescendo: "tone",
+    decrescendo: "tone"
 };
 
 /**
@@ -584,6 +663,11 @@ const analyzeProject = activity => {
             case "slur":
             case "swing":
             case "crescendo":
+            case "decrescendo":
+            case "mapdrum":
+            case "setscalartransposition":
+            case "setturtle":
+            case "wrap":
             case "setnotevolume2":
             case "vibrato":
             case "tremolo":
