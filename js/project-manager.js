@@ -1047,53 +1047,71 @@ class ProjectManager {
         // A run pressed while the old project was loading must not start the new one.
         that._cancelPendingRun();
 
-        // Clear the Git tracking for the new project — mirrors the
-        // same cleanup done in activity.js _afterDelete (which is only
-        // reached via a different code path).
-        const gitKeys = [
-            "mbGitRepoName",
-            "mbGitHashedKey",
-            "mbGitDisplayName",
-            "mbGitLastSavedHash",
-            "mbGitCurrentSha",
-            "mbGitCurrentDraftId",
-            "mbGitCurrentProjectId"
-        ];
-        for (const key of gitKeys) {
-            _removeGitKey(that.storage, key);
-        }
-        if (that.gitDropdownUI && typeof that.gitDropdownUI.clearForNewProject === "function") {
-            that.gitDropdownUI.clearForNewProject();
-        } else if (that.gitDropdownUI && typeof that.gitDropdownUI._syncMenuState === "function") {
-            that.gitDropdownUI._syncMenuState();
-        }
+        const clearGitState = () => {
+            const gitKeys = [
+                "mbGitRepoName",
+                "mbGitHashedKey",
+                "mbGitDisplayName",
+                "mbGitLastSavedHash",
+                "mbGitCurrentSha",
+                "mbGitCurrentDraftId",
+                "mbGitCurrentProjectId"
+            ];
+            for (const key of gitKeys) {
+                _removeGitKey(that.storage, key);
+            }
+            if (that.gitDropdownUI && typeof that.gitDropdownUI.clearForNewProject === "function") {
+                that.gitDropdownUI.clearForNewProject();
+            } else if (
+                that.gitDropdownUI &&
+                typeof that.gitDropdownUI._syncMenuState === "function"
+            ) {
+                that.gitDropdownUI._syncMenuState();
+            }
+        };
+
+        const hasPlanet = that.planet !== undefined && that.planet.planet !== null;
+        const isTrackedProject =
+            hasPlanet && Boolean(that.planet.getCurrentGitRepoData?.()?.repoName);
 
         if (
-            that.planet !== undefined &&
-            that.planet.planet !== null &&
-            that.planet.getCurrentProjectName() !== _("My Project")
+            hasPlanet &&
+            (that.planet.getCurrentProjectName() !== _("My Project") || isTrackedProject)
         ) {
             // Save the current project before switching away from it.
             that.planet.saveLocally();
-            // Create the new project slot and clear the canvas synchronously.
-            that.planet.initialiseNewProject();
-            // _loadStart is async: it fires loadNewBlocks and then emits
-            // "finishedLoading". We save the NEW project only after that
-            // event fires so we capture the fresh start blocks, not stale data.
-            const loadPromise = pm._loadStart(that);
-            if (loadPromise && typeof loadPromise.then === "function") {
-                loadPromise
-                    .then(() => {
-                        that.planet.saveLocally();
-                    })
-                    .catch(() => {
-                        // Best-effort — ignore if _loadStart rejects unexpectedly.
-                        that.planet.saveLocally();
-                    });
+            const startNewProject = () => {
+                // Clear git state after CurrentProject switches so _syncMenuState()
+                // and _loadStart() see the new untracked project slot.
+                clearGitState();
+                // _loadStart is async: it fires loadNewBlocks and then emits
+                // "finishedLoading". We save the NEW project only after that
+                // event fires so we capture the fresh start blocks, not stale data.
+                const loadPromise = pm._loadStart(that);
+                if (loadPromise && typeof loadPromise.then === "function") {
+                    loadPromise
+                        .then(() => {
+                            that.planet.saveLocally();
+                        })
+                        .catch(() => {
+                            // Best-effort — ignore if _loadStart rejects unexpectedly.
+                            that.planet.saveLocally();
+                        });
+                } else {
+                    that.planet.saveLocally();
+                }
+            };
+            // Create the new project slot before clearing git state or loading blocks.
+            const initResult = that.planet.initialiseNewProject();
+            if (initResult && typeof initResult.then === "function") {
+                initResult.then(startNewProject, e => {
+                    ErrorHandler.recoverable(e, { operation: "planetInitialiseNewProject" });
+                });
             } else {
-                that.planet.saveLocally();
+                startNewProject();
             }
         } else {
+            clearGitState();
             that.toolbar.closeAuxToolbar((act, resize) => act._showHideAuxMenu(resize));
 
             setTimeout(() => {
