@@ -315,7 +315,7 @@ describe("parseTemperamentJson", () => {
 
     it("accepts rounding noise in the first ratio but rejects a shifted starting pitch", () => {
         const makeJson = first => JSON.stringify({ pitchNumber: 1, ratios: [first, 2] });
-        expect(() => parseTemperamentJson(makeJson(1.0000005))).not.toThrow();
+        expect(parseTemperamentJson(makeJson(1.0000005)).ratios).toEqual([1.0000005, 2]);
         expect(() => parseTemperamentJson(makeJson(1.000002))).toThrow("invalid ratios");
     });
 
