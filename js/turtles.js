@@ -458,6 +458,20 @@ class Turtles {
     get scale() {
         return this._scale;
     }
+
+    /**
+     * @returns {Number} screen above the drawing, in CSS pixels
+     */
+    get topMargin() {
+        return this._topMargin;
+    }
+
+    /**
+     * @returns {Number} screen above and below the drawing, in CSS pixels
+     */
+    get marginHeight() {
+        return this._topMargin + this._bottomMargin;
+    }
 }
 
 /**
@@ -799,6 +813,8 @@ Turtles.TurtlesView = class {
      */
     constructor() {
         this._scale = 1.0; // scale factor in [0, 1]
+        this._topMargin = 0; // screen above the drawing, in CSS pixels
+        this._bottomMargin = 0; // screen below the drawing, in CSS pixels
         this._w = 1200; // stage width
         this._h = 900; // stage height
 
@@ -901,19 +917,28 @@ Turtles.TurtlesView = class {
      * @param {Number} w - width
      * @param {Number} h - height
      * @param {Number} scale - scale factor in [0, 1]
+     * @param {Number} top - screen above the drawing, in CSS pixels
+     * @param {Number} bottom - screen below the drawing, in CSS pixels
      * @returns {void}
      */
-    doScale(w, h, scale) {
+    doScale(w, h, scale, top = 0, bottom = 0) {
         if (this._locked) {
-            this._queue = [w, h, scale];
+            this._queue = [w, h, scale, top, bottom];
         } else {
             this._queue = [];
             // Keep the zoom of a collapsed drawing.
             const zoom = this.stage.scaleX / this._scale;
             this._scale = scale;
             this._w = w / scale;
-            this._h = h / scale;
+            this._h = (h - top - bottom) / scale;
             this.setStageScale(zoom);
+
+            // A collapsed drawing stays where it is.
+            if (!this._isShrunk) {
+                this.deltaY(top - this._topMargin);
+            }
+            this._topMargin = top;
+            this._bottomMargin = bottom;
 
             // The same position in the drawing is now another one on the stage.
             for (let i = 0; i < this.getTurtleCount(); i++) {
@@ -992,7 +1017,7 @@ Turtles.TurtlesView = class {
      * @returns {Number} inverted y coordinate
      */
     _invertY(y) {
-        return this._canvasHeight() / (2.0 * this._scale) - y;
+        return (this._canvasHeight() - this.marginHeight) / (2.0 * this._scale) - y;
     }
 
     /**
@@ -1363,7 +1388,7 @@ Turtles.TurtlesView = class {
             turtlesStage.removeAllEventListeners("mousedown");
 
             turtlesStage.x = 0;
-            turtlesStage.y = 0;
+            turtlesStage.y = this._topMargin;
             this._isShrunk = false;
 
             for (let i = 0; i < this.getTurtleCount(); i++) {
@@ -1437,10 +1462,10 @@ Turtles.TurtlesView = class {
                     });
                 });
             this._locked = false;
-            if (this._queue && this._queue.length === 3 && typeof this.doScale === "function") {
-                const [w, h, scale] = this._queue;
+            if (this._queue && this._queue.length === 5 && typeof this.doScale === "function") {
+                const [w, h, scale, top, bottom] = this._queue;
                 this._queue = [];
-                this.doScale(w, h, scale);
+                this.doScale(w, h, scale, top, bottom);
             }
         };
 
@@ -1455,7 +1480,7 @@ Turtles.TurtlesView = class {
 
             // Update the canvas dimensions
             this._w = newCanvasWidth / this._scale;
-            this._h = newCanvasHeight / this._scale;
+            this._h = (newCanvasHeight - this.marginHeight) / this._scale;
 
             // Calculate new SVG container dimensions
             // const dx = newCanvasWidth - 20;
@@ -1532,19 +1557,21 @@ Turtles.TurtlesView = class {
 
                 this._expandedBoundary = new createjs.Bitmap(img);
                 this._expandedBoundary.x = 0;
-                this._expandedBoundary.y = 55 + LEADING;
+                this._expandedBoundary.y = 55 + LEADING - this._topMargin / this._scale;
                 this._expandedBoundary.visible = !this._isShrunk;
                 borderContainer.addChild(this._expandedBoundary);
                 __makeBoundary2(currentBuildId);
             };
 
+            // This boundary goes around the whole screen, also around the margins.
+            const screenHeight = this._h + this.marginHeight / this._scale;
             const dx = this._w - 5;
-            const dy = this._h - 55 - LEADING;
+            const dy = screenHeight - 55 - LEADING;
             img.src =
                 "data:image/svg+xml;base64," +
                 window.btoa(
                     base64Encode(
-                        MBOUNDARY.replace("HEIGHT", this._h)
+                        MBOUNDARY.replace("HEIGHT", screenHeight)
                             .replace("WIDTH", this._w)
                             .replace("Y", 10 / CONTAINERSCALEFACTOR)
                             .replace("X", 10 / CONTAINERSCALEFACTOR)

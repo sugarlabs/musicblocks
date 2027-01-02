@@ -523,7 +523,9 @@ class MusicBlocks {
         if (!canvas || !canvas.height || !scale) {
             return 0;
         }
-        return -1 * (canvas.height / globalActivity.turtleBlocksScale / (2.0 * scale));
+        const height =
+            canvas.height / globalActivity.turtleBlocksScale - globalActivity.turtles.marginHeight;
+        return (-1 * height) / (2.0 * scale);
     }
 
     get CAMERA() {

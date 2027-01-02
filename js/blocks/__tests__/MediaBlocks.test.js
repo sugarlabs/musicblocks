@@ -175,6 +175,7 @@ dummyActivity.turtles = {
         return this.getTurtle(turtle);
     },
     _canvas: { width: 800, height: 600 },
+    marginHeight: 0,
     scale: 1
 };
 
@@ -335,6 +336,22 @@ describe("setupMediaBlocks", () => {
         ])("%s returns CSS units (%d)", (name, expected) => {
             expect(createdBlocks[name].arg()).toEqual(expected);
             expect(createdBlocks[name].updateParameter()).toEqual(toFixed2(expected));
+        });
+
+        it.each([
+            ["toppos", 500],
+            ["bottompos", -500],
+            ["height", 1000]
+        ])("%s leaves out the screen above and below a shrunk drawing (%d)", (name, expected) => {
+            activity.turtles.marginHeight = 100;
+            activity.turtles.scale = 0.5;
+            try {
+                expect(createdBlocks[name].arg()).toEqual(expected);
+                expect(createdBlocks[name].updateParameter()).toEqual(toFixed2(expected));
+            } finally {
+                activity.turtles.marginHeight = 0;
+                activity.turtles.scale = 1;
+            }
         });
     });
 

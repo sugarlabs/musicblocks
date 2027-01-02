@@ -10,7 +10,7 @@
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
 const { loadActivitySandbox } = require("./helpers/activity-vm-sandbox");
-const { getDrawingScale } = require("../utils/play-only-mode");
+const { getDrawingArea } = require("../utils/play-only-mode");
 
 // This test only exercises Activity's own toolbar-delegation methods, so
 // setupProjectManager stays mocked (the shared helper's default) rather than
@@ -19,7 +19,7 @@ const { getDrawingScale } = require("../utils/play-only-mode");
 const loadActivityClass = (overrides = {}) =>
     loadActivitySandbox({
         overrides: {
-            getDrawingScale,
+            getDrawingArea,
             createjs: {
                 Tween: {
                     hasActiveTweens: jest.fn(() => false)
@@ -205,10 +205,13 @@ describe("Activity Toolbar Integration", () => {
     });
 
     test.each([
-        ["shrinks the drawing and its grids to fit a phone", 390, 844, 0.325, 1200],
-        ["leaves them at full size on a large screen", 1280, 800, 1, 1280]
-    ])("_onResize %s", (_, width, height, scale, paperWidth) => {
-        const originalSize = [window.outerWidth, window.outerHeight];
+        // The paper is as high as the screen without the toolbar and the floating buttons.
+        ["shrinks the drawing and its grids to fit a phone", 390, 844, [0.325, 64, 72], 1200, 2178],
+        ["leaves them at full size on a large screen", 1280, 800, [1, 0, 0], 1280, 800]
+    ])("_onResize %s", (_, width, height, area, paperWidth, paperHeight) => {
+        const [scale, top, bottom] = area;
+        const originalSize = [window.innerWidth, window.innerHeight];
+        const originalOuterHeight = window.outerHeight;
         const canvas = { width: 0, height: 0, style: {} };
         const overlayCanvas = { width: 0, height: 0 };
         const makeBitmap = () => ({ x: 0, y: 0 });
@@ -234,21 +237,25 @@ describe("Activity Toolbar Integration", () => {
         );
 
         try {
-            // Without platform detection, the size comes from the outer window.
-            window.outerWidth = width;
-            window.outerHeight = height;
+            window.innerWidth = width;
+            window.innerHeight = height;
+            // The address bar of the browser is not part of the page.
+            window.outerHeight = height + 129;
             activity._onResize(true);
         } finally {
-            [window.outerWidth, window.outerHeight] = originalSize;
+            [window.innerWidth, window.innerHeight] = originalSize;
+            window.outerHeight = originalOuterHeight;
         }
 
-        expect(activity.turtles.doScale).toHaveBeenCalledWith(width, height, scale);
-        expect(overlayCanvas.width).toBe(paperWidth);
-        // The middle of the 1200x900 grid is still the middle of the screen.
+        expect(activity.turtles.doScale).toHaveBeenCalledWith(width, height, ...area);
+        expect(overlayCanvas).toEqual({ width: paperWidth, height: paperHeight });
+        // The middle of the 1200x900 grid is the middle of the drawing.
         const grid = activity.gridContainer;
         expect(grid.scaleX).toBeCloseTo(scale);
         expect(grid.x + (activity.cartesianBitmap.x + 600) * grid.scaleX).toBeCloseTo(width / 2);
-        expect(grid.y + (activity.cartesianBitmap.y + 450) * grid.scaleY).toBeCloseTo(height / 2);
+        expect(grid.y + (activity.cartesianBitmap.y + 450) * grid.scaleY).toBeCloseTo(
+            (top + height - bottom) / 2
+        );
     });
 
     test("getStageX returns units of the drawing when it is shrunk to fit the screen", () => {
@@ -1462,27 +1469,27 @@ describe("Activity Toolbar Integration", () => {
             expect(mockMyCanvas.height).toBe(1080);
         });
 
-        test("handleResize uses outerWidth and outerHeight when platform.androidWebkit is true", () => {
+        test("handleResize leaves out the address bar on Android", () => {
             Object.defineProperty(document, "hidden", { value: false, configurable: true });
             window.platform = { androidWebkit: true };
             global.platform = window.platform;
-            window.innerWidth = 800;
-            window.innerHeight = 600;
-            window.outerWidth = 1080;
-            window.outerHeight = 1920;
+            window.innerWidth = 411;
+            window.innerHeight = 783;
+            window.outerWidth = 412;
+            window.outerHeight = 912;
 
             mockHideContents.click.mockClear();
             resizeActivity.refreshCanvas = jest.fn();
             resizeActivity._handleOrientationChangeResize();
 
-            expect(mockContainer.style.width).toBe("1080px");
-            expect(mockContainer.style.height).toBe("1920px");
-            expect(mockMyCanvas.width).toBe(1080);
-            expect(mockMyCanvas.height).toBe(1920);
-            expect(mockCanvas.width).toBe(1080);
-            expect(mockCanvas.height).toBe(1920);
-            expect(mockCanvasHolder.width).toBe(1080);
-            expect(mockCanvasHolder.height).toBe(1920);
+            expect(mockContainer.style.width).toBe("411px");
+            expect(mockContainer.style.height).toBe("783px");
+            expect(mockMyCanvas.width).toBe(411);
+            expect(mockMyCanvas.height).toBe(783);
+            expect(mockCanvas.width).toBe(411);
+            expect(mockCanvas.height).toBe(783);
+            expect(mockCanvasHolder.width).toBe(411);
+            expect(mockCanvasHolder.height).toBe(783);
             expect(mockHideContents.click).toHaveBeenCalled();
             expect(resizeActivity.refreshCanvas).toHaveBeenCalled();
         });

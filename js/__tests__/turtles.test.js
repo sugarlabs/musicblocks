@@ -342,6 +342,8 @@ describe("Coordinate Conversion", () => {
         mixinPrototypes(turtles);
         turtles._canvas = activityMock.canvas;
         turtles._scale = 1.0;
+        turtles._topMargin = 0;
+        turtles._bottomMargin = 0;
     });
 
     describe("screenX2turtleX", () => {
@@ -561,6 +563,8 @@ describe("doScale", () => {
         turtles._stage = activityMock.turtleContainer;
         turtles._turtleList = [];
         turtles._scale = 1.0;
+        turtles._topMargin = 0;
+        turtles._bottomMargin = 0;
         turtles._locked = false;
         turtles._queue = [];
         turtles._backgroundColor = "#ffffff";
@@ -580,7 +584,7 @@ describe("doScale", () => {
         turtles._locked = true;
         turtles.doScale(800, 600, 2.0);
 
-        expect(turtles._queue).toEqual([800, 600, 2.0]);
+        expect(turtles._queue).toEqual([800, 600, 2.0, 0, 0]);
     });
 
     test("should not change scale when locked", () => {
@@ -592,7 +596,7 @@ describe("doScale", () => {
     });
 
     test("should clear queue when applying a new scale while unlocked", () => {
-        turtles._queue = [640, 480, 1.5];
+        turtles._queue = [640, 480, 1.5, 0, 0];
         turtles._locked = false;
         turtles.doScale(800, 600, 2.0);
 
@@ -628,6 +632,37 @@ describe("doScale", () => {
         // On the screen: 400 and 200 units from the center, times the scale.
         expect(turtle.container.x * 0.325).toBeCloseTo(390 / 2 + 400 * 0.325);
         expect(turtle.container.y * 0.325).toBeCloseTo(844 / 2 + 200 * 0.325);
+    });
+
+    test("should place the drawing between the toolbar and the floating buttons", () => {
+        const turtle = { x: 0, y: 0, container: { x: 0, y: 0 } };
+        turtles._turtleList = [turtle];
+        activityMock.canvas.width = 390;
+        activityMock.canvas.height = 844;
+        turtles.stage.y = 55; // the auxiliary toolbar is open
+
+        turtles.doScale(390, 844, 0.325, 64, 72);
+
+        expect(turtles.stage.y).toBe(55 + 64);
+        expect(turtles._h * 0.325).toBeCloseTo(844 - 64 - 72);
+        expect(turtle.container.y).toBeCloseTo(turtles._h / 2);
+
+        // The same size again does not move it further, a large screen moves it back.
+        turtles.doScale(390, 844, 0.325, 64, 72);
+        expect(turtles.stage.y).toBe(55 + 64);
+        turtles.doScale(1200, 900, 1);
+        expect(turtles.stage.y).toBe(55);
+    });
+
+    test("should not move a collapsed drawing", () => {
+        turtles._isShrunk = true;
+        turtles.stage.y = 70;
+
+        turtles.doScale(390, 844, 0.325, 64, 72);
+
+        expect(turtles.stage.y).toBe(70);
+        expect(turtles.topMargin).toBe(64);
+        expect(turtles.marginHeight).toBe(64 + 72);
     });
 });
 
@@ -744,6 +779,8 @@ describe("aux toolbar collapse and expand", () => {
         mixinPrototypes(turtles);
         turtles._stage = activityMock.stage;
         turtles._scale = 1.0;
+        turtles._topMargin = 0;
+        turtles._bottomMargin = 0;
         turtles._w = 1200;
         turtles._h = 900;
         turtles.hideMenu = jest.fn();
@@ -920,6 +957,16 @@ describe("aux toolbar collapse and expand", () => {
         handler("mousedown")({ stageX: 300, stageY: 100 });
         handler("pressmove")({ stageX: 2000, stageY: 100 });
         expect(activityMock.stage.x).toBeCloseTo((390 * 3) / 4);
+    });
+
+    test("expand puts a shrunk drawing back below the toolbar", () => {
+        turtles._topMargin = 64;
+
+        turtles.collapse();
+        turtles.expand();
+
+        expect(activityMock.stage.x).toBe(0);
+        expect(activityMock.stage.y).toBe(64);
     });
 
     test("collapse does not resize widget windows when auxiliary toolbar is already hidden", () => {
@@ -1140,8 +1187,8 @@ describe("aux toolbar collapse and expand", () => {
             expect(turtles._locked).toBe(true);
 
             // While locked, a doScale call arrives and gets queued
-            turtles.doScale(800, 600, 2.0);
-            expect(turtles._queue).toEqual([800, 600, 2.0]);
+            turtles.doScale(800, 600, 2.0, 20, 40);
+            expect(turtles._queue).toEqual([800, 600, 2.0, 20, 40]);
             expect(turtles._scale).not.toBe(2.0);
 
             // First image loads -> calls __makeBoundary2
@@ -1152,7 +1199,7 @@ describe("aux toolbar collapse and expand", () => {
             expect(turtles._queue).toEqual([]);
             expect(turtles._scale).toBe(2.0);
             expect(turtles._w).toBe(400); // 800 / 2.0
-            expect(turtles._h).toBe(300); // 600 / 2.0
+            expect(turtles._h).toBe(270); // (600 - 20 - 40) / 2.0
         } finally {
             global.platformColor = originalPlatformColor;
             global.makeKeyboardAccessible = originalMakeKeyboardAccessible;
