@@ -82,6 +82,34 @@ function setupRhythmBlockPaletteBlocks(activity) {
             return;
         }
 
+        // The turtle waits only until the last note starts, then runs the next block on
+        // Tone.Transport (see Logo.runFromBlock). A timer due at that moment can fire after
+        // the next block, so in a Repeat the next pass of this block starts first and the
+        // late note clears that pass's note state. Tone runs events that fall due together
+        // in the order they were scheduled, and the notes are scheduled before the next
+        // block, so on the same clock the last note always plays first.
+        const tur = activity.turtles.ithTurtle(turtle);
+        const transport = logo.synth?.transport;
+        if (
+            timeout > 0 &&
+            logo.turtleDelay === 0 &&
+            transport?.isAvailable &&
+            transport.isClockRunning &&
+            tur._transportTime !== null &&
+            tur._transportTime !== undefined
+        ) {
+            const generation = tur.runGeneration;
+            transport.schedule(
+                () => {
+                    if (!logo.stopTurtle && tur.runGeneration === generation) {
+                        processNote();
+                    }
+                },
+                Math.max(tur._transportTime + timeout / 1000, transport.seconds)
+            );
+            return;
+        }
+
         logo._timerManager.setGuardedTimeout(processNote, timeout, () => logo.stopTurtle);
     };
 
