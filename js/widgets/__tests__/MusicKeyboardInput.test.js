@@ -336,6 +336,21 @@ describe("MusicKeyboardInput", () => {
             expect(first.startTime).toBe(second.startTime);
         });
 
+        test("_isSoundHeldByMidi reports only sounds a MIDI session still holds", async () => {
+            const keyboard = makeKeyboard();
+            const send = await connect(keyboard);
+
+            expect(keyboard._isSoundHeldByMidi("piano", "C4")).toBe(false);
+
+            send([NOTE_ON, C4, 100]);
+            expect(keyboard._isSoundHeldByMidi("piano", "C4")).toBe(true);
+            expect(keyboard._isSoundHeldByMidi("piano", "E4")).toBe(false);
+            expect(keyboard._isSoundHeldByMidi("guitar", "C4")).toBe(false);
+
+            send([NOTE_OFF, C4, 0]);
+            expect(keyboard._isSoundHeldByMidi("piano", "C4")).toBe(false);
+        });
+
         test("ignores a note off for a key it did not start", async () => {
             const keyboard = makeKeyboard();
             const send = await connect(keyboard);
@@ -905,6 +920,500 @@ describe("MusicKeyboardInput", () => {
             expect(second.activity.logo.synth.stopSound).toHaveBeenCalledWith(0, "piano", "C4");
             expect(first._notesPlayed).toHaveLength(0);
             expect(second._notesPlayed).toHaveLength(1);
+        });
+
+        test("attaches a listener to an input connected after MIDI starts", async () => {
+            const keyboard = makeKeyboard();
+            const { access, inputs, stateChange } = makeHotplugAccess();
+            navigator.requestMIDIAccess = jest.fn().mockResolvedValue(access);
+
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(keyboard.midiON).toBe(false);
+            expect(keyboard.activity.textMsg).toHaveBeenCalledWith("No MIDI device found.", 3000);
+
+            const late = makeInput("late");
+            inputs.set("late", late);
+            stateChange();
+
+            expect(late.addEventListener).toHaveBeenCalledWith("midimessage", expect.any(Function));
+            expect(keyboard.midiON).toBe(true);
+            expect(keyboard.midiButton.style.background).toBe("#00FF00");
+            expect(keyboard.activity.textMsg).toHaveBeenCalledWith("MIDI device present.", 3000);
+
+            late.send([NOTE_ON, C4, 100]);
+            jest.advanceTimersByTime(500);
+            late.send([NOTE_OFF, C4, 0]);
+
+            expect(keyboard.activity.logo.synth.trigger).toHaveBeenCalledWith(
+                0,
+                "C4",
+                1,
+                "piano",
+                null,
+                null
+            );
+            expect(keyboard._notesPlayed).toHaveLength(1);
+            expect(keyboard._notesPlayed[0]).toMatchObject({
+                noteOctave: "C4",
+                duration: 0.25
+            });
+        });
+
+        test("detaches the listener and updates state when an input disconnects", async () => {
+            const keyboard = makeKeyboard();
+            const { access, inputs, stateChange } = makeHotplugAccess();
+            const input = makeInput("in0");
+            inputs.set("in0", input);
+            navigator.requestMIDIAccess = jest.fn().mockResolvedValue(access);
+
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(input.addEventListener).toHaveBeenCalledTimes(1);
+            expect(keyboard.midiON).toBe(true);
+
+            input.state = "disconnected";
+            stateChange();
+
+            expect(input.removeEventListener).toHaveBeenCalledWith(
+                "midimessage",
+                expect.any(Function)
+            );
+            expect(keyboard.midiON).toBe(false);
+            expect(keyboard.midiButton.style.background).toBe("");
+            expect(keyboard.activity.textMsg).toHaveBeenCalledWith("No MIDI device found.", 3000);
+
+            input.send([NOTE_ON, C4, 100]);
+            expect(keyboard.activity.logo.synth.trigger).not.toHaveBeenCalled();
+        });
+
+        test("reconnects an input that comes back with a new port object", async () => {
+            const keyboard = makeKeyboard();
+            const { access, inputs, stateChange } = makeHotplugAccess();
+            const first = makeInput("in0");
+            inputs.set("in0", first);
+            navigator.requestMIDIAccess = jest.fn().mockResolvedValue(access);
+
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            first.state = "disconnected";
+            stateChange();
+            expect(first.removeEventListener).toHaveBeenCalledTimes(1);
+
+            const replacement = makeInput("in0");
+            inputs.set("in0", replacement);
+            stateChange();
+
+            expect(replacement.addEventListener).toHaveBeenCalledWith(
+                "midimessage",
+                expect.any(Function)
+            );
+            expect(keyboard.midiON).toBe(true);
+            replacement.send([NOTE_ON, C4, 100]);
+            expect(keyboard.activity.logo.synth.trigger).toHaveBeenCalledWith(
+                0,
+                "C4",
+                1,
+                "piano",
+                null,
+                null
+            );
+        });
+
+        test("keeps a physical-key-held note sounding when a MIDI input disconnects", async () => {
+            const keyboard = makeKeyboard();
+            keyboard.addKeyboardShortcuts();
+            const { access, inputs, stateChange } = makeHotplugAccess();
+            const first = makeInput("in0");
+            inputs.set("in0", first);
+            navigator.requestMIDIAccess = jest.fn().mockResolvedValue(access);
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            first.send([NOTE_ON, C4, 100]);
+            first.send([NOTE_ON, E4, 100]);
+            // Physical key 65 (A key on the keyboard row) holds C4 as well.
+            keyboard._boundKeyDown({ keyCode: 65 });
+            expect(keyboard._activePhysicalKeys().some(k => k.noteOctave === "C4")).toBe(true);
+
+            first.state = "disconnected";
+            stateChange();
+
+            expect(keyboard.activity.logo.synth.stopSound).not.toHaveBeenCalledWith(
+                0,
+                "piano",
+                "C4"
+            );
+            expect(keyboard.activity.logo.synth.stopSound).toHaveBeenCalledWith(0, "piano", "E4");
+            expect(document.getElementById("whiteRow0").style.backgroundColor).toBe("orange");
+            expect(document.getElementById("whiteRow2").style.backgroundColor).toBe("white");
+        });
+
+        test("keeps hot-plug working after MIDI is clicked again", async () => {
+            const keyboard = makeKeyboard();
+            const { access, inputs, stateChange } = makeHotplugAccess();
+            const first = makeInput("in0");
+            inputs.set("in0", first);
+            navigator.requestMIDIAccess = jest.fn().mockResolvedValue(access);
+
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(keyboard.midiON).toBe(true);
+
+            // Clicking the MIDI button again re-runs doMIDI while already active.
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            const late = makeInput("late");
+            inputs.set("late", late);
+            stateChange();
+            expect(late.addEventListener).toHaveBeenCalledWith("midimessage", expect.any(Function));
+
+            late.send([NOTE_ON, C4, 100]);
+            expect(keyboard.activity.logo.synth.trigger).toHaveBeenCalledWith(
+                0,
+                "C4",
+                1,
+                "piano",
+                null,
+                null
+            );
+        });
+
+        test("releases active pointers before rebuilding keys on an octave shift", () => {
+            const keyboard = makeKeyboard();
+            keyboard.octaves = [4, 4, 4];
+            keyboard.noteNames = ["C", "D", "E"];
+            keyboard.keyboardDiv = document.createElement("div");
+            const order = [];
+            keyboard._releaseActiveNotes = jest.fn(() => order.push("notes"));
+            keyboard._releaseActivePointers = jest.fn(() => order.push("pointers"));
+            keyboard._createKeyboard = jest.fn(() => order.push("create"));
+
+            keyboard.shiftOctave(1);
+
+            expect(keyboard._releaseActivePointers).toHaveBeenCalledTimes(1);
+            expect(order).toEqual(["notes", "pointers", "create"]);
+
+            // Still rebuilds cleanly if pointer tracking is not installed.
+            keyboard._releaseActivePointers = undefined;
+            expect(() => keyboard.shiftOctave(1)).not.toThrow();
+            expect(keyboard._createKeyboard).toHaveBeenCalledTimes(2);
+        });
+
+        test("keeps a pitch sounding on MIDI disconnect when a pointer holds it on another key", async () => {
+            const keyboard = makeKeyboard();
+            const { access, inputs, stateChange } = makeHotplugAccess();
+            const input = makeInput("in0");
+            inputs.set("in0", input);
+            navigator.requestMIDIAccess = jest.fn().mockResolvedValue(access);
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            input.send([NOTE_ON, C4, 100]);
+            keyboard._activePointerKeys = () => [
+                { id: "whiteRow5", voice: "piano", noteOctave: "C4" }
+            ];
+
+            input.state = "disconnected";
+            stateChange();
+
+            expect(keyboard.activity.logo.synth.stopSound).not.toHaveBeenCalledWith(
+                0,
+                "piano",
+                "C4"
+            );
+            expect(document.getElementById("whiteRow0").style.backgroundColor).toBe("white");
+            expect(keyboard._notesPlayed).toHaveLength(0);
+        });
+
+        test("restores a black key color on MIDI disconnect when only its sound is held", async () => {
+            const keyboard = makeKeyboard();
+            const blackKey = document.createElement("td");
+            blackKey.id = "blackRow0";
+            document.body.append(blackKey);
+
+            const { access, inputs, stateChange } = makeHotplugAccess();
+            const input = makeInput("in0");
+            inputs.set("in0", input);
+            navigator.requestMIDIAccess = jest.fn().mockResolvedValue(access);
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            const sharpPitch = generateNoteNames(12)[1] + "4";
+            keyboard.noteToKeyMap[sharpPitch] = "blackRow0";
+            keyboard.noteMapper.blackRow0 = sharpPitch;
+            keyboard.instrumentMapper.blackRow0 = "piano";
+
+            input.send([NOTE_ON, 61, 100]);
+            expect(blackKey.style.backgroundColor).toBe(platformColor.orange);
+
+            keyboard._activePointerKeys = () => [
+                { id: "whiteRow7", voice: "piano", noteOctave: sharpPitch }
+            ];
+            input.state = "disconnected";
+            stateChange();
+
+            expect(keyboard.activity.logo.synth.stopSound).not.toHaveBeenCalledWith(
+                0,
+                "piano",
+                sharpPitch
+            );
+            expect(blackKey.style.backgroundColor).toBe("black");
+        });
+
+        test("tolerates missing elements when clearing a pitch-only hold on disconnect", async () => {
+            const keyboard = makeKeyboard();
+            const { access, inputs, stateChange } = makeHotplugAccess();
+            const input = makeInput("in0");
+            inputs.set("in0", input);
+            navigator.requestMIDIAccess = jest.fn().mockResolvedValue(access);
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            input.send([NOTE_ON, C4, 100]);
+            keyboard._activePointerKeys = () => [
+                { id: "whiteRow8", voice: "piano", noteOctave: "C4" }
+            ];
+            document.getElementById("whiteRow0").remove();
+
+            input.state = "disconnected";
+            expect(() => stateChange()).not.toThrow();
+            expect(keyboard.activity.logo.synth.stopSound).not.toHaveBeenCalledWith(
+                0,
+                "piano",
+                "C4"
+            );
+
+            // Without a key lookup helper the sound check still runs safely.
+            input.state = "connected";
+            stateChange();
+            input.send([NOTE_ON, E4, 100]);
+            keyboard._activePointerKeys = () => [
+                { id: "whiteRow8", voice: "piano", noteOctave: "E4" }
+            ];
+            keyboard._mkbEl = null;
+            input.state = "disconnected";
+            expect(() => stateChange()).not.toThrow();
+            expect(keyboard.activity.logo.synth.stopSound).not.toHaveBeenCalledWith(
+                0,
+                "piano",
+                "E4"
+            );
+        });
+
+        test("keeps highlight on disconnect when another input holds the key and pointer holds sound", async () => {
+            const keyboard = makeKeyboard();
+            const { access, inputs, stateChange } = makeHotplugAccess();
+            const first = makeInput("in0");
+            const second = makeInput("in1");
+            inputs.set("in0", first);
+            inputs.set("in1", second);
+            navigator.requestMIDIAccess = jest.fn().mockResolvedValue(access);
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            first.send([NOTE_ON, C4, 100]);
+            second.send([NOTE_ON, C4, 100]);
+
+            // Pointer holds C4's sound on a different key, not whiteRow0 itself.
+            keyboard._activePointerKeys = () => [
+                { id: "whiteRow9", voice: "piano", noteOctave: "C4" }
+            ];
+            first.state = "disconnected";
+            stateChange();
+
+            expect(document.getElementById("whiteRow0").style.backgroundColor).toBe(
+                platformColor.orange
+            );
+            expect(keyboard.activity.logo.synth.stopSound).not.toHaveBeenCalledWith(
+                0,
+                "piano",
+                "C4"
+            );
+        });
+
+        test("stops only sound on disconnect when pointer holds the key at another pitch", async () => {
+            const keyboard = makeKeyboard();
+            const { access, inputs, stateChange } = makeHotplugAccess();
+            const first = makeInput("in0");
+            const second = makeInput("in1");
+            inputs.set("in0", first);
+            inputs.set("in1", second);
+            navigator.requestMIDIAccess = jest.fn().mockResolvedValue(access);
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            first.send([NOTE_ON, C4, 100]);
+            // Another input holds E4 (same voice, different pitch) on the same key layout.
+            second.send([NOTE_ON, E4, 100]);
+
+            // Octave shift moved whiteRow0's current pitch, but pointer still holds the key.
+            keyboard._activePointerKeys = () => [
+                { id: "whiteRow0", voice: "piano", noteOctave: "C5" }
+            ];
+            first.state = "disconnected";
+            stateChange();
+
+            expect(keyboard.activity.logo.synth.stopSound).toHaveBeenCalledWith(0, "piano", "C4");
+            expect(keyboard.activity.logo.synth.stopSound).not.toHaveBeenCalledWith(
+                0,
+                "piano",
+                "E4"
+            );
+            expect(document.getElementById("whiteRow0").style.backgroundColor).toBe(
+                platformColor.orange
+            );
+        });
+
+        test("stops neither key nor sound on disconnect when pointer holds key and another input holds pitch", async () => {
+            const keyboard = makeKeyboard();
+            const { access, inputs, stateChange } = makeHotplugAccess();
+            const first = makeInput("in0");
+            const second = makeInput("in1");
+            inputs.set("in0", first);
+            inputs.set("in1", second);
+            navigator.requestMIDIAccess = jest.fn().mockResolvedValue(access);
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            first.send([NOTE_ON, C4, 100]);
+            second.send([NOTE_ON, C4, 100]);
+
+            keyboard._activePointerKeys = () => [
+                { id: "whiteRow0", voice: "piano", noteOctave: "C5" }
+            ];
+            first.state = "disconnected";
+            stateChange();
+
+            expect(keyboard.activity.logo.synth.stopSound).not.toHaveBeenCalled();
+            expect(document.getElementById("whiteRow0").style.backgroundColor).toBe(
+                platformColor.orange
+            );
+        });
+
+        test("releases disconnected MIDI effects when pointer tracking is unavailable", async () => {
+            const keyboard = makeKeyboard();
+            const { access, inputs, stateChange } = makeHotplugAccess();
+            const input = makeInput("in0");
+            inputs.set("in0", input);
+            navigator.requestMIDIAccess = jest.fn().mockResolvedValue(access);
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            input.send([NOTE_ON, C4, 100]);
+            keyboard._activePointerKeys = undefined;
+            input.state = "disconnected";
+            stateChange();
+
+            expect(keyboard.activity.logo.synth.stopSound).toHaveBeenCalledWith(0, "piano", "C4");
+            expect(document.getElementById("whiteRow0").style.backgroundColor).toBe("white");
+        });
+
+        test("announces MIDI status on statechange only when the input set changes", async () => {
+            const keyboard = makeKeyboard();
+            const { access, inputs, stateChange } = makeHotplugAccess();
+            navigator.requestMIDIAccess = jest.fn().mockResolvedValue(access);
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(keyboard.activity.textMsg).toHaveBeenLastCalledWith(
+                "No MIDI device found.",
+                3000
+            );
+            keyboard.activity.textMsg.mockClear();
+
+            // No input changes: statechange still updates state but stays quiet.
+            stateChange();
+            expect(keyboard.activity.textMsg).not.toHaveBeenCalled();
+            expect(keyboard.midiON).toBe(false);
+
+            const late = makeInput("late");
+            inputs.set("late", late);
+            stateChange();
+            expect(keyboard.activity.textMsg).toHaveBeenLastCalledWith(
+                "MIDI device present.",
+                3000
+            );
+            keyboard.activity.textMsg.mockClear();
+
+            stateChange();
+            expect(keyboard.activity.textMsg).not.toHaveBeenCalled();
+            expect(keyboard.midiON).toBe(true);
+
+            // Explicit MIDI requests still announce status even without changes.
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(keyboard.activity.textMsg).toHaveBeenCalledWith("MIDI device present.", 3000);
+        });
+
+        test("skips state sync without inputs and rebuilds missing input tracking on statechange", async () => {
+            const keyboard = makeKeyboard();
+            const { access, inputs, stateChange } = makeHotplugAccess();
+            const input = makeInput("in0");
+            inputs.set("in0", input);
+            navigator.requestMIDIAccess = jest.fn().mockResolvedValue(access);
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            keyboard.midiAccess.inputs = null;
+            stateChange();
+            expect(input.removeEventListener).not.toHaveBeenCalled();
+            expect(keyboard.midiON).toBe(true);
+
+            keyboard.midiAccess.inputs = inputs;
+            keyboard._midiInputs = null;
+            const late = makeInput("late");
+            inputs.set("late", late);
+            stateChange();
+
+            expect(late.addEventListener).toHaveBeenCalledWith("midimessage", expect.any(Function));
+            expect(keyboard.midiON).toBe(true);
+        });
+
+        test("keeps active MIDI status when a later access request fails", async () => {
+            const keyboard = makeKeyboard();
+            const { access, inputs } = makeHotplugAccess();
+            const first = makeInput("in0");
+            inputs.set("in0", first);
+            navigator.requestMIDIAccess = jest
+                .fn()
+                .mockResolvedValueOnce(access)
+                .mockRejectedValueOnce(new Error("denied"));
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(keyboard.midiON).toBe(true);
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(keyboard.activity.errorMsg).toHaveBeenCalledWith(
+                "Failed to get MIDI access in browser.",
+                3000
+            );
+            expect(keyboard.midiON).toBe(true);
+            expect(first.addEventListener).toHaveBeenCalledTimes(1);
         });
     });
 

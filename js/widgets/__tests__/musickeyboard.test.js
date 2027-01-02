@@ -1520,6 +1520,163 @@ describe("MusicKeyboard widgetWindow.onclose & event cleanup", () => {
             }
         );
 
+        test("shiftOctave records and clears a pointer hold without stopping a MIDI-held sound", async () => {
+            const { keyboard, keys, fire } = setupPointers();
+            keyboard.layout = keyboard.displayLayout.map((item, i) => ({
+                ...item,
+                objId: keys[i].id
+            }));
+            keyboard.octaves = [4, 4, 4];
+            keyboard.noteNames = ["C", "D", "E"];
+            keyboard.midiButton = { style: {} };
+            keyboard.activity.textMsg = jest.fn();
+            keyboard.activity.errorMsg = jest.fn();
+            keyboard._mkbEl = id => keys.find(k => k.id === id) || null;
+
+            let midiMessage;
+            const input = {
+                state: "connected",
+                addEventListener: (type, fn) => {
+                    if (type === "midimessage") midiMessage = fn;
+                },
+                removeEventListener: jest.fn()
+            };
+            const midiAccess = {
+                inputs: new Map([["in0", input]]),
+                addEventListener: jest.fn(),
+                removeEventListener: jest.fn()
+            };
+            const origRequestMIDIAccess = navigator.requestMIDIAccess;
+            navigator.requestMIDIAccess = jest.fn().mockResolvedValue(midiAccess);
+
+            try {
+                keyboard.doMIDI();
+                await Promise.resolve();
+                await Promise.resolve();
+
+                const startedPitch = keyboard.noteMapper[keys[0].id];
+                const voice = keyboard.instrumentMapper[keys[0].id];
+                midiMessage({ data: [0x90, 60, 100], currentTarget: input });
+                fire(0, "pointerdown", 1);
+
+                const synth = keyboard.activity.logo.synth;
+                synth.stopSound.mockClear();
+                keyboard._createKeyboard = jest.fn();
+                keyboard.keyboardDiv = document.createElement("div");
+
+                keyboard.shiftOctave(1);
+
+                expect(keyboard._createKeyboard).toHaveBeenCalledTimes(1);
+                expect(keyboard._activePointerKeys()).toEqual([]);
+                expect(keyboard._notesPlayed).toHaveLength(1);
+                expect(keyboard._notesPlayed[0].noteOctave).toBe(startedPitch);
+                expect(synth.stopSound).not.toHaveBeenCalled();
+
+                // Once MIDI releases the note too, nothing else holds it and it stops.
+                midiMessage({ data: [0x80, 60, 0], currentTarget: input });
+                expect(synth.stopSound).toHaveBeenCalledWith(0, voice, startedPitch);
+            } finally {
+                MusicKeyboardInput.closeSession(keyboard);
+                navigator.requestMIDIAccess = origRequestMIDIAccess;
+            }
+        });
+
+        test("pointer release stops sound when MIDI hold tracking is unavailable", () => {
+            const { keyboard, keys, fire } = setupPointers();
+            keyboard._isSoundHeldByMidi = undefined;
+            const synth = mockActivity.logo.synth;
+            synth.stopSound.mockClear();
+
+            fire(0, "pointerdown", 1);
+            fire(0, "pointerup", 1);
+
+            expect(synth.stopSound).toHaveBeenCalledWith(
+                0,
+                "electronic synth",
+                keyboard.noteMapper[keys[0].id]
+            );
+        });
+
+        test("shiftOctave releases held pointers at their press-time pitch before rebuilding", () => {
+            const { keyboard, keys, fire } = setupPointers();
+            keyboard.octaves = [4, 4, 4];
+            keyboard.noteNames = ["C", "D", "E"];
+            keyboard.keyboardDiv = document.createElement("div");
+            keyboard._createKeyboard = jest.fn(() => {
+                keyboard.noteMapper = { whiteRow0: "C5", whiteRow1: "D5", whiteRow2: "E5" };
+            });
+            const synth = mockActivity.logo.synth;
+            synth.stopSound.mockClear();
+
+            fire(0, "pointerdown", 1);
+            const startedPitch = keyboard.noteMapper[keys[0].id];
+
+            keyboard.shiftOctave(1);
+
+            expect(keyboard._createKeyboard).toHaveBeenCalledTimes(1);
+            expect(keyboard._activePointerKeys()).toEqual([]);
+            expect(synth.stopSound).toHaveBeenCalledWith(0, "electronic synth", startedPitch);
+            expect(synth.stopSound).not.toHaveBeenCalledWith(0, "electronic synth", "C5");
+            expect(keyboard._notesPlayed).toHaveLength(1);
+            expect(keyboard._notesPlayed[0].noteOctave).toBe(startedPitch);
+
+            // Releasing again when nothing is held is a no-op.
+            keyboard._releaseActivePointers();
+            expect(keyboard._notesPlayed).toHaveLength(1);
+        });
+
+        test("pointer tracking tolerates missing voice and note mappers", () => {
+            const keyboard = new MusicKeyboard(mockActivity);
+            const element = {
+                id: "whiteRow0",
+                style: {},
+                listeners: {},
+                addEventListener(type, fn) {
+                    this.listeners[type] = fn;
+                },
+                setPointerCapture: jest.fn()
+            };
+            keyboard.instrumentMapper = undefined;
+            keyboard.noteMapper = undefined;
+            keyboard._addKeyPointerHandlers(element, jest.fn(), jest.fn());
+
+            element.listeners.pointerdown({ pointerId: 7, preventDefault: jest.fn() });
+
+            expect(keyboard._activePointerKeys()).toEqual([
+                { id: "whiteRow0", voice: undefined, noteOctave: undefined }
+            ]);
+
+            element.listeners.pointerup({ pointerId: 7 });
+            expect(keyboard._activePointerKeys()).toEqual([]);
+        });
+
+        test("_activePointerKeys reports each held pointer's press-time pitch", () => {
+            const { keyboard, keys, fire } = setupPointers();
+
+            expect(keyboard._activePointerKeys()).toEqual([]);
+
+            fire(0, "pointerdown", 1);
+            fire(1, "pointerdown", 2);
+
+            const startedPitch0 = keyboard.noteMapper[keys[0].id];
+            const startedPitch1 = keyboard.noteMapper[keys[1].id];
+
+            // Simulate an octave shift updating the key-to-pitch mapping.
+            keyboard.noteMapper[keys[0].id] = "C5";
+            keyboard.noteMapper[keys[1].id] = "D5";
+
+            expect(keyboard._activePointerKeys()).toEqual([
+                { id: "whiteRow0", voice: "electronic synth", noteOctave: startedPitch0 },
+                { id: "whiteRow1", voice: "electronic synth", noteOctave: startedPitch1 }
+            ]);
+
+            fire(0, "pointerup", 1);
+
+            expect(keyboard._activePointerKeys()).toEqual([
+                { id: "whiteRow1", voice: "electronic synth", noteOctave: startedPitch1 }
+            ]);
+        });
+
         test("ignores unknown and repeated pointer releases", () => {
             const { keyboard, fire } = setupPointers();
 
