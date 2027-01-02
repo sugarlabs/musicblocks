@@ -1263,9 +1263,12 @@ class AST2BlockList {
                             blockList,
                             parentBlockNumber
                         );
-                    } else if (argConfig.type === "ValueExpression" || arg.name === "box") {
-                        // Handle value expressions (like storein2), and a box block, which can
-                        // supply the value of any argument
+                    } else if (
+                        argConfig.type === "ValueExpression" ||
+                        ["box", "pop", "indexHeap"].includes(arg.name)
+                    ) {
+                        // Handle value expressions (like storein2), and a box or heap block,
+                        // which can supply the value of any argument
                         vspaces += _addNthValueArgToBlockList(
                             arg,
                             i + 1,

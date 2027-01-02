@@ -70,6 +70,24 @@ describe("AST2BlockList Class", () => {
         expect(args.map(block => block[1][1]?.value ?? nameOf(block))).toEqual(values);
     });
 
+    test.each([
+        ["await mouse.popHeap()", "pop"],
+        ["await mouse.getHeapEntry(2)", "indexHeap"]
+    ])("should keep %s used as a dictionary key", (call, name) => {
+        const code = `
+        new Mouse(async mouse => {
+            await mouse.setValue(${call}, 4);
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+
+        const AST = acorn.parse(code, { ecmaVersion: 2020 });
+        const blocks = AST2BlockList.toBlockList(AST, config);
+        const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+
+        expect(blocks.map(nameOf)).toContain(name);
+    });
+
     // Test calling unsupported function should throw an error.
     test("should throw error for unsupported call", () => {
         const code = `
