@@ -178,6 +178,30 @@ class TrashController {
                 }
             }
         } else if (restoredBlock.name === "action") {
+            // Bring back the loose do blocks that went to the trash with it,
+            // with their arguments. Skip any it no longer holds: one with its
+            // own trash entry (Delete all) comes back with that entry, one
+            // restored since then and docked into a stack stays with that stack,
+            // and one a newer action took since then goes back with that action.
+            const ownEntries = new Set(activity.blocks.trashStacks.map(String));
+            const callers = (restoredBlock.trashedCallers ?? [])
+                .filter(group => {
+                    const caller = activity.blocks.blockList[group[0]];
+                    return (
+                        caller?.trash &&
+                        caller.trashedWith === restoredBlock &&
+                        (caller.connections[0] ?? null) === null &&
+                        !ownEntries.has(String(group[0]))
+                    );
+                })
+                .flat()
+                .filter(b => activity.blocks.blockList[b]?.trash);
+            for (const b of callers) {
+                activity.blocks.blockList[b].trash = false;
+                activity.blocks.blockList[b].show();
+            }
+            restoredBlock.trashedCallers = [];
+
             const actionArg = activity.blocks.blockList[restoredBlock.connections[1]];
             if (actionArg !== null && actionArg !== undefined) {
                 let label;
@@ -199,8 +223,8 @@ class TrashController {
                         actionArg.label.value = translatedName;
                     }
                     actionArg.container.updateCache();
-                    for (let b = 0; b < activity.blocks.dragGroup.length; b++) {
-                        const me = activity.blocks.blockList[activity.blocks.dragGroup[b]];
+                    for (const b of [...activity.blocks.dragGroup, ...callers]) {
+                        const me = activity.blocks.blockList[b];
                         if (
                             ["nameddo", "nameddoArg", "namedcalc", "namedcalcArg"].includes(
                                 me.name
@@ -218,6 +242,21 @@ class TrashController {
                             me.overrideName = label;
                             me.regenerateArtwork();
                             me.container.updateCache();
+                        } else if (["do", "doArg", "calc", "calcArg"].includes(me.name)) {
+                            // These hold the name in a text block in their first slot.
+                            const nameBlock = activity.blocks.blockList[me.connections[1]];
+                            if (nameBlock?.name === "text" && nameBlock.value === oldName) {
+                                nameBlock.value = uniqueName;
+                                // The editor reopens with the input it kept, if any.
+                                if (nameBlock.label) {
+                                    nameBlock.label.value = uniqueName;
+                                }
+                                nameBlock.text.text =
+                                    uniqueName.length > 8
+                                        ? uniqueName.slice(0, 7) + "..."
+                                        : uniqueName;
+                                nameBlock.container.updateCache();
+                            }
                         }
                     }
                 }

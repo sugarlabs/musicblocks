@@ -3601,6 +3601,67 @@ describe("Blocks Foundation", () => {
                 expect(() => run(blocks)).not.toThrow();
             });
 
+            it("deleteActionBlock hides a loose do block for the action and keeps it for restore", async () => {
+                mockActivity.palettes.removeActionPrototype = jest.fn();
+                const nameddo = connections => ({
+                    name: "nameddo",
+                    privateData: "chorus",
+                    trash: false,
+                    connections,
+                    hide: jest.fn()
+                });
+                const loose = nameddo([null, null]);
+                const docked = nameddo([5, null]);
+                blocks.blockList = [
+                    { name: "action", trash: false, connections: [null, 1, null] },
+                    { name: "text", value: "chorus", trash: false },
+                    loose,
+                    docked
+                ];
+                const action = blocks.blockList[0];
+
+                await blocks.deleteActionBlock(action);
+
+                expect(loose.trash).toBe(true);
+                expect(loose.hide).toHaveBeenCalled();
+                expect(docked.trash).toBe(false);
+                expect(docked.hide).not.toHaveBeenCalled();
+                expect(action.trashedCallers.map(group => group.map(Number))).toEqual([[2]]);
+                expect(loose.trashedWith).toBe(action);
+                expect(docked.trashedWith).toBeUndefined();
+            });
+
+            it("deleteActionBlock hides the argument blocks of a loose do block with it", async () => {
+                mockActivity.palettes.removeActionPrototype = jest.fn();
+                const block = (name, connections, extra) => ({
+                    name,
+                    trash: false,
+                    connections,
+                    hide: jest.fn(),
+                    ...extra
+                });
+                blocks.blockList = [
+                    block("action", [null, 1, null]),
+                    block("text", [0], { value: "chorus" }),
+                    block("nameddoArg", [null, 3, null], { privateData: "chorus" }),
+                    block("number", [2], { value: 4 }),
+                    block("do", [null, 5, null]),
+                    block("text", [4], { value: "chorus" })
+                ];
+                const action = blocks.blockList[0];
+
+                await blocks.deleteActionBlock(action);
+
+                for (const id of [2, 3, 4, 5]) {
+                    expect(blocks.blockList[id].trash).toBe(true);
+                    expect(blocks.blockList[id].hide).toHaveBeenCalled();
+                }
+                expect(action.trashedCallers.map(group => group.map(Number))).toEqual([
+                    [2, 3],
+                    [4, 5]
+                ]);
+            });
+
             it("deleteActionBlock skips the empty slot", async () => {
                 mockActivity.palettes.removeActionPrototype = jest.fn();
                 blocks.blockList.push({ name: "text", value: "chorus", trash: false });
@@ -10244,6 +10305,50 @@ describe("Spatial grid indexing", () => {
             expect(trimBlocks.disposeBlock).toHaveBeenCalledWith(1000);
             expect(trimBlocks.disposeBlock).toHaveBeenCalledWith(1);
             expect(trimBlocks.disposeBlock).toHaveBeenCalledWith(1001);
+        });
+
+        it("disposes the loose do blocks an evicted action still holds", () => {
+            const trimBlocks = new Blocks(mockActivity);
+            const action = { trash: true, connections: [null] };
+            const newerAction = { trash: true, connections: [null] };
+            const block = (trash, parent = null, trashedWith = action) => ({
+                trash,
+                connections: [parent],
+                trashedWith
+            });
+
+            // 0 is the evicted action; 700 has a trash entry of its own, and
+            // the newer action 99 took 1000 after it was restored.
+            trimBlocks.trashStacks = [...Array.from({ length: 100 }, (_, i) => i), 700];
+            action.trashedCallers = [[500, 501], [600], [700], [800], [1000, 1001]];
+            newerAction.trashedCallers = [[1000, 1001]];
+            trimBlocks.blockList = {
+                0: action,
+                99: newerAction,
+                500: block(true),
+                501: block(true, 500),
+                600: block(false),
+                700: block(true),
+                800: block(true, 900),
+                1000: block(true, null, newerAction),
+                1001: block(true, 1000, newerAction)
+            };
+            trimBlocks.actionHistory = [
+                { type: "move", blockId: 500 },
+                { type: "move", blockId: 600 }
+            ];
+            trimBlocks.redoActionHistory = [];
+            trimBlocks.findDragGroup = jest.fn(root => {
+                trimBlocks.dragGroup = [root];
+            });
+            trimBlocks.disposeBlock = jest.fn();
+
+            trimBlocks.trimTrashHistory();
+
+            expect(trimBlocks.disposeBlock.mock.calls.map(([id]) => Number(id))).toEqual([
+                0, 500, 501
+            ]);
+            expect(trimBlocks.actionHistory).toEqual([{ type: "move", blockId: 600 }]);
         });
 
         it("keeps retained trash history restorable after trimming", async () => {

@@ -390,6 +390,163 @@ describe("TrashController.restoreTrashById", () => {
         expect(activity.blocks.newNameddoBlock).toHaveBeenCalledWith("action1", false, false);
     });
 
+    test("brings back the loose do blocks deleted with an action", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.actionArgId = { value: "chorus" };
+        const loose = { ...makeBlock({ name: "nameddo" }), privateData: "chorus" };
+        // Delete all also gave this one its own trash entry, which restores it.
+        const ownEntry = { ...makeBlock({ name: "nameddo" }), privateData: "chorus" };
+        activity.blocks.blockList.looseId = loose;
+        activity.blocks.blockList.ownEntryId = ownEntry;
+        const block = makeBlock({ name: "action", connections: [null, "actionArgId"] });
+        block.trashedCallers = [["looseId"], ["ownEntryId"]];
+        loose.trashedWith = ownEntry.trashedWith = block;
+        activity.blocks.blockList.blk1 = block;
+        activity.blocks.trashStacks = ["blk1", "ownEntryId"];
+
+        new TrashController(activity).restoreTrashById("blk1");
+
+        expect(loose.trash).toBe(false);
+        expect(loose.show).toHaveBeenCalled();
+        expect(ownEntry.trash).toBe(true);
+        expect(ownEntry.show).not.toHaveBeenCalled();
+        expect(block.trashedCallers).toEqual([]);
+    });
+
+    test("leaves the arguments of a do block with its own trash entry in the trash", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.actionArgId = { value: "chorus" };
+        const caller = makeBlock({ name: "do" });
+        const callerName = { ...makeBlock({ name: "text" }), value: "chorus" };
+        const loose = makeBlock({ name: "do" });
+        const looseName = { ...makeBlock({ name: "text" }), value: "chorus" };
+        Object.assign(activity.blocks.blockList, { caller, callerName, loose, looseName });
+        const block = makeBlock({ name: "action", connections: [null, "actionArgId"] });
+        block.trashedCallers = [
+            ["caller", "callerName"],
+            ["loose", "looseName"]
+        ];
+        caller.trashedWith = loose.trashedWith = block;
+        activity.blocks.blockList.blk1 = block;
+        // Delete all gave the caller its own entry, but not the text in it.
+        activity.blocks.trashStacks = ["blk1", "caller"];
+
+        new TrashController(activity).restoreTrashById("blk1");
+
+        expect(caller.trash).toBe(true);
+        expect(callerName.trash).toBe(true);
+        expect(callerName.show).not.toHaveBeenCalled();
+        expect(loose.trash).toBe(false);
+        expect(looseName.trash).toBe(false);
+        expect(looseName.show).toHaveBeenCalled();
+    });
+
+    test("leaves a do block docked into a trashed stack since then with that stack", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.actionArgId = { value: "chorus" };
+        // Restored on its own after Delete all, then docked into a stack
+        // that went to the trash later.
+        const docked = makeBlock({ name: "do", connections: ["stackId", "dockedName", null] });
+        const dockedName = { ...makeBlock({ name: "text" }), value: "chorus" };
+        Object.assign(activity.blocks.blockList, { docked, dockedName });
+        const block = makeBlock({ name: "action", connections: [null, "actionArgId"] });
+        block.trashedCallers = [["docked", "dockedName"]];
+        docked.trashedWith = block;
+        activity.blocks.blockList.blk1 = block;
+        activity.blocks.trashStacks = ["blk1", "stackId"];
+
+        new TrashController(activity).restoreTrashById("blk1");
+
+        expect(docked.trash).toBe(true);
+        expect(docked.show).not.toHaveBeenCalled();
+        expect(dockedName.trash).toBe(true);
+        expect(dockedName.show).not.toHaveBeenCalled();
+    });
+
+    test("leaves a do block a newer action took in the trash with that action", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.actionArgId = { value: "chorus" };
+        // Restored on its own after Delete all, then taken by a newer
+        // action with the same name, which is still in the trash.
+        const newer = makeBlock({ name: "action" });
+        const taken = { ...makeBlock({ name: "nameddoArg" }), privateData: "chorus" };
+        taken.trashedWith = newer;
+        activity.blocks.blockList.taken = taken;
+        const block = makeBlock({ name: "action", connections: [null, "actionArgId"] });
+        block.trashedCallers = [["taken"]];
+        activity.blocks.blockList.blk1 = block;
+        activity.blocks.trashStacks = ["blk1"];
+
+        new TrashController(activity).restoreTrashById("blk1");
+
+        expect(taken.trash).toBe(true);
+        expect(taken.show).not.toHaveBeenCalled();
+    });
+
+    test("renames a loose do block brought back with an action that gets a new name", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.actionArgId = {
+            value: "chorus",
+            text: { text: "" },
+            label: null,
+            container: { updateCache: jest.fn() }
+        };
+        const loose = {
+            ...makeBlock({ name: "nameddo" }),
+            privateData: "chorus",
+            value: "chorus",
+            text: { text: "chorus" },
+            container: { cache: jest.fn(), bitmapCache: null, updateCache: jest.fn() }
+        };
+        activity.blocks.blockList.looseId = loose;
+        const block = makeBlock({ name: "action", connections: [null, "actionArgId"] });
+        block.trashedCallers = [["looseId"]];
+        loose.trashedWith = block;
+        activity.blocks.blockList.blk1 = block;
+        activity.blocks.trashStacks = ["blk1"];
+        activity.blocks.findUniqueActionName.mockReturnValue("chorus1");
+
+        new TrashController(activity).restoreTrashById("blk1");
+
+        expect(loose.privateData).toBe("chorus1");
+        expect(loose.text.text).toBe("chorus1");
+        expect(activity.blocks.newNameddoBlock).toHaveBeenCalledWith("chorus1", false, false);
+    });
+
+    test("renames the name input of a loose do block brought back with an action that gets a new name", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.actionArgId = {
+            value: "chorus",
+            text: { text: "" },
+            label: null,
+            container: { updateCache: jest.fn() }
+        };
+        const loose = makeBlock({ name: "do", connections: [null, "looseName", null] });
+        const looseName = {
+            ...makeBlock({ name: "text", connections: ["loose"] }),
+            value: "chorus",
+            text: { text: "chorus" },
+            // The name was typed in, so the block kept its input.
+            label: { value: "chorus" },
+            container: { updateCache: jest.fn() }
+        };
+        Object.assign(activity.blocks.blockList, { loose, looseName });
+        const block = makeBlock({ name: "action", connections: [null, "actionArgId"] });
+        block.trashedCallers = [["loose", "looseName"]];
+        loose.trashedWith = block;
+        activity.blocks.blockList.blk1 = block;
+        activity.blocks.trashStacks = ["blk1"];
+        activity.blocks.findUniqueActionName.mockReturnValue("chorus1");
+
+        new TrashController(activity).restoreTrashById("blk1");
+
+        expect(loose.trash).toBe(false);
+        expect(looseName.value).toBe("chorus1");
+        expect(looseName.text.text).toBe("chorus1");
+        expect(looseName.label.value).toBe("chorus1");
+        expect(looseName.container.updateCache).toHaveBeenCalled();
+    });
+
     test("restores a trashed action block with no argument block without throwing", () => {
         const activity = makeActivity();
         const block = makeBlock({ name: "action", connections: [null, null] });

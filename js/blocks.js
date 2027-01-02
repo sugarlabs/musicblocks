@@ -8984,6 +8984,12 @@ class Blocks {
             const actionArg = this.blockList[myBlock.connections[1]];
             if (actionArg) {
                 const actionName = actionArg.value;
+                /** Loose do blocks for this action go to the trash with it, and
+                    come back when it is restored (see trash-controller). Each
+                    entry is a do block followed by the blocks attached to it.
+                    The do block keeps the last action that took it, in
+                    trashedWith, since another action may take it later. */
+                myBlock.trashedCallers = [];
                 /** Look for any "orphan" action blocks. */
                 for (const blk of Object.keys(this.blockList)) {
                     const thisBlock = this.blockList[blk];
@@ -9054,11 +9060,15 @@ class Blocks {
                     }
 
                     if (blockValue === actionName) {
-                        thisBlock.trash = true;
-                        if (argBlock !== null) {
-                            argBlock.hide();
-                            argBlock.trash = true;
+                        // Take its name and argument blocks along with it.
+                        this.findDragGroup(Number(blk));
+                        const group = this.dragGroup.slice();
+                        for (const b of group) {
+                            this.blockList[b].trash = true;
+                            this.blockList[b].hide();
                         }
+                        myBlock.trashedCallers.push(group);
+                        thisBlock.trashedWith = myBlock;
                     }
                 }
 
@@ -9629,9 +9639,26 @@ class Blocks {
 
                 this.findDragGroup(removed);
                 const evictedGroup = Array.from(this.dragGroup);
+                // An action also holds the loose do blocks deleted with it.
+                // Free the ones it still holds; leave any restored since then,
+                // given their own trash entry or taken by a newer action.
+                const ownEntries = new Set(this.trashStacks.map(String));
+                const evictedAction = this.blockList[removed];
+                const callers = (evictedAction?.trashedCallers ?? [])
+                    .filter(group => {
+                        const caller = this.blockList[group[0]];
+                        return (
+                            caller?.trash &&
+                            caller.trashedWith === evictedAction &&
+                            (caller.connections[0] ?? null) === null &&
+                            !ownEntries.has(String(group[0]))
+                        );
+                    })
+                    .flat()
+                    .filter(b => this.blockList[b]?.trash);
                 // Bulk trash records string IDs; undo/redo can record numbers.
                 // Move history also references dock parents and displaced blocks.
-                const evictedIds = new Set([removed, ...evictedGroup].map(String));
+                const evictedIds = new Set([removed, ...evictedGroup, ...callers].map(String));
                 const isStillRestorable = action =>
                     ![
                         action.blockId,
@@ -9653,8 +9680,8 @@ class Blocks {
                     }
                 }
 
-                for (let i = 0; i < evictedGroup.length; i++) {
-                    this.disposeBlock(evictedGroup[i]);
+                for (const b of [...evictedGroup, ...callers]) {
+                    this.disposeBlock(b);
                 }
             }
         };
