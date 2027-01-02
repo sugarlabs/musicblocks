@@ -1424,11 +1424,11 @@ describe("MusicKeyboard widgetWindow.onclose & event cleanup", () => {
                 return element;
             });
 
-            const fire = (index, type, pointerId) => {
+            const fire = (index, type, pointerId, extra = {}) => {
                 const handler = keys[index].addEventListener.mock.calls.find(
                     call => call[0] === type
                 )[1];
-                handler({ pointerId, preventDefault: jest.fn() });
+                handler({ pointerId, preventDefault: jest.fn(), ...extra });
             };
 
             return { keyboard, keys, fire };
@@ -1464,6 +1464,37 @@ describe("MusicKeyboard widgetWindow.onclose & event cleanup", () => {
             expect(keyboard._notesPlayed).toHaveLength(2);
             expect(keyboard._notesPlayed[1].objId).toBe(keys[second].id);
             expect(keys[second].style.backgroundColor).toBe("white");
+        });
+
+        test("scrolling the keys stops the preview without recording a note", () => {
+            const { keyboard, keys, fire } = setupPointers();
+            const touch = { pointerType: "touch", clientX: 200, clientY: 80 };
+            fire(1, "pointerdown", 2);
+            fire(0, "pointerdown", 1, touch);
+            fire(0, "pointermove", 1, { ...touch, clientX: 166 });
+            fire(0, "pointercancel", 1, touch);
+            fire(0, "lostpointercapture", 1, touch);
+
+            expect(mockActivity.logo.synth.stopSound).toHaveBeenCalledWith(
+                0,
+                "electronic synth",
+                keyboard.noteMapper[keys[0].id]
+            );
+            expect(keys[0].style.backgroundColor).toBe("white");
+            expect(keyboard._notesPlayed).toHaveLength(0);
+            expect(keyboard._createTable).not.toHaveBeenCalled();
+
+            fire(1, "pointerup", 2);
+            expect(keyboard._notesPlayed.map(note => note.objId)).toEqual(["whiteRow1"]);
+        });
+
+        test("a touch released normally still records after sliding across a key", () => {
+            const { keyboard, fire } = setupPointers();
+            const touch = { pointerType: "touch", clientX: 200, clientY: 80 };
+            fire(0, "pointerdown", 1, touch);
+            fire(0, "pointermove", 1, { ...touch, clientX: 166 });
+            fire(0, "pointerup", 1, touch);
+            expect(keyboard._notesPlayed).toHaveLength(1);
         });
 
         test("records three independently held notes", () => {
@@ -4344,6 +4375,16 @@ describe("MusicKeyboard rest key pointer handler", () => {
         expect(element.style.backgroundColor).toBe("white");
         expect(keyboard._createTable).toHaveBeenCalled();
         expect(keyboard.activity.logo.synth.trigger).not.toHaveBeenCalled();
+    });
+
+    test("a horizontal swipe over the rest key does not record a rest", () => {
+        const touch = { pointerType: "touch", pointerId: 1, clientX: 50, clientY: 60 };
+        listener("pointerdown")({ ...touch, preventDefault: jest.fn() });
+        listener("pointermove")({ ...touch, clientX: 84 });
+        listener("pointercancel")(touch);
+
+        expect(element.style.backgroundColor).toBe("white");
+        expect(keyboard._notesPlayed).toHaveLength(0);
     });
 
     test("records the rest when the pointer is cancelled mid-press", () => {
