@@ -1552,7 +1552,10 @@ class SaveInterface {
                     5000
                 );
             } else {
-                this.activity.save.download("pdf", dataurl, filename);
+                // The export dialog defaults to the LilyPond source filename.
+                const pdfName =
+                    typeof filename === "string" ? filename.trim().replace(/\.ly$/i, "") : filename;
+                this.activity.save.download("pdf", dataurl, pdfName);
             }
         });
     }

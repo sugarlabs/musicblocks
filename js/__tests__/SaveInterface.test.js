@@ -3054,6 +3054,21 @@ describe("saveLilypond Methods", () => {
         expect(window.Converter.ly2pdf).toHaveBeenCalledWith(lydata, expect.any(Function));
     });
 
+    it.each([
+        ["song.ly", "song.pdf"],
+        ["lesson.v2.LY", "lesson.v2.pdf"],
+        [" song.ly ", "song.pdf"],
+        ["song.pdf", "song.pdf"]
+    ])("downloads the converted score %s as %s", (source, expected) => {
+        window.Converter.ly2pdf.mockImplementation((data, callback) => callback(true, dataurl));
+        activity.save.download = instance.download.bind(instance);
+        const download = jest.spyOn(instance, "downloadURL").mockImplementation(() => {});
+
+        instance.afterSaveLilypondPDF(lydata, source);
+
+        expect(download).toHaveBeenCalledWith(expected, dataurl);
+    });
+
     it('should reset cursor to "default" and call activity.save.download on success', () => {
         // Mock ly2pdf to call the callback with success
         window.Converter.ly2pdf.mockImplementation((lydata, callback) => {
