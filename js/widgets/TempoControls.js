@@ -197,8 +197,8 @@ class TempoControls {
     _useBPM(i, validateOnly = false) {
         const input = this.BPMInputs[i].value;
 
-        // isNaN("") is false and Number("") is 0, so an empty input would set the slowest tempo.
-        if (isNaN(input) || String(input).trim() === "") {
+        // Number("") is 0, so an empty input would set the slowest tempo.
+        if (!Number.isFinite(Number(input)) || String(input).trim() === "") {
             // 30 to 1000 holds only for a beat value of 1/4: at 1/8 the row allows 60 to 2000,
             // so name both of the row's own limits, as the out-of-range messages do.
             const msg =
@@ -213,7 +213,7 @@ class TempoControls {
             return true;
         }
 
-        this.BPMs[i] = Number(this.BPMInputs[i].value);
+        this.BPMs[i] = Number(input);
         const [minBPM, maxBPM] = this._bpmLimits(i);
         if (this.BPMs[i] > maxBPM) {
             this.BPMs[i] = maxBPM;
@@ -229,16 +229,22 @@ class TempoControls {
     }
 
     /**
-     * @public
+     * Adjust the displayed BPM and apply only the final tempo, even before Enter.
+     * @private
      * @param {number} i
+     * @param {number} direction - 1 to speed up, -1 to slow down.
      * @param {number} [step]
      * @returns {void}
      */
-    speedUp(i, step) {
+    _adjustBPM(i, direction, step) {
+        if (!this._useBPM(i, true)) {
+            return;
+        }
+
+        const bpm = Number(this.BPMInputs[i].value);
         // A fractional BPM below 5 would round the 10% step to 0 and stick the row.
-        const delta =
-            step !== undefined ? step : Math.round(0.1 * this.BPMs[i]) || 0.1 * this.BPMs[i];
-        this.BPMs[i] = parseFloat(this.BPMs[i]) + delta;
+        const delta = step !== undefined ? step : Math.round(0.1 * bpm) || 0.1 * bpm;
+        this.BPMs[i] = bpm + direction * delta;
 
         // Both limits: a row that starts below the lowest BPM is still below it after a step up.
         const [minBPM, maxBPM] = this._bpmLimits(i);
@@ -260,22 +266,18 @@ class TempoControls {
      * @param {number} [step]
      * @returns {void}
      */
-    slowDown(i, step) {
-        // A fractional BPM below 5 would round the 10% step to 0 and stick the row.
-        const delta =
-            step !== undefined ? step : Math.round(0.1 * this.BPMs[i]) || 0.1 * this.BPMs[i];
-        this.BPMs[i] = parseFloat(this.BPMs[i]) - delta;
-        const [minBPM, maxBPM] = this._bpmLimits(i);
-        if (this.BPMs[i] < minBPM) {
-            this._bpmRangeError(i, _("The beats per minute must be above 30"), false);
-            this.BPMs[i] = minBPM;
-        } else if (this.BPMs[i] > maxBPM) {
-            this._bpmRangeError(i, _("The beats per minute must be below 1000."), true);
-            this.BPMs[i] = maxBPM;
-        }
+    speedUp(i, step) {
+        this._adjustBPM(i, 1, step);
+    }
 
-        this._updateBPM(i);
-        this.BPMInputs[i].value = this.BPMs[i];
+    /**
+     * @public
+     * @param {number} i
+     * @param {number} [step]
+     * @returns {void}
+     */
+    slowDown(i, step) {
+        this._adjustBPM(i, -1, step);
     }
 }
 

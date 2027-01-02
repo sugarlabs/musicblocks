@@ -158,6 +158,7 @@ describe("Tempo Widget", () => {
 
     test("should not exceed maximum BPM of 1000", () => {
         tempoWidget.BPMs[0] = 950;
+        tempoWidget.BPMInputs[0].value = 950;
         // 950 + 95 = 1045 -> Should clamp to 1000
         tempoWidget.speedUp(0);
 
@@ -167,6 +168,7 @@ describe("Tempo Widget", () => {
 
     test("should not go below minimum BPM of 30", () => {
         tempoWidget.BPMs[0] = 32;
+        tempoWidget.BPMInputs[0].value = 32;
         // 32 - 3.2 = 28.8 -> Should clamp to 30
         tempoWidget.slowDown(0);
 
@@ -293,6 +295,7 @@ describe("Tempo Widget", () => {
             // block 3000 of a large project.
             tempoWidget.BPMInputs = [{ value: "abc" }];
             tempoWidget._useBPM(0);
+            tempoWidget.BPMInputs[0].value = 100;
             tempoWidget.speedUp(0, 5000);
             tempoWidget.slowDown(0, 5000);
 
@@ -597,6 +600,7 @@ describe("Tempo Widget", () => {
 
         test("speedUp() should handle exactly 1000 BPM", () => {
             tempoWidget.BPMs[0] = 1000;
+            tempoWidget.BPMInputs[0].value = 1000;
 
             tempoWidget.speedUp(0);
 
@@ -606,6 +610,7 @@ describe("Tempo Widget", () => {
 
         test("slowDown() should handle exactly 30 BPM", () => {
             tempoWidget.BPMs[0] = 30;
+            tempoWidget.BPMInputs[0].value = 30;
 
             tempoWidget.slowDown(0);
 
@@ -1688,6 +1693,7 @@ describe("Tempo Widget", () => {
             expect(tempoWidget.BPMs[0]).toBe(1000);
 
             tempoWidget.BPMs[0] = 30;
+            tempoWidget.BPMInputs[0].value = 30;
             tempoWidget.slowDown(0, 1);
             expect(tempoWidget.BPMs[0]).toBe(30);
             expect(mockActivity.errorMsg).toHaveBeenCalledWith(

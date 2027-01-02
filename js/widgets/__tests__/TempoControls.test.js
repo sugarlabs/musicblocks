@@ -39,6 +39,7 @@ const METHODS = [
     "_bpmRangeError",
     "_updateBPM",
     "_useBPM",
+    "_adjustBPM",
     "speedUp",
     "slowDown"
 ];
@@ -280,6 +281,38 @@ describe("TempoControls", () => {
     });
 
     describe("speedUp and slowDown", () => {
+        test.each([
+            ["speedUp", 1 / 4, "120", 132],
+            ["slowDown", 1 / 4, "60", 54],
+            ["slowDown", 1 / 8, "65", 60]
+        ])(
+            "%s uses the typed BPM at beat value %s without Enter",
+            (action, beat, typed, expected) => {
+                makeRow("setmasterbpm2", 90, beat);
+                const update = jest.spyOn(tempo, "_updateBPM");
+                tempo.BPMInputs[0].value = typed;
+
+                tempo[action](0);
+
+                expect(tempo.BPMInputs[0].value).toBe(expected);
+                expect(numberBlock.value).toBe(expected);
+                expect(Singer.masterBPM).toBe((expected * beat) / 0.25);
+                expect(update).toHaveBeenCalledTimes(1);
+            }
+        );
+
+        test.each(["", "fast", "Infinity"])("leaves an invalid edit %j for correction", typed => {
+            makeRow("setmasterbpm2", 90);
+            tempo.BPMInputs[0].value = typed;
+
+            tempo.slowDown(0);
+
+            expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+            expect(tempo.BPMInputs[0].value).toBe(typed);
+            expect(tempo.BPMs[0]).toBe(90);
+            expect(activity.saveLocally).not.toHaveBeenCalled();
+        });
+
         test("change the tempo by 10% by default", () => {
             makeRow("setmasterbpm2", 100);
 
@@ -299,7 +332,7 @@ describe("TempoControls", () => {
             tempo.speedUp(0);
             expect(tempo.BPMs[0]).toBeCloseTo(1.1);
 
-            tempo.BPMs[0] = 2;
+            makeRow("setmasterbpm2", 2, 100);
             tempo.slowDown(0);
             expect(tempo.BPMs[0]).toBeCloseTo(1.8);
         });
@@ -377,8 +410,7 @@ describe("TempoControls", () => {
             // 90 beats of 300 plays at the 1000 quarter-note cap, which is a BPM of
             // 250/300 counted in beats of 300; the row must not clamp to 0 or run
             // past the cap, and one beat takes 72 seconds at that BPM.
-            makeRow("setmasterbpm2", 90, 300);
-            tempo.BPMs[0] = 250 / 300;
+            makeRow("setmasterbpm2", 250 / 300, 300);
 
             tempo.speedUp(0);
 
