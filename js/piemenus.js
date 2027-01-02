@@ -2533,8 +2533,10 @@ const piemenuNumber = (block, wheelValues, selectedValue) => {
     const that = block;
 
     const __selectionChanged = () => {
-        that.value = wheelValues[that._numberWheel.selectedNavItemIndex];
-        that.text.text = wheelLabels[that._numberWheel.selectedNavItemIndex];
+        const selectedIndex = that._numberWheel.selectedNavItemIndex;
+        if (selectedIndex < 0 || selectedIndex >= wheelValues.length) return;
+        that.value = wheelValues[selectedIndex];
+        that.text.text = wheelLabels[selectedIndex];
 
         // Make sure text is on top.
         that.container.setChildIndex(that.text, that.container.children.length - 1);
@@ -2632,11 +2634,14 @@ const piemenuNumber = (block, wheelValues, selectedValue) => {
         block.label.focus();
     }
     // Hide the widget when the selection is made.
-    for (let i = 0; i < wheelLabels.length; i++) {
+    for (let i = 0; i < wheelValues.length; i++) {
         block._numberWheel.navItems[i].navigateFunction = () => {
             __selectionChanged();
             __exitMenu();
         };
+    }
+    for (let i = wheelValues.length; i < wheelLabels.length; i++) {
+        block._numberWheel.navItems[i].enabled = false;
     }
     // Or use the exit wheel...
     block._exitWheel.navItems[0].navigateFunction = () => {
@@ -2902,8 +2907,10 @@ const piemenuColor = (block, wheelValues, selectedValue, mode) => {
     const that = block;
 
     const __selectionChanged = () => {
-        that.value = wheelValues[that._numberWheel.selectedNavItemIndex];
-        that.text.text = wheelLabels[that._numberWheel.selectedNavItemIndex];
+        const selectedIndex = that._numberWheel.selectedNavItemIndex;
+        if (selectedIndex < 0 || selectedIndex >= wheelValues.length) return;
+        that.value = wheelValues[selectedIndex];
+        that.text.text = wheelLabels[selectedIndex];
 
         // Make sure text is on top.
         that.container.setChildIndex(that.text, that.container.children.length - 1);
@@ -2988,11 +2995,14 @@ const piemenuColor = (block, wheelValues, selectedValue, mode) => {
     }
 
     // Hide the widget when the selection is made.
-    for (let i = 0; i < wheelLabels.length; i++) {
+    for (let i = 0; i < wheelValues.length; i++) {
         block._numberWheel.navItems[i].navigateFunction = () => {
             __selectionChanged();
             __exitMenu();
         };
+    }
+    for (let i = wheelValues.length; i < wheelLabels.length; i++) {
+        block._numberWheel.navItems[i].enabled = false;
     }
 
     // Or use the exit wheel...
