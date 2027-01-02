@@ -9,9 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global createjs, MSGBLOCK, base64Encode, NOMICERRORMSG, NOSTRINGERRORMSG,
-   EMPTYHEAPERRORMSG, NOSQRTERRORMSG, NOACTIONERRORMSG, NOBOXERRORMSG,
-   ZERODIVIDEERRORMSG, NANERRORMSG, NOINPUTERRORMSG */
+/* global createjs, MSGBLOCK, base64Encode, NOACTIONERRORMSG, NOBOXERRORMSG */
 
 /* exported setupAlertRenderer, AlertRenderer */
 
@@ -216,21 +214,7 @@ class AlertRenderer {
      * Creates and renders error message containers with appropriate artwork.
      */
     createErrorContainers() {
-        const ERRORARTWORK = [
-            "emptybox",
-            "emptyheap",
-            "negroot",
-            "noinput",
-            "zerodivide",
-            "notanumber",
-            "nostack",
-            "notastring",
-            "nomicrophone"
-        ];
-        for (let i = 0; i < ERRORARTWORK.length; i++) {
-            const name = ERRORARTWORK[i];
-            this.makeErrorArtwork(name);
-        }
+        // Legacy SVG error artwork has been removed; errors display via the text banner and arrow.
     }
 
     /**
@@ -357,9 +341,22 @@ class AlertRenderer {
             return;
         }
 
+        let displayMsg = msg;
+        if (
+            (msg === NOACTIONERRORMSG || msg === NOBOXERRORMSG) &&
+            text !== null &&
+            text !== undefined
+        ) {
+            const nameText = String(text);
+            if (nameText.trim() !== "") {
+                const base = msg.endsWith(".") ? msg.slice(0, -1) : msg;
+                displayMsg = `${base}: ${nameText}`;
+            }
+        }
+
         const container = activity.errorMsgText.parent;
         container.visible = true;
-        activity.errorMsgText.text = msg;
+        activity.errorMsgText.text = displayMsg;
         this.positionMsgContainer(container, activity.errorMsgText);
         if (typeof container.uncache === "function") {
             container.uncache();
@@ -432,81 +429,7 @@ class AlertRenderer {
 
         activity.errorText.style.display = "";
         activity.errorText.classList.add("show");
-        activity.errorTextContent.textContent = msg;
-
-        switch (msg) {
-            case NOMICERRORMSG:
-                activity.errorArtwork["nomicrophone"].visible = true;
-                activity.stage.setChildIndex(
-                    activity.errorArtwork["nomicrophone"],
-                    activity.stage.children.length - 1
-                );
-                break;
-            case NOSTRINGERRORMSG:
-                activity.errorArtwork["notastring"].visible = true;
-                activity.stage.setChildIndex(
-                    activity.errorArtwork["notastring"],
-                    activity.stage.children.length - 1
-                );
-                break;
-            case EMPTYHEAPERRORMSG:
-                activity.errorArtwork["emptyheap"].visible = true;
-                activity.stage.setChildIndex(
-                    activity.errorArtwork["emptyheap"],
-                    activity.stage.children.length - 1
-                );
-                break;
-            case NOSQRTERRORMSG:
-                activity.errorArtwork["negroot"].visible = true;
-                activity.stage.setChildIndex(
-                    activity.errorArtwork["negroot"],
-                    activity.stage.children.length - 1
-                );
-                break;
-            case NOACTIONERRORMSG:
-                if (text === null) {
-                    text = "foo";
-                }
-
-                activity.errorArtwork["nostack"].children[1].text = text;
-                activity.errorArtwork["nostack"].visible = true;
-                activity.errorArtwork["nostack"].updateCache();
-                activity.stage.setChildIndex(
-                    activity.errorArtwork["nostack"],
-                    activity.stage.children.length - 1
-                );
-                break;
-            case NOBOXERRORMSG:
-                if (text === null) {
-                    text = "foo";
-                }
-
-                activity.errorArtwork["emptybox"].children[1].text = text;
-                activity.errorArtwork["emptybox"].visible = true;
-                activity.errorArtwork["emptybox"].updateCache();
-                activity.stage.setChildIndex(
-                    activity.errorArtwork["emptybox"],
-                    activity.stage.children.length - 1
-                );
-                break;
-            case ZERODIVIDEERRORMSG:
-                activity.errorArtwork["zerodivide"].visible = true;
-                activity.stage.setChildIndex(
-                    activity.errorArtwork["zerodivide"],
-                    activity.stage.children.length - 1
-                );
-                break;
-            case NANERRORMSG:
-                activity.errorArtwork["notanumber"].visible = true;
-                activity.stage.setChildIndex(
-                    activity.errorArtwork["notanumber"],
-                    activity.stage.children.length - 1
-                );
-                break;
-            case NOINPUTERRORMSG:
-                // Use only the text banner and block arrow instead of the legacy "???" SVG.
-                break;
-        }
+        activity.errorTextContent.textContent = displayMsg;
         activity.refreshCanvas();
     }
 

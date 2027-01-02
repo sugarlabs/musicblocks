@@ -502,24 +502,11 @@ describe("AlertRenderer creation and caching", () => {
         expect(activity.update).toBe(true);
     });
 
-    test("createErrorContainers builds all required error containers", () => {
+    test("createErrorContainers creates no legacy error artwork containers", () => {
         renderer.createErrorContainers();
         jest.advanceTimersByTime(1);
 
-        const expectedKeys = [
-            "emptybox",
-            "emptyheap",
-            "negroot",
-            "noinput",
-            "zerodivide",
-            "notanumber",
-            "nostack",
-            "notastring",
-            "nomicrophone"
-        ];
-        expectedKeys.forEach(key => {
-            expect(activity.errorArtwork[key]).toBeInstanceOf(global.createjs.Container);
-        });
+        expect(Object.keys(activity.errorArtwork)).toEqual([]);
     });
 });
 
@@ -551,10 +538,10 @@ describe("AlertRenderer at device pixel ratio 2", () => {
     });
 
     test("centres error artwork in CSS pixels and caches it at the ratio", () => {
-        renderer.createErrorContainers();
+        renderer.makeErrorArtwork("noinput");
         jest.advanceTimersByTime(1);
 
-        const artwork = activity.errorArtwork.emptybox;
+        const artwork = activity.errorArtwork.noinput;
         expect(artwork.x).toBe(500);
         expect(artwork.cache).toHaveBeenCalledWith(0, 0, 100, 100, 2);
     });
@@ -696,15 +683,74 @@ describe("AlertRenderer error message display logic", () => {
         expect(boxIndex).toBe(activity.stage.children.length - 1);
     });
 
-    test("showErrorMsg displays specific artwork for NOMICERRORMSG", () => {
+    test("showErrorMsg does not show legacy artwork for removed error types", () => {
         renderer.showErrorMsg("nomic");
-        expect(activity.errorArtwork.nomicrophone.visible).toBe(true);
+        expect(activity.errorArtwork.nomicrophone.visible).toBe(false);
+        expect(activity.errorMsgText.text).toBe("nomic");
+        expect(activity.errorTextContent.textContent).toBe("nomic");
+
+        renderer.showErrorMsg("nan");
+        expect(activity.errorArtwork.notanumber.visible).toBe(false);
+        expect(activity.errorMsgText.text).toBe("nan");
+        expect(activity.errorTextContent.textContent).toBe("nan");
     });
 
-    test("showErrorMsg displays specific text for NOACTIONERRORMSG", () => {
+    test("showErrorMsg includes missing action name in text without legacy artwork", () => {
         renderer.showErrorMsg("noaction", null, "custom-action-err");
-        expect(activity.errorArtwork.nostack.visible).toBe(true);
-        expect(activity.errorArtwork.nostack.children[1].text).toBe("custom-action-err");
+        expect(activity.errorArtwork.nostack.visible).toBe(false);
+        expect(activity.errorMsgText.text).toBe("noaction: custom-action-err");
+        expect(activity.errorTextContent.textContent).toBe("noaction: custom-action-err");
+    });
+
+    test("showErrorMsg strips trailing period when appending missing action or box name", () => {
+        const previous = global.NOACTIONERRORMSG;
+        global.NOACTIONERRORMSG = "Cannot find action.";
+        try {
+            renderer.showErrorMsg("Cannot find action.", null, "chorus");
+            expect(activity.errorMsgText.text).toBe("Cannot find action: chorus");
+            expect(activity.errorTextContent.textContent).toBe("Cannot find action: chorus");
+        } finally {
+            global.NOACTIONERRORMSG = previous;
+        }
+    });
+
+    test("showErrorMsg includes missing box name without legacy artwork", () => {
+        renderer.showErrorMsg("nobox", null, "score");
+        expect(activity.errorArtwork.emptybox.visible).toBe(false);
+        expect(activity.errorMsgText.text).toBe("nobox: score");
+        expect(activity.errorTextContent.textContent).toBe("nobox: score");
+    });
+
+    test.each([
+        ["noaction", null],
+        ["noaction", undefined],
+        ["noaction", ""],
+        ["noaction", " \t "],
+        ["nobox", null],
+        ["nobox", undefined],
+        ["nobox", ""],
+        ["nobox", " \t "]
+    ])("showErrorMsg keeps plain %s message when name is %j", (msg, name) => {
+        renderer.showErrorMsg(msg, null, name);
+        expect(activity.errorMsgText.text).toBe(msg);
+        expect(activity.errorTextContent.textContent).toBe(msg);
+    });
+
+    test("showErrorMsg preserves numeric missing action and box names", () => {
+        renderer.showErrorMsg("nobox", null, 5);
+        expect(activity.errorMsgText.text).toBe("nobox: 5");
+        expect(activity.errorTextContent.textContent).toBe("nobox: 5");
+
+        renderer.showErrorMsg("noaction", null, 0);
+        expect(activity.errorMsgText.text).toBe("noaction: 0");
+        expect(activity.errorTextContent.textContent).toBe("noaction: 0");
+    });
+
+    test("showErrorMsg does not display artwork for NOINPUTERRORMSG", () => {
+        renderer.showErrorMsg("noinput");
+        expect(activity.errorArtwork.noinput.visible).toBe(false);
+        expect(activity.errorMsgText.text).toBe("noinput");
+        expect(activity.errorTextContent.textContent).toBe("noinput");
     });
 
     test("showErrorMsg falls back to text block for unknown error", () => {
@@ -1008,14 +1054,14 @@ describe("AlertRenderer NOINPUTERRORMSG handling (#6843)", () => {
 
     test("preserves NOACTIONERRORMSG, NOBOXERRORMSG, and AlertRenderer statelessness", () => {
         renderer.showErrorMsg(global.NOACTIONERRORMSG, null, null);
-        expect(activity.errorArtwork.nostack.visible).toBe(true);
-        expect(activity.errorArtwork.nostack.children[1].text).toBe("foo");
-        expect(activity.errorArtwork.nostack.updateCache).toHaveBeenCalled();
+        expect(activity.errorArtwork.nostack.visible).toBe(false);
+        expect(activity.errorMsgText.text).toBe(global.NOACTIONERRORMSG);
+        expect(activity.errorTextContent.textContent).toBe(global.NOACTIONERRORMSG);
 
         renderer.showErrorMsg(global.NOBOXERRORMSG, null, "myBox");
-        expect(activity.errorArtwork.emptybox.visible).toBe(true);
-        expect(activity.errorArtwork.emptybox.children[1].text).toBe("myBox");
-        expect(activity.errorArtwork.emptybox.updateCache).toHaveBeenCalled();
+        expect(activity.errorArtwork.emptybox.visible).toBe(false);
+        expect(activity.errorMsgText.text).toBe(`${global.NOBOXERRORMSG}: myBox`);
+        expect(activity.errorTextContent.textContent).toBe(`${global.NOBOXERRORMSG}: myBox`);
 
         expect(Object.keys(renderer)).toEqual(["activity"]);
     });
