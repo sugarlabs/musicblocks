@@ -199,6 +199,7 @@ describe("Logo dispatch drives the real Singer.ToneActions.setTimbre", () => {
 
     test.each([
         ["cello", "cello"], // a real VOICENAMES entry - resolves to its own synth key
+        ["pluck", "pluck"], // built-in Karplus-Strong PluckSynth exposed in VOICENAMES
         ["kazoo", "kazoo"] // absent from the real table - falls through unresolved
     ])(
         'pushes %s before the clamp body runs and pops it once dispatch reaches "hidden"',

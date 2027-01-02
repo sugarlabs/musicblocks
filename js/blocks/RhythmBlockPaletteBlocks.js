@@ -94,6 +94,9 @@ function setupRhythmBlockPaletteBlocks(activity) {
         if (tur.singer.noteDrums) {
             delete tur.singer.noteDrums[blk];
         }
+        if (tur.singer.noteValue) {
+            delete tur.singer.noteValue[blk];
+        }
         const idx = tur.singer.inNoteBlock.indexOf(blk);
         if (idx !== -1) {
             tur.singer.inNoteBlock.splice(idx, 1);
@@ -288,13 +291,12 @@ function setupRhythmBlockPaletteBlocks(activity) {
                 // Set noteValue for the rhythm block so getNoteValue() returns the correct
                 // beat value (fraction of whole note) instead of falling back to lastNotePlayed
                 // which stores different units for different block types.
+                // noteBeatValue is already normalized to reciprocal-beat units above
+                // (e.g. 4 for a quarter note) for both rhythm and rhythm2.
                 if (tur.singer.noteValue === undefined) {
                     tur.singer.noteValue = {};
                 }
-                const isRhythm2 = activity.blocks.blockList[blk].name === "rhythm2";
-                const storedNoteValue = isRhythm2
-                    ? noteBeatValue / tur.singer.beatFactor
-                    : 1 / (noteBeatValue * tur.singer.beatFactor);
+                const storedNoteValue = 1 / (noteBeatValue * tur.singer.beatFactor);
                 tur.singer.noteValue[last(tur.singer.inNoteBlock)] = storedNoteValue;
 
                 const bpmFactor =

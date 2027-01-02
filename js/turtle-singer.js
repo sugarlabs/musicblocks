@@ -1006,6 +1006,7 @@ class Singer {
         const saveValue = tur.painter.value;
         const saveChroma = tur.painter.chroma;
         const saveStroke = tur.painter.stroke;
+        const saveFont = tur.painter._font;
         const saveCanvasAlpha = tur.painter.canvasAlpha;
         const saveOrientation = tur.orientation;
         const savePenState = tur.painter.penState;
@@ -1074,6 +1075,7 @@ class Singer {
         tur.painter.value = saveValue;
         tur.painter.chroma = saveChroma;
         tur.painter.stroke = saveStroke;
+        tur.painter._font = saveFont;
         tur.painter.canvasAlpha = saveCanvasAlpha;
         tur.painter.doSetHeading(saveOrientation);
         tur.painter.penState = savePenState;
@@ -1127,6 +1129,7 @@ class Singer {
             value: tur.painter.value,
             chroma: tur.painter.chroma,
             stroke: tur.painter.stroke,
+            font: tur.painter._font,
             canvasAlpha: tur.painter.canvasAlpha,
             orientation: tur.orientation,
             penState: tur.painter.penState,
@@ -1193,6 +1196,7 @@ class Singer {
             value: saveState.value,
             chroma: saveState.chroma,
             stroke: saveState.stroke,
+            _font: saveState.font,
             canvasAlpha: saveState.canvasAlpha,
             penState: saveState.penState
         });
@@ -3165,6 +3169,9 @@ class Singer {
                     courtesy.push(thisCourtesy);
                 }
 
+                // A note silenced by Skip notes plays no drums, so the exports get none.
+                const notationDrums = forceSilence ? [] : tur.singer.noteDrums[thisBlk];
+
                 // Process pitches
                 let noteObj, note;
                 if (tur.singer.notePitches[thisBlk].length > 0) {
@@ -3258,19 +3265,23 @@ class Singer {
                                             chordDrums.push(drum);
                                         }
                                     }
-                                } else if (tur.singer.noteDrums[thisBlk].length > 0) {
+                                } else if (notationDrums.length > 0) {
                                     if (!chordNotes.includes(notationNote)) {
                                         chordNotes.push(notationNote);
                                     }
 
-                                    for (const drum of tur.singer.noteDrums[thisBlk]) {
+                                    for (const drum of notationDrums) {
                                         if (!chordDrums.includes(drum)) {
                                             chordDrums.push(drum);
                                         }
                                     }
                                 } else {
-                                    // A frequency (cents or hertz) has no accidental to restate.
-                                    if (courtesy[i] && typeof notationNote !== "number") {
+                                    // A frequency (cents or hertz) or a rest has no accidental to restate.
+                                    if (
+                                        courtesy[i] &&
+                                        typeof notationNote !== "number" &&
+                                        notationNote !== "R"
+                                    ) {
                                         if (!chordNotes.includes(notationNote + "♮")) {
                                             chordNotes.push(notationNote + "♮");
                                         }
@@ -3363,6 +3374,19 @@ class Singer {
                                         last(tur.singer.instrumentNames) ||
                                         (tur.singer.voices.length > 0 && last(tur.singer.voices)) ||
                                         DEFAULTVOICE;
+                                    // A Harmonic plays a multiple of the note's frequency, but a
+                                    // Neighbor plays its notes as they are written.
+                                    const harmonic = doNeighbor
+                                        ? 1
+                                        : Math.max(partials.indexOf(1), 0) + 1;
+                                    const nearestMidiNote = frequency => {
+                                        // The highest MIDI note is G9, at 12543.85 Hz.
+                                        const [name, octave] = frequencyToPitch(
+                                            Math.min(frequency * harmonic, 12543.85),
+                                            "equal"
+                                        );
+                                        return name + octave;
+                                    };
                                     // A note with cents or set in hertz is a frequency; MIDI
                                     // takes the nearest 12-EDO note name. Notes played outside
                                     // 12-EDO are also converted to their nearest 12-EDO note so
@@ -3373,8 +3397,10 @@ class Singer {
                                             if (
                                                 note !== "R" &&
                                                 activity.logo.synth &&
-                                                activity.logo.synth.inTemperament &&
-                                                activity.logo.synth.inTemperament !== "equal"
+                                                (harmonic > 1 ||
+                                                    (activity.logo.synth.inTemperament &&
+                                                        activity.logo.synth.inTemperament !==
+                                                            "equal"))
                                             ) {
                                                 const cleanNote =
                                                     typeof note === "string"
@@ -3394,18 +3420,13 @@ class Singer {
                                                         isFinite(freq) &&
                                                         freq > 0
                                                     ) {
-                                                        const [name12, octave12] = frequencyToPitch(
-                                                            freq,
-                                                            "equal"
-                                                        );
-                                                        return name12 + octave12;
+                                                        return nearestMidiNote(freq);
                                                     }
                                                 }
                                             }
                                             return note;
                                         }
-                                        const [name, octave] = frequencyToPitch(note, "equal");
-                                        return name + octave;
+                                        return nearestMidiNote(note);
                                     };
                                     const writeMIDI = (pitches, drums, noteValue) =>
                                         activity.logo.notationMIDI(
