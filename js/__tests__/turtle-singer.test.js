@@ -2119,6 +2119,40 @@ describe("processPitch widget-row definition adds one row per visit", () => {
         expect(activityMock.logo.phraseMaker.rowLabels).toEqual(["do"]);
     });
 
+    test.each([
+        { name: "phrase maker", flag: "inMatrix" },
+        { name: "LEGO widget", flag: "inLegoWidget" }
+    ])("$name skips solfege conversion for non-exact C major string modes", ({ flag }) => {
+        global.noteIsSolfege.mockReturnValue(true);
+        global.getSolfege.mockReturnValue("do");
+
+        for (const keySignature of ["C major pentatonic", "C major blues", "C major bebop"]) {
+            activityMock.logo.inMatrix = false;
+            activityMock.logo.inLegoWidget = false;
+            activityMock.logo[flag] = true;
+            turtleMock.singer.keySignature = keySignature;
+            global.getSolfege.mockClear();
+
+            Singer.processPitch(activityMock, "do", 4, 0, 0, 123);
+
+            expect(global.getSolfege).not.toHaveBeenCalled();
+        }
+    });
+
+    test.each([
+        { name: "phrase maker", flag: "inMatrix" },
+        { name: "LEGO widget", flag: "inLegoWidget" }
+    ])("$name converts solfege for exact C major string with whitespace and casing", ({ flag }) => {
+        activityMock.logo[flag] = true;
+        turtleMock.singer.keySignature = "  c   MAJOR  ";
+        global.noteIsSolfege.mockReturnValue(true);
+        global.getSolfege.mockReturnValue("do");
+
+        Singer.processPitch(activityMock, "do", 4, 0, 0, 123);
+
+        expect(global.getSolfege).toHaveBeenCalled();
+    });
+
     test("phrase maker records lastNotePlayed, lastNoteTransposition, and lastNoteScalarTransposition", () => {
         activityMock.logo.activity = activityMock;
         activityMock.logo.inMatrix = true;

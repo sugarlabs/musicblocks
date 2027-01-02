@@ -1774,7 +1774,7 @@ class Singer {
                   typeof tur.singer.keySignature[1] === "string" &&
                   tur.singer.keySignature[1].toLowerCase() === "major"
                 : typeof tur.singer.keySignature === "string" &&
-                  tur.singer.keySignature.toLowerCase().startsWith("c major");
+                  /^c\s+major$/i.test(tur.singer.keySignature.trim());
 
             if (anote !== "rest" && isCMajor && (reflectedFromSolfege || noteIsSolfege(note))) {
                 noteObj[0] = getSolfege(
@@ -1849,7 +1849,7 @@ class Singer {
                   typeof tur.singer.keySignature[1] === "string" &&
                   tur.singer.keySignature[1].toLowerCase() === "major"
                 : typeof tur.singer.keySignature === "string" &&
-                  tur.singer.keySignature.toLowerCase().startsWith("c major");
+                  /^c\s+major$/i.test(tur.singer.keySignature.trim());
 
             if (anote !== "rest" && isCMajor && (reflectedFromSolfege || noteIsSolfege(note))) {
                 noteObj[0] = getSolfege(
