@@ -113,6 +113,10 @@ const saveNoteToNoteState = singer => {
     const state = Object.fromEntries(NOTE_TO_NOTE_STATE.map(key => [key, singer[key]]));
     state.synthVolume = copy(singer.synthVolume);
     state.crescendoInitialVolume = copy(singer.crescendoInitialVolume);
+    // When the stack throws, a Crescendo in it never ends and would stay in these lists.
+    state.volumeClamps = [...singer.volumeClamps];
+    state.inCrescendo = [...singer.inCrescendo];
+    state.crescendoDelta = [...singer.crescendoDelta];
     const clamps = singer.volumeClamps.map(clamp => [clamp, [...clamp.synths]]);
 
     return () => {

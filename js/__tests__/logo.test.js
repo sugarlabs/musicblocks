@@ -192,6 +192,8 @@ function createMockTurtle(overrides = {}) {
             synthVolume: {},
             crescendoInitialVolume: {},
             volumeClamps: [],
+            inCrescendo: [],
+            crescendoDelta: [],
             backward: [],
             notesPlayed: [5, 1],
             pickup: 0,
@@ -6650,7 +6652,9 @@ describe("Logo runWithoutNotation", () => {
             multipleVoices: false,
             noteGroupTiming: null,
             synthVolume: { piano: [50, 60] },
-            crescendoInitialVolume: { piano: [50, 50] }
+            crescendoInitialVolume: { piano: [50, 50] },
+            inCrescendo: [true],
+            crescendoDelta: [10]
         });
         const after = () => ({
             tieCarryOver: 0,
@@ -6678,11 +6682,17 @@ describe("Logo runWithoutNotation", () => {
         const changeAll = () => {
             singer.synthVolume.piano[1] = 70;
             clamp.synths.push("flute");
+            // A Crescendo that hasn't ended.
+            singer.volumeClamps.push({ change: 0, synths: ["piano", "flute"] });
+            singer.inCrescendo.push(true);
+            singer.crescendoDelta.push(5);
             Object.assign(singer, after());
         };
         const expectPutBack = () => {
             expect(singer).toMatchObject(before());
             expect(singer.synthVolume).toEqual(before().synthVolume);
+            expect(singer.volumeClamps).toHaveLength(1);
+            expect(singer.volumeClamps[0]).toBe(clamp);
             expect(clamp.synths).toEqual(["piano"]);
         };
 
