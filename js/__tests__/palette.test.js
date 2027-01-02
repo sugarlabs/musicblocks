@@ -26,6 +26,7 @@ const { setupImageMock } = require("../../test/utils/imageMock");
 const { setupSVGMock } = require("../../test/utils/svgMock");
 const { setupGlobalEnvironment } = require("../../test/setup/globalSetup");
 
+global.deepClone = require("../utils/utils-logic").deepClone;
 global.makeKeyboardAccessible = require("../utils/dom-helpers").makeKeyboardAccessible;
 global.Blocks = require("../blocks");
 
@@ -1944,6 +1945,87 @@ describe("Palettes Class", () => {
             expect(mockActivity.blocks.blockMoved).toHaveBeenCalledWith(0);
             expect(mockActivity.blocks.checkBounds).toHaveBeenCalled();
             expect(mockActivity.blocks.moveBlock).toHaveBeenCalled();
+        });
+
+        describe("placing a stack from My Blocks", () => {
+            const placeSavedStack = stack => {
+                palettes.add("myblocks");
+                mockActivity.palettes = palettes;
+                mockActivity.macroDict = { tune: stack };
+                mockActivity.blocks = {
+                    // The trashed block stops the delayed collapse from running.
+                    blockList: [{ trash: true, container: { x: 1000, y: 0 } }],
+                    findTopBlock: jest.fn(() => 0),
+                    loadNewBlocks: jest.fn()
+                };
+                global.getMacroExpansion = jest.fn(() => null);
+                palettes.pluginMacros = {};
+
+                palettes.dict.myblocks._makeBlockFromProtoblock(
+                    { name: "macro_tune" },
+                    true,
+                    "macro_tune",
+                    null,
+                    10,
+                    20
+                );
+                return mockActivity.blocks.loadNewBlocks.mock.calls[0][0];
+            };
+
+            test("keeps the notes marked in a Phrase Maker", () => {
+                const matrixCells = [[2, [3, 0], 1]];
+
+                const placed = placeSavedStack([[0, ["matrix", { matrixCells }], 0, 0, [null]]]);
+
+                expect(placed[0][1]).toEqual(["matrix", { matrixCells }]);
+            });
+
+            test("does not share nested data with the saved stack", () => {
+                const saved = [[0, ["matrix", { matrixCells: [[2, [3, 0], 1]] }], 0, 0, [null]]];
+
+                const placed = placeSavedStack(saved);
+                placed[0][1][1].matrixCells[0][1][0] = 99;
+                placed[0][1][1].matrixCells.push([4, [5, 0], 1]);
+
+                expect(saved[0][1][1].matrixCells).toEqual([[2, [3, 0], 1]]);
+            });
+
+            test("does not share connections with the saved stack", () => {
+                const saved = [[0, "forward", 0, 0, [null, 1, null]]];
+
+                const placed = placeSavedStack(saved);
+                placed[0][4][1] = 99;
+
+                expect(saved[0][4]).toEqual([null, 1, null]);
+            });
+
+            test.each([null, "abc"])(
+                "passes invalid connections %p to the loader unchanged",
+                connections => {
+                    const placed = placeSavedStack([[0, "forward", 0, 0, connections]]);
+
+                    expect(placed[0][4]).toBe(connections);
+                }
+            );
+
+            test("loads plain, number and text blocks as before", () => {
+                const placed = placeSavedStack([
+                    [0, "forward", 0, 0, [null, 1, null]],
+                    [1, ["number", { value: "100" }], 0, 0, [0]],
+                    [2, ["number", 7], 0, 0, [null]],
+                    [3, ["text", { value: "hi" }], 0, 0, [null]],
+                    [4, ["text", 5], 0, 0, [null]]
+                ]);
+
+                expect(placed.map(block => block[1])).toEqual([
+                    "forward",
+                    ["number", 100],
+                    ["number", 7],
+                    ["text", { value: "hi" }],
+                    ["text", "5"]
+                ]);
+                expect(placed[0].slice(2, 4)).toEqual([10, 20]);
+            });
         });
 
         test("_makeBlockFromProtoblock is a no-op for a rejected plugin macro", () => {

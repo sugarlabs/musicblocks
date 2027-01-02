@@ -20,7 +20,7 @@ const _paletteIconCache = new Map();
    STANDARDBLOCKHEIGHT, CLOSEICON, BUILTINPALETTES, base64Encode,
    safeSVG, blockIsMacro, getMacroExpansion, StatusMatrix, Blocks,
    activity, cameraPALETTE, mediaPALETTE, videoPALETTE, makeKeyboardAccessible,
-   announceToScreenReader, ErrorHandler, pubsub
+   announceToScreenReader, ErrorHandler, pubsub, deepClone
 */
 
 /* exported Palettes, initPalettes */
@@ -2772,16 +2772,18 @@ class Palette {
                         if (valueEntry[0] === "number") {
                             newValue = [valueEntry[0], Number(valueEntry[1]["value"])];
                         } else {
-                            newValue = [valueEntry[0], { value: valueEntry[1]["value"] }];
+                            newValue = [valueEntry[0], deepClone(valueEntry[1])];
                         }
                     }
 
+                    const connections = this.activity.macroDict[macroName][b][4];
                     newBlock = [
                         this.activity.macroDict[macroName][b][0],
                         newValue,
                         this.activity.macroDict[macroName][b][2],
                         this.activity.macroDict[macroName][b][3],
-                        this.activity.macroDict[macroName][b][4]
+                        // The loader rejects anything but an array.
+                        Array.isArray(connections) ? [...connections] : connections
                     ];
                     obj.push(newBlock);
                 }
