@@ -3059,6 +3059,74 @@ describe("AST2BlockList Class", () => {
         );
     });
 
+    // An "add to" or "subtract 1 from" block may only replace an assignment that
+    // starts from the box it assigns to.
+    describe("assigning to a box", () => {
+        const describeBlocks = body => {
+            const code = `
+            new Mouse(async mouse => {
+                var box1 = 5;
+                var box2 = 6;
+                ${body}
+                return mouse.ENDMOUSE;
+            });
+            MusicBlocks.run();`;
+            const blocks = AST2BlockList.toBlockList(
+                acorn.parse(code, { ecmaVersion: 2020 }),
+                config
+            );
+            const text = index => {
+                const [, block, , , connections] = blocks[index];
+                const [name, options] = Array.isArray(block) ? block : [block];
+                const inputs = connections
+                    .slice(1)
+                    .filter(connection => connection !== null && blocks[connection][1] !== "vspace")
+                    .map(text);
+                return [name, options && options.value, ...inputs]
+                    .filter(part => part !== undefined)
+                    .join(" ");
+            };
+            const box2 = blocks.findIndex(
+                ([, block]) => block[0] === "storein2" && block[1].value === "box2"
+            );
+            // What follows "store 6 in box2".
+            return text(blocks[box2][4][2]);
+        };
+
+        test.each([
+            ["box1 = box1 + 3;", "increment namedbox box1 number 3"],
+            ["box1 = box1 + box2;", "increment namedbox box1 namedbox box2"],
+            ["box1 = box1 - 1;", "decrementOne namedbox box1"]
+        ])("changes the box in place for %s", (body, expected) => {
+            expect(describeBlocks(body)).toBe(expected);
+        });
+
+        test.each([
+            ["box1 = box2 + 1;", "storein2 box1 plus namedbox box2 number 1"],
+            ["box1 = 1 + box1;", "storein2 box1 plus number 1 namedbox box1"],
+            ["box1 = box2 - 1;", "storein2 box1 minus namedbox box2 number 1"],
+            [
+                "box1 = box1 + 1 + box2;",
+                "storein2 box1 plus plus namedbox box1 number 1 namedbox box2"
+            ],
+            ["box1 = box1 * 2;", "storein2 box1 multiply namedbox box1 number 2"]
+        ])("stores the whole value for %s", (body, expected) => {
+            expect(describeBlocks(body)).toBe(expected);
+        });
+
+        test.each([
+            "box1 += box2 + 1;",
+            "box1 -= box2 - 1;",
+            "box1 = box2 | 1;",
+            "box1 = box2 & 1;",
+            "box1 = box2 ^ 1;"
+        ])("rejects %s", body => {
+            expect(() => describeBlocks(body)).toThrow(
+                expect.objectContaining({ prefix: "Unsupported statement: " })
+            );
+        });
+    });
+
     describe("several variables in one declaration", () => {
         const convert = code => {
             const AST = acorn.parse(code, { ecmaVersion: 2020 });
