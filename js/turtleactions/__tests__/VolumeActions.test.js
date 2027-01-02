@@ -1410,6 +1410,15 @@ describe("setupVolumeActions", () => {
             expect(triggerSpy).toHaveBeenCalledWith(2, "G4", 1 / 4, "piano", null, null, false);
         });
 
+        it("should not trigger a preview tone when no block is passed", () => {
+            // The JavaScript API calls the action without a block.
+            Singer.VolumeActions.setSynthVolume("Piano", 70, 0);
+
+            jest.advanceTimersByTime(250);
+
+            expect(triggerSpy).not.toHaveBeenCalled();
+        });
+
         it("should not trigger tone when connections exist", () => {
             Singer.VolumeActions.setSynthVolume(DEFAULTVOICE, 70, 0, "testBlock");
 
