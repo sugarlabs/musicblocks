@@ -147,6 +147,83 @@ describe("CallGraphWidget", () => {
         expect(recNode).not.toBeNull();
     });
 
+    describe("repeated calls", () => {
+        beforeEach(() => {
+            // jsdom doesn't implement SVG path geometry.
+            SVGElement.prototype.getTotalLength = () => 100;
+            SVGElement.prototype.getPointAtLength = distance => ({ x: 200, y: 82 + distance });
+        });
+
+        afterEach(() => {
+            delete SVGElement.prototype.getTotalLength;
+            delete SVGElement.prototype.getPointAtLength;
+        });
+
+        test("moves the count to the new caller on refresh without changing totals", () => {
+            const blocks = [
+                { id: 0, name: "start", connections: [null, 1] },
+                { id: 1, name: "nameddo", privateData: "step", connections: [0, 2] },
+                { id: 2, name: "do", connections: [1, 3, null] },
+                { id: 3, name: "text", value: "step", connections: [2] },
+                { id: 4, name: "start", connections: [null, 5] },
+                { id: 5, name: "nameddo", privateData: "step", connections: [4, null] },
+                { id: 6, name: "action", connections: [null, 7, 8] },
+                { id: 7, name: "text", value: "step", connections: [6] },
+                { id: 8, name: "forward", connections: [6, null] }
+            ];
+            activity.blocks.blockList = blocks;
+            const widget = new CallGraphWidget(activity);
+            const checkCounts = caller => {
+                const root = widget.graphRoot;
+                expect(widget.currentAnalysis.edges).toHaveLength(3);
+                expect(widget.summaryBadge.textContent).toContain("3 Calls");
+                expect(root.querySelector(".codemap-badge-text").textContent).toBe("3");
+                expect(root.querySelectorAll(".codemap-edge")).toHaveLength(2);
+                expect(root.querySelectorAll(".codemap-edge-count")).toHaveLength(1);
+                expect(root.querySelector(".codemap-edge-count").textContent).toBe("×2");
+                const repeated = widget.currentLayout.routedEdges.find(e => e.calls.length === 2);
+                expect(repeated.source).toBe(caller);
+                expect(repeated.calls.map(c => c.callType)).toEqual(["nameddo", "do"]);
+                const path = root.querySelector(".codemap-edge[aria-label]");
+                expect(path.getAttribute("aria-label")).toBe(`${caller} → action:step: 2 Calls`);
+                expect(path.querySelector("title").textContent).toContain("nameddo, do");
+            };
+            checkCounts("start:0");
+            blocks[1].connections[1] = null;
+            blocks[5].connections[1] = 2;
+            blocks[2].connections[0] = 5;
+            widget.refresh();
+            checkCounts("start:4");
+
+            blocks[5].connections[1] = null;
+            widget.refresh();
+            expect(widget.graphRoot.querySelector(".codemap-edge-count")).toBeNull();
+            expect(widget.summaryBadge.textContent).toContain("2 Calls");
+        });
+
+        test("shifts the label along the path when a card covers its midpoint", () => {
+            const widget = new CallGraphWidget(activity);
+            const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            const card = { x: 200, y: 132, width: 140, height: 24 };
+            const badge = widget._edgeCountBadge(path, 12, [card]);
+            expect(badge.getAttribute("transform")).toBe("translate(200,102)");
+            expect(badge.textContent).toBe("×12");
+        });
+
+        test("keeps a repeated self-call recursive and labels it once", () => {
+            activity.blocks.blockList = [
+                { id: 0, name: "action", connections: [null, 1, 2] },
+                { id: 1, name: "text", value: "loop", connections: [0] },
+                { id: 2, name: "nameddo", privateData: "loop", connections: [0, 3] },
+                { id: 3, name: "nameddo", privateData: "loop", connections: [2, null] }
+            ];
+            const widget = new CallGraphWidget(activity);
+            expect(widget.graphRoot.querySelectorAll(".codemap-edge-recursive")).toHaveLength(1);
+            expect(widget.graphRoot.querySelector(".codemap-edge-count").textContent).toBe("×2");
+            expect(widget.summaryBadge.textContent).toContain("1 Recursive");
+        });
+    });
+
     test("filters nodes dynamically by search text", () => {
         activity.blocks.blockList = [
             { id: 10, name: "action", connections: [null, 11, 12], trash: false },

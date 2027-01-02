@@ -679,6 +679,58 @@ class CallGraphWidget {
     }
 
     /**
+     * Place the count on the routed curve in graph coordinates, so it follows
+     * pan and zoom. Try nearby points when the midpoint is already occupied.
+     */
+    _edgeCountBadge(path, count, occupied) {
+        const label = `×${count}`;
+        const width = 12 + 8 * label.length;
+        const height = 20;
+        const length = path.getTotalLength();
+        let point;
+        for (const fraction of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8]) {
+            const candidate = path.getPointAtLength(length * fraction);
+            const overlaps = occupied.some(
+                box =>
+                    Math.abs(candidate.x - box.x) < (width + box.width) / 2 + 2 &&
+                    Math.abs(candidate.y - box.y) < (height + box.height) / 2 + 2
+            );
+            if (!overlaps) {
+                point = candidate;
+                break;
+            }
+        }
+        point ??= path.getPointAtLength(length / 2);
+        occupied.push({ x: point.x, y: point.y, width, height });
+
+        const ns = "http://www.w3.org/2000/svg";
+        const badge = document.createElementNS(ns, "g");
+        badge.setAttribute("class", "codemap-edge-count");
+        badge.setAttribute("transform", `translate(${point.x},${point.y})`);
+        badge.setAttribute("aria-hidden", "true");
+        badge.setAttribute("pointer-events", "none");
+
+        const background = document.createElementNS(ns, "rect");
+        background.setAttribute("x", String(-width / 2));
+        background.setAttribute("y", String(-height / 2));
+        background.setAttribute("width", String(width));
+        background.setAttribute("height", String(height));
+        background.setAttribute("rx", String(height / 2));
+        background.setAttribute("fill", "var(--color-text-primary)");
+        badge.appendChild(background);
+
+        const text = document.createElementNS(ns, "text");
+        text.setAttribute("text-anchor", "middle");
+        text.setAttribute("dominant-baseline", "central");
+        text.setAttribute("font-size", "13");
+        text.setAttribute("font-weight", "700");
+        text.setAttribute("fill", "var(--color-bg-primary)");
+        text.textContent = label;
+        badge.appendChild(text);
+        return badge;
+    }
+
+    /**
      * Renders SVG elements for all nodes and edges based on computed layout.
      *
      * @private
@@ -702,6 +754,8 @@ class CallGraphWidget {
         // 1. Render Edges Group
         const edgesGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
         edgesGroup.setAttribute("class", "codemap-edges-group");
+        const counts = document.createDocumentFragment();
+        const occupied = [...positionedNodes];
 
         for (const edge of routedEdges) {
             const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -715,11 +769,22 @@ class CallGraphWidget {
             // Tooltip title
             const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
             const recSuffix = edge.isRecursive ? ` (${_t("Recursive")})` : "";
-            title.textContent = `${edge.callType}: ${edge.source} -> ${edge.target}${recSuffix}`;
+            if (edge.calls.length > 1) {
+                const count = _t("%s Calls").replace("%s", edge.calls.length);
+                const types = [...new Set(edge.calls.map(call => call.callType))].join(", ");
+                const description = `${edge.source} → ${edge.target}: ${count}${recSuffix}`;
+                title.textContent = `${description} (${types})`;
+                path.setAttribute("role", "img");
+                path.setAttribute("aria-label", description);
+                counts.appendChild(this._edgeCountBadge(path, edge.calls.length, occupied));
+            } else {
+                title.textContent = `${edge.callType}: ${edge.source} -> ${edge.target}${recSuffix}`;
+            }
             path.appendChild(title);
 
             edgesGroup.appendChild(path);
         }
+        edgesGroup.appendChild(counts);
         this.graphRoot.appendChild(edgesGroup);
 
         // 2. Render Nodes Group
