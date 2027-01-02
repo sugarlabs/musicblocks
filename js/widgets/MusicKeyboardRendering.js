@@ -111,12 +111,22 @@ const MusicKeyboardRendering = {
         this._setNotes = function (colIndex, playNote) {
             const start = this._mkbEl("cells-" + colIndex).getAttribute("start");
 
-            this._notesPlayed = this._notesPlayed.filter(function (ele) {
-                return ele.startTime !== parseInt(start, 10);
+            const startTime = parseInt(start, 10);
+            const visibleBlocks = new Set(this.layout.map(note => note.blockNumber));
+
+            this._notesPlayed = this._notesPlayed.filter(note => {
+                if (note.startTime !== startTime) return true;
+                return (
+                    note.noteOctave !== "R" &&
+                    note.objId === null &&
+                    !visibleBlocks.has(note.blockNumber)
+                );
             });
 
-            // Look for each cell that is marked in this column.
-            let silence = true;
+            // Preserve recorded notes that have no editable row in the current layout.
+            let silence = !this._notesPlayed.some(
+                note => note.startTime === startTime && note.noteOctave !== "R"
+            );
             let row, cell, ele, dur;
             for (let j = 0; j < this.layout.length; j++) {
                 row = this._mkbEl("mkb" + j);

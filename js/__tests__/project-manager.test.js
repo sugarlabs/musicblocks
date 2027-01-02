@@ -1369,6 +1369,31 @@ describe("prepareExport", () => {
         expect(result[0][1]).toEqual(["rhythmruler2", { collapsed: true }]);
     });
 
+    it("keeps unopened keyboard recordings and lets live changes and Clear take precedence", () => {
+        const activity = makeActivity();
+        const saved = [[0, "F4", 0.25, "piano"]];
+        const live = [[0, "G4", 0.125, "flute"]];
+        activity.blocks.blockList = [0, 1, 2].map(() => ({
+            name: "musickeyboard",
+            keyboardNotes: saved,
+            collapsed: true,
+            container: { x: 0, y: 0 },
+            connections: [null],
+            isValueBlock: () => false
+        }));
+        activity.logo.musicKeyboards = {
+            0: { getRecording: () => live },
+            1: { getRecording: () => [] },
+            2: "loading"
+        };
+        const data = JSON.parse(new ProjectManager(activity).prepareExport());
+        expect(data.map(row => row[1][1])).toEqual([
+            { collapsed: true, keyboardNotes: live },
+            { collapsed: true },
+            { collapsed: true, keyboardNotes: saved }
+        ]);
+    });
+
     it("exports the Rhythm Maker edits with drum ids renumbered like connections", () => {
         const activity = makeActivity();
         const block = (name, extra = {}) => ({

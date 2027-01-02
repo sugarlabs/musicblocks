@@ -88,6 +88,7 @@ const MusicKeyboardLayout = {
             widgetWindow.getWidgetBody().style.width = "1000px";
 
             this._createKeyboard();
+            this._restoreRecording();
 
             this._createTable();
         };

@@ -6264,7 +6264,18 @@ class Blocks {
                     ];
                 }
 
-                if (myBlock.name === "matrix") {
+                if (myBlock.name === "musickeyboard") {
+                    const notes =
+                        this.activity.logo?.musicKeyboards?.[this.dragGroup[b]]?.getRecording?.(
+                            myBlock
+                        ) ?? myBlock.keyboardNotes;
+                    if (notes?.length) {
+                        blockObjs[b][1] = [
+                            myBlock.name,
+                            { keyboardNotes: notes.map(note => note.slice()) }
+                        ];
+                    }
+                } else if (myBlock.name === "matrix") {
                     // The cells clicked in this session, else the ones loaded with the
                     // project. A row block inside a repeat has 1000000 added for each pass.
                     const cells =
@@ -7861,6 +7872,33 @@ class Blocks {
                             that.activity.logo.customTemperamentDefined = true;
                             that.protoBlockDict["custompitch"].hidden = false;
                             that.activity.palettes.updatePalettes("pitch");
+                        };
+                        this._makeNewBlockWithConnections(
+                            name,
+                            blockOffset,
+                            blkData[4],
+                            postProcess,
+                            [thisBlock, blkInfo[1]]
+                        );
+                        break;
+                    case "musickeyboard":
+                        // [relative start in ms, pitch (or Hz or rest), note value, instrument]
+                        postProcess = args => {
+                            const notes = args[1]?.keyboardNotes;
+                            if (!Array.isArray(notes)) return;
+                            that.blockList[args[0]].keyboardNotes = notes.filter(note => {
+                                if (!Array.isArray(note) || note.length !== 4) return false;
+                                const [start, pitch, duration, voice] = note;
+                                return (
+                                    Number.isSafeInteger(start) &&
+                                    start >= 0 &&
+                                    ((typeof pitch === "string" && pitch.length > 0) ||
+                                        (Number.isFinite(pitch) && pitch > 0)) &&
+                                    Number.isFinite(duration) &&
+                                    duration > 0 &&
+                                    (voice === null || typeof voice === "string")
+                                );
+                            });
                         };
                         this._makeNewBlockWithConnections(
                             name,

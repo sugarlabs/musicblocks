@@ -3927,6 +3927,84 @@ describe("MusicKeyboard sequencer matrix, note tracking, and chord grouping", ()
         keyboard.instruments = ["electronic synth"];
     });
 
+    describe("editable project recordings", () => {
+        const open = (instance, blockNo, rows) => {
+            instance.blockNo = blockNo;
+            const body = document.createElement("div");
+            instance.widgetWindow = { getWidgetBody: () => body };
+            instance._createKeyboard = () => {
+                instance.displayLayout = rows;
+                for (const row of rows) {
+                    instance.noteMapper[row.objId] = row.pitch;
+                    instance.instrumentMapper[row.objId] = row.voice;
+                    instance.blockNumberMapper[row.objId] = row.blockNumber;
+                }
+            };
+            instance._createTable = () => instance.processSelected();
+            instance._createKeyboardContainers();
+        };
+
+        test("round trips a chord, rest, frequency and drum with fresh row and key ids", () => {
+            const original = {};
+            activity.blocks = { blockList: [original] };
+            open(keyboard, 0, []);
+            keyboard._notesPlayed = [
+                { startTime: 1400, noteOctave: "R", duration: 0.125, objId: null },
+                {
+                    startTime: 1000,
+                    noteOctave: "C4",
+                    duration: 0.25,
+                    voice: "piano",
+                    objId: "old",
+                    blockNumber: 87
+                },
+                { startTime: 1000, noteOctave: "E4", duration: 0.125, voice: "piano" },
+                { startTime: 1700, noteOctave: 440, duration: 0.25, voice: "flute" },
+                { startTime: 2000, noteOctave: "drumnull", duration: 0.5, voice: "snare drum" }
+            ];
+            const keyboardNotes = JSON.parse(JSON.stringify(keyboard.getRecording(original)));
+            expect(keyboardNotes).toContainEqual([0, "C4", 0.25, "piano"]);
+            const restored = new MusicKeyboard(activity);
+            activity.blocks.blockList.push({ keyboardNotes });
+            open(restored, 1, [
+                { pitch: "C4", voice: "piano", objId: "whiteRow1", blockNumber: 5 },
+                { pitch: "E4", voice: "piano", objId: "whiteRow2", blockNumber: 6 },
+                { pitch: 440, voice: "flute", objId: "hertzRow0", blockNumber: 7 },
+                { pitch: "drumnull", voice: "snare drum", objId: "whiteRow3", blockNumber: 8 }
+            ]);
+            const first = restored._notesPlayed[0].startTime;
+            expect(
+                restored._notesPlayed.map(note => [
+                    note.startTime - first,
+                    note.duration,
+                    note.objId,
+                    note.blockNumber
+                ])
+            ).toEqual([
+                [0, 0.25, "whiteRow1", 5],
+                [0, 0.125, "whiteRow2", 6],
+                [400, 0.125, null, undefined],
+                [700, 0.25, "hertzRow0", 7],
+                [1000, 0.5, "whiteRow3", 8]
+            ]);
+            expect(restored._notesPlayed[4].startTime).toBeLessThan(Date.now());
+            restored._deleteNotes(first + 400);
+            expect(restored._notesPlayed).toHaveLength(4);
+            expect(keyboard._notesPlayed).toHaveLength(5);
+        });
+
+        test("a missing key retains its sound and Clear survives reopening", () => {
+            const block = { keyboardNotes: [[0, "D4", 0.25, "piano"]] };
+            activity.blocks = { blockList: [block] };
+            open(keyboard, 0, []);
+            expect(keyboard._notesPlayed[0]).toMatchObject({ noteOctave: "D4", objId: null });
+            expect(keyboard.getRecording({})).toBeUndefined();
+            keyboard._notesPlayed = [];
+            open(keyboard, 0, []);
+            expect(keyboard.getRecording(block)).toEqual([]);
+        });
+    });
+
     describe("processSelected chord and polyphonic grouping engine", () => {
         test("sorts _notesPlayed chronologically by startTime and groups coincident chord notes", () => {
             keyboard._notesPlayed = [
@@ -4040,6 +4118,45 @@ describe("MusicKeyboard sequencer matrix, note tracking, and chord grouping", ()
             expect(keyboard._setNoteCell).toHaveBeenCalledTimes(2);
             expect(keyboard._setNoteCell).toHaveBeenCalledWith(0, 0, "500", true);
             expect(keyboard._setNoteCell).toHaveBeenCalledWith(2, 0, "500", true);
+        });
+
+        test("preserves an unmatched recorded note when removing a visible chord note", () => {
+            const hiddenNote = {
+                startTime: 500,
+                noteOctave: "E4",
+                objId: null,
+                duration: 0.25,
+                voice: "piano",
+                blockNumber: undefined
+            };
+
+            keyboard._notesPlayed = [
+                {
+                    startTime: 500,
+                    noteOctave: "C4",
+                    objId: "whiteRow0",
+                    duration: 0.25,
+                    voice: "piano",
+                    blockNumber: keyboard.layout[0].blockNumber
+                },
+                hiddenNote
+            ];
+
+            global.docById = jest.fn(id => {
+                if (id === "cells-0") {
+                    return {
+                        getAttribute: attr => (attr === "start" ? "500" : "0.25")
+                    };
+                }
+                if (/^mkb[0-9]+$/.test(id)) {
+                    return { cells: [{ style: { backgroundColor: "white" } }] };
+                }
+                return null;
+            });
+
+            keyboard._setNotes(0, false);
+
+            expect(keyboard._notesPlayed).toEqual([hiddenNote]);
         });
 
         test("inserts a rest note when no cells in column are marked (silence)", () => {
@@ -4413,5 +4530,101 @@ describe("MusicKeyboard recorded note values follow the tempo", () => {
 
         expect(keyboard._notesPlayed).toHaveLength(1);
         expect(keyboard._notesPlayed[0]).toMatchObject({ noteOctave: "C4", duration: 0.25 });
+    });
+});
+
+describe("MusicKeyboard computer keyboard recording persistence", () => {
+    test.each([
+        ["hertz__440.5", 440.5, "piano"],
+        ["drum__snare drum", "drumnull", "snare drum"]
+    ])("preserves the recorded identity of %s after reopening", (alt, pitch, voice) => {
+        const originalPlatformColor = global.platformColor;
+        const originalDown = document.onkeydown;
+        const originalUp = document.onkeyup;
+
+        jest.useFakeTimers();
+        global.platformColor = { orange: "orange" };
+
+        const block = {};
+        const keyboard = new MusicKeyboard({
+            blocks: { blockList: [block] },
+            logo: { synth: { trigger: jest.fn(), stopSound: jest.fn() } }
+        });
+
+        try {
+            keyboard.blockNo = 0;
+            keyboard.bpm = 120;
+            keyboard._createTable = jest.fn();
+            keyboard._updateWidgetWindowSize = jest.fn();
+            const isDrum = pitch === "drumnull";
+            const id = isDrum ? "whiteRow0" : "hertzRow0";
+
+            keyboard.displayLayout = [
+                {
+                    objId: id,
+                    noteName: isDrum ? "drum" : "hertz",
+                    noteOctave: isDrum ? null : pitch,
+                    voice,
+                    blockNumber: 44
+                }
+            ];
+
+            const element = document.createElement("td");
+            element.id = id;
+            element.setAttribute("alt", alt);
+            keyboard.loadHandler(element, 0, 44);
+
+            keyboard._mkbEl = keyId => (keyId === id ? element : null);
+
+            keyboard._restoreRecording();
+            document.activeElement?.blur();
+            keyboard.addKeyboardShortcuts();
+
+            const event = {
+                key: isDrum ? "a" : "1",
+                keyCode: isDrum ? 65 : 49,
+                shiftKey: false,
+                preventDefault: jest.fn()
+            };
+
+            keyboard._boundKeyDown(event);
+            jest.advanceTimersByTime(500);
+            keyboard._boundKeyUp(event);
+
+            expect(keyboard._notesPlayed).toHaveLength(1);
+            expect(keyboard._notesPlayed[0]).toMatchObject({
+                noteOctave: pitch,
+                duration: 0.25,
+                voice,
+                blockNumber: 44
+            });
+
+            block.keyboardNotes = keyboard.getRecording(block);
+            expect(block.keyboardNotes).toEqual([[0, pitch, 0.25, voice]]);
+
+            const reopened = new MusicKeyboard(keyboard.activity);
+            reopened.blockNo = 0;
+            reopened.displayLayout = [{ objId: "hertzRow1" }];
+            reopened.noteMapper = { hertzRow1: pitch };
+            reopened.instrumentMapper = { hertzRow1: voice };
+            reopened.blockNumberMapper = { hertzRow1: 99 };
+
+            reopened._restoreRecording();
+
+            expect(reopened._notesPlayed).toHaveLength(1);
+            expect(reopened._notesPlayed[0]).toMatchObject({
+                noteOctave: pitch,
+                duration: 0.25,
+                voice,
+                objId: "hertzRow1",
+                blockNumber: 99
+            });
+        } finally {
+            keyboard._releaseDocumentKeyHandlers();
+            document.onkeydown = originalDown;
+            document.onkeyup = originalUp;
+            global.platformColor = originalPlatformColor;
+            jest.useRealTimers();
+        }
     });
 });
