@@ -104,6 +104,10 @@ class ToolbarUI {
      */
     dispose() {
         this._cleanupRecordDropdownListeners();
+        if (this._toolbarResizeObserver) {
+            this._toolbarResizeObserver.disconnect();
+            this._toolbarResizeObserver = null;
+        }
         if (this._dimTimeout) {
             clearTimeout(this._dimTimeout);
             this._dimTimeout = null;
@@ -380,6 +384,16 @@ class ToolbarUI {
         if (typeof window !== "undefined") {
             window.addEventListener("resize", () => this.syncToolbarHeight());
         }
+        if (typeof ResizeObserver !== "undefined" && typeof document !== "undefined") {
+            const toolbars = document.getElementById("toolbars");
+            if (toolbars && typeof Element !== "undefined" && toolbars instanceof Element) {
+                if (this._toolbarResizeObserver) {
+                    this._toolbarResizeObserver.disconnect();
+                }
+                this._toolbarResizeObserver = new ResizeObserver(() => this.syncToolbarHeight());
+                this._toolbarResizeObserver.observe(toolbars);
+            }
+        }
     }
 
     /**
@@ -394,6 +408,10 @@ class ToolbarUI {
         const toolbars = document.getElementById("toolbars");
         const height = toolbars?.offsetHeight || 64;
         document.documentElement.style.setProperty("--toolbar-total-height", `${height}px`);
+        const topButtonContainer = document.getElementById("buttoncontainerTOP");
+        if (topButtonContainer && topButtonContainer.style) {
+            topButtonContainer.style.top = `${height + 12}px`;
+        }
         const practiceUI =
             typeof PracticeUI !== "undefined"
                 ? PracticeUI

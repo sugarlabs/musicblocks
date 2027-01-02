@@ -801,20 +801,22 @@ describe("ContextMenuController", () => {
         });
 
         test("_showHideAuxMenu opens the aux toolbar and repositions containers", () => {
-            const canvasButton = { style: { top: "76px" } };
+            const topContainer = { style: { top: "76px" } };
             mockElement.offsetHeight = 128;
-            document.querySelectorAll.mockReturnValue([canvasButton]);
+            document.getElementById.mockImplementation(id =>
+                id === "buttoncontainerTOP" ? topContainer : mockElement
+            );
             controller._showHideAuxMenu(false);
             expect(mockElement.style.display).toBe("block");
             expect(activity.toolbarHeight).toBe(128);
             expect(activity.palettes.deltaY).toHaveBeenCalledWith(128);
             expect(activity.turtles.deltaY).toHaveBeenCalledWith(128);
-            expect(canvasButton.style.top).toBe("204px");
+            expect(topContainer.style.top).toBe("204px");
             expect(activity.refreshCanvas).toHaveBeenCalled();
             expect(activity.toolbar.syncToolbarHeight).toHaveBeenCalled();
 
             controller._showHideAuxMenu(true);
-            expect(canvasButton.style.top).toBe("76px");
+            expect(topContainer.style.top).toBe("76px");
         });
 
         test("_showHideAuxMenu closes the aux toolbar when already open", () => {

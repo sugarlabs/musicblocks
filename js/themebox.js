@@ -232,14 +232,11 @@ class ThemeBox {
 
         requestAnimationFrame(() => {
             requestAnimationFrame(() => {
-                const topRightButtons = document.querySelectorAll(
-                    "#buttoncontainerTOP .tooltipped"
-                );
-                const navHeight = document.querySelector("nav")?.offsetHeight || 64;
-                const BASE_TOP = navHeight + 12;
-                topRightButtons.forEach(btn => {
-                    btn.style.top = BASE_TOP + globalActivity.toolbarHeight + "px";
-                });
+                const topButtonContainer = document.getElementById("buttoncontainerTOP");
+                if (topButtonContainer) {
+                    const navHeight = document.querySelector("nav")?.offsetHeight || 64;
+                    topButtonContainer.style.top = `${navHeight + 12}px`;
+                }
             });
         });
 
