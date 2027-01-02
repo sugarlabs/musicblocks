@@ -3084,24 +3084,12 @@ describe("AST2BlockList Class", () => {
             ]);
         });
 
-        test.each([
-            ["box1", ["namedbox", { value: "box1" }]],
-            ["true && false", "and"],
-            ["false || true", "or"]
-        ])("keeps the initializer %s when storing a box", (expression, expected) => {
-            const blocks = convert(
-                inMouse(`let box1 = 1, copy = ${expression}; await mouse.print(copy);`)
-            );
+        test("reads the earlier box when copying it in a declaration", () => {
+            const blocks = convert(inMouse("let box1 = 7, copy = box1; await mouse.print(copy);"));
             const store = blocks.find(b => b[1][0] === "storein2" && b[1][1].value === "copy");
             const input = blocks[store[4][1]];
-            expect(input[1]).toEqual(expected);
+            expect(input[1]).toEqual(["namedbox", { value: "box1" }]);
             expect(input[4][0]).toBe(store[0]);
-            if (expected === "and" || expected === "or") {
-                expect(input[4].slice(1).map(id => blocks[id][1])).toEqual([
-                    ["boolean", { value: expected === "and" }],
-                    ["boolean", { value: expected === "or" }]
-                ]);
-            }
             const print = blocks.find(b => b[1] === "print");
             expect(blocks[print[4][1]][1]).toEqual(["namedbox", { value: "copy" }]);
         });

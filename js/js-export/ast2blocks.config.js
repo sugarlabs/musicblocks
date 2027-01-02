@@ -296,7 +296,6 @@ window.ast2blocklist_config = {
                     { property: "type", value: "VariableDeclaration" },
                     { property: "declarations[0].init.type", value: "Literal" },
                     { property: "declarations[0].init.type", value: "Identifier" },
-                    { property: "declarations[0].init.type", value: "LogicalExpression" },
                     { property: "declarations[0].init.type", value: "BinaryExpression" },
                     { property: "declarations[0].init.type", value: "UnaryExpression" },
                     { property: "declarations[0].init.type", value: "CallExpression" },

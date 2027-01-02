@@ -579,10 +579,6 @@
                     },
                     {
                         "property": "declarations[0].init.type",
-                        "value": "LogicalExpression"
-                    },
-                    {
-                        "property": "declarations[0].init.type",
                         "value": "BinaryExpression"
                     },
                     {
