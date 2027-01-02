@@ -310,4 +310,95 @@ describe("SessionStorageManager", () => {
 
         consoleSpy.mockRestore();
     });
+
+    test("deduplicates concurrent init calls into a single indexedDB.open request", async () => {
+        const openSpy = jest.spyOn(global.indexedDB, "open");
+
+        const [db1, db2, db3] = await Promise.all([
+            sessionManager.init(),
+            sessionManager.init(),
+            sessionManager.init()
+        ]);
+
+        expect(openSpy).toHaveBeenCalledTimes(1);
+        expect(db1).toBe(db2);
+        expect(db2).toBe(db3);
+        openSpy.mockRestore();
+    });
+
+    test("rejects cleanly on onblocked and allows subsequent init retry", async () => {
+        const originalOpen = global.indexedDB.open;
+        let callCount = 0;
+        global.indexedDB.open = jest.fn((...args) => {
+            callCount++;
+            if (callCount === 1) {
+                const req = {};
+                setTimeout(() => {
+                    if (req.onblocked) req.onblocked({});
+                }, 5);
+                return req;
+            }
+            return originalOpen.apply(global.indexedDB, args);
+        });
+
+        await expect(sessionManager.init()).rejects.toThrow("blocked");
+        global.indexedDB.open = originalOpen;
+
+        const db = await sessionManager.init();
+        expect(db).toBeDefined();
+    });
+
+    test("does not cache rejected promise when indexedDB.open throws synchronously", async () => {
+        const originalOpen = global.indexedDB.open;
+        let throwsOnce = true;
+        global.indexedDB.open = jest.fn((...args) => {
+            if (throwsOnce) {
+                throwsOnce = false;
+                throw new Error("IndexedDB unavailable");
+            }
+            return originalOpen.apply(global.indexedDB, args);
+        });
+
+        await expect(sessionManager.init()).rejects.toThrow("IndexedDB unavailable");
+        expect(sessionManager._initPromise).toBeNull();
+
+        global.indexedDB.open = originalOpen;
+        const db = await sessionManager.init();
+        expect(db).toBeDefined();
+    });
+
+    test("clears cached connection on onclose and onversionchange and recovers transparently", async () => {
+        const db1 = await sessionManager.init();
+        expect(sessionManager.db).toBe(db1);
+
+        db1.onclose();
+        expect(sessionManager.db).toBeNull();
+
+        await sessionManager.saveSession("SESSIONAfterClose", "payload1", 10);
+        const db2 = sessionManager.db;
+        expect(db2).toBeDefined();
+        expect(db2).not.toBe(db1);
+
+        const closeSpy = jest.spyOn(db2, "close");
+        db2.onversionchange();
+        expect(closeSpy).toHaveBeenCalledTimes(1);
+        expect(sessionManager.db).toBeNull();
+
+        const loaded = await sessionManager.loadSession("SESSIONAfterClose");
+        expect(loaded.data).toBe("payload1");
+    });
+
+    test("retries once and recovers when transaction throws InvalidStateError on closed handle", async () => {
+        const staleDb = await sessionManager.init();
+        const closedErr = new Error("The database connection is closing.");
+        closedErr.name = "InvalidStateError";
+        jest.spyOn(staleDb, "transaction").mockImplementationOnce(() => {
+            throw closedErr;
+        });
+
+        await sessionManager.saveSession("SESSIONRecovered", "recoveredData", 42);
+        const loaded = await sessionManager.loadSession("SESSIONRecovered");
+        expect(loaded.data).toBe("recoveredData");
+        expect(sessionManager.db).not.toBe(staleDb);
+    });
 });
