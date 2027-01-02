@@ -406,12 +406,16 @@ describe("StatsWindow", () => {
         expect(html).toContain("number of notes: 0");
     });
 
+    const halfSemitone = (0.5).toLocaleString(undefined, {
+        maximumSignificantDigits: 4
+    });
+
     test.each([
         [220, 440, "12 12-TET semitones (1 octave)"],
         [220, 440.0000000000001, "12 12-TET semitones (1 octave)"],
         [220, 880, "24 12-TET semitones (2 octaves)"],
         [440, 440, "0 12-TET semitones"],
-        [440, 440 * 2 ** (1 / 24), "0.5 12-TET semitones"],
+        [440, 440 * 2 ** (1 / 24), `${halfSemitone} 12-TET semitones`],
         [undefined, 440, "N/A"],
         [220, "440", "N/A"],
         [0, 440, "N/A"],
