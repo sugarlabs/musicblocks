@@ -178,6 +178,59 @@ describe("rubrics.js test suite", () => {
             expect(dropped.every(score => score === 0)).toBe(true);
         });
 
+        it("skips a rhythmicdot2 block whose child flow slot is empty", () => {
+            const notespIdx = PALS_INDEX_MAP.get("notesp");
+
+            const populated = analyzeProject({
+                blocks: {
+                    blockList: [{ name: "rhythmicdot2", connections: [null, {}, {}, {}] }]
+                }
+            });
+            const empty = analyzeProject({
+                blocks: {
+                    blockList: [{ name: "rhythmicdot2", connections: [null, {}, null, {}] }]
+                }
+            });
+
+            expect(populated[notespIdx]).toBeGreaterThan(0);
+            expect(empty.every(score => score === 0)).toBe(true);
+        });
+
+        it("scores a switch block under the ifthen category", () => {
+            const flowpIdx = PALS_INDEX_MAP.get("flowp");
+
+            const result = analyzeProject({
+                blocks: {
+                    blockList: [{ name: "switch", connections: ["parent", {}, {}, {}] }]
+                }
+            });
+
+            // TASCORE["ifthen"] (5) + TASCORE["flowp"] (2.5) = 7.5
+            expect(result[flowpIdx]).toBe(7.5);
+        });
+
+        it.each(["staccatofactor", "slurfactor"])("scores %s under the tone palette", blockName => {
+            const tonepIdx = PALS_INDEX_MAP.get("tonep");
+
+            const result = analyzeProject({
+                blocks: {
+                    blockList: [{ name: blockName, connections: [0] }]
+                }
+            });
+
+            // TASCORE["tonefactor"] = 5
+            expect(result[tonepIdx]).toBe(5);
+        });
+
+        it("maps every TACAT category to a known palette and score bin", () => {
+            const unknownCategories = Object.entries(TACAT)
+                .filter(([, category]) => category !== "ignore")
+                .filter(([, category]) => !(category in TAPAL) || !(category in TASCORE))
+                .map(([blockName, category]) => `${blockName} -> ${category}`);
+
+            expect(unknownCategories).toEqual([]);
+        });
+
         it("logs a debug line for a retained block that is absent from the catalog", () => {
             const debugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});
 

@@ -863,10 +863,27 @@ describe("JSGenerate Class", () => {
         );
     });
 
+    // Tests that stub the BooleanBlock global put the previous binding back here, so later
+    // tests don't see the stand-in.
+    let restoreBooleanBlock = null;
+    afterEach(() => {
+        if (restoreBooleanBlock) {
+            restoreBooleanBlock();
+            restoreBooleanBlock = null;
+        }
+    });
+
     test("should generate stack trees with various block types and arguments", () => {
         globalActivity.blocks.stackList = [1, 20];
-        window.BooleanBlock = class BooleanBlock {};
-        const booleanProtoblock = new window.BooleanBlock();
+        // In the browser BooleanBlock is a global binding from protoblocks.js, not a window property.
+        const hadBooleanBlock = Object.prototype.hasOwnProperty.call(global, "BooleanBlock");
+        const previousBooleanBlock = global.BooleanBlock;
+        restoreBooleanBlock = () => {
+            if (hadBooleanBlock) global.BooleanBlock = previousBooleanBlock;
+            else delete global.BooleanBlock;
+        };
+        global.BooleanBlock = class BooleanBlock {};
+        const booleanProtoblock = new global.BooleanBlock();
         booleanProtoblock.style = "value";
         const standardGrandParent = { constructor: { name: "StandardBlock" } };
         const standardParent = Object.create(standardGrandParent);
@@ -1151,5 +1168,309 @@ describe("JSGenerate Class", () => {
             expect(ASTUtils.skippedBlocks.size).toBe(0);
             expect(console.warn).not.toHaveBeenCalled();
         });
+    });
+
+    test("exports namedarg block as ['arg', [index]] inside action stacks and falls back for missing/non-numeric privateData", () => {
+        globalActivity.blocks.stackList = [0, 10];
+        globalActivity.blocks.blockList = {
+            0: {
+                name: "action",
+                trash: false,
+                connections: [null, 1, 2, null],
+                protoblock: { style: "clamp" }
+            },
+            1: { name: "text", value: "poly", connections: [0], protoblock: { style: "value" } },
+            2: {
+                name: "repeat",
+                connections: [0, 3, 4, 8],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            3: {
+                name: "namedarg",
+                value: null,
+                privateData: "1",
+                connections: [2],
+                protoblock: { style: "value", args: 0 }
+            },
+            4: {
+                name: "right",
+                connections: [2, 5, null],
+                protoblock: { style: "command", args: 1 }
+            },
+            5: {
+                name: "divide",
+                connections: [4, 6, 7],
+                protoblock: { style: "arg", args: 2 }
+            },
+            6: { name: "number", value: 360, connections: [5], protoblock: { style: "value" } },
+            7: {
+                name: "namedarg",
+                value: null,
+                privateData: 2,
+                connections: [5],
+                protoblock: { style: "value", args: 0 }
+            },
+            8: {
+                name: "repeat",
+                connections: [2, 9, null, 13],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            9: {
+                name: "namedarg",
+                value: null,
+                privateData: null,
+                connections: [8],
+                protoblock: { style: "value", args: 0 }
+            },
+            13: {
+                name: "repeat",
+                connections: [8, 14, null, 15],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            14: {
+                name: "namedarg",
+                value: null,
+                privateData: false,
+                connections: [13],
+                protoblock: { style: "value", args: 0 }
+            },
+            15: {
+                name: "repeat",
+                connections: [13, 16, null, null],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            16: {
+                name: "namedarg",
+                value: null,
+                privateData: "abc",
+                connections: [15],
+                protoblock: { style: "value", args: 0 }
+            },
+            10: {
+                name: "start",
+                trash: false,
+                connections: [null, 11, null],
+                protoblock: { style: "hat" }
+            },
+            11: {
+                name: "right",
+                connections: [10, 12, null],
+                protoblock: { style: "command", args: 1 }
+            },
+            12: {
+                name: "namedarg",
+                value: null,
+                privateData: "1",
+                connections: [11],
+                protoblock: { style: "value", args: 0 }
+            }
+        };
+
+        JSGenerate.generateStacksTree();
+
+        expect(JSGenerate.actionTrees[0]).toEqual([
+            ["repeat", [["arg", [1]]], [["right", [["divide", [360, ["arg", [2]]]]], null]]],
+            ["repeat", [["arg", []]], []],
+            ["repeat", [["arg", []]], []],
+            ["repeat", [["arg", []]], []]
+        ]);
+        expect(JSGenerate.startTrees[0]).toEqual([["right", [null], null]]);
+    });
+
+    test("falls back to ['arg', []] for empty, whitespace, undefined, NaN, Infinity and propagates inAction into doubleclamp branches", () => {
+        globalActivity.blocks.stackList = [0];
+        globalActivity.blocks.blockList = {
+            0: {
+                name: "action",
+                trash: false,
+                connections: [null, 1, 2, null],
+                protoblock: { style: "clamp" }
+            },
+            1: { name: "text", value: "act", connections: [0], protoblock: { style: "value" } },
+            2: {
+                name: "ifthenelse",
+                connections: [0, 3, 4, 6, 8],
+                protoblock: { style: "doubleclamp", args: 3 }
+            },
+            3: { name: "boolean", value: true, connections: [2], protoblock: { style: "value" } },
+            4: {
+                name: "right",
+                connections: [2, 5, null],
+                protoblock: { style: "command", args: 1 }
+            },
+            5: {
+                name: "namedarg",
+                value: null,
+                privateData: "1",
+                connections: [4],
+                protoblock: { style: "value", args: 0 }
+            },
+            6: {
+                name: "left",
+                connections: [2, 7, null],
+                protoblock: { style: "command", args: 1 }
+            },
+            7: {
+                name: "namedarg",
+                value: null,
+                privateData: "2",
+                connections: [6],
+                protoblock: { style: "value", args: 0 }
+            },
+            8: {
+                name: "repeat",
+                connections: [2, 9, null, 10],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            9: {
+                name: "namedarg",
+                value: null,
+                privateData: "",
+                connections: [8],
+                protoblock: { style: "value", args: 0 }
+            },
+            10: {
+                name: "repeat",
+                connections: [8, 11, null, 12],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            11: {
+                name: "namedarg",
+                value: null,
+                privateData: "   ",
+                connections: [10],
+                protoblock: { style: "value", args: 0 }
+            },
+            12: {
+                name: "repeat",
+                connections: [10, 13, null, 14],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            13: {
+                name: "namedarg",
+                value: null,
+                privateData: undefined,
+                connections: [12],
+                protoblock: { style: "value", args: 0 }
+            },
+            14: {
+                name: "repeat",
+                connections: [12, 15, null, 16],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            15: {
+                name: "namedarg",
+                value: null,
+                privateData: NaN,
+                connections: [14],
+                protoblock: { style: "value", args: 0 }
+            },
+            16: {
+                name: "repeat",
+                connections: [14, 17, null, 18],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            17: {
+                name: "namedarg",
+                value: null,
+                privateData: Infinity,
+                connections: [16],
+                protoblock: { style: "value", args: 0 }
+            },
+            18: {
+                name: "repeat",
+                connections: [16, 19, null, 20],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            19: {
+                name: "namedarg",
+                value: null,
+                privateData: -1,
+                connections: [18],
+                protoblock: { style: "value", args: 0 }
+            },
+            20: {
+                name: "repeat",
+                connections: [18, 21, null, 22],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            21: {
+                name: "namedarg",
+                value: null,
+                privateData: "-1",
+                connections: [20],
+                protoblock: { style: "value", args: 0 }
+            },
+            22: {
+                name: "repeat",
+                connections: [20, 23, null, 24],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            23: {
+                name: "namedarg",
+                value: null,
+                privateData: 1.5,
+                connections: [22],
+                protoblock: { style: "value", args: 0 }
+            },
+            24: {
+                name: "repeat",
+                connections: [22, 25, null, 26],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            25: {
+                name: "namedarg",
+                value: null,
+                privateData: "1.5",
+                connections: [24],
+                protoblock: { style: "value", args: 0 }
+            },
+            26: {
+                name: "repeat",
+                connections: [24, 27, null, 28],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            27: {
+                name: "namedarg",
+                value: null,
+                privateData: 0,
+                connections: [26],
+                protoblock: { style: "value", args: 0 }
+            },
+            28: {
+                name: "repeat",
+                connections: [26, 29, null, null],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            29: {
+                name: "namedarg",
+                value: null,
+                privateData: "0",
+                connections: [28],
+                protoblock: { style: "value", args: 0 }
+            }
+        };
+
+        JSGenerate.generateStacksTree();
+
+        expect(JSGenerate.actionTrees[0]).toEqual([
+            [
+                "ifthenelse",
+                [true],
+                [["right", [["arg", [1]]], null]],
+                [["left", [["arg", [2]]], null]]
+            ],
+            ["repeat", [["arg", []]], []],
+            ["repeat", [["arg", []]], []],
+            ["repeat", [["arg", []]], []],
+            ["repeat", [["arg", []]], []],
+            ["repeat", [["arg", []]], []],
+            ["repeat", [["arg", []]], []],
+            ["repeat", [["arg", []]], []],
+            ["repeat", [["arg", []]], []],
+            ["repeat", [["arg", []]], []],
+            ["repeat", [["arg", [0]]], []],
+            ["repeat", [["arg", [0]]], []]
+        ]);
     });
 });

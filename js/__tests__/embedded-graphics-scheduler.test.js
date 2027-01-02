@@ -362,6 +362,41 @@ describe("EmbeddedGraphicsScheduler", () => {
         expect(turtle0.painter.doSetXY).not.toHaveBeenCalled();
     });
 
+    test("erasemedia in a note is scheduled after the note's earlier graphics", async () => {
+        const calls = [];
+        const timers = [];
+        mockLogo._timerManager.setGuardedTimeout = jest.fn((fn, ms) => {
+            timers.push([ms, fn]);
+            return timers.length;
+        });
+        turtle0.painter.doForward = jest.fn(() => calls.push("forward"));
+        turtle0.painter.doClearMedia = jest.fn(() => calls.push("erasemedia"));
+        mockLogo.blockList = [
+            null,
+            { name: "forward", connections: [null, 7] },
+            { name: "erasemedia", connections: [] }
+        ];
+        turtle0.singer.embeddedGraphics = { 3: [1, 2] };
+
+        await scheduler.schedule(0, 1, 3, 0);
+
+        expect(calls).toEqual([]);
+        timers.sort((a, b) => a[0] - b[0]).forEach(([, fn]) => fn());
+        expect(calls[calls.length - 1]).toBe("erasemedia");
+        expect(calls.filter(c => c === "forward").length).toBeGreaterThan(0);
+    });
+
+    test("erasemedia in a note is ignored when suppressOutput is true", async () => {
+        turtle0.singer.suppressOutput = true;
+        turtle0.painter.doClearMedia = jest.fn();
+        mockLogo.blockList = [null, { name: "erasemedia", connections: [] }];
+        turtle0.singer.embeddedGraphics = { 3: [1] };
+
+        await scheduler.schedule(0, 1, 3, 0);
+
+        expect(turtle0.painter.doClearMedia).not.toHaveBeenCalled();
+    });
+
     test("schedule covers broad graphics switch with deterministic timers", async () => {
         mockLogo.deps.utils.delayExecution = jest.fn(() => Promise.resolve());
 
@@ -472,6 +507,46 @@ describe("EmbeddedGraphicsScheduler", () => {
             expect(totalSteps).toBe(2000000);
         }
     });
+
+    test.each([
+        ["played", "on", false, true],
+        ["played", "off", false, false],
+        ["muted", "on", true, true],
+        ["muted", "off", true, false]
+    ])(
+        "lines in a %s note are drawn with the wrap set around them, starting with %s",
+        async (_, __, suppressOutput, start) => {
+            mockLogo.blockList = [
+                { name: "forward", connections: [null, 9] },
+                { name: "wrap", connections: [null, 9] },
+                { name: "back", connections: [null, 9] }
+            ];
+            const wrap = value => ({ blk: 1, wrap: value });
+            turtle0.singer.embeddedGraphics = {
+                3: [0, wrap(false), 0, 2, wrap(true), 2, wrap(false), 0, wrap(null), 0]
+            };
+            turtle0.singer.suppressOutput = suppressOutput;
+            turtle0.painter.wrap = start;
+            const drawn = [];
+            turtle0.painter.doForward = (steps, part, total = steps) => {
+                if (part === undefined || part === "first") {
+                    drawn.push([total, turtle0.painter.wrap]);
+                }
+            };
+
+            await scheduler.schedule(0, 1, 3, 0);
+
+            expect(drawn).toEqual([
+                [9, start],
+                [9, false],
+                [-9, false],
+                [-9, true],
+                [9, false],
+                [9, null]
+            ]);
+            expect(turtle0.painter.wrap).toBe(start);
+        }
+    );
 
     test("schedule adjusts dispatchFactor for large stepTime", async () => {
         mockLogo.deps.utils.delayExecution = jest.fn(() => Promise.resolve());

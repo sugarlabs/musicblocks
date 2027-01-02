@@ -27,7 +27,7 @@
    EMPTYHEAPERRORMSG, INVALIDPITCH, POSNUMBER, NOTATIONNOTE, NOTATIONDURATION,
    NOTATIONDOTCOUNT, NOTATIONTUPLETVALUE, NOTATIONROUNDDOWN,
    NOTATIONINSIDECHORD, NOTATIONSTACCATO, ManagedTimer,
-   EmbeddedGraphicsScheduler, KokoroSpeech
+   EmbeddedGraphicsScheduler, KokoroSpeech, MusicBlocks, Mouse
  */
 
 /*
@@ -1243,6 +1243,40 @@ class Logo {
      */
     constructListenerName(prefix, blk, turtle) {
         return Logo.constructListenerName(prefix, blk, turtle);
+    }
+
+    /**
+     * Runs a cleanup once, when this run of a clamp block ends. Each run gets its own
+     * listener, so a block that runs inside itself (an action that calls itself) ends one
+     * run at a time.
+     *
+     * @param {string} prefix - Action or block identifier, used in the listener name.
+     * @param {number|undefined} blk - Clamp block index, or `undefined` in exported JS.
+     * @param {number} turtle - Turtle index in turtles.turtleList
+     * @param {Function} cleanup - Undoes what the clamp set up.
+     * @returns {void}
+     */
+    setClampListener(prefix, blk, turtle, cleanup) {
+        const tur = this.turtles.ithTurtle(turtle);
+        const listenerName = this.constructListenerName(prefix, blk, turtle);
+        if (blk !== undefined && blk in this.blockList) {
+            this.setDispatchBlock(blk, turtle, listenerName);
+        } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
+            const mouse = Mouse.getMouseFromTurtle(tur);
+            if (mouse !== null) mouse.MB.listeners.push(listenerName);
+        }
+
+        let cleanedUp = false;
+        const listener = () => {
+            if (cleanedUp) return;
+            cleanedUp = true;
+            this.stage?.removeEventListener?.(listenerName, listener, false);
+            if (tur.listeners?.[listenerName] === listener) delete tur.listeners[listenerName];
+            cleanup();
+        };
+        // Lets dispatchClampSignals end one run per visit to the end block.
+        listener.clampBlock = blk;
+        this.setTurtleListener(turtle, listenerName, listener);
     }
 
     /**
@@ -3880,6 +3914,7 @@ class Logo {
                     logo._exportNotationFinished = true;
                     try {
                         if (logo.collectingStats) {
+                            logo.notation.collapseForeverLoops?.();
                             logo.projectStats = logo.deps.utils.getStatsFromNotation(logo.activity);
                             logo.deps.statsWindow.displayInfo(logo.projectStats);
                         } else {

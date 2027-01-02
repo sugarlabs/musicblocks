@@ -1162,7 +1162,7 @@ describe("Utility Functions (logic-only)", () => {
                 rampTime = 5;
             rampTo(turtle, instrumentName, oldVol, volume, rampTime);
 
-            expect(Tone.gainToDb).toHaveBeenCalledWith(0.92);
+            expect(Tone.gainToDb).toHaveBeenCalledWith(1.08);
             expect(Tone.now).toHaveBeenCalled();
             expect(instruments.turtle1.flute.volume.linearRampToValueAtTime).toHaveBeenCalledWith(
                 4,
@@ -1220,7 +1220,7 @@ describe("Utility Functions (logic-only)", () => {
 
             // Volume 100
             rampTo("turtle1", "flute", 50, 100, rampTime);
-            expect(Tone.gainToDb).toHaveBeenCalledWith(1);
+            expect(Tone.gainToDb).toHaveBeenCalledWith(1.8);
             expect(instruments.turtle1.flute.volume.linearRampToValueAtTime).toHaveBeenCalledWith(
                 4,
                 now + rampTime
@@ -1270,12 +1270,12 @@ describe("Utility Functions (logic-only)", () => {
         test("should set the volume for an instrument using DEFAULTSYNTHVOLUME", () => {
             setVolume("turtle1", "flute", 80);
 
-            const sv = DEFAULTSYNTHVOLUME.piano;
-            const d = 100 - sv;
+            const sv = DEFAULTSYNTHVOLUME.flute;
+            const d = Math.max(100 - sv, sv);
             const nv = ((80 - 50) / 50) * d + sv;
             const expectedDb = Tone.gainToDb(nv / 100);
 
-            expect(Tone.gainToDb).toHaveBeenCalledWith(0.96);
+            expect(Tone.gainToDb).toHaveBeenCalledWith(1.44);
             expect(instruments.turtle1.flute.volume.value).toBe(expectedDb);
         });
 
@@ -1316,7 +1316,7 @@ describe("Utility Functions (logic-only)", () => {
             // Volume 100
             fluteSynth.volume.value = 10;
             setVolume("turtle1", "flute", 100);
-            expect(Tone.gainToDb).toHaveBeenCalledWith(1);
+            expect(Tone.gainToDb).toHaveBeenCalledWith(1.8);
             expect(fluteSynth.volume.cancelScheduledValues).toHaveBeenCalledWith(now);
             expect(fluteSynth.volume.setValueAtTime).toHaveBeenCalledWith(10, now);
             expect(fluteSynth.volume.linearRampToValueAtTime).toHaveBeenCalledWith(4, now + 0.01);
@@ -1386,10 +1386,10 @@ describe("Utility Functions (logic-only)", () => {
             });
 
             test("calculates volume at 100 (maximum calibrated level)", () => {
-                // at vol 100, nv is ((100-50)/50)*(100-90) + 90 = 100, gain = 1.0
+                // Above 50 it rises as it does below: 90 at 50, so 180 at 100, gain = 1.8
                 const db = calculateInstrumentVolumeDb("flute", 100);
-                expect(Tone.gainToDb).toHaveBeenCalledWith(1);
-                expect(db).toBe(Tone.gainToDb(1));
+                expect(Tone.gainToDb).toHaveBeenCalledWith(1.8);
+                expect(db).toBe(Tone.gainToDb(1.8));
             });
 
             test("calculates calibrated volume with different default volumes (sv = 20, sv = 100)", () => {
@@ -1406,6 +1406,21 @@ describe("Utility Functions (logic-only)", () => {
                 // piano has default volume 100
                 calculateInstrumentVolumeDb("piano", 50);
                 expect(Tone.gainToDb).toHaveBeenCalledWith(1);
+            });
+
+            test("every calibrated instrument gets louder at each step of a crescendo", () => {
+                const gainAt = (name, volume) => {
+                    Tone.gainToDb.mockClear();
+                    calculateInstrumentVolumeDb(name, volume);
+                    return Tone.gainToDb.mock.calls[0][0];
+                };
+                for (const name of Object.keys(DEFAULTSYNTHVOLUME)) {
+                    for (let volume = 50; volume < 100; volume += 5) {
+                        const ratio = gainAt(name, volume + 5) / gainAt(name, volume);
+                        // At least as much as an instrument with no calibration gets.
+                        expect(ratio).toBeGreaterThanOrEqual((volume + 5) / volume - 1e-9);
+                    }
+                }
             });
         });
 
@@ -1438,9 +1453,9 @@ describe("Utility Functions (logic-only)", () => {
                 expect(Tone.gainToDb).toHaveBeenCalledWith(0.0001);
             });
 
-            test("clamps volume above 100 to 100 (gain 1.0)", () => {
+            test("clamps volume above 100 to 100", () => {
                 calculateInstrumentVolumeDb("flute", 150);
-                expect(Tone.gainToDb).toHaveBeenCalledWith(1);
+                expect(Tone.gainToDb).toHaveBeenCalledWith(1.8);
 
                 calculateInstrumentVolumeDb("synth", 200);
                 expect(Tone.gainToDb).toHaveBeenCalledWith(1);
@@ -2912,6 +2927,10 @@ describe("Utility Functions (logic-only)", () => {
 
         it("should return the internal key for a raw internal voice name", () => {
             expect(resolveInstrumentName("electric guitar")).toBe("electric guitar");
+        });
+
+        it("should resolve built-in pluck synth in VOICENAMES", () => {
+            expect(resolveInstrumentName("pluck")).toBe("pluck");
         });
 
         it("should return the internal key for a drum name", () => {
@@ -7293,5 +7312,19 @@ describe("DRUMNAMES MIDI notes", () => {
         ["splash", 55]
     ])("writes the %s as MIDI note %i", (name, note) => {
         expect(DRUM_MIDI_MAP[name]).toBe(note);
+    });
+});
+
+describe("VOICENAMES built-in pluck synth", () => {
+    const { VOICENAMES } = synthutilsModule;
+    const { MIDI_INSTRUMENTS } = require("../musicutils-constants");
+
+    it("exposes pluck in VOICENAMES under the electronic synth category", () => {
+        const entry = VOICENAMES.find(([, name]) => name === "pluck");
+        expect(entry).toEqual(["pluck", "pluck", "images/synth.svg", "electronic"]);
+    });
+
+    it("maps pluck to General MIDI Pizzicato Strings (45)", () => {
+        expect(MIDI_INSTRUMENTS.pluck).toBe(45);
     });
 });

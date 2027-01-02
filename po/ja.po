@@ -529,7 +529,7 @@ msgstr "オフライン保存"
 
 #: js/gitDropdown.js:999
 msgid "You're offline. Connect to the network to view commits for this project."
-msgstr "オフラインです。このプロジェクトの履歴を見るにはネットワークに接続してください。"
+msgstr "オフラインです。コミットを見るにはネットワークに接続してください"
 
 #: js/gitDropdown.js:1000
 msgid "Network Connection Required"
@@ -537,11 +537,11 @@ msgstr "ネットワーク接続が必要です"
 
 #: js/gitDropdown.js:1013
 msgid "No moments marked yet. Click \"Mark this moment\" to save your first one!"
-msgstr "まだ保存された時点はありません。「この時点に印をつける」をクリックして最初の一つを保存しましょう！"
+msgstr "まだ時点が保存されていません。「この時点に印をつける」をクリックして、最初の記録を作りましょう"
 
 #: js/gitDropdown.js:1014
 msgid "No Saved Moments Yet"
-msgstr "保存された時点はまだありません"
+msgstr "まだ保存した時点がありません"
 
 #: js/gitDropdown.js:1045
 #: js/gitDropdown.js:1077
@@ -550,12 +550,12 @@ msgstr "タイムトラベル"
 
 #: js/gitDropdown.js:1080
 msgid "Every save, forever yours"
-msgstr "すべての保存を、いつでも見返せます"
+msgstr "保存したものは、ずっとあなたのもの"
 
 #: js/gitDropdown.js:1217
 #: js/gitDropdown.js:1355
 msgid "YOU ARE HERE"
-msgstr "現在の位置"
+msgstr "いまここ"
 
 #: js/gitDropdown.js:1259
 msgid "Sync Pending"
@@ -568,7 +568,7 @@ msgstr "最新"
 #: js/gitDropdown.js:1282
 #: js/gitDropdown.js:1399
 msgid "Undo my changes"
-msgstr "変更を元に戻す"
+msgstr "変更をもとに戻す"
 
 #: js/gitDropdown.js:1296
 #: js/gitDropdown.js:1413
@@ -578,38 +578,38 @@ msgstr "このバージョンに戻る"
 
 #: js/gitDropdown.js:1373
 msgid "The very beginning"
-msgstr "いちばん最初"
+msgstr "一番はじめ"
 
 #: js/gitDropdown.js:1377
 msgid "Where your project started"
-msgstr "プロジェクトが始まった時点"
+msgstr "プロジェクトが始まったところ"
 
 #: js/gitDropdown.js:1384
 msgid "Setting Up Tracking"
-msgstr "記録を準備中"
+msgstr "記録の準備中"
 
 #: js/gitDropdown.js:1402
 #: js/gitDropdown.js:1416
 #: js/gitDropdown.js:1685
 #: js/gitDropdown.js:1956
 msgid "Start point"
-msgstr "開始地点"
+msgstr "スタート地点"
 
 #: js/gitDropdown.js:1440
 msgid "no more offline commits can be made"
-msgstr "これ以上オフラインで保存できません"
+msgstr "オフラインでは、もうコミットできません"
 
 #: js/gitDropdown.js:1442
 msgid "1 more commit can be made"
-msgstr "あと1回保存できます"
+msgstr "あと1回コミットできます"
 
 #: js/gitDropdown.js:1443
 msgid "%s more commits can be made"
-msgstr "あと%s回保存できます"
+msgstr "あと%s回コミットできます"
 
 #: js/gitDropdown.js:1458
 msgid "Showing locally saved drafts"
-msgstr "ローカルに保存された下書きを表示しています"
+msgstr "ローカルに保存した下書きを表示しています"
 
 #: js/gitDropdown.js:1652
 msgid "What did you change or add? Saving a moment before you time travel."
@@ -709,7 +709,7 @@ msgstr "%2 %1 に保存"
 
 #: js/gitDropdown.js:2323
 msgid "Just now"
-msgstr "たった今"
+msgstr "たったいま"
 
 #: js/gitDropdown.js:2324
 msgid "1 minute ago"

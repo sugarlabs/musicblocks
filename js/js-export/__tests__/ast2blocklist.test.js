@@ -2497,7 +2497,7 @@ describe("AST2BlockList Class", () => {
             [12, "pitchnumber", 0, 0, [9, 13, 14]],
             [13, ["number", { value: 7 }], 0, 0, [12]],
             [14, "accidental", 0, 0, [12, 15, 16, 24]],
-            [15, ["text", { value: "sharp ♯" }], 0, 0, [14]],
+            [15, ["accidentalname", { value: "sharp ♯" }], 0, 0, [14]],
             [16, "newnote", 0, 0, [14, 17, 20, null]],
             [17, "divide", 0, 0, [16, 18, 19]],
             [18, ["number", { value: 1 }], 0, 0, [17]],
@@ -2538,7 +2538,7 @@ describe("AST2BlockList Class", () => {
             [53, "invert1", 0, 0, [51, 54, 55, 56, 57, null]],
             [54, ["solfege", { value: "sol" }], 0, 0, [53]],
             [55, ["number", { value: 4 }], 0, 0, [53]],
-            [56, ["text", { value: "even" }], 0, 0, [53]],
+            [56, ["invertmode", { value: "even" }], 0, 0, [53]],
             [57, "setpitchnumberoffset", 0, 0, [53, 58, 59, 60]],
             [58, ["notename", { value: "C" }], 0, 0, [57]],
             [59, ["number", { value: 4 }], 0, 0, [57]],
@@ -2551,6 +2551,37 @@ describe("AST2BlockList Class", () => {
         const AST = acorn.parse(code, { ecmaVersion: 2020 });
         let blockList = AST2BlockList.toBlockList(AST, config);
         expect(blockList).toEqual(expectedBlockList);
+    });
+
+    // Test that accidental and invert get their picker blocks back, with any value they can pick.
+    test("should use picker blocks for accidental and invert values", () => {
+        const argumentOf = (call, parentName, nth) => {
+            const code = `
+            new Mouse(async mouse => {
+                await mouse.${call}, async () => {
+                    return mouse.ENDFLOW;
+                });
+                return mouse.ENDMOUSE;
+            });
+            MusicBlocks.run();`;
+            const AST = acorn.parse(code, { ecmaVersion: 2020 });
+            const blockList = AST2BlockList.toBlockList(AST, config);
+            const parent = blockList.find(block => block[1] === parentName);
+            return blockList[parent[4][nth]][1];
+        };
+        const accidental = arg => argumentOf(`setAccidental(${arg}`, "accidental", 1);
+        const invert = arg => argumentOf(`invert("sol", 4, ${arg}`, "invert1", 3);
+
+        for (const value of ["double sharp 𝄪", "sharp ♯", "natural ♮", "flat ♭", "double flat 𝄫"]) {
+            expect(accidental(`"${value}"`)).toEqual(["accidentalname", { value }]);
+        }
+        for (const value of ["even", "odd", "scalar"]) {
+            expect(invert(`"${value}"`)).toEqual(["invertmode", { value }]);
+        }
+
+        // The pickers can't show other values, so those stay in a text block.
+        expect(accidental('"sharp"')).toEqual(["text", { value: "sharp" }]);
+        expect(invert('"sideways"')).toEqual(["text", { value: "sideways" }]);
     });
 
     // Test all Interval Blocks.
@@ -3026,5 +3057,56 @@ describe("AST2BlockList Class", () => {
         expect(() => AST2BlockList.toBlockList(protoAST, config)).toThrow(
             expect.objectContaining({ prefix: "Unsupported statement: " })
         );
+    });
+
+    describe("several variables in one declaration", () => {
+        const convert = code => {
+            const AST = acorn.parse(code, { ecmaVersion: 2020 });
+            return AST2BlockList.toBlockList(AST, config);
+        };
+        const inMouse = body => `
+        new Mouse(async mouse => {
+            ${body}
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+
+        test("stores every variable, in order", () => {
+            expect(convert(inMouse("let box1 = 1, box2 = box1 + 2, box3 = 3;"))).toEqual(
+                convert(inMouse("let box1 = 1; let box2 = box1 + 2; let box3 = 3;"))
+            );
+            expect(convert(inMouse("let box1 = 1, box2 = 2;"))).toEqual([
+                [0, "start", 200, 200, [null, 1, null]],
+                [1, ["storein2", { value: "box1" }], 0, 0, [0, 2, 3]],
+                [2, ["number", { value: 1 }], 0, 0, [1]],
+                [3, ["storein2", { value: "box2" }], 0, 0, [1, 4, null]],
+                [4, ["number", { value: 2 }], 0, 0, [3]]
+            ]);
+        });
+
+        test("keeps every action", () => {
+            const action = pitch => `async () => {
+                await mouse.playPitch("${pitch}", 4);
+                return mouse.ENDFLOW;
+            }`;
+            const mouse = inMouse("await low(); await high();");
+            expect(convert(`let low = ${action("C")}, high = ${action("G")};${mouse}`)).toEqual(
+                convert(`let low = ${action("C")}; let high = ${action("G")};${mouse}`)
+            );
+        });
+
+        test("points at the variable it cannot convert", () => {
+            const code = inMouse("let box1 = 1, box2;");
+            let error;
+            try {
+                convert(code);
+            } catch (e) {
+                error = e;
+            }
+            expect(error).toBeDefined();
+            expect(error.prefix + code.substring(error.start, error.end)).toBe(
+                "Unsupported statement: box2"
+            );
+        });
     });
 });
