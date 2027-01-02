@@ -2227,6 +2227,27 @@ describe("TemperamentWidget export tests", () => {
         expect(widget._temperamentExportData().interval[12]).toBe("2");
     });
 
+    test.each([
+        ["My tuning", "My tuning"],
+        [" !My tuning", "Temperament !My tuning"],
+        ["My tuning\r\nAlternate name", "My tuning Alternate name"],
+        [" \n ", "custom"]
+    ])("_exportScl writes a readable description for %j", (name, description) => {
+        const { parseSclFile } = require("../../utils/tuningformats");
+        seedExportState();
+        widget.inTemperament = name;
+        const download = jest.spyOn(global, "downloadTextFile").mockImplementation(() => {});
+
+        widget._exportScl();
+
+        const result = parseSclFile(download.mock.calls[0][0]);
+        expect(result.description).toBe(description);
+        expect(result.pitchCount).toBe(widget.pitchNumber);
+        result.pitches.forEach(({ ratio }, index) => {
+            expect(ratio).toBeCloseTo(widget.ratios[index + 1], 5);
+        });
+    });
+
     test("_exportScl keeps a 57th pitch distinct from the closing octave on import", () => {
         const { parseSclFile } = require("../../utils/tuningformats");
         widget.inTemperament = "custom";

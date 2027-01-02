@@ -1677,7 +1677,11 @@ function TemperamentWidget() {
             return;
         }
 
-        const lines = ["! temperament.scl", "!", data.name, String(data.pitchNumber)];
+        let description = data.name.replace(/\r\n|\r|\n/g, " ").trim() || "custom";
+        if (description.startsWith("!")) {
+            description = "Temperament " + description;
+        }
+        const lines = ["! temperament.scl", "!", description, String(data.pitchNumber)];
         // Close pitches can round to the same cent value, which Scala import rejects.
         const cents = data.ratios.map(ratio => ratioToCents(ratio, 2));
         const rounded = cents.map(value => value.toFixed(2));
