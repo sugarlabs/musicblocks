@@ -67,6 +67,9 @@ class GlobalTag {
     render() {
         const tag = document.createElement("div");
         tag.classList.add("chipselect", "cursor");
+        tag.setAttribute("tabindex", "0");
+        tag.setAttribute("role", "button");
+        tag.setAttribute("aria-pressed", String(Boolean(this.selected)));
 
         if (this.selected) tag.classList.add(this.selectedClass);
 
@@ -74,6 +77,12 @@ class GlobalTag {
 
         tag.addEventListener("click", evt => {
             this.onTagClick();
+        });
+        tag.addEventListener("keydown", evt => {
+            if (evt.key === "Enter" || evt.key === " ") {
+                evt.preventDefault();
+                this.onTagClick();
+            }
         });
 
         const elementTag = `${this.IsDisplayTag ? "primary" : "more"}chips`;
@@ -92,11 +101,13 @@ class GlobalTag {
 
     select() {
         this.tagElement.classList.add(this.selectedClass);
+        this.tagElement.setAttribute("aria-pressed", "true");
         this.selected = true;
     }
 
     unselect() {
         this.tagElement.classList.remove(this.selectedClass);
+        this.tagElement.setAttribute("aria-pressed", "false");
         this.selected = false;
     }
 
