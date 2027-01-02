@@ -1884,6 +1884,49 @@ describe("bundled Nutrition plugin parameters", () => {
         }
     });
 
+    it("returns each food block's nutrition data through Logo.parseArg without dead flow handlers", () => {
+        const { Logo } = require("../../logo.js");
+        const foodData = activity.logo.pluginVars.nutrition.foodData;
+        const foodNames = Object.keys(foodData);
+        const mockTurtle = { parameterQueue: [] };
+
+        activity.logo.turtles = { ithTurtle: () => mockTurtle };
+        activity.logo.deps = { errorHandler: jest.fn(), utils: {} };
+
+        expect(Object.keys(activity.logo.evalFlowDict).sort()).toEqual(["digest", "eat"]);
+
+        for (const name of foodNames) {
+            const protoblock = activity.blocks.protoBlockDict[name];
+            expect(protoblock).toBeDefined();
+            expect(typeof protoblock.arg).toBe("function");
+
+            const block = {
+                name,
+                protoblock: { ...protoblock, dockTypes: ["mediaout"] },
+                value: null,
+                isValueBlock: () => true
+            };
+            activity.logo.blockList = [block];
+
+            const result = Logo.prototype.parseArg.call(
+                activity.logo,
+                activity.logo,
+                0,
+                0,
+                0,
+                null
+            );
+            const [calories, protein, carbs, fiber, fat] = foodData[name];
+            expect(Array.isArray(result)).toBe(true);
+            expect(result).toEqual(foodData[name]);
+            expect(block.value).toEqual(foodData[name]);
+            expect(result.toString()).toBe(
+                `calories: ${calories}, protein: ${protein}, carbs: ${carbs}, fiber: ${fiber}, fat: ${fat}`
+            );
+        }
+        expect(activity.logo.deps.errorHandler).not.toHaveBeenCalled();
+    });
+
     it("removes every parameter entry when the eatme palette is deleted", () => {
         const controller = new PluginController(activity);
         controller.initializePluginState();
