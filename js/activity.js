@@ -1346,6 +1346,8 @@ class Activity {
              */
             const __touchStartHandler = event => {
                 if (event.touches.length === 2) {
+                    // A second finger turns the current press into a canvas gesture.
+                    that.blocks?.cancelTouchDrag?.();
                     for (let i = 0; i < 2; i++) {
                         initialTouches[i][0] = event.touches[i].clientY;
                         initialTouches[i][1] = event.touches[i].clientX;

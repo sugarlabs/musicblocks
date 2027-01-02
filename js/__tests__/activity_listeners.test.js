@@ -401,6 +401,19 @@ describe("Activity Event Listener Management", () => {
         expect(countByType("wheel")).toBe(1);
     });
 
+    test("only a second finger cancels a pending block drag on the canvas", () => {
+        activity.blocks = { cancelTouchDrag: jest.fn() };
+        activity._setupBlocksContainerEvents();
+        const canvas = document.getElementById("myCanvas");
+        const touches = [{ clientX: 10, clientY: 20 }];
+        canvas.dispatchEvent(Object.assign(new Event("touchstart"), { touches }));
+        expect(activity.blocks.cancelTouchDrag).not.toHaveBeenCalled();
+
+        touches.push({ clientX: 60, clientY: 20 });
+        canvas.dispatchEvent(Object.assign(new Event("touchstart"), { touches }));
+        expect(activity.blocks.cancelTouchDrag).toHaveBeenCalledTimes(1);
+    });
+
     test("does not reuse pinch coordinates after a touch is cancelled", () => {
         activity._setupBlocksContainerEvents();
         const canvas = document.getElementById("myCanvas");

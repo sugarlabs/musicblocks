@@ -2352,6 +2352,68 @@ describe("Block Foundation", () => {
             return { block, handlers };
         };
 
+        const touch = (stageX, count) => ({
+            stageX,
+            stageY: 100,
+            nativeEvent: { touches: Array.from({ length: count }), preventDefault: jest.fn() }
+        });
+
+        it("ignores the second finger on a block until a new one-finger press", () => {
+            const { block, handlers } = makeEventBlock();
+            block.activity.closeHelpfulWheel = jest.fn();
+            mockBlocks.blockMoved = jest.fn();
+            mockBlocks.adjustDocks = jest.fn();
+
+            handlers.mousedown(touch(100, 2));
+            expect(mockBlocks.cacheDragGroup).not.toHaveBeenCalled();
+            handlers.pressmove(touch(140, 2));
+            handlers.pressmove(touch(155, 1));
+            handlers.click(touch(155, 0));
+            handlers.pressup(touch(155, 0));
+
+            expect(mockBlocks.moveBlockRelativeBatched).not.toHaveBeenCalled();
+            expect(mockBlocks.blockMoved).not.toHaveBeenCalled();
+            expect(block.activity.closeHelpfulWheel).not.toHaveBeenCalled();
+
+            handlers.mousedown(touch(100, 1));
+            handlers.pressmove(touch(140, 1));
+            handlers.pressup(touch(140, 0));
+            expect(mockBlocks.blockMoved).toHaveBeenCalledWith(0);
+            expect(mockBlocks.cancelTouchDrag).toBeNull();
+        });
+
+        it("clears the pending long press when the other finger lands on empty space", () => {
+            const { handlers } = makeEventBlock();
+            handlers.mousedown(touch(100, 1));
+            expect(mockBlocks.longPressTimeout).not.toBeNull();
+            mockBlocks.cancelTouchDrag?.();
+            expect(mockBlocks.longPressTimeout).toBeNull();
+            handlers.pressup(touch(100, 0));
+        });
+
+        it("restores an in-progress drag before zoom and skips the drop on release", () => {
+            const { block, handlers } = makeEventBlock();
+            mockBlocks.moveBlockRelativeBatched.mockImplementation((index, dx) => {
+                mockBlocks.blockList[index].container.x += dx;
+            });
+            mockBlocks.moveStackRelative = jest.fn();
+            mockBlocks.blockMoved = jest.fn();
+
+            handlers.mousedown(touch(100, 1));
+            handlers.pressmove(touch(130, 1));
+            mockBlocks.cancelTouchDrag?.();
+            expect(mockBlocks.moveStackRelative).toHaveBeenCalledWith(0, -30, 0);
+            expect(block.activity.trashcan.hide).toHaveBeenCalled();
+
+            mockBlocks.moveBlockRelativeBatched.mockClear();
+            handlers.pressmove(touch(160, 1));
+            handlers.pressup(touch(160, 0));
+            expect(mockBlocks.moveBlockRelativeBatched).not.toHaveBeenCalled();
+            expect(mockBlocks.blockMoved).not.toHaveBeenCalled();
+            expect(mockBlocks.clearCachedDragGroup).toHaveBeenCalled();
+            expect(block._dragPointerDown).toBe(false);
+        });
+
         it("defers cached drag-group updates and marks the release dirty", () => {
             const { handlers } = makeEventBlock();
 
