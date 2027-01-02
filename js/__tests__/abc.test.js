@@ -616,6 +616,18 @@ describe("saveAbcOutput", () => {
         expect(activity.logo.abcExportWarnings).toEqual(["445 Hz was rounded to A4 (+19.6 cents)"]);
     });
 
+    it("reports the signed offset from the chosen pitch at a quarter-tone midpoint", () => {
+        const hz = 55 * Math.pow(2, 1 / 24);
+        global.frequencyToPitch = realFrequencyToPitch;
+        activity.logo.notation.notationStaging[0] = [[[hz], 4, 0, null, null, -1, false]];
+
+        saveAbcOutput(activity);
+
+        expect(activity.logo.abcExportWarnings).toEqual([
+            `${hz} Hz was rounded to B♭1 (-50.0 cents)`
+        ]);
+    });
+
     it("warns only when a Hertz pitch is at least half a cent from its ABC note", () => {
         global.frequencyToPitch = jest.fn(frequency => {
             const centsByFrequency = {
