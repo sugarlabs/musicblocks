@@ -2062,8 +2062,7 @@ class ProjectManager {
                 document.body.style.cursor = "wait";
                 that.doLoadAnimation();
                 try {
-                    let abcData = event.target.result;
-                    abcData = abcData.replace(/\\/g, "");
+                    const abcData = event.target.result;
 
                     await ensureABCJS();
                     const normalizedAbc =

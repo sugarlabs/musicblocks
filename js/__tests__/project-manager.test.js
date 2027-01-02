@@ -5176,6 +5176,41 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
     });
 
+    it.each(["change", "drop"])("preserves ABC escapes in titles and lyrics on %s", async event => {
+        const abc = "X:1\r\nT:Caf\\'e\r\nL:1/4\r\nK:C\r\nC|\r\nw: Sch\\\"on\r\n";
+        const file = { name: "accents.abc" };
+        origFileReader = global.FileReader;
+        let imported;
+        global.FileReader = class {
+            readAsText() {
+                imported = this.onload({ target: { result: abc } });
+            }
+        };
+        global.ABCJS.parseOnly.mockImplementationOnce(require("abcjs").parseOnly);
+        const activity = makeActivity();
+        require("../activity/abc-parser.js").setupActivityAbcParser(activity);
+        const handlers = captureHandlers(activity);
+        new ProjectManager(activity)._setupFileHandlers();
+
+        if (event === "drop") {
+            handlers.drop({
+                stopPropagation: jest.fn(),
+                preventDefault: jest.fn(),
+                dataTransfer: { files: [file] }
+            });
+        } else {
+            activity.fileChooser.files = [file];
+            handlers.change();
+        }
+        await imported;
+
+        const [blocks] = activity.blocks.loadNewBlocks.mock.calls[0];
+        const printed = blocks
+            .filter(block => block[1] === "print")
+            .map(block => blocks[block[4][1]][1][1].value);
+        expect(printed).toEqual(["Café", "Schön"]);
+    });
+
     it("drop handler imports ABC and cleans up after ABC parsing", async () => {
         origFileReader = global.FileReader;
         const readers = [];
