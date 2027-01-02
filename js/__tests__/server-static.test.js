@@ -19,6 +19,7 @@
  * @jest-environment node
  */
 
+const fs = require("fs");
 const http = require("http");
 const path = require("path");
 
@@ -63,5 +64,34 @@ describe("static file access", () => {
         const res = await request(port, "/index.html");
         expect(res.status).toBe(200);
         expect(res.headers["content-type"]).toMatch(/text\/html/);
+    });
+
+    it("serves allowlisted files under /.well-known/", async () => {
+        const res = await request(port, "/.well-known/funding-manifest-urls");
+        expect(res.status).toBe(200);
+        expect(res.body.length).toBeGreaterThan(0);
+    });
+
+    it.each(["/.git/config", "/.well-known/../package.json"])(
+        "continues to block sensitive path %s",
+        async urlPath => {
+            const res = await request(port, urlPath);
+            expect(res.status).toBe(403);
+            expect(res.body).toBe("Forbidden");
+        }
+    );
+
+    it("still denies dotfiles inside /.well-known/", async () => {
+        const secretPath = path.resolve(__dirname, "../../.well-known/.secret");
+        fs.writeFileSync(secretPath, "do-not-serve");
+        try {
+            const res = await request(port, "/.well-known/.secret");
+            // express.static defaults to fallthrough: true, so dotfiles: "deny"
+            // falls through to Express's 404 handler instead of sending 403.
+            expect(res.status).toBe(404);
+            expect(res.body).not.toContain("do-not-serve");
+        } finally {
+            fs.rmSync(secretPath, { force: true });
+        }
     });
 });
