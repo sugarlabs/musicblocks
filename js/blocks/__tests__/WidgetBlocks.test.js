@@ -329,6 +329,12 @@ const createMockLogo = () => {
         },
         setDispatchBlock: jest.fn(),
         setTurtleListener: jest.fn(),
+        // The real one adds a counter to the name; a fixed name keeps these lookups readable.
+        setClampListener(prefix, blk, turtle, cleanup) {
+            const listenerName = `_${prefix}_${turtle}_${blk}`;
+            this.setDispatchBlock(blk, turtle, listenerName);
+            this.setTurtleListener(turtle, listenerName, cleanup);
+        },
         runFromBlockNow: jest.fn()
     };
 };
