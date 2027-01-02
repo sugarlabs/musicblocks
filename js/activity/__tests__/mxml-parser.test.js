@@ -254,8 +254,9 @@ const LYRIC = (text, { verse = null, syllabic = null, extra = "" } = {}) =>
         syllabic === null ? "" : `<syllabic>${syllabic}</syllabic>`
     }<text>${text}</text></lyric>`;
 
+// Fixtures that only specify a written length can use any divisions grid.
 const SIMPLE_NOTE = (step, octave, type, opts = "") =>
-    `<note><pitch><step>${step}</step>${opts}<octave>${octave}</octave></pitch><duration>1</duration><type>${type}</type></note>`;
+    `<note><pitch><step>${step}</step>${opts}<octave>${octave}</octave></pitch><type>${type}</type></note>`;
 
 const scorePartwise = (measuresXml, attributesXml = "<divisions>8</divisions>") =>
     `<score-partwise><part id="P1"><measure number="1"><attributes>${attributesXml}</attributes>${measuresXml}</measure></part></score-partwise>`;
@@ -399,18 +400,18 @@ describe("Test 3: Accidentals", () => {
 
 describe("Test 4: Note values from <type> and <dot>", () => {
     it.each([
-        ["whole", 0, [1, 1]],
-        ["half", 0, [1, 2]],
-        ["quarter", 0, [1, 4]],
-        ["eighth", 0, [1, 8]],
-        ["16th", 0, [1, 16]],
-        ["quarter", 1, [3, 8]],
-        ["eighth", 2, [7, 32]]
-    ])("%s note with %i dot(s) is %j", async (type, dotCount, expected) => {
+        ["whole", 0, [1, 1], 32],
+        ["half", 0, [1, 2], 16],
+        ["quarter", 0, [1, 4], 8],
+        ["eighth", 0, [1, 8], 4],
+        ["16th", 0, [1, 16], 2],
+        ["quarter", 1, [3, 8], 12],
+        ["eighth", 2, [7, 32], 7]
+    ])("%s note with %i dot(s) is %j", async (type, dotCount, expected, duration) => {
         const dots = "<dot/>".repeat(dotCount);
         const { blocks } = await parseAndCapture(
             scorePartwise(
-                `<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>${type}</type>${dots}</note>`
+                `<note><pitch><step>C</step><octave>4</octave></pitch><duration>${duration}</duration><type>${type}</type>${dots}</note>`
             )
         );
 
@@ -469,13 +470,176 @@ describe("Test 5: Duration/divisions fallback when <type> is absent", () => {
     });
 });
 
+describe("Encoded note duration", () => {
+    it("uses the intended durations of two notes written as eighths", async () => {
+        const { blocks } = await parseAndCapture(`
+            <score-partwise version="4.0">
+                <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+                <part id="P1">
+                    <measure number="1">
+                        <attributes>
+                            <divisions>4</divisions>
+                            <time><beats>1</beats><beat-type>4</beat-type></time>
+                        </attributes>
+                        <note><pitch><step>C</step><octave>4</octave></pitch><duration>3</duration><type>eighth</type></note>
+                        <note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+                    </measure>
+                </part>
+            </score-partwise>`);
+
+        expect(
+            noteValues(blocks).map(([numerator, denominator]) => numerator / denominator)
+        ).toEqual([3 / 16, 1 / 16]);
+    });
+
+    it("uses the encoded duration of a dotted tuplet note as-is", async () => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                "<note><pitch><step>C</step><octave>4</octave></pitch>" +
+                    "<duration>4</duration><type>eighth</type><dot/>" +
+                    "<time-modification><actual-notes>3</actual-notes>" +
+                    "<normal-notes>2</normal-notes></time-modification></note>",
+                "<divisions>12</divisions>"
+            )
+        );
+
+        const [[numerator, denominator]] = noteValues(blocks);
+        expect(numerator / denominator).toBe(1 / 12);
+    });
+
+    it("keeps written triplet fractions when integer durations only round by less than one division", async () => {
+        const tripletNote = (step, duration) =>
+            `<note><pitch><step>${step}</step><octave>4</octave></pitch>` +
+            `<duration>${duration}</duration><type>eighth</type>` +
+            "<time-modification><actual-notes>3</actual-notes>" +
+            "<normal-notes>2</normal-notes></time-modification></note>";
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                tripletNote("C", 85) + tripletNote("D", 86) + tripletNote("E", 85),
+                "<divisions>256</divisions>"
+            )
+        );
+
+        expect(noteValues(blocks)).toEqual([
+            [2, 24],
+            [2, 24],
+            [2, 24]
+        ]);
+    });
+
+    it("keeps rounded triplet fractions after voice splitting rescales divisions", async () => {
+        const tripletNote = (step, duration) =>
+            `<note><pitch><step>${step}</step><octave>4</octave></pitch>` +
+            `<duration>${duration}</duration><voice>1</voice><type>eighth</type>` +
+            "<time-modification><actual-notes>3</actual-notes>" +
+            "<normal-notes>2</normal-notes></time-modification></note>";
+        const xml =
+            '<score-partwise><part id="P1"><measure number="1">' +
+            "<attributes><divisions>256</divisions></attributes>" +
+            tripletNote("C", 85) +
+            tripletNote("D", 86) +
+            tripletNote("E", 85) +
+            "<backup><duration>256</duration></backup>" +
+            "<attributes><divisions>1024</divisions></attributes>" +
+            "<note><pitch><step>G</step><octave>3</octave></pitch><duration>1024</duration><voice>2</voice><type>quarter</type></note>" +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+        expect(noteValues(blocks)).toEqual([
+            [2, 24],
+            [2, 24],
+            [2, 24],
+            [1, 4]
+        ]);
+    });
+
+    it("keeps non-rounding encoded tuplet durations after voice splitting rescales divisions", async () => {
+        const tripletNote = (step, duration) =>
+            `<note><pitch><step>${step}</step><octave>4</octave></pitch>` +
+            `<duration>${duration}</duration><voice>1</voice><type>eighth</type>` +
+            "<time-modification><actual-notes>3</actual-notes>" +
+            "<normal-notes>2</normal-notes></time-modification></note>";
+        const xml =
+            '<score-partwise><part id="P1"><measure number="1">' +
+            "<attributes><divisions>256</divisions></attributes>" +
+            tripletNote("C", 84) +
+            tripletNote("D", 87) +
+            "<backup><duration>171</duration></backup>" +
+            "<attributes><divisions>1024</divisions></attributes>" +
+            "<note><pitch><step>G</step><octave>3</octave></pitch><duration>684</duration><voice>2</voice><type>quarter</type></note>" +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+        expect(noteValues(blocks).slice(0, 2)).toEqual([
+            [84, 1024],
+            [348, 4096]
+        ]);
+    });
+
+    it("keeps encoded tuplet durations when they differ by at least one division", async () => {
+        const tripletNote = (step, duration) =>
+            `<note><pitch><step>${step}</step><octave>4</octave></pitch>` +
+            `<duration>${duration}</duration><type>eighth</type>` +
+            "<time-modification><actual-notes>3</actual-notes>" +
+            "<normal-notes>2</normal-notes></time-modification></note>";
+        const { blocks } = await parseAndCapture(
+            scorePartwise(tripletNote("C", 84) + tripletNote("D", 87), "<divisions>256</divisions>")
+        );
+        const exact = await parseAndCapture(
+            scorePartwise(tripletNote("F", 5), "<divisions>12</divisions>")
+        );
+
+        expect(noteValues(blocks)).toEqual([
+            [84, 1024],
+            [87, 1024]
+        ]);
+        expect(noteValues(exact.blocks)).toEqual([[5, 48]]);
+    });
+
+    it("keeps beat offsets finite for extreme encoded durations", async () => {
+        const xml =
+            "<score-partwise><part id='P1'>" +
+            "<measure number='1'>" +
+            "<attributes><divisions>2.5e307</divisions></attributes>" +
+            "<direction><sound tempo='60'/></direction>" +
+            "<note><pitch><step>C</step><octave>4</octave></pitch>" +
+            "<duration>1e308</duration><type>quarter</type></note>" +
+            "<direction><sound tempo='120'/></direction>" +
+            "<note><pitch><step>D</step><octave>4</octave></pitch>" +
+            "<duration>1e308</duration><type>quarter</type></note>" +
+            "<backup><duration>1e308</duration></backup>" +
+            "<direction><sound tempo='90'/></direction>" +
+            "<note><pitch><step>E</step><octave>4</octave></pitch>" +
+            "<duration>1e308</duration><type>quarter</type></note>" +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+        expect(tempos(blocks)).toEqual([60, 120, 90, 60, 120, 90]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it.each([
+        ["a missing duration", "", "<divisions>8</divisions>"],
+        ["an empty duration", "<duration> </duration>", "<divisions>8</divisions>"],
+        ["a non-numeric duration", "<duration>abc</duration>", "<divisions>8</divisions>"],
+        ["a zero duration", "<duration>0</duration>", "<divisions>8</divisions>"],
+        ["invalid divisions", "<duration>8</duration>", "<divisions>0</divisions>"]
+    ])("uses the written dotted value with %s", async (_, duration, divisions) => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(`<note><rest/>${duration}<type>quarter</type><dot/></note>`, divisions)
+        );
+
+        expect(noteValues(blocks)).toEqual([[3, 8]]);
+    });
+});
+
 describe("Test 6: Multiple notes chain correctly", () => {
     it("keeps every newnote's prev pointing at the previous note's hidden spacer", async () => {
         const { blocks } = await parseAndCapture(
             scorePartwise(
                 SIMPLE_NOTE("C", 4, "quarter") +
                     SIMPLE_NOTE("D", 4, "quarter") +
-                    "<note><rest/><duration>1</duration><type>quarter</type></note>" +
+                    "<note><rest/><duration>8</duration><type>quarter</type></note>" +
                     SIMPLE_NOTE("E", 4, "quarter")
             )
         );
@@ -531,7 +695,7 @@ describe("Test 6: Multiple notes chain correctly", () => {
 
 describe("Test 7: Chords and voices within a part", () => {
     const CHORD_NOTE = (step, octave, opts = "") =>
-        `<note><chord/><pitch><step>${step}</step><octave>${octave}</octave></pitch><duration>1</duration>${opts}<type>quarter</type></note>`;
+        `<note><chord/><pitch><step>${step}</step><octave>${octave}</octave></pitch><duration>8</duration>${opts}<type>quarter</type></note>`;
 
     it("imports every note of a chord into one note block", async () => {
         const { blocks } = await parseAndCapture(
@@ -590,7 +754,7 @@ describe("Test 7: Chords and voices within a part", () => {
         const TIE_START = '<tie type="start"/>';
         const TIE_STOP = '<tie type="stop"/>';
         const note = (step, tie) =>
-            `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>1</duration>${tie}<type>quarter</type></note>`;
+            `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>8</duration>${tie}<type>quarter</type></note>`;
         const { blocks } = await parseAndCapture(
             scorePartwise(
                 note("C", TIE_START) +
@@ -614,7 +778,7 @@ describe("Test 7: Chords and voices within a part", () => {
 
     it("ties a chord to the same chord written in another order", async () => {
         const note = (step, tie) =>
-            `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>1</duration>${tie}<type>quarter</type></note>`;
+            `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>8</duration>${tie}<type>quarter</type></note>`;
         const { blocks } = await parseAndCapture(
             scorePartwise(
                 note("C", '<tie type="start"/>') +
@@ -642,7 +806,7 @@ describe("Test 7: Chords and voices within a part", () => {
     it("imports both voices separated by <backup> as simultaneous turtles", async () => {
         const xml = scorePartwise(
             SIMPLE_NOTE("C", 4, "quarter") +
-                "<backup><duration>1</duration></backup>" +
+                "<backup><duration>8</duration></backup>" +
                 SIMPLE_NOTE("G", 3, "quarter")
         );
 
@@ -660,7 +824,7 @@ describe("Test 7: Chords and voices within a part", () => {
         const xml = scorePartwise(
             SIMPLE_NOTE("C", 4, "quarter") +
                 CHORD_NOTE("E", 4) +
-                "<backup><duration>1</duration></backup>" +
+                "<backup><duration>8</duration></backup>" +
                 SIMPLE_NOTE("G", 3, "quarter") +
                 CHORD_NOTE("B", 3)
         );
@@ -2947,7 +3111,7 @@ describe("Test 16: Ties", () => {
             scorePartwise(
                 tiedNote("C", 4, '<tie type="start"/>') +
                     "<note><pitch><step>C</step><octave>4</octave></pitch>" +
-                    "<duration>1</duration><type>quarter</type><time-modification>" +
+                    "<type>quarter</type><time-modification>" +
                     "<actual-notes>3</actual-notes><normal-notes>2</normal-notes>" +
                     '</time-modification><tie type="stop"/></note>'
             )
@@ -4122,8 +4286,8 @@ describe("Test 17: Repeats", () => {
 });
 
 describe("Test 11: Tuplets are played at their time-modification ratio", () => {
-    const TUPLET_NOTE = (step, type, actual, normal) =>
-        `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>1</duration>` +
+    const TUPLET_NOTE = (step, type, actual, normal, duration = "") =>
+        `<note><pitch><step>${step}</step><octave>4</octave></pitch>${duration}` +
         `<type>${type}</type><time-modification><actual-notes>${actual}</actual-notes>` +
         `<normal-notes>${normal}</normal-notes></time-modification></note>`;
 
@@ -4132,9 +4296,10 @@ describe("Test 11: Tuplets are played at their time-modification ratio", () => {
     it("shortens an eighth-note triplet to a third of a quarter each", async () => {
         const { blocks } = await parseAndCapture(
             scorePartwise(
-                TUPLET_NOTE("C", "eighth", 3, 2) +
-                    TUPLET_NOTE("D", "eighth", 3, 2) +
-                    TUPLET_NOTE("E", "eighth", 3, 2)
+                TUPLET_NOTE("C", "eighth", 3, 2, "<duration>8</duration>") +
+                    TUPLET_NOTE("D", "eighth", 3, 2, "<duration>8</duration>") +
+                    TUPLET_NOTE("E", "eighth", 3, 2, "<duration>8</duration>"),
+                "<divisions>24</divisions>"
             )
         );
 
@@ -4157,7 +4322,7 @@ describe("Test 11: Tuplets are played at their time-modification ratio", () => {
     it("keeps the dots on a dotted tuplet note", async () => {
         const { blocks } = await parseAndCapture(
             scorePartwise(
-                `<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration>` +
+                `<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration>` +
                     `<type>eighth</type><dot/><time-modification><actual-notes>3</actual-notes>` +
                     `<normal-notes>2</normal-notes></time-modification></note>`
             )
@@ -4188,7 +4353,7 @@ describe("Test 11: Tuplets are played at their time-modification ratio", () => {
         const hugeActual = `1${"0".repeat(308)}`;
 
         const { blocks } = await parseAndCapture(
-            scorePartwise(TUPLET_NOTE("C", "quarter", hugeActual, 2))
+            scorePartwise(TUPLET_NOTE("C", "quarter", hugeActual, 2, "<duration>1</duration>"))
         );
 
         expect(noteValues(blocks)).toEqual([[1, 32]]);
@@ -4416,7 +4581,8 @@ describe("Test 20: Lyrics", () => {
         const { blocks } = await parseAndCapture(
             scorePartwise(
                 sungNote("C", `${LYRIC("star")}<tie type="start"/>`) +
-                    sungNote("C", '<tie type="stop"/>')
+                    sungNote("C", '<tie type="stop"/>'),
+                "<divisions>1</divisions>"
             )
         );
 
@@ -4610,7 +4776,7 @@ describe("Test 18: Transposing parts are imported at sounding pitch", () => {
             SIMPLE_NOTE("D", 5, "quarter") +
                 `<attributes>${BB_CLARINET}</attributes>` +
                 SIMPLE_NOTE("D", 5, "quarter") +
-                "<backup><duration>2</duration></backup>" +
+                "<backup><duration>16</duration></backup>" +
                 SIMPLE_NOTE("E", 5, "quarter") +
                 SIMPLE_NOTE("F", 5, "quarter")
         );

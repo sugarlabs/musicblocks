@@ -358,14 +358,16 @@ const _timeModification = noteEl => {
     return [actual, normal];
 };
 
+// Original [duration, divisions] for notes rescaled during voice splitting.
+const _mxmlSourceDurations = new WeakMap();
+
 /**
  * A note's length as a Music Blocks [numerator, denominator] fraction.
  *
- * Prefers <type> (+ a <dot/> count), the semantic note-value name real-world
- * MusicXML files carry, since it reads directly as a fraction with no rounding.
- * Falls back to <duration>/divisions (quarter-note-relative) when <type> is
- * absent, which is what this project's own exporter (js/mxml.js) relies on --
- * necessary for round-tripping a file this project wrote itself.
+ * <duration> counts divisions. The <divisions> value gives the count per quarter
+ * note. Use the written value as a fallback, when it gives the same length, or
+ * when a tuplet's integer <duration> only differs by less than one division
+ * (notation-program rounding such as 85/86/85 at 256 divisions).
  *
  * A note with d dots lasts (2^(d+1) - 1) / (denominator * 2^d) of a whole note,
  * the same closed-form multiplier js/mxml.js's own exporter comments reference.
@@ -376,57 +378,51 @@ const _timeModification = noteEl => {
  * @returns {[number, number]} [numerator, denominator]
  */
 function _noteDuration(noteEl, divisions) {
-    const typeName = _text(noteEl, "type");
-    const durationText = _text(noteEl, "duration");
-    const hasValidDivisions = Number.isFinite(divisions) && divisions > 0;
-    // A whole-measure rest lasts the measure whatever <type> it is drawn
-    // with: PhotoScore writes a 3/4 bar's rest as <type>whole</type> over a
-    // three-beat <duration> (musescore.org/en/node/51611, the same bug in
-    // MuseScore's importer), and reading the type made every bar after it a
-    // beat late. Its <duration> is the length that counts.
-    // An empty or non-numeric <duration> says nothing, so it doesn't outrank
-    // <type> (Number("") is 0, not "missing").
-    // A cue note is imported as a rest that holds its place in time, and
-    // <duration> is what advances the position; its <type> only says how the
-    // small cue is drawn.
-    const measureRestLength = durationText?.trim() ? Number(durationText) : NaN;
-    const isMeasureRest = noteEl.querySelector(":scope > rest")?.getAttribute("measure") === "yes";
-    const isCue = noteEl.querySelector(":scope > cue") !== null;
-    const durationWins =
-        (isMeasureRest || isCue) &&
-        Number.isFinite(measureRestLength) &&
-        measureRestLength > 0 &&
-        hasValidDivisions;
+    const encodedDuration = [Number(_text(noteEl, "duration")), divisions * 4];
+    const hasEncodedDuration = _isUsableFraction(encodedDuration);
 
-    if (!durationWins && typeName !== null && typeName in _MXML_TYPE_DENOMINATOR) {
-        const dots = noteEl.querySelectorAll(":scope > dot").length;
-        const denominator = _MXML_TYPE_DENOMINATOR[typeName];
-        // <type> is the note as written, so a tuplet note has to be shortened by
-        // its ratio. <duration> below needs no such adjustment, having it already.
-        const [actual, normal] = _timeModification(noteEl);
-        const computedDuration = [(2 ** (dots + 1) - 1) * normal, denominator * 2 ** dots * actual];
-
-        if (_isUsableFraction(computedDuration)) {
-            return computedDuration;
-        }
+    // Keep the encoded fraction for whole-measure rests and silent cues.
+    if (
+        hasEncodedDuration &&
+        noteEl.querySelector(':scope > cue, :scope > rest[measure="yes"]') !== null
+    ) {
+        return encodedDuration;
     }
 
-    if (durationText !== null && hasValidDivisions) {
-        // duration is in divisions; a quarter note is `divisions` divisions long.
-        const duration = Number(durationText);
+    const typeName = _text(noteEl, "type");
+    if (typeName !== null && typeName in _MXML_TYPE_DENOMINATOR) {
+        const dots = noteEl.querySelectorAll(":scope > dot").length;
+        const denominator = _MXML_TYPE_DENOMINATOR[typeName];
+        // The encoded duration already incorporates the tuplet ratio.
+        const [actual, normal] = _timeModification(noteEl);
+        const writtenDuration = [(2 ** (dots + 1) - 1) * normal, denominator * 2 ** dots * actual];
 
-        if (durationText.trim() !== "" && Number.isFinite(duration) && duration > 0) {
-            const computedDuration = [duration, divisions * 4];
+        if (_isUsableFraction(writtenDuration)) {
+            const [sourceDuration, sourceDivisions] = _mxmlSourceDurations.get(noteEl) ?? [
+                encodedDuration[0],
+                divisions
+            ];
+            const expectedDivisions =
+                (writtenDuration[0] / writtenDuration[1]) * 4 * sourceDivisions;
+            const isRoundedTuplet =
+                actual !== normal &&
+                sourceDivisions > 0 &&
+                Number.isInteger(sourceDuration) &&
+                Number.isFinite(expectedDivisions) &&
+                Math.abs(sourceDuration - expectedDivisions) < 1 - 1e-9;
 
-            if (_isUsableFraction(computedDuration)) {
-                return computedDuration;
+            if (
+                !hasEncodedDuration ||
+                writtenDuration[0] / writtenDuration[1] ===
+                    encodedDuration[0] / encodedDuration[1] ||
+                isRoundedTuplet
+            ) {
+                return writtenDuration;
             }
         }
     }
 
-    // Fall back rather than producing a zero, negative, underflowed, or
-    // non-finite-length block.
-    return [1, 4];
+    return hasEncodedDuration ? encodedDuration : [1, 4];
 }
 
 // The step letters in order, for moving a spelled pitch by a <transpose> interval.
@@ -1011,7 +1007,7 @@ function _tempoChanges(partEls) {
                     child.querySelector(":scope > chord, :scope > grace") === null
                 ) {
                     const [numerator, denominator] = _noteDuration(child, divisions);
-                    advanceOffset((numerator * 4) / denominator);
+                    advanceOffset((numerator / denominator) * 4);
                 }
             }
         });
@@ -2051,8 +2047,10 @@ function _splitPartVoices(partEl) {
                     // Express its source duration in the units active in this stream.
                     const length = copy.querySelector(":scope > duration");
                     if (length) {
+                        const sourceDuration = Number(length.textContent);
+                        _mxmlSourceDurations.set(copy, [sourceDuration, event.divisions]);
                         length.textContent = String(
-                            (Number(length.textContent) * voiceDivisions) / event.divisions
+                            (sourceDuration * voiceDivisions) / event.divisions
                         );
                     }
                 }
@@ -2744,7 +2742,7 @@ function _processPart(
                         ? { ...firstEndingBodyTie, duration: combinedDuration }
                         : null;
                     if (!hasTieStart) applyDeferredKey();
-                    advanceOffset((duration[0] * 4) / duration[1]);
+                    advanceOffset((duration[0] / duration[1]) * 4);
                     continue;
                 }
                 firstEndingBodyTie = null;
@@ -2798,7 +2796,7 @@ function _processPart(
                 emitNote(duration, content, lyrics, hasStaccato, hasAccent);
             }
 
-            advanceOffset((duration[0] * 4) / duration[1]);
+            advanceOffset((duration[0] / duration[1]) * 4);
         }
         emitDueTempoChanges(measureIndex, Infinity);
     }
