@@ -115,6 +115,18 @@ describe("CallGraphWidget", () => {
         expect(node.getAttribute("aria-label")).toBe("phrase maker: Phrase maker");
     });
 
+    test.each([
+        ["arpeggiomatrix", true],
+        ["arpeggio", false]
+    ])("colors a %s block as a widget: %s", (name, isWidget) => {
+        activity.blocks.blockList[0].name = name;
+        const widget = new CallGraphWidget(activity);
+
+        const node = widget.graphRoot.querySelector('[data-node-id="start:0"]');
+        expect(node.classList.contains("codemap-node-start")).toBe(true);
+        expect(node.classList.contains("codemap-node-root-widget")).toBe(isWidget);
+    });
+
     test("shows and filters a widget block by its translated name", () => {
         const translated = "matriz de tono y tiempo";
         const identity = global._;

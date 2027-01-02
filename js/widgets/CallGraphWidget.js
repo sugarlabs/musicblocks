@@ -734,7 +734,9 @@ class CallGraphWidget {
                 node.type === "start" && node.rootType
                     ? `codemap-node-root-${String(node.rootType).replace(/[^a-z0-9_-]/gi, "")}`
                     : "";
-            const isWidgetRoot = rootClass && !["start", "drum"].includes(node.rootType);
+            // "arpeggio" is the block from the Intervals palette, not the Arpeggio widget.
+            const isWidgetRoot =
+                rootClass && !["start", "drum", "arpeggio"].includes(node.rootType);
             const nodeClasses = [
                 "codemap-node",
                 `codemap-node-${node.type}`,
