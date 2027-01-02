@@ -39,8 +39,9 @@ function closeFullscreen() {
     }
 }
 
-// Bound to #FullScreen click events below (without an inline onclick attribute)
-// and also exposed on window for compatibility with existing callers/tests.
+// Bound to #FullScreen click events below (and Enter/Space keydown for
+// non-button role="button" markup) without an inline onclick attribute, and
+// also exposed on window for compatibility with existing callers/tests.
 window.setIcon = setIcon;
 function setIcon() {
     var iconCode = document.querySelector("#FullScrIcon");
@@ -88,6 +89,16 @@ function handleFullscreenChange() {
 var fullScreenButton = document.querySelector("#FullScreen");
 if (fullScreenButton) {
     fullScreenButton.addEventListener("click", setIcon);
+    // In index.html #FullScreen is an <a role="button" tabindex="0"> without href,
+    // which does not synthesize click events for Enter/Space like a native <button>.
+    if (fullScreenButton.tagName !== "BUTTON") {
+        fullScreenButton.addEventListener("keydown", function (event) {
+            if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                setIcon();
+            }
+        });
+    }
 }
 
 document.addEventListener("fullscreenchange", handleFullscreenChange);

@@ -99,6 +99,6 @@ describe("async-stylesheets", () => {
         for (const link of preloadedStyles) {
             expect(link.hasAttribute("data-async-stylesheet")).toBe(true);
         }
-        expect(html).toContain('<script src="js/utils/async-stylesheets.js"></script>');
+        expect(html).toContain('<script src="js/utils/async-stylesheets.js" defer></script>');
     });
 });

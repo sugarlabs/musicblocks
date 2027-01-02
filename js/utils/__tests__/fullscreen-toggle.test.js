@@ -95,6 +95,49 @@ describe("fullscreen-toggle", () => {
         expect(document.getElementById("FullScrIcon").textContent).toBe("");
     });
 
+    test.each(["Enter", " "])(
+        "activates #FullScreen on %j keydown when rendered as an anchor role=button",
+        key => {
+            document.body.innerHTML = `
+                <a id="FullScreen" role="button" tabindex="0"><i id="FullScrIcon"></i></a>
+            `;
+            document.documentElement.requestFullscreen = jest.fn();
+            require("../fullscreen-toggle");
+
+            const event = new KeyboardEvent("keydown", { key, cancelable: true });
+            document.getElementById("FullScreen").dispatchEvent(event);
+
+            expect(event.defaultPrevented).toBe(true);
+            expect(document.documentElement.requestFullscreen).toHaveBeenCalledTimes(1);
+            expect(document.getElementById("FullScrIcon").textContent).toBe("");
+        }
+    );
+
+    test("ignores unrelated keys on anchor #FullScreen and skips custom keydown on <button>", () => {
+        document.body.innerHTML = `
+            <a id="FullScreen" role="button" tabindex="0"><i id="FullScrIcon"></i></a>
+        `;
+        document.documentElement.requestFullscreen = jest.fn();
+        require("../fullscreen-toggle");
+
+        const ignored = new KeyboardEvent("keydown", { key: "a", cancelable: true });
+        document.getElementById("FullScreen").dispatchEvent(ignored);
+        expect(ignored.defaultPrevented).toBe(false);
+        expect(document.documentElement.requestFullscreen).not.toHaveBeenCalled();
+
+        jest.resetModules();
+        document.body.innerHTML = `
+            <button id="FullScreen" class="tooltipped"><i id="FullScrIcon"></i></button>
+        `;
+        document.documentElement.requestFullscreen = jest.fn();
+        require("../fullscreen-toggle");
+
+        const enterOnButton = new KeyboardEvent("keydown", { key: "Enter", cancelable: true });
+        document.getElementById("FullScreen").dispatchEvent(enterOnButton);
+        expect(enterOnButton.defaultPrevented).toBe(false);
+        expect(document.documentElement.requestFullscreen).not.toHaveBeenCalled();
+    });
+
     test("initializes without throwing when #FullScreen is absent", () => {
         delete window.setIcon;
         document.body.innerHTML = "";
