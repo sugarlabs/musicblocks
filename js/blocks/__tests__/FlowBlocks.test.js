@@ -643,9 +643,11 @@ describe("FlowBlocks integration", () => {
         logo.switchBlocks[0] = [];
         logo.switchCases[0] = {};
 
-        // Setup call registers listener
-        block.flow([null, 9], logo, 0, blk);
-        const listener = logo.setTurtleListener.mock.calls.pop()[2];
+        // Logo passes the selector's value as the first argument.
+        const start = selector => {
+            block.flow([selector, 9], logo, 0, blk);
+            return logo.setTurtleListener.mock.calls.pop()[2];
+        };
 
         const addDefault = flow => {
             logo.switchBlocks[0] = [blk];
@@ -653,18 +655,18 @@ describe("FlowBlocks integration", () => {
         };
 
         // Provide cases and run listener with matching case
+        let listener = start("match");
         logo.switchBlocks[0] = [blk];
         logo.switchCases[0][blk] = [[["match", 12]]];
         addDefault(14);
-        logo.parseArg.mockReturnValue("match");
         listener();
         expect(activity.turtles.ithTurtle(0).queue[0].blk).toBe(12);
 
         // Default path when no case matches
+        listener = start("unknown");
         logo.switchBlocks[0] = [blk];
         logo.switchCases[0][blk] = [[["other", 99]]];
         addDefault(77);
-        logo.parseArg.mockReturnValue("unknown");
         listener();
         expect(activity.turtles.ithTurtle(0).queue.pop().blk).toBe(77);
     });
@@ -676,11 +678,11 @@ describe("FlowBlocks integration", () => {
         logo.switchBlocks[0] = [];
         logo.switchCases[0] = {};
 
-        block.flow([null, 9], logo, 0, blk);
-        const listener = logo.setTurtleListener.mock.calls.pop()[2];
         const queue = activity.turtles.ithTurtle(0).queue;
 
         const runWith = (selector, entries) => {
+            block.flow([selector, 9], logo, 0, blk);
+            const listener = logo.setTurtleListener.mock.calls.pop()[2];
             logo.switchBlocks[0] = [blk];
             logo.switchCases[0][blk] = [[]];
             for (const entry of entries) {
@@ -690,7 +692,6 @@ describe("FlowBlocks integration", () => {
                     logo.switchCases[0][blk][0].push(entry);
                 }
             }
-            logo.parseArg.mockReturnValue(selector);
             listener();
             return queue.pop().blk;
         };
@@ -733,25 +734,43 @@ describe("FlowBlocks integration", () => {
 
         // Simulate this switch running inside an action call: receivedArg is
         // the actionArgs array threaded down from the enclosing "do with arg".
+        // Logo resolved the arg block with receivedArg before calling flow().
         const receivedArg = ["fromAction"];
-        block.flow([null, 9], logo, 0, blk, receivedArg);
+        block.flow(["fromAction", 9], logo, 0, blk, receivedArg);
         const listener = logo.setTurtleListener.mock.calls.pop()[2];
 
         logo.switchBlocks[0] = [blk];
         logo.switchCases[0][blk] = [[["fromAction", 30]]];
         getBlock("defaultcase").flow([31], logo, 0, 99);
-        // The mock parseArg only resolves to the 5th (receivedArg) argument,
-        // so this only matches if flow()'s receivedArg reached the listener
-        // and was passed to parseArg in the correct position.
-        logo.parseArg.mockImplementation((...args) => args[4]?.[0] ?? "match");
         listener();
 
-        expect(logo.parseArg).toHaveBeenCalledWith(logo, 0, argBlk, blk, receivedArg);
         const queued = activity.turtles.ithTurtle(0).queue.pop();
         expect(queued.blk).toBe(30);
         // The matched case's own body must also receive receivedArg, so any
         // arg block nested inside it can resolve the action's argument too.
         expect(queued.args).toBe(receivedArg);
+    });
+
+    test("SwitchBlock reads its selector once, so a key from the Keyboard block is not lost", () => {
+        const block = getBlock("switch");
+        const blk = 7;
+        activity.blocks.blockList[blk] = { connections: [null, 22] };
+        logo.switchBlocks[0] = [];
+        logo.switchCases[0] = {};
+
+        // The Keyboard block clears the key once read, so a second read gets 0.
+        logo.parseArg.mockClear();
+        logo.parseArg.mockReturnValue(0);
+        block.flow([87, 9], logo, 0, blk);
+        const listener = logo.setTurtleListener.mock.calls.pop()[2];
+
+        logo.switchBlocks[0] = [blk];
+        logo.switchCases[0][blk] = [[[87, 40]]];
+        getBlock("defaultcase").flow([41], logo, 0, 99);
+        listener();
+
+        expect(activity.turtles.ithTurtle(0).queue.pop().blk).toBe(40);
+        expect(logo.parseArg).not.toHaveBeenCalled();
     });
 
     test("ClampBlock simply forwards flow", () => {

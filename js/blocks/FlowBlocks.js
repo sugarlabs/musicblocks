@@ -514,6 +514,11 @@ function setupFlowBlocks(activity) {
                 casesForTurtle[blk] = [[]];
             }
 
+            // The selector, as Logo worked it out when the switch started. Reading
+            // it again later would lose a value that changes when read, such as
+            // a key from the Keyboard block, which clears the key once read.
+            const selector = args[0];
+
             // Set up the listener for the switch block
             const listenerName = "_switch_" + blk + "_" + turtle;
             logo.setDispatchBlock(blk, turtle, listenerName);
@@ -531,7 +536,7 @@ function setupFlowBlocks(activity) {
                 if (argBlk === null || argBlk === undefined) {
                     switchCase = SWITCH_DEFAULT;
                 } else {
-                    switchCase = logo.parseArg(logo, turtle, argBlk, switchBlk, receivedArg);
+                    switchCase = selector;
                 }
 
                 let caseFlow = null;
