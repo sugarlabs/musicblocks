@@ -79,6 +79,12 @@ const _performanceRequestedInURL = () => {
  * sharply with more tied pieces, so the limit is kept low.
  */
 const MAX_NOTATION_BARLINES = 1000;
+
+/**
+ * Longest time, in milliseconds, that a run waits for instrument samples to load, so a
+ * download that never ends can't keep the project from playing.
+ */
+const MAX_SAMPLE_WAIT = 30000;
 const LOOP_BLOCK_NAMES = ["forever", "repeat", "while", "until"];
 
 /**
@@ -461,6 +467,8 @@ class Logo {
         this._exportNotationFinished = false;
         // Set while status or oscilloscope blocks run ahead of the start blocks.
         this._startBlocksPending = false;
+        // The turtles whose stack waits for instrument samples to load.
+        this._waitingForSamples = new Set();
         this.recording = false;
 
         // Buffer for recording musical output (Issue #2330)
@@ -2166,6 +2174,7 @@ class Logo {
      */
     _invalidateTurtleRun(tur) {
         if (!tur) return;
+        this._endSampleWait(tur);
         tur.runGeneration += 1;
         if (tur.delayTimeout !== null) {
             this._timerManager.clearTimeout(tur.delayTimeout);
@@ -2311,6 +2320,7 @@ class Logo {
             this.synth.cancelPendingStarts();
         }
         this.turtles.markAllAsStopped();
+        this._waitingForSamples?.forEach(tur => this._endSampleWait(tur));
         this._cancelSpeech();
 
         // Cancel all pending timers to prevent zombie graphics and sounds.
@@ -2849,7 +2859,7 @@ class Logo {
             tur._backwardClampBoundaries = [];
 
             tur.running = true;
-            this.runFromBlock(this, turtle, startHere, 0, env);
+            this._startStack(turtle, startHere, env);
         } else if (startBlocks.length > 0) {
             let delayStart = 0;
             const startBlocksLength = startBlocks.length;
@@ -2936,7 +2946,7 @@ class Logo {
                                     showedStopButton = true;
                                 }
                                 tur.running = true;
-                                this.runFromBlock(this, turtle, startBlocks[b], 0, env);
+                                this._startStack(turtle, startBlocks[b], env);
                             }
                         }
                     }
@@ -2963,6 +2973,56 @@ class Logo {
         }
 
         this.deps.refreshCanvas();
+    }
+
+    /**
+     * Starts running a stack, once the instrument samples that are still loading are ready.
+     * Notes played before their sample is ready would all wait for it and then sound at the
+     * same moment. The turtle counts as running while it waits, so Stop works as usual, and
+     * a status stack that ends first does not cancel the wait.
+     *
+     * @param {number} turtle - Index of the turtle.
+     * @param {number} blk - Index of the first block.
+     * @param {*} env - Argument passed to the first block.
+     * @returns {void}
+     */
+    _startStack(turtle, blk, env) {
+        // Exports are silent, and in step mode the user sets the pace.
+        const loading =
+            !this._exportingNotation &&
+            this.turtleDelay !== TURTLESTEP &&
+            typeof this.synth.samplesLoading === "function"
+                ? this.synth.samplesLoading()
+                : null;
+        if (loading === null) {
+            this.runFromBlock(this, turtle, blk, 0, env);
+            return;
+        }
+
+        const tur = this.turtles.ithTurtle(turtle);
+        const generation = tur.runGeneration;
+        const start = () => {
+            // The stack has started already, or Stop or a new run of this turtle cancelled it.
+            if (!this._waitingForSamples.has(tur) || tur.runGeneration !== generation) return;
+
+            this._timerManager.clearTimeout(timeout);
+            this._endSampleWait(tur);
+            tur.running = true;
+            this.time = new Date().getTime();
+            this.runFromBlock(this, turtle, blk, 0, env);
+        };
+
+        this._waitingForSamples.add(tur);
+        this.deps.textMsg(_("Loading sounds..."));
+        const timeout = this._timerManager.setTimeout(start, MAX_SAMPLE_WAIT);
+        loading.then(start);
+    }
+
+    // Ends the wait begun by _startStack(), and hides its message after the last one.
+    _endSampleWait(tur) {
+        if (this._waitingForSamples.delete(tur) && this._waitingForSamples.size === 0) {
+            this.deps.messageHandler.hide();
+        }
     }
 
     static _resetNotationExportFlags(logo) {
@@ -3847,8 +3907,8 @@ class Logo {
             // Make sure SVG path is closed.
             logo.turtles.getTurtle(turtle).painter.closeSVG();
 
-            // Mark the turtle as not running.
-            logo.turtles.getTurtle(turtle).running = false;
+            // Mark the turtle as not running, unless a stack of it still waits to start.
+            logo.turtles.getTurtle(turtle).running = logo._waitingForSamples.has(tur);
             if (!logo.turtles.running() && queueStart === 0) {
                 logo.onStopTurtle();
             }

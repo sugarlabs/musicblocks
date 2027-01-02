@@ -1584,6 +1584,25 @@ function Synth() {
     };
 
     /**
+     * Tells when the samples that are downloading or being decoded are ready to play.
+     * @function
+     * @memberof Synth
+     * @returns {Promise<void>|null} - A promise that resolves when they have all loaded or
+     *     failed, or null if none is loading.
+     */
+    this.samplesLoading = () => {
+        const pending = [
+            ...this._urlSamplesLoading,
+            ...Object.values(this.sampleLoader._pendingLoads),
+            ...[...this._sampleBuffers.values()].map(entry => entry.promise).filter(Boolean)
+        ];
+        // A sample is decoded after its download, so check again.
+        return pending.length > 0
+            ? Promise.allSettled(pending).then(() => this.samplesLoading())
+            : null;
+    };
+
+    /**
      * Array to store samples that need to be loaded at start.
      * @type {Array}
      * @memberof Synth
@@ -1942,6 +1961,9 @@ function Synth() {
     // Decoded audio, by sample data. Tone decodes whatever string it is given, so without
     // this every turtle decodes its own copy of the same instrument.
     this._sampleBuffers = new Map();
+
+    // Promises for the samples given as a URL that are still downloading.
+    this._urlSamplesLoading = new Set();
 
     /**
      * Starts decoding the audio of a loaded voice or drum sample, once however many turtles
@@ -2310,6 +2332,8 @@ function Synth() {
                         onerror: () => markReady(false)
                     }).toDestination();
                     _sampleReady.set(player, ready);
+                    this._urlSamplesLoading.add(ready);
+                    ready.then(() => this._urlSamplesLoading.delete(ready));
                     instruments[turtle][sourceName] = player;
                     instrumentsSource[instrumentName] = [1, "drum"];
                     _trackOwnedInstrument(turtle, sourceName, player);

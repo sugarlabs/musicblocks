@@ -3140,6 +3140,138 @@ describe("Logo runLogoCommands", () => {
         for (const mode of modes) expect(logo[mode]).toBe(false);
     });
 
+    describe("instrument samples that are still loading", () => {
+        const START_BLOCKS = [
+            { name: "start", value: 0, trash: false, connections: [] },
+            { name: "start", value: 1, trash: false, connections: [] }
+        ];
+        let finishLoading;
+
+        beforeEach(() => {
+            jest.useFakeTimers();
+            logo._restoreConnections = jest.fn();
+            logo.runFromBlock = jest.fn();
+            logo.synth = makeSynth();
+            logo.synth.samplesLoading = jest.fn(
+                () => new Promise(resolve => (finishLoading = resolve))
+            );
+            turtle0.runGeneration = 0;
+            turtle1.runGeneration = 0;
+            mockActivity.turtles.markAllAsStopped.mockImplementation(() => {
+                turtle0.running = false;
+                turtle1.running = false;
+            });
+            mockActivity.blocks.stackList = [0, 1];
+            logo.blockList = START_BLOCKS;
+        });
+
+        afterEach(() => {
+            logo._timerManager.clearAll();
+            jest.useRealTimers();
+        });
+
+        test("all start blocks wait and then start together", async () => {
+            const loaded = Promise.resolve();
+            logo.synth.samplesLoading.mockReturnValue(loaded);
+
+            logo.runLogoCommands(null, null);
+            jest.advanceTimersByTime(0);
+
+            expect(logo.runFromBlock).not.toHaveBeenCalled();
+            expect(turtle0.running && turtle1.running).toBe(true);
+            expect(mockActivity.textMsg).toHaveBeenCalledWith("Loading sounds...");
+            mockActivity.hideMsgs.mockClear();
+
+            await loaded;
+
+            expect(logo.runFromBlock.mock.calls).toEqual([
+                [logo, 0, 0, 0, null],
+                [logo, 1, 1, 0, null]
+            ]);
+            expect(mockActivity.hideMsgs).toHaveBeenCalledTimes(1);
+        });
+
+        test("a clicked stack waits too", async () => {
+            logo.runLogoCommands(0, { test: true });
+            expect(logo.runFromBlock).not.toHaveBeenCalled();
+
+            finishLoading();
+            await Promise.resolve();
+
+            expect(logo.runFromBlock).toHaveBeenCalledWith(logo, 0, 0, 0, { test: true });
+        });
+
+        test("Stop cancels the wait and hides the message", async () => {
+            logo.runLogoCommands(0, null);
+            mockActivity.hideMsgs.mockClear();
+
+            logo.doStopTurtles();
+            finishLoading();
+            await Promise.resolve();
+            jest.advanceTimersByTime(60000);
+
+            expect(logo.runFromBlock).not.toHaveBeenCalled();
+            expect(mockActivity.hideMsgs).toHaveBeenCalledTimes(1);
+        });
+
+        test("a new run replaces the one that is waiting", async () => {
+            logo.initTurtle = jest.fn(() => (turtle0.runGeneration += 1));
+            logo.runLogoCommands(0, "first");
+            const finishFirst = finishLoading;
+            logo.runLogoCommands(0, "second");
+
+            finishFirst();
+            finishLoading();
+            await Promise.resolve();
+
+            expect(logo.runFromBlock.mock.calls).toEqual([[logo, 0, 0, 0, "second"]]);
+        });
+
+        test("a status stack that ends first does not cancel the wait", async () => {
+            mockActivity.turtles.running.mockImplementation(() => turtle0.running);
+            logo.runLogoCommands(0, null);
+
+            // The status stack runs on the same turtle.
+            logo._finishTurtle(logo, 0, 0);
+            jest.advanceTimersByTime(1000);
+            expect(turtle0.running).toBe(true);
+            expect(mockActivity.onStopTurtle).not.toHaveBeenCalled();
+
+            finishLoading();
+            await Promise.resolve();
+            expect(logo.runFromBlock).toHaveBeenCalledTimes(1);
+
+            logo._finishTurtle(logo, 0, 0);
+            expect(turtle0.running).toBe(false);
+            expect(mockActivity.onStopTurtle).toHaveBeenCalledTimes(1);
+        });
+
+        test("a download that never ends does not keep the project from playing", async () => {
+            logo.runLogoCommands(0, null);
+            jest.advanceTimersByTime(29999);
+            expect(logo.runFromBlock).not.toHaveBeenCalled();
+
+            jest.advanceTimersByTime(1);
+            expect(logo.runFromBlock).toHaveBeenCalledTimes(1);
+
+            finishLoading();
+            await Promise.resolve();
+            expect(logo.runFromBlock).toHaveBeenCalledTimes(1);
+        });
+
+        test.each([
+            ["nothing is loading", () => logo.synth.samplesLoading.mockReturnValue(null)],
+            ["exporting", () => (logo.runningMIDI = true)],
+            ["running step by step", () => (logo.turtleDelay = TURTLESTEP)]
+        ])("starts at once when %s", (_name, setup) => {
+            setup();
+            logo.runLogoCommands(0, null);
+
+            expect(logo.runFromBlock).toHaveBeenCalledTimes(1);
+            expect(mockActivity.textMsg).not.toHaveBeenCalled();
+        });
+    });
+
     describe("temperament carried over from an earlier run", () => {
         beforeEach(() => {
             mockActivity.blocks.stackList = [];
