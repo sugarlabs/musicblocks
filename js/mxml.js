@@ -227,6 +227,8 @@ const _clefFor = notes => {
     return average === 3 ? MXML_CLEFS.bass : MXML_CLEFS.treble;
 };
 
+// The markers notationVoices() in js/notation.js stages before nested notes, from the outer note
+// inwards. Notes three or more levels in share the last one.
 const MXML_VOICE_MARKERS = ["voice one", "voice two", "voice three", "voice four"];
 
 /**
@@ -294,16 +296,20 @@ const MXML_VOICE_NOTE_MARKERS = ["tie", "begin slur", "end slur", "markup", "mar
 
 /**
  * Separates the voices of nested notes. notation.js stages each note played inside another
- * note after a "voice one" to "voice four" marker, and ends the passage with "one voice". Every
- * marker starts a voice at the beginning of the passage, the way lilypond.js writes each one as
- * a new simultaneous voice. The outer note is staged last and the music goes on from its end,
- * so it stays in the main line; the voices before it are returned to be written alongside it.
+ * note after a "voice one" to "voice four" marker, and ends the passage with "one voice". The
+ * notes inside a note play one after another from its start, so those at one depth share a voice.
+ * If the last note in that voice still plays when the next one starts, the next one gets a voice
+ * of its own. The outer note is staged last and the music goes on from its end, so it stays in
+ * the main line; the voices before it are returned to be written alongside it.
  * @param {Array} notes - logo.notation.notationStaging[voice]
- * @returns {{flow: Array, hasVoices: boolean}} the main line, where each passage's other
- *   voices are an object `{voices: Array[]}` just before the outer note.
+ * @param {number} divisionsPerWholeNote - the voice's grid (see _resolveDivisionsPerWholeNote)
+ * @returns {{flow: Array, hasVoices: boolean, starts: Map<Array, number>}} the main line, where
+ *   each passage's other voices are an object `{voices: Array[]}` just before the outer note, and
+ *   how many divisions after the outer note each note in a passage starts, keyed by staged note.
  */
-const _splitVoices = notes => {
+const _splitVoices = (notes, divisionsPerWholeNote) => {
     const flow = [];
+    const starts = new Map();
     let hasVoices = false;
     let i = 0;
     while (i < notes.length) {
@@ -316,17 +322,40 @@ const _splitVoices = notes => {
 
         const voices = [];
         const shared = [];
+        // How long the notes at each depth have played, like nestedNoteTime in turtle-singer.js.
+        const nestedTime = [];
+        let voice = null;
         while (i < notes.length && notes[i] !== "one voice") {
             const entry = notes[i];
-            if (MXML_VOICE_MARKERS.includes(entry)) {
-                voices.push([]);
+            const depth = MXML_VOICE_MARKERS.indexOf(entry);
+            if (depth !== -1) {
+                const start = nestedTime
+                    .slice(0, depth + 1)
+                    .reduce((total, time) => total + (time ?? 0), 0);
+                voice = voices.find(v => v.depth === depth && v.end < start + DIVISIONS_EPSILON);
+                if (voice === undefined) {
+                    voice = { depth, entries: [] };
+                    voices.push(voice);
+                }
+                voice.end = start;
                 i++;
                 continue;
+            }
+            if (Array.isArray(entry)) {
+                const { preciseDur } = _noteLength(entry, divisionsPerWholeNote);
+                starts.set(entry, voice.end);
+                voice.end += preciseDur;
+                // Notes at different depths share the last marker, so the next one can be the
+                // note around this one instead of the note after it.
+                if (voice.depth < MXML_VOICE_MARKERS.length - 1) {
+                    nestedTime.length = voice.depth + 1;
+                    nestedTime[voice.depth] = (nestedTime[voice.depth] ?? 0) + preciseDur;
+                }
             }
             const length = _entryLength(entry);
             const target =
                 Array.isArray(entry) || MXML_VOICE_NOTE_MARKERS.includes(entry)
-                    ? voices[voices.length - 1]
+                    ? voice.entries
                     : shared;
             target.push(...notes.slice(i, i + length));
             i += length;
@@ -334,14 +363,16 @@ const _splitVoices = notes => {
         i++;
 
         flow.push(...shared);
-        const voicesWithNotes = voices.filter(voice => voice.some(Array.isArray));
+        const voicesWithNotes = voices
+            .map(({ entries }) => entries)
+            .filter(entries => entries.some(Array.isArray));
         if (voicesWithNotes.length > 1) {
             flow.push({ voices: voicesWithNotes.slice(0, -1) });
             hasVoices = true;
         }
         if (voicesWithNotes.length > 0) flow.push(...voicesWithNotes[voicesWithNotes.length - 1]);
     }
-    return { flow, hasVoices };
+    return { flow, hasVoices, starts };
 };
 
 /**
@@ -1120,7 +1151,6 @@ class MusicXMLExporter {
                 this.add(`<part id="${part.id}">`);
                 this.indent++;
 
-                const { flow: notes, hasVoices } = _splitVoices(part.notes);
                 const scopes = _noteScopes(part.notes);
                 const clef = _clefFor(part.notes);
                 // Scaled once per voice so every tuplet note in it gets an exact <duration>
@@ -1128,6 +1158,11 @@ class MusicXMLExporter {
                 // file's long-standing resolution) when the voice has no tuplets at all.
                 const divisionsPerWholeNote = _resolveDivisionsPerWholeNote(part.notes);
                 const divisionsPerQuarterNote = divisionsPerWholeNote / 4;
+                const {
+                    flow: notes,
+                    hasVoices,
+                    starts
+                } = _splitVoices(part.notes, divisionsPerWholeNote);
 
                 // Divisions written in the main line so far, and where the open measure began.
                 let writtenPos = 0,
@@ -1152,8 +1187,7 @@ class MusicXMLExporter {
                             number++;
                         }
                         taken.add(number);
-                        let position = start,
-                            previous = -1;
+                        let previous = -1;
                         voice.forEach((entry, k) => {
                             if (!Array.isArray(entry)) return;
                             const ties = _tieMarks(voice, previous, k, part.isPercussion);
@@ -1168,6 +1202,7 @@ class MusicXMLExporter {
                                 }
                             }
                             const length = _noteLength(entry, divisionsPerWholeNote);
+                            const position = start + starts.get(entry);
                             voiceNotes.push({
                                 start: position,
                                 entry,
@@ -1183,9 +1218,8 @@ class MusicXMLExporter {
                                     voice: number
                                 }
                             });
-                            position += length.preciseDur;
+                            voiceEnds[number] = position + length.preciseDur;
                         });
-                        voiceEnds[number] = position;
                     });
                 };
                 // Writes the waiting notes that start before `until`, the end of the measure.
