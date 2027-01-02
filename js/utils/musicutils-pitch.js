@@ -598,7 +598,11 @@ var calcOctave = (currentOctave, arg, lastNotePlayed, currentNote, temperament) 
     const stepDownCurrentNote = getNumber(note, currentOctave - 1, temperament);
 
     if (lastNotePlayed !== null) {
-        lastNotePlayed = noteToObj(lastNotePlayed[0])[0];
+        // A note that played as a frequency (Hertz, synth or cents) is remembered as a number.
+        lastNotePlayed =
+            typeof lastNotePlayed[0] === "number"
+                ? frequencyToPitch(lastNotePlayed[0], temperament)[0]
+                : noteToObj(lastNotePlayed[0])[0];
     } else {
         lastNotePlayed = "G";
     }

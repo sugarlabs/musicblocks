@@ -5815,6 +5815,12 @@ describe("processPitch shifts the notes of an interval only once", () => {
             FreshSinger.clearPitchToFrequencyCache();
         });
 
+        test("startingPitchCents measures the tuned note against the table", () => {
+            expect(
+                FreshSinger.startingPitchCents(activityMock.logo.synth, "C", 4, "C major")
+            ).toBeCloseTo(1200 * Math.log2(tuned.C4 / 264), 6);
+        });
+
         test("a ratio transposition multiplies the tuned note", () => {
             playC4({ transpositionRatios: [2] });
 

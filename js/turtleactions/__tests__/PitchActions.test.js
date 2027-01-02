@@ -59,6 +59,7 @@ global.Singer = {
     semitonesFromA4: require("../../turtle-singer").semitonesFromA4,
     processPitch: jest.fn(),
     addScalarTransposition: jest.fn().mockReturnValue(["C", 4]),
+    startingPitchCents: jest.fn().mockReturnValue(0),
     calculateInvert: jest.fn().mockReturnValue(2)
 };
 
@@ -379,7 +380,36 @@ describe("Tests for Singer.PitchActions setup", () => {
             activity.logo.inMusicKeyboard = false;
             const spy = jest.spyOn(global, "frequencyToPitch");
             Singer.PitchActions.stepPitch(2, 0, blkId);
-            expect(spy).toHaveBeenCalledWith(440);
+            expect(spy).toHaveBeenCalledWith(440, activity.logo.synth.inTemperament);
+            spy.mockRestore();
+        });
+
+        test("a step from a just G4 in Hertz has no cents left over", () => {
+            activity.logo.synth.inTemperament = "just intonation";
+            turtle.singer.lastNotePlayed = [396];
+            turtle.singer.inNoteBlock = [1];
+            Singer.processPitch.mockClear();
+
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+
+            // 396 Hz is 17.6 cents above the 12-EDO G4.
+            expect(Singer.processPitch.mock.calls[0][3]).toBeCloseTo(0, 5);
+        });
+
+        test("a step from G4 has no cents left over when just intonation starts on D4", () => {
+            activity.logo.synth.inTemperament = "just intonation";
+            activity.logo.synth.startingPitch = "D4";
+            // The synth tunes G4 to 391.11 Hz there, not to the table's 396 Hz.
+            const played = 391.11;
+            Singer.startingPitchCents.mockReturnValueOnce(1200 * Math.log2(played / 396));
+            turtle.singer.lastNotePlayed = [played];
+            turtle.singer.inNoteBlock = [1];
+            Singer.processPitch.mockClear();
+
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+
+            // frequencyToPitch rounds to a tenth of a cent.
+            expect(Math.abs(Singer.processPitch.mock.calls[0][3])).toBeLessThan(0.06);
         });
 
         test("in the Arpeggio widget, steps from the row before instead of G4", () => {
@@ -1305,7 +1335,7 @@ describe("Tests for Singer.PitchActions setup", () => {
 
             expect(turtle.singer.oscList[blkId]).toContain("sine");
             expect(turtle.singer.noteCents[blkId]).toEqual([0]);
-            expect(turtle.singer.noteHertz[blkId]).toEqual([0]);
+            expect(turtle.singer.noteHertz[blkId]).toEqual([440]);
             expect(turtle.singer.noteBeatValues[blkId]).toEqual([1.5]);
             expect(turtle.singer.pushedNote).toBe(true);
         });
@@ -1323,18 +1353,27 @@ describe("Tests for Singer.PitchActions setup", () => {
 
             Singer.PitchActions.playSynthFrequency(445, 0, blkId); // 445Hz → microtonal, non-zero cents
 
-            const [pitch, octave, cents] = musicUtils.frequencyToPitch(445);
-            const expectedHertz = musicUtils.pitchToFrequency(
-                pitch,
-                octave,
-                cents,
-                turtle.singer.keySignature,
-                activity.logo.synth.inTemperament
-            );
+            const cents = musicUtils.frequencyToPitch(445)[2];
             expect(cents).not.toBe(0);
             expect(turtle.singer.noteCents[blkId]).toEqual([cents]);
-            expect(turtle.singer.noteHertz[blkId]).toEqual([expectedHertz]);
+            expect(turtle.singer.noteHertz[blkId]).toEqual([445]);
             expect(turtle.singer.pushedNote).toBe(true);
+        });
+
+        // Just G4 is 396 Hz, so 392 Hz, the 12-EDO G4, is not G4 here.
+        test.each([392, 405])("plays %d Hz as asked in just intonation", hertz => {
+            activity.logo.synth.inTemperament = "just intonation";
+            turtle.singer.inNoteBlock = [blkId];
+            turtle.singer.oscList = { [blkId]: [] };
+            for (const key of ["notePitches", "noteOctaves", "noteCents", "noteHertz"]) {
+                turtle.singer[key] = { [blkId]: [] };
+            }
+            turtle.singer.noteBeatValues = { [blkId]: [] };
+            activity.blocks.blockList[blkId] = { name: "sine" };
+
+            Singer.PitchActions.playSynthFrequency(hertz, 0, blkId);
+
+            expect(turtle.singer.noteHertz[blkId]).toEqual([hertz]);
         });
     });
 
