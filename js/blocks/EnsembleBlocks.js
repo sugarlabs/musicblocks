@@ -750,13 +750,18 @@ function setupEnsembleBlocks(activity) {
                             typeof lastNote === "number"
                                 ? frequencyToPitch(lastNote)
                                 : noteToObj(lastNote);
-                    } else if (thisTurtle.singer.notePitches.length > 0) {
+                    } else if (
+                        thisTurtle.singer.notePitches[last(thisTurtle.singer.inNoteBlock)]?.length >
+                        0
+                    ) {
+                        // notePitches is keyed by note block, so read the note being built.
+                        const noteBlock = last(thisTurtle.singer.inNoteBlock);
                         obj = getNote(
-                            thisTurtle.singer.notePitches[0],
-                            thisTurtle.singer.noteOctaves[0],
+                            thisTurtle.singer.notePitches[noteBlock][0],
+                            thisTurtle.singer.noteOctaves[noteBlock][0],
                             0,
                             thisTurtle.singer.keySignature,
-                            tur.singer.movable,
+                            thisTurtle.singer.movable,
                             null,
                             activity.errorMsg,
                             logo.synth.inTemperament
@@ -793,7 +798,7 @@ function setupEnsembleBlocks(activity) {
                         typeof lastNote === "number"
                             ? frequencyToPitch(lastNote)
                             : noteToObj(lastNote);
-                } else if (tur.singer.notePitches.length > 0) {
+                } else if (tur.singer.notePitches[last(tur.singer.inNoteBlock)]?.length > 0) {
                     obj = getNote(
                         tur.singer.notePitches[last(tur.singer.inNoteBlock)][0],
                         tur.singer.noteOctaves[last(tur.singer.inNoteBlock)][0],
