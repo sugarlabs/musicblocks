@@ -905,18 +905,28 @@ class HelpWidget {
      * @param {string} path - folder from the help string, e.g. "documentation"
      * @returns {string}
      */
+
     _localizedHelpPath(path) {
-        // We need to add a case here whenever we add help artwork
-        // support for a new language.
-        let language = localStorage.languagePreference;
+        // Fall back to the browser language when storage is unavailable.
+        let language;
+
+        try {
+            language = localStorage.languagePreference;
+        } catch {
+            language = undefined;
+        }
+
         if (language === undefined) {
-            // The browser gives a regional locale such as "pt-BR" or "ja-JP".
             language = (navigator.language || "").split("-")[0];
         }
 
         switch (language) {
             case "ja":
-                return localStorage.kanaPreference === "kana" ? path + "-kana" : path + "-ja";
+                try {
+                    return localStorage.kanaPreference === "kana" ? path + "-kana" : path + "-ja";
+                } catch {
+                    return path + "-ja";
+                }
             case "es":
                 return path + "-es";
             case "pt":

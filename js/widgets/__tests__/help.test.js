@@ -1677,7 +1677,45 @@ describe("block help artwork", () => {
 
         languageSpy.mockRestore();
     });
+    test.each([
+        ["pt-BR", "documentation-pt"],
+        ["ja-JP", "documentation-ja"]
+    ])("falls back to browser locale %s when storage is blocked", (locale, folder) => {
+        const storageDescriptor = Object.getOwnPropertyDescriptor(window, "localStorage");
 
+        const languageSpy = jest.spyOn(window.navigator, "language", "get").mockReturnValue(locale);
+
+        try {
+            Object.defineProperty(window, "localStorage", {
+                configurable: true,
+                get() {
+                    throw new DOMException("Access denied", "SecurityError");
+                }
+            });
+
+            expect(hw._localizedHelpPath("documentation")).toBe(folder);
+        } finally {
+            Object.defineProperty(window, "localStorage", storageDescriptor);
+            languageSpy.mockRestore();
+        }
+    });
+    test("falls back to Japanese artwork when kana preference access throws", () => {
+        const storage = window.localStorage;
+        storage.languagePreference = "ja";
+
+        Object.defineProperty(storage, "kanaPreference", {
+            configurable: true,
+            get() {
+                throw new DOMException("Access denied", "SecurityError");
+            }
+        });
+
+        try {
+            expect(hw._localizedHelpPath("documentation")).toBe("documentation-ja");
+        } finally {
+            delete storage.kanaPreference;
+        }
+    });
     test("loads the localized image first", () => {
         window.localStorage.languagePreference = "pt";
 
