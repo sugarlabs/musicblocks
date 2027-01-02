@@ -108,6 +108,29 @@ describe("SamplerPlayback", () => {
         });
     });
 
+    test.each([
+        ["F0", 0, 3, 21.827],
+        ["C4", 4, 0, 261.626],
+        ["A4", 4, 5, 440]
+    ])("_playReferencePitch plays %s in tune", (_name, octave, pitch, frequency) => {
+        const widget = makeWidget();
+        const trigger = jest.fn();
+        Object.assign(widget, {
+            activity: { logo: { synth: { trigger } } },
+            octaveCenter: octave,
+            pitchCenter: pitch,
+            accidentalCenter: 2,
+            _updateSamplePitchValues: jest.fn(),
+            _updateBlocks: jest.fn(),
+            setTimbre: jest.fn(),
+            _playDelayedSample: jest.fn()
+        });
+
+        widget._playReferencePitch();
+
+        expect(trigger.mock.calls[0][1][0]).toBeCloseTo(frequency, 2);
+    });
+
     test("_endPlaying waits for the sample to finish", async () => {
         const widget = makeWidget();
         widget._waitAndEndPlaying = jest.fn(() => Promise.resolve());
