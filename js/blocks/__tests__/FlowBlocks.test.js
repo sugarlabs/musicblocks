@@ -250,6 +250,16 @@ describe("FlowBlocks integration", () => {
         expect(activity.turtles.ithTurtle(0).singer.backward).toHaveLength(0);
     });
 
+    test("BackwardBlock does nothing when its clamp is empty", () => {
+        const blk = 10;
+        activity.blocks.blockList[blk] = { connections: [null, null, 11] };
+
+        expect(getBlock("backward").flow([], logo, 0, blk)).toBeUndefined();
+        expect(logo.setTurtleListener).not.toHaveBeenCalled();
+        expect(logo.setDispatchBlock).not.toHaveBeenCalled();
+        expect(activity.turtles.ithTurtle(0).singer.backward).toEqual([]);
+    });
+
     test("DuplicateBlock handles invalid, stopping, and normal flow paths", () => {
         const block = getBlock("duplicatenotes");
         const blk = 0;
@@ -1554,6 +1564,28 @@ describe("BackwardBlock integration with Logo", () => {
             { blk: 3, name: "noteB", backward: [1] },
             { blk: 2, name: "noteA", backward: [1] }
         ]);
+        expect(turtle.singer.backward).toEqual([]);
+    });
+
+    test("runs the block after an empty backward clamp", () => {
+        const { realLogo, turtle, executed } = createLogoHarness(
+            [
+                [0, "start", [null, 1]],
+                [1, "backward", [0, null, 2]],
+                [2, "noteAfter", [1, null]]
+            ],
+            {},
+            {}
+        );
+        // Like Blocks.findBottomBlock, which throws when it is given undefined.
+        realLogo.blocks.findBottomBlock.mockImplementation(blk => {
+            expect(realLogo.blockList[blk].connections).toBeDefined();
+            return blk;
+        });
+
+        realLogo.runFromBlockNow(realLogo, 0, 1, 1, null, 0);
+
+        expect(executed).toEqual([{ blk: 2, name: "noteAfter", backward: [] }]);
         expect(turtle.singer.backward).toEqual([]);
     });
 
